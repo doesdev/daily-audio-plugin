@@ -2621,18 +2621,22 @@
           "source": "https://docs.native-instruments.com/online-guides/kontakt-manual/en/browser-and-presets"
         }
       ],
-      "ours": "ownList(items) is a row to a thing: what it is, a line about it, a word or two at its end, the chosen one lifted as a chosen pill is. One row holds the keyboard's place; the arrows, Home and End walk the list and Enter or Space picks. A list with nothing in it says so in words and is no list. It sits in a drawer's tab or a task's sheet. ownFind(label, { said, heard }) is a field beside it to type in: the product is told at every letter and narrows the list its own way, the field keeps the keyboard and its words while the list is drawn again, the down arrow goes to the first found, and Escape empties the field before it shuts anything. A row may have more that can be done to it: a button at its end, named for the row, opens those as a list, right from a row goes to the button and left comes back, and each may name a key (Delete, F2) that does it from the row. When a row goes the keyboard stays on a row. A list can have favourites (`ui.favourites`): a star on each row, and those starred come first the next time it is drawn, kept with the plugin's presets for every instance and host. Kit Chain's list of installed plugins has them.",
-      "verdict": "under",
-      "gap": "No tags to narrow by, no way to hear or try a row without picking it, no typing a new name into a row where it stands, no dragging a row out, no picking several at once, and a long list is not drawn a window at a time, so thousands of rows would be slow.",
-      "next": "A row tried by pointing at it, as a preset is, for a list whose things can be heard",
-      "looked": "2026-12-26",
+      "ours": "ownList(items) is a row to a thing: what it is, a line about it, a word or two at its end, the chosen one lifted as a chosen pill is. One row holds the keyboard's place; the arrows, Home and End walk the list and Enter or Space picks. A list with nothing in it says so in words and is no list. It sits in a drawer's tab or a task's sheet. ownFind(label, { said, heard }) is a field beside it to type in: the product is told at every letter and narrows the list its own way, the field keeps the keyboard and its words while the list is drawn again, the down arrow goes to the first found, and Escape empties the field before it shuts anything. A row may have more that can be done to it: a button at its end, named for the row, opens those as a list, right from a row goes to the button and left comes back, and each may name a key (Delete, F2) that does it from the row. When a row goes the keyboard stays on a row. A list can have favourites (`ui.favourites`): a star on each row, and those starred come first the next time it is drawn, kept with the plugin's presets for every instance and host. Kit Chain's list of installed plugins has them. A row can be heard by pointing at it (`hear`, `quiet`), and going off it, picking one, Escape or shutting the drawer ends that. It is named where it stands, by F2 or its button, and a name the product refuses stays in the field to be put right. The words its rows are tagged with stand over the list to narrow it, a person can write them on a row, and only those that would leave something are shown. Many are picked with Ctrl and Shift, by pointer or arrows, and what can be done to all of them comes in a bar over the list's foot, which moves no row. A row dragged off is told to the product, whose side drags its file. A list of more than 120 has only what is in sight drawn, at the length it would have if all were, and is walked from end to end by key. Said plainly: no plugin has a list to hear, tag or drag from yet, so all of this has been tried on the gallery's list of 5000 and not in a host; Kit Chain's list of plugins has the drawing by what is in sight. One row is dragged at a time, and there is no pane beside the list with more about a row, as Kontakt has.",
+      "verdict": "meets",
+      "looked": "2026-12-27",
       "proof": [
         "a list of things of a product is picked from by press and by key",
         "a list of a product with nothing in it says so",
         "typing in a field of a product is told to it, and the arrow goes to its list",
         "a row of a list has things to do to it, by press and by key",
         "a favourite in a list is starred where it is and comes first from then on",
-        "a_favourite_is_kept_for_the_list_it_is_in"
+        "a_favourite_is_kept_for_the_list_it_is_in",
+        "a list of thousands draws what is in sight and is walked end to end",
+        "a row is heard by pointing at it, and leaving it any way ends that",
+        "a row is given a new name where it stands",
+        "a list is narrowed by the tags its rows have, and a row is tagged where it stands",
+        "several rows are picked at once, and one thing is done to them all",
+        "a row dragged off is given to the product, and is not a press"
       ]
     },
     {

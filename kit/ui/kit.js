@@ -6676,15 +6676,107 @@ export const ownValue = (words, { typed, said = () => words, label } = {}) => {
 // one from the row itself. One row holds the keyboard's place, the
 // chosen one; the arrows, Home and End walk from it, right goes to
 // the row's buttons and left comes back, and Enter or Space picks.
-// With nothing in it, it says `empty` and is no list.
+// With nothing in it, it says `empty` and is no list. Rows are known
+// by their titles, so no two may have the same.
 // `favourites` (`ui.favourites('takes')`) puts a star on every row and
 // those starred first, by their titles. One starred stays where it is
 // until the list is next drawn, so no row moves from under a pointer.
+// And, each only where it is given:
+// - `hear(title)` is called as a row is pointed at and `quiet()` once
+//   none is, or one is picked, or the list goes.
+// - `rename(title, to)` has a row named where it stands, by F2 or from
+//   its button. It gives back false to refuse the name.
+// - `tags(title)` are the words a row is narrowed by, in a line over the
+//   list, and `tag(title, tags)` has a person write them.
+// - `several`, each [name, run(titles), key], is what can be done to
+//   many: picked with Ctrl or Shift as files are.
+// - `out(title)` is called as a row is dragged off, for the product to
+//   have its side drag a file (`kit::Ask::Drag`).
+// `kept` is an object the product makes once and gives each time, so
+// that what is picked and narrowed to outlives the list being drawn.
 export const ownList = (given, opts = {}) => {
-  const { empty = '', label = '', favourites } = opts
+  const { empty = '', label = '', favourites, kept = {}, several } = opts
   if (!given.length) return h('p.kit-own-none', {}, empty)
-  const first = ([title]) => (favourites?.has(title) ? 0 : 1)
-  const items = [...given].sort((a, b) => first(a) - first(b))
+  const tagsOf = (title) => opts.tags?.(title) ?? []
+  const known = [...new Set(given.flatMap(([title]) => tagsOf(title)))]
+    .sort((a, b) => a.localeCompare(b))
+  const titles = new Set(given.map(([title]) => title))
+  kept.wanted = (kept.wanted ?? []).filter((one) => known.includes(one))
+  kept.picked = new Set([...kept.picked ?? []].filter((it) => titles.has(it)))
+  const shown = () => {
+    const first = ([title]) => (favourites?.has(title) ? 0 : 1)
+    return given.filter(([title]) =>
+      kept.wanted.every((one) => tagsOf(title).includes(one)))
+      .sort((a, b) => first(a) - first(b))
+  }
+  let items = shown()
+  let place = Math.max(0, items.findIndex(([, , on]) => on))
+  // Where a run of picked rows is measured from.
+  let anchor = null
+  let typing = null
+  let [from, to] = [0, 0]
+  const heard = hearing(kept, opts)
+  const list = h('div.kit-own-list', {
+    role: 'listbox',
+    'aria-label': label,
+    'aria-multiselectable': several ? 'true' : null
+  })
+  const long = () => items.length > LONG
+
+  // ---- what is done to rows
+
+  const pickTo = (at, { ctrlKey, shiftKey }) => {
+    const [title] = items[at]
+    const start = Math.max(0, items.findIndex(([it]) => it === anchor))
+    if (shiftKey) {
+      const run = items.slice(Math.min(start, at), Math.max(start, at) + 1)
+      kept.picked = new Set(run.map(([it]) => it))
+    } else if (ctrlKey) {
+      if (!kept.picked.delete(title)) kept.picked.add(title)
+      anchor = title
+    }
+    draw()
+  }
+  const unpick = () => {
+    kept.picked = new Set()
+    draw()
+  }
+  const doToAll = (run) => {
+    const all = items.map(([title]) => title).filter((it) => kept.picked.has(it))
+    kept.picked = new Set()
+    draw()
+    run(all)
+  }
+  const type = (title, kind) => {
+    place = items.findIndex(([it]) => it === title)
+    typing = { title, kind }
+    draw()
+    const field = list.querySelector('.kit-own-typing')
+    field.focus()
+    field.select()
+  }
+  const typed = (words) => {
+    const { title, kind } = typing
+    const said = words.trim()
+    typing = null
+    draw()
+    show(place)
+    if (kind === 'tags') return opts.tag(title, tagsFrom(said, known))
+    if (!said || said === title) return
+    if (opts.rename(title, said) !== false) return
+    type(title, kind)
+    const field = list.querySelector('.kit-own-typing')
+    field.value = words
+    field.setAttribute('aria-invalid', 'true')
+  }
+  const all = (title, more = []) => [
+    opts.rename ? ['Rename', () => type(title, 'name'), 'F2'] : null,
+    opts.tag ? ['Tags', () => type(title, 'tags')] : null,
+    ...more
+  ].filter(Boolean)
+
+  // ---- a row
+
   const star = (title) => {
     const el = h('button.kit-own-star', {
       type: 'button',
@@ -6704,7 +6796,6 @@ export const ownList = (given, opts = {}) => {
     say()
     return el
   }
-  const start = Math.max(0, items.findIndex(([, , on]) => on))
   const offered = (title, more) => h('button.kit-own-more', {
     type: 'button',
     tabindex: -1,
@@ -6716,21 +6807,199 @@ export const ownList = (given, opts = {}) => {
         [box.left, box.bottom + 4])
     }
   }, icon('more'))
-  const list = h('div.kit-own-list', { role: 'listbox', 'aria-label': label },
-    items.map(([title, about, on, press, end, more], i) =>
-      h('div.kit-own-line', { role: 'presentation' },
-        h('button.kit-own-item', {
-          type: 'button',
-          role: 'option',
-          'aria-selected': String(Boolean(on)),
-          tabindex: i === start ? 0 : -1,
-          onclick: press
-        },
-        h('span.kit-own-item-name', {},
-          h('b', {}, title), about ? h('small', {}, about) : null),
-        end ? h('span.kit-own-item-end', {}, end) : null),
-        favourites ? star(title) : null,
-        more?.length ? offered(title, more) : null)))
+  const field = ({ title, kind }) => {
+    const tags = kind === 'tags'
+    const el = h('input.kit-find.kit-own-typing', {
+      type: 'text',
+      value: tags ? tagsOf(title).join(', ') : title,
+      placeholder: tags ? 'Tags, with commas between' : '',
+      'aria-label': tags ? `Tags for ${title}` : `Name of ${title}`
+    })
+    el.addEventListener('keydown', (event) => {
+      event.stopPropagation()
+      if (event.key === 'Enter') typed(el.value)
+      if (event.key !== 'Escape') return
+      typing = null
+      draw()
+      show(place)
+    })
+    // Going elsewhere keeps what was typed, unless it was refused.
+    el.addEventListener('blur', () => {
+      if (typing?.title !== title || !el.isConnected) return
+      if (el.getAttribute('aria-invalid') !== 'true') return typed(el.value)
+      typing = null
+      draw()
+    })
+    return h('div.kit-own-line', { role: 'presentation' }, el)
+  }
+  const line = ([title, about, on, press, end, more], at) => {
+    if (typing?.title === title) return field(typing)
+    const does = all(title, more)
+    let down = null
+    let off = false
+    const item = h('button.kit-own-item', {
+      type: 'button',
+      role: 'option',
+      'data-at': at,
+      'aria-selected': String(Boolean(on)),
+      'aria-checked': several ? String(kept.picked.has(title)) : null,
+      'aria-posinset': long() ? at + 1 : null,
+      'aria-setsize': long() ? items.length : null,
+      tabindex: at === place ? 0 : -1,
+      onclick: (event) => {
+        if (off) return
+        place = at
+        if (several && (event.ctrlKey || event.metaKey || event.shiftKey)) {
+          return pickTo(at, {
+            ctrlKey: event.ctrlKey || event.metaKey, shiftKey: event.shiftKey
+          })
+        }
+        anchor = title
+        if (kept.picked.size) unpick()
+        heard.stop()
+        press()
+      },
+      onpointerdown: (event) => {
+        off = false
+        down = [event.clientX, event.clientY]
+      },
+      onpointermove: (event) => {
+        if (!event.buttons) return heard.at(title, event)
+        if (!opts.out || off || !down) return
+        const far = Math.hypot(event.clientX - down[0], event.clientY - down[1])
+        if (far < DRAGGED_OFF) return
+        off = true
+        heard.stop()
+        opts.out(title)
+      }
+    },
+    h('span.kit-own-item-name', {},
+      h('b', {}, title), about ? h('small', {}, about) : null),
+    end ? h('span.kit-own-item-end', {}, end) : null)
+    return h('div.kit-own-line', { role: 'presentation' }, item,
+      favourites ? star(title) : null,
+      does.length ? offered(title, does) : null)
+  }
+
+  // ---- what of it is drawn: all, or of a long one what is in sight
+
+  const scroller = () => {
+    for (let el = list.parentElement; el; el = el.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(el).overflowY)) return el
+    }
+    return null
+  }
+  const stepOf = () => {
+    const [a, b] = list.children
+    return b ? b.offsetTop - a.offsetTop : 0
+  }
+  // The scroller's top and height in rows of the list.
+  const sight = (view) => {
+    const [step, box] = [stepOf(), list.getBoundingClientRect()]
+    if (!step || !box.height) return null
+    const zoom = box.height / list.offsetHeight
+    const top = (view.getBoundingClientRect().top - box.top) / zoom
+    return { step, top: top / step, rows: view.clientHeight / step }
+  }
+  const spanOf = () => {
+    if (!long()) return [0, items.length]
+    const view = list.isConnected && scroller()
+    const seen = view && sight(view)
+    if (!seen) return [0, SPARE * 2]
+    const start = Math.floor(seen.top) - SPARE
+    const most = items.length - 1
+    return [Math.max(0, Math.min(start, most)),
+      Math.max(1, Math.min(start + Math.ceil(seen.rows) + SPARE * 2, items.length))]
+  }
+  const draw = () => {
+    // Asked of the rows there are, before they go.
+    const span = spanOf()
+    const inside = list.contains(document.activeElement)
+    ;[from, to] = span
+    list.toggleAttribute('data-long', long())
+    list.style.setProperty('--before', from)
+    list.style.setProperty('--after', items.length - to)
+    list.replaceChildren(...items.slice(from, to)
+      .map((item, i) => line(item, from + i)))
+    // Its place may be on a row that is not drawn: the list has it.
+    const drawn = place >= from && place < to
+    list.tabIndex = drawn ? -1 : 0
+    if (inside) (rowAt(place) ?? list).focus({ preventScroll: true })
+    say()
+  }
+  const rowAt = (at) => list.querySelector(`.kit-own-item[data-at="${at}"]`)
+  // The keyboard on the row at `at`, brought into sight if it is not.
+  const show = (at) => {
+    place = Math.max(0, Math.min(items.length - 1, at))
+    const view = long() && scroller()
+    const seen = view && sight(view)
+    if (seen) {
+      const by = place < seen.top ? place - seen.top
+        : Math.max(0, place + 1 - seen.top - seen.rows)
+      view.scrollTop += by * seen.step
+      if (by || !rowAt(place)) draw()
+    }
+    list.querySelector('[tabindex="0"]')?.setAttribute('tabindex', -1)
+    const row = rowAt(place)
+    row?.setAttribute('tabindex', 0)
+    row?.focus()
+  }
+  // Told where it stands once it is on the page, and as that changes.
+  const watch = () => {
+    let view = null
+    const moved = () => {
+      if (!list.isConnected) return gone()
+      const [start, end] = spanOf()
+      const enough = start >= from - SPARE / 2 && start <= from + SPARE / 2 &&
+        end <= to + SPARE / 2
+      if (long() && !typing && !enough) draw()
+    }
+    const sized = new ResizeObserver(() => {
+      if (!list.isConnected) return gone()
+      if (!view) {
+        view = scroller()
+        view?.addEventListener('scroll', moved)
+        if (view) sized.observe(view)
+      }
+      moved()
+    })
+    const gone = () => {
+      view?.removeEventListener('scroll', moved)
+      sized.disconnect()
+    }
+    sized.observe(list)
+  }
+
+  // ---- the line of tags over it, and what can be done to those picked
+
+  const tagsLine = known.length ? h('div.kit-tags.kit-own-tags') : null
+  const bar = several ? h('div.kit-own-several') : null
+  const narrow = (one) => {
+    kept.wanted = kept.wanted.includes(one)
+      ? kept.wanted.filter((it) => it !== one)
+      : [...kept.wanted, one]
+    items = shown()
+    place = Math.max(0, items.findIndex(([, , on]) => on))
+    draw()
+  }
+  const say = () => {
+    // Only the tags that would leave something, and those narrowed to.
+    const left = new Set(items.flatMap(([title]) => tagsOf(title)))
+    tagsLine?.replaceChildren(...known.filter((one) => left.has(one))
+      .map((one) => pill(one, kept.wanted.includes(one), () => narrow(one))))
+    if (!bar) return
+    const many = kept.picked.size
+    bar.toggleAttribute('hidden', !many)
+    bar.replaceChildren(...many
+      ? [h('span', { role: 'status' }, `${many} picked`),
+          h('span.kit-space'),
+          ...several.map(([name, run]) => pill(name, false, () => doToAll(run))),
+          pill('None', false, unpick)]
+      : [])
+  }
+
+  // ---- the keyboard
+
   const STEP = {
     ArrowUp: (at) => at - 1,
     ArrowDown: (at) => at + 1,
@@ -6738,34 +7007,93 @@ export const ownList = (given, opts = {}) => {
     End: () => items.length - 1
   }
   list.addEventListener('keydown', (event) => {
-    const lines = [...list.children]
-    const at = lines.findIndex((line) => line.contains(document.activeElement))
-    if (at < 0) return
-    const across = [...lines[at].children]
-    const [row] = across
-    const onRow = document.activeElement === row
-    const side = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
-    if (side) {
-      return across[across.indexOf(document.activeElement) + side]?.focus()
-    }
-    if (!onRow) return
+    const { key } = event
+    const held = document.activeElement
+    const row = rowAt(place)
+    const across = [...row?.parentElement.children ?? []]
+    const side = { ArrowLeft: -1, ArrowRight: 1 }[key]
+    if (side) return across[across.indexOf(held) + side]?.focus()
+    if (held !== row && held !== list) return
     // Picked here and not left to the button, so that it is one pick
     // however the key reached the page.
-    if (event.key === 'Enter' || event.key === ' ') {
+    if (key === 'Enter' || key === ' ') {
       event.preventDefault()
-      return row.click()
+      if (several && event.ctrlKey) return pickTo(place, event)
+      return row?.click()
     }
-    const does = items[at][5]?.find(([, , key]) => key === event.key)
-    if (does) {
+    if (kept.picked.size && key === 'Escape') {
+      event.stopPropagation()
+      return unpick()
+    }
+    if (several && key.toLowerCase() === 'a' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault()
-      return does[1]()
+      kept.picked = new Set(items.map(([title]) => title))
+      return draw()
     }
-    if (!STEP[event.key]) return
+    const [title, , , , , more] = items[place]
+    const many = kept.picked.size && several.find(([, , one]) => one === key)
+    const does = all(title, more).find(([, , one]) => one === key)
+    if (many || does) {
+      event.preventDefault()
+      return many ? doToAll(many[1]) : does[1]()
+    }
+    if (!STEP[key]) return
     event.preventDefault()
-    const to = Math.max(0, Math.min(lines.length - 1, STEP[event.key](at)))
-    lines[to].querySelector('.kit-own-item').focus()
+    if (several && event.shiftKey && !kept.picked.size) anchor = title
+    show(STEP[key](place))
+    if (several && event.shiftKey) pickTo(place, event)
   })
-  return list
+  // The keyboard given back to a row, by whoever drew this one again.
+  list.addEventListener('kit-own-at', ({ detail }) => show(detail))
+  draw()
+  if (long()) watch()
+  return tagsLine || bar
+    ? h('div.kit-own-box', {}, tagsLine, list, bar)
+    : list
+}
+
+// How many rows a list has before only those in sight are drawn, how
+// many more are drawn each way, and how far a press goes before the row
+// is being dragged off.
+const LONG = 120
+const SPARE = 16
+const DRAGGED_OFF = 6
+
+// A row heard as it is pointed at: only by a pointer that is really
+// moving, as a list drawn again under a still one must change nothing.
+// It ends when the pointer is on no row, at Escape, and when the panel
+// goes, whichever list was there when it began.
+const hearing = (kept, { hear, quiet = () => {} }) => {
+  const stop = () => {
+    if (!kept.heard) return
+    kept.heard.watch.abort()
+    kept.heard = null
+    quiet()
+  }
+  const begin = (title) => {
+    const watch = kept.heard?.watch ?? new AbortController()
+    if (!kept.heard) {
+      const on = { signal: watch.signal, capture: true }
+      window.addEventListener('pointermove', ({ target }) => {
+        if (!target.closest?.('.kit-own-item')) stop()
+      }, on)
+      window.addEventListener('keydown', ({ key }) => {
+        if (key === 'Escape') stop()
+      }, on)
+      window.addEventListener('kit-panel', stop, on)
+      document.documentElement.addEventListener('pointerleave', stop,
+        { signal: watch.signal })
+    }
+    kept.heard = { title, watch }
+    hear(title)
+  }
+  return {
+    stop,
+    at: (title, { movementX, movementY }) => {
+      if (!hear || (!movementX && !movementY)) return
+      if (kept.heard?.title !== title) begin(title)
+    }
+  }
 }
 
 // A field to type in to find one of a product's own things: `said()`
@@ -6913,10 +7241,16 @@ const heldIn = (box) => {
   if (at < 0) return null
   // On a row of a list it goes back to the row in the same place, or
   // the last if that one has gone, and never to a row's button.
-  const rows = () => [...box.querySelectorAll('.kit-own-item')]
-  const row = rows().indexOf(document.activeElement)
-  if (row >= 0) {
-    return () => (rows()[Math.min(row, rows().length - 1)] ?? all()[0])?.focus()
+  // A long list draws only what is in sight, so the list is asked.
+  const lists = () => [...box.querySelectorAll('.kit-own-list')]
+  const list = lists().findIndex((el) => el.contains(document.activeElement))
+  const row = document.activeElement.dataset.at
+  if (row) {
+    return () => {
+      const now = lists()[list]
+      if (!now) return all()[0]?.focus()
+      now.dispatchEvent(new CustomEvent('kit-own-at', { detail: Number(row) }))
+    }
   }
   return () => {
     const el = all()[at]

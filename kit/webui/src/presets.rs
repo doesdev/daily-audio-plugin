@@ -1005,7 +1005,7 @@ mod tests {
         let all = tell(json!({ "type": "preset-opens", "name": "Kick" }));
         assert_eq!(all["opens"], "Kick");
         let all = tell(json!({ "type": "preset-delete", "name": "Kick" }));
-        assert_eq!(rows(&all), [snare.clone()]);
+        assert_eq!(rows(&all), std::slice::from_ref(&snare));
         let all = tell(json!({ "type": "preset-back", "name": "Kick" }));
         assert_eq!(rows(&all), [("Kick".into(), drums, 0.7), snare]);
         fs::remove_dir_all(&dir).unwrap();

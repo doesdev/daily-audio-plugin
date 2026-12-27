@@ -5426,6 +5426,248 @@ test('a favourite in a list is starred where it is and comes first from then on'
   })
 })
 
+// ---- a long list, heard, named, tagged and picked from by the handful
+
+const OWN = '.kit-drawer .kit-own-list'
+const rowNames = `[...document.querySelectorAll('${OWN} .kit-own-item b')]
+  .map((el) => el.textContent)`
+const onRow = `document.activeElement.querySelector('b')?.textContent ?? ''`
+const openLoops = async (tab) => {
+  await click(tab, { sel: '.kit-starts', text: 'Loops' })
+}
+const onLoops = (fn) => onGallery('loops', [], async (tab) => {
+  await openLoops(tab)
+  await fn(tab)
+})
+const rowOf = (name) => `[...document.querySelectorAll('${OWN} .kit-own-item')]
+  .find((el) => el.querySelector('b').textContent === '${name}')`
+// A pointer's own doings on a row, with the keys held as it was pressed.
+const point = (tab, name, type, given = {}) => tab.evaluate(`(() => {
+  const el = ${rowOf(name)}
+  const box = el.getBoundingClientRect()
+  el.dispatchEvent(new PointerEvent('${type}', {
+    bubbles: true, movementX: 3, buttons: 0, clientX: box.left + 20,
+    clientY: box.top + 10, ...${JSON.stringify(given)}
+  }))
+  return true
+})()`)
+const pressRow = (tab, name, keys = {}) => tab.evaluate(`(() => {
+  ${rowOf(name)}.dispatchEvent(new MouseEvent('click', {
+    bubbles: true, ...${JSON.stringify(keys)}
+  }))
+  return true
+})()`)
+
+test('a list of thousands draws what is in sight and is walked end to end', async (assert) => {
+  await onLoops(async (tab) => {
+    const count = `document.querySelectorAll('${OWN} .kit-own-line').length`
+    const body = `document.querySelector('.kit-drawer-rows')`
+    const settled = () => tab.evaluate(
+      `new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`)
+    await settled()
+    assert.true(await tab.evaluate(count) < 80, 'only some are made')
+    // It is as long as if they all were.
+    const step = await tab.evaluate(`(() => {
+      const [a, b] = document.querySelectorAll('${OWN} .kit-own-line')
+      return b.offsetTop - a.offsetTop
+    })()`)
+    const tall = await tab.evaluate(`document.querySelector('${OWN}').offsetHeight`)
+    assert.true(Math.abs(tall - step * 5000) < step, `${tall} of ${step * 5000}`)
+
+    // Whatever is scrolled to is there, at its place.
+    await tab.evaluate(`(${body}.scrollTop = ${step * 2500}) && true`)
+    await settled()
+    const seen = await tab.evaluate(`(() => {
+      const box = ${body}.getBoundingClientRect()
+      const at = document.elementFromPoint(box.left + 60, box.top + box.height / 2)
+      return at.closest('.kit-own-line')?.querySelector('b').textContent ?? ''
+    })()`)
+    const at = Number(seen.replace('Loop ', ''))
+    assert.true(at > 2490 && at < 2520, seen)
+    assert.true(await tab.evaluate(count) < 80)
+
+    // The keyboard goes from one end to the other and never falls out.
+    await tab.evaluate(`${body}.scrollTop = 0; true`)
+    await settled()
+    await tab.evaluate(`document.querySelector('${OWN} [tabindex="0"]').focus() ?? true`)
+    for (const [key, name] of [['End', 'Loop 5000'], ['ArrowUp', 'Loop 4999'],
+      ['Home', 'Loop 1'], ['ArrowDown', 'Loop 2']]) {
+      await STEPS.key(tab, [key])
+      assert.is(await tab.evaluate(onRow), name, key)
+      assert.true(await tab.evaluate(`(() => {
+        const [box, el] = [${body}, document.activeElement]
+          .map((one) => one.getBoundingClientRect())
+        return el.top >= box.top - 1 && el.bottom <= box.bottom + 1
+      })()`), `${name} is in sight`)
+    }
+    // Its place is kept while it is scrolled out of what is made.
+    await tab.evaluate(`${body}.scrollTop = ${step * 3000}; true`)
+    await settled()
+    await STEPS.key(tab, ['ArrowDown'])
+    assert.is(await tab.evaluate(onRow), 'Loop 3')
+    // And said to who cannot see how many there are.
+    assert.deepEqual(await tab.evaluate(
+      `['aria-posinset', 'aria-setsize'].map((name) => document.activeElement.getAttribute(name))`),
+    ['3', '5000'])
+    // Drawn again by the product, the keyboard and the place are kept.
+    await STEPS.key(tab, ['End'])
+    await STEPS.key(tab, ['Enter'])
+    assert.is(await tab.evaluate(onRow), 'Loop 5000')
+    assert.is(await tab.evaluate('window.loops.chosen'), 'Loop 5000')
+  })
+})
+
+test('a row is heard by pointing at it, and leaving it any way ends that', async (assert) => {
+  await onLoops(async (tab) => {
+    const heard = () => tab.evaluate('window.loops.heard.splice(0).join()')
+    await point(tab, 'Loop 2', 'pointermove')
+    await point(tab, 'Loop 2', 'pointermove')
+    assert.is(await heard(), 'Loop 2')
+    await point(tab, 'Loop 3', 'pointermove')
+    assert.is(await heard(), 'Loop 3')
+    // A list that moved under a still pointer changes nothing.
+    await point(tab, 'Loop 4', 'pointermove', { movementX: 0 })
+    assert.is(await heard(), '')
+    // Off the rows.
+    await tab.evaluate(`document.querySelector('.kit-drawer .kit-panel-bar')
+      .dispatchEvent(new PointerEvent('pointermove', { bubbles: true, movementX: 3 })) || true`)
+    assert.is(await heard(), 'quiet')
+    // Picked: what was tried is put back before the pick.
+    await point(tab, 'Loop 2', 'pointermove')
+    await pressRow(tab, 'Loop 2')
+    assert.is(await heard(), 'Loop 2,quiet')
+    assert.is(await tab.evaluate('window.loops.chosen'), 'Loop 2')
+    // The drawer shut from the keyboard with the pointer still there.
+    await point(tab, 'Loop 3', 'pointermove')
+    await STEPS.key(tab, ['Escape'])
+    assert.is(await heard(), 'Loop 3,quiet')
+  })
+})
+
+test('a row is given a new name where it stands', async (assert) => {
+  const field = '.kit-own-typing'
+  const type = (words) => `(() => {
+    document.querySelector('${field}').value = ${JSON.stringify(words)}
+    return true
+  })()`
+  await onLoops(async (tab) => {
+    await tab.evaluate(`document.querySelector('${OWN} [tabindex="0"]').focus() ?? true`)
+    await STEPS.key(tab, ['ArrowDown'])
+    await STEPS.key(tab, ['F2'])
+    assert.is(await tab.evaluate(`document.querySelector('${field}').value`), 'Loop 2')
+    assert.true(await tab.evaluate(`document.activeElement.matches('${field}')`))
+    await tab.evaluate(type(' Break '))
+    await STEPS.key(tab, ['Enter'])
+    assert.deepEqual((await tab.evaluate(rowNames)).slice(0, 3), ['Loop 1', 'Break', 'Loop 3'])
+    // The keyboard is back on the row, by its new name.
+    assert.is(await tab.evaluate(onRow), 'Break')
+
+    // Refused: it stays to be put right, and Escape leaves it as it was.
+    await STEPS.key(tab, ['F2'])
+    await tab.evaluate(type('Loop 3'))
+    await STEPS.key(tab, ['Enter'])
+    assert.is(await tab.evaluate(
+      `document.querySelector('${field}').getAttribute('aria-invalid')`), 'true')
+    assert.is(await tab.evaluate(`document.querySelector('${field}').value`), 'Loop 3')
+    await STEPS.key(tab, ['Escape'])
+    assert.is(await tab.evaluate(onRow), 'Break')
+    assert.true(await has(tab, '.kit-drawer'))
+    // From the row's own button too.
+    await click(tab, '[aria-label="More for Loop 3"]')
+    await click(tab, { sel: '.kit-pop button', text: 'Rename' })
+    assert.is(await tab.evaluate(`document.querySelector('${field}').value`), 'Loop 3')
+  })
+})
+
+test('a list is narrowed by the tags its rows have, and a row is tagged where it stands', async (assert) => {
+  const pressed = `[...document.querySelectorAll('.kit-own-tags [aria-pressed="true"]')]
+    .map((el) => el.textContent).join()`
+  await onLoops(async (tab) => {
+    const first = async () => (await tab.evaluate(rowNames)).slice(0, 3).join()
+    await click(tab, { sel: '.kit-own-tags .kit-option', text: 'Drums' })
+    assert.is(await first(), 'Loop 2,Loop 4,Loop 6')
+    await click(tab, { sel: '.kit-own-tags .kit-option', text: 'Slow' })
+    assert.is(await first(), 'Loop 6,Loop 12,Loop 18')
+    // Kept while the product draws the list again.
+    await pressRow(tab, 'Loop 12')
+    assert.is(await first(), 'Loop 6,Loop 12,Loop 18')
+    assert.is(await tab.evaluate(pressed), 'Drums,Slow')
+    await click(tab, { sel: '.kit-own-tags .kit-option', text: 'Drums' })
+    assert.is(await first(), 'Loop 3,Loop 6,Loop 9')
+
+    await click(tab, '[aria-label="More for Loop 3"]')
+    await click(tab, { sel: '.kit-pop button', text: 'Tags' })
+    await tab.evaluate(`(document.querySelector('.kit-own-typing').value = 'slow, Mine') && true`)
+    await STEPS.key(tab, ['Enter'])
+    // A word already in use keeps how it is written.
+    assert.deepEqual(await tab.evaluate(`window.loops.tags['Loop 3']`), ['Slow', 'Mine'])
+    await click(tab, { sel: '.kit-own-tags .kit-option', text: 'Mine' })
+    assert.deepEqual(await tab.evaluate(rowNames), ['Loop 3'])
+    // The last with a tag loses it: the list is not left narrowed to none.
+    await click(tab, '[aria-label="More for Loop 3"]')
+    await click(tab, { sel: '.kit-pop button', text: 'Tags' })
+    await tab.evaluate(`document.querySelector('.kit-own-typing').value = 'Slow'; true`)
+    await STEPS.key(tab, ['Enter'])
+    assert.is(await tab.evaluate(pressed), 'Slow')
+    assert.is(await first(), 'Loop 3,Loop 6,Loop 9')
+  })
+})
+
+test('several rows are picked at once, and one thing is done to them all', async (assert) => {
+  const picked = `[...document.querySelectorAll('${OWN} [aria-checked="true"] b')]
+    .map((el) => el.textContent).join()`
+  const bar = '.kit-own-several:not([hidden])'
+  await onLoops(async (tab) => {
+    const chosen = await tab.evaluate('window.loops.chosen')
+    assert.false(await has(tab, bar))
+    await pressRow(tab, 'Loop 2', { ctrlKey: true })
+    await pressRow(tab, 'Loop 5', { shiftKey: true })
+    await pressRow(tab, 'Loop 3', { ctrlKey: true })
+    assert.is(await tab.evaluate(picked), 'Loop 2,Loop 4,Loop 5')
+    assert.true((await text(tab, bar)).startsWith('3 picked'))
+    // None of that chose one, or moved a row from under the pointer.
+    assert.is(await tab.evaluate('window.loops.chosen'), chosen)
+    await click(tab, { sel: `${bar} button`, text: 'Delete' })
+    assert.deepEqual((await tab.evaluate(rowNames)).slice(0, 3), ['Loop 1', 'Loop 3', 'Loop 6'])
+    assert.false(await has(tab, bar))
+
+    // By key: Shift with the arrows, Ctrl A for all, Delete, and Escape.
+    await tab.evaluate(`document.querySelector('${OWN} [tabindex="0"]').focus() ?? true`)
+    await STEPS.key(tab, ['Home'])
+    await STEPS.key(tab, ['ArrowDown', { shift: true }])
+    assert.is(await tab.evaluate(picked), 'Loop 1,Loop 3')
+    await STEPS.key(tab, ['Escape'])
+    assert.is(await tab.evaluate(picked), '')
+    assert.true(await has(tab, '.kit-drawer'))
+    await STEPS.key(tab, ['a', { ctrl: true }])
+    assert.true((await text(tab, bar)).startsWith('4997 picked'))
+    // A plain press is one again.
+    await pressRow(tab, 'Loop 6')
+    assert.is(await tab.evaluate(picked), '')
+    assert.is(await tab.evaluate('window.loops.chosen'), 'Loop 6')
+  })
+})
+
+test('a row dragged off is given to the product, and is not a press', async (assert) => {
+  await onLoops(async (tab) => {
+    const chosen = await tab.evaluate('window.loops.chosen')
+    const outs = () => tab.evaluate('window.loops.out.splice(0).join()')
+    await point(tab, 'Loop 2', 'pointerdown', { buttons: 1, clientX: 100, clientY: 100 })
+    await point(tab, 'Loop 2', 'pointermove', { buttons: 1, clientX: 102, clientY: 101 })
+    assert.is(await outs(), '', 'a hand that is not quite still')
+    await point(tab, 'Loop 2', 'pointermove', { buttons: 1, clientX: 112, clientY: 100 })
+    await point(tab, 'Loop 2', 'pointermove', { buttons: 1, clientX: 130, clientY: 100 })
+    assert.is(await outs(), 'Loop 2')
+    await pressRow(tab, 'Loop 2')
+    assert.is(await tab.evaluate('window.loops.chosen'), chosen)
+    // Nothing was heard on the way, and the next press is one.
+    assert.is(await tab.evaluate('window.loops.heard.join()'), '')
+    await point(tab, 'Loop 2', 'pointerdown', { buttons: 1 })
+    await pressRow(tab, 'Loop 2')
+    assert.is(await tab.evaluate('window.loops.chosen'), 'Loop 2')
+  })
+})
+
 test('what is put away gives the keyboard back to what opened it', async (assert) => {
   const at = `(({ activeElement: el }) => el === document.body
     ? 'nothing'

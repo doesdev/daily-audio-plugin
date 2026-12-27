@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- A list of a product's own things can be heard by pointing at a row, renamed where a row stands, narrowed by tags, picked from by the handful with Ctrl and Shift, and dragged from. One of thousands opens as quickly as one of ten.
 - The presets a plugin comes with are tagged by what they are for: Bass, Drums, Voice, Gentle. Where there are enough of them the tags stand over the list to narrow it.
 - Sort your presets into folders on disk and each folder is one more thing to narrow the list by.
 - Rename a preset of your own where you tag it. Its star, its tags and its being what new ones open with go with it.

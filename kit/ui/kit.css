@@ -1541,6 +1541,42 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   min-height: 0;
   padding: 6px 0;
 }
+.kit-own-list:focus { outline: none; }
+
+/* One of thousands has only what is in sight drawn, every row the same
+   height, and room above and below for as many as are not. */
+.kit-own-list[data-long] {
+  --step: calc(var(--target) + 14px);
+  padding-top: calc(6px + var(--before) * var(--step));
+  padding-bottom: calc(6px + var(--after) * var(--step));
+  overflow-anchor: none;
+}
+.kit-own-list[data-long] .kit-own-line { height: calc(var(--step) - 4px); }
+.kit-own-list[data-long] b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kit-own-box { min-width: 0; }
+.kit-own-tags { padding: 8px 0 2px; }
+.kit-own-typing { flex: 1 1 0; width: 0; outline-offset: -2px; }
+.kit-own-typing[aria-invalid='true'] { box-shadow: inset 0 0 0 2px var(--alert); }
+
+/* What can be done to those picked, over the foot of the list: it moves
+   no row as it comes. */
+.kit-own-several {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--track);
+  font-size: 14px;
+}
+.kit-own-several[hidden] { display: none; }
 
 /* A row and, where there is more to do to it, the button for that
    at its end, outside what a press on the row takes in. */
@@ -1600,6 +1636,11 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 }
 
 .kit-own-item:hover { background: var(--track); }
+
+.kit-own-item[aria-checked='true'] {
+  background: var(--track);
+  box-shadow: inset 4px 0 0 var(--ink);
+}
 
 .kit-own-item[aria-selected='true'] {
   background: var(--chosen);

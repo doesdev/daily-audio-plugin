@@ -1150,6 +1150,23 @@ export const SCENES = [
       ['away']
     ]
   },
+  // A list of thousands: narrowed, three picked, and one being named.
+  {
+    name: 'list-long',
+    page: 'loops',
+    size: [960, 640],
+    steps: [
+      ['click', { sel: '.kit-starts', text: 'Loops' }],
+      ['click', { sel: '.kit-own-tags .kit-option', text: 'Drums' }],
+      ['focus', '.kit-own-item'],
+      ['key', 'Home'],
+      ['key', 'ArrowDown', { shift: true }],
+      ['key', 'ArrowDown', { shift: true }],
+      ['key', 'ArrowDown'],
+      ['key', 'F2'],
+      ['away']
+    ]
+  },
   // Presets as a plugin tags its own, one of a person's in a folder, and
   // that one being named.
   {

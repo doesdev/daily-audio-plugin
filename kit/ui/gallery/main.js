@@ -197,6 +197,54 @@ const PAGES = {
         slider(ui.p.cutoff, { ui, title: 'Filter', from: 'Closed', to: 'Open' })),
       foot(ui, toggle(ui.p.freeze, { ui })))
   ],
+  // A list of thousands of a product's own things, with all that can be
+  // done to one. What was asked of the product is kept for the tests.
+  loops: (ui) => {
+    const kept = {}
+    const loops = { chosen: 'Loop 1', heard: [], out: [], tags: {} }
+    window.loops = loops
+    let names = Array.from({ length: 5000 }, (_, i) => `Loop ${i + 1}`)
+    names.forEach((name, i) => {
+      loops.tags[name] = [
+        (i + 1) % 2 ? 'Bass' : 'Drums', (i + 1) % 3 ? 'Quick' : 'Slow'
+      ]
+    })
+    const drop = (gone) => {
+      names = names.filter((name) => !gone.includes(name))
+    }
+    const list = (again) => ownList(names.map((name) => [
+      name, loops.tags[name].join(', '), name === loops.chosen, () => {
+        loops.chosen = name
+        again()
+      }, '0:08', [['Delete', () => { drop([name]); again() }, 'Delete']]
+    ]), {
+      label: 'Loops',
+      kept,
+      hear: (name) => loops.heard.push(name),
+      quiet: () => loops.heard.push('quiet'),
+      rename: (name, to) => {
+        if (names.includes(to)) return false
+        names = names.map((one) => one === name ? to : one)
+        loops.tags[to] = loops.tags[name]
+        if (loops.chosen === name) loops.chosen = to
+        again()
+      },
+      tags: (name) => loops.tags[name],
+      tag: (name, tags) => {
+        loops.tags[name] = tags
+        again()
+      },
+      several: [['Delete', (gone) => { drop(gone); again() }, 'Delete']],
+      out: (name) => loops.out.push(name)
+    })
+    return [
+      glass(header(ui), stage(picture(ui, curve(ui)))),
+      sheet(values(value(ui.p.drive, { ui }), value(ui.p.mix, { ui })),
+        foot(ui, starts('Loops', drawer(ui, 'Loops', [
+          { name: 'Loops', own: (again) => [list(again)] }
+        ]))))
+    ]
+  },
   // A product of its own: its wordmark and who made it, and a
   // transport, where a daily plugin has the mark and its name.
   product: (ui) => {
