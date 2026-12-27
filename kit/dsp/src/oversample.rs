@@ -754,11 +754,68 @@ impl Twice {
     }
 }
 
+/// What a bend tells `Need` of itself. A bend that is only a smooth
+/// curve gives how far up it the sound reaches, as a plain number.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Reach {
+    /// How far up its curve the sound reaches (`f32::INFINITY` for a
+    /// curve with a corner in reach).
+    pub up: f32,
+    /// The jumps it lately makes in the sound, each rounded off as
+    /// `Lag` rounds them: the root of the sum of their squares in a
+    /// second. Nought for a smooth curve.
+    pub jumps: f32,
+    /// The same of the corners it makes: the jumps in the sound's
+    /// slope, in full scales a second.
+    pub corners: f32,
+}
+
+impl Reach {
+    /// Two bends on one sound: the furthest either reaches, and the
+    /// jumps and corners of both.
+    pub fn with(self, other: Self) -> Self {
+        Self {
+            up: self.up.max(other.up),
+            jumps: self.jumps.hypot(other.jumps),
+            corners: self.corners.hypot(other.corners),
+        }
+    }
+}
+
+impl From<f32> for Reach {
+    fn from(up: f32) -> Self {
+        Self {
+            up,
+            ..Self::default()
+        }
+    }
+}
+
+// How loud what folds of a bend's jumps and corners is, from the band
+// that is heard, at the running rate `rate`.
+//
+// A jump holds every pitch, falling only as the pitch rises, and a
+// corner falls as its square; so unlike a smooth curve's harmonics
+// they never run out, and each doubling buys a set amount. What folds
+// into hearing starts at the rate less the top of hearing and is
+// loudest there. A jump out of `Lag` has been smoothed over a sample
+// three times and sharpened a little, which leaves a deep hole at the
+// rate itself; a corner has not. Both come within 6 dB of what is
+// measured, and mostly over it.
+fn folded(rate: f32, heard: f32, jumps: f32, corners: f32) -> f32 {
+    let first = 2.0 * PI * (rate - heard);
+    let near = PI * heard / rate;
+    let hole = near.sin() / (PI - near);
+    let sharp = 1.0 + 0.5 * near.sin() * near.sin();
+    let jumps = jumps * hole.powi(3) * sharp / first * (2.0 * heard / 7.0).sqrt();
+    let corners = corners / (first * first) * (2.0 * heard).sqrt();
+    jumps.hypot(corners)
+}
+
 /// Chooses a rate from the sound: `next` is given each sample going
-/// into the bend and how far up its curve that sample reaches
-/// (`f32::INFINITY` for a curve with a corner in reach), and answers
-/// with the lowest rate, as a power of two, that keeps what folds
-/// under `FLOOR`.
+/// into the bend and what the bend says of itself (`Reach`), and
+/// answers with the lowest rate, as a power of two, that keeps what
+/// folds under `FLOOR`.
 ///
 /// A curve as smooth as `tanh` makes harmonics that fall away by a
 /// steady ratio from one to the next, and how fast depends on how far
@@ -767,11 +824,13 @@ impl Twice {
 /// harmonic that can fold into hearing is the one that reaches past
 /// the running rate less the top of hearing, so the faster the sound
 /// moves and the harder it is driven, the higher the rate has to be.
+/// A bend that is not smooth, as steel is not, says what jumps and
+/// corners it makes, and the rate is high enough for those too.
 /// A rate is taken up at once and let go slowly.
 #[derive(Debug, Clone, Copy)]
 pub struct Need {
     rate: f32,
-    reach: f32,
+    reach: Reach,
     size: f32,
     slope: f32,
     last: f32,
@@ -789,7 +848,7 @@ impl Need {
     pub fn new(rate: f32) -> Self {
         Self {
             rate,
-            reach: 0.0,
+            reach: Reach::default(),
             size: 0.0,
             slope: 0.0,
             last: 0.0,
@@ -807,7 +866,20 @@ impl Need {
 
     /// The lowest rate that would do for a sound reaching `reach` up
     /// the curve whose fastest part moves like a sine at `hz`.
-    pub fn wanted(rate: f32, reach: f32, hz: f32) -> usize {
+    pub fn wanted(rate: f32, reach: impl Into<Reach>, hz: f32) -> usize {
+        let Reach { up, jumps, corners } = reach.into();
+        let smooth = Self::smooth(rate, up, hz);
+        if jumps <= 0.0 && corners <= 0.0 {
+            return smooth;
+        }
+        let heard = (rate * 0.45).min(20_000.0);
+        (smooth..MOST)
+            .find(|k| folded(rate * (1 << k) as f32, heard, jumps, corners) <= FLOOR)
+            .unwrap_or(MOST)
+    }
+
+    // The same for a smooth curve alone.
+    fn smooth(rate: f32, reach: f32, hz: f32) -> usize {
         if !reach.is_finite() {
             return MOST;
         }
@@ -827,8 +899,13 @@ impl Need {
     }
 
     #[inline]
-    pub fn next(&mut self, x: f32, reach: f32) -> usize {
-        self.reach = reach.max(self.reach * self.fall);
+    pub fn next(&mut self, x: f32, reach: impl Into<Reach>) -> usize {
+        let reach = reach.into();
+        // The jumps and corners come already eased.
+        self.reach = Reach {
+            up: reach.up.max(self.reach.up * self.fall),
+            ..reach
+        };
         self.size = x.abs().max(self.size * self.fall);
         self.slope = (x - self.last).abs().max(self.slope * self.fall);
         self.last = x;
@@ -1419,6 +1496,240 @@ mod tests {
             / 1920.0;
         (0..1920).for_each(|i| left[i] -= top * if i % 2 == 0 { 1.0 } else { -1.0 });
         (left.iter().map(|v| v * v).sum::<f64>() / 1920.0).sqrt() as f32
+    }
+
+    // A tone at `hz` through a bend held at `log2` or, with `None`, at
+    // whatever is chosen: what folds, and the highest rate asked for.
+    // Two seconds, so that the lean a core starts with has leaked away.
+    fn folds<T: Bend>(
+        bend: T,
+        (hz, level): (f32, f32),
+        log2: Option<usize>,
+        f: impl Fn(&mut T, f32) -> f32,
+        choose: impl Fn(&mut Need, f32, &T) -> usize,
+    ) -> (f32, usize) {
+        let mut over = Oversampled::new(RATE, true, bend);
+        let mut need = Need::new(RATE);
+        let mut top = 0;
+        let out: Vec<f32> = sine(hz, 96_000)
+            .iter()
+            .map(|x| {
+                let x = x * level;
+                let chosen = choose(&mut need, x, over.inner());
+                top = top.max(chosen);
+                over.next(x, 0.0, log2.unwrap_or(chosen), |b, x, _| f(b, x))
+            })
+            .collect();
+        (strays(&out, hz), top)
+    }
+
+    fn core(drive: f32, size: f32, iron: f32) -> Transformer {
+        let mut core = Transformer::new(RATE);
+        core.set(IronShape {
+            drive,
+            size,
+            iron,
+            ..IronShape::default()
+        });
+        core
+    }
+
+    fn core_folds(core: Transformer, tone: (f32, f32), log2: Option<usize>) -> (f32, usize) {
+        folds(
+            core,
+            tone,
+            log2,
+            |core, x| core.next(x),
+            |need, x, core| need.next(x, core.reach()),
+        )
+    }
+
+    fn bell(hz: f32, drive: f32, iron: f32) -> crate::Inductor {
+        let mut coil = crate::Inductor::new(RATE);
+        let band = CoilBand {
+            kind: CoilKind::Bell,
+            hz,
+            gain_db: 15.0,
+            q: 3.0,
+        };
+        let size = 100.0;
+        coil.set(&band, &CoilShape { drive, size, iron });
+        coil
+    }
+
+    fn bell_folds(coil: crate::Inductor, tone: (f32, f32), log2: Option<usize>) -> (f32, usize) {
+        folds(
+            coil,
+            tone,
+            log2,
+            |coil, x| coil.next(x),
+            |need, x, coil| need.next(x, coil.reach()),
+        )
+    }
+
+    // Steel's lag lets go at a corner each time the flux has turned,
+    // which no smooth curve does, whether it is driven or not.
+    #[test]
+    fn the_rate_chosen_for_a_steel_core_keeps_what_folds_under_the_floor() {
+        // (drive, size, iron, hz, level)
+        let cases = [
+            (0.0, 60.0, 1.0, 175.0, 0.7),
+            (0.5, 60.0, 1.0, 325.0, 0.7),
+            (0.5, 60.0, 1.0, 1525.0, 0.7),
+            (1.0, 60.0, 0.3, 4025.0, 0.7),
+            (0.5, 400.0, 1.0, 6025.0, 0.7),
+            (0.5, 60.0, 0.1, 425.0, 0.2),
+        ];
+        for (drive, size, iron, hz, level) in cases {
+            let core = core(drive, size, iron);
+            let (left, chose) = core_folds(core, (hz, level), None);
+            assert!(
+                left < 3.0 * FLOOR,
+                "drive {drive}, size {size}, iron {iron}, {hz} Hz: chose {chose}, left {:.0} dB",
+                db(left)
+            );
+        }
+    }
+
+    #[test]
+    fn the_rate_chosen_for_a_coil_on_steel_keeps_what_folds_under_the_floor() {
+        // (band, drive, iron, hz, level)
+        let cases = [
+            (150.0, 0.3, 1.0, 175.0, 0.5),
+            (1000.0, 0.3, 1.0, 1025.0, 0.5),
+            (1000.0, 1.0, 0.3, 1025.0, 0.5),
+            (3000.0, 0.7, 1.0, 3025.0, 0.5),
+        ];
+        for (band, drive, iron, hz, level) in cases {
+            let (left, chose) = bell_folds(bell(band, drive, iron), (hz, level), None);
+            // The highest there is, is as near as it gets.
+            let allowed = if chose == MOST { 10.0 } else { 3.0 };
+            assert!(
+                left < allowed * FLOOR,
+                "band {band}, drive {drive}, iron {iron}: chose {chose}, left {:.0} dB",
+                db(left)
+            );
+        }
+    }
+
+    // Worked between samples, the lag folds no more at 4 times the
+    // rate than it did at 16 worked at them, which was 95 dB down here.
+    #[test]
+    fn a_steel_core_folds_little_at_four_times_the_rate() {
+        let held = |log2| db(core_folds(core(0.5, 60.0, 1.0), (1525.0, 0.7), Some(log2)).0);
+        assert!(held(0) < -52.0, "1x: {:.0} dB", held(0));
+        assert!(held(1) < -80.0, "2x: {:.0} dB", held(1));
+        assert!(held(2) < -100.0, "4x: {:.0} dB", held(2));
+    }
+
+    // A tone that never moves the flux through the lag's play has no
+    // corner in it, and none is to be guessed at.
+    #[test]
+    fn a_tone_too_small_for_the_lag_folds_nothing_at_any_rate() {
+        for hz in [9025.0, 15_025.0] {
+            for log2 in [0, 1] {
+                let left = db(core_folds(core(0.5, 60.0, 0.3), (hz, 0.5), Some(log2)).0);
+                assert!(left < -130.0, "{hz} Hz, log2 {log2}: {left:.0} dB");
+            }
+        }
+    }
+
+    // Steel as it was when its lag was worked at the samples, with
+    // nothing between them: what a core at 16 times is to sound like.
+    #[derive(Clone, Copy)]
+    struct Plainly {
+        rate: f64,
+        flux: f64,
+        lag: f64,
+        bent: f64,
+    }
+    impl Bend for Plainly {
+        fn retune(&mut self, rate: f32) {
+            self.rate = rate as f64;
+        }
+    }
+    impl Plainly {
+        fn next(&mut self, x: f32) -> f32 {
+            let scale = std::f64::consts::TAU * 60.0 / self.rate;
+            let leak = (-std::f64::consts::TAU * 1.5 / self.rate).exp();
+            self.flux = self.flux * leak + x as f64 * scale;
+            self.lag = self.lag.clamp(self.flux - 0.02, self.flux + 0.02);
+            let felt = 0.5 * (self.flux + self.lag);
+            let bent = (felt * 2.0).tanh() / 2.0 - self.flux;
+            let out = x as f64 + (bent - self.bent) / scale;
+            self.bent = bent;
+            out as f32
+        }
+    }
+
+    #[test]
+    fn at_sixteen_times_a_steel_core_sounds_as_it_did() {
+        let input: Vec<f32> = (sine(41.0, 48_000).iter())
+            .zip(sine(330.0, 48_000).iter().zip(&sine(2100.0, 48_000)))
+            .map(|(low, (mid, high))| 0.5 * low + 0.2 * mid + 0.1 * high)
+            .collect();
+        let was = Plainly {
+            rate: RATE as f64,
+            flux: 0.0,
+            lag: 0.0,
+            bent: 0.0,
+        };
+        let mut was = Oversampled::new(RATE, true, was);
+        let mut is = Oversampled::new(RATE, true, core(0.5, 60.0, 1.0));
+        let mut off = 0.0f64;
+        for (i, x) in input.iter().enumerate() {
+            let a = was.next(*x, 0.0, MOST, |core, x, _| core.next(x));
+            let b = is.next(*x, 0.0, MOST, |core, x, _| core.next(x));
+            if i >= 4_800 {
+                off += (a as f64 - b as f64).powi(2);
+            }
+        }
+        let off = 10.0 * (off / 43_200.0).log10();
+        assert!(off < -90.0, "{off:.0} dB");
+    }
+
+    // Iron turned down in the middle of a sound: what steel did is not
+    // held against nickel.
+    #[test]
+    fn a_core_or_a_coil_turned_to_nickel_wants_no_more_for_having_been_steel() {
+        let mut core = core(0.5, 60.0, 1.0);
+        let mut coil = bell(1000.0, 0.5, 1.0);
+        for x in sine(1025.0, 9_600) {
+            core.next(0.7 * x);
+            coil.next(0.7 * x);
+        }
+        assert!(core.reach().jumps > 0.0 && coil.reach().corners > 0.0);
+        core.set(IronShape {
+            drive: 0.5,
+            ..IronShape::default()
+        });
+        coil.set(&CoilBand::default(), &CoilShape::default());
+        for reach in [core.reach(), coil.reach()] {
+            assert_eq!((reach.jumps, reach.corners), (0.0, 0.0));
+        }
+    }
+
+    // Nickel has no lag, so nothing about its rate is changed by what
+    // steel wants.
+    #[test]
+    fn nickel_is_given_the_rate_its_curve_wants_and_no_more() {
+        let cases = [
+            // (drive, size, hz, the rate)
+            (0.0, 60.0, 60.0, 0),
+            (0.5, 60.0, 60.0, 0),
+            (1.0, 60.0, 35.0, 0),
+            (1.0, 60.0, 8025.0, 0),
+            (1.0, 1000.0, 4025.0, 1),
+            (1.0, 1000.0, 8025.0, 1),
+        ];
+        for (drive, size, hz, want) in cases {
+            let (_, chose) = core_folds(core(drive, size, 0.0), (hz, 0.9), None);
+            assert_eq!(chose, want, "core, drive {drive}, size {size}, {hz} Hz");
+        }
+        for (band, drive, hz, want) in [(100.0, 1.0, 100.0, 0), (5000.0, 1.0, 5025.0, 1)] {
+            let (_, chose) = bell_folds(bell(band, drive, 0.0), (hz, 0.5), None);
+            assert_eq!(chose, want, "coil at {band}, drive {drive}");
+        }
     }
 
     #[test]

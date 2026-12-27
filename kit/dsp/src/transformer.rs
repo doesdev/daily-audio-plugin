@@ -34,7 +34,7 @@
 //! not put there either. The core is then heard bending round where
 //! it leans, and the lean moving is not itself heard.
 
-use crate::{Svf, pole};
+use crate::{Breaks, Lag, Reach, Svf, pole};
 
 /// How a transformer is set. `size` is in hertz; the rest 0 to 1.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -129,8 +129,10 @@ pub struct Transformer {
     scale: f64,
     filled: f64,
     filled_pole: f64,
-    // Where the core's own magnetisation has got to, lagging the flux.
-    lag: f64,
+    // Where the core's own magnetisation has got to, lagging the flux,
+    // and what jumps and corners that has lately made in the sound.
+    lag: Lag,
+    breaks: Breaks,
     // Where the core stood at the last sample: the flux as the core
     // felt it, steel's lag and all, and the grip's standing lean.
     felt: f64,
@@ -155,7 +157,7 @@ const STANDING: f32 = 0.35;
 pub const MOST_LEAN: f32 = 1.5;
 /// How far steel's magnetisation can lag the flux, and how much of
 /// the lag is felt.
-const LAG: f32 = 0.02;
+const PLAY: f32 = 0.02;
 const FELT: f32 = 0.5;
 
 // The flux leaks away below about 1.5 Hz, so a standing offset in the
@@ -174,7 +176,8 @@ impl Transformer {
             scale: 0.0,
             filled: 0.0,
             filled_pole: pole(30.0, rate) as f64,
-            lag: 0.0,
+            lag: Lag::default(),
+            breaks: Breaks::new(rate),
             felt: 0.0,
             lean: 0.0,
             bent: 0.0,
@@ -189,7 +192,9 @@ impl Transformer {
     }
 
     pub fn reset(&mut self) {
-        (self.flux, self.filled, self.lag) = (0.0, 0.0, 0.0);
+        (self.flux, self.filled) = (0.0, 0.0);
+        self.lag = Lag::default();
+        self.breaks.reset();
         (self.felt, self.lean) = (0.0, 0.0);
         (self.bent, self.held, self.flux_was) = (0.0, 0.0, 0.0);
         self.top.reset();
@@ -205,6 +210,10 @@ impl Transformer {
             top: shape.top.clamp(0.0, 1.0),
             ring: shape.ring.clamp(0.0, 1.0),
         };
+        if self.shape.iron <= 0.0 {
+            // Nickel makes none, and is not held to what steel did.
+            self.breaks.reset();
+        }
         let IronShape {
             size,
             source,
@@ -262,7 +271,8 @@ impl Transformer {
             // full it is (`opening`). Nickel has no lag and nothing
             // grips it.
             self.flux = self.flux * self.leak + x as f64 * self.scale;
-            (self.lag, self.felt, self.lean) = (self.flux, self.flux, 0.0);
+            self.lag.rest(self.flux);
+            (self.felt, self.lean) = (self.flux, 0.0);
             (self.bent, self.flux_was) = (0.0, self.flux);
             return x;
         }
@@ -279,15 +289,16 @@ impl Transformer {
             false => given,
         };
         // Sound into flux.
+        let from = self.flux;
         self.flux = self.flux * self.leak + x * self.scale;
         let flux = self.flux;
         let push = (drive * PUSH) as f64;
         self.filled += ((flux * push.max(1.0)).abs() - self.filled) * (1.0 - self.filled_pole);
         // Steel lags: its magnetisation follows the flux only once
-        // the flux has moved far enough, either way.
-        let width = iron * LAG as f64;
-        self.lag = self.lag.clamp(flux - width, flux + width);
-        let felt = flux + (self.lag - flux) * iron * FELT as f64;
+        // the flux has moved far enough, either way. Nickel does not.
+        let width = iron * PLAY as f64;
+        let lag = self.lag.next(from, flux, width);
+        let felt = flux + (lag - flux) * iron * FELT as f64;
         // Grip: the core already leans one way before the sound comes.
         // What the lean alone gives is taken off: silence stays silent.
         // A lean from outside adds to it, either way.
@@ -307,6 +318,18 @@ impl Transformer {
         // only while the core still gives: a full core passes nothing
         // more, whatever feeds it, so it is never louder than its sound.
         let give = 1.0 + 2.0 * source as f64 * slope(felt + lean, push, iron);
+        if iron > 0.0 {
+            self.breaks.ease();
+            if let Some((jump, turn)) = self.lag.broke() {
+                // How much of what the lag does is in the sound. The
+                // difference between samples takes most of a corner, so
+                // a quarter of each is counted.
+                let open = slope(felt + lean, push, iron);
+                let heard = iron * FELT as f64 * give * open / self.scale;
+                let steep = 0.25 * heard * self.rate as f64;
+                self.breaks.add(jump * heard * heard, turn * steep * steep);
+            }
+        }
         let out = (x + (bent - self.bent) / self.scale * give) as f32;
         self.bent = bent;
         if top <= 0.0 {
@@ -329,10 +352,12 @@ impl Transformer {
     }
 
     /// How far up its curve the core stood at the last sample, on the
-    /// curve's own scale, for `Need`.
+    /// curve's own scale, and the jumps steel's lag has lately made,
+    /// for `Need`.
     #[inline]
-    pub fn reach(&self) -> f32 {
-        (self.felt.abs() + self.lean.abs()) as f32 * self.shape.drive * PUSH
+    pub fn reach(&self) -> Reach {
+        let up = (self.felt.abs() + self.lean.abs()) as f32 * self.shape.drive * PUSH;
+        self.breaks.reach(up)
     }
 }
 
@@ -340,6 +365,8 @@ impl crate::Bend for Transformer {
     fn retune(&mut self, rate: f32) {
         // The flux is counted in the same units at any rate, so what
         // it holds carries over as it is.
+        self.lag.retune((self.rate / rate) as f64);
+        self.breaks.retune(rate);
         self.rate = rate;
         self.leak = leak(rate);
         self.filled_pole = pole(30.0, rate) as f64;
@@ -611,7 +638,7 @@ mod tests {
             (0..24_000)
                 .map(|i| {
                     iron.next(0.5 * (std::f32::consts::TAU * hz * i as f32 / RATE).sin());
-                    iron.reach()
+                    iron.reach().up
                 })
                 .fold(0.0, f32::max)
         };

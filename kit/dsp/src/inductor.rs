@@ -38,7 +38,7 @@
 //! It bends the sound, so a plugin runs it through the kit's
 //! oversampler (`docs/quality.md`).
 
-use crate::Coupling;
+use crate::{Breaks, Coupling, Reach};
 use std::f64::consts::PI;
 
 /// How the coil is set. `size` is in hertz; the rest 0 to 1.
@@ -169,6 +169,11 @@ pub struct Inductor {
     // curve the core stood, with whatever was beside it.
     at: f64,
     reach: f64,
+    // Which way the magnetisation is being dragged: up, down, or
+    // nought for not. And the corners that starting and stopping has
+    // lately made in the sound.
+    way: f64,
+    breaks: Breaks,
     // The band and the coil as last set, to be set again at
     // another rate.
     band: CoilBand,
@@ -194,6 +199,8 @@ impl Inductor {
             lag: 0.0,
             at: 0.0,
             reach: 0.0,
+            way: 0.0,
+            breaks: Breaks::new(rate),
             band: CoilBand::default(),
             coil: CoilShape::default(),
         };
@@ -208,6 +215,8 @@ impl Inductor {
         self.lag = 0.0;
         self.at = 0.0;
         self.reach = 0.0;
+        self.way = 0.0;
+        self.breaks.reset();
         self.coupling.reset();
     }
 
@@ -257,6 +266,11 @@ impl Inductor {
         }
         self.push = coil_push(coil, hz);
         self.iron = coil.iron.clamp(0.0, 1.0);
+        if self.iron <= 0.0 {
+            // Nickel makes none, and is not held to what steel did.
+            self.way = 0.0;
+            self.breaks.reset();
+        }
     }
 
     // How full the core is at a flux, with `beside` already in it
@@ -345,6 +359,24 @@ impl Inductor {
         self.flux = 2.0 * flux - self.flux;
         self.charge = 2.0 * across - self.charge;
         self.full = full;
+        if iron > 0.0 {
+            self.breaks.ease();
+            let way = match lag == self.lag {
+                true => 0.0,
+                false => (lag - self.lag).signum(),
+            };
+            if way != 0.0 && self.way != way {
+                // The lag has let go, and is off as fast as the flux
+                // moves: a corner in the current, and so in the sound.
+                // Counted twice over, for what the ring adds to it: a
+                // high band under a busy sound folds more than the
+                // corner alone, by as much as that or a little over.
+                let speed = (flux - self.at) * self.rate;
+                let corner = 2.0 * self.lift * stiff / (1.0 + stiff) * speed;
+                self.breaks.add(0.0, corner * corner);
+            }
+            self.way = way;
+        }
         self.lag = lag;
         self.at = flux;
         self.reach = (flux * self.push + beside).hypot(around);
@@ -387,10 +419,11 @@ impl Inductor {
 
     /// How far up its curve the core stood at the last sample, with
     /// whatever was beside it: one is where it starts to give way.
-    /// For `Need`, which works out the rate a bend wants.
+    /// And the corners steel's lag has lately made. For `Need`, which
+    /// works out the rate a bend wants.
     #[inline]
-    pub fn reach(&self) -> f32 {
-        self.reach as f32
+    pub fn reach(&self) -> Reach {
+        self.breaks.reach(self.reach as f32)
     }
 }
 
@@ -400,6 +433,7 @@ impl crate::Bend for Inductor {
     fn retune(&mut self, rate: f32) {
         self.rate = (rate as f64).max(1.0);
         self.coupling.retune(rate);
+        self.breaks.retune(rate);
         let (band, coil) = (self.band, self.coil);
         self.set(&band, &coil);
     }
@@ -512,15 +546,16 @@ impl<const N: usize> Coils<N> {
     }
 
     /// The furthest any band's core stood up its curve at the last
-    /// sample, for `Need`.
+    /// sample, and the corners all of them have lately made, for
+    /// `Need`.
     #[inline]
-    pub fn reach(&self) -> f32 {
+    pub fn reach(&self) -> Reach {
         self.bands
             .iter()
             .zip(self.on)
             .filter(|(_, on)| *on)
             .map(|(band, _)| band.reach())
-            .fold(0.0, f32::max)
+            .fold(Reach::default(), Reach::with)
     }
 }
 
@@ -990,11 +1025,11 @@ mod tests {
     #[test]
     fn it_says_how_far_up_its_curve_the_core_stands() {
         let mut made = stack(1.0, 0.8);
-        assert_eq!(made.reach(), 0.0);
+        assert_eq!(made.reach().up, 0.0);
         let mut most = 0.0f32;
         for i in 0..RATE as usize / 4 {
             made.next(0.7 * (2.0 * PI * 70.0 * i as f64 / RATE as f64).sin() as f32);
-            most = most.max(made.reach());
+            most = most.max(made.reach().up);
         }
         assert!(
             most > 0.5,
@@ -1077,7 +1112,7 @@ mod tests {
             let x = 0.7 * (i as f32 * 0.05).sin();
             assert_eq!(made.next(x), x);
         }
-        assert_eq!(made.reach(), 0.0);
+        assert_eq!(made.reach().up, 0.0);
     }
 
     #[test]
@@ -1556,6 +1591,6 @@ mod tests {
         made.set(&bell(400.0, 12.0, 20.0), &coil);
         made.next(0.01);
         let felt = made.felt();
-        assert!((made.reach() - felt.abs()).abs() < 1e-6, "felt {felt}");
+        assert!((made.reach().up - felt.abs()).abs() < 1e-6, "felt {felt}");
     }
 }
