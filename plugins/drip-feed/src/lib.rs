@@ -6,13 +6,21 @@
 //! goes, and they fall long, short, short, then broken, then in fives,
 //! then dotted pairs, and never the same twice. The faucet is slowed
 //! or hurried so that its drops come at the Rate on average.
+//!
+//! What drops need not be water. Given a sound, each drop rings as the
+//! sound does, or is a slice of it (`cast`).
 
+mod cast;
 pub mod faucet;
 
+use cast::{Cast, LOT, Mine, Way};
+pub use cast::{place_of, reach_of};
 use faucet::{Faucet, STEP};
 use kit::level::{db_to_gain, to_fraction};
-use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range};
+use kit::{Asset, Block, Built, Carries, Info, Param, Parts, Plugin, Role, Side};
+use kit::{list, meter, range};
 use kit_dsp::Smooth;
+use kit_sound::{Sound, Sounds};
 use std::f64::consts::{FRAC_PI_4, TAU};
 
 // Indexes into PARAMS, for `Block`.
@@ -27,6 +35,7 @@ pub const SPLASH: usize = 7;
 pub const WIDTH: usize = 8;
 pub const OUTPUT: usize = 9;
 pub const BYPASS: usize = 10;
+pub const VOICE: usize = 11;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const SWELL: usize = 1;
@@ -37,6 +46,11 @@ pub const QUARTER: usize = 0;
 pub const EIGHTH: usize = 1;
 pub const SIXTEENTH: usize = 3;
 pub const RATES: [f64; 6] = [1.0, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125];
+
+// What the drops are made of.
+pub const WATER: usize = 0;
+pub const RUNG: usize = 1;
+pub const SLICED: usize = 2;
 
 /// How many keys drip at once.
 pub const TAPS: usize = 16;
@@ -49,6 +63,9 @@ const EASE_MS: f32 = 20.0;
 const FADE_IN_S: f64 = 0.0005;
 /// How long the splash of a drop lasts, its time to fall by e.
 const SPLASH_S: f64 = 0.0012;
+/// How long what is cut off takes to fall by e, so that a drop whose
+/// place is taken, or whose sound is taken out, does not click.
+const CUT_S: f64 = 0.001;
 
 /// How far a key sits from the middle, -1 to 1 across four octaves
 /// either side of the F# above middle C.
@@ -93,7 +110,7 @@ struct Ping {
 }
 
 #[derive(Clone, Copy)]
-struct Shape {
+struct Shape<'a> {
     unrest: f64,
     touch: f64,
     apart: f64,
@@ -107,6 +124,11 @@ struct Shape {
     give: f64,
     splash: f64,
     width: f64,
+    // What the drops are made of, with the sound there is.
+    voice: usize,
+    mine: Option<&'a Mine>,
+    way: Way,
+    cut_fall: f64,
 }
 
 #[derive(Clone, Copy)]
@@ -119,6 +141,14 @@ struct Tap {
     // Steps of the faucet owed, carried from sample to sample.
     owed: f64,
     pings: [Ping; PINGS],
+    casts: [Cast; PINGS],
+    // What is left of those that were cut off.
+    cut: f64,
+    // The casts are worked out a lot at a time: that lot, how far into
+    // it the tap is, and whether there are any.
+    lot: [f64; LOT],
+    at: usize,
+    casting: bool,
     noise: u32,
     last_noise: f64,
     // Drops let go since the tap was struck.
@@ -135,6 +165,11 @@ impl Tap {
             faucet: Faucet::new(),
             owed: 0.0,
             pings: [Ping::default(); PINGS],
+            casts: [Cast::NONE; PINGS],
+            cut: 0.0,
+            lot: [0.0; LOT],
+            at: 0,
+            casting: false,
             noise: 1,
             last_noise: 0.0,
             falls: 0,
@@ -146,7 +181,18 @@ impl Tap {
     }
 
     fn sounding(&self) -> bool {
-        self.dripping() || self.pings.iter().any(|p| p.on)
+        self.dripping() || self.casting || self.pings.iter().any(|p| p.on)
+    }
+
+    fn loud(&self) -> f64 {
+        let water = self.pings.iter().map(|p| p.loud * p.ring);
+        let casts = self.casts.iter().filter(|c| c.on).map(|c| c.loud * c.ring);
+        water.sum::<f64>() + casts.sum::<f64>()
+    }
+
+    // The sound the drops are made of has changed.
+    fn parted(&mut self) {
+        self.cut += self.casts.iter_mut().map(Cast::parted).sum::<f64>();
     }
 
     fn unrest(&self, s: &Shape) -> f64 {
@@ -175,6 +221,14 @@ impl Tap {
             * 2f64.powf((self.key as f64 - 69.0) / 12.0)
             * 2f64.powf(-s.give * size.log2() / 1200.0);
         self.falls = self.falls.wrapping_add(1);
+        let loud = self.velocity * size.sqrt().min(2.0);
+        if let (RUNG | SLICED, Some(mine)) = (s.voice, s.mine) {
+            let new = match s.voice {
+                RUNG => Cast::rung(mine, &s.way, hz, loud),
+                _ => Cast::sliced(mine, &s.way, hz, size, loud),
+            };
+            return self.cast(new, s);
+        }
         if hz >= 0.45 * rate {
             return;
         }
@@ -195,12 +249,46 @@ impl Tap {
             angle,
             base: angle,
             bend: 1.0,
-            loud: self.velocity * size.sqrt().min(2.0),
+            loud,
             ring: 1.0,
             rise: 1.0,
             splash: 1.0,
             fade: 0.0,
         };
+    }
+
+    // Lets a drop of a sound go, from this sample on. The quietest
+    // there is gives its place up: it has had its part of this lot, and
+    // what it ends on is let down from the next.
+    fn cast(&mut self, mut new: Cast, s: &Shape) {
+        if !self.casting {
+            self.casting = true;
+            self.at = 0;
+            self.lot = [0.0; LOT];
+        }
+        let quiet = |c: &Cast| if c.on { c.loud * c.ring } else { -1.0 };
+        new.add(&mut self.lot[self.at..], s.mine, &s.way);
+        let slot = (self.casts.iter_mut()).min_by(|a, b| quiet(a).total_cmp(&quiet(b)));
+        if let Some(slot) = slot {
+            self.cut += slot.stopped();
+            *slot = new;
+        }
+    }
+
+    fn next_lot(&mut self, s: &Shape) {
+        self.at = 0;
+        self.lot = [0.0; LOT];
+        for x in &mut self.lot {
+            *x = self.cut;
+            self.cut *= s.cut_fall;
+        }
+        if self.cut.abs() < 1e-6 {
+            self.cut = 0.0;
+        }
+        for c in self.casts.iter_mut().filter(|c| c.on) {
+            c.add(&mut self.lot, s.mine, &s.way);
+        }
+        self.casting = self.cut != 0.0 || self.casts.iter().any(|c| c.on);
     }
 
     fn noise(&mut self) -> f64 {
@@ -264,6 +352,13 @@ impl Tap {
                 p.on = false;
             }
         }
+        if self.casting {
+            out += self.lot[self.at];
+            self.at += 1;
+            if self.at == LOT {
+                self.next_lot(s);
+            }
+        }
         if s.splash > 0.0 && splashing > 1e-5 {
             out += s.splash * splashing * 4.0 * self.noise();
         }
@@ -279,10 +374,13 @@ pub struct DripFeed {
     last: Option<usize>,
     output: Smooth,
     drip: f64,
+    // A block as it is made: what is kept is read out of the block for
+    // as long as one is, so it is not written to until it is done.
+    made: [Vec<f32>; 2],
 }
 
 impl DripFeed {
-    fn shape(&self, block: &Block) -> Shape {
+    fn shape<'a>(&self, block: &'a Block) -> Shape<'a> {
         let rate = self.rate as f64;
         let share = |i: usize| block.value(i) as f64 / 100.0;
         let bpm = block
@@ -291,20 +389,38 @@ impl DripFeed {
             .unwrap_or(kit::round::OWN_TEMPO)
             .max(1.0);
         let ring_s = block.value(RING) as f64 / 1000.0;
+        // The Ring is the time to fall 60 dB.
+        let ring_fall = (-6.907_755 / (ring_s * rate)).exp();
+        // The rise is most of the way there in a third of the Ring.
+        let rise_fall = (-3.0 / (ring_s / 3.0 * rate)).exp();
+        let rise = block.value(RISE) as f64 * std::f64::consts::LN_2 / 12.0;
+        let splash = share(SPLASH);
         Shape {
             unrest: share(UNREST),
             touch: share(TOUCH),
             apart: share(APART),
             beat_s: RATES[block.choice(RATE).min(RATES.len() - 1)] * 60.0 / bpm,
-            // The Ring is the time to fall 60 dB.
-            ring_fall: (-6.907_755 / (ring_s * rate)).exp(),
-            // The rise is most of the way there in a third of the Ring.
-            rise_fall: (-3.0 / (ring_s / 3.0 * rate)).exp(),
+            ring_fall,
+            rise_fall,
             splash_fall: (-1.0 / (SPLASH_S * rate)).exp(),
-            rise: block.value(RISE) as f64 * std::f64::consts::LN_2 / 12.0,
+            rise,
             give: block.value(GIVE) as f64,
-            splash: share(SPLASH),
+            splash,
             width: share(WIDTH),
+            voice: block.choice(VOICE),
+            mine: block.kept::<Option<Mine>>().and_then(Option::as_ref),
+            way: Way {
+                rate,
+                ring_s,
+                ring_fall,
+                ring_lot: ring_fall.powi(LOT as i32),
+                rise_fall,
+                rise_lot: rise_fall.powi(LOT as i32),
+                rise,
+                hit: 4.0 * splash,
+                fade_step: 1.0 / (FADE_IN_S * rate),
+            },
+            cut_fall: (-1.0 / (CUT_S * rate)).exp(),
         }
     }
 
@@ -341,10 +457,7 @@ impl DripFeed {
         let quietest = |dripping: bool| {
             (0..taps.len())
                 .filter(|i| taps[*i].dripping() == dripping)
-                .min_by(|a, b| {
-                    let l = |t: &Tap| t.pings.iter().map(|p| p.loud * p.ring).sum::<f64>();
-                    l(&taps[*a]).total_cmp(&l(&taps[*b]))
-                })
+                .min_by(|a, b| taps[*a].loud().total_cmp(&taps[*b].loud()))
         };
         let slot = (taps.iter().position(|t| t.dripping() && t.key == key))
             .or_else(|| taps.iter().position(|t| !t.sounding()))
@@ -412,6 +525,8 @@ impl Plugin for DripFeed {
             .about("How far the keys are spread across the field, low to the left and high to the right"),
         kit::output_level(9),
         kit::bypass(10),
+        list(11, "voice", "Drops as", "Drop", &["Water", "Body", "Slices"], WATER)
+            .about("What each drop is made of: water, or a sound you bring in, as a body that rings the way it does or as slices of it, later in it the bigger the drop"),
         // Ids 40 to 42 are the meters'.
     ];
 
@@ -420,6 +535,16 @@ impl Plugin for DripFeed {
         meter(41, "swell", "Swell").fraction(),
         meter(42, "drip", "Drip").fraction(),
     ];
+
+    const CARRIES: Option<Carries> = Some(kit_sound::CARRIES);
+
+    fn side() -> Option<Box<dyn Side>> {
+        Some(Box::new(Sounds::new()))
+    }
+
+    fn build(parts: &Parts) -> Option<Built> {
+        Some(Box::new(Sound::kept(parts).map(Mine::of)))
+    }
 
     const ASSETS: &'static [Asset] = &[
         ("/main.js", "text/javascript", include_str!("../ui/main.js")),
@@ -440,15 +565,17 @@ impl Plugin for DripFeed {
             last: None,
             output: Smooth::new(1.0, EASE_MS, 48_000.0),
             drip: 0.0,
+            made: Default::default(),
         };
         me.prepare(48_000.0, 512);
         me
     }
 
-    fn prepare(&mut self, rate: f32, _max_block: usize) {
+    fn prepare(&mut self, rate: f32, max_block: usize) {
         self.rate = rate;
         self.taps = vec![Tap::new(); TAPS];
         self.output = Smooth::new(1.0, EASE_MS, rate);
+        self.made = [vec![0.0; max_block], vec![0.0; max_block]];
         self.reset();
     }
 
@@ -466,6 +593,9 @@ impl Plugin for DripFeed {
 
     fn process(&mut self, block: &mut Block) {
         let s = self.shape(block);
+        if block.kept_is_new() {
+            self.taps.iter_mut().for_each(Tap::parted);
+        }
         let rate = self.rate as f64;
         let output = db_to_gain(block.value(OUTPUT));
         let frames = block.frames();
@@ -505,14 +635,15 @@ impl Plugin for DripFeed {
             }
             let (l, r) = (l as f32, r as f32);
             loudest = loudest.max(l.abs()).max(r.abs());
-            block.output(0)[i] = l;
-            if block.outputs() > 1 {
-                block.output(1)[i] = r;
-            }
+            self.made[0][i] = l;
+            self.made[1][i] = r;
         }
         while next_event < block.events.len() {
             self.hear(block.events[next_event].data, &s);
             next_event += 1;
+        }
+        for (ch, made) in self.made.iter().enumerate().take(block.outputs()) {
+            block.output(ch).copy_from_slice(&made[..frames]);
         }
         // The drip shown is lit by a drop of the key struck last and
         // falls away over a fifth of a second.

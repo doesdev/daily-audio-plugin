@@ -3,14 +3,17 @@
 // each Unrest from none to all, worked out by the same sums the sound
 // follows (faucet.js). One line stands where Unrest is now; beside it,
 // the drops of that pattern laid on the Rate, each as big as it falls,
-// and the drop of the key struck last swelling at the tap. Dragging
-// across sets Unrest.
+// and the drop of the key struck last swelling at the tap. With a sound
+// for the drops to be made of, it stands beside the tap: every mode
+// that rings, or where in it each drop of the pattern is cut from.
+// Dragging across sets Unrest.
 
 import {
   mount, glass, header, stage, readouts, meter, picture, sheet, groups,
-  control, value, foot
+  control, value, foot, choice
 } from './kit/kit.js'
-import { pattern, period, tree } from './faucet.js'
+import { modePlace, soundOf, soundPick } from './kit/sound.js'
+import { pattern, period, placeOf, reachOf, tree } from './faucet.js'
 
 // The tree's columns, and the drops read at each: worked out once,
 // since nothing on the sheet moves it.
@@ -22,6 +25,10 @@ const LAID = 12
 const TALLEST = 2.4
 // Which settings shape which part: holding one turns that part purple.
 const TIMING = ['unrest', 'touch', 'rate']
+const MAKING = ['voice', 'ring']
+// What the drops are made of.
+const WATER = 0
+const RUNG = 1
 
 const NAMES = {
   1: 'Steady: every drop on the Rate',
@@ -169,7 +176,87 @@ const drawTap = (pen, box, swell, drip) => {
   ctx.stroke()
 }
 
-const draw = (ui) => (pen) => {
+// Every mode the drops ring with: across by pitch, as tall as it is
+// loud and as solid as it is long.
+const drawModes = (pen, box, card) => {
+  const { ctx } = pen
+  const loudest = Math.max(...card.modes.map(([, gain]) => gain))
+  const floor = Math.round(box.bottom) + 0.5
+  ctx.strokeStyle = pen.soft
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.moveTo(box.left, floor)
+  ctx.lineTo(box.right, floor)
+  ctx.stroke()
+  ctx.strokeStyle = MAKING.includes(pen.touched) ? pen.accent : pen.ink
+  ctx.lineWidth = 2
+  card.modes.forEach((mode) => {
+    const { x, y } = modePlace(mode, card.root, loudest)
+    const at = Math.round(box.left + 1 + x * (box.right - box.left - 2))
+    ctx.globalAlpha = Math.min(1, 0.35 + 0.65 * mode[2])
+    ctx.beginPath()
+    ctx.moveTo(at, floor)
+    ctx.lineTo(at, floor - 4 - y * (box.bottom - box.top - 4))
+    ctx.stroke()
+  })
+  ctx.globalAlpha = 1
+}
+
+// The sound, and where in it each drop of this pattern is cut from: a
+// mark under each place, and what of it is heard from there lit.
+const drawSlices = (pen, box, card, sizes, ring) => {
+  const { ctx } = pen
+  const reach = reachOf(card.shape)
+  const from = sizes.slice(0, LAID).map((size) => placeOf(size, reach))
+  // A drop is half as loud as makes no odds by a third of its Ring.
+  const long = ring / 3000 / card.seconds
+  const heard = (at) => from.some((f) => at >= f && at <= f + long)
+  const step = (box.right - box.left) / card.shape.length
+  const foot = 10
+  const mid = (box.top + box.bottom - foot) / 2
+  const touched = [...TIMING, ...MAKING].includes(pen.touched)
+  const tint = touched ? pen.accent : pen.ink
+  card.shape.forEach((tall, i) => {
+    const lit = heard((i + 0.5) / card.shape.length)
+    const half = Math.max(0.5, tall * (mid - box.top))
+    ctx.fillStyle = lit ? tint : pen.soft
+    ctx.globalAlpha = lit ? 1 : 0.45
+    ctx.fillRect(box.left + i * step, mid - half, Math.max(1, step - 0.6),
+      2 * half)
+  })
+  ctx.globalAlpha = 1
+  ctx.strokeStyle = tint
+  ctx.lineWidth = 1.5
+  from.forEach((f) => {
+    const at = Math.round(box.left + f * (box.right - box.left)) + 0.5
+    ctx.beginPath()
+    ctx.moveTo(at, box.bottom - 6)
+    ctx.lineTo(at, box.bottom)
+    ctx.stroke()
+  })
+}
+
+// What the drops are made of, beside the tap, and a line saying so.
+const drawSound = (pen, box, ui, sound, sizes, font) => {
+  const { ctx } = pen
+  const rung = ui.p.voice.plain === RUNG
+  const card = sound.card()
+  const says = (words) => {
+    ctx.font = `500 12px ${font}`
+    ctx.fillStyle = pen.soft
+    ctx.fillText(words, box.left, box.bottom + 18)
+  }
+  if (!card) {
+    return says(sound.busy()
+      ? 'Listening to it'
+      : 'Water, until you drop a sound')
+  }
+  if (rung) drawModes(pen, box, card)
+  else drawSlices(pen, box, card, sizes, ui.p.ring.plain)
+  says(rung ? 'What each drop rings with' : 'Where each drop is cut from')
+}
+
+const draw = (ui, sound) => (pen) => {
   const { ctx, width, height } = pen
   const font = fontOf()
   const unrest = ui.p.unrest.plain / 100
@@ -182,7 +269,16 @@ const draw = (ui) => (pen) => {
     left: split + 8, right: width - 8, top: height * 0.5, bottom: height - 52
   }
   drawTree(pen, treeBox, unrest, font)
-  drawTap(pen, tapBox, ui.m.swell.value, ui.m.drip.value)
+  if (ui.p.voice.plain === WATER) {
+    drawTap(pen, tapBox, ui.m.swell.value, ui.m.drip.value)
+  } else {
+    const { sizes } = patternAt(pointOf(unrest))
+    drawTap(pen, { ...tapBox, right: tapBox.left + 40 }, ui.m.swell.value,
+      ui.m.drip.value)
+    drawSound(pen, {
+      ...tapBox, left: tapBox.left + 60, bottom: height * 0.42 - 20
+    }, ui, sound, sizes, font)
+  }
   drawLaid(pen, laidBox, unrest, font)
   const comes = period(patternAt(pointOf(unrest)).gaps)
   const words = comes === null ? 'Never alike twice' : NAMES[comes]
@@ -215,23 +311,103 @@ const PRESETS = [
     }
   },
   {
+    name: 'Glasses under a leak',
+    values: {
+      voice: 'Body', unrest: 60, rise: 0, give: 30, splash: 30, ring: 900
+    },
+    holds: 'Glass',
+    brings: 'glass'
+  },
+  {
+    name: 'Slow gong, broken',
+    values: {
+      voice: 'Body',
+      rate: '1/4',
+      unrest: 40,
+      rise: 0,
+      give: 15,
+      splash: 20,
+      ring: 2000
+    },
+    holds: 'Gong',
+    brings: 'gong'
+  },
+  {
+    name: 'Blocks in threes',
+    values: {
+      voice: 'Body', unrest: 25, rise: 0, give: 90, splash: 60, ring: 90
+    },
+    holds: 'Wood',
+    brings: 'wood'
+  },
+  {
+    name: 'Plucked by water',
+    values: {
+      voice: 'Body',
+      rate: '1/16',
+      unrest: 60,
+      rise: 0,
+      give: 0,
+      splash: 40,
+      ring: 700,
+      width: 90
+    },
+    holds: 'String',
+    brings: 'string'
+  },
+  {
+    name: 'A word in pieces',
+    values: {
+      voice: 'Slices', unrest: 95, rise: 0, give: 40, splash: 0, ring: 420
+    },
+    holds: 'Voice',
+    brings: 'voice'
+  },
+  {
+    name: 'Snare come loose',
+    values: {
+      voice: 'Slices',
+      rate: '1/32',
+      unrest: 40,
+      touch: 80,
+      rise: 0,
+      give: 60,
+      splash: 0,
+      ring: 160
+    },
+    holds: 'Snare',
+    brings: 'snare'
+  },
+  {
     name: 'Glass bells',
     values: { unrest: 10, rise: 0, give: 0, splash: 0, ring: 1600 }
   }
 ]
 
-mount((ui) => [
+// Dropping a sound on water is asking to hear it.
+const soundFor = (ui) => soundOf(ui, {
+  takes: () => ui.p.voice.plain === WATER ? [[ui.p.voice, RUNG]] : []
+})
+
+const pictureOf = (ui, sound) => {
+  const el = picture(ui, draw(ui, sound), {
+    label: 'Every time between drops the faucet settles into at each ' +
+      'Unrest, as dots, with a line where Unrest is now; beside it ' +
+      'the drop hanging at the tap, with the sound the drops are made ' +
+      'of if there is one, and the drops of this pattern laid on the ' +
+      'Rate. Drag across for Unrest',
+    drag: { x: ui.p.unrest }
+  })
+  sound.on(() => el.refresh())
+  return el
+}
+
+const page = (ui, sound) => [
   glass(
     header(ui, { note: 'Every key a dripping tap' }),
     stage(
       readouts(meter(ui.m.level, { title: 'Out' })),
-      picture(ui, draw(ui), {
-        label: 'Every time between drops the faucet settles into at each ' +
-          'Unrest, as dots, with a line where Unrest is now; beside it ' +
-          'the drop hanging at the tap, and the drops of this pattern ' +
-          'laid on the Rate. Drag across for Unrest',
-        drag: { x: ui.p.unrest }
-      }))),
+      pictureOf(ui, sound))),
   sheet(
     groups(ui, [
       {
@@ -251,5 +427,7 @@ mount((ui) => [
         ? value(handle, { ui, bipolar: true })
         : control(handle, { ui })
     }),
-    foot(ui))
-], { presets: PRESETS })
+    foot(ui, choice(ui.p.voice, { ui }), soundPick(ui, sound)))
+]
+
+mount((ui) => page(ui, soundFor(ui)), { presets: PRESETS })

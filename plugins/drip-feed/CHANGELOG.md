@@ -1,5 +1,13 @@
 # Drip Feed: what changed
 
+## 0.3.0 (2026-12-27)
+
+- Drops can be made of a sound of your own. Let go of a file anywhere on the window, or press Sound to choose one. As a **Body** each drop rings with everything the sound rings with, on the key you play. As **Slices** each drop is a piece of the sound itself, from later in it the bigger the drop, so the tap's rhythm also picks which piece comes next.
+- Six sounds come with it: Glass, Gong, Wood, String, Voice and Snare, and six new presets are made of them.
+- The sound is kept whole in the project and in your presets, so it never asks where a file went. Undo brings the last one back, and A and B each have their own.
+- The picture shows what the drops are made of beside the tap: every pitch the sound rings at, or where in it each drop of the pattern is cut from.
+- With no sound brought in, Drip Feed sounds exactly as it did.
+
 ## 0.2.0 (2026-12-26)
 
 - The window opens as large as you last left it, in any host.
