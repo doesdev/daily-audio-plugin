@@ -1862,7 +1862,25 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 
 .kit-opposed[data-held] .kit-oppose-a,
 .kit-opposed[data-held] i.kit-oppose-grip,
-.kit-spanned[data-held] .kit-span i { background: var(--touch); }
+.kit-spanned[data-held] .kit-span-fill,
+.kit-spanned:not([data-held='hi'])[data-held] .kit-span i.kit-span-lo,
+.kit-spanned:not([data-held='lo'])[data-held] .kit-span i.kit-span-hi { background: var(--touch); }
+
+/* The end being moved or typed, and its number, but not the other. */
+.kit-spanned:not([data-held='hi'])[data-held] .kit-side:first-child :not(.kit-tag),
+.kit-spanned:not([data-held='lo'])[data-held] .kit-side:last-child :not(.kit-tag),
+.kit-side:has([data-editing]) .kit-title { color: var(--touch); }
+
+.kit-spanned:has(.kit-side:first-child [data-editing]) i.kit-span-lo,
+.kit-spanned:has(.kit-side:last-child [data-editing]) i.kit-span-hi { background: var(--touch); }
+
+/* Typed over in the size it is shown at, and an end's own side. */
+.kit-sides .kit-entry {
+  width: 100px;
+  height: calc(var(--num) * 0.72);
+  font-size: calc(var(--num) * 0.72);
+  text-align: inherit;
+}
 
 /* ---- the pad */
 
@@ -1934,6 +1952,16 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   border: 1px solid var(--edge);
   border-radius: 50%;
 }
+
+/* Which kind of link, and what that kind does. */
+.kit-link-ways {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.kit-link-ways .kit-option { flex: none; width: auto; padding: 0 16px; }
 
 .kit-links {
   flex: 1 1 0;

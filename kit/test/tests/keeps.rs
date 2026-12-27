@@ -101,7 +101,7 @@ fn parts_of(gain: &str) -> Parts {
 
 // A project saved at Level 0.5 (a quarter of its travel) with `parts`.
 fn saved(parts: &Parts) -> Vec<u8> {
-    state::encode_whole(&spec(), &all(&spec(), 0.25), &[Some(21)], &[0], parts)
+    state::encode_whole(&spec(), &all(&spec(), 0.25), &[Some(21)], &[], parts)
 }
 
 // The plugin's one setting at `first` and the kit's own where they
@@ -779,7 +779,7 @@ fn lifted(lift: &str) -> Vec<u8> {
     let mut parts = Parts::new();
     parts.put("lift", lift.as_bytes());
     parts.put("heard", b"7");
-    state::encode_whole(&Spec::of::<Sided>(), &[0.5], &[None], &[0], &parts)
+    state::encode_whole(&Spec::of::<Sided>(), &[0.5], &[None], &[], &parts)
 }
 
 #[test]
@@ -876,7 +876,7 @@ fn a_project_an_earlier_release_saved_is_brought_up_to_this_one_before_anything_
     let saved = |mark: &[u8]| {
         let mut parts = Parts::new();
         parts.put("mark", mark);
-        state::encode_whole(&Spec::of::<Marked>(), &[0.5], &[None], &[0], &parts)
+        state::encode_whole(&Spec::of::<Marked>(), &[0.5], &[None], &[], &parts)
     };
     let mut vst3 = kit_vst3::testing::Host::load::<Marked>(48_000.0, 64);
     let mut clap = kit_clap::testing::Host::load::<Marked>(48_000.0, 64);

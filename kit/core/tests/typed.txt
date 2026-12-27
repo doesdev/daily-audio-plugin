@@ -1,0 +1,52 @@
+# What a person may type for a setting, and what it comes to. The host
+# (kit/core/src/typed.rs) and the page (parseValue in kit/ui/kit.js) are
+# both held to every line, so the two read the same words alike.
+#
+# lo hi unit | what is typed | what it comes to, or - for nothing
+0 500 ms | 120 | 120
+0 500 ms |  120 ms  | 120
+0 500 ms | 120MS | 120
+0 500 ms | 12,5 | 12.5
+0 500 ms | +3 | 3
+0 500 ms | 0.2 s | 200
+0 500 ms | loud | -
+0 500 ms | 1.2.3 | -
+0 500 ms | A4 | -
+0 500 ms | 50% | -
+0 500 ms |  | -
+0.1 10 s | 200 ms | 0.2
+0.1 10 s | 1.5 s | 1.5
+-24 24 dB | -6 | -6
+-24 24 dB | -6 dB | -6
+-24 24 dB | +3 dB | 3
+-24 24 dB | .5 | 0.5
+-24 24 dB | inf | -
+20 20000 Hz | 440 | 440
+20 20000 Hz | 8k | 8000
+20 20000 Hz | 1.2k Hz | 1200
+20 20000 Hz | 1.5 kHz | 1500
+20 20000 Hz | 8000hz | 8000
+20 20000 Hz | A4 | 440
+20 20000 Hz | a 4 | 440
+20 20000 Hz | c#2 | 69.2957
+20 20000 Hz | Db2 | 69.2957
+20 20000 Hz | b3 | 246.9417
+20 20000 Hz | Bb3 | 233.0819
+20 20000 Hz | bb3+20 | 235.7901
+20 20000 Hz | C4 - 50 ct | 254.1777
+20 20000 Hz | E0+30 cents | 20.9618
+20 20000 Hz | H4 | -
+20 20000 Hz | A | -
+20 20000 Hz | 4A | -
+1 20 kHz | 8 | 8
+1 20 kHz | 8k | 8
+1 20 kHz | 2500 Hz | 2.5
+1 20 kHz | A8 | 7.04
+0 100 % | 50 | 50
+0 100 % | 50 % | 50
+0 1  | 0.25 | 0.25
+0 1  | 25% | 0.25
+-1 1  | -40 % | -0.4
+0.5 4 x | 2x | 2
+0.5 4 x | 150% | 1.5
+1 8  | 50% | -

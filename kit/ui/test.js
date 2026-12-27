@@ -213,6 +213,70 @@ test('a typed value is read the way a person writes one', (assert) => {
   cases.forEach(([row, text, want]) => assert.is(plain(row, text), want))
 })
 
+// The host is held to the same lines (kit/core/src/typed.rs).
+test('what is typed comes to what the host makes of it', (assert) => {
+  const table = readFileSync(
+    new URL('../core/tests/typed.txt', import.meta.url), 'utf8')
+  const lines = table.split(/\r?\n/)
+    .filter((line) => line && !line.startsWith('#'))
+  assert.true(lines.length > 40)
+  lines.forEach((line) => {
+    const [of, text, want] = line.split('|')
+    const [lo, hi, unit] = of.split(' ')
+    const row = { ...range, lo: Number(lo), hi: Number(hi), unit }
+    const norm = parseValue(row, text)
+    if (want.trim() === '-') return assert.is(norm, null, line)
+    assert.true(norm !== null, line)
+    assert.true(Math.abs(plainOf(row, norm) - Number(want)) < 1e-3, line)
+  })
+})
+
+test('a multiple or a sum is of what is there, and one sign is the value\'s own', (assert) => {
+  const db = { ...range, lo: -24, hi: 24, unit: 'dB' }
+  const ratio = { ...range, lo: 1, hi: 20, unit: 'x' }
+  const cases = [
+    [hz, 1000, 'x2', 2000],
+    [hz, 1000, '2x', 2000],
+    [hz, 1000, '*1.5', 1500],
+    [hz, 1000, '\u00d7 2', 2000],
+    [hz, 1000, '/2', 500],
+    [hz, 1000, '/0', null],
+    [hz, 1000, '++1k', 2000],
+    [hz, 1000, '--200 Hz', 800],
+    // Out of range it stops at the end, as a number typed does.
+    [hz, 1000, 'x100', 16000],
+    [db, 6, '++3', 9],
+    [db, 6, '--3', 3],
+    [db, -6, 'x2', -12],
+    // One sign is part of the number, whatever was there.
+    [db, 6, '-3', -3],
+    [db, 6, '+3', 3],
+    [range, 100, '-3', 0],
+    // Typed on to a number, a sign adds to it.
+    [db, 0, '6 dB+3', 9],
+    [db, 0, '-6-3', -9],
+    [db, 0, '6.0 dB / 2', 3],
+    [hz, 1000, 'A4 x2', 880],
+    // A setting counted in times has 2x as its own value.
+    [ratio, 4, '2x', 2],
+    [ratio, 4, 'x2', 8],
+    [db, 6, '++', null],
+    [db, 6, 'x', null],
+    [db, 6, '++3++3', null],
+    [db, 6, '++loud', null]
+  ]
+  cases.forEach(([row, now, text, want]) => {
+    const norm = parseValue(row, text, normOf(row, now))
+    const got = norm === null
+      ? null
+      : Math.round(plainOf(row, norm) * 100) / 100
+    assert.is(got, want, `${text} at ${now}`)
+  })
+  // With nothing there to be a multiple of, it is nonsense.
+  assert.is(parseValue(hz, 'x2'), null)
+  assert.is(parseValue({ ...hz, floor: 'Off' }, 'off'), 0)
+})
+
 test('the theme is the one chosen before, else the system\'s', (assert) => {
   assert.is(themeFor('light', false), 'light')
   assert.is(themeFor('dark', true), 'dark')

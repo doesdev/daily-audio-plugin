@@ -107,7 +107,8 @@ pub fn said(link: &ScopeLink) -> Vec<String> {
 /// with a setting's id has it wait for a controller, `learn` with
 /// none stops the waiting, and `forget` frees a setting from its
 /// controller. `tie` links a setting with the same one of the
-/// instance `peer`; `untie` takes that peer's out of the group, or
+/// instance `peer`, and with `keeps` the two keep the distance between
+/// them where they would else be the same; `untie` takes that peer's out of the group, or
 /// with no peer this instance's own. `default` makes `plain` where a
 /// setting starts from now on, for this plugin or, with `reach` as
 /// `all`, for every DAP plugin. `hear` with an equaliser's `set`
@@ -162,7 +163,11 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
             (Some("forget"), Some(scope), Some(index)) => scope.learn.bind(index, None),
             (Some("tie"), Some(scope), Some(index)) => {
                 if let (Some(peer), Some(key)) = (peer, key) {
-                    scope.links.tie(index, key, peer);
+                    // A choice has no distance to keep: linked with
+                    // settings that do, it is the same in each.
+                    let keeps = msg.get("keeps").and_then(|k| k.as_bool()) == Some(true)
+                        && !spec.params[index].is_list();
+                    scope.links.tie(index, key, peer, keeps);
                 }
             }
             (Some("untie"), Some(scope), Some(index)) => {
@@ -742,6 +747,17 @@ mod tests {
         assert!(hear(r#"{"type":"untie","id":4}"#));
         assert_eq!(scope.links.group(0), 0);
         assert_eq!(told().expect("told")["groups"], serde_json::json!({}));
+        // Asked to keep the distance, a number does, and a choice, which
+        // has none, is linked as it always was. The page is told which.
+        assert!(hear(r#"{"type":"tie","id":4,"peer":"42","keeps":true}"#));
+        assert!(hear(r#"{"type":"tie","id":9,"peer":"42","keeps":true}"#));
+        let kind = |index| kit::link::keeps_distance(scope.links.group(index));
+        assert_eq!((kind(0), kind(1)), (true, false));
+        let msg = told().expect("told");
+        assert_eq!(msg["keeps"], serde_json::json!([4]));
+        assert_eq!(msg["groups"].as_object().unwrap().len(), 2);
+        assert!(hear(r#"{"type":"untie","id":4}"#));
+        assert!(hear(r#"{"type":"untie","id":9}"#));
         // A default is taken as said; with nowhere to keep it, as here,
         // nothing is written.
         assert!(hear(r#"{"type":"default","id":4,"reach":"all","plain":1}"#));

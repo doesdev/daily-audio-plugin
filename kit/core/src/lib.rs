@@ -33,6 +33,7 @@ pub mod send;
 mod shared;
 mod side;
 pub mod state;
+mod typed;
 
 pub use board::{Board, Named, SLOTS};
 pub use eq::{
@@ -47,7 +48,7 @@ pub use home::Home;
 pub use keep::{Build, Built, Keep, Parts};
 pub use kit_dsp::MOST_BANDS;
 pub use learn::{LEARNABLE, Learn};
-pub use link::{Links, Peer};
+pub use link::{Links, Peer, Tied};
 pub use param::{
     BAND_SETTINGS, BANDS, BYPASS, HELD_LIGHT, HELD_PRISTINE, HELD_WAYS, KEY_FROM, KEY_HEAR, KEY_OF,
     KEY_TO, Kind, MATCH, MIX, Param, Quality, Rate, SIDES_FROM, balance, band_border, band_count,
