@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- **Play live through a finished song:** in Settings, Delay, everywhere, Least delay has every plugin that oversamples play 5 samples late in place of 39, over what each is set to, until you take it back. A render never uses it.
 - **An effect steered by a held note can listen for chords,** and take a note struck again on the same pitch as a new one. `kit_dsp::StillPitch` does it, with `kit::hears`, `kit::struck` and `stands(ui)` in the foot. Stillroom, Stillglow and Stillwide have it, and sound as they did until it is asked for.
 - A foot with little room left says how the controls work in fewer words again, whole, where it used to stop part way.
 - **Drop a theme's file on any editor** and it is kept with your own and put on.

@@ -1827,6 +1827,26 @@ mod tests {
     }
 
     #[test]
+    fn least_delay_everywhere_is_asked_of_the_host_and_never_of_a_render() {
+        // `Follows` is as many samples late as its one setting says.
+        const LIST: &[Param] = &[crate::filters(0)];
+        let shared = crate::Shared::new(&crate::link::tests::spec(LIST));
+        let scope = shared.scope();
+        for rendering in [false, true] {
+            let mut runner = Runner::<Follows>::new(48_000.0, 64);
+            runner.watch(scope.clone());
+            runner.set_rendering(rendering);
+            for on in [true, false] {
+                scope.links.everywhere.set(crate::Rule::PlaysSoon, on);
+                runner.hear(&shared);
+                assert_eq!(runner.unsettled(), on && !rendering, "{on} {rendering}");
+            }
+        }
+        // The instance's own is where it was.
+        assert_eq!(shared.value(0), Some(0.0));
+    }
+
+    #[test]
     fn the_two_quality_settings_come_to_a_rate() {
         use crate::{Quality, Rate, quality};
         let cases = [

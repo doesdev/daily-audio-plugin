@@ -114,11 +114,11 @@ Two small files beside the presets, one for the plugin and one for every DAP plu
 
 ### Everywhere (`kit::everywhere`)
 
-A default is where an instance starts, and setting one moves the instances there are. A person may instead give a standing word over them all, in Settings: **when rendering, everywhere, Best**, or **while playing, everywhere, Lightest** (no oversampling, and Light where a plugin has When playing). It is put over an instance's own choices only where the sound reads them (`Shared::sounding`), so the host, the page, presets and projects go on having the instance's own, and have it again the moment the word is taken back. The row of a setting it is over says so.
+A default is where an instance starts, and setting one moves the instances there are. A person may instead give a standing word over them all, in Settings: **when rendering, everywhere, Best**, or **while playing, everywhere, Lightest** (no oversampling, and Light where a plugin has When playing), or **delay, everywhere, Least delay** (the soonest filters, for playing a part live through a finished project). It is put over an instance's own choices only where the sound reads them (`Shared::sounding`), so the host, the page, presets and projects go on having the instance's own, and have it again the moment the word is taken back. The row of a setting it is over says so.
 
 - Lightest never touches a render: one at As playing gets what was chosen for playing.
-- Lightest is the least work, not the least delay. A plugin that oversamples is as late at Off as at any rate.
-- It speaks for the kit's own three settings. The four depths Brimful, Kit Limiter and Kit Ceiling have on their faces are left alone, since there the choice is one of sound.
+- Lightest is the least work and Least delay is the least delay: a plugin that oversamples is as late at Off as at any rate, so the two are given apart, and both may hold. Least delay asks the host to start each plugin again, as choosing it in one does, and never touches a render.
+- It speaks for the kit's own settings of quality. The four depths Brimful, Kit Limiter and Kit Ceiling have on their faces are left alone, since there the choice is one of sound.
 - It is kept as a file that is there or is not beside the defaults, read when an instance is made, and told to those open now as a default is.
 - A test run's instances speak only to their own process (`link::magic`), so that no test can move a plugin open in someone's song.
 

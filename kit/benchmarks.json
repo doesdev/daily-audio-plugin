@@ -1121,8 +1121,8 @@
           "source": "https://docs.tokyodawn.net/kotelnikov-manual/"
         }
       ],
-      "ours": "One press keeps both quality settings as where new instances start and sets every open instance to match, for this plugin or for every DAP plugin; a project saved before keeps what it was saved with.And a person's standing word, over what each instance is set to and leaving that where it is: every render at Best, or playing at the lightest, for every DAP plugin open and yet to be made, given and taken back in Settings, where each setting it is over says so. Lightest never touches a render. It is the least work and not the least delay: a plugin that oversamples is 39 samples late at every rate, Off too. Next is filters for playing with next to no delay, for it to choose.",
-      "verdict": "meets",
+      "ours": "One press keeps both quality settings as where new instances start and sets every open instance to match, for this plugin or for every DAP plugin; a project saved before keeps what it was saved with.And a person's standing word, over what each instance is set to and leaving that where it is: every render at Best, or playing at the lightest, for every DAP plugin open and yet to be made, given and taken back in Settings, where each setting it is over says so. Lightest never touches a render. Lightest is the least work; Least delay, a word of its own, has every plugin that oversamples play 5 samples late in place of 39, for playing a part live through a finished song, and the host is asked to start each again for it.",
+      "verdict": "exceeds",
       "looked": "2026-12-27",
       "proof": [
         "a_new_instance_starts_from_what_was_kept_and_the_last_said_holds",
@@ -1133,7 +1133,18 @@
         "a_rule_is_over_what_an_instance_chose_and_gives_it_back",
         "a_rule_holds_for_an_instance_made_after_it",
         "a_render_is_at_best_everywhere_while_a_person_says_so_and_as_set_again_after",
-        "a rule over every plugin's quality is given and taken back, and each says it holds"
+        "a rule over every plugin's quality is given and taken back, and each says it holds",
+        "least_delay_everywhere_is_asked_of_the_host_and_never_of_a_render"
+      ],
+      "past": [
+        {
+          "what": "A person's word on renders, on work and on delay holds for every plugin of ours at once, open or not yet made. Soothe 3's two switches and Kotelnikov's are each for every instance of that one product",
+          "proof": "a_rule_reaches_every_plugin_open_and_leaves_what_each_chose"
+        },
+        {
+          "what": "A default can be kept for one plugin or for all of them, and reaches the open instances it is for and no others. Soothe 2 copies to every instance of it, and Kotelnikov keeps a default for its own",
+          "proof": "a_default_set_reaches_the_instances_it_is_for_and_no_others"
+        }
       ]
     },
     {

@@ -126,10 +126,18 @@ const onGallery = (page, steps, fn, size) => withGallery((site) =>
     }
   }))
 
+// What lies under the fold of a list that scrolls has not spilled, so long
+// as the list itself is inside.
 const spills = `[...document.querySelectorAll('#app *')].filter((el) => {
   const out = document.getElementById('app').getBoundingClientRect()
   const r = el.getBoundingClientRect()
-  return r.width && (r.right > out.right + 1 || r.bottom > out.bottom + 1)
+  const scrolled = (at) => at && at.id !== 'app' &&
+    ((/auto|scroll/.test(getComputedStyle(at).overflowY) &&
+      at.scrollHeight > at.clientHeight &&
+      at.getBoundingClientRect().bottom <= out.bottom + 1) ||
+      scrolled(at.parentElement))
+  return r.width && (r.right > out.right + 1 ||
+    (r.bottom > out.bottom + 1 && !scrolled(el.parentElement)))
 }).map((el) => el.className)`
 
 test('a preset loads as one step, names itself, and undoes as one', async (assert) => {
@@ -379,10 +387,13 @@ test('a rule over every plugin\'s quality is given and taken back, and each says
   const own = ['click', { sel: '.kit-drawer-tab', text: 'Gallery' }]
   const best = 'when-rendering,-everywhere'
   const light = 'while-playing,-everywhere'
-  const told = (renders, plays) => ({
+  const soon = 'delay,-everywhere'
+  const told = (renders, plays, soonest = false) => ({
     type: 'links',
     me: '9',
-    everywhere: { 'renders-best': renders, 'plays-light': plays }
+    everywhere: {
+      'renders-best': renders, 'plays-light': plays, 'plays-soon': soonest
+    }
   })
   await onGallery('main', [['click', '.kit-settings'], own], async (tab) => {
     const note = (name) => text(tab, `${row(name)} small`)
@@ -408,6 +419,12 @@ test('a rule over every plugin\'s quality is given and taken back, and each says
     // This one's own is still there to be seen, and to be set.
     assert.is(await tab.evaluate(pressed('oversampling')), 'Auto')
     assert.deepEqual(await tab.evaluate(spills), [])
+
+    await click(tab, pick(soon, 'Least delay'))
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'rule', name: 'plays-soon', on: true })
+    await STEPS.tell(tab, [told(true, true, true)])
+    assert.is(await tab.evaluate(pressed(soon)), 'Least delay')
 
     await click(tab, pick(best, 'As each is set'))
     assert.deepEqual((await posted(tab)).at(-1),

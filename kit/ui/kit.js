@@ -6617,8 +6617,9 @@ const presetPill = (ui) => {
 
 // Quality (`docs/quality.md`): how many times the rate a plugin that
 // bends the sound runs at, while playing and when a host renders to a
-// file, whether its filters are the soonest there are while playing, and for a plugin whose full path is not a rate, whether that
-// path is played. These are the plugin's own settings, saved with the
+// file, whether its filters are the soonest there are while playing,
+// and for a plugin whose full path is not a rate, whether that path is
+// played. These are the plugin's own settings, saved with the
 // project like any other. The row under them keeps where they stand
 // as where every new instance starts, and sets every instance open
 // now to match: for this plugin, or for every plugin of ours.
@@ -6639,7 +6640,10 @@ const RULES = [
     'Every DAP plugin, over what each is set to', 'Best', ['render']],
   ['plays-light', 'While playing, everywhere',
     'The least the processor can do. Never a render', 'Lightest',
-    ['oversampling', 'played']]
+    ['oversampling', 'played']],
+  ['plays-soon', 'Delay, everywhere',
+    'While playing, for playing live', 'Least delay',
+    ['filters']]
 ]
 const AS_SET = 'As each is set'
 
