@@ -18,6 +18,8 @@ pub const ROWS: usize = 120;
 const NOTES: usize = 120;
 const LOWEST_HZ: f64 = 30.0;
 const SETTLES: f64 = 0.05;
+// The first comes after nothing, and what is slow has further to go.
+const BEGINS: f64 = 0.5;
 // How far up harmonics are looked for, folded or not.
 const HIGHEST: usize = 60;
 // A fold softer than this against its note is not worth a mark.
@@ -51,7 +53,7 @@ fn stretch(hz: f64, rate: f64) -> usize {
 
 fn notes(rate: f64, settles: usize, count: usize) -> Vec<Note> {
     let highest = (rate * 0.42).min(TO_HZ * 0.97);
-    let mut from = 0;
+    let mut from = (BEGINS * rate) as usize;
     let mut all: Vec<Note> = Vec::with_capacity(count);
     for i in 0..count {
         let along = i as f64 / (count - 1) as f64;
@@ -221,6 +223,24 @@ mod tests {
                 }
                 assert!(one.folded.is_empty(), "{:?}", one.folded);
             }
+        }
+    }
+
+    #[test]
+    fn a_gain_still_finding_its_place_is_not_taken_for_pitches() {
+        // As slow as a compressor lets go: it is at rest by the first.
+        let sound = Scan::new(RATE, 0.0, MOST).sound();
+        let settling = || -> Box<dyn FnMut(f64) -> f64> {
+            let mut over = 1.0;
+            Box::new(move |x| {
+                over *= 1.0 - 1.0 / (0.05 * RATE);
+                x * (1.0 + over)
+            })
+        };
+        let all = Scan::new(RATE, 0.0, MOST).read(&made::each(&sound, settling)[0], 0);
+        for (row, db) in all[0].out_db.iter().enumerate() {
+            let beside = row_of(all[0].hz).unwrap().abs_diff(row) > 3;
+            assert!(!beside || *db < -80.0, "{row}: {db}");
         }
     }
 

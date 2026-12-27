@@ -237,6 +237,9 @@ impl Tones {
 }
 
 const PAIR: usize = 16_384;
+// What a compressor does as the two begin is no part of what they do to
+// each other, and a slow one is a good while about it.
+const PAIR_SETTLES: f64 = 0.6;
 
 /// How many notes either side of the high one are read.
 pub const EITHER: usize = 10;
@@ -273,7 +276,7 @@ impl Pair {
     pub fn new(rate: f64, level_db: f64) -> Self {
         Self {
             rate,
-            settles: (SETTLES * rate) as usize,
+            settles: (PAIR_SETTLES * rate) as usize,
             low: odd_turns(60.0, rate, PAIR),
             high: odd_turns(7000.0, rate, PAIR),
             amp: db_amp(level_db),
