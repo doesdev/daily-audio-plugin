@@ -633,6 +633,21 @@ pub fn a_reset_fits_in_a_small_buffer<P: Plugin>() {
     );
 }
 
+// What silence after a sound may cost. Three times the sound, and a
+// floor under it, leave room for a machine that is busy; denormals cost
+// eight times and more. An instrument costs far more played than left
+// to ring, so eight times its tail could hide under its notes: it is
+// held to those, and to six times what it costs with nothing ever
+// played. An effect that also takes notes is fed the sound like any
+// other, so it is held as one.
+fn most_of_a_tail(info: &Info, loud: f64, idle: impl FnOnce() -> f64) -> f64 {
+    match info.audio_in {
+        0 => loud.min(idle() * 6.0),
+        _ => loud * 3.0,
+    }
+    .max(0.002)
+}
+
 /// Silence after a sound costs no more than the sound did. What is
 /// left ringing shrinks toward zero without reaching it, and a
 /// processor left to work on numbers that small slows many times
@@ -674,19 +689,9 @@ pub fn a_tail_costs_no_more_than_the_sound<P: Plugin>() {
     };
     let loud = cost_of_the_sound::<P>(rate, block).mean;
     let after = cost(rate, block, &silence, played, run).mean;
-    // Three times over, and a floor under it, leave room for a machine
-    // that is busy; denormals cost eight times and more. An instrument
-    // costs far more played than left to ring, so eight times its tail
-    // could hide under its notes: it is held to those, and to six
-    // times what it costs with nothing ever played.
-    let most = match P::INFO.midi_in {
-        true => {
-            let idle = cost(rate, block, &sound, || Runner::<P>::new(rate, block), run).mean;
-            loud.min(idle * 6.0)
-        }
-        false => loud * 3.0,
-    }
-    .max(0.002);
+    let most = most_of_a_tail(P::INFO, loud, || {
+        cost(rate, block, &sound, || Runner::<P>::new(rate, block), run).mean
+    });
     assert!(
         after < most,
         "silence after a sound costs {:.2}% of a core, over {:.2}%, where the sound cost {:.2}%",
@@ -2565,4 +2570,47 @@ fn held_as_it_is<P: Plugin, D: Direct>(
     let another = library.make(id).expect("another");
     another.open(&saved).expect("it opens with what was saved");
     assert_eq!(another.save().expect("and saves it"), saved);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tail_is_held_to_the_sound_or_the_notes_whichever_it_is_fed() {
+        let said = |audio_in, midi_in| Info {
+            audio_in,
+            midi_in,
+            ..*Keyed::INFO
+        };
+        // What the sound costs, what it costs idle, and the most.
+        for (what, info, loud, idle, most) in [
+            ("an effect", said(2, false), 0.01, 0.001, 0.03),
+            (
+                "an effect that takes notes",
+                said(2, true),
+                0.01,
+                0.001,
+                0.03,
+            ),
+            (
+                "an instrument by its idling",
+                said(0, true),
+                0.01,
+                0.001,
+                0.006,
+            ),
+            (
+                "an instrument by its notes",
+                said(0, true),
+                0.01,
+                0.009,
+                0.01,
+            ),
+            ("next to nothing", said(2, false), 0.0001, 0.0001, 0.002),
+        ] {
+            let got = most_of_a_tail(&info, loud, || idle);
+            assert!((got - most).abs() < 1e-12, "{what}: {got}");
+        }
+    }
 }
