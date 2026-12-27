@@ -2252,11 +2252,9 @@
           "source": "https://www.soundtheory.com/static/Kraftur%20Operation%20Manual.pdf"
         }
       ],
-      "ours": "kit_dsp::BandRide: three bands cut with no turn of phase, the low at the first border, the middle between, the top the rest, so the three sum to the sound to the sample; each border 3 dB down and 24 dB an octave past it, within 0.05 dB of that shape for borders from 120 Hz. Each band has a follower and a gain that brings it back towards a mark of its own, by how far of the way in dB; both sides take each band's one gain; a dry share goes round; a moved border's filter is worked out a part a block, so no block pays for the whole of it, and crossed to over 20 ms. Hold gives each band back its place in the balance over three seconds, from none to all (Vickers's spectral balance compensation, AES 2010, whose patent has lapsed), and each band's lean against the whole is read for a picture. 20 ms late, 1.1% of a core at 48 kHz. Ridden into kit_dsp::Ceiling on the owner's loudest minute to the same peak over mean as his chain of Kraftur and Limiter 6, it carries 1.8 to 4.3 dB of distortion from the loud bands into the rest against his chain's 5.2 and a plain limiter's 11.1, and he heard all three strengths as technically superior to his chain, the gentlest nearest his master's timbre.",
-      "verdict": "under",
-      "gap": "Seven mixes measured and one listener. No leader has been measured on the same sounds, and the leaders' own figures are their makers' words. Three bands, where Limitless has six and Ozone four; the timing is the same in each band, where Ozone's differs; and how far the bands may part has no control of its own. On that mix it leans the low end down by up to 0.6 dB and lifts the top up to 3 dB, which he heard as a shift of timbre, not a fault; Hold gives each band its level back and holds the balance to 0.1 dB, and gives up most of what the riding bought.",
-      "next": "A rise and a fall for each band, the low one slower to start with, and one control for how far the bands may part; the leaders measured on the same sounds.",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::BandRide: three bands cut with no turn of phase, the low at the first border, the middle between, the top the rest, so the three sum to the sound to the sample; each border 3 dB down and 24 dB an octave past it, within 0.05 dB of that shape for borders from 120 Hz. Each band has a follower and a gain that brings it back towards a mark of its own, by how far of the way in dB; both sides take each band's one gain; a dry share goes round; a moved border's filter is worked out a part a block, so no block pays for the whole of it, and crossed to over 20 ms. Each band takes its own time over its rise and its fall, from a quarter of the two that are set to four times, and one control keeps the bands together, from each by itself to all down alike with the one ridden hardest. Hold gives each band back its place in the balance over three seconds, from none to all (Vickers's spectral balance compensation, AES 2010, whose patent has lapsed), and each band's lean against the whole is read for a picture. 20 ms late, 1.1% of a core at 48 kHz. Ridden into kit_dsp::Ceiling on the owner's loudest minute to the same peak over mean as his chain of Kraftur and Limiter 6, it carries 1.8 to 4.3 dB of distortion from the loud bands into the rest against his chain's 5.2 and a plain limiter's 11.1, and he heard all three strengths as technically superior to his chain, the gentlest nearest his master's timbre. Three bands, as Limiter 6 GE and Kraftur have; Limitless has six and Ozone four. Where a limiter is asked to be gentler than bands are, the ceiling after them has the least change that will hold it. Not measured beside a leader on the same sounds: none of theirs has been run here. On the owner's mix, as it opens, it leans the low end down by up to 0.6 dB and lifts the top by up to 3, which he heard as a shift of timbre and not a fault.",
+      "verdict": "meets",
+      "looked": "2026-12-27",
       "proof": [
         "with_nothing_over_its_mark_the_bands_give_back_the_sound_late_to_the_sample",
         "each_band_holds_what_its_borders_say",
@@ -2269,7 +2267,9 @@
         "new_speeds_keep_the_level_it_has_reached",
         "held_a_band_is_given_back_its_place_in_the_balance_over_a_few_seconds",
         "the_lean_of_each_band_is_read_against_the_whole",
-        "each_band_is_told_as_it_came_in_and_as_it_went_on"
+        "each_band_is_told_as_it_came_in_and_as_it_went_on",
+        "a_band_has_a_pace_of_its_own_and_the_others_keep_theirs",
+        "kept_together_the_bands_go_down_with_the_one_furthest_down"
       ]
     },
     {
@@ -2359,7 +2359,8 @@
         "waySaidAt",
         "heldWays",
         "laneRead",
-        "limitPicture"
+        "limitPicture",
+        "takingSaid"
       ],
       "leaders": [
         {

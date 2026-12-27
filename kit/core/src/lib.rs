@@ -67,9 +67,9 @@ pub use param::{
     iron_material, iron_ring, iron_size, iron_source, iron_top, key, key_from, key_half, key_hear,
     key_of, key_to, level_link, level_match, list, listen, meter, mix, name_sum, output_level,
     oversampling, play_best, quality, range, render_best, render_quality, renders_best, ride,
-    ride_fall, ride_hold, ride_low_to, ride_middle_to, ride_push, ride_rise, ride_round,
-    sides_from, sides_makeup, sides_slope, struck, takes_best, toggle, tube_bias, tube_bloom,
-    tube_feedback, tube_glow, tube_grid, tube_sag, tube_stage,
+    ride_fall, ride_hold, ride_low_to, ride_middle_to, ride_pace, ride_push, ride_rise, ride_round,
+    ride_together, sides_from, sides_makeup, sides_slope, struck, takes_best, toggle, tube_bias,
+    tube_bloom, tube_feedback, tube_glow, tube_grid, tube_sag, tube_stage,
 };
 pub use plugin::{Adopted, Asset, Carries, Category, Info, OPENS_AT, Plugin, Role, Spec, opens_at};
 pub use runner::{

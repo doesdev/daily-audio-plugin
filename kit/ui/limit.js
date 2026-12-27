@@ -326,6 +326,20 @@ export const levelLane = (pen, box, opts) => {
   ctx.setLineDash([])
 }
 
+// Whether what a band takes is what a person holding `touched` is after:
+// every band's for how far they are ridden, and one's for its own time.
+const isTaking = (touched, key) =>
+  ['ride', 'together', `pace_${key}`].includes(touched)
+
+// What the purple is while one of those is held, or nothing.
+export const takingSaid = (touched) => {
+  if (['ride', 'together'].includes(touched)) {
+    return 'Purple: what is taken off each band.'
+  }
+  const own = RIDDEN.find(({ key }) => touched === `pace_${key}`)
+  return own ? `Purple: what is taken off ${own.name}.` : null
+}
+
 // One ridden band's lane (`kit_dsp::BandRide`): its name, where it
 // reaches and how hard it is pushed, where it now sits in the balance,
 // and its level against its mark.
@@ -352,7 +366,7 @@ export const rideLane = (ui, pen, band, box, playing) => {
     came: playing ? pastOf(pen, ui.m[`${key}_in`]) : [],
     went: playing ? pastOf(pen, ui.m[`${key}_out`]) : [],
     mark: ui.p.output.plain - ui.p[push].plain,
-    taking: touched === 'ride',
+    taking: isTaking(touched, key),
     marking: touched === push || touched === 'output'
   })
 }

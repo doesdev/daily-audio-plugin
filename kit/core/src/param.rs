@@ -775,6 +775,41 @@ pub const fn ride_middle_to(id: u32) -> Param {
     .about("Where the middle band meets the top")
 }
 
+/// How long band `band` of the three takes beside the other two, over
+/// both Rise and Fall: 100% as long as they are set.
+pub const fn ride_pace(id: u32, band: usize) -> Param {
+    let (key, title, about) = match band {
+        0 => (
+            "pace_low",
+            "Low time",
+            "How long the low band's Rise and Fall are beside the two that are set: at 200% twice as long",
+        ),
+        1 => (
+            "pace_middle",
+            "Middle time",
+            "How long the middle band's Rise and Fall are beside the two that are set: at 200% twice as long",
+        ),
+        _ => (
+            "pace_top",
+            "Top time",
+            "How long the top band's Rise and Fall are beside the two that are set: at 50% half as long",
+        ),
+    };
+    range(id, key, title, "Bands", (25.0, 400.0, 100.0), "%")
+        .skew(2.0)
+        .step(1.0)
+        .decimals(0)
+        .about(about)
+}
+
+/// How far the three keep together (`kit_dsp::RideShape::together`).
+pub const fn ride_together(id: u32) -> Param {
+    range(id, "together", "Together", "Bands", (0.0, 100.0, 0.0), "%")
+        .step(1.0)
+        .decimals(0)
+        .about("How far the bands go down with the one ridden hardest. At 0 each goes by itself; at 100 all go down alike, and no moment changes its tone")
+}
+
 pub const fn ride_hold(id: u32) -> Param {
     range(id, "hold", "Hold", "Bands", (0.0, 100.0, 0.0), "%")
         .step(1.0)

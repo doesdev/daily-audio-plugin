@@ -89,6 +89,15 @@ pub struct RideShape {
     /// How soon a band's gain follows it down, and up.
     pub attack_ms: f32,
     pub release_ms: f32,
+    /// How many times as long each band takes over both as is said
+    /// there: 1 as long.
+    pub paces: [f32; RIDE_BANDS],
+    /// How far the bands keep together: 0 each goes down by its own,
+    /// 1 all go down with the one that goes furthest, so that no
+    /// moment changes its tone. Over a while the balance can still move:
+    /// a hat that falls with the kick goes down with it, and what sounds
+    /// between the kicks does not.
+    pub together: f32,
     /// How far a band over its mark is brought back towards it: 0 not
     /// at all, 1 all the way, 0.75 three quarters of the way in dB.
     pub how_far: f32,
@@ -107,6 +116,8 @@ impl Default for RideShape {
             marks: [1.0; RIDE_BANDS],
             attack_ms: 0.3,
             release_ms: 120.0,
+            paces: [1.0; RIDE_BANDS],
+            together: 0.0,
             how_far: 0.75,
             dry: 0.15,
             hold: 0.0,
@@ -201,7 +212,9 @@ impl BandRide {
             im: vec![0.0; size],
             windows: [window(half(LATENCY_MS)), window(half(SECOND_MS))],
             catch_up: std::array::from_fn(|_| Delay::new(half(LATENCY_MS) - half(SECOND_MS) + 1)),
-            followers: [Follower::new(shape.attack_ms, shape.release_ms, rate); RIDE_BANDS],
+            followers: shape
+                .paces
+                .map(|pace| Follower::new(shape.attack_ms * pace, shape.release_ms * pace, rate)),
             gains: [1.0; RIDE_BANDS],
             heard: [QUIET_POWER; RIDE_BANDS],
             ridden: [QUIET_POWER; RIDE_BANDS],
@@ -228,10 +241,15 @@ impl BandRide {
     /// moved is worked out and crossed to over the next blocks
     /// (`tend`).
     pub fn set(&mut self, shape: &RideShape) {
-        if shape.attack_ms != self.shape.attack_ms || shape.release_ms != self.shape.release_ms {
-            self.followers
-                .iter_mut()
-                .for_each(|f| f.retune(shape.attack_ms, shape.release_ms, self.rate));
+        let times = |of: &RideShape| {
+            of.paces
+                .map(|pace| [of.attack_ms * pace, of.release_ms * pace])
+        };
+        let were = times(&self.shape);
+        for (n, [attack, release]) in times(shape).into_iter().enumerate() {
+            if were[n] != [attack, release] {
+                self.followers[n].retune(attack, release, self.rate);
+            }
         }
         self.shape = *shape;
     }
@@ -303,23 +321,33 @@ impl BandRide {
             under_second[side] = self.catch_up[side].read(extra);
         }
         let shape = &self.shape;
+        let bands: [[f32; 2]; RIDE_BANDS] = [
+            under_first,
+            [0, 1].map(|s| under_second[s] - under_first[s]),
+            [0, 1].map(|s| late[s] - under_second[s]),
+        ];
+        #[cfg(test)]
+        {
+            self.last = bands.map(|[l, _]| l);
+        }
         let mut gains = [1.0f32; RIDE_BANDS];
         for (band, gain) in gains.iter_mut().enumerate() {
-            let side = |s: usize| match band {
-                0 => under_first[s],
-                1 => under_second[s] - under_first[s],
-                _ => late[s] - under_second[s],
-            };
-            #[cfg(test)]
-            {
-                self.last[band] = side(0);
-            }
-            let (l, r) = (side(0), side(1));
+            let [l, r] = bands[band];
             let level = self.followers[band].next(l.abs().max(r.abs()));
             let mark = shape.marks[band];
             if level > mark {
                 *gain = (mark / level).powf(shape.how_far);
             }
+        }
+        // Each goes this much of the way, in dB, to the one furthest down.
+        let furthest = gains.iter().fold(1.0f32, |m, g| m.min(*g));
+        if shape.together > 0.0 && furthest < 1.0 {
+            for gain in &mut gains {
+                *gain *= (furthest / *gain).powf(shape.together);
+            }
+        }
+        for (band, gain) in gains.iter_mut().enumerate() {
+            let [l, r] = bands[band];
             // Its power coming in and after the gain, and what Hold
             // gives it back: worked out so that a gain of one is given
             // nothing, to the bit.
@@ -676,6 +704,82 @@ mod tests {
         // Back over 120 ms: from 2 to its mark of 0.5 is 166 ms.
         assert!(at(300.0 + 150.0) < 1.0, "at 150 ms {}", at(450.0));
         assert_eq!(at(300.0 + 185.0), 1.0, "at 185 ms");
+    }
+
+    #[test]
+    fn a_band_has_a_pace_of_its_own_and_the_others_keep_theirs() {
+        // All three driven 12 dB over, and let go after 300 ms.
+        let ms = |t: f64| (t * 0.001 * RATE as f64) as usize;
+        let all = [100.0, 1_000.0, 12_000.0]
+            .map(|hz| tone(hz, 1.0, ms(900.0)))
+            .into_iter()
+            .reduce(|a, b| sum(&a, &b))
+            .unwrap();
+        let x: Vec<f32> = all
+            .iter()
+            .enumerate()
+            .map(|(i, v)| if i < ms(300.0) { 2.0 * v } else { 0.1 * v })
+            .collect();
+        // How long after it is let go each band takes to come back.
+        let back = |paces: [f32; RIDE_BANDS]| {
+            let shape = RideShape {
+                marks: [0.5; RIDE_BANDS],
+                paces,
+                ..RideShape::default()
+            };
+            let mut ride = BandRide::new(RATE, &shape);
+            let mut gains = Vec::new();
+            through_with(&mut ride, &x, 1.0, |ride, _| {
+                gains.push([0, 1, 2].map(|b| ride.gain(b)))
+            });
+            let from = ms(300.0) + ride.delay();
+            [0, 1, 2].map(|band| {
+                let at = gains[from..].iter().position(|g| g[band] == 1.0);
+                at.expect("it comes back") as f64 * 1000.0 / RATE as f64
+            })
+        };
+        let (alike, apart) = (back([1.0; RIDE_BANDS]), back([3.0, 1.0, 0.5]));
+        let ratios = [0, 1, 2].map(|b| apart[b] / alike[b]);
+        for (got, want) in ratios.into_iter().zip([3.0, 1.0, 0.5]) {
+            assert!((got / want - 1.0).abs() < 0.12, "{ratios:?}");
+        }
+        assert_eq!(apart[1], alike[1], "the middle is as it was");
+    }
+
+    #[test]
+    fn kept_together_the_bands_go_down_with_the_one_furthest_down() {
+        // The low one 12 dB over its mark, and the others under theirs.
+        let x = sum(
+            &sum(&tone(100.0, 2.0, 48_000), &tone(1_000.0, 0.2, 48_000)),
+            &tone(12_000.0, 0.2, 48_000),
+        );
+        let gains = |together: f32| {
+            let shape = RideShape {
+                marks: [0.5; RIDE_BANDS],
+                together,
+                ..RideShape::default()
+            };
+            let mut ride = BandRide::new(RATE, &shape);
+            through_with(&mut ride, &x, 1.0, |_, _| {});
+            // Still sounding: the last of it is the delay's own silence.
+            let mut last = [0.0; RIDE_BANDS];
+            through_with(&mut ride, &x, 1.0, |ride, i| {
+                if i == 40_000 {
+                    last = [0, 1, 2].map(|b| db(ride.gain(b) as f64));
+                }
+            });
+            last
+        };
+        for (together, share) in [(0.0, 0.0), (0.5, 0.5), (1.0, 1.0)] {
+            let [low, middle, top] = gains(together);
+            assert!((low + 9.0).abs() < 0.4, "the low band's own: {low}");
+            for other in [middle, top] {
+                assert!(
+                    (other - share * low).abs() < 0.05,
+                    "{together}: {other} of {low}"
+                );
+            }
+        }
     }
 
     #[test]
