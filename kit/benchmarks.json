@@ -2912,16 +2912,19 @@
           "source": "https://github.com/Kushview/element"
         }
       ],
-      "ours": "A crate that opens an installed CLAP, ours or another maker's, and runs it in this process: its settings in its own words, automation to the sample, what it saves, its latency and tail, whether it is rendered, the track it is on, and the thread rules of the format kept by the types. Every plugin of ours plays from its own file what it plays when run directly, to the last bit. What is installed is listed without opening any of it. Kit Chain holds up to twelve, in a row or side by side, with their latency made up for, moves them while they play, and opens the editor of each in a window apart from its own. How Kit Chain uses it, latency and editors included, is held by its own tests.",
+      "ours": "A crate that opens an installed CLAP or VST3, ours or another maker's, and runs it in this process, one shape with either format behind it: its settings in its own units and words, automation to the sample, what it saves, its latency and tail, whether it is rendered, the track it is on, and the thread rules of the format kept by the types. Every plugin of ours plays from its own file, as either, what it plays when run directly, to the last bit. What is installed is listed without opening any of it, and one there in both formats is one row in Kit Chain, which takes the CLAP unless the VST3 is asked for. Kit Chain holds up to twelve, of either kind in one chain, in a row or side by side, with their latency made up for, moves them while they play, and opens the editor of each in a window apart from its own. How Kit Chain uses it, latency and editors included, is held by its own tests.",
       "verdict": "under",
-      "gap": "CLAP alone, where the leaders hold VST3s too. No instruments and no notes. Twelve plugins, where the leader holds 64, on one core, where it can use several. An editor is a window of its own and not a part of the chain's, and is shown on Windows alone. No other maker's plugin has been tried.",
-      "next": "VST3.",
+      "gap": "No instruments and no notes. Twelve plugins, where the leader holds 64, on one core, where it can use several. An editor is a window of its own and not a part of the chain's, and is shown on Windows alone. Audio Units and the older VST are not held, and on macOS no VST3 is. No other maker's plugin has been tried: the VST3s it was built against are ours and a strict one written for the tests from the format's own rules.",
+      "next": "Five plugins by other makers, some of each format, tried in it.",
       "looked": "2026-12-26",
       "proof": [
         "held_from_its_own_file_it_is_what_it_is_run_directly",
         "a_plugin_is_told_which_thread_it_is_on",
         "what_one_saves_another_opens_with",
         "what_is_installed_is_listed_by_name_and_not_opened",
+        "both_formats_are_listed_and_a_bundle_is_one_file",
+        "its_halves_are_begun_introduced_and_ended_in_order",
+        "what_it_saves_is_a_preset_and_another_plugins_is_refused",
         "a_block_allocates_nothing"
       ]
     }

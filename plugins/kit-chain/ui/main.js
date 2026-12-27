@@ -238,9 +238,9 @@ mount((ui) => {
   })
   const none = h('div.chain-none', {},
     h('b', {}, 'Nothing is in the chain yet'),
-    h('span', {}, 'Put in any plugin of ours, or any CLAP that is installed. ' +
-      'Each is matched to what goes into it, and can be moved, rested or ' +
-      'taken out as it plays.'),
+    h('span', {}, 'Put in any CLAP or VST3 effect you have. Each is matched ' +
+      'to what goes into it, and can be moved, rested or taken out as it ' +
+      'plays.'),
     starts('Add a plugin', () => addAt(null)))
   // The boxes over the river are kept from one drawing to the next, so
   // that one in hand stays in hand and the keyboard keeps its place.
@@ -469,7 +469,8 @@ mount((ui) => {
   const stepSheet = (key) => {
     const step = pickedItem()
     const why = seen.not[key]
-    const under = [step.maker, step.version].filter(Boolean).join(', ')
+    const under = [step.maker, step.version, step.vst3 && 'VST3']
+      .filter(Boolean).join(', ')
     const solo = starts('Solo', () => chain.change({
       ...chain.now(), solo: chain.now().solo === key ? null : key
     }))

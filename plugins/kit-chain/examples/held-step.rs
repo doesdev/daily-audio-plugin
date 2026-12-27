@@ -2,9 +2,9 @@
 //! What it gives depends on what came before, how late it is on a
 //! setting, and how loud a sidechain is counts.
 
-use kit::{Block, Info, Param, Plugin, Role, Transport, range};
+use kit::{Block, Hand, Info, Param, Plugin, Role, Side, Transport, range};
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 #[path = "../tests/step/mod.rs"]
 mod step;
@@ -18,6 +18,25 @@ static ALIVE: AtomicUsize = AtomicUsize::new(0);
 #[unsafe(no_mangle)]
 pub extern "C" fn steps_alive() -> usize {
     ALIVE.load(Ordering::SeqCst)
+}
+
+static NUDGED: AtomicBool = AtomicBool::new(false);
+
+/// Has one of them turn its own Drive up to 6, as a person does in its
+/// editor.
+#[unsafe(no_mangle)]
+pub extern "C" fn step_nudged() {
+    NUDGED.store(true, Ordering::SeqCst);
+}
+
+struct Turns;
+
+impl Side for Turns {
+    fn tick(&mut self, hand: &Hand) {
+        if NUDGED.swap(false, Ordering::SeqCst) {
+            hand.set(0, Step::PARAMS[0].normalized(6.0));
+        }
+    }
 }
 
 pub struct Step {
@@ -75,6 +94,10 @@ impl Plugin for Step {
         }
     }
 
+    fn side() -> Option<Box<dyn Side>> {
+        Some(Box::new(Turns))
+    }
+
     fn latency_key(settings: &[f64]) -> u32 {
         Self::PARAMS[1].plain(settings[1]).round() as u32
     }
@@ -129,3 +152,4 @@ impl Drop for Step {
 }
 
 kit_clap::export!(Step);
+kit_vst3::export!(Step);

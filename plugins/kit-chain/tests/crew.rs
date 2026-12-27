@@ -11,6 +11,7 @@ use kit_chain::stage::{Post, Song, Stage};
 use kit_chain::tripwire::Tripwire;
 use kit_chain::worn::Wear;
 use kit_dsp::BandMix;
+use kit_hold::{Format, What};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -27,18 +28,27 @@ const BLOCK: usize = 64;
 struct Folder(PathBuf);
 
 impl Folder {
-    fn new(name: &str) -> Self {
-        let name = format!("kit-chain-{name}-{}", std::process::id());
+    fn new(name: &str, format: Format) -> Self {
+        let name = format!("kit-chain-{name}-{format:?}-{}", std::process::id());
         let folder = std::env::temp_dir().join(name);
         std::fs::create_dir_all(&folder).unwrap();
         let built = kit::built::folder()
             .join("examples")
             .join(kit_hold::file_of("kit-chain-held-step"));
-        std::fs::copy(&built, folder.join("Chain Step.clap"))
+        let this = Self(folder);
+        let file = this.file(format);
+        std::fs::copy(&built, &file)
             .expect("`cargo test -p kit-chain` builds it, with no `--test`");
-        let library = kit_hold::Library::open(&folder.join("Chain Step.clap")).unwrap();
+        let library = kit_hold::Library::open(&file).unwrap();
         assert!(library.alone());
-        Self(folder)
+        this
+    }
+
+    fn file(&self, format: Format) -> PathBuf {
+        self.0.join(match format {
+            Format::Clap => "Chain Step.clap",
+            Format::Vst3 => "Chain Step.vst3",
+        })
     }
 
     fn shop(&self) -> Shop {
@@ -57,12 +67,21 @@ impl Drop for Folder {
     }
 }
 
-fn step(key: u32) -> Step {
+// What a chain does is the same whichever it holds, so nearly all of it
+// is seen with each.
+const BOTH: [Format; 2] = [Format::Clap, Format::Vst3];
+
+fn step(format: Format, key: u32) -> Step {
+    let id = match format {
+        Format::Clap => "dev.kit.chain-step",
+        Format::Vst3 => step::VST3_ID,
+    };
     Step {
         key,
         which: Which {
             file: "Chain Step".into(),
-            id: "dev.kit.chain-step".into(),
+            format,
+            id: id.into(),
             name: "Chain Step".into(),
             maker: "kit".into(),
             version: "0.1.0".into(),
@@ -76,9 +95,10 @@ fn step(key: u32) -> Step {
     }
 }
 
-fn row(keys: &[u32]) -> Layout {
+fn row(format: Format, keys: &[u32]) -> Layout {
+    let step = |key: &u32| Item::Step(step(format, *key));
     Layout {
-        items: keys.iter().map(|key| Item::Step(step(*key))).collect(),
+        items: keys.iter().map(step).collect(),
         last: 20,
         ..Layout::default()
     }
@@ -197,367 +217,492 @@ fn tuned(set: &mut Set, key: u32) {
 
 #[test]
 fn a_chain_of_held_plugins_is_changed_as_it_plays_with_no_jump() {
-    let folder = Folder::new("changed");
-    let mut set = Set::new(folder.shop());
-    set.lay(row(&[1, 2, 3]));
-    assert_eq!(set.crew.stands(1), Some(Stands::Plays));
-    assert_eq!(set.crew.stands(9), None);
-    (1..=3).for_each(|key| tuned(&mut set, key));
-    let before = set.last();
-
-    // As one laid out so from the start, and set the same.
-    let fresh = |keys: &[u32]| {
+    for format in BOTH {
+        let folder = Folder::new("changed", format);
         let mut set = Set::new(folder.shop());
-        set.lay(row(keys));
-        keys.iter().for_each(|key| tuned(&mut set, *key));
-        set.last()
-    };
-    for keys in [&[2, 1, 3][..], &[2, 3], &[3, 2], &[1, 3, 2], &[1, 2, 3]] {
-        let from = set.heard.len();
-        let most = set.steepest(from - 4800);
-        set.lay(row(keys));
-        let last = set.last();
-        let most = most.max(set.steepest(set.heard.len() - 4800));
-        let steepest = set.steepest(from);
-        assert!(
-            steepest < most + 1.5 / 960.0,
-            "{keys:?}: {steepest} over {most}"
-        );
-        let off = off(&last, &fresh(keys));
-        assert!(off < 1e-4, "{keys:?}: {off}");
+        set.lay(row(format, &[1, 2, 3]));
+        assert_eq!(set.crew.stands(1), Some(Stands::Plays));
+        assert_eq!(set.crew.stands(9), None);
+        (1..=3).for_each(|key| tuned(&mut set, key));
+        let before = set.last();
+
+        // As one laid out so from the start, and set the same.
+        let fresh = |keys: &[u32]| {
+            let mut set = Set::new(folder.shop());
+            set.lay(row(format, keys));
+            keys.iter().for_each(|key| tuned(&mut set, *key));
+            set.last()
+        };
+        for keys in [&[2, 1, 3][..], &[2, 3], &[3, 2], &[1, 3, 2], &[1, 2, 3]] {
+            let from = set.heard.len();
+            let most = set.steepest(from - 4800);
+            set.lay(row(format, keys));
+            let last = set.last();
+            let most = most.max(set.steepest(set.heard.len() - 4800));
+            let steepest = set.steepest(from);
+            assert!(
+                steepest < most + 1.5 / 960.0,
+                "{keys:?}: {steepest} over {most}"
+            );
+            let off = off(&last, &fresh(keys));
+            assert!(off < 1e-4, "{keys:?}: {off}");
+        }
+        // One was taken out and put back, and was as it had been set.
+        assert_eq!(off(&set.last(), &before), 0.0);
+        assert_eq!(set.restarts, 1, "nobody was later, so nobody had to wait");
     }
-    // One was taken out and put back, and was as it had been set.
-    assert_eq!(off(&set.last(), &before), 0.0);
-    assert_eq!(set.restarts, 1, "nobody was later, so nobody had to wait");
 }
 
 #[test]
 fn a_chain_that_is_later_waits_for_the_host_and_says_how_late() {
-    let folder = Folder::new("later");
-    let mut set = Set::new(folder.shop());
-    set.lay(row(&[1]));
-    assert_eq!(set.late(), 0);
-    // One that is set to be later while it plays.
-    set.crew.set(1, LATE, 300.0);
-    set.play(BLOCK * 4);
-    set.settle();
-    assert_eq!((set.late(), set.restarts), (300, 2));
-    let out = set.last();
-    let want: Vec<f32> = (0..4800).map(|i| tone(4800 + i - 300)).collect();
-    near(&out, &want, 1e-6);
+    for format in BOTH {
+        let folder = Folder::new("later", format);
+        let mut set = Set::new(folder.shop());
+        set.lay(row(format, &[1]));
+        assert_eq!(set.late(), 0);
+        // One that is set to be later while it plays.
+        set.crew.set(1, LATE, 300.0);
+        set.play(BLOCK * 4);
+        set.settle();
+        assert_eq!((set.late(), set.restarts), (300, 2));
+        let out = set.last();
+        let want: Vec<f32> = (0..4800).map(|i| tone(4800 + i - 300)).collect();
+        near(&out, &want, 1e-6);
 
-    // Less late, it is made to wait, and nobody has to start anything.
-    set.crew.set(1, LATE, 100.0);
-    set.play(BLOCK * 4);
-    set.settle();
-    assert_eq!((set.late(), set.restarts), (300, 2));
-    near(&set.last(), &want, 1e-6);
+        // Less late, it is made to wait, and nobody has to start anything.
+        set.crew.set(1, LATE, 100.0);
+        set.play(BLOCK * 4);
+        set.settle();
+        assert_eq!((set.late(), set.restarts), (300, 2));
+        near(&set.last(), &want, 1e-6);
+    }
 }
 
 #[test]
 fn a_mix_by_band_makes_its_step_wait_as_long_as_it_needs() {
-    let folder = Folder::new("bands");
-    let mut set = Set::new(folder.shop());
-    set.lay(row(&[1]));
-    let mut layout = row(&[1]);
-    let Item::Step(one) = &mut layout.items[0] else {
-        panic!("a step");
-    };
-    one.wear.mix = BandMix {
-        count: 2,
-        borders: [4000.0; 5],
-        mixes: [0.0, 1.0, 1.0, 1.0, 1.0, 1.0],
-    };
-    set.crew.set(1, DRIVE, 5.0);
-    set.lay(layout);
-    set.play(48_000);
-    set.settle();
-    assert!(set.late() > 0);
-    // The tone, and nearly all the drive makes of it, is under the
-    // border, where nothing is done to it.
-    let late = set.late();
-    let want: Vec<f32> = (0..4800).map(|i| tone(4800 + i - late)).collect();
-    let off = off(&set.last(), &want);
-    assert!(off < 0.02, "{off}");
+    for format in BOTH {
+        let folder = Folder::new("bands", format);
+        let mut set = Set::new(folder.shop());
+        set.lay(row(format, &[1]));
+        let mut layout = row(format, &[1]);
+        let Item::Step(one) = &mut layout.items[0] else {
+            panic!("a step");
+        };
+        one.wear.mix = BandMix {
+            count: 2,
+            borders: [4000.0; 5],
+            mixes: [0.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+        };
+        set.crew.set(1, DRIVE, 5.0);
+        set.lay(layout);
+        set.play(48_000);
+        set.settle();
+        assert!(set.late() > 0);
+        // The tone, and nearly all the drive makes of it, is under the
+        // border, where nothing is done to it.
+        let late = set.late();
+        let want: Vec<f32> = (0..4800).map(|i| tone(4800 + i - late)).collect();
+        let off = off(&set.last(), &want);
+        assert!(off < 0.02, "{off}");
+    }
 }
 
 #[test]
 fn a_sidechain_hears_the_track_or_any_joint_before_it() {
-    let folder = Folder::new("keyed");
-    let mut set = Set::new(folder.shop());
-    let mut layout = row(&[1, 2]);
-    set.lay(layout.clone());
-    set.crew.set(1, DRIVE, 6.0);
-    set.crew.set(2, KEYED, 1.0);
-    let one = |x: f32| (6.0 * x).tanh() / 6.0f32.tanh();
-    let track = |i: usize| 0.1 * tone(3 * i);
-    let cases: [(Hears, &dyn Fn(usize) -> f32); 3] = [
-        (Hears::Track, &track),
-        (Hears::In, &tone),
-        (Hears::After(1), &|i| one(tone(i))),
-    ];
-    for (hears, key) in cases {
-        let Item::Step(second) = &mut layout.items[1] else {
-            panic!("a step");
-        };
-        second.hears = hears;
+    for format in BOTH {
+        let folder = Folder::new("keyed", format);
+        let mut set = Set::new(folder.shop());
+        let mut layout = row(format, &[1, 2]);
         set.lay(layout.clone());
-        let want: Vec<f32> = (0..4800).map(|i| one(tone(i)) + key(i)).collect();
-        let off = off(&set.last(), &want);
-        assert!(off < 1e-5, "{hears:?}: {off}");
+        set.crew.set(1, DRIVE, 6.0);
+        set.crew.set(2, KEYED, 1.0);
+        let one = |x: f32| (6.0 * x).tanh() / 6.0f32.tanh();
+        let track = |i: usize| 0.1 * tone(3 * i);
+        let cases: [(Hears, &dyn Fn(usize) -> f32); 3] = [
+            (Hears::Track, &track),
+            (Hears::In, &tone),
+            (Hears::After(1), &|i| one(tone(i))),
+        ];
+        for (hears, key) in cases {
+            let Item::Step(second) = &mut layout.items[1] else {
+                panic!("a step");
+            };
+            second.hears = hears;
+            set.lay(layout.clone());
+            let want: Vec<f32> = (0..4800).map(|i| one(tone(i)) + key(i)).collect();
+            let off = off(&set.last(), &want);
+            assert!(off < 1e-5, "{hears:?}: {off}");
+        }
     }
 }
 
 #[test]
 fn splits_solo_and_hands_reach_the_plugins_inside() {
-    let folder = Folder::new("split");
-    let mut set = Set::new(folder.shop());
-    let split = |parted| {
-        Item::Split(Split {
-            key: 9,
-            parted,
-            lanes: vec![vec![step(1)], vec![step(2)]],
-        })
-    };
-    let mut layout = row(&[]);
-    layout.items = vec![split(Parted::By(Kind::MidSide)), Item::Step(step(3))];
-    set.lay(layout.clone());
-    set.crew.set(1, DRIVE, 3.0);
-    let driven = |x: f32| (3.0 * x).tanh() / 3.0f32.tanh();
-    // Both channels are alike, so all of it is the middle.
-    let want: Vec<f32> = (0..4800).map(|i| driven(tone(i))).collect();
-    near(&set.last(), &want, 1e-5);
+    for format in BOTH {
+        let folder = Folder::new("split", format);
+        let mut set = Set::new(folder.shop());
+        let split = |parted| {
+            Item::Split(Split {
+                key: 9,
+                parted,
+                lanes: vec![vec![step(format, 1)], vec![step(format, 2)]],
+            })
+        };
+        let mut layout = row(format, &[]);
+        layout.items = vec![
+            split(Parted::By(Kind::MidSide)),
+            Item::Step(step(format, 3)),
+        ];
+        set.lay(layout.clone());
+        set.crew.set(1, DRIVE, 3.0);
+        let driven = |x: f32| (3.0 * x).tanh() / 3.0f32.tanh();
+        // Both channels are alike, so all of it is the middle.
+        let want: Vec<f32> = (0..4800).map(|i| driven(tone(i))).collect();
+        near(&set.last(), &want, 1e-5);
 
-    layout.items[0] = split(Parted::Alike);
-    set.lay(layout.clone());
-    let half: Vec<f32> = (0..4800)
-        .map(|i| 0.5 * (driven(tone(i)) + tone(i)))
-        .collect();
-    near(&set.last(), &half, 1e-5);
+        layout.items[0] = split(Parted::Alike);
+        set.lay(layout.clone());
+        let half: Vec<f32> = (0..4800)
+            .map(|i| 0.5 * (driven(tone(i)) + tone(i)))
+            .collect();
+        near(&set.last(), &half, 1e-5);
 
-    layout.solo = Some(1);
-    set.lay(layout.clone());
-    near(&set.last(), &want, 1e-5);
+        layout.solo = Some(1);
+        set.lay(layout.clone());
+        near(&set.last(), &want, 1e-5);
 
-    layout.solo = None;
-    layout.grips = vec![Grip {
-        hand: 4,
-        step: 2,
-        id: DRIVE,
-        from: 1.0,
-        to: 9.0,
-    }];
-    set.song.hands[4] = 0.25;
-    set.lay(layout.clone());
-    let both: Vec<f32> = (0..4800).map(|i| 0.5 * (2.0 * driven(tone(i)))).collect();
-    near(&set.last(), &both, 1e-5);
-    set.crew
-        .with(2, |held| assert_eq!(held.value(DRIVE), Some(3.0)));
+        layout.solo = None;
+        layout.grips = vec![Grip {
+            hand: 4,
+            step: 2,
+            id: DRIVE,
+            from: 1.0,
+            to: 9.0,
+        }];
+        set.song.hands[4] = 0.25;
+        set.lay(layout.clone());
+        let both: Vec<f32> = (0..4800).map(|i| 0.5 * (2.0 * driven(tone(i)))).collect();
+        near(&set.last(), &both, 1e-5);
+        set.crew.with(2, |held| {
+            assert!((held.value(DRIVE).unwrap() - 3.0).abs() < 1e-9)
+        });
+    }
+}
+
+#[test]
+fn what_is_turned_in_a_plugins_own_editor_is_told_in_its_own_units() {
+    for format in BOTH {
+        let folder = Folder::new("turned", format);
+        let mut set = Set::new(folder.shop());
+        set.lay(row(format, &[1]));
+        set.crew.moved();
+        let library = unsafe { libloading::Library::new(folder.file(format)) }.unwrap();
+        let nudged = unsafe { library.get::<extern "C" fn()>(b"step_nudged\0") };
+        nudged.unwrap()();
+        let until = Instant::now() + Duration::from_secs(10);
+        let to = loop {
+            assert!(Instant::now() < until, "{format:?}: nobody was told");
+            set.play(BLOCK);
+            let moved = set.crew.moved();
+            let to = moved.iter().find_map(|(key, moved)| match moved.what {
+                What::To(to) => Some((*key, moved.id, to)),
+                _ => None,
+            });
+            match to {
+                Some(to) => break to,
+                None => std::thread::sleep(Duration::from_millis(1)),
+            }
+        };
+        assert_eq!((to.0, to.1), (1, DRIVE));
+        assert!((to.2 - 6.0).abs() < 1e-5, "{format:?}: {to:?}");
+    }
 }
 
 #[test]
 fn a_held_plugin_is_told_the_loop_and_which_bar_it_is() {
-    let folder = Folder::new("song");
-    let mut set = Set::new(folder.shop());
-    set.lay(row(&[1]));
-    let song = Transport {
-        playing: true,
-        tempo: Some(120.0),
-        beats: Some(50.0),
-        signature: Some((4, 4)),
-        looping: true,
-        cycle: Some((32.0, 64.0)),
-        ..Transport::default()
-    };
-    // As the host counts them, or by the signature where it does not.
-    for (bar_number, bars) in [(Some(20), 20.0), (None, 12.0)] {
-        set.song.at = Transport { bar_number, ..song };
-        for (says, want) in [
-            (LOOP_START, 32.0),
-            (LOOP_END, 64.0),
-            (LOOPING, 1.0),
-            (BAR, 48.0),
-            (BARS, bars),
-        ] {
-            set.crew.set(1, SAYS, says);
-            set.play(BLOCK * 4);
-            let heard = set.heard.last().unwrap() * 1000.0;
-            assert!((heard - want).abs() < 1e-3, "{says}: {heard} for {want}");
+    for format in BOTH {
+        let folder = Folder::new("song", format);
+        let mut set = Set::new(folder.shop());
+        set.lay(row(format, &[1]));
+        let song = Transport {
+            playing: true,
+            tempo: Some(120.0),
+            beats: Some(50.0),
+            signature: Some((4, 4)),
+            looping: true,
+            cycle: Some((32.0, 64.0)),
+            ..Transport::default()
+        };
+        // A VST3 has no word for which bar it is.
+        let counted = match format {
+            Format::Clap => 20.0,
+            Format::Vst3 => 12.0,
+        };
+        // As the host counts them, or by the signature where it does not.
+        for (bar_number, bars) in [(Some(20), counted), (None, 12.0)] {
+            set.song.at = Transport { bar_number, ..song };
+            for (says, want) in [
+                (LOOP_START, 32.0),
+                (LOOP_END, 64.0),
+                (LOOPING, 1.0),
+                (BAR, 48.0),
+                (BARS, bars),
+            ] {
+                set.crew.set(1, SAYS, says);
+                set.play(BLOCK * 4);
+                let heard = set.heard.last().unwrap() * 1000.0;
+                assert!((heard - want).abs() < 1e-3, "{says}: {heard} for {want}");
+            }
         }
     }
 }
 
 #[test]
 fn a_project_opens_as_it_was_kept_even_where_a_plugin_is_missing() {
-    let folder = Folder::new("kept");
-    let mut set = Set::new(folder.shop());
-    let mut layout = row(&[1, 2]);
-    layout.items.push(Item::Split(Split {
-        key: 5,
-        parted: Parted::By(Kind::Pitch {
-            bands: 2,
-            ends: [500.0, 1000.0, 1000.0],
-        }),
-        lanes: vec![vec![], vec![]],
-    }));
-    set.lay(layout.clone());
-    set.crew.set(1, DRIVE, 5.0);
-    set.crew.set(2, SLOW, 0.9);
-    let was = set.last();
-    let kept = set.crew.save();
-    assert_eq!(kept.len(), 2);
+    for format in BOTH {
+        let folder = Folder::new("kept", format);
+        let mut set = Set::new(folder.shop());
+        let mut layout = row(format, &[1, 2]);
+        layout.items.push(Item::Split(Split {
+            key: 5,
+            parted: Parted::By(Kind::Pitch {
+                bands: 2,
+                ends: [500.0, 1000.0, 1000.0],
+            }),
+            lanes: vec![vec![], vec![]],
+        }));
+        set.lay(layout.clone());
+        set.crew.set(1, DRIVE, 5.0);
+        set.crew.set(2, SLOW, 0.9);
+        let was = set.last();
+        let kept = set.crew.save();
+        assert_eq!(kept.len(), 2);
 
-    let words = layout.write().to_string();
-    assert_eq!(Layout::parse(&words), layout);
-    // Before the sound runs, as most hosts do it.
-    let post = Arc::new(Post::default());
-    let mut crew = Crew::new(folder.shop(), post);
-    assert_eq!(crew.open(Layout::parse(&words), kept.clone()), None);
-    assert_eq!(crew.save(), kept);
-    // While it runs.
-    let mut other = Set::new(folder.shop());
-    other.lay(row(&[7]));
-    if let Some(late) = other.crew.open(Layout::parse(&words), kept.clone()) {
-        other.restart(late);
+        let words = layout.write().to_string();
+        assert_eq!(Layout::parse(&words), layout);
+        // Before the sound runs, as most hosts do it.
+        let post = Arc::new(Post::default());
+        let mut crew = Crew::new(folder.shop(), post);
+        assert_eq!(crew.open(Layout::parse(&words), kept.clone()), None);
+        assert_eq!(crew.save(), kept);
+        // While it runs.
+        let mut other = Set::new(folder.shop());
+        other.lay(row(format, &[7]));
+        if let Some(late) = other.crew.open(Layout::parse(&words), kept.clone()) {
+            other.restart(late);
+        }
+        other.settle();
+        assert_eq!(other.late(), set.late());
+        near(&other.last(), &was, 1e-5);
+        assert_eq!(other.crew.save(), kept);
+
+        // On a machine that has none of them.
+        let nowhere = Shop {
+            folders: vec![folder.0.join("nowhere")],
+            wire: None,
+        };
+        let mut bare = Set::new(nowhere);
+        bare.crew.open(Layout::parse(&words), kept.clone());
+        bare.restart(0);
+        bare.settle();
+        let Some(Stands::Not(why)) = bare.crew.stands(1) else {
+            panic!("it is not there");
+        };
+        assert_eq!(why, "It is not on this computer");
+        let late = bare.late();
+        let want: Vec<f32> = (0..4800).map(|i| tone(4800 + i - late)).collect();
+        near(&bare.last(), &want, 1e-5);
+        assert_eq!(bare.crew.save(), kept, "and nothing of it is lost");
     }
-    other.settle();
-    assert_eq!(other.late(), set.late());
-    near(&other.last(), &was, 1e-5);
-    assert_eq!(other.crew.save(), kept);
-
-    // On a machine that has none of them.
-    let nowhere = Shop {
-        folders: vec![folder.0.join("nowhere")],
-        wire: None,
-    };
-    let mut bare = Set::new(nowhere);
-    bare.crew.open(Layout::parse(&words), kept.clone());
-    bare.restart(0);
-    bare.settle();
-    let Some(Stands::Not(why)) = bare.crew.stands(1) else {
-        panic!("it is not there");
-    };
-    assert_eq!(why, "It is not on this computer");
-    let late = bare.late();
-    let want: Vec<f32> = (0..4800).map(|i| tone(4800 + i - late)).collect();
-    near(&bare.last(), &want, 1e-5);
-    assert_eq!(bare.crew.save(), kept, "and nothing of it is lost");
 }
 
 #[test]
 fn a_render_that_follows_a_project_being_opened_is_whole_from_its_first_sample() {
-    let folder = Folder::new("render");
-    let mut set = Set::new(folder.shop());
-    set.lay(row(&[1]));
-    set.crew.set(1, DRIVE, 5.0);
-    set.play(BLOCK);
-    let kept = set.crew.save();
+    for format in BOTH {
+        let folder = Folder::new("render", format);
+        let mut set = Set::new(folder.shop());
+        set.lay(row(format, &[1]));
+        set.crew.set(1, DRIVE, 5.0);
+        set.play(BLOCK);
+        let kept = set.crew.save();
 
-    let mut other = Set::new(folder.shop());
-    assert_eq!(other.crew.open(row(&[1]), kept), None);
-    other.play(4800);
-    let want: Vec<f32> = (0..4800)
-        .map(|i| (5.0 * tone(i)).tanh() / 5.0f32.tanh())
-        .collect();
-    near(&other.heard, &want, 1e-6);
+        let mut other = Set::new(folder.shop());
+        assert_eq!(other.crew.open(row(format, &[1]), kept), None);
+        other.play(4800);
+        let want: Vec<f32> = (0..4800)
+            .map(|i| (5.0 * tone(i)).tanh() / 5.0f32.tanh())
+            .collect();
+        near(&other.heard, &want, 1e-6);
+    }
 }
 
 #[test]
 fn one_whose_name_the_tripwire_kept_opens_resting_until_tried_again() {
-    let folder = Folder::new("wire");
-    let wires = folder.0.join("wires");
-    let shop = || Shop {
-        folders: vec![folder.0.clone()],
-        wire: Some(Arc::new(Tripwire::new(wires.clone()))),
-    };
-    let mut set = Set::new(shop());
-    set.lay(row(&[1]));
-    assert_eq!(set.crew.stands(1), Some(Stands::Plays));
-    drop(set);
-    // As a host that never came back from it leaves it.
-    std::fs::write(wires.join("1-1.wire"), "Chain Step").unwrap();
+    for format in BOTH {
+        let folder = Folder::new("wire", format);
+        let wires = folder.0.join("wires");
+        let shop = || Shop {
+            folders: vec![folder.0.clone()],
+            wire: Some(Arc::new(Tripwire::new(wires.clone()))),
+        };
+        let mut set = Set::new(shop());
+        set.lay(row(format, &[1]));
+        assert_eq!(set.crew.stands(1), Some(Stands::Plays));
+        drop(set);
+        // As a host that never came back from it leaves it.
+        let kept = match format {
+            Format::Clap => "Chain Step",
+            Format::Vst3 => "Chain Step.vst3",
+        };
+        std::fs::write(wires.join("1-1.wire"), kept).unwrap();
 
-    let mut set = Set::new(shop());
-    set.lay(row(&[1]));
-    let stopped = "This stopped the program last time".to_string();
-    assert_eq!(set.crew.stands(1), Some(Stands::Not(stopped)));
-    set.crew.try_again(1);
-    set.settle();
-    assert_eq!(set.crew.stands(1), Some(Stands::Plays));
+        let mut set = Set::new(shop());
+        set.lay(row(format, &[1]));
+        let stopped = "This stopped the program last time".to_string();
+        assert_eq!(set.crew.stands(1), Some(Stands::Not(stopped)));
+        set.crew.try_again(1);
+        set.settle();
+        assert_eq!(set.crew.stands(1), Some(Stands::Plays));
+    }
 }
 
 #[test]
 fn playing_a_chain_of_held_plugins_allocates_nothing() {
-    let folder = Folder::new("allocates");
-    let mut set = Set::new(folder.shop());
-    let mut layout = row(&[1, 2]);
-    layout.grips = vec![Grip {
-        hand: 0,
-        step: 1,
-        id: DRIVE,
-        from: 0.0,
-        to: 9.0,
-    }];
-    set.lay(layout);
-    let (mut l, mut r) = ([0.1; BLOCK], [0.1; BLOCK]);
-    let key = [0.0; BLOCK];
-    let mut song = Song::default();
-    let (stage, post) = (set.stage.as_mut().unwrap(), &set.post);
-    let made = kit_test::allocations(|| {
-        for k in 0..200 {
-            song.hands[0] = k as f32 / 200.0;
-            stage.play(post, [&mut l, &mut r], [&key, &key], &song);
-        }
-    });
-    assert_eq!(made, 0);
+    for format in BOTH {
+        let folder = Folder::new("allocates", format);
+        let mut set = Set::new(folder.shop());
+        let mut layout = row(format, &[1, 2]);
+        layout.grips = vec![Grip {
+            hand: 0,
+            step: 1,
+            id: DRIVE,
+            from: 0.0,
+            to: 9.0,
+        }];
+        set.lay(layout);
+        let (mut l, mut r) = ([0.1; BLOCK], [0.1; BLOCK]);
+        let key = [0.0; BLOCK];
+        let mut song = Song::default();
+        let (stage, post) = (set.stage.as_mut().unwrap(), &set.post);
+        let made = kit_test::allocations(|| {
+            for k in 0..200 {
+                song.hands[0] = k as f32 / 200.0;
+                stage.play(post, [&mut l, &mut r], [&key, &key], &song);
+            }
+        });
+        assert_eq!(made, 0);
+    }
 }
 
 #[test]
 fn a_presets_chain_comes_in_as_it_was_saved_with_no_jump_and_goes_out_again() {
-    let folder = Folder::new("preset");
-    let mut theirs = Set::new(folder.shop());
-    let mut preset = row(&[1, 2]);
-    preset.solo = Some(2);
-    theirs.lay(preset);
-    theirs.crew.set(1, DRIVE, 5.0);
-    theirs.crew.set(2, SLOW, 0.9);
-    theirs.play(BLOCK);
-    let (preset, states) = (theirs.crew.layout().clone(), theirs.crew.save());
-    let mut bare = preset.clone();
-    bare.solo = None;
-    theirs.lay(bare);
-    let want = theirs.last();
+    for format in BOTH {
+        let folder = Folder::new("preset", format);
+        let mut theirs = Set::new(folder.shop());
+        let mut preset = row(format, &[1, 2]);
+        preset.solo = Some(2);
+        theirs.lay(preset);
+        theirs.crew.set(1, DRIVE, 5.0);
+        theirs.crew.set(2, SLOW, 0.9);
+        theirs.play(BLOCK);
+        let (preset, states) = (theirs.crew.layout().clone(), theirs.crew.save());
+        let mut bare = preset.clone();
+        bare.solo = None;
+        theirs.lay(bare);
+        let want = theirs.last();
 
-    // Into a chain that has the same numbers for others.
-    let mut set = Set::new(folder.shop());
-    let ours = row(&[1, 2, 3]);
-    set.lay(ours.clone());
-    (1..=3).for_each(|key| tuned(&mut set, key));
-    let before = set.last();
-    let most = set.steepest(set.heard.len() - 4800);
-    let from = set.heard.len();
-    let coming = set.crew.take_in(&preset, states);
-    let keys: Vec<u32> = coming.steps().map(|step| step.key).collect();
-    assert_eq!((keys, coming.last, coming.solo), (vec![21, 22], 22, None));
-    set.lay(coming);
-    near(&set.last(), &want, 1e-4);
-    let most = most.max(set.steepest(set.heard.len() - 4800));
-    let steepest = set.steepest(from);
-    assert!(steepest < most + 1.5 / 960.0, "{steepest} over {most}");
+        // Into a chain that has the same numbers for others.
+        let mut set = Set::new(folder.shop());
+        let ours = row(format, &[1, 2, 3]);
+        set.lay(ours.clone());
+        (1..=3).for_each(|key| tuned(&mut set, key));
+        let before = set.last();
+        let most = set.steepest(set.heard.len() - 4800);
+        let from = set.heard.len();
+        let coming = set.crew.take_in(&preset, states);
+        let keys: Vec<u32> = coming.steps().map(|step| step.key).collect();
+        assert_eq!((keys, coming.last, coming.solo), (vec![21, 22], 22, None));
+        set.lay(coming);
+        near(&set.last(), &want, 1e-4);
+        let most = most.max(set.steepest(set.heard.len() - 4800));
+        let steepest = set.steepest(from);
+        assert!(steepest < most + 1.5 / 960.0, "{steepest} over {most}");
 
-    // And what it took the place of is brought back as it was.
-    set.lay(ours);
-    assert_eq!(off(&set.last(), &before), 0.0);
+        // And what it took the place of is brought back as it was.
+        set.lay(ours);
+        assert_eq!(off(&set.last(), &before), 0.0);
+    }
 }
 
 #[test]
 fn a_number_an_undo_went_back_past_is_not_given_to_another() {
-    let folder = Folder::new("numbers");
-    let mut set = Set::new(folder.shop());
-    let one = row(&[1]);
-    let mut two = row(&[1, 21]);
-    two.last = 21;
-    set.lay(two);
-    set.lay(one);
-    assert_eq!(set.crew.layout().last, 21);
+    for format in BOTH {
+        let folder = Folder::new("numbers", format);
+        let mut set = Set::new(folder.shop());
+        let one = row(format, &[1]);
+        let mut two = row(format, &[1, 21]);
+        two.last = 21;
+        set.lay(two);
+        set.lay(one);
+        assert_eq!(set.crew.layout().last, 21);
+    }
+}
+
+#[test]
+fn one_that_is_here_only_in_the_other_format_says_so_and_keeps_what_it_saved() {
+    for (here, asked, why) in [
+        (
+            Format::Vst3,
+            Format::Clap,
+            "Only its VST3 is on this computer, and this is its CLAP",
+        ),
+        (
+            Format::Clap,
+            Format::Vst3,
+            "Only its CLAP is on this computer, and this is its VST3",
+        ),
+    ] {
+        let folder = Folder::new("other", here);
+        let mut set = Set::new(folder.shop());
+        let states = [(1, b"what it saved".to_vec())].into();
+        set.crew.open(row(asked, &[1]), states);
+        set.restart(0);
+        set.settle();
+        assert_eq!(set.crew.stands(1), Some(Stands::Not(why.into())));
+        assert_eq!(set.crew.save(), [(1, b"what it saved".to_vec())]);
+    }
+}
+
+#[test]
+fn a_file_the_tripwire_kept_in_one_format_is_not_kept_in_the_other() {
+    let folder = Folder::new("wires", Format::Vst3);
+    let wires = folder.0.join("wires");
+    std::fs::create_dir_all(&wires).unwrap();
+    std::fs::write(wires.join("1-1.wire"), "Chain Step").unwrap();
+    let mut set = Set::new(Shop {
+        folders: vec![folder.0.clone()],
+        wire: Some(Arc::new(Tripwire::new(wires))),
+    });
+    set.lay(row(Format::Vst3, &[1]));
+    assert_eq!(set.crew.stands(1), Some(Stands::Plays));
+}
+
+#[test]
+fn a_chain_has_both_formats_in_it_at_once() {
+    let folder = Folder::new("mixed", Format::Clap);
+    let other = Folder::new("mixed", Format::Vst3);
+    let mut set = Set::new(Shop {
+        folders: vec![folder.0.clone(), other.0.clone()],
+        wire: None,
+    });
+    let mut layout = row(Format::Clap, &[1]);
+    layout.items.extend(row(Format::Vst3, &[2]).items);
+    set.lay(layout);
+    set.crew.set(1, DRIVE, 3.0);
+    set.crew.set(2, DRIVE, 1.5);
+    let driven = |x: f32, by: f32| (x * by).tanh() / by.tanh();
+    let want: Vec<f32> = (0..4800)
+        .map(|i| driven(driven(tone(i), 3.0), 1.5))
+        .collect();
+    near(&set.last(), &want, 1e-5);
 }

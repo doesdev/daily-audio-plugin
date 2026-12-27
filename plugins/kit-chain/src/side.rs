@@ -4,15 +4,15 @@
 
 use crate::copies::{self, Kept};
 use crate::crew::{Crew, Shop, Stands};
-use crate::layout::{Layout, Which};
+use crate::layout::{Layout, Which, id_key};
 use crate::missed;
 use crate::river::Eye;
 use crate::stage::{Post, Stage};
 use crate::tripwire::Tripwire;
 use crate::windows::Windows;
 use kit::look::{CHAIN, Copier};
-use kit::{Carries, Common, Hand, Home, Parts, Side};
-use kit_hold::{Held, Library, Refused, Setting, What};
+use kit::{Carries, Common, Hand, Home, Parts, Plugin, Side};
+use kit_hold::{Format, Held, Installed, Library, Refused, Setting, What};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -203,8 +203,8 @@ impl Shared {
 
 /// The side itself. The page says `{open: true}` when it opens and
 /// something at least each second. It says `{chain}`, the whole of it
-/// as it now is; `{pick}`, a file it would have a plugin from; `{list:
-/// true}`; `{settings}` of a step; `{set: {step, id, to}}`; and
+/// as it now is; `{pick, format}`, a file it would have a plugin from;
+/// `{list: true}`; `{settings}` of a step; `{set: {step, id, to}}`; and
 /// `{again}`, a step to be tried once more; `{edit}`, one whose own
 /// editor is to be opened; and `{missed: true}`, to be told what each
 /// step is worth. It is told `laid`, a preset's chain, ready for it to
@@ -260,30 +260,58 @@ fn put_layout(layout: &Layout, hand: &Hand) {
     }
 }
 
+// Whether that is a Kit Chain, in either format.
+fn is_own(id: &str) -> bool {
+    let [a, b, c, d] = crate::KitChain::INFO.vst3_processor;
+    id == OWN_ID || id == format!("{a:08X}{b:08X}{c:08X}{d:08X}")
+}
+
+// What is installed, each name once with the formats it is there in.
+fn there(all: Vec<Installed>) -> Value {
+    let own = |one: &Installed| {
+        one.name.eq_ignore_ascii_case("kit-chain") || one.name.eq_ignore_ascii_case("Kit Chain")
+    };
+    let mut rows: Vec<(String, Vec<&str>)> = Vec::new();
+    for one in all.into_iter().filter(|one| !own(one)) {
+        let format = one.format.name();
+        match rows.iter_mut().find(|(name, _)| *name == one.name) {
+            Some((_, formats)) if formats.contains(&format) => (),
+            Some((_, formats)) => formats.push(format),
+            None => rows.push((one.name, vec![format])),
+        }
+    }
+    let row = |(name, formats)| json!({ "name": name, "formats": formats });
+    let rows: Vec<Value> = rows.into_iter().map(row).collect();
+    json!({ "kind": "there", "all": rows })
+}
+
 // What is in a file, for a person to pick from.
-fn inside(crew: &Crew, name: &str) -> Value {
+fn inside(crew: &Crew, name: &str, format: Format) -> Value {
     let which = Which {
         file: name.to_string(),
+        format,
         ..Which::default()
     };
     let Some(file) = crew.shop().find(&which) else {
         return json!({ "trouble": "It is not on this computer" });
     };
-    let opened = crew.shop().over(name, || Library::open(Path::new(&file)));
+    let opened = crew
+        .shop()
+        .over(name, format, || Library::open(Path::new(&file)));
     let library = match opened {
         Ok(library) => library,
         Err(why) => return json!({ "trouble": why.to_string() }),
     };
     let effects = library.plugins().iter().filter(|one| one.is_effect());
     let all: Vec<Value> = effects
-        .filter(|one| one.id != OWN_ID)
+        .filter(|one| !is_own(&one.id))
         .map(|one| {
             let ours = one.maker == kit::VENDOR;
             json!({
                 "kind": if ours { "ours" } else { "other" },
                 if ours { "plugin" } else { "name" }: one.name,
                 "file": name,
-                "clap": one.id,
+                id_key(format): one.id,
                 "maker": one.maker,
                 "version": one.version,
             })
@@ -328,7 +356,9 @@ fn settings(crew: &Crew, key: u32) -> Value {
             })
         };
         let rows: Vec<Value> = shown.take(700).map(row).collect();
-        json!({ "in_all": all.len(), "rows": rows })
+        // Its meters and what it would rather hide are not its settings.
+        let in_all = all.iter().filter(|s| !s.hidden && !s.shows).count();
+        json!({ "in_all": in_all, "rows": rows })
     });
     let mut said = rows.unwrap_or(json!({ "in_all": 0, "rows": [] }));
     said["kind"] = json!("settings");
@@ -456,23 +486,18 @@ impl Side for Keeper {
         }
         if said["list"] == true {
             self.with(hand, |crew, hand| {
-                let own = |one: &kit_hold::Installed| {
-                    one.name.eq_ignore_ascii_case("kit-chain")
-                        || one.name.eq_ignore_ascii_case("Kit Chain")
-                };
                 let all = kit_hold::installed(&crew.shop().folders);
-                let names: Vec<String> = all
-                    .into_iter()
-                    .filter(|one| !own(one))
-                    .map(|one| one.name)
-                    .collect();
-                hand.say(&json!({ "kind": "there", "all": names }).to_string());
+                hand.say(&there(all).to_string());
             });
         }
         if let Some(name) = said["pick"].as_str().map(str::to_string) {
             let on = said["for"].clone();
+            let format = match said["format"] == Format::Vst3.name() {
+                true => Format::Vst3,
+                false => Format::Clap,
+            };
             self.with(hand, move |crew, hand| {
-                let mut found = inside(crew, &name);
+                let mut found = inside(crew, &name, format);
                 (found["kind"], found["for"]) = (json!("picked"), on);
                 hand.say(&found.to_string());
             });
@@ -623,5 +648,23 @@ impl Drop for Keeper {
             let _ = thread.join();
         }
         self.shared.end();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_chain_is_not_offered_to_a_chain_in_either_format() {
+        let package = env!("CARGO_PKG_NAME");
+        let file = kit::built::library(package, &kit_hold::file_of(package));
+        for format in [Format::Clap, Format::Vst3] {
+            let library = Library::open_as(&file, format).unwrap();
+            let ids: Vec<_> = library.plugins().iter().map(|one| &one.id).collect();
+            assert_eq!(ids.len(), 1, "{format:?}");
+            assert!(ids.iter().all(|id| is_own(id)), "{format:?}: {ids:?}");
+        }
+        assert!(!is_own("dev.kit.chain-step"));
     }
 }

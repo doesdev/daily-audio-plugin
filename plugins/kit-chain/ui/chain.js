@@ -35,8 +35,8 @@ export const wordsOf = ({ steps, hands }) => {
     [bands, at.slice(0, bands - 1), much.slice(0, bands === 1 ? 1 : bands + 1)]
   const one = (step) => {
     const { on, match, trim, hears, alone, ...rest } = { ...FRESH, ...step }
-    return [step.key, step.clap ?? nameOf(step), on, match, trim, hears, alone,
-      mix(rest.mix)]
+    return [step.key, step.clap ?? step.vst3 ?? nameOf(step), on, match, trim,
+      hears, alone, mix(rest.mix)]
   }
   const item = (it) => isSplit(it)
     ? [it.key, it.split, it.at, it.lanes.map((lane) => lane.steps.map(one))]

@@ -11,21 +11,23 @@ use std::sync::{Arc, Mutex};
 // than this between two blocks has the rest told in the next.
 const MOST: usize = 512;
 
-/// One setting as a Hand moves it.
+/// One setting as a Hand moves it, between two values as the plugin is
+/// played them (`kit_hold::Held::to_play`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Held {
     pub hand: usize,
     pub id: u32,
     pub from: f64,
     pub to: f64,
-    /// Whether it is whole numbers only.
-    pub stepped: bool,
+    /// How far it is from one of its steps to the next, for one that
+    /// has steps.
+    pub step: Option<f64>,
 }
 
 /// What goes between a plugin that plays and whoever looks after it.
 /// The audio thread tries each and never waits.
 pub struct Moves {
-    /// Settings to be moved, in their own units.
+    /// Settings to be moved, to values as they are played.
     to: Mutex<Vec<(u32, f64)>>,
     /// Those that moved by themselves, as its own editor does it.
     from: Mutex<Vec<Moved>>,
@@ -138,7 +140,10 @@ impl Player {
                 continue;
             }
             let value = one.from + (one.to - one.from) * at as f64;
-            let value = if one.stepped { value.round() } else { value };
+            let value = match one.step {
+                Some(step) if step > 0.0 => (value / step).round() * step,
+                _ => value,
+            };
             self.runs.set(one.id, value, 0);
         }
         self.hands = *hands;

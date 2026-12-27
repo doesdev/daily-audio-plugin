@@ -16,15 +16,19 @@ const closeOn = (el) => el.closest('.kit-drawer')?.querySelector('.kit-done')
 
 // Opens the list of what is installed, and has `take(plugin)` called
 // with the one that is picked. A file may hold several, and what is in
-// it is not known until it has been asked.
+// it is not known until it has been asked. One that is there in both
+// formats is one row: they are the same plugin, and the CLAP is taken
+// unless the other is asked for.
 export const adder = (ui, take) => {
-  const seen = { all: null, find: '', asked: '', inside: null, trouble: '' }
+  const fresh = { find: '', asked: '', format: '', inside: null, trouble: '' }
+  const seen = { all: null, ...fresh }
   let again = () => {}
   const close = () => closeOn(document.querySelector('.kit-drawer .kit-done') ??
     document.body)
-  const pick = (name) => {
-    Object.assign(seen, { asked: name, trouble: '' })
-    tellSide({ pick: name, for: name })
+  const askedFor = () => `${seen.format} ${seen.asked}`
+  const pick = (name, format) => {
+    Object.assign(seen, { asked: name, format, trouble: '' })
+    tellSide({ pick: name, format, for: askedFor() })
     again()
   }
   const use = (one) => {
@@ -42,12 +46,13 @@ export const adder = (ui, take) => {
     ]), { label: seen.asked })
   ]
   const all = () => {
-    const found = (seen.all ?? []).filter((name) => has(name, seen.find))
+    const found = (seen.all ?? []).filter(({ name, formats }) =>
+      has(`${name} ${formats.join(' ')}`, seen.find))
     const none = !seen.all
       ? 'Looking for what is installed'
       : seen.all.length
         ? `No plugin here goes by "${seen.find.trim()}"`
-        : 'No CLAP plugin is installed on this computer'
+        : 'No CLAP or VST3 is installed on this computer'
     return [
       ownFind('Find a plugin', {
         said: () => seen.find,
@@ -56,8 +61,13 @@ export const adder = (ui, take) => {
           again()
         }
       }),
-      ownList(found.map((name) => [
-        name, name === seen.asked && seen.trouble, false, () => pick(name)
+      ownList(found.map(({ name, formats: [first, ...others] }) => [
+        name,
+        name === seen.asked && seen.trouble,
+        false,
+        () => pick(name, first),
+        [first, ...others].join(', '),
+        others.map((format) => [`Use the ${format}`, () => pick(name, format)])
       ]), { label: 'Plugins', empty: none })
     ]
   }
@@ -72,7 +82,7 @@ export const adder = (ui, take) => {
     '.kit-drawer[data-panel="add a plugin"]')
   return {
     open: () => {
-      Object.assign(seen, { find: '', asked: '', inside: null, trouble: '' })
+      Object.assign(seen, fresh)
       if (!here()) tellSide({ list: true })
       show()
     },
@@ -82,7 +92,7 @@ export const adder = (ui, take) => {
         if (here()) again()
       },
       picked: (said) => {
-        if (said.for !== seen.asked || !here()) return
+        if (said.for !== askedFor() || !here()) return
         if (said.trouble) seen.trouble = said.trouble
         else if (said.all.length === 1) return use(said.all[0])
         else seen.inside = said.all

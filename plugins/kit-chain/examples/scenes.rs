@@ -26,9 +26,12 @@ fn folder() -> PathBuf {
     for name in USED {
         let crate_of = name.to_lowercase().replace(' ', "-");
         let one = built.join(kit_hold::file_of(&crate_of));
-        let to = folder.join(format!("{name}.clap"));
-        std::fs::copy(&one, &to).unwrap_or_else(|_| panic!("{name} is not built"));
-        assert!(Library::open(&to).unwrap().alone());
+        // As both, which is how each of ours comes.
+        for kind in ["clap", "vst3"] {
+            let to = folder.join(format!("{name}.{kind}"));
+            std::fs::copy(&one, &to).unwrap_or_else(|_| panic!("{name} is not built"));
+            assert!(Library::open(&to).unwrap().alone());
+        }
     }
     folder
 }

@@ -18,6 +18,12 @@ import {
 const step = (name) => ({
   kind: 'ours', plugin: name, on: true, match: true, trim: 0
 })
+// What is installed, as the plugin tells the page.
+const THERE = [
+  { name: 'Elsewhere', formats: ['VST3'] },
+  { name: 'Kit EQ', formats: ['CLAP'] },
+  { name: 'Shiver', formats: ['CLAP', 'VST3'] }
+]
 const chainOf = (...names) => names.reduce((chain, name, at) =>
   added(chain, { at }, step(name)), EMPTY)
 // A chain in letters: lanes in brackets, one from the next by a bar.
@@ -82,7 +88,8 @@ test('a chain says the same however little of it is written', (assert) => {
   const others = [
     taken(told, 2), nudged(told, 1, 1), changed(told, 1, { on: false }),
     changed(told, 1, { trim: -0.5 }), besides(told, 1),
-    changed(told, 1, { mix: { bands: 1, at: [], much: [0.5] } })
+    changed(told, 1, { mix: { bands: 1, at: [], much: [0.5] } }),
+    changed(told, 1, { vst3: 'AB' })
   ]
   others.forEach((one) => assert.not(wordsOf(one), wordsOf(told)))
 })
@@ -289,15 +296,44 @@ test('a plugin is put in where it was asked for', async (assert) => {
   await onPage(async ({ told, does, says }) => {
     await does('click', '.chain-gap')
     assert.is(await told('list'), true)
-    await says({ kind: 'there', all: ['Kit EQ', 'Shiver'] })
-    await does('click', { sel: '.kit-drawer button', text: 'Shiver' })
+    await says({ kind: 'there', all: THERE })
+    await does('click', { sel: '.kit-drawer .kit-own-item', text: 'Shiver' })
     assert.is(await told('pick'), 'Shiver')
+    assert.is(await told('format'), 'CLAP')
     const one = { kind: 'ours', file: 'Shiver', clap: 'a.shiver', plugin: 'Shiver' }
-    await says({ kind: 'picked', for: 'Shiver', all: [one] })
+    await says({ kind: 'picked', for: 'CLAP Shiver', all: [one] })
 
     const chain = await told('chain')
     assert.deepEqual(keysOf(chain), [5, 1, 2, 3, 4])
     assert.is(chain.steps[0].plugin, 'Shiver')
+  })
+})
+
+test('one there in both formats is one row, and either goes in', async (assert) => {
+  await onPage(async ({ tab, told, does, says }) => {
+    const rows = () => tab.evaluate(
+      "[...document.querySelectorAll('.kit-drawer .kit-own-item')]" +
+      '.map((row) => row.textContent)')
+    await does('click', '.chain-gap')
+    await says({ kind: 'there', all: THERE })
+    assert.deepEqual(await rows(),
+      ['ElsewhereVST3', 'Kit EQCLAP', 'ShiverCLAP, VST3'])
+    // One that is only there as one has nothing else to offer.
+    assert.is(await tab.evaluate(
+      "document.querySelectorAll('.kit-drawer .kit-own-more').length"), 1)
+    await does('click', '.kit-drawer .kit-own-more')
+    await does('click', { sel: '[role=menuitem]', text: 'Use the VST3' })
+    assert.is(await told('pick'), 'Shiver')
+    assert.is(await told('format'), 'VST3')
+
+    // What comes back for the one that was asked for before is not it.
+    const one = { kind: 'ours', file: 'Shiver', vst3: 'AB', plugin: 'Shiver' }
+    await says({ kind: 'picked', for: 'CLAP Shiver', all: [one] })
+    assert.is(await told('chain'), null)
+    await says({ kind: 'picked', for: 'VST3 Shiver', all: [one] })
+    assert.is((await told('chain')).steps[0].vst3, 'AB')
+    assert.is(await tab.evaluate(
+      "document.querySelector('.chain-head span').textContent"), 'VST3')
   })
 })
 

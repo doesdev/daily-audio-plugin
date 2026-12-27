@@ -17,7 +17,7 @@ use crate::stage::{Change, Ends, Post, Ring, Seat, Song, Stage, Who, back_for, w
 use crate::tripwire::Tripwire;
 use crate::turns::{Edit, Turn, Waits};
 use crate::worn::{Levers, Worn};
-use kit_hold::{Held, Library, Refused};
+use kit_hold::{Format, Held, Library, Refused};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -44,19 +44,51 @@ pub struct Shop {
 
 const STOPPED: &str = "This stopped the program last time";
 
+// What the tripwire knows a file by. A CLAP goes by its name alone, as
+// it did before there was anything else, so what was refused still is.
+fn wired(name: &str, format: Format) -> String {
+    match format {
+        Format::Clap => name.to_string(),
+        Format::Vst3 => format!("{name}.vst3"),
+    }
+}
+
 impl Shop {
     /// The file `which` is in on this machine.
     pub fn find(&self, which: &Which) -> Option<PathBuf> {
         let all = kit_hold::installed(&self.folders);
-        let found = all.into_iter().find(|one| one.name == which.file);
+        let mut all = all.into_iter().filter(|one| one.name == which.file);
+        let found = all.find(|one| one.format == which.format);
         found.map(|one| one.file)
     }
 
-    /// Does `with`, which runs something of `name`'s, with the tripwire
+    // Why it is not found, which is not that it is not here at all
+    // where it is here as the other. What one saved is not the
+    // other's, so neither is put in for the other unasked.
+    fn lacks(&self, which: &Which) -> String {
+        let other = match which.format {
+            Format::Clap => Format::Vst3,
+            Format::Vst3 => Format::Clap,
+        };
+        let theirs = Which {
+            format: other,
+            ..which.clone()
+        };
+        match self.find(&theirs) {
+            Some(_) => format!(
+                "Only its {} is on this computer, and this is its {}",
+                other.name(),
+                which.format.name()
+            ),
+            None => Refused::Missing.to_string(),
+        }
+    }
+
+    /// Does `with`, which runs something of a file's, with the tripwire
     /// out.
-    pub fn over<R>(&self, name: &str, with: impl FnOnce() -> R) -> R {
+    pub fn over<R>(&self, name: &str, format: Format, with: impl FnOnce() -> R) -> R {
         match &self.wire {
-            Some(wire) => wire.over(name, with),
+            Some(wire) => wire.over(&wired(name, format), with),
             None => with(),
         }
     }
@@ -73,12 +105,12 @@ impl Shop {
     }
 
     fn made(&self, which: &Which, state: Option<&[u8]>, copy: bool) -> Result<Held, String> {
-        let file = self.find(which).ok_or(Refused::Missing);
-        let file = file.map_err(|why| why.to_string())?;
-        if self.wire.as_ref().is_some_and(|w| w.stopped(&which.file)) {
+        let file = self.find(which).ok_or_else(|| self.lacks(which))?;
+        let wired = wired(&which.file, which.format);
+        if self.wire.as_ref().is_some_and(|w| w.stopped(&wired)) {
             return Err(STOPPED.into());
         }
-        let made = self.over(&which.file, || {
+        let made = self.over(&which.file, which.format, || {
             let library = Library::open(&file)?;
             let held = match copy {
                 true => library.copy(&which.id)?,
@@ -394,7 +426,7 @@ impl Crew {
         if let Some(step) = self.layout.step(key)
             && let Some(wire) = &self.shop.wire
         {
-            wire.forgive(&step.which.file);
+            wire.forgive(&wired(&step.which.file, step.which.format));
         }
         if let Some(Does::Holds { levers, .. }) = self.taken(key).map(|t| &t.does) {
             levers.try_again();
@@ -413,8 +445,8 @@ impl Crew {
     pub fn set(&mut self, key: u32, id: u32, value: f64) {
         self.touch([key]);
         for taken in self.seats.iter().flatten().filter(|t| t.key == key) {
-            if let Does::Holds { moves, .. } = &taken.does {
-                moves.set(id, value);
+            if let Does::Holds { held, moves, .. } = &taken.does {
+                moves.set(id, held.to_play(id, value));
             }
         }
     }
@@ -427,12 +459,14 @@ impl Crew {
             .flatten()
             .filter(|t| t.stands_in.is_none());
         let moved = real.filter_map(|taken| match &taken.does {
-            Does::Holds { moves, .. } => Some((taken.key, moves.moved())),
+            Does::Holds { held, moves, .. } => {
+                let all = moves.moved().into_iter();
+                let key = taken.key;
+                Some(all.map(move |one| (key, held.from_play(one))))
+            }
             Does::Parts(..) => None,
         });
-        let moved: Vec<_> = moved
-            .flat_map(|(key, all)| all.into_iter().map(move |one| (key, one)))
-            .collect();
+        let moved: Vec<_> = moved.flatten().collect();
         self.touch(moved.iter().map(|(key, _)| *key));
         moved
     }
@@ -579,12 +613,17 @@ impl Crew {
                         let setting = settings.iter().find(|s| s.id == grip.id)?;
                         let title = setting.title.clone();
                         self.titles.insert((step.key, grip.id), title);
+                        let end = |at: f64| {
+                            let at = at.clamp(setting.lo, setting.hi);
+                            held.to_play(grip.id, at)
+                        };
+                        let step = || held.step_in_play(setting);
                         Some(Grip {
                             hand: grip.hand,
                             id: grip.id,
-                            from: grip.from.clamp(setting.lo, setting.hi),
-                            to: grip.to.clamp(setting.lo, setting.hi),
-                            stepped: setting.stepped,
+                            from: end(grip.from),
+                            to: end(grip.to),
+                            step: setting.stepped.then(step),
                         })
                     };
                     moves.hold(&grips.iter().filter_map(&mut grip).collect::<Vec<_>>());
@@ -676,6 +715,10 @@ impl Crew {
                 waits,
                 since,
             } => {
+                let runs = held.start(rate as f64, block);
+                let runs = runs.map_err(|why| why.to_string())?;
+                // Asked once it is started: that is when one may turn
+                // out to have others than it had.
                 let (ins, outs) = held.channels();
                 if ins == 0 || outs == 0 {
                     return Err("It takes no sound in, or gives none".into());
@@ -685,8 +728,6 @@ impl Crew {
                     outs,
                     key: held.keys().first().copied().unwrap_or(0),
                 };
-                let runs = held.start(rate as f64, block);
-                let runs = runs.map_err(|why| why.to_string())?;
                 let player = Box::new(Player::new(runs, wide, moves.clone()));
                 (*waits, *since) = (levers.wear().mix.latency_ms(), None);
                 let late = held.latency() as usize;

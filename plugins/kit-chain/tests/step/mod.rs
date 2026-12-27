@@ -4,6 +4,9 @@
 //! looks for: that one's and Kit Chain's.
 #![allow(dead_code)]
 
+/// What it goes by as a VST3.
+pub const VST3_ID: &str = "11110201222202023333020344440204";
+
 pub const DRIVE: u32 = 10;
 pub const LATE: u32 = 11;
 pub const SLOW: u32 = 12;
