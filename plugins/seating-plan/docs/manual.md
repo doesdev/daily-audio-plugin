@@ -8,7 +8,7 @@ Seating Plan gives every note of a chord a seat of its own across the stereo fie
 
 Put Seating Plan on something that plays chords and holds them: an organ, a pad, a choir, strummed or picked guitar, a piano, a string section. It works on mono as well as stereo. Listen on headphones or two speakers and play a chord: each note goes to its seat. Turn **Spread** up for more. Try the three **Order** buttons at the foot of the sheet.
 
-It does nothing to a single note, which has nowhere to go but the middle, and little to a sound with no clear notes in it, such as drums. It is about 91 ms late at 48 kHz, which your host makes up for in a mix but which you will notice if you play through it.
+It does nothing to a single note, which has nowhere to go but the middle, and little to a sound with no clear notes in it, such as drums. It is about 91 ms late at 48 kHz as it opens, and 45 or 181 by **Frame**, which your host makes up for in a mix but which you will notice if you play through it.
 
 ### The picture
 
@@ -70,15 +70,25 @@ Drag the window's corner to make the whole editor bigger or smaller. Every setti
 
 **Fit** is how far an overtone may be from a whole multiple of its note, in cents, and still go with it: 30 to begin with. Raise it for a piano, whose upper overtones are stretched sharp, or a voice with vibrato. Lower it to keep two notes that lie close together apart. An overtone that fits no note stays in the middle.
 
+**Frame** is how long a stretch of the sound the notes are read from. The longer it is, the closer two low notes may lie and still be told apart, and the later everything is:
+
+| Frame | Late at 48 kHz | A tone apart, down to | A major third, down to |
+| --- | --- | --- | --- |
+| 43 ms | 45 ms | 392 Hz | 196 Hz |
+| 85 ms, where it starts | 91 ms | 196 Hz | 92 Hz |
+| 170 ms | 181 ms | 98 Hz | 46 Hz |
+
+Take the long one for a chord low on a piano or a pad, and the short one for a quick part up high. Moving it tells your host the new delay, so expect a short gap in the sound.
+
 ![The Notes tab](images/notes.png)
 
 ### How notes are found
 
-Seating Plan looks at the sound about a twelfth of a second at a time. In each look it finds the peaks of the spectrum and gathers them into notes from the lowest up: a peak that no note has yet claimed starts a note, and claims every peak above it that is within **Fit** of a whole multiple of it. A note must have at least one overtone, and must be heard for about a fifteenth of a second, before it is given a seat, so the chance peaks of noise or a drum never sit down anywhere. Each note's peaks are then moved to its seat; what lies between them, and everything that belongs to no note, is left where it was.
+Seating Plan looks at the sound about a twelfth of a second at a time, or half or twice as long by **Frame**. In each look it finds the peaks of the spectrum and gathers them into notes from the lowest up: a peak that no note has yet claimed starts a note, and claims every peak above it that is within **Fit** of a whole multiple of it. A note must have at least one overtone, and must be heard for about a fifteenth of a second, before it is given a seat, so the chance peaks of noise or a drum never sit down anywhere. Each note's peaks are then moved to its seat; what lies between them, and everything that belongs to no note, is left where it was.
 
 Some things follow from that:
 
-- Two notes closer together than the look can tell apart, a semitone below about 120 Hz, are heard as one.
+- Two notes closer together than the look can tell apart are heard as one: as it opens, a semitone under about 390 Hz and a tone under about 196. **Frame** moves that an octave either way.
 - A note an octave above another shares all its overtones, so it sits in the lower note's seat.
 - An overtone two notes share goes with the lower of them.
 - A note sits down about a fifteenth of a second after it starts, so a hit's first moment stays in the middle.
@@ -111,7 +121,7 @@ The line across the bands is the mix as you will hear it. It does not step at a 
 
 Only what Seating Plan changed is divided into bands. The sound that came in is never filtered, so with every band at 0% you get it back exactly, and with every band at the same mix you get exactly the plain Mix.
 
-**A mix by band adds latency** to the 91 ms there already is, and the sheet says how much beside its name: 5, 10, 20 or 40 ms. It follows the bands you have drawn. Your host is told the new figure when you let go, and keeps the track in time; expect a short gap in the sound as it does. For no more than there is, keep to one band.
+**A mix by band adds latency** to what there already is (91 ms as it opens), and the sheet says how much beside its name: 5, 10, 20 or 40 ms. It follows the bands you have drawn. Your host is told the new figure when you let go, and keeps the track in time; expect a short gap in the sound as it does. For no more than there is, keep to one band.
 
 In a host's automation list these are **Bands**, the count of bands; **Border 1**, **Border 2**, **Border 3**, **Border 4** and **Border 5**, counted from the bottom; and **Band 1 mix**, **Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and **Band 6 mix**. Borders and mixes past the count of bands are kept but not heard.
 

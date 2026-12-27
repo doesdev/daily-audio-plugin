@@ -255,7 +255,8 @@ const RUST = [
   'kit/hold/tests/awkward.rs', 'kit/webui/src/songs/tests.rs',
   'plugins/kit-chain/tests/looked.rs', 'plugins/kit-chain/tests/sound.rs',
   'plugins/kit-chain/tests/crew.rs', 'plugins/kit-chain/tests/plays.rs',
-  'plugins/kit-introspect/tests/sound.rs'
+  'plugins/kit-introspect/tests/sound.rs',
+  'plugins/seating-plan/tests/sound.rs'
 ]
 
 export const allProblems = () => {
