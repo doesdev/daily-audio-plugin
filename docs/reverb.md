@@ -42,6 +42,16 @@ They are made from what is written about such things and what a plate's sums say
 
 **Walls.** `Room.shape` gives a plan: a box, a long and tall one, a fan, a ring of ten walls, a passage. The first reflections are worked out by mirrors: each wall stands for a copy of the sound as far behind it as the sound is in front, a copy of a copy for a second wall and so on up to three, and one counts only where its way to the ear meets the wall between the wall's own ends. The 28 loudest at each ear are kept, each as late, as far down and from as far round the head as its way is long and turned, with what the walls take worked out from the room's own decay at 1 and 6 kHz, and spread a little from the second wall on, since a wall is not a mirror. They grow later with `size`, and move with `distance`. A plan that is moved fades from the old to the new in 30 ms. Left and right are exact mirrors of each other.
 
+**Set from a recorded room.** `likeness` is given an impulse response and gives back a `Room`, a predelay, and how loud each of the two is by pitch for an equaliser after the room to make up. None of the recording is kept or played: what comes out is settings, to be moved like any others. It is read and matched like this.
+
+- **How long it rings** is read at every third of an octave from 31.5 Hz to 16 kHz. The power of a band half an octave wide is followed down to where it goes under the recording's own noise, which is taken from its last tenth (Lundeby's way), and the time is the slope of what was still to come (Schroeder's), over 30 dB where there are as many. The first echoes are often a slope of their own, so the slope is tried from seven starts and the first straight one is taken. A pitch with fewer than 15 dB clear of the noise is not read, and says so.
+- **Where the points go** is worked out and not guessed: of all the places a point could stand, those that bring the line nearest to what was read, by dynamic programming.
+- **How big, how far off and how late** have no sum. Rooms of ours at seven sizes and four distances are rung and the one whose first moments are nearest is kept: when it begins, how its energy is shared among the first few stretches of time, and how dense it is. Then closer round that one. It leans to the size a room of that time usually is, so that a long ring is not put in our smallest room.
+- **Walls** are tried last, all five plans at five levels, and kept only if they bring it a good deal nearer. They are what answers for a real room beginning at once, where ours takes 29 to 76 ms to gather.
+- **Then ours is listened to in the same way,** and its times mended by what they came to, up to twice.
+
+A sweep that has not been made into an impulse response, music and hiss are told from a room and turned down: in a room every pitch begins together and falls. It allocates and takes one to two seconds, so it is for a thread of a side's own, and `likeness_while` stops it when the plugin is closed.
+
 ## What it is measured by
 
 In `kit/dsp/src/reverb.rs`, each a test:
@@ -80,6 +90,7 @@ In `kit/dsp/src/reverb.rs`, each a test:
 | Seventies | Over 15 kHz, at least 30 dB less than the clean room at 44.1 to 192 kHz (56 to 89 measured); its grain 66 to 90 dB under a tone at any level (72 to 75 measured); silence out for silence in |
 | Seventies and Eighties | A held 1 kHz bent off its pitch at least 6 dB more than by the clean room at half wander (11 measured), and with none what is bent at least 60 dB under it (72 measured) |
 | Walls | Every reflection's time and level against the way it goes worked out by hand; everything inside the plan at every size and distance; no two shapes alike; what follows the first 400 ms within 0.05 dB of the room with none |
+| A recorded room | Rooms made to known times, with noise 60 to 120 dB under them: each pitch over 100 Hz read within 12% and what one ring of a narrow band leaves to chance; ours then within 8% of what was read, on average (1.4 to 8% measured); a room of ours given back has its size within a fifth, its distance within 0.15 and its predelay within 6 ms |
 | A room that cannot be met (the top in a twentieth of a second beside a minute, the largest size) | Every line's loss a number, and the room never grows |
 
 It costs about 0.9% of one core at 48 kHz on the daily run's machine with five points and 1.35% with ten (4% until the lines were kept as one, 1.5% until the loop was eight lines and a mix that scatters), and a change of its settings 10 to 22 microseconds, so a plugin may move the decay every few milliseconds. On the owner's Windows machine on 27 December, before and after the finer fit: playing 0.62% and 0.7% of a core with five points, 0.93% and 0.95 to 1.0% with ten, about 0.07% more with the sound near; a change of settings 26 and 43 microseconds with five, and up to a tenth of a millisecond for a room that has to be fitted more than once. With the styles, on the same machine at 48 kHz: clean 0.73%, a plate 1.13%, seventies 0.43%, eighties 0.77%, and walls 0.23 to 0.53% more; a plate with walls at 96 kHz, the most there is, 1.83%.
@@ -96,16 +107,17 @@ It costs about 0.9% of one core at 48 kHz on the daily run's machine with five p
 - **Half the pitches of its own, by the sums.** A loop holds as many pitches of its own a Hz as it is seconds long in all: 1.0 s now, where the sixteen lines came to 1.8. No measure tried shows it. Of a twenty second tail in the smallest room, where pitches stand furthest apart, the strongest pitch between 400 and 440 Hz stood 14 dB over the mean, against 19 dB for the sixteen lines, and in a room of ordinary size 9.5 dB against 14. But the sums say a very long tail in a very small room has fewer pitches to be made of, and that is a thing for an ear.
 - **The wander evens a long tail, not the fall of narrow bands.** A flat four second room rung and split into sixty narrow bands: the bands' fall over the same stretch is spread no less with the lines wandering than still (see the table). But in the twenty second tail above, the mean stood 14 dB over the median with the lines still and 2 dB with them wandering: wandering fills in between a long tail's standing pitches, which is what it is for. A slowly turning mix beside it was planned, and is not built: neither the measures nor the owner's ear asked for more.
 - **Nothing is tuned by ear or by training.** The lengths are scattered by rule. The research now trains small networks to be colourless; ours is checked for colour, not optimised for it.
-- **Nothing is matched to a room that was recorded.** Pro-R 2 takes an impulse response and sets itself to ring like it.
+- **A room set from a recording is near it and not it.** The times and the tone are met; the first reflections are those of the nearest of five plans and not the recording's own, how wide it is is not read, the style is always Clean, and a room whose sound starts at once can begin later than it did (`Likeness::late_ms` says by how much). A room with two slopes, a short one and a long one behind it, is given one. It has been tried on rooms made for the purpose and on our own, and on no recording of a real one.
 - **The styles are from reading, not from measuring one.** No plate and no old box was at hand. The walls are flat and take the same at every angle, a floor is no softer than a ceiling, and there are five plans and not any that is drawn.
 - **Heard by one person, once.** The owner listened to the first demos (a hall, a small bright room, a long dark one, a hall with nothing wandering; hits and a sung phrase) on 3 December and had no notes. That was the loop of sixteen lines. A room drawn at ten points, the loop of eight lines that replaced it the same day, the styles and the walls have not been heard.
 
 ## What is next, in order
 
 1. A person listens: the loop is a different loop from the one that was heard and passed, and the styles and the walls are new. `cargo run -p kit-test --example kit-demo -- OUT_DIR` renders the same five rooms on it, the three styles and the five plans.
-2. A room set from an impulse response: its decay by pitch read off it and put on the points.
+2. A room set from recordings of real ones, and what it gets wrong of them mended. Then how wide they are, and the styles tried as the plans are.
+3. The same for Stillroom, which has a room too.
 
-Done since this list was first written: the cost (4.0% to 0.9%: the lines kept as one, then eight lines and a mix that scatters in place of sixteen), decay points that can be moved, up to ten of them with widths of their own, as close as a third of an octave; the fall between points near a straight line; distance, ducking and a gate; a plate, two old boxes and walls. The turning mix was weighed and left out.
+Done since this list was first written: the cost (4.0% to 0.9%: the lines kept as one, then eight lines and a mix that scatters in place of sixteen), decay points that can be moved, up to ten of them with widths of their own, as close as a third of an octave; the fall between points near a straight line; distance, ducking and a gate; a plate, two old boxes and walls; a room set from an impulse response. The turning mix was weighed and left out.
 
 ## Read for this
 
@@ -119,7 +131,9 @@ Done since this list was first written: the cost (4.0% to 0.9%: the lines kept a
 - Abel and Huang, "A Simple, Robust Measure of Reverberation Echo Density", AES 2006: <https://aes.org/publications/elibrary-page/?id=13819>
 - Sean Costello, "Reverbs: Diffusion, allpass delays, and metallic artifacts", Valhalla DSP, 2011: <https://valhalladsp.com/2011/01/21/reverbs-diffusion-allpass-delays-and-metallic-artifacts/>
 - Valley Audio, Plateau, on Dattorro's 1997 plate and why its lines are modulated: <https://valleyaudio.github.io/rack/plateau>
-- FabFilter Pro-R 2 help: <https://www.fabfilter.com/help/pro-r/intro/fabfilterpror>
+- FabFilter Pro-R 2 help: <https://www.fabfilter.com/help/pro-r/intro/fabfilterpror>, and on impulse responses <https://www.fabfilter.com/help/pro-r/using/irimport>
+- On finding where a room's fall meets the noise (Lundeby and others, 1995), as compared at Inter-Noise 2014: <https://www.acoustics.asn.au/conference_proceedings/INTERNOISE2014/papers/p235.pdf>
+- On setting a feedback delay network from a measured room, DAFx 2025: <https://www.dafx.de/paper-archive/2025/DAFx25_paper_17.pdf>
 - Stefan Bilbao and Julian Parker, "Electromechanical effects" (plates and springs), in the DAFX book: <https://ccrma.stanford.edu/~bilbao/dafx10/electro.pdf>
 - On the first digital reverberator (12 bits, 24 kHz, 19 taps), as its owner reads it: <https://www.preservationsound.com/the-emt-250-and-244-digital-reverbs/>
 - Sound On Sound, on the hall box of 1978 and its settings: <https://www.soundonsound.com/reviews/ua-lexicon-224>

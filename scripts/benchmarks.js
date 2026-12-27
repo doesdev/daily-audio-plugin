@@ -266,6 +266,7 @@ export const allProblems = () => {
   const register = JSON.parse(read('kit/benchmarks.json'))
   const tests = [
     ...['kit/ui/test.js', 'kit/ui/limit.test.js', 'kit/ui/tone.test.js',
+      'kit/ui/sound-file.test.js',
       'kit/ui/gallery.test.js', 'scripts/benchmarks.test.js', 'plugins/kit-chain/ui/test.js',
       'plugins/kit-introspect/ui/test.js']
       .flatMap((file) => testNames(read(file))),
