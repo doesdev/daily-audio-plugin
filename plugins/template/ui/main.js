@@ -87,9 +87,21 @@ const wave = (ui) => (pen) => {
 
 // What it ships with: enough to show what the three bends are for.
 const PRESETS = [
-  { name: 'Warm edge', values: { drive: 9, tone: 4500, mix: 100 } },
-  { name: 'Brick', values: { shape: 'Hard', drive: 24, tone: 9000 } },
-  { name: 'Broken radio', values: { shape: 'Fold', drive: 32, tone: 2400 } }
+  {
+    name: 'Warm edge',
+    tags: ['Gentle'],
+    values: { drive: 9, tone: 4500, mix: 100 }
+  },
+  {
+    name: 'Brick',
+    tags: ['Strong'],
+    values: { shape: 'Hard', drive: 24, tone: 9000 }
+  },
+  {
+    name: 'Broken radio',
+    tags: ['Effect'],
+    values: { shape: 'Fold', drive: 32, tone: 2400 }
+  }
 ]
 
 const BENDS = ['Soft bend', 'Hard clip', 'Folded back']

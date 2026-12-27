@@ -113,14 +113,39 @@ const draw = (ui) => (pen) => {
 const LOUD = { push_low: 4.1, push_middle: -0.5, push_top: 2.2, output: -1 }
 
 const PRESETS = [
-  { name: 'A loud mix, ridden', values: { ...LOUD } },
-  { name: 'Ridden gently', values: { ...LOUD, rise: 1 } },
-  { name: 'Ridden hard, nothing round', values: { ...LOUD, ride: 90, round: 0 } },
-  { name: 'The balance held', values: { ...LOUD, hold: 100 } },
-  { name: 'The low end kept down', values: { ...LOUD, push_low: 6, fall: 200 } },
-  { name: 'A drum bus held in', values: { ride: 60, rise: 3, fall: 80 } },
+  {
+    name: 'A loud mix, ridden',
+    tags: ['Mix', 'Loud'],
+    values: { ...LOUD }
+  },
+  {
+    name: 'Ridden gently',
+    tags: ['Mix', 'Gentle'],
+    values: { ...LOUD, rise: 1 }
+  },
+  {
+    name: 'Ridden hard, nothing round',
+    tags: ['Mix', 'Loud'],
+    values: { ...LOUD, ride: 90, round: 0 }
+  },
+  {
+    name: 'The balance held',
+    tags: ['Mix', 'Loud'],
+    values: { ...LOUD, hold: 100 }
+  },
+  {
+    name: 'The low end kept down',
+    tags: ['Mix', 'Bass'],
+    values: { ...LOUD, push_low: 6, fall: 200 }
+  },
+  {
+    name: 'A drum bus held in',
+    tags: ['Drums'],
+    values: { ride: 60, rise: 3, fall: 80 }
+  },
   {
     name: 'Before another ceiling',
+    tags: ['Mix', 'Clean'],
     values: { ...LOUD, catch: 'Off' }
   }
 ]

@@ -205,6 +205,24 @@ pub fn before(was: &[kit::past::Was], at: u64) -> Option<String> {
     Some(json!({ "type": "before", "at": when, "levels": levels }).to_string())
 }
 
+/// Where the host's song is, for a page that shows it. `heard` is
+/// whether the host still runs the plugin: one that has stopped doing
+/// so is not playing, whatever it last said.
+pub fn song(now: &kit::song::Now, heard: bool) -> String {
+    json!({
+        "type": "song",
+        "playing": now.playing && heard,
+        "recording": now.recording && heard,
+        "looping": now.looping,
+        "tempo": now.tempo,
+        "beats": now.beats,
+        "bar": now.bar,
+        "bars": now.bars,
+        "signature": now.signature.map(|(top, under)| [top, under]),
+    })
+    .to_string()
+}
+
 /// What the plugin's own side said, for its page: the JSON it gave,
 /// or its words as text if they were not JSON.
 pub fn side(said: &str) -> String {
@@ -290,6 +308,8 @@ pub fn links(spec: &Spec, links: &kit::Links) -> String {
                 "name": peer.name,
                 "track": peer.track,
                 "keeps": peer.keeps,
+                "called": peer.called,
+                "order": peer.order,
                 "keys": keys,
             })
         })
@@ -307,6 +327,70 @@ pub fn links(spec: &Spec, links: &kit::Links) -> String {
         "everywhere": rules,
     })
     .to_string()
+}
+
+// A row of another instance, as `describe` has one of this one's, but
+// that its default is in its own terms.
+fn told_row(row: &kit::look::Row) -> Value {
+    let mut said = json!({
+        "key": row.key,
+        "title": row.title,
+        "group": row.group,
+        "default": row.default,
+        "floor": row.floor,
+    });
+    let more = match row.number() {
+        None => json!({ "kind": "list", "choices": row.choices }),
+        Some(Kind::Range {
+            lo,
+            hi,
+            step,
+            decimals,
+            skew,
+            ..
+        }) => json!({
+            "kind": "range",
+            "lo": lo,
+            "hi": hi,
+            "step": step,
+            "decimals": decimals,
+            "unit": row.unit,
+            "skew": skew,
+        }),
+        Some(Kind::Level) => json!({ "kind": "level" }),
+        Some(_) => json!({ "kind": "fraction" }),
+    };
+    if let (Some(said), Some(more)) = (said.as_object_mut(), more.as_object()) {
+        said.extend(more.clone());
+    }
+    said
+}
+
+/// What is new of the other instances (`kit::others`), for a page that
+/// shows them: of each its number, and of what has changed its rows
+/// (settings, then meters), where each setting stands and what each
+/// meter reads.
+pub fn others(news: &[kit::others::News]) -> String {
+    let list: Vec<Value> = news
+        .iter()
+        .map(|one| {
+            let mut said = json!({ "uid": one.uid.to_string() });
+            if let Some(rows) = &one.rows {
+                let (meters, settings): (Vec<_>, Vec<_>) = rows.iter().partition(|row| row.meter);
+                said["own"] = json!(one.own);
+                said["rows"] = settings.into_iter().map(told_row).collect();
+                said["meters"] = meters.into_iter().map(told_row).collect();
+            }
+            if let Some(values) = &one.values {
+                said["values"] = json!(values);
+            }
+            if let Some(levels) = &one.levels {
+                said["levels"] = json!(levels);
+            }
+            said
+        })
+        .collect();
+    json!({ "type": "others", "list": list }).to_string()
 }
 
 fn named(of: &kit::Named) -> Value {

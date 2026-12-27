@@ -86,21 +86,29 @@ const draw = (ui) => (pen) => {
 }
 
 const PRESETS = [
-  { name: 'A master, a decibel down', values: { output: -1 } },
+  {
+    name: 'A master, a decibel down',
+    tags: ['Mix', 'Clean'],
+    values: { output: -1 }
+  },
   {
     name: 'The least change, and all of its work in the file',
+    tags: ['Mix', 'Clean'],
     values: { output: -1, playing: 'Fair', follow: false, file: 'Pristine' }
   },
   {
     name: 'As good as it gets, played too',
+    tags: ['Mix', 'Clean'],
     values: { output: -1, playing: 'Pristine' }
   },
   {
     name: 'Clean under a long bass',
+    tags: ['Bass', 'Clean'],
     values: { output: -1, release: 150 }
   },
   {
     name: 'A safety on a bus',
+    tags: ['Bus'],
     values: { output: -0.3, true_peak: false, ahead: 1 }
   }
 ]

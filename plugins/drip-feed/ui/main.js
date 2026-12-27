@@ -292,26 +292,46 @@ const draw = (ui, sound) => (pen) => {
 }
 
 const PRESETS = [
-  { name: 'Dotted drip', values: {} },
-  { name: 'Steady tap', values: { unrest: 0, rise: 2, give: 20 } },
-  { name: 'Long, short, short', values: { unrest: 25 } },
-  { name: 'Never alike', values: { unrest: 40, ring: 450 } },
+  {
+    name: 'Dotted drip',
+    tags: ['Rhythm'],
+    values: {}
+  },
+  {
+    name: 'Steady tap',
+    tags: ['Rhythm'],
+    values: { unrest: 0, rise: 2, give: 20 }
+  },
+  {
+    name: 'Long, short, short',
+    tags: ['Rhythm'],
+    values: { unrest: 25 }
+  },
+  {
+    name: 'Never alike',
+    tags: ['Slow'],
+    values: { unrest: 40, ring: 450 }
+  },
   {
     name: 'Chord coming apart',
+    tags: ['Keys'],
     values: { unrest: 60, apart: 4, ring: 700, width: 100 }
   },
   {
     name: 'Played harder, less still',
+    tags: ['Keys', 'Gentle'],
     values: { unrest: 20, touch: 100 }
   },
   {
     name: 'Rain on the roof',
+    tags: ['Slow', 'Wide'],
     values: {
       rate: '1/16', unrest: 95, rise: 7, give: 120, splash: 40, ring: 120
     }
   },
   {
     name: 'Glasses under a leak',
+    tags: ['Tuned'],
     values: {
       voice: 'Body', unrest: 60, rise: 0, give: 30, splash: 30, ring: 900
     },
@@ -320,6 +340,7 @@ const PRESETS = [
   },
   {
     name: 'Slow gong, broken',
+    tags: ['Slow', 'Wide'],
     values: {
       voice: 'Body',
       rate: '1/4',
@@ -334,6 +355,7 @@ const PRESETS = [
   },
   {
     name: 'Blocks in threes',
+    tags: ['Rhythm'],
     values: {
       voice: 'Body', unrest: 25, rise: 0, give: 90, splash: 60, ring: 90
     },
@@ -342,6 +364,7 @@ const PRESETS = [
   },
   {
     name: 'Plucked by water',
+    tags: ['Keys', 'Wide'],
     values: {
       voice: 'Body',
       rate: '1/16',
@@ -357,6 +380,7 @@ const PRESETS = [
   },
   {
     name: 'A word in pieces',
+    tags: ['Voice', 'Rhythm'],
     values: {
       voice: 'Slices', unrest: 95, rise: 0, give: 40, splash: 0, ring: 420
     },
@@ -365,6 +389,7 @@ const PRESETS = [
   },
   {
     name: 'Snare come loose',
+    tags: ['Drums', 'Rhythm'],
     values: {
       voice: 'Slices',
       rate: '1/32',
@@ -380,6 +405,7 @@ const PRESETS = [
   },
   {
     name: 'Glass bells',
+    tags: ['Bright'],
     values: { unrest: 10, rise: 0, give: 0, splash: 0, ring: 1600 }
   }
 ]

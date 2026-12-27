@@ -195,12 +195,14 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'Voice: runs dry, long notes bloom',
+    tags: ['Voice'],
     values: {
       mix: 30, moving: 0.6, held: 6, settle: 600, let_go: 150, steady: 70
     }
   },
   {
     name: 'Lead line halo',
+    tags: ['Lead'],
     values: {
       mix: 35, moving: 0.4, held: 12, settle: 400, let_go: 80, steady: 40,
       dark: 50
@@ -208,16 +210,19 @@ const PRESETS = [
   },
   {
     name: 'Held notes hang in the air',
+    tags: ['Slow'],
     values: {
       mix: 40, moving: 1, held: 60, settle: 1500, let_go: 300, steady: 60
     }
   },
   {
     name: 'Send: rests bloom too',
+    tags: ['Send'],
     values: { mix: 100, moving: 1.2, held: 20, settle: 2000, rests: 'Held' }
   },
   {
     name: 'A pad follows the singer',
+    tags: ['Pads', 'Follows'],
     values: { key: 1, mix: 40, moving: 0.8, held: 25, settle: 500 }
   }
 ]

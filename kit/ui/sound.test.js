@@ -182,6 +182,8 @@ test('a file let go of anywhere on the editor is read and handed to the side',
       const samples = Buffer.from(sent.take.data, 'base64').length / 2
       assert.true(Math.abs(samples - 24000) < 60, `half a second: ${samples}`)
       assert.is(await text(tab, '.kit-open-sound span'), 'Listening')
+      // It is no preset, and nothing says it was tried as one.
+      assert.false((await text(tab, '.kit-foot')).includes('Not pasted'))
     })
   })
 
@@ -265,6 +267,23 @@ test('a preset of the plugin\'s own brings its sound, as one step',
       await STEPS.key(tab, ['z', { ctrl: true }])
       assert.deepEqual((await tab.evaluate(sounds)).at(-1), { use: null })
       assert.is(await tab.evaluate(changed), 'true')
+    })
+  })
+
+test('a preset let go of on an editor that takes a sound is still a preset',
+  async (assert) => {
+    await onSound([soundTold()], async (tab) => {
+      const preset = await tab.evaluate(`(() => {
+        window.words = window.kit.store.get().values[0]
+        return JSON.stringify({
+          plugin: 'Gallery', name: 'From a friend', values: { drive: 0.75 }
+        })
+      })()`)
+      await letGo(tab, 'one.json', JSON.stringify(preset))
+      await until(tab, `document.querySelector('.kit-preset-at').textContent ===
+        'From a friend'`)
+      assert.false(await tab.evaluate(`${sounds}.some(({ take }) => take)`))
+      assert.is(await text(tab, '.kit-open-sound span'), 'None')
     })
   })
 

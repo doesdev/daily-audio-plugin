@@ -111,6 +111,9 @@
 .chain-split:hover, .chain-split[aria-pressed='true'] { color: var(--g-ink); }
 .chain-split[aria-pressed='true'] { border-color: var(--g-ink); }
 
+/* What was on a channel is what it is picked by, and is read whole. */
+.kit-own-list[aria-label='Channels of your songs'] small { white-space: normal; }
+
 .chain-none {
   position: absolute;
   inset: 0;

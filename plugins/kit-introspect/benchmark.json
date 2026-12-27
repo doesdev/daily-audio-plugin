@@ -34,7 +34,7 @@
     },
     "compare": {
       "verdict": "under",
-      "note": "Lines held under the ones there are now and saved with the project, and one setting drawn five ways at once. Undo, redo and A/B from the kit. What one plugin changes can be heard alone where it stands. But not what a whole chain changes, nor with the level matched first, both of which FxDiff has, nor can one chain be taken from another, which Plugindoctor draws."
+      "note": "Lines held under the ones there are now and saved with the project, and one setting drawn five ways at once. Undo, redo and A/B from the kit. What one plugin or a whole Kit Chain changes can be heard alone where it stands, with the level matched first or not. But not what a chain that starts at a Kit Send changes, which FxDiff's two instances can play, nor can one chain be taken from another, which Plugindoctor draws."
     },
     "explains": {
       "verdict": "exceeds",

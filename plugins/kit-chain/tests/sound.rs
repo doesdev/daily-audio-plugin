@@ -14,6 +14,7 @@ use kit_chain::{GAIN_IN, KitChain, MATCH, MIX, OUTPUT};
 use kit_clap::testing::Host;
 use kit_hold::{Format, Library, file_of};
 use kit_test::signals;
+use kit_webui::vstpreset::{self, Preset};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
@@ -40,6 +41,7 @@ fn folder() -> &'static Path {
         let _ = SHOP.set(Box::new(move || Shop {
             folders: vec![shop.clone()],
             wire: None,
+            songs: None,
         }));
         assert!(library_in(&folder).alone());
         let other = Library::open(&folder.join("Chain Step.vst3"));
@@ -580,4 +582,88 @@ mod windows {
         assert!(window().is_none());
         assert_eq!(alive(), 0);
     }
+}
+
+// One plugin as a song's channel has it kept, by when it was made.
+fn kept(root: &Path, name: &str, class: &str, made: u64, state: Vec<u8>) {
+    let about = [("PlugInName", name), ("DapMade", &made.to_string())];
+    let preset = Preset {
+        class: class.into(),
+        state,
+        about: about.map(|(id, v)| (id.into(), v.into())).to_vec(),
+    };
+    let dir = root.join("Slow Water/Bass");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join(format!("{name}.vstpreset"));
+    std::fs::write(file, vstpreset::encode(&preset)).unwrap();
+}
+
+#[test]
+fn a_whole_channel_of_another_song_is_brought_in_as_steps() {
+    let _one = alone();
+    let songs = kit::built::scratch("kit-chain-songs");
+    let both = kit::built::scratch("kit-chain-vst3");
+    let file = "Chain Step.vst3";
+    std::fs::copy(folder().join(file), both.join(file)).unwrap();
+    assert!(Library::open(&both.join(file)).unwrap().alone());
+
+    let sent = kit::send::SEND_IDS;
+    let states = [state(&[(DRIVE, 3.0)]), state(&[(DRIVE, 5.0)])];
+    let [a, b, c, d] = KitChain::INFO.vst3_processor;
+    let own = format!("{a:08X}{b:08X}{c:08X}{d:08X}");
+    kept(&songs, "Gone", "00", 30, Vec::new());
+    kept(&songs, "Kit Chain", &own, 10, project(&[], &states));
+    let last = state(&[(DRIVE, 7.0), (sent, 1.0)]);
+    kept(&songs, "Chain Step", step::VST3_ID, 20, last);
+
+    for shop in [folder(), &both] {
+        let mut open = Open::beside(shop, Some(&songs));
+        open.say(json!({ "open": true, "songs": true }));
+        let told = open.until("channels", |_| true)["all"].clone();
+        assert_eq!(told.as_array().map(Vec::len), Some(1), "{told}");
+        assert_eq!(told[0]["id"], "Slow Water/Bass");
+        let names = json!(["Kit Chain (Chain Step, Chain Step)", "Chain Step", "Gone"]);
+        assert_eq!(
+            (&told[0]["plugins"], &told[0]["ordered"]),
+            (&names, &json!(true))
+        );
+
+        // Numbered past what the page has given out and this has yet to
+        // hear of.
+        open.say(json!({ "channel": "Slow Water/Bass", "past": 4 }));
+        let brought = open.until("brought", |_| true);
+        let gone = json!([{ "name": "Gone", "why": "It is not on this computer" }]);
+        assert_eq!(brought["not"], gone);
+        let mut chain = brought["chain"].clone();
+        let steps = chain["steps"].as_array_mut().unwrap();
+        let keys: Vec<Value> = steps.iter().map(|step| step["key"].clone()).collect();
+        assert_eq!(keys, [5, 6, 7]);
+        assert_eq!(steps[2]["match"], false, "as it was there");
+        if shop == both {
+            // What was in a chain is of the format it was there in.
+            steps.drain(..2);
+        }
+        let there: Vec<u64> = steps.iter().map(|s| s["key"].as_u64().unwrap()).collect();
+        open.say(json!({ "chain": chain }));
+        open.until("river", |said| {
+            let joints = said["joints"].as_array();
+            joints.is_some_and(|all| all.len() == there.len() + 1)
+        });
+        for key in there {
+            open.say(json!({ "settings": key }));
+            let rows = open.until("settings", |said| said["step"] == key);
+            let at = |id: u32| {
+                let rows = rows["rows"].as_array().unwrap();
+                rows.iter().find(|row| row["id"] == id).unwrap()["at"].clone()
+            };
+            let drive = [3.0, 5.0, 7.0][key as usize - 5];
+            assert_eq!((at(DRIVE), at(sent)), (json!(drive), json!(0.0)), "{key}");
+        }
+    }
+
+    // One nobody has is not brought, and nothing is said of it.
+    let mut open = Open::beside(folder(), Some(&songs));
+    open.say(json!({ "open": true, "channel": "Slow Water/Drums", "past": 0 }));
+    open.stay(0.2);
+    assert!(open.said.iter().all(|said| said["kind"] != "brought"));
 }

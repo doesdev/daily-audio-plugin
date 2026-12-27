@@ -8,7 +8,20 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 - `kit_dsp::Body` finds what a sound is made of: up to 24 modes, each with a pitch, a loudness and a ring, and the hit that is left once they are out.
 - A plugin's own preset may bring something besides settings: `brings` on the preset, and `ui.presets.brings(fn)` for what putting it changes.
 - Every plugin's `benchmark.json` answers for one more tool, `brought`: whether it takes a sound of a person's own, or why that makes no sense there.
-- A file let go of by accident on an editor that takes none does nothing. The webview would have opened it in place of the editor.
+- An editor can take a file of its own that is let go of on it (`ui.presets.files(fn)`), beside a preset's: the kit looks once and gives each to its own. No other file is ever opened in place of the editor.
+- See and set every DAP plugin that is open from any one of them: Every instance, in the header, lists them in the order of your tracks, each with its bypass, its level and its main settings. Type a few letters to find one, and choose it to have all of its settings in front of you. Undo takes back what you moved.
+- Two hundred and fifty-six plugins can be open at once and know of one another, where it was sixty-four.
+- The loudness meter says how often each loudness was heard, and measures five channels as the broadcasters' standard weighs them. A new piece, `Course`, keeps how loud a song was from beginning to end in a fixed size, whatever its length. Kit Meters is the first to show it.
+- A plugin that takes its sidechain from Kit Send or another plugin can wait for it, in a render or always, so the two are on time whichever the host runs first. The host is told how long.
+- A sent sidechain works between programs at different sample rates, and where the host works tracks far ahead, where it was silent.
+- One that holds another maker's plugin can show it to whoever looks (`kit::look::Guest`), and what a plugin changes can be heard with the level matched first (`kit::Wants::AsLoud`).
+- A product can have a clock in its header: the host's tempo and the bar and beat it is at, or a tempo of its own typed over it. Its play and record buttons can light with the host's.
+- A header with little room has a plugin's own buttons say themselves in fewer words before a tool is put away.
+- A list of a product's own things can be heard by pointing at a row, renamed where a row stands, narrowed by tags, picked from by the handful with Ctrl and Shift, and dragged from. One of thousands opens as quickly as one of ten.
+- The presets a plugin comes with are tagged by what they are for: Bass, Drums, Voice, Gentle. Where there are enough of them the tags stand over the list to narrow it.
+- Sort your presets into folders on disk and each folder is one more thing to narrow the list by.
+- Rename a preset of your own where you tag it. Its star, its tags and its being what new ones open with go with it.
+- Copy all of a plugin's settings from the menu on the preset's name, or with Ctrl C on it, and paste them into another or into a message. Drop a preset's file on the editor to try it.
 - A limiter's picture goes further back: All shows everything since you opened it, and the wheel goes closer to the moment you point at, down to a thirtieth of a second, or out to two minutes.
 - An editor opens on what was heard in the two minutes before you opened it, and no longer on an empty picture.
 - Settings has which levels a limiter's picture draws: in and out, one of them, or only what was taken.

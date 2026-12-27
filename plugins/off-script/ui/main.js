@@ -142,25 +142,34 @@ const draw = (ui, latest) => (pen) => {
 
 // What it ships with: a use each.
 const PRESETS = [
-  { name: 'Answer the fills', values: { margin: 6, fills: 100 } },
+  {
+    name: 'Answer the fills',
+    tags: ['Drums'],
+    values: { margin: 6, fills: 100 }
+  },
   {
     name: 'Accents only',
+    tags: ['Drums', 'Gentle'],
     values: { margin: 3, fills: 0, time: '1/8', feedback: 30 }
   },
   {
     name: 'Long throw',
+    tags: ['Slow'],
     values: { margin: 8, time: '1/4', feedback: 70, tone: 3500 }
   },
   {
     name: 'Bass push',
+    tags: ['Bass'],
     values: { margin: 3, time: '1/8D', feedback: 50, memory: 6 }
   },
   {
     name: 'Two-bar phrase',
+    tags: ['Rhythm'],
     values: { round: '2 bars', margin: 6, time: '1/4D', feedback: 55 }
   },
   {
     name: 'Short slap',
+    tags: ['Quick'],
     values: { margin: 4, time: '1/16', feedback: 15, tone: 10000 }
   }
 ]

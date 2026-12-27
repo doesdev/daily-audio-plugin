@@ -4,12 +4,15 @@
 //! ear (momentary, short term and integrated, in LUFS), how far that
 //! moves (the range) and how high the wave really reaches (the true
 //! peak). Beside those it keeps the highest momentary and short term,
-//! and says how far the peak stands over the loudness (PLR). All that
+//! and says how far the peak stands over the loudness (PLR), and it
+//! keeps how the loudness went over the whole of it. All that
 //! is counted is counted from when the song starts. Free, like the
 //! kit's other pieces given away on their own.
 
+mod side;
+
 use kit::level::{peak, to_fraction};
-use kit::{Asset, Block, Info, Param, Plugin, Role, meter, range, toggle};
+use kit::{Asset, Block, Common, Info, Param, Plugin, Role, Side, meter, range, toggle};
 use kit_dsp::Loudness;
 
 // Indexes into PARAMS, for `Block`.
@@ -52,6 +55,7 @@ pub fn share(reading: f32, from: f32, to: f32) -> f64 {
 
 pub struct KitMeters {
     loudness: Loudness,
+    teller: side::Teller,
     // Whether the host was playing at the last block and where Restart
     // stood, so that a start of play, or a flip, starts the count again.
     playing: bool,
@@ -114,9 +118,18 @@ impl Plugin for KitMeters {
     fn new() -> Self {
         Self {
             loudness: Loudness::new(48_000.0),
+            teller: side::Teller::default(),
             playing: false,
             restart: false,
         }
+    }
+
+    fn side() -> Option<Box<dyn Side>> {
+        Some(Box::<side::Keeper>::default())
+    }
+
+    fn join(&mut self, common: &Common) {
+        self.teller.join(common);
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -135,6 +148,7 @@ impl Plugin for KitMeters {
         let (playing, restart) = (block.transport.playing, block.on(RESTART));
         if (playing && !self.playing) || restart != self.restart {
             self.loudness.reset();
+            self.teller.restart();
         }
         (self.playing, self.restart) = (playing, restart);
         let mut heard = 0.0f32;
@@ -145,11 +159,13 @@ impl Plugin for KitMeters {
             let at = |ch: usize| block.input(ch).get(i).copied().unwrap_or(0.0);
             let (left, right) = (at(0), at(1));
             self.loudness.next(left, right);
+            self.teller.hear(&self.loudness, playing);
             // The sound goes out as it came in: a meter changes nothing.
             for (ch, value) in [left, right].iter().enumerate().take(block.outputs()) {
                 block.output(ch)[i] = *value;
             }
         }
+        self.teller.tell();
         block.meter(INPUT, to_fraction(heard));
         block.meter(LEVEL, to_fraction(heard));
         let loud = |reading: f32| share(reading, QUIETEST, LOUDEST);

@@ -20,6 +20,10 @@ path = "examples/spec.rs"
 name = "kit-meters-demo"
 path = "examples/demo.rs"
 
+[[example]]
+name = "kit-meters-scenes"
+path = "examples/scenes.rs"
+
 [dependencies]
 kit = { workspace = true }
 kit-dsp = { workspace = true }

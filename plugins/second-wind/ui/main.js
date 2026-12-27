@@ -128,22 +128,27 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'Ghosts on the beat',
+    tags: ['Drums', 'Rhythm'],
     values: { depth: 9, repeats: 2, first: -6, fall: -6, mix: 100 }
   },
   {
     name: 'Picked again',
+    tags: ['Guitar'],
     values: { depth: 6, repeats: 6, first: -4, fall: -2, length: 60 }
   },
   {
     name: 'Piano, struck once more',
+    tags: ['Keys'],
     values: { depth: 18, repeats: 1, first: -8, length: 120, tone: 6000 }
   },
   {
     name: 'Wide picks, darker',
+    tags: ['Guitar', 'Wide'],
     values: { depth: 8, repeats: 8, spread: 100, tone: 3000, fall: -1.5 }
   },
   {
     name: 'Long hits, half in',
+    tags: ['Drums'],
     values: { depth: 12, repeats: 3, length: 180, mix: 50 }
   }
 ]

@@ -4,6 +4,7 @@
 mod step;
 
 use kit::Transport;
+use kit::look::{Look, Room};
 use kit_chain::crew::{Crew, Shop, Stands};
 use kit_chain::layout::{Grip, Hears, Item, Layout, Parted, Split, Step, Which};
 use kit_chain::parts::Kind;
@@ -53,6 +54,7 @@ impl Folder {
         Shop {
             folders: vec![self.0.clone()],
             wire: None,
+            songs: None,
         }
     }
 }
@@ -498,6 +500,7 @@ fn a_project_opens_as_it_was_kept_even_where_a_plugin_is_missing() {
         let nowhere = Shop {
             folders: vec![folder.0.join("nowhere")],
             wire: None,
+            songs: None,
         };
         let mut bare = Set::new(nowhere);
         bare.crew.open(Layout::parse(&words), kept.clone());
@@ -542,6 +545,7 @@ fn one_whose_name_the_tripwire_kept_opens_resting_until_tried_again() {
         let shop = || Shop {
             folders: vec![folder.0.clone()],
             wire: Some(Arc::new(Tripwire::new(wires.clone()))),
+            songs: None,
         };
         let mut set = Set::new(shop());
         set.lay(row(format, &[1]));
@@ -590,6 +594,58 @@ fn playing_a_chain_of_held_plugins_allocates_nothing() {
         });
         assert_eq!(made, 0);
     }
+}
+
+#[test]
+fn a_step_that_is_not_ours_allocates_nothing_while_it_is_looked_at() {
+    let folder = kit::built::scratch("kit-chain-stranger");
+    let built = kit::built::folder()
+        .join("examples")
+        .join(kit_hold::file_of("kit-chain-held-stranger"));
+    std::fs::copy(&built, folder.join("Old Faithful.clap"))
+        .expect("`cargo test -p kit-chain` builds it, with no `--test`");
+    let mut set = Set::new(Shop {
+        folders: vec![folder],
+        wire: None,
+        songs: None,
+    });
+    set.crew.shows_guests(Box::new(|_| Arc::new(|_, _| None)));
+    let which = Which {
+        file: "Old Faithful".into(),
+        format: Format::Clap,
+        id: "com.somebody.faithful".into(),
+        name: "Old Faithful".into(),
+        ..Which::default()
+    };
+    set.lay(Layout {
+        items: vec![Item::Step(Step {
+            key: 1,
+            which,
+            ..Step::default()
+        })],
+        last: 1,
+        ..Layout::default()
+    });
+    let guests = set.crew.guests();
+    let [guest] = &guests[..] else {
+        panic!("one is there: {:?}", set.crew.stands(1));
+    };
+    let room = Arc::new(Room::own());
+    guest.open_in(room.clone());
+    let look = Look::into(room);
+    guest.wanted();
+    set.crew.tend_guests();
+    look.hear_change(Some(kit::Wants::AsLoud));
+    let (mut l, mut r) = ([0.1; BLOCK], [0.1; BLOCK]);
+    let (key, song) = ([0.0; BLOCK], Song::default());
+    let (stage, post) = (set.stage.as_mut().unwrap(), &set.post);
+    let made = kit_test::allocations(|| {
+        for _ in 0..200 {
+            stage.play(post, [&mut l, &mut r], [&key, &key], &song);
+        }
+    });
+    assert_eq!(made, 0);
+    assert!(look.written() > 100 * BLOCK as u64, "it was looked at");
 }
 
 #[test]
@@ -680,6 +736,7 @@ fn a_file_the_tripwire_kept_in_one_format_is_not_kept_in_the_other() {
     let mut set = Set::new(Shop {
         folders: vec![folder.0.clone()],
         wire: Some(Arc::new(Tripwire::new(wires))),
+        songs: None,
     });
     set.lay(row(Format::Vst3, &[1]));
     assert_eq!(set.crew.stands(1), Some(Stands::Plays));
@@ -692,6 +749,7 @@ fn a_chain_has_both_formats_in_it_at_once() {
     let mut set = Set::new(Shop {
         folders: vec![folder.0.clone(), other.0.clone()],
         wire: None,
+        songs: None,
     });
     let mut layout = row(Format::Clap, &[1]);
     layout.items.extend(row(Format::Vst3, &[2]).items);

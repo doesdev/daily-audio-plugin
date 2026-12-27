@@ -355,6 +355,26 @@ fn the_track_a_host_names_is_what_other_instances_hear() {
 }
 
 #[test]
+fn where_the_host_puts_a_track_is_what_other_instances_hear() {
+    let host = Host::load::<Gain>(48_000.0, 64);
+    let spec = kit::Spec::of::<Gain>();
+    let shared = std::sync::Arc::new(kit::Shared::new(&spec));
+    let running = kit::link::start(&shared, spec);
+    assert!(running.is_some(), "a port to link on");
+    let order = || {
+        let peers = shared.scope().links.peers();
+        peers.into_iter().find(|p| p.track == "Third bus")?.order
+    };
+    // The format counts channels from one.
+    assert!(host.place_track("Third bus", Some(3)));
+    let from = std::time::Instant::now();
+    while order() != Some(2) {
+        assert!(from.elapsed().as_secs() < 5, "it was never told");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+#[test]
 fn meters_are_told_to_the_host_at_an_editors_pace_whatever_the_buffer() {
     // A level that never stops moving, at the smallest buffers a
     // person runs: told every block it would be thousands a second.
@@ -552,6 +572,32 @@ fn a_latency_that_follows_a_setting_is_asked_for_and_then_told() {
     assert_eq!(out[0][30..], ramp[0][..226]);
     host.tell_controller(20, 0.3);
     assert_eq!(host.restarts_asked(), 1, "it has what it asked for");
+}
+
+#[test]
+fn a_sidechain_that_is_waited_for_has_the_host_told_how_long() {
+    let (sent, wait) = (kit::send::SEND_IDS + 0x80, kit::send::SEND_IDS + 0x90);
+    let ramp: Vec<f32> = (1..=256).map(|i| i as f32).collect();
+    let sound = [ramp.clone(), ramp.clone()];
+    let mut host = Host::load::<Gain>(48_000.0, 64);
+    for (id, norm) in [(sent, 1.0), (wait, 1.0)] {
+        host.set(id, norm);
+        host.block(64);
+        host.tell_controller(id, norm);
+    }
+    assert_eq!(host.restarts_asked(), 1);
+    assert_eq!(host.restart(), 64, "a block");
+    let out = host.render(&sound, 256, 64);
+    assert_eq!(out[0][64..], ramp[..192]);
+
+    // Set to wait in a render alone, only a render is later.
+    host.set(wait, 0.5);
+    host.block(64);
+    host.tell_controller(wait, 0.5);
+    assert_eq!(host.restarts_asked(), 2);
+    assert_eq!(host.restart(), 0);
+    host.offline(true);
+    assert_eq!(host.latency(), 8192 + 5);
 }
 
 #[test]

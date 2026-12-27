@@ -41,7 +41,7 @@ With the keyboard, Tab goes from one to the next, the left and right arrows move
 
 Nothing you do to the chain stops the music. A plugin that is moved is stood in for by a copy of itself that has already heard the last two seconds of what it will hear in its new place, so that a room comes in with the room already sounding and a compressor already holding. You hear a short fade from one to the other. Then the real one takes over from its copy, so what you see in its editor is what you hear.
 
-A few plugins do not take well to being copied. For one of those choose **More** and **Never run a copy of it**: the sound then dips for a moment when it is moved.
+A few plugins do not take well to being copied. For one of those choose **More** and **Never run a copy of it**: the sound then dips for a moment when it is moved. It is left out of What would be missed, which says so, and Kit Introspect does not test it.
 
 A plugin that needs time to look ahead makes the chain later. Your host is told, and keeps the track in time with the rest. Some hosts only take that in when they next start the plugin, and until then the foot of the glass says **It changes when the host next starts it**.
 
@@ -65,7 +65,7 @@ A plugin that needs time to look ahead makes the chain later. Your host is told,
 
 A plugin with a sidechain has one more list in its foot. It can hear the track's sidechain, what comes into the chain, or what comes out of any plugin before it. A compressor late in the chain can be worked by the sound as it was at the start, say.
 
-Where it hears the track's sidechain, the list beside that says whose sound that is: the track your host routes to Kit Chain, or any other DAP plugin that sends. That is one choice for the whole chain. In a host's list it is **Sidechain source**.
+Where it hears the track's sidechain, the list beside that says whose sound that is: the track your host routes to Kit Chain, or any other DAP plugin that sends. That is one choice for the whole chain. In a host's list it is **Sidechain source**. At the foot of that list, **Wait for it in a render** and **Always wait for it** hold this plugin's own sound back until what is sent is there, so the two are on time whichever your host runs first, and your host is told how long. In a host's list that is **Wait for a sent sidechain**: Never, In a render or Always.
 
 ## Parting the sound
 
@@ -136,7 +136,7 @@ A preset that has no plugins in it, **Init** among them, changes Kit Chain's own
 
 ## Seen from outside
 
-Kit Introspect can look at Kit Chain as one plugin and measure it with everything in it, and it is told what the chain is made of. DAP plugins inside the chain can be looked at and linked one by one, as they can anywhere.
+Kit Introspect can look at Kit Chain as one plugin and measure it with everything in it, and it is told what the chain is made of. DAP plugins inside the chain can be looked at and linked one by one, as they can anywhere. A plugin by another maker in the chain can be looked at too: pick this Kit Chain in Kit Introspect and press the plugin in the row at the top. What it does to each pitch, what it is set to, what it costs and only what it changes are there as for one of ours, and its tests are run on a copy nobody hears.
 
 ## What to know
 
@@ -168,7 +168,7 @@ What you hear from Kit Chain is not changed. **Send level** is how loud it is se
 
 **Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Kit Chain". Beside Send the sheet says who takes it.
 
-What is sent lines up with the song by itself. It can arrive a little late, by the chain's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+What is sent lines up with the song by itself. It can arrive a little late, by the chain's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Its sheet can have it wait for the sound, in a render or always, so that the two are on time. A host that rests a silent track, or renders one track alone, sends nothing from it.
 
 In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
 
@@ -181,6 +181,10 @@ Each time you save a project, how Kit Chain stands on each of its channels is ke
 Press one to load it, with every plugin that was in the chain as it was set, and one undo takes you back. One that had no plugins in it is played when you point at it. **Keep** puts it among your own presets, called after its channel and its song.
 
 **Every plugin** also shows what the other DAP plugins on those channels were set to, in words. Load theirs from the presets of the plugin itself.
+
+**A whole channel** brings every DAP plugin that was on a channel of another song. Press **Add a plugin**, choose **A whole channel** and pick one. Each goes in at the end of the chain as a step, set as it was when that song was last saved and not matched in level, so that it does what it did there. What was in a Kit Chain on that channel comes as steps of its own, plugins by other makers with it. One undo takes them all out again. The list then says how many went in, what was left out and why: a plugin that is not on this computer, or more than the twelve a chain holds.
+
+A host does not tell a plugin what stands before it. The steps are in the order they were added there or, once that song has been opened again, the order its host opened them in. Where even that is not known, as for what an earlier version kept, the list says so and has them by name. A Kit Chain's own Mix, levels and Hands stay behind, and so does how each plugin was sent and whose sound it took. Plugins by other makers that were on the channel itself, and not in a Kit Chain, are not kept and so are not brought.
 
 There is one for each Kit Chain in a song, as it was at the last save. If you save the project under another name, that is another song, and the first keeps what it had. A copy that you took off a channel stays in the list until it is taken out.
 

@@ -8,6 +8,7 @@ use crate::look::Looks;
 use crate::past::Past;
 use crate::send::Sends;
 use crate::side::Reach;
+use crate::song::Song;
 use crate::{EqSet, Learn, Links, Param, Spec};
 use std::cell::Cell;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -103,6 +104,8 @@ pub struct Scope {
     pub steps: Steps,
     /// What every meter was while no editor was open.
     pub past: Past,
+    /// Where the host's song is, for an editor that shows it.
+    pub song: Song,
     // The way to the plugin's own side off the audio thread, for a
     // plugin that has one: here for the reason `learn` is.
     side: OnceLock<Reach>,
@@ -261,6 +264,7 @@ impl Default for Scope {
             looks: Looks::default(),
             steps: Steps::default(),
             past: Past::default(),
+            song: Song::default(),
             side: OnceLock::new(),
             levels: OnceLock::new(),
             input: ring(),
@@ -437,6 +441,13 @@ impl Scope {
         if self.later.swap(frames, Ordering::AcqRel) == frames {
             return;
         }
+        self.tell_later();
+    }
+
+    /// Has whoever can ask the host to start the plugin again look
+    /// whether it should: for one that is later than it was by
+    /// something other than a setting.
+    pub(crate) fn tell_later(&self) {
         // Not held while it is told: a host may start the plugin again
         // before it answers.
         let tell = self.on_later.lock().ok().and_then(|tell| tell.clone());
@@ -520,7 +531,8 @@ impl Scope {
     /// with, nothing is held, and it has not been asked for this one
     /// already. Asking is the caller's to do; this only says once.
     pub fn restart_due(&self) -> bool {
-        let wanted = Self::asks(self.wanted.load(Ordering::Relaxed), self.is_later());
+        let later = self.is_later() + self.sends.waits();
+        let wanted = Self::asks(self.wanted.load(Ordering::Relaxed), later);
         let settled = self.settled.load(Ordering::Relaxed);
         if !Self::is_due(wanted, settled) {
             // Nothing to ask for, so the next change is asked afresh.

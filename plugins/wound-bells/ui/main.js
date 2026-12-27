@@ -153,26 +153,38 @@ const draw = (ui) => (pen) => {
 }
 
 const PRESETS = [
-  { name: 'Bars that lean together', values: {} },
+  {
+    name: 'Bars that lean together',
+    tags: ['Bass'],
+    values: {}
+  },
   {
     name: 'Bells pulled by the bass',
+    tags: ['Bass', 'Follows'],
     values: { body: 'Bell', coil_drive: 35, ring: 6, mallet: 0.8 }
   },
   {
     name: 'Toms that drop',
+    tags: ['Drums'],
     values: {
       body: 'Drum', coil_drive: 45, ring: 0.8, mallet: 3, release: 0.3
     }
   },
   {
     name: 'Each on its own core',
+    tags: ['Clean'],
     values: { body: 'Plain', coil_share: 0, coil_drive: 35, ring: 3 }
   },
   {
     name: 'Steel, a dip then a rise',
+    tags: ['Strong'],
     values: { coil_iron: 60, coil_drive: 40, ring: 2.5 }
   },
-  { name: 'Still: no bend at all', values: { coil_drive: 0 } }
+  {
+    name: 'Still: no bend at all',
+    tags: ['Clean'],
+    values: { coil_drive: 0 }
+  }
 ]
 
 // The coil's window draws one key's own coil, A below middle C, with

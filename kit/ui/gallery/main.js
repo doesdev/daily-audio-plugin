@@ -5,7 +5,7 @@
 import {
   mount, glass, header, stage, readouts, meter, picture, sheet, values,
   value, choice, foot, groups, fader, faders, linked, mirrored, opposed,
-  slider, play, record, openTask, openTasks, taskHeader, starts, drawer, picker,
+  slider, play, record, clock, openTask, openTasks, taskHeader, starts, drawer, picker,
   ownRow, ownRows, ownOptions, ownValue, ownList, ownFind,
   span, pairs, pad, notice, menu, toggle, column, listen, flag, levelled,
   follows, equaliser, eitherSide, attach, sweep
@@ -22,6 +22,13 @@ const GLASSY = {
   name: 'Of glass', values: { drive: 6 }, holds: 'Glass', brings: 'glass'
 }
 
+// Enough of them to be worth narrowing, tagged as a plugin tags its own.
+const TAGGED = ['Bass', 'Drums', 'Voice'].flatMap((tag, i) =>
+  ['Gentle', 'Strong', 'Wide'].map((how, k) => ({
+    name: `${how} on the ${tag.toLowerCase()}`,
+    values: { drive: 4 * i + k },
+    tags: [tag, how]
+  })))
 const PRESETS = [
   { name: 'Warm tape', values: { drive: 18, tone: 3200, mix: 80 } },
   { name: 'Broken radio', values: { drive: 34, tone: 1800, shape: 'Fold' } },
@@ -207,6 +214,79 @@ const PAGES = {
         slider(ui.p.cutoff, { ui, title: 'Filter', from: 'Closed', to: 'Open' })),
       foot(ui, toggle(ui.p.freeze, { ui })))
   ],
+  // A product with a clock: the host's tempo or one of its own, where
+  // the song is, and words that are fewer where there is less room.
+  song: (ui) => {
+    const player = { at: null }
+    window.player = player
+    const going = { part: 'Whole song' }
+    player.clock = clock(ui, {
+      tempo: ui.p.drive, follow: ui.p.freeze, own: () => player.at
+    })
+    return [
+      glass(header(ui, {
+        extra: [
+          play({ song: ui.song }), record({ song: ui.song }), player.clock,
+          picker('Part', {
+            said: () => going.part,
+            short: () => going.part.split(' ')[0],
+            items: () => ['Whole song', 'Verse one', 'Chorus two'].map((name) => [
+              name, name === going.part, () => { going.part = name }
+            ])
+          })
+        ]
+      }), stage(picture(ui, curve(ui)))),
+      sheet(values(value(ui.p.tone, { ui }), value(ui.p.mix, { ui })), foot(ui))
+    ]
+  },
+  // A list of thousands of a product's own things, with all that can be
+  // done to one. What was asked of the product is kept for the tests.
+  loops: (ui) => {
+    const kept = {}
+    const loops = { chosen: 'Loop 1', heard: [], out: [], tags: {} }
+    window.loops = loops
+    let names = Array.from({ length: 5000 }, (_, i) => `Loop ${i + 1}`)
+    names.forEach((name, i) => {
+      loops.tags[name] = [
+        (i + 1) % 2 ? 'Bass' : 'Drums', (i + 1) % 3 ? 'Quick' : 'Slow'
+      ]
+    })
+    const drop = (gone) => {
+      names = names.filter((name) => !gone.includes(name))
+    }
+    const list = (again) => ownList(names.map((name) => [
+      name, loops.tags[name].join(', '), name === loops.chosen, () => {
+        loops.chosen = name
+        again()
+      }, '0:08', [['Delete', () => { drop([name]); again() }, 'Delete']]
+    ]), {
+      label: 'Loops',
+      kept,
+      hear: (name) => loops.heard.push(name),
+      quiet: () => loops.heard.push('quiet'),
+      rename: (name, to) => {
+        if (names.includes(to)) return false
+        names = names.map((one) => one === name ? to : one)
+        loops.tags[to] = loops.tags[name]
+        if (loops.chosen === name) loops.chosen = to
+        again()
+      },
+      tags: (name) => loops.tags[name],
+      tag: (name, tags) => {
+        loops.tags[name] = tags
+        again()
+      },
+      several: [['Delete', (gone) => { drop(gone); again() }, 'Delete']],
+      out: (name) => loops.out.push(name)
+    })
+    return [
+      glass(header(ui), stage(picture(ui, curve(ui)))),
+      sheet(values(value(ui.p.drive, { ui }), value(ui.p.mix, { ui })),
+        foot(ui, starts('Loops', drawer(ui, 'Loops', [
+          { name: 'Loops', own: (again) => [list(again)] }
+        ]))))
+    ]
+  },
   // A product of its own: its wordmark and who made it, and a
   // transport, where a daily plugin has the mark and its name.
   product: (ui) => {
@@ -426,7 +506,7 @@ const own = () => {
 if (page === 'own') own()
 else {
   mount(PAGES[page] ?? PAGES.main, {
-    presets: page === 'sound' ? [...PRESETS, GLASSY] : PRESETS,
+    presets: { sound: [...PRESETS, GLASSY], tagged: TAGGED }[page] ?? PRESETS,
     densities: CLOSE[page]
   })
 }

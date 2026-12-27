@@ -23,6 +23,7 @@ mod body;
 mod ceiling;
 mod correlation;
 mod coupling;
+mod course;
 mod delay;
 mod dither;
 mod eq;
@@ -65,6 +66,7 @@ pub use body::{BODY_MODES, Body, Mode};
 pub use ceiling::{CEILING_MARGIN_DB, Ceiling, Release};
 pub use correlation::Correlation;
 pub use coupling::Coupling;
+pub use course::{COURSE_RATE, Course, Stretch};
 pub use delay::Delay;
 pub use dither::{DITHER_BITS, Dither, DitherShape};
 pub use eq::{
@@ -85,7 +87,7 @@ pub use inductor::{
 pub(crate) use lag::{Breaking, Breaks, Lag};
 pub use least::{Depth, LeastChange, TONE};
 pub use level_match::Match;
-pub use loudness::{Loudness, SILENT};
+pub use loudness::{Loudness, SILENT, SPREAD};
 pub use mid_side::{BOTH, MID, MidSide, SIDE, SideCut, decode, encode, leak_db, mid_side_gains};
 pub use oversample::{Bend, FLOOR, Halved, MOST, Need, Oversampled, Reach, Twice, dot};
 pub use partials::{PartialShape, find_partials};

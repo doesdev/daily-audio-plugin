@@ -211,6 +211,7 @@ const read = (file) => readFileSync(join(ROOT, file), 'utf8')
 const RUST = [
   'kit/core/tests/sends.rs', 'kit/core/src/board.rs',
   'kit/core/src/everywhere.rs', 'kit/core/src/past.rs',
+  'kit/core/src/song.rs',
   'kit/webui/src/window.rs',
   'kit/core/src/send.rs', 'kit/webui/src/bridge.rs',
   'kit/store/tests/store.rs', 'kit/store-client/tests/front.rs',
@@ -240,7 +241,7 @@ const RUST = [
   'kit/core/src/param.rs', 'kit/dsp/src/bands.rs', 'kit/core/src/runner.rs',
   'kit/core/src/scope.rs', 'kit/vst3/tests/host.rs', 'kit/clap/tests/host.rs',
   'kit/dsp/src/svf.rs', 'kit/webui/src/spread.rs', 'kit/dsp/src/follow.rs', 'kit/dsp/src/pitch.rs', 'kit/dsp/src/reverb.rs', 'kit/dsp/src/shift.rs',
-  'kit/dsp/src/loudness.rs', 'kit/dsp/src/stillness.rs',
+  'kit/dsp/src/loudness.rs', 'kit/dsp/src/course.rs', 'kit/dsp/src/stillness.rs',
   'kit/dsp/src/least.rs', 'kit/dsp/src/held.rs', 'kit/dsp/src/wait.rs',
   'kit/dsp/src/eq.rs', 'kit/dsp/src/eq/linear.rs', 'kit/dsp/src/inductor.rs',
   'kit/core/src/eq.rs', 'kit/dsp/src/valve_loop.rs',
@@ -253,15 +254,17 @@ const RUST = [
   'kit/clap/src/menu.rs', 'kit/vst3/src/menu.rs', 'kit/webui/src/hosted.rs',
   'kit/clap/src/gui.rs', 'kit/webui/src/drag.rs', 'kit/webui/src/sizes.rs',
   'kit/clap/tests/sized.rs', 'kit/vst3/tests/sized.rs',
-  'kit/hold/tests/awkward.rs'
+  'kit/hold/tests/awkward.rs', 'kit/webui/src/songs/tests.rs',
+  'plugins/kit-chain/tests/looked.rs', 'plugins/kit-chain/tests/sound.rs',
+  'plugins/kit-introspect/tests/sound.rs'
 ]
 
 export const allProblems = () => {
   const register = JSON.parse(read('kit/benchmarks.json'))
   const tests = [
     ...['kit/ui/test.js', 'kit/ui/limit.test.js', 'kit/ui/sound.test.js',
-      'kit/ui/gallery.test.js',
-      'scripts/benchmarks.test.js']
+      'kit/ui/gallery.test.js', 'scripts/benchmarks.test.js',
+      'plugins/kit-chain/ui/test.js']
       .flatMap((file) => testNames(read(file))),
     ...RUST.flatMap((file) => rustTestNames(read(file)))
   ]

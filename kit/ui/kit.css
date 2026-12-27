@@ -69,7 +69,11 @@ button { cursor: pointer; }
 .kit-header[data-fold~='full'] .kit-full,
 .kit-header[data-fold~='density'] .kit-density,
 .kit-tool[hidden],
-.kit-header[data-fold~='theme'] .kit-theme { display: none; }
+.kit-header[data-fold~='theme'] .kit-theme,
+.kit-header[data-fold~='others'] .kit-tool.kit-others { display: none; }
+.kit-short,
+.kit-header[data-fold~='own'] :is(.kit-long, .kit-clock-place) { display: none; }
+.kit-header[data-fold~='own'] .kit-short { display: inline; }
 .kit-header[data-fold~='undo'] .kit-capsule:has(.kit-undo) { display: none; }
 .kit-header[data-fold~='tight'] { gap: 6px; }
 .kit-header[data-fold~='tight']:not([data-fold~='steps']) .kit-preset { width: 118px; }
@@ -175,6 +179,37 @@ button { cursor: pointer; }
 }
 
 /* Play and record, for a product that keeps time of its own. */
+/* The tempo and the place in the song: numbers that change where they
+   stand, so nothing beside them moves. */
+.kit-clock {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--target);
+  padding: 0 14px 0 8px;
+  border-radius: calc(var(--target) / 2);
+  background: var(--g-pill);
+  color: var(--g-ink);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.kit-clock-tempo { min-width: 5ch; text-align: right; }
+.kit-clock-tempo input { width: 5ch; }
+.kit-clock-word {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--g-soft);
+  font-size: 12px;
+  font-weight: 500;
+}
+.kit-clock button.kit-clock-word { height: var(--target); min-width: 28px; }
+.kit-clock-word[aria-pressed='true'] { color: var(--g-ink); }
+.kit-clock-place { min-width: 5ch; text-align: right; color: var(--g-soft); }
+.kit-clock[data-playing='true'] .kit-clock-place { color: var(--g-ink); }
+
 .kit-round {
   flex: none;
   width: var(--target);
@@ -1541,6 +1576,42 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   min-height: 0;
   padding: 6px 0;
 }
+.kit-own-list:focus { outline: none; }
+
+/* One of thousands has only what is in sight drawn, every row the same
+   height, and room above and below for as many as are not. */
+.kit-own-list[data-long] {
+  --step: calc(var(--target) + 14px);
+  padding-top: calc(6px + var(--before) * var(--step));
+  padding-bottom: calc(6px + var(--after) * var(--step));
+  overflow-anchor: none;
+}
+.kit-own-list[data-long] .kit-own-line { height: calc(var(--step) - 4px); }
+.kit-own-list[data-long] b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kit-own-box { min-width: 0; }
+.kit-own-tags { padding: 8px 0 2px; }
+.kit-own-typing { flex: 1 1 0; width: 0; outline-offset: -2px; }
+.kit-own-typing[aria-invalid='true'] { box-shadow: inset 0 0 0 2px var(--alert); }
+
+/* What can be done to those picked, over the foot of the list: it moves
+   no row as it comes. */
+.kit-own-several {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--track);
+  font-size: 14px;
+}
+.kit-own-several[hidden] { display: none; }
 
 /* A row and, where there is more to do to it, the button for that
    at its end, outside what a press on the row takes in. */
@@ -1600,6 +1671,11 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 }
 
 .kit-own-item:hover { background: var(--track); }
+
+.kit-own-item[aria-checked='true'] {
+  background: var(--track);
+  box-shadow: inset 4px 0 0 var(--ink);
+}
 
 .kit-own-item[aria-selected='true'] {
   background: var(--chosen);
@@ -2151,6 +2227,129 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 }
 
 .kit-peer:disabled { opacity: 0.35; }
+
+/* ---- every instance: a row each on the glass, and all of one in the
+   sheet */
+
+div.kit-others {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.kit-other {
+  flex: none;
+  display: grid;
+  grid-template-columns: 34px minmax(110px, 1fr) minmax(56px, 0.45fr) 3.6fr;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 0 10px 0 6px;
+  border-radius: 14px;
+}
+
+.kit-other[data-chosen='true'] { background: var(--g-pill); }
+.kit-other[data-bypassed] > :not(.kit-other-power) { opacity: 0.45; }
+
+.kit-other-power { width: 34px; height: 34px; border-radius: 50%; }
+
+.kit-other-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  height: 100%;
+  min-height: var(--target);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--g-ink);
+  text-align: left;
+}
+
+.kit-other-name > * {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.kit-other-name b { font-size: 15px; font-weight: 500; }
+.kit-other-name small, .kit-other-none, .kit-others-count {
+  color: var(--g-soft);
+  font-size: 13px;
+}
+
+.kit-others-count { flex: none; white-space: nowrap; }
+.kit-other-none { margin: 0; }
+.kit-others > .kit-other-none { margin: auto; }
+.kit-other-level .kit-segments { margin: 0; }
+
+.kit-other-main {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.kit-small {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 8px;
+  align-items: baseline;
+  padding: 8px 0;
+  color: var(--g-ink);
+  font-size: 13px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.kit-small .kit-title {
+  overflow: hidden;
+  color: var(--g-soft);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.kit-small-said { font-weight: 500; white-space: nowrap; }
+.kit-small-said .kit-entry { width: 64px; font-size: 13px; }
+.kit-small .kit-line { grid-column: 1 / -1; background: var(--g-line); }
+.kit-small .kit-line i { background: var(--g-ink); }
+.kit-small[data-held] :is(.kit-title, .kit-small-said) { color: var(--g-touch); }
+.kit-small[data-held] .kit-line i { background: var(--g-touch); }
+
+.kit-others-all {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: calc(var(--target) * 4);
+}
+
+.kit-others-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  box-shadow: inset 0 -1px var(--track);
+}
+
+.kit-others-bar .kit-drawer-tabs { flex: 0 1 auto; min-width: 0; box-shadow: none; }
+.kit-others-bar .kit-others-count { margin-left: auto; color: var(--soft); }
+
+.kit-others-all .kit-rows {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 34px;
+  align-content: start;
+}
+
+.kit-task-extra .kit-find { margin: 0; flex: 0 1 190px; width: 190px; min-width: 0; border-color: var(--g-line); color: var(--g-ink); }
 
 /* ---- beside the picture, and the solo for mid and side */
 

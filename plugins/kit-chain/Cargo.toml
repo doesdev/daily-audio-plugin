@@ -30,6 +30,12 @@ name = "kit-chain-held-step"
 path = "examples/held-step.rs"
 crate-type = ["cdylib"]
 
+# And one that says nothing of being ours.
+[[example]]
+name = "kit-chain-held-stranger"
+path = "examples/held-stranger.rs"
+crate-type = ["cdylib"]
+
 [dependencies]
 kit = { workspace = true }
 kit-dsp = { workspace = true }

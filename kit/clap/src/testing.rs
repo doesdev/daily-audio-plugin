@@ -245,12 +245,21 @@ pub struct Host {
 impl Host {
     /// Makes plugin `P` at `rate`, promised blocks of at most `block`.
     pub fn load<P: Plugin>(rate: f32, block: usize) -> Self {
-        Self::load_promised::<P>(rate, block, block)
+        Self::load_in::<P>(c"kit test host", rate, block)
+    }
+
+    /// The same in a host that goes by `name`.
+    pub fn load_in<P: Plugin>(name: &'static CStr, rate: f32, block: usize) -> Self {
+        Self::load_as::<P>(name, rate, block, block)
     }
 
     /// Makes plugin `P` promised blocks of at most `promised`, with
     /// room to hand it up to `block` all the same.
     pub fn load_promised<P: Plugin>(rate: f32, promised: usize, block: usize) -> Self {
+        Self::load_as::<P>(c"kit test host", rate, promised, block)
+    }
+
+    fn load_as<P: Plugin>(name: &'static CStr, rate: f32, promised: usize, block: usize) -> Self {
         kit::send::alone();
         let spec = Spec::of::<P>();
         let desc = Box::new(Descriptor::of::<P>());
@@ -260,6 +269,7 @@ impl Host {
             get_extension: Some(names_tracks),
             request_restart: Some(restart_asked),
             request_callback: Some(callback_asked),
+            name: name.as_ptr(),
             ..no_host()
         });
         let plugin = create::<P>(desc.raw(), &*host);

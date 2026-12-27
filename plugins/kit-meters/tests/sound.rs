@@ -2,12 +2,13 @@
 //! it shows is the kit's loudness meter. Written before the code
 //! that keeps each promise.
 
-use kit::{Param, Plugin, Runner, Transport};
+use kit::{Desk, Keep, Param, Plugin, Runner, Shared, Spec, Transport};
 use kit_meters::{
     HIGHEST, INTEGRATED, KitMeters, LEAST, LOUDEST, LOWEST, MOMENTARY, MOST, PLR, QUIETEST, RANGE,
     RESTART, SHORT, TOP_MOMENTARY, TOP_SHORT, TRUE_PEAK, WIDEST,
 };
 use kit_test::signals;
+use std::sync::Arc;
 
 const RATE: f32 = 48_000.0;
 
@@ -257,4 +258,46 @@ fn plr_is_the_true_peak_less_the_integrated_loudness() {
         let got = LEAST + runner.meters()[PLR] as f32 * (MOST - LEAST);
         assert!((got - want).abs() < 0.2, "{got}, not {want}");
     }
+}
+
+// What an editor opened now would be told of how the loudness went.
+fn told_whole(desk: &Desk) -> String {
+    desk.reach().hear(r#"{"have":[0,0,0]}"#);
+    desk.reach().said().expect("it answers")
+}
+
+fn seconds_of(told: &str) -> f32 {
+    let (_, rest) = told.split_once(r#""seconds":"#).expect("it says how long");
+    rest.split_once(',').unwrap().0.parse().unwrap()
+}
+
+#[test]
+fn an_editor_opened_when_the_song_is_over_is_told_how_all_of_it_went() {
+    let shared = Arc::new(Shared::new(&Spec::of::<KitMeters>()));
+    let keep = Arc::new(Keep::of::<KitMeters>());
+    let desk = Desk::of::<KitMeters>(&shared, &keep).expect("it has a side");
+    let mut runner = Runner::<KitMeters>::joined(RATE, 256, desk.common().as_ref());
+    let quiet = tone(6.0, -30.0);
+    let loud = tone(6.0, -12.0);
+    // Twelve seconds with no editor to hear of them.
+    played(&mut runner, &quiet, true);
+    played(&mut runner, &loud, true);
+    let told = told_whole(&desk);
+    assert!((seconds_of(&told) - 12.0).abs() < 0.11, "{told}");
+    assert!(told.contains("[-30.0,-30.0,-30.0],"), "{told}");
+    assert!(told.contains("[-12.0,-12.0,-12.0],"), "{told}");
+    // Stopped, silence is no part of the song, and what there was stays.
+    played(&mut runner, &vec![vec![0.0; 48_000 * 5]; 2], false);
+    let after = seconds_of(&told_whole(&desk));
+    assert!(after < 12.6, "{after}");
+    // Nor is it gone when the host makes the plugin again, as some do at
+    // every stop.
+    let mut runner = Runner::<KitMeters>::joined(RATE, 256, desk.common().as_ref());
+    played(&mut runner, &vec![vec![0.0; 48_000]; 2], false);
+    assert_eq!(seconds_of(&told_whole(&desk)), after);
+    // And from the start again it is a new count.
+    played(&mut runner, &quiet, true);
+    let again = told_whole(&desk);
+    assert!((seconds_of(&again) - 6.0).abs() < 0.11, "{again}");
+    assert!(!again.contains("[-12.0"), "{again}");
 }

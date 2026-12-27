@@ -122,6 +122,59 @@ export const added = (chain, place, item) => {
   return put({ ...chain, last: key }, place, { ...item, key })
 }
 
+// `more`, a chain numbered past this one, put at the end of it as far
+// as there is room, and the names of those there is none for. Nothing
+// after the first of them goes in either: the rest would follow what
+// they never followed.
+export const followed = (chain, more) => {
+  const fits = (items) => {
+    const all = { steps: [...chain.steps, ...items] }
+    return stepsOf(all).length <= MOST && splitsOf(all).length <= MOST_SPLITS
+  }
+  const upTo = more.steps.findIndex((_, i) => !fits(more.steps.slice(0, i + 1)))
+  const room = upTo < 0 ? more.steps.length : upTo
+  return {
+    chain: {
+      ...chain,
+      steps: [...chain.steps, ...more.steps.slice(0, room)],
+      last: Math.max(chain.last, more.last)
+    },
+    over: stepsOf({ steps: more.steps.slice(room) }).map(nameOf)
+  }
+}
+
+// ---- a channel of another song
+
+// Every word of `typed` anywhere in what is said of a channel.
+export const channelsOf = (all, typed) => {
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean)
+  return all.filter(({ song, channel, plugins }) => {
+    const said = [song, channel, ...plugins].join(' ').toLowerCase()
+    return words.every((word) => said.includes(word))
+  })
+}
+
+// What was on it, and whether that is how it went: an order nobody
+// knows is said to be none.
+export const onChannel = ({ plugins, ordered }) =>
+  plugins.length < 2 || ordered
+    ? plugins.join(', then ')
+    : `${plugins.join(', ')}. The order is not known`
+
+// What came of bringing one: how many went in, what did not and why,
+// and what the order goes by.
+export const broughtSaid = ({ channel, song, count, not, over, ordered }) => [
+  `${count} put in from ${channel}, ${song}`,
+  ...not.map(({ name, why }) =>
+    `${name} left out: ${why.charAt(0).toLowerCase()}${why.slice(1)}`),
+  over.length ? `No room for ${over.join(', ')}` : null,
+  count < 2
+    ? null
+    : ordered
+      ? 'In the order they were added there'
+      : 'Their order there is not known'
+].filter(Boolean).join('. ')
+
 // `key` moved to `place`, which is where it is in the chain as it now
 // stands. A split does not go into a lane.
 export const moved = (chain, key, place) => {

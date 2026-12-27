@@ -161,22 +161,27 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'Tickled by the A',
+    tags: ['Keys'],
     values: { tuned: 110, regen: 500, leak: 150, charge: 2, ring: 15 }
   },
   {
     name: 'Slow swell',
+    tags: ['Slow'],
     values: { regen: 400, leak: 400, ring: 40, mix: 40 }
   },
   {
     name: 'Motorboat',
+    tags: ['Strong'],
     values: { regen: 600, leak: 60, charge: 1, ring: 10 }
   },
   {
     name: 'Rings with it, never alone',
+    tags: ['Keys', 'Gentle'],
     values: { regen: 80, ring: 120, mix: 35 }
   },
   {
     name: 'Walking sides',
+    tags: ['Wide'],
     values: { tie: 0, spread: 100, leak: 250 }
   }
 ]

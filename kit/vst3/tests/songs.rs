@@ -95,5 +95,19 @@ fn a_project_saved_keeps_what_it_used_and_a_preset_saved_does_not() {
     drop(host);
     at("Songs/Slow Water/Bass/Gain.vstpreset");
 
+    // One that Kit Chain holds is marked as inside another: what holds
+    // it has it as well.
+    let marked = || {
+        let bytes = files(&home)
+            .into_iter()
+            .map(|at| std::fs::read(at).unwrap());
+        let has = |file: &Vec<u8>| file.windows(9).any(|part| part == b"DapWithin");
+        bytes.filter(has).count()
+    };
+    assert_eq!(marked(), 0);
+    let host = Host::load_in::<Gain>("Daily Audio Plugin", 48000.0, 64);
+    host.save_said(Some("Project"), &project);
+    drop(host);
+    assert_eq!(marked(), 1);
     let _ = std::fs::remove_dir_all(&home);
 }

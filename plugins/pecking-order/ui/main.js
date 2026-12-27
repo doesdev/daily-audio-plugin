@@ -148,28 +148,34 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'Climbing echo',
+    tags: ['Rhythm'],
     values: { order: 'Pitch', notes: 4, first: -3, fan: 50 }
   },
   {
     name: 'There and back',
+    tags: ['Rhythm'],
     values: { direction: 'Turn', repeats: 3, fall: -5, fan: 100, keep: 80 }
   },
   {
     name: 'Drums in line',
+    tags: ['Drums'],
     values: { notes: 8, keep: 60, first: -6, fan: 30, wait: 800 }
   },
   {
     name: 'Loudest last',
+    tags: ['Slow'],
     values: { order: 'Loud', notes: 6, rhythm: 'Even', first: -4, fan: 70 }
   },
   {
     name: 'A pad cut by the beat',
+    tags: ['Pads', 'Rhythm'],
     values: {
       key: 1, order: 'Bright', notes: 4, keep: 60, first: 0, fan: 100
     }
   },
   {
     name: 'Every note its own time',
+    tags: ['Keys'],
     values: { order: 'Length', rhythm: 'Own', notes: 5, repeats: 2 }
   }
 ]

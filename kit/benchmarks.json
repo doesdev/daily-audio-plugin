@@ -182,11 +182,9 @@
           "source": "https://u-he.com/downloads/manuals/plugins/zebra3/Zebra3%20user%20guide.pdf"
         }
       ],
-      "ours": "A browser over the sheet: search, the plugin's own and one's own, a four-bar picture of each, hear one by pointing at it, press to keep it, save and delete one's own, lock a setting against them. Arrows beside the name load the one before and the next of whichever view was last open (all, one's own, or the starred), and never move however long the name is. Any can be starred, the plugin's own as well. Any, the plugin's own as well, can be what a new instance opens with. Any can be tagged, in words of one's own typed on its row; the search finds by them, and a line of every tag there is narrows the list, by several at once, and the arrows keep to what is left. The last one deleted or saved over is named above the list with a way to put it back, one after another for as long as the editor is open, and a save the disk refuses is said to have failed. One's own are files, one JSON file a preset, in a folder under the application data, so they can be copied and shared; where a host keeps none the page keeps them, and hands them over when it can. A preset naming settings this version lacks asks first. Where a plugin's sound is more than its settings (Kit Chain's plugins), a preset carries that too, says in words what is in it, and loads whole as one step to undo; such a one is loaded by a press and not tried by pointing. The path through a real webview is run on Windows (kit/webui/tests/carried.rs), its messages and not the browser on the page. The tags of one of a person's own are in its file, so they go where it is sent.",
-      "verdict": "under",
-      "gap": "No folders and no colours of star, and the plugins' own presets come without tags. One that carries more than settings cannot be what a new instance opens with. In a narrow window the arrows are folded away with the list still there. Hearing one by pointing at it, and finding what another song used, are past the leaders.",
-      "next": "Tags on the plugins' own presets.",
-      "looked": "2026-12-26",
+      "ours": "A browser over the sheet: search, the plugin's own and one's own, a four-bar picture of each, hear one by pointing at it, press to keep it, save and delete one's own, lock a setting against them. Arrows beside the name load the one before and the next of whichever view was last open (all, one's own, or the starred), and never move however long the name is. Any can be starred, the plugin's own as well. Any, the plugin's own as well, can be what a new instance opens with. The plugin's own come tagged, by what they are for and how they are. Any can be tagged, in words of one's own typed on its row, which take the place of the ones it came with; the search finds by them, and a line of every tag there is narrows the list, by several at once, and the arrows keep to what is left. The last one deleted or saved over is named above the list with a way to put it back, one after another for as long as the editor is open, and a save the disk refuses is said to have failed. One's own are files, one JSON file a preset, in a folder under the application data, so they can be copied and shared; where a host keeps none the page keeps them, and hands them over when it can. A preset naming settings this version lacks asks first. Where a plugin's sound is more than its settings (Kit Chain's plugins), a preset carries that too, says in words what is in it, and loads whole as one step to undo; such a one is loaded by a press and not tried by pointing. The path through a real webview is run on Windows (kit/webui/tests/carried.rs), its messages and not the browser on the page. The tags of one of a person's own are in its file, so they go where it is sent. They can be sorted into folders by hand, one deep, and a folder is one more thing to narrow by; one in a folder is saved over, tagged, renamed, deleted and put back where it is. One's own is called something else on the row its tags are typed on, and its star, its tags and its being what a new instance opens with go with it. All the settings go to the clipboard as words, from the name's menu or Ctrl C on it, and are pasted into another instance or a message; a preset's file let go of anywhere on the editor is loaded and not saved, and one for another plugin says so. Said by reading: Zebra's favourites have eight colours where ours is one star with tags beside it; Pro-Q 4 loads by MIDI program change and keeps an author and a description, which ours do not. Pasting between two instances and a file dropped have been tried in a headless page and not in a host. Neither leader's manual has hearing one by pointing at it (Zebra has a button that goes back to the one before), or a way to have back what a save went over (Zebra can number each save so that none does; Pro-Q 4 asks first).",
+      "verdict": "exceeds",
+      "looked": "2026-12-27",
       "proof": [
         "a preset names settings in their own terms and leaves the rest",
         "pointing at a preset tries it, and leaving puts things back",
@@ -209,7 +207,23 @@
         "tags are read from what was typed, and narrow a list together",
         "a preset is tagged, and the list and the arrows are narrowed by a tag",
         "tags_are_kept_for_any_preset_and_are_few_and_short",
-        "a_presets_tags_go_where_its_file_is_sent"
+        "a_presets_tags_go_where_its_file_is_sent",
+        "a plugin's own presets come tagged, and a folder is one more to narrow by",
+        "presets_sorted_into_folders_are_found_and_stay_where_they_are",
+        "a preset's words say each setting as it was meant, and nothing else is one",
+        "all the settings go to the clipboard and come back, and a file is let go of",
+        "a preset of one's own is called something else",
+        "a_preset_is_called_something_else_and_keeps_all_it_had"
+      ],
+      "past": [
+        {
+          "what": "One is heard by pointing at it, with nothing pressed, and going off it puts everything back as it was. In both leaders a preset is heard by loading it",
+          "proof": "pointing at a preset tries it, and leaving puts things back"
+        },
+        {
+          "what": "What a save went over is had back in a press, one save after another. Pro-Q 4 asks before it, and Zebra can be set never to save over",
+          "proof": "a preset deleted or saved over is put back in a press"
+        }
       ]
     },
     {
@@ -238,17 +252,28 @@
           "source": "https://help.apple.com/logicpro/mac/10.2.1/en.lproj/lgcpce085447.html"
         }
       ],
-      "ours": "Every plugin as it stood when its project was last saved, by song, then channel, then plugin, with nobody having thought to save it. Found from inside any instance by any word of the song, the channel, the plugin or a value; heard by pointing where it is settings alone, loaded with a press, undone as one step, or kept among one's own. What the other plugins on that channel were set to is read out in words, with the project closed and its file not even needed. Tidying names what could go, with why and how many, and one press puts it back. A copy can be in a VST3 host's own list. None of the leaders' pages tells of reading out a setting, and each takes the project's file being found first; each brings a track's whole chain, other makers' plugins with it. This brings one plugin of ours at a time, and where that one is Kit Chain, every plugin in it as it was set.",
+      "ours": "Every plugin as it stood when its project was last saved, by song, then channel, then plugin, with nobody having thought to save it. Found from inside any instance by any word of the song, the channel, the plugin or a value; heard by pointing where it is settings alone, loaded with a press, undone as one step, or kept among one's own. What the other plugins on that channel were set to is read out in words, with the project closed and its file not even needed. Tidying names what could go, with why and how many, and one press puts it back. A copy can be in a VST3 host's own list. None of the leaders' pages tells of reading out a setting, and each takes the project's file being found first; each brings a track's whole chain, other makers' plugins with it. Kit Chain brings a whole channel in one go, as steps and one step to undo: every plugin of ours that was on it, each as it was set, and whatever a Kit Chain there held, other makers' plugins with it. They come in the order they were made, and where that is not known the list says so; what is not on this computer, and what there is no room for, is named.",
       "verdict": "under",
-      "gap": "It rests on the host saying which song it is, or on a window title we know, and has not been run in a real host. A channel's whole chain cannot be brought over in one go, which every one of the leaders does. What the meters read is not kept.",
-      "next": "Try it in a real host and mend the table of titles by what is seen. Then put a whole channel's plugins into a Kit Chain from the list.",
-      "looked": "2026-12-26"
+      "gap": "Another maker's plugin on the channel itself, outside a Kit Chain, is not kept and so is not brought, where every one of the leaders brings it. A host does not tell a plugin what stands before it, so one moved along its channel stands where it was put in until the song is opened again. It rests on the host saying which song it is, or on a window title we know, and has not been run in a real host. What the meters read is not kept.",
+      "next": "Try it in a real host, mend the table of titles by what is seen, and see whether a host that opens a song makes its plugins in the order they stand in.",
+      "looked": "2026-12-27",
+      "proof": [
+        "an_instance_is_kept_under_its_song_and_channel_and_found_again",
+        "a_channel_is_told_in_the_order_its_plugins_were_made",
+        "one_inside_a_plugin_that_holds_others_is_not_on_the_channel_itself",
+        "one_that_was_gone_by_the_channels_last_save_is_counted_and_left_out",
+        "a_whole_channel_of_another_song_is_brought_in_as_steps",
+        "a whole channel of a song is put in, as one step to undo",
+        "a channel is found by any word, and says when its order is not known"
+      ]
     },
     {
       "id": "explains-itself",
       "what": "Learning what a control does without a manual",
       "covers": [
-        "foot"
+        "foot",
+        "tipFor",
+        "helped"
       ],
       "leaders": [
         {
@@ -824,12 +849,15 @@
     },
     {
       "id": "linking",
-      "what": "Moving one setting in several instances at once",
+      "what": "Moving one setting in several instances at once, and seeing and setting them all from one",
       "covers": [
         "linkNames",
         "linkState",
         "linkedTo",
-        "canGoAlone"
+        "canGoAlone",
+        "othersIn",
+        "mainOf",
+        "groupsOf"
       ],
       "leaders": [
         {
@@ -843,11 +871,11 @@
           "source": "https://www.fabfilter.com/help/pro-q/using/instance-list"
         }
       ],
-      "ours": "Any setting of any DAP instance links to the same setting of any others, across different plugins, from a right-click on it: every open instance is listed with a box, one that has no such setting is dimmed, and All takes every one that has. Bypass links from the power button, and a whole Tube or Transformer window from its button or from inside it, where a mark names who it is linked with. A linked control wears a mark. A value crosses in its own units and stops at the other's range. Where the link is made it can be told to keep the distance between its ends instead, in the setting's own units or as a ratio for a pitch, so one channel stands a little over the rest and still follows them; an end that meets its limit goes back to its distance when there is room, and after the project is opened again. One end is moved alone, and keeps the distance it is left at, by a drag with Alt or from its menu until it is told to move with the others again; it follows them all the while, and a link at one value becomes one that keeps its distance for it. Links are saved with the project. Nothing touches the audio thread, and the host is told of a linked move as it is of an editor's. Past Slate's groups in linking setting by setting and across different plugins. Each instance is named by the track it is on, as its host names it, and then its plugin: VST3's channel context and CLAP's track info both give it, and a renamed track is heard of within a second. A host that does not say leaves the plugin's name and a number.",
-      "verdict": "under",
-      "gap": "Another instance cannot be opened or seen from here, where Pro-Q 4 lists and edits them all. Linking any one setting, across different plugins, and moving one end alone are past what it links.",
-      "next": "A list of every instance with what matters most of each to see and move, which Kit Introspect's map is the start of.",
-      "looked": "2026-12-26",
+      "ours": "Any setting of any DAP instance links to the same setting of any others, across different plugins, from a right-click on it: every open instance is listed with a box, one that has no such setting is dimmed, and All takes every one that has. Bypass links from the power button, and a whole Tube or Transformer window from its button or from inside it, where a mark names who it is linked with. A linked control wears a mark. A value crosses in its own units and stops at the other's range. Where the link is made it can be told to keep the distance between its ends instead, in the setting's own units or as a ratio for a pitch, so one channel stands a little over the rest and still follows them; an end that meets its limit goes back to its distance when there is room, and after the project is opened again. One end is moved alone, and keeps the distance it is left at, by a drag with Alt or from its menu until it is told to move with the others again; it follows them all the while, and a link at one value becomes one that keeps its distance for it. Links are saved with the project. Nothing touches the audio thread, and the host is told of a linked move as it is of an editor's. Past Slate's groups in linking setting by setting and across different plugins. Each instance is named by the track it is on, as its host names it, and then its plugin: VST3's channel context and CLAP's track info both give it, and a renamed track is heard of within a second. A host that does not say leaves the plugin's name and a number. Every other instance there is can be seen and set from any one of them (Every instance, in the header, in Settings and where a link is made): a row each, in the order of the host's tracks where it says, with bypass, how loud it goes out and the four settings that matter most of it, found by typing any word of it, and all of its settings by group for the one that is chosen. That is every plugin of ours and every setting each has, where Pro-Q 4's list is of four of its maker's. What is moved from there is told to that one's own host, moves whatever it is linked with, and is a step to undo here. Up to 256 can be open and know one another. None of it costs anything until somebody looks: then each says where it stands when that changes, and its meters some twenty times a second, off the audio thread.",
+      "verdict": "meets",
+      "gap": "Pro-Q 4 draws each instance in its list as the thing it is, its curve over its spectrum, and can pin tracks and keep sets of them; ours shows each by its level and its numbers. Seen through the test hosts only: whether a real host says where its tracks stand is not known for each.",
+      "next": "An instance's own small picture in its row, from what its page already draws. A row pinned.",
+      "looked": "2026-12-27",
       "proof": [
         "two_instances_find_each_other_and_a_linked_setting_moves_both",
         "a_value_crosses_in_its_own_units_and_stops_at_the_others_range",
@@ -868,7 +896,17 @@
         "a link that keeps the distance is chosen where links are made, and said",
         "one_end_is_moved_alone_and_keeps_its_new_distance",
         "an_end_of_a_link_at_one_value_moved_alone_makes_it_one_that_keeps_distance",
-        "a linked setting moves alone from its menu, or for a drag with Alt"
+        "a linked setting moves alone from its menu, or for a drag with Alt",
+        "every_other_instance_can_be_seen_and_set_from_one",
+        "what_is_set_from_another_moves_what_it_is_linked_with",
+        "one_that_nobody_looks_at_any_longer_says_nothing_more",
+        "a_list_too_long_for_one_datagram_comes_whole",
+        "an_editor_is_told_what_is_new_and_the_whole_of_one_it_lacks",
+        "more_than_sixty_four_can_be_open_and_all_know_one_another",
+        "where_the_host_puts_a_track_is_what_other_instances_hear",
+        "the_page_sees_every_other_instance_and_sets_one",
+        "every other instance is seen and set from one",
+        "one that goes leaves the list, and nothing moves under a hand"
       ]
     },
     {
@@ -1578,11 +1616,10 @@
           "source": "https://www.voxengo.com/product/span/"
         }
       ],
-      "ours": "kit_dsp::Loudness measures a left and a right to ITU-R BS.1770: K weighting brought to any sample rate, momentary (400 ms), short term (3 s) and integrated loudness with both gates, loudness range to EBU Tech 3342 and true peak by filling the wave in four to one. It keeps the highest momentary and the highest short term, looked for every hundredth of a second, and says how far the true peak stands over the integrated loudness (PLR); all of them start again with the integrated figure. It reads the EBU's own test signals right: Tech 3341 cases 1 to 5 and 9 to 14 within a tenth of a unit, the true peaks of cases 15 to 23 within their tolerance, and Tech 3342 cases 1 to 4 within one unit. Kit Meters shows all of it, and Brimful all but the two highest. Nothing allocates after it is made.",
-      "verdict": "under",
-      "gap": "Stereo only: no 5.1 with its surround weights. The integrated figure and the range are counted in bins a tenth of a unit wide, which the EBU's tolerances allow and an exact count would better. The loudness is not drawn over the whole of a song, nor how it is spread, where Youlean has both. The true peak's filter is as long as the one the standard prints, twelve taps for each of four points, with numbers of its own: on held tones it reads within 0.07 dB where the printed one reads up to 0.22 high, so a meter built on the printed one can differ from ours by that. Of the EBU's twenty-three and six cases five are not tried: case 6, in five channels, and the four that are recorded programmes (7 and 8, and 5 and 6 of Tech 3342).",
-      "next": "The EBU's four recorded programmes, tried by hand from its own files; then the loudness over a whole song in Kit Meters, then 5.1 when a plugin wants it.",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::Loudness measures a left and a right, or five channels with the weights the standard gives those behind, to ITU-R BS.1770: K weighting brought to any sample rate, momentary (400 ms), short term (3 s) and integrated loudness with both gates, loudness range to EBU Tech 3342 and true peak by filling the wave in four to one. It keeps the highest momentary and the highest short term, looked for every hundredth of a second, and says how far the true peak stands over the integrated loudness (PLR); all of them start again with the integrated figure. It reads the EBU's own test signals right: Tech 3341 cases 1 to 6 and 9 to 14 within a tenth of a unit, the true peaks of cases 15 to 23 within their tolerance, and Tech 3342 cases 1 to 4 within one unit. It says how often each loudness was heard (spread), and kit_dsp::Course keeps how the loudness went over the whole of a song of any length in a fixed size, with nothing short lost. Kit Meters shows all of it for a left and a right, the song and its spread drawn beside the Target, kept whole with its editor shut and there after the song has ended. Brimful shows all but the two highest and the song. Nothing allocates after it is made. Said plainly: no plugin of ours takes 5.1 in yet, so the five channel meter is a piece for one that does and has been tried on test signals alone. The integrated figure and the range are gated in bins a tenth of a unit wide, which the EBU's tolerances allow. The true peak's filter is as long as the one the standard prints, twelve taps for each of four points, with numbers of its own: on held tones it reads within 0.07 dB where the printed one reads up to 0.22 high, so a meter built on the printed one can differ from ours by that. Of the EBU's twenty-three and six cases the four that are recorded programmes are not tried (7 and 8, and 5 and 6 of Tech 3342).",
+      "verdict": "meets",
+      "next": "The EBU's four recorded programmes, tried by hand from its own files. A plugin that takes 5.1 in, which would use the five channel meter.",
+      "looked": "2026-12-27",
       "proof": [
         "a_tone_on_both_sides_reads_its_own_level",
         "quiet_stretches_are_gated_out_of_the_integrated_figure",
@@ -1596,7 +1633,11 @@
         "plr_is_how_far_the_true_peak_stands_over_the_integrated_loudness",
         "silence_is_silent_and_a_reset_forgets",
         "one_side_alone_reads_three_under_both",
-        "deep_bass_counts_for_less_and_the_top_for_more"
+        "deep_bass_counts_for_less_and_the_top_for_more",
+        "five_channels_are_weighed_as_the_standard_says",
+        "how_often_each_loudness_was_heard_is_what_the_range_is_read_from",
+        "a_song_of_any_length_is_there_whole",
+        "a_silence_in_a_stretch_is_seen_and_a_reset_forgets"
       ]
     },
     {
@@ -2607,18 +2648,22 @@
           "source": "https://docs.native-instruments.com/online-guides/kontakt-manual/en/browser-and-presets"
         }
       ],
-      "ours": "ownList(items) is a row to a thing: what it is, a line about it, a word or two at its end, the chosen one lifted as a chosen pill is. One row holds the keyboard's place; the arrows, Home and End walk the list and Enter or Space picks. A list with nothing in it says so in words and is no list. It sits in a drawer's tab or a task's sheet. ownFind(label, { said, heard }) is a field beside it to type in: the product is told at every letter and narrows the list its own way, the field keeps the keyboard and its words while the list is drawn again, the down arrow goes to the first found, and Escape empties the field before it shuts anything. A row may have more that can be done to it: a button at its end, named for the row, opens those as a list, right from a row goes to the button and left comes back, and each may name a key (Delete, F2) that does it from the row. When a row goes the keyboard stays on a row. A list can have favourites (`ui.favourites`): a star on each row, and those starred come first the next time it is drawn, kept with the plugin's presets for every instance and host. Kit Chain's list of installed plugins has them.",
-      "verdict": "under",
-      "gap": "No tags to narrow by, no way to hear or try a row without picking it, no typing a new name into a row where it stands, no dragging a row out, no picking several at once, and a long list is not drawn a window at a time, so thousands of rows would be slow.",
-      "next": "A row tried by pointing at it, as a preset is, for a list whose things can be heard",
-      "looked": "2026-12-26",
+      "ours": "ownList(items) is a row to a thing: what it is, a line about it, a word or two at its end, the chosen one lifted as a chosen pill is. One row holds the keyboard's place; the arrows, Home and End walk the list and Enter or Space picks. A list with nothing in it says so in words and is no list. It sits in a drawer's tab or a task's sheet. ownFind(label, { said, heard }) is a field beside it to type in: the product is told at every letter and narrows the list its own way, the field keeps the keyboard and its words while the list is drawn again, the down arrow goes to the first found, and Escape empties the field before it shuts anything. A row may have more that can be done to it: a button at its end, named for the row, opens those as a list, right from a row goes to the button and left comes back, and each may name a key (Delete, F2) that does it from the row. When a row goes the keyboard stays on a row. A list can have favourites (`ui.favourites`): a star on each row, and those starred come first the next time it is drawn, kept with the plugin's presets for every instance and host. Kit Chain's list of installed plugins has them. A row can be heard by pointing at it (`hear`, `quiet`), and going off it, picking one, Escape or shutting the drawer ends that. It is named where it stands, by F2 or its button, and a name the product refuses stays in the field to be put right. The words its rows are tagged with stand over the list to narrow it, a person can write them on a row, and only those that would leave something are shown. Many are picked with Ctrl and Shift, by pointer or arrows, and what can be done to all of them comes in a bar over the list's foot, which moves no row. A row dragged off is told to the product, whose side drags its file. A list of more than 120 has only what is in sight drawn, at the length it would have if all were, and is walked from end to end by key. Said plainly: no plugin has a list to hear, tag or drag from yet, so all of this has been tried on the gallery's list of 5000 and not in a host; Kit Chain's list of plugins has the drawing by what is in sight. One row is dragged at a time, and there is no pane beside the list with more about a row, as Kontakt has.",
+      "verdict": "meets",
+      "looked": "2026-12-27",
       "proof": [
         "a list of things of a product is picked from by press and by key",
         "a list of a product with nothing in it says so",
         "typing in a field of a product is told to it, and the arrow goes to its list",
         "a row of a list has things to do to it, by press and by key",
         "a favourite in a list is starred where it is and comes first from then on",
-        "a_favourite_is_kept_for_the_list_it_is_in"
+        "a_favourite_is_kept_for_the_list_it_is_in",
+        "a list of thousands draws what is in sight and is walked end to end",
+        "a row is heard by pointing at it, and leaving it any way ends that",
+        "a row is given a new name where it stands",
+        "a list is narrowed by the tags its rows have, and a row is tagged where it stands",
+        "several rows are picked at once, and one thing is done to them all",
+        "a row dragged off is given to the product, and is not a press"
       ]
     },
     {
@@ -2647,7 +2692,10 @@
       "covers": [
         "picker",
         "play",
-        "record"
+        "record",
+        "clock",
+        "placeSaid",
+        "shorter"
       ],
       "leaders": [
         {
@@ -2656,11 +2704,9 @@
           "source": "https://www.toontrack.com/release-notes/ezdrummer-3/"
         }
       ],
-      "ours": "header(ui, { wordmark }) puts the product's wordmark where a daily plugin has the DAP mark, with \"by DAP\" under it (docs/brand.md, \"A product of its own\"). play() and record() are round buttons for the header that say whether they are going, are pressed on and off each on its own, and name themselves to someone who cannot see them; record wears the theme's alert colour. A slider among values takes the room of two, so its words are never under its neighbour. picker(label, { said, items }) is a pill in the header that says one of the product's own choices and opens the list of them, where a row of pills would not fit. The wordmark may be the product's own drawing of its name. A header with more than its window holds folds, a step at a time and only as far as it needs: density and the theme first, which Settings also has, then the gaps close, and last undo and redo, which the keyboard still does. Nothing of the plugin's own and nothing that is the only way to something is folded.",
-      "verdict": "under",
-      "gap": "The buttons are only buttons: the product keeps the time, and there is no tempo, position or link to the host's transport in the kit. What folds is the kit's own choice of tools and their order: a plugin cannot say what of its own may fold, and nothing becomes an icon or a shorter word as the first product's bar does. A header with still more than that is pushed off its window as before. Kit Send, Kit Introspect and Kit Chain use the picker; no product uses the wordmark, play or record yet.",
-      "next": "A plugin's own header pieces given a shorter form to fold to.",
-      "looked": "2026-12-26",
+      "ours": "header(ui, { wordmark }) puts the product's wordmark where a daily plugin has the DAP mark, with \"by DAP\" under it (docs/brand.md, \"A product of its own\"). play() and record() are round buttons for the header that say whether they are going, are pressed on and off each on its own, and name themselves to someone who cannot see them; record wears the theme's alert colour. A slider among values takes the room of two, so its words are never under its neighbour. picker(label, { said, items }) is a pill in the header that says one of the product's own choices and opens the list of them, where a row of pills would not fit. The wordmark may be the product's own drawing of its name. A header with more than its window holds folds, a step at a time and only as far as it needs: density and the theme first, which Settings also has, then the gaps close, and last undo and redo, which the keyboard still does. A plugin's own pieces can have a shorter form (`shorter`, a picker's `short`), which they take before copy, the preset's arrows or undo go. Nothing of the plugin's own goes that it has not said may, and nothing that is the only way to something. clock(ui) is the host's tempo and the bar and beat it is at, told by the audio thread at each block once an editor asks and to no other. Given settings of the product's own it is the host's tempo or its own, typed over the number, with one press to go from one to the other, and the place of the product's own player while that goes. play and record can be lit by the host playing and recording. A host that has stopped running the plugin is not shown as playing. Kit Send, Kit Introspect and Kit Chain use the picker. Said plainly: a plugin cannot start or stop the host, and pressing play is the product's to act on; no product uses the wordmark, the clock, play or record yet, so they have been tried on the gallery's page and not in a host. A header with still more than its last fold is pushed off its window.",
+      "verdict": "meets",
+      "looked": "2026-12-27",
       "proof": [
         "a product of its own wears its wordmark and says who made it",
         "play and record are pressed on and off, each on its own",
@@ -2668,7 +2714,12 @@
         "a list longer than the window stays inside it and scrolls",
         "a header folds by the fewest steps that make it fit",
         "a header with more than its window holds folds away what Settings has",
-        "a header with room for its tools hides none of them"
+        "a header with room for its tools hides none of them",
+        "a clock in the header says the host's tempo and where the song is",
+        "a place in a song is said in bars and beats, and only where the host says",
+        "a plugin's own header pieces take fewer words before a tool goes",
+        "a_page_that_asks_is_told_where_the_song_is_as_it_moves",
+        "where_the_song_is_is_noted_only_once_it_is_asked_for"
       ]
     },
     {
@@ -2922,16 +2973,27 @@
           "source": "https://www.ddmf.eu/pdfmanuals/MetapluginManual.pdf"
         }
       ],
-      "ours": "Every plugin can send and every plugin with a sidechain can take, with nothing written in either: the kit's runner does both (docs/decisions/0017). A sender is picked by name from the Sidechain sheet, by the name a person gave it or else by its track and plugin as a link is, and one that is open and not sending is switched on by being picked. What is sent has a level and a mix by band between the sound that came in and what the plugin made. The sound goes through one piece of shared memory, so it crosses between plugins in one program and between programs, with no lock and no wait on the audio thread. It is lined up by the song's position, to the sample where the host runs the sender first and late by a steady block in our tests where it does not, which run both ends in step with equal blocks, and the sheet says how late it is or why nothing comes. It is saved with the project by a number that a renamed track does not change. Past the leaders in one sender reaching any number of takers, in needing no receiver, in any plugin being the sender, and in the mix by band.",
+      "ours": "Every plugin can send and every plugin with a sidechain can take, with nothing written in either: the kit's runner does both (docs/decisions/0017). A sender is picked by name from the Sidechain sheet, by the name a person gave it or else by its track and plugin as a link is, and one that is open and not sending is switched on by being picked. The name and the choice are steps to undo. What is sent has a level and a mix by band between the sound that came in and what the plugin made. The sound goes through one piece of shared memory, so it crosses between plugins in one program and between programs, with no lock and no wait on the audio thread. It is lined up by the song's position, to the sample and with no delay where the host runs the sender first, and late by a steady block where it does not, and the sheet says how late it is or why nothing comes. Asked to wait, in a render or always, the taker holds its own sound back until what is sent is there and tells the host how long: then the two are on time to the sample whichever runs first, every plugin of ours with a sidechain does with it to the last bit what it does with a routed one, and one whose host works tracks further apart than a block asks for more. In a render it waits longer than it need, so tracks worked 170 ms apart at 48 kHz are on time too, and no thread ever stands still for it. A sender at another rate is read at the taker's, and one on another clock is kept up with. It is saved with the project by a number that a renamed track does not change. Past the leaders in one sender reaching any number of takers, in needing no receiver, in any plugin being the sender, in the mix by band, and in being on time to the sample where the leader's own manual calls its latency an estimate that may be a buffer out.",
       "verdict": "under",
-      "gap": "Connector resamples between two rates, where ours says they differ and gives silence. It tells the host its latency and can wait in a render; ours does neither, so a render can be a block late as playing can. A host that works some tracks ahead of others could make it later than a block, and latency in a plugin before the sender is not in the figure the sheet gives; both were found by reading and neither has been tried. A name given to a sender and the choice of one are saved with the project and not in the undo history or open to automation. Run on Windows through the test hosts; not yet in a real host, nor on macOS.",
-      "next": "Seen in a real host first, Cubase and Reaper, in playing and in a render. Then a render that waits for its sender where the host runs both at once, off the audio thread that plays.",
+      "gap": "Connector also crosses a network, from one computer to another, which ours does not. Waiting is off until it is asked for, as it is latency, so a render can be a block late unless the taker is set to wait, where Connector has a switch for the same. Latency in a plugin before the sender is not in the figure the sheet gives. Run on Windows through the test hosts, two rates and two clocks among them; not yet in a real host, nor on macOS.",
+      "next": "Seen in a real host first, Cubase and Reaper, in playing and in a render, with the taker set to wait: whether each asks again how late a plugin is when it renders is what decides if waiting in a render can be how it comes. A network only if somebody asks for one.",
       "looked": "2026-12-26",
       "proof": [
         "what_one_sends_is_the_others_sidechain_at_the_same_moment",
         "a_taker_run_before_its_sender_is_one_block_late_and_stays_so",
         "a_host_that_runs_them_in_either_order_by_turns_costs_one_block_and_no_jitter",
         "a_loop_is_taken_round_with_the_sender",
+        "a_sender_at_another_rate_is_heard_at_the_takers",
+        "what_a_taker_at_a_lower_rate_could_not_hold_does_not_fold_into_it",
+        "two_clocks_that_drift_apart_are_kept_together_with_no_gap",
+        "waited_for_what_is_sent_is_on_time_whichever_the_host_runs_first",
+        "a_render_is_on_time_from_its_start_though_the_host_works_tracks_ahead",
+        "a_host_that_works_tracks_ahead_is_waited_for_as_long_as_it_takes",
+        "a_sender_that_comes_and_goes_does_not_have_a_taker_wait_longer",
+        "a_sidechain_that_is_waited_for_has_the_host_told_how_long",
+        "a_sidechain_waited_for_works_it_as_a_routed_one",
+        "what is sent is waited for in a render, always or never, from its list",
+        "who is taken from and what a sender is called are steps to undo",
         "with_its_sender_gone_it_hears_silence_and_says_so",
         "the_mix_is_between_what_came_in_and_what_was_made",
         "a_send_by_band_leaves_out_the_band_it_is_told_to_and_says_how_late_that_is",
@@ -2974,11 +3036,11 @@
           "source": "https://bedroomproducersblog.com/2026/12/02/od-examer/"
         }
       ],
-      "ours": "Any plugin of ours can be looked at where it stands, with no instance either side of it: the runner writes what came in and what went out side by side, lined up, with each setting's moves and the moment they were made (docs/decisions/0018). It is measured from the music that is playing, and from sounds of the looker's own put through a silent copy of the plugin at the settings it has now, while the music goes on. Anything else in a chain is measured between a Kit Send and the one looking, and tested with a sound played out loud when asked. Past the leaders in nothing having to be loaded or placed for ours, in music and test beside one another, and in the settings lying beside the sound. The whole road, from finding a plugin to its curve, its test and its moves, is held by the tests of Kit Introspect. Only what a plugin changes can be heard where it stands: what goes out less what came in, lined up, faded in and out, never in a render, and whole again within a second and a half of nobody asking.",
+      "ours": "Any plugin of ours can be looked at where it stands, with no instance either side of it: the runner writes what came in and what went out side by side, lined up, with each setting's moves and the moment they were made (docs/decisions/0018). It is measured from the music that is playing, and from sounds of the looker's own put through a silent copy of the plugin at the settings it has now, while the music goes on. Anything else in a chain is measured between a Kit Send and the one looking, and tested with a sound played out loud when asked. Past the leaders in nothing having to be loaded or placed for ours, in music and test beside one another, and in the settings lying beside the sound. The whole road, from finding a plugin to its curve, its test and its moves, is held by the tests of Kit Introspect. A plugin of another maker's in a Kit Chain is looked at the same way: Kit Chain holds it, so it reads it from the music, tries it on a copy nobody hears at any setting, times it, and tells its settings and what moving one did. Only what a plugin or a whole Kit Chain changes can be heard where it stands: what goes out less what came in, lined up, with the level matched first or not, faded in and out, never in a render, and whole again within a second and a half of nobody asking.",
       "verdict": "under",
-      "gap": "Another maker's plugin can only be tested out loud, where a stand-alone analyser loads one and measures it in silence, and what it costs cannot be seen. The difference can be heard of one of ours and not of a whole chain, and is not matched in level first. Neither the time a chain takes nor an unlinked plugin past the first sixty-four can be looked at. Its pictures cannot be zoomed.",
-      "next": "The steps of a Kit Chain that are not ours, which it holds and so could copy and time: each given a look of its own.",
-      "looked": "2026-12-26",
+      "gap": "Another maker's plugin that is not in a Kit Chain can only be tested out loud, and what it costs cannot be seen. There is no two dimensional sweep, no waveshape, no picture of intermodulation, and no test with a file of the person's own. What a chain that starts at a Kit Send changes cannot be heard as a whole. An unlinked plugin past the first sixty-four cannot be looked at. Its pictures cannot be zoomed. A step that is not ours has been held to this only with a stand-in of our own, not with another maker's plugin.",
+      "next": "A waveshape and a two dimensional sweep, both from the tests a copy is already put through; then pictures that zoom.",
+      "looked": "2026-12-27",
       "proof": [
         "looked_at_it_is_what_it_was",
         "what_came_in_lies_beside_what_became_of_it",
@@ -2986,7 +3048,13 @@
         "a_filter_is_read_from_noise_as_it_is_on_paper",
         "a_filter_reads_as_it_is_on_paper_and_a_wait_as_long_as_it_is",
         "each_harmonic_is_as_strong_as_the_bend_makes_it",
-        "only_what_a_plugin_changes_is_heard_when_asked_and_never_in_a_render"
+        "only_what_a_plugin_changes_is_heard_when_asked_and_never_in_a_render",
+        "a_guest_is_looked_at_as_one_of_ours_is_and_only_when_someone_wants_to",
+        "a_step_that_is_not_ours_shows_what_it_does_what_it_is_set_to_and_what_it_costs",
+        "a_step_that_is_not_ours_is_tried_on_a_copy_at_any_setting",
+        "one_of_another_makers_that_is_held_is_looked_at_as_one_of_ours_is",
+        "only_what_it_changes_is_heard_by_whoever_looks_as_it_is_or_as_loud",
+        "only_what_is_changed_is_heard_as_loud_of_one_that_is_held_and_of_all_that_hold_it"
       ]
     },
     {

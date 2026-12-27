@@ -7,8 +7,9 @@ import {
   STEPS, openScene, readScenes, withSite, writeScene
 } from '../../../scripts/shots.js'
 import {
-  EMPTY, added, before, besides, changed, gripped, itemOf, joined, letGo,
-  moved, nudged, parted, placeOf, since, stepsOf, taken, wordsOf
+  EMPTY, MOST, added, before, besides, broughtSaid, changed, channelsOf,
+  followed, gripped, itemOf, joined, letGo, moved, nudged, onChannel, parted,
+  placeOf, since, stepsOf, taken, wordsOf
 } from './chain.js'
 import {
   STREAMS, between, flowed, laid, louder, louderSaid, nearest, spanOf,
@@ -92,6 +93,60 @@ test('a chain says the same however little of it is written', (assert) => {
     changed(told, 1, { vst3: 'AB' })
   ]
   others.forEach((one) => assert.not(wordsOf(one), wordsOf(told)))
+})
+
+// A chain numbered past `last`, as the side brings one.
+const past = (last, ...names) => names.reduce((chain, name, at) =>
+  added(chain, { at }, step(name)), { ...EMPTY, last })
+
+test('a channel is put after what is there, as far as there is room', (
+  assert
+) => {
+  const { chain, over } = followed(chainOf('a', 'b'), past(2, 'c', 'd'))
+  assert.is(said(chain), 'abcd')
+  assert.deepEqual(chain.steps.map(({ key }) => key), [1, 2, 3, 4])
+  assert.deepEqual([chain.last, over], [4, []])
+
+  const nearly = chainOf(...Array(MOST - 1).fill('x'))
+  const full = followed(nearly, past(MOST, 'c', 'd', 'e'))
+  assert.is(stepsOf(full.chain).length, MOST)
+  assert.deepEqual(full.over, ['d', 'e'])
+  // One that is too wide keeps out what came after it too.
+  const more = added(besides(past(MOST, 'c', 'd'), MOST + 1), { at: 2 },
+    step('e'))
+  more.steps[0].lanes[1].steps.push(step('f'))
+  assert.deepEqual(followed(nearly, more).over, ['c', 'f', 'd', 'e'])
+})
+
+test('a channel is found by any word, and says when its order is not known', (
+  assert
+) => {
+  const all = [
+    { song: 'Slow Water', channel: 'Bass', plugins: ['Kit EQ', 'Shiver'] },
+    { song: 'Slow Water', channel: 'Drums', plugins: ['Ballast'] }
+  ]
+  const found = (typed) => channelsOf(all, typed).map(({ channel }) => channel)
+  assert.deepEqual(found(''), ['Bass', 'Drums'])
+  assert.deepEqual(found('water shiv'), ['Bass'])
+  assert.deepEqual(found('water ballast bass'), [])
+  const [bass, drums] = all
+  assert.is(onChannel({ ...bass, ordered: true }), 'Kit EQ, then Shiver')
+  assert.is(onChannel({ ...bass, ordered: false }),
+    'Kit EQ, Shiver. The order is not known')
+  assert.is(onChannel({ ...drums, ordered: false }), 'Ballast')
+  const told = {
+    channel: 'Bass', song: 'Slow Water', not: [], over: [], ordered: true
+  }
+  assert.is(broughtSaid({ ...told, count: 1 }),
+    '1 put in from Bass, Slow Water')
+  assert.is(broughtSaid({
+    ...told,
+    count: 2,
+    not: [{ name: 'Gone', why: 'It is not on this computer' }],
+    over: ['Kit EQ'],
+    ordered: false
+  }), '2 put in from Bass, Slow Water. Gone left out: it is not on this ' +
+    'computer. No room for Kit EQ. Their order there is not known')
 })
 
 test('what held a step that has gone is let go', (assert) => {
@@ -334,6 +389,71 @@ test('one there in both formats is one row, and either goes in', async (assert) 
     assert.is((await told('chain')).steps[0].vst3, 'AB')
     assert.is(await tab.evaluate(
       "document.querySelector('.chain-head span').textContent"), 'VST3')
+  })
+})
+
+test('a whole channel of a song is put in, as one step to undo', async (
+  assert
+) => {
+  await onPage(async ({ tab, told, does, says }) => {
+    await does('click', '.chain-gap')
+    assert.is(await told('songs'), true)
+    await says({
+      kind: 'channels',
+      all: [{
+        id: 'Slow Water/Bass',
+        song: 'Slow Water',
+        channel: 'Bass',
+        at: 1,
+        plugins: ['Kit EQ', 'Shiver'],
+        ordered: true,
+        left: 1
+      }]
+    })
+    await does('click', {
+      sel: '.kit-drawer [role=tab]', text: 'A whole channel'
+    })
+    const row = { sel: '.kit-drawer .kit-own-item', text: 'Bass, Slow Water' }
+    assert.true((await tab.evaluate(
+      "document.querySelector('.kit-drawer .kit-own-item').textContent"))
+      .includes('Kit EQ, then Shiver. 1 more had gone by its last save'))
+    await does('click', row)
+    assert.deepEqual([await told('channel'), await told('past')],
+      ['Slow Water/Bass', 4])
+
+    const brought = {
+      kind: 'brought',
+      id: 'Slow Water/Bass',
+      song: 'Slow Water',
+      channel: 'Bass',
+      chain: past(4, 'Kit EQ', 'Shiver'),
+      not: [{ name: 'Gone', why: 'It is not on this computer' }],
+      ordered: true,
+      left: 0
+    }
+    // What was numbered before the page gave out more is asked for
+    // again.
+    await says({ ...brought, past: 3 })
+    assert.is(await told('chain'), null)
+    await says({ ...brought, past: 4 })
+    assert.deepEqual(keysOf(await told('chain')), [1, 2, 3, 4, 5, 6])
+    assert.is(await tab.evaluate(
+      "document.querySelector('[role=status]').textContent"),
+    '2 put in from Bass, Slow Water. Gone left out: it is not on this ' +
+    'computer. In the order they were added there')
+    // It is where a person is looking, too.
+    assert.true((await tab.evaluate(
+      "document.querySelector('.kit-drawer').textContent"))
+      .includes('Gone left out: it is not on this computer'))
+    assert.true((await tab.evaluate(
+      "document.querySelector('.kit-hint').textContent"))
+      .includes('2 put in'))
+    await does('click', '.kit-drawer .kit-done')
+    await does('key', 'z', { ctrl: true })
+    assert.deepEqual(keysOf(await told('chain')), [1, 2, 3, 4])
+    // What was said of it is so no longer.
+    assert.is(await tab.evaluate(
+      "document.querySelector('[role=status]').textContent"), '')
   })
 })
 

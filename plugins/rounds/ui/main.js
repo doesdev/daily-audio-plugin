@@ -184,26 +184,31 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'Eight bells hunting',
+    tags: ['Long'],
     values: { method: 'Plain hunt', bells: 8, stroke: '1/8', fall: -2 }
   },
   {
     name: 'Bob minor',
+    tags: ['Short'],
     values: { method: 'Plain bob', bells: 6, stroke: '1/8', fall: -1 }
   },
   {
     name: 'A beat on four',
+    tags: ['Short', 'Rhythm'],
     values: {
       method: 'Plain bob', bells: 4, stroke: '1/8', fall: -4, edges: 2, mix: 60
     }
   },
   {
     name: 'A bar that turns over',
+    tags: ['Long'],
     values: {
       method: 'Plain hunt', bells: 8, stroke: '1/8', fall: -1, edges: 2
     }
   },
   {
     name: 'Held, to compare',
+    tags: ['Still'],
     values: { method: 'Held', bells: 8, stroke: '1/8', fall: -2 }
   }
 ]

@@ -3,8 +3,9 @@
 
 import test from 'mvt'
 import {
-  POINTS, acrossOf, alike, allHarmonics, clamp, dbSaid, hzAt, hzSaid, msSaid,
-  nth, pointAt, reachOf, shareSaid, standsSaid, steps, summedDb
+  POINTS, acrossOf, alike, allHarmonics, canDiffer, clamp, costSaid, dbSaid,
+  hzAt, hzSaid, msSaid, nth, pointAt, reachOf, shareSaid, standsSaid, stepSaid,
+  steps, summedDb
 } from './read.js'
 
 test('a pitch is where it is read back from', (assert) => {
@@ -80,3 +81,48 @@ test('it says why there is nothing to see, and only then', (assert) => {
   assert.is(standsSaid('stopped', true), null)
   assert.is(standsSaid('away', true)[0], 'It is not open')
 })
+
+test('a step says what it does and costs wherever it can be looked at',
+  (assert) => {
+    const cases = [
+      [{ kind: 'ours', uid: '7', here: true, louder: -3, cost: 0.02 },
+        '-3.0 dB, 2.0%'],
+      [{ kind: 'other', uid: '7', here: true, louder: null, cost: 0.002 },
+        'quiet, 0.20%'],
+      [{ kind: 'other', uid: '7', here: false, maker: 'Somebody' },
+        'Somebody'],
+      [{ kind: 'ours', here: false }, 'Not open'],
+      [{ kind: 'other', maker: '' }, 'Described by hand']
+    ]
+    cases.forEach(([step, want]) => assert.is(stepSaid(step), want))
+  })
+
+test('what it costs is all of it, unless some of it cannot be seen',
+  (assert) => {
+    const [ours, held, told] = [
+      { kind: 'ours', uid: '1' }, { kind: 'other', uid: '2' },
+      { kind: 'other' }
+    ]
+    const cases = [
+      [undefined, 'Costs'],
+      [{ whole: false, held: false, steps: [ours, told] }, 'Costs'],
+      [{ whole: true, held: false, steps: [ours] }, 'Costs'],
+      [{ whole: true, held: false, steps: [ours, told] }, 'Ours cost'],
+      // One that holds it all has the time of all of it.
+      [{ whole: true, held: true, steps: [ours, held, told] }, 'Costs']
+    ]
+    cases.forEach(([chain, want]) => assert.is(costSaid(chain), want))
+  })
+
+test('what is changed can be heard where there is one place to do it',
+  (assert) => {
+    const live = {}
+    assert.false(canDiffer({ who: { whole: false } }))
+    assert.true(canDiffer({ live, who: { whole: false } }))
+    assert.false(canDiffer({
+      live, who: { whole: true }, chain: { held: false }
+    }))
+    assert.true(canDiffer({
+      live, who: { whole: true }, chain: { held: true }
+    }))
+  })

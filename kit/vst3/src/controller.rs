@@ -112,6 +112,8 @@ pub struct Controller {
     // The track the host says this is on. It may say before the
     // processor has handed its scope over, so it is kept to pass on.
     track: RefCell<String>,
+    // And where that stands among its channels, from the first.
+    order: Cell<Option<u32>>,
     // How a plugin whose own side makes it later has the host asked
     // with its editor shut: the side says so from any thread, and the
     // host is only to be asked on its own.
@@ -151,6 +153,13 @@ impl ChannelContext::IInfoListenerTrait for Controller {
             name[255] = 0;
             let track = unsafe { read_wstring(name.as_ptr()) }.unwrap_or_default();
             *self.track.borrow_mut() = track;
+            self.tell_track();
+        }
+        let mut at: int64 = 0;
+        if unsafe { list.getInt(ChannelContext::kChannelIndexKey, &mut at) } == kResultOk {
+            // Counted from one, as the format has it.
+            let at = u32::try_from(at).ok().map(|at| at.saturating_sub(1));
+            self.order.set(at);
             self.tell_track();
         }
         kResultOk
@@ -211,17 +220,23 @@ impl Controller {
     // Passes the track's name to where linking reads it, once there
     // is both a name and a scope to put it in.
     fn tell_track(&self) {
+        if let (Some(at), Some(scope)) = (self.order.get(), self.scope.borrow().as_ref()) {
+            scope.links.set_order(Some(at));
+        }
         let track = self.track.borrow();
         if let (false, Some(scope)) = (track.is_empty(), self.scope.borrow().as_ref()) {
             scope.links.set_track(&track);
         }
     }
 
-    // From when the scope is here: only a plugin with a side can be
-    // later for any other reason than a setting.
+    // From when the scope is here: only a plugin with a side, or one
+    // that waits for what another sends it, can be later for any other
+    // reason than a setting.
     fn hear_of_later(&self) {
         #[cfg(windows)]
-        if let Some(scope) = self.scope.borrow().as_ref().filter(|s| s.side().is_some()) {
+        let may = |s: &&std::sync::Arc<kit::Scope>| s.side().is_some() || self.spec.keys > 0;
+        #[cfg(windows)]
+        if let Some(scope) = self.scope.borrow().as_ref().filter(may) {
             let (handler, link) = (self.handler.clone(), self.scope.clone());
             let knock = kit_webui::Knock::new(move || {
                 ask_restart(&handler, &link);
@@ -263,6 +278,7 @@ impl Controller {
                 false => Rc::new([]),
             },
             track: RefCell::default(),
+            order: Cell::new(None),
             #[cfg(windows)]
             knock: RefCell::default(),
         }

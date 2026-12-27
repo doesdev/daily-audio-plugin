@@ -693,6 +693,51 @@ export const presetValues = (params, values = {}) => params.map((row) => {
   return at < 0 ? row.default : normOf(row, at)
 })
 
+// A preset as words that can be sent to someone: what its file on disk
+// is, each setting from 0 to 1 and in its own terms.
+export const presetWords = (plugin, params, name, values) => {
+  const rows = params.map((row, i) => [row, values[i]])
+  const meant = rows.filter(([row]) => ['list', 'range'].includes(row.kind))
+    .map(([row, norm]) => {
+      const is = plainOf(row, norm)
+      return [row.key, row.kind === 'list'
+        ? { is, name: row.choices[is] }
+        : { is }]
+    })
+  return JSON.stringify({
+    plugin,
+    name,
+    meant: Object.fromEntries(meant),
+    values: Object.fromEntries(rows.map(([row, norm]) => [row.key, norm]))
+  }, null, 2)
+}
+
+// The preset in `text`, or null where it is none of ours: its settings
+// from 0 to 1, each as it was meant where it says.
+export const presetIn = (text, params) => {
+  const said = (() => { try { return JSON.parse(text) } catch { return null } })()
+  if (typeof said?.name !== 'string' || typeof said.values !== 'object' ||
+    !said.values) return null
+  const meantBy = (row, { is, name }) => {
+    if (row.kind !== 'list') return Number.isFinite(is) ? normOf(row, is) : null
+    const at = row.choices.indexOf(name)
+    return at < 0 ? null : normOf(row, at)
+  }
+  const values = Object.entries(said.values)
+    .filter(([, norm]) => Number.isFinite(norm))
+    .map(([key, norm]) => {
+      const row = params.find((one) => one.key === key)
+      const meant = row && meantBy(row, said.meant?.[key] ?? {})
+      return [key, clamp(meant ?? norm)]
+    })
+  return {
+    name: said.name.trim().slice(0, 80) || 'Pasted',
+    plugin: said.plugin,
+    carries: Boolean(said.parts),
+    values: Object.fromEntries(values)
+  }
+}
+
 // What a preset looks like at a glance: its first four numbers.
 export const fingerprint = (params, values) => params
   .map((row, i) => [row, values[i]])
@@ -735,7 +780,8 @@ export const presetBy = (list, name, by) => {
 // taken from (`kit::send`). That is how a plugin sits in a project
 // and no part of its sound, so no preset says it: only a plugin that
 // is a sender and nothing else has presets of it.
-export const aboutSending = (row) => /^(send(_|$)|key_sent)/.test(row.key)
+export const aboutSending = ({ key }) =>
+  /^(send(_|$)|key_(sent|wait))/.test(key)
 
 // The settings a preset would move from where they are now, leaving
 // the locked ones alone: [index, before, after].
@@ -1818,6 +1864,9 @@ export const EMPTY = {
   // and every other instance as { uid, name, track, keys: { key:
   // group } }, its track being its host's name for where it sits.
   links: null,
+  // The other instances as they are shown here, by their numbers, while
+  // they are: { own, rows, meters, values, levels }, as each has told.
+  others: {},
   // Whose sound goes where, where the host side has it: what this
   // instance is called and whether it is sending, `takers` that have
   // its sound, `taken`, the sender of each of its sidechains and how
@@ -1920,6 +1969,16 @@ export const reduce = (state, msg) => {
     const { everywhere = null } = msg
     return { ...state, links, everywhere }
   }
+  // What is new of the other instances: each is told in parts, and
+  // `none` is that they are looked at no longer.
+  if (msg.type === 'others') {
+    if (msg.none) return { ...state, others: {} }
+    const others = { ...state.others }
+    msg.list.forEach(({ uid, ...news }) => {
+      others[uid] = { values: [], levels: [], ...others[uid], ...news }
+    })
+    return { ...state, others }
+  }
   if (msg.type === 'sends') {
     const { type, ...sends } = msg
     return { ...state, sends }
@@ -1946,6 +2005,10 @@ export const reduce = (state, msg) => {
   if (msg.type === 'songs') {
     const { type, ...songs } = msg
     return { ...state, songs }
+  }
+  if (msg.type === 'song') {
+    const { type, ...song } = msg
+    return { ...state, song }
   }
   if (msg.type === 'says') {
     return { ...state, says: msg.texts ?? {} }
@@ -2893,6 +2956,7 @@ export const mount = (build, opts = {}) => {
       session,
       presets,
       favourites: favouritesOf(store, state.name),
+      song: songOf(store),
       // What the foot of the sheet says about the control under the
       // pointer; `foot` sets it up.
       hint: () => {},
@@ -3138,6 +3202,9 @@ export const ICONS = {
   // Two sliders: settings. Not a sun, which would say brightness.
   settings: 'M4 6.5h6M14 6.5h2M12 4.7a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 1 0 ' +
     '0-3.6M4 13.5h2M10 13.5h6M8 11.7a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 1 0 0-3.6',
+  // Rows, each with its mark: every instance there is.
+  others: 'M4.5 5.5h.01M8 5.5h7.500M4.5 10h.01M8 10h7.500M4.5 14.5h.01M8 ' +
+    '14.5h7.500',
   help: 'M7.4 7.6a2.7 2.7 0 1 1 3.9 2.4c-.8.5-1.3 1-1.3 2M10 14.6v.2',
   power: 'M10 3.5v6M6.2 5.8a5.5 5.5 0 1 0 7.6 0',
   grow: 'M4.5 8V4.5H8M12 4.5h3.5V8M15.5 12v3.5H12M8 15.5H4.5V12',
@@ -3236,7 +3303,9 @@ const showTip = (anchor, said) => {
 
 // Gives `el` a tooltip: `say(help)` is `{ title, text }`, or nothing
 // for none; `help` is whether help is on. A press puts it away.
+const tips = new WeakMap()
 const tipped = (el, say) => {
+  tips.set(el, say)
   const open = () => {
     const help = document.documentElement.dataset.help === 'true'
     clearTimeout(tipTimer)
@@ -3252,6 +3321,17 @@ const tipped = (el, say) => {
   ;['pointerleave', 'pointerdown', 'focusout'].forEach((name) =>
     el.addEventListener(name, hideTip))
   return el
+}
+
+// What help says of `el`, or of the nearest thing round it that it says
+// anything of: its words, or nothing. A check reads it, so that no
+// button goes without (`unhelped` in scripts/shots.js).
+export const tipFor = (el) => {
+  for (let at = el; at; at = at.parentElement) {
+    const said = tips.get(at)?.(true)
+    if (said?.text) return said.text
+  }
+  return ''
 }
 
 // The foot of the sheet says what a control is while the pointer is
@@ -3419,6 +3499,12 @@ const marked = (el, handle, ui, tag) => {
   })
   show()
 }
+
+// Has a button of no setting's say what it does while help is on, as a
+// setting does. `about` is the words, or what gives them.
+export const helped = (el, title, about) => tipped(el, (help) => (help
+  ? { title, text: typeof about === 'function' ? about() : about }
+  : null))
 
 // The menu every setting has, whatever shows it, and its marks beside
 // its name. `type` types a value where the control shows one, and
@@ -4078,6 +4164,9 @@ export const tools = (ui) => {
     if (state.values !== prev.values) copy.disabled = !session.apart
   })
   show()
+  const others = tool('others', 'others', 'Every instance', () =>
+    openOthers(ui),
+  'Every other DAP instance that is open, to see and to set from here.')
   const settings = tool('settings', 'settings', 'Settings', () =>
     toggleDrawer('settings', settingsPanel(ui)),
   'Theme, density, how the meters move, and fine drag.')
@@ -4085,8 +4174,8 @@ export const tools = (ui) => {
     capsule(undo, redo),
     capsule(compare, copy),
     sending(ui),
-    capsule(screenSwitch(ui), densitySwitch(), themeSwitch(), settings,
-      helpSwitch()),
+    capsule(screenSwitch(ui), densitySwitch(), themeSwitch(), others,
+      settings, helpSwitch()),
     matcher(ui),
     power(ui)
   ]
@@ -4129,12 +4218,16 @@ export const header = (ui, opts = {}) => {
 // each staying away for every step after it (`kit.css` reads them
 // from `data-fold`). First the gaps close up and the preset's name takes one
 // width, whatever it is. Then only what has another home goes: the
-// whole screen, density and the theme, all in Settings, which stays,
+// whole screen, density, the theme and every instance, all in Settings,
+// which stays,
 // and the arrows beside
 // the preset, whose list stays. Last, undo and redo, which the keyboard still does.
-// Nothing of the plugin's own, and nothing that is the only way to
-// something, is ever folded.
-const FOLDS = ['tight', 'full', 'density', 'theme', 'copy', 'steps', 'undo']
+// Between them a plugin's own pieces take the fewer words they have
+// (`shorter`). Nothing of the plugin's own goes that it has not said
+// may, and nothing that is the only way to something.
+const FOLDS = [
+  'tight', 'full', 'density', 'theme', 'others', 'own', 'copy', 'steps', 'undo'
+]
 
 const folding = (bar) => {
   let busy = false
@@ -4280,21 +4373,144 @@ export const openTasks = (tabs, opts = {}) => {
 }
 
 // A pill that starts something: opening a task, say.
-export const starts = (name, run) =>
-  h('button.kit-option.kit-starts', { type: 'button', onclick: run }, name)
+export const starts = (name, run, about = '') => {
+  const button = h('button.kit-option.kit-starts',
+    { type: 'button', onclick: run }, name)
+  return about ? helped(button, name, about) : button
+}
+
+// ---- the host's song, and a clock in the header
+
+// Where the host's song is, from the first time it is asked for: an
+// editor that never asks is never told. `now()` is { playing,
+// recording, looping, tempo, beats, bar, bars, signature }, or null
+// until the host has run the plugin; `on(fn)` calls at every change.
+const songOf = (store) => {
+  let asked = false
+  const ask = () => {
+    if (!asked) post({ type: 'song', on: true })
+    asked = true
+  }
+  return {
+    now: () => {
+      ask()
+      return store.get().song ?? null
+    },
+    on: (fn) => {
+      ask()
+      return store.on((state, prev) => {
+        if (state.song !== prev.song) fn(state.song)
+      })
+    }
+  }
+}
+
+// A place in a song as a host shows it, bar and beat, both from one;
+// nothing where the host does not say. A beat is what the time
+// signature counts in, so 6/8 has six.
+export const placeSaid = (song) => {
+  if (song?.beats == null || song.bar == null || song.bars == null) return ''
+  const [, under] = song.signature ?? [4, 4]
+  // A host may stand a hair before the beat it is on.
+  const beat = Math.floor((song.beats - song.bar) * under / 4 + 1e-6) + 1
+  return `${song.bars + 1}.${beat}`
+}
+
+// Words that give way to fewer as a header has less room: put both in
+// a button of a plugin's own, or `long` alone for what may go wholly
+// because it is somewhere else as well.
+export const shorter = (long, short = null) => [
+  h('span.kit-long', {}, long),
+  short === null ? null : h('span.kit-short', { 'aria-hidden': 'true' }, short)
+]
+
+// The tempo and the place in the song, for the header's `extra`. With
+// nothing given it is the host's. A product that keeps time of its own
+// gives the setting its tempo is, `tempo`, and the choice between that
+// and the host's, `follow`, a list whose last choice is the host's:
+// the number is then whichever is followed, its own is typed over with
+// a double-click, and a press on the word beside it goes from one to
+// the other. `own()` is where its own player is, in the words of
+// `ui.song`, or null while that stands still.
+export const clock = (ui, { tempo, follow, own = () => null } = {}) => {
+  const hosts = () => !tempo || !follow || follow.value === 1
+  const told = () => ui.song.now()
+  const bpm = () => (hosts() ? told()?.tempo : null) ?? tempo?.plain ?? null
+  const said = () => bpm() === null ? '' : bpm().toFixed(1)
+  const number = h('output.kit-clock-tempo')
+  const word = follow
+    ? h('button.kit-clock-word', {
+      type: 'button',
+      'aria-label': 'Tempo from the host',
+      onclick: () => follow.set(hosts() ? 0 : 1)
+    })
+    : h('small.kit-clock-word', {}, 'BPM')
+  const place = h('output.kit-clock-place')
+  const el = h('div.kit-clock', { role: 'group', 'aria-label': 'Song' },
+    number, word, place)
+  const show = () => {
+    const now = own() ?? told()
+    // Only what has changed: it is told many times a second.
+    const put = (at, words) => {
+      if (at.textContent !== words || at.querySelector('input')) {
+        at.textContent = words
+      }
+    }
+    if (!number.dataset.editing) put(number, said() || '--')
+    if (follow) {
+      put(word, hosts() ? 'Host' : 'Own')
+      word.setAttribute('aria-pressed', String(hosts()))
+    }
+    put(place, placeSaid(now))
+    place.hidden = !place.textContent
+    el.dataset.playing = String(Boolean(now?.playing))
+  }
+  if (tempo) {
+    const typed = overwrite(number, {
+      label: 'Tempo',
+      text: said,
+      keep: (words) => {
+        const norm = parseValue(tempo.row, words, tempo.value)
+        if (norm === null) return
+        if (follow) follow.set(0)
+        tempo.set(norm)
+      },
+      show
+    })
+    number.addEventListener('dblclick', () => typed())
+    tempo.on(show)
+  }
+  follow?.on(show)
+  ui.song.on(show)
+  tipped(el, () => ({
+    title: 'Song',
+    text: !tempo
+      ? 'The host\'s tempo, and the bar and beat it is at.'
+      : hosts() && !told()?.tempo
+        ? 'The host gives no tempo, so this is its own. Double-click to type one.'
+        : 'The tempo, and the bar and beat. Double-click the number to type ' +
+          'one of its own, or press the word beside it to follow the host.'
+  }))
+  el.refresh = show
+  show()
+  return el
+}
 
 // ---- play and record: for a product that keeps time of its own
 
 // A round button for the header's `extra`. `opts.on()` says whether
 // it is going, `opts.press()` is told when it is pressed, and the
 // element's own `refresh()` reads `on()` again when the product's
-// state changes by some other hand (the host's transport, a key).
+// state changes by some other hand (a key). With `opts.song`, which is
+// `ui.song`, it is also lit while the host plays, or records.
 const round = (kind, label) => (opts = {}) => {
   const el = h(`button.kit-round.kit-${kind}`, {
     type: 'button', 'aria-label': opts.label ?? label
   }, h('i', { 'aria-hidden': 'true' }))
-  el.refresh = () =>
-    el.setAttribute('aria-pressed', String(Boolean(opts.on?.())))
+  const host = { play: 'playing', record: 'recording' }[kind]
+  el.refresh = () => el.setAttribute('aria-pressed',
+    String(Boolean(opts.on?.() || opts.song?.now()?.[host])))
+  opts.song?.on(el.refresh)
   el.addEventListener('click', () => {
     opts.press?.()
     el.refresh()
@@ -4307,7 +4523,8 @@ const round = (kind, label) => (opts = {}) => {
 // opens the list of them: where a row of pills would not fit.
 // `opts.said()` is the choice in words, `opts.items()` is [name, on,
 // run, note] for each, and `refresh()` reads `said()` again when the choice
-// changes by some other hand.
+// changes by some other hand. `opts.short()` is the choice in fewer
+// words, for a header with little room.
 export const picker = (label, opts) => {
   const said = h('span')
   const button = h('button.kit-picker', {
@@ -4326,7 +4543,9 @@ export const picker = (label, opts) => {
       Math.max(0, items.findIndex(([, on]) => on)))
     }
   }, said, icon('chevron'))
-  button.refresh = () => { said.textContent = opts.said() }
+  button.refresh = () => said.replaceChildren(...opts.short
+    ? shorter(opts.said(), opts.short())
+    : [opts.said()])
   button.refresh()
   return button
 }
@@ -4697,6 +4916,7 @@ const makePresets = (store, session, plugin, factory) => {
   // its side has not answered yet, in order.
   let carried = null
   let bringer = null
+  let filer = null
   let mark = null
   const waiting = []
   let before = null
@@ -4733,6 +4953,7 @@ const makePresets = (store, session, plugin, factory) => {
       name: preset.name,
       by: 'Factory',
       values: presetValues(params(), preset.values),
+      tags: preset.tags,
       unknown: unknown(preset.values),
       ...(preset.brings ? { holds: preset.holds, brings: preset.brings } : {})
     })),
@@ -4740,6 +4961,7 @@ const makePresets = (store, session, plugin, factory) => {
       name: preset.name,
       by: 'Mine',
       values: fromKeys(preset.values),
+      folder: preset.folder,
       unknown: unknown(preset.values),
       ...holding(preset, { own: preset.name })
     })),
@@ -4766,7 +4988,7 @@ const makePresets = (store, session, plugin, factory) => {
   const settle = (preset, more = []) => {
     session.apply(placed(preset.values), more)
     at = preset.name
-    loaded = preset.by === 'Songs' ? preset : null
+    loaded = ['Songs', 'Pasted'].includes(preset.by) ? preset : null
     mark = more.length ? carried?.() : null
     noted()
     tell()
@@ -4829,6 +5051,17 @@ const makePresets = (store, session, plugin, factory) => {
     return () => have([...mine(), ...out],
       out.map(({ name }) => ({ type: 'preset-back', name })))
   }
+  // What a preset is tagged with: as a person has it, or as the plugin's
+  // own come until they do.
+  const tagsOf = (name) => tags()[name] ??
+    factory.find((one) => one.name === name)?.tags ?? []
+  // And with the folder its file is in: what a list is narrowed by.
+  const kinds = ({ name, folder }) => {
+    const tagged = tagsOf(name)
+    return folder && !tagged.includes(folder) ? [folder, ...tagged] : tagged
+  }
+  const kindsIn = (all) =>
+    Object.fromEntries(all.map((one) => [one.name, kinds(one)]))
   const api = {
     on: (fn) => { listeners.add(fn); return () => listeners.delete(fn) },
     list,
@@ -4861,6 +5094,10 @@ const makePresets = (store, session, plugin, factory) => {
     // list. `fn(brings)` gives what putting it changes, each as
     // `session.record` is given one.
     brings: (fn) => { bringer = fn },
+    // Where a file goes that is let go of on the editor and is no
+    // preset: `fn(file)`, for a page that takes files of its own.
+    files: (fn) => { filer = fn },
+    get filer () { return filer },
     // What the last preset asked for carries is ready: `change` is as
     // `session.record` is given one, and `put` is not called yet.
     given: (change) => {
@@ -4894,8 +5131,8 @@ const makePresets = (store, session, plugin, factory) => {
     // One that has to ask first is passed over.
     step: (by) => {
       endPreview()
-      const all = presetsTagged(presetsIn(list(), view, starred()),
-        tags(), wanted)
+      const viewed = presetsIn(list(), view, starred())
+      const all = presetsTagged(viewed, kindsIn(viewed), wanted)
         .filter((p) => !p.unknown?.length)
       const to = presetBy(all, at, by)
       if (to) api.load(to)
@@ -4903,8 +5140,11 @@ const makePresets = (store, session, plugin, factory) => {
     get view () { return view },
     set view (name) { view = name },
     // What each is tagged with, and the tags the list is narrowed to.
-    get tags () { return tags() },
-    tagsOf: (name) => tags()[name] ?? [],
+    kinds,
+    kindsIn,
+    // Whether a person has sorted this one, by a tag or a folder.
+    sorted: ({ name, folder }) => Boolean(folder || tags()[name]),
+    tagsOf,
     get wanted () { return wanted },
     set wanted (now) { wanted = now },
     tag: (name, now) => {
@@ -4988,6 +5228,51 @@ const makePresets = (store, session, plugin, factory) => {
       have([...rest, preset], [{ type: 'preset-save', ...preset }])
       if (hosted()) saving = { ...preset, over: Boolean(was) }
       return called
+    },
+    // The settings as they are now, as words for the clipboard. What
+    // is more than settings never comes to the page, so a plugin with
+    // that in its presets has no words for them.
+    get words () {
+      if (carried) return null
+      const rows = params().map((row, i) => [row, store.get().values[i]])
+        .filter(([row]) => !leaves(row))
+      return presetWords(plugin, rows.map(([row]) => row), at,
+        rows.map(([, value]) => value))
+    },
+    // Loads what such words say, and gives back why where it does not.
+    take: (text) => {
+      const one = text ? presetIn(text, params()) : null
+      if (!one) return 'There is no preset in that'
+      if (one.plugin && one.plugin !== plugin) {
+        return `That is a preset for ${one.plugin}`
+      }
+      if (one.carries) {
+        return 'That one holds more than settings: put its file in the folder'
+      }
+      api.load({
+        name: one.name,
+        by: 'Pasted',
+        values: fromKeys(one.values),
+        unknown: unknown(one.values)
+      })
+      return null
+    },
+    // One of a person's own by another name, unless that is taken.
+    rename: (name, to) => {
+      const one = mine().find((p) => p.name === name)
+      if (!one || !to || list().some((p) => p.name === to)) return false
+      const { [name]: tagged, ...rest } = tags()
+      if (!hosted()) {
+        ownTags = tagged ? { ...rest, [to]: tagged } : rest
+        keep(tagsKey, ownTags)
+        ownStars = ownStars.map((star) => star === name ? to : star)
+        keep(starsKey, ownStars)
+      }
+      if (at === name) at = to
+      noted()
+      have(mine().map((p) => p.name === name ? { ...p, name: to } : p),
+        [{ type: 'preset-rename', name, to }])
+      return true
     },
     // One a song used, as a preset is loaded: named by where it was.
     used: (one) => ({
@@ -5193,6 +5478,7 @@ const linkPanel = (ui, title, handles, back) => () => {
       h('b.kit-panel-title', {}, `Link ${title}`),
       count,
       h('span.kit-space'),
+      pill('See them', false, () => openOthers(ui), '.kit-see-others'),
       all,
       none,
       pill('Done', false, back ?? closePanel, '.kit-done')),
@@ -5202,6 +5488,306 @@ const linkPanel = (ui, title, handles, back) => () => {
         h('span.kit-options', {}, ways), way),
     list
   ]
+}
+
+// ---- every instance there is, seen and set from this one
+
+// The other instances in the order of the host's tracks where it says,
+// those it says nothing of after them, and then by name: each with the
+// name a person tells it apart by.
+export const othersIn = (peers, typed = '') => {
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean)
+  return linkNames(peers)
+    .map((peer, at) => ({ peer, at }))
+    .sort((a, b) =>
+      (a.peer.order ?? Infinity) - (b.peer.order ?? Infinity) ||
+      a.peer.label.localeCompare(b.peer.label) || a.at - b.at)
+    .map(({ peer }) => peer)
+    .filter(({ label, track = '', name }) => words.every((word) =>
+      `${label} ${track} ${name}`.toLowerCase().includes(word)))
+}
+
+// What matters most of one, to have beside its name: the first of its
+// own settings that are numbers, and of one with none of its own the
+// first it has. `of` is how many.
+export const mainOf = ({ rows, own }, of = 4) => {
+  const numbers = (list) => list.filter(({ row }) => row.kind === 'range')
+  const all = rows.map((row, at) => ({ row, at }))
+  const mine = numbers(all.slice(0, own))
+  return (mine.length ? mine : numbers(all)).slice(0, of)
+}
+
+// Its settings by the group each is in, its own first.
+export const groupsOf = ({ rows, own }, name) => {
+  const by = new Map()
+  rows.forEach((row, at) => {
+    const group = at < own ? name : row.group || 'Others'
+    by.set(group, [...(by.get(group) ?? []), at])
+  })
+  return [...by].map(([title, ats]) => ({ title, ats }))
+}
+
+// How often the host is told that they are still being looked at, how
+// long one moved here is where it was put whatever is still told of it,
+// and how long one may take to answer before it is said not to.
+const WATCHES_MS = 1000
+const PUT_MS = 500
+const ANSWERS_MS = 3000
+
+// A setting as small as a name and its number, with the line under
+// them, for a row that holds several. Worked as a value is.
+const small = (handle, ui) => {
+  const said = h('output.kit-small-said')
+  const show = () => {
+    if (!said.dataset.editing) said.textContent = handle.text
+    el.style.setProperty('--to', handle.value)
+    el.setAttribute('aria-valuetext', handle.text)
+  }
+  const type = typeOver(said, handle, () => show())
+  said.addEventListener('dblclick', (event) => {
+    event.stopPropagation()
+    type()
+  })
+  const el = h('div.kit-control.kit-small', {
+    'data-key': handle.row.key,
+    tabindex: 0,
+    role: 'slider',
+    'aria-label': handle.row.title,
+    style: '--from: 0'
+  }, h('span.kit-title', {}, handle.row.title), said,
+  h('div.kit-line', {}, h('i.kit-line-fill')))
+  handle.on(show)
+  show()
+  adjustable(el, handle, el, ui, { type })
+  settled(el, handle, ui, { type })
+  return hinted(el, ui, handle)
+}
+
+// Every other DAP instance on the glass, a row each: on or bypassed,
+// what it is and where, how loud it goes out, and the few settings that
+// matter most of it. The one that is chosen has all of its settings in
+// the sheet. What is moved here is moved there as in its own editor,
+// and is a step to undo in this one.
+const openOthers = (ui) => {
+  const { store, session } = ui
+  const heard = new Map()
+  const puts = new Map()
+  const since = performance.now()
+  let typed = ''
+  let chosen = null
+  let tab = 0
+
+  const of = (uid) => store.get().others[uid]
+  const onOther = (uid) => (fn) => {
+    heard.set(uid, [...(heard.get(uid) ?? []), fn])
+  }
+  const told = (uid) => (heard.get(uid) ?? []).forEach((fn) => fn())
+
+  // Where a setting of one stands: where it was put from here, until
+  // the other has had time to say so itself.
+  const stands = (uid, at) => {
+    const put = puts.get(`${uid} ${at}`)
+    if (put && performance.now() < put.until) return put.norm
+    return of(uid)?.values[at] ?? 0
+  }
+  const handleOf = (uid, at) => {
+    const row = of(uid).rows[at]
+    const plain = () => plainOf(row, stands(uid, at))
+    return ownHandle(session, row, {
+      now: plain,
+      put: (to) => {
+        const norm = normOf(row, to)
+        puts.set(`${uid} ${at}`,
+          { norm, until: performance.now() + PUT_MS })
+        post({ type: 'put', peer: uid, key: row.key, value: norm })
+        told(uid)
+      },
+      on: onOther(uid),
+      said: () => row.floor && plain() <= row.lo ? row.floor : null
+    })
+  }
+
+  const switchOf = (uid, label) => {
+    const at = of(uid).rows.findIndex(({ key }) => key === 'bypass')
+    if (at < 0) return null
+    const handle = handleOf(uid, at)
+    const button = h('button.kit-tool.kit-other-power', {
+      type: 'button',
+      onclick: () => handle.set(handle.value > 0.5 ? 0 : 1)
+    }, icon('power'))
+    const show = () => {
+      const on = handle.value <= 0.5
+      button.setAttribute('aria-pressed', on)
+      button.setAttribute('aria-label',
+        `${label} is ${on ? 'on. Bypass it' : 'bypassed. Turn it on'}`)
+      button.closest('.kit-other')?.toggleAttribute('data-bypassed', !on)
+    }
+    handle.on(show)
+    return Object.assign(button, { show })
+  }
+
+  // The level it goes out at: the last there is a meter of.
+  const levelOf = (uid) => {
+    const at = of(uid).meters.findLastIndex(({ kind }) => kind === 'level')
+    if (at < 0) return null
+    const lit = ZONES.map(({ name }) => h(`i.kit-segment.kit-zone-${name}`))
+    const show = () => zoneFills(of(uid)?.levels[at] ?? 0).forEach((fill, i) =>
+      lit[i].style.setProperty('--fill', String(Number(fill.toFixed(3)))))
+    onOther(uid)(show)
+    show()
+    return h('div.kit-segments', { 'aria-hidden': 'true' }, lit)
+  }
+
+  const rowOf = (peer) => {
+    const { uid, label, name } = peer
+    const whole = of(uid)?.rows
+    const late = performance.now() - since > ANSWERS_MS
+    const where = peer.called || peer.track
+    const power = whole ? switchOf(uid, label) : null
+    const el = h('div.kit-other', {
+      'data-uid': uid, 'data-chosen': String(uid === chosen)
+    },
+    power ?? h('span.kit-other-power'),
+    h('button.kit-other-name', {
+      type: 'button',
+      'aria-pressed': String(uid === chosen),
+      'aria-label': `${label}. All of its settings`,
+      disabled: !whole,
+      onclick: () => choose(uid)
+    }, h('b', {}, where || label), h('small', {}, where ? name : '')),
+    h('div.kit-other-level', {}, whole ? levelOf(uid) : null),
+    whole
+      ? h('div.kit-other-main', {}, mainOf(of(uid)).map(({ at }) =>
+        small(handleOf(uid, at), ui)))
+      : h('p.kit-other-none', {}, late
+        ? 'It does not answer: it may be from before this could be asked'
+        : 'Asking it'))
+    power?.show()
+    return el
+  }
+
+  const list = h('div.kit-others', { role: 'group', 'aria-label': 'Instances' })
+  const all = h('div.kit-others-all')
+  const count = h('span.kit-others-count', { role: 'status' })
+  const find = ownFind('Find one', {
+    said: () => typed,
+    heard: (words) => {
+      typed = words
+      draw()
+    }
+  })
+
+  const drawAll = () => {
+    const peer = linkNames(store.get().links?.peers ?? [])
+      .find(({ uid }) => uid === chosen)
+    const one = of(chosen)
+    if (!peer || !one?.rows) {
+      return all.replaceChildren(h('p.kit-own-none', {},
+        'Choose one to have all of its settings here'))
+    }
+    const tabs = groupsOf(one, peer.name)
+    tab = Math.min(tab, tabs.length - 1)
+    const strip = h('div.kit-drawer-tabs', { role: 'tablist' },
+      tabs.map(({ title }, i) => h('button.kit-drawer-tab', {
+        type: 'button',
+        role: 'tab',
+        'aria-selected': String(i === tab),
+        onclick: () => {
+          tab = i
+          draw()
+        }
+      }, title)))
+    const slid = all.querySelector('.kit-drawer-tabs')?.scrollLeft ?? 0
+    all.replaceChildren(
+      h('div.kit-others-bar', {}, strip,
+        h('span.kit-others-count', {}, peer.track ? peer.label : '')),
+      rows(ui, tabs[tab].ats.map((at) => handleOf(chosen, at))))
+    strip.scrollLeft = slid
+  }
+
+  // Which there are, and of which of them there is anything to show:
+  // until one of those changes no row is made again, so none goes from
+  // under a hand.
+  let drawn = null
+  const shape = () => {
+    const { links, others } = store.get()
+    return JSON.stringify([
+      (links?.peers ?? []).map(({ uid, name, track, called, order }) =>
+        [uid, name, track, called, order, Boolean(others[uid]?.rows)]),
+      performance.now() - since > ANSWERS_MS
+    ])
+  }
+  const draw = () => {
+    drawn = shape()
+    heard.clear()
+    const { links, others } = store.get()
+    const peers = links?.peers ?? []
+    const shown = othersIn(peers, typed)
+    // The first there is to show is chosen, until another is.
+    if (!peers.some(({ uid }) => uid === chosen)) {
+      chosen = shown.find(({ uid }) => others[uid]?.rows)?.uid ?? null
+    }
+    count.textContent = !peers.length
+      ? ''
+      : typed ? `${shown.length} of ${peers.length}` : `${peers.length} open`
+    const top = list.scrollTop
+    list.replaceChildren(...shown.map(rowOf))
+    if (!shown.length) {
+      list.append(h('p.kit-other-none', {}, peers.length
+        ? `None goes by "${typed.trim()}"`
+        : 'No other DAP instance is open'))
+    }
+    list.scrollTop = top
+    drawAll()
+  }
+  const choose = (uid) => {
+    if (uid === chosen) return
+    chosen = uid
+    tab = 0
+    draw()
+    list.querySelector(`[data-uid="${uid}"] .kit-other-name`)?.focus()
+  }
+  // The arrows go from one to the next.
+  list.addEventListener('keydown', (event) => {
+    const by = { ArrowUp: -1, ArrowDown: 1 }[event.key]
+    if (!by || !event.target.matches('.kit-other-name')) return
+    event.preventDefault()
+    const names = [...list.querySelectorAll('.kit-other-name:not(:disabled)')]
+    names[names.indexOf(event.target) + by]?.focus()
+  })
+
+  const watch = () => post({
+    type: 'watch',
+    have: Object.entries(store.get().others)
+      .filter(([, one]) => one.rows).map(([uid]) => uid)
+  })
+  openTask('others', [
+    glass(
+      taskHeader('Every instance', { extra: [count, find] }),
+      list),
+    sheet(all)
+  ])
+  draw()
+  watch()
+  const off = store.on((state, prev) => {
+    if (state.others === prev.others && state.links === prev.links) return
+    if (shape() !== drawn) return draw()
+    Object.keys(state.others)
+      .filter((uid) => state.others[uid] !== prev.others[uid]).forEach(told)
+  })
+  const turn = setInterval(() => {
+    if (shape() !== drawn) draw()
+    watch()
+  }, WATCHES_MS)
+  const done = () => {
+    if (list.isConnected) return
+    window.removeEventListener('kit-task', done)
+    clearInterval(turn)
+    off()
+    post({ type: 'unwatch' })
+    store.receive({ type: 'others', none: true })
+  }
+  window.addEventListener('kit-task', done)
 }
 
 // ---- panels: the sheet turned over to something else for a moment
@@ -5372,6 +5958,10 @@ const pill = (name, on, onclick, kind = '') => h(`button.kit-option${kind}`, {
   type: 'button', 'aria-pressed': on, onclick
 }, name)
 
+// How many presets a list has before the tags they came with are put
+// over it. A person's own always are.
+const WORTH_NARROWING = 7
+
 // The preset browser: find one, hear it by pointing at it, press to
 // keep it. Each one's bars are its first four numbers, so two can be
 // told apart before either is tried.
@@ -5394,17 +5984,24 @@ const presetBrowser = (ui) => () => {
   const bar = h('div.kit-panel-bar')
   const rows = h('div.kit-preset-list')
   // Under its name: what it holds beside its settings, and its tags.
-  const under = ({ name, holds }) => {
-    const said = [holds, presets.tagsOf(name).join(', ')].filter(Boolean)
+  const under = (preset) => {
+    const said = [preset.holds, presets.kinds(preset).join(', ')]
+      .filter(Boolean)
     return said.length ? h('small', {}, said.join('. ')) : null
   }
   // Every tag of those in the view, for the line of them and to be
   // written the same way twice.
   const tagsAmong = (list) =>
-    [...new Set(list.flatMap(({ name }) => presets.tagsOf(name)))]
+    [...new Set(list.flatMap(presets.kinds))]
       .sort((a, b) => a.localeCompare(b))
   const tagLine = (preset) => {
-    const typed = h('input.kit-find', {
+    // One of a person's own is called something else there too.
+    const called = preset.by !== 'Mine'
+      ? null
+      : h('input.kit-find.kit-preset-called', {
+        type: 'text', value: preset.name, 'aria-label': `Name of ${preset.name}`
+      })
+    const typed = h('input.kit-find.kit-preset-tags', {
       type: 'text',
       value: presets.tagsOf(preset.name).join(', '),
       placeholder: 'Tags, with commas between',
@@ -5414,19 +6011,26 @@ const presetBrowser = (ui) => () => {
       if (tagging !== preset.name) return
       tagging = null
       if (keep) {
-        presets.tag(preset.name,
-          tagsFrom(typed.value, tagsAmong(presets.list())))
+        const now = tagsFrom(typed.value, tagsAmong(presets.list()))
+        const was = presets.tagsOf(preset.name)
+        if (now.join() !== was.join()) presets.tag(preset.name, now)
+        const to = called?.value.trim()
+        if (to && to !== preset.name) presets.rename(preset.name, to)
       }
       draw()
     }
-    typed.addEventListener('keydown', (event) => {
+    const line = h('div.kit-preset-row.kit-preset-tagging', {},
+      called ?? h('span.kit-preset-name', {}, preset.name), typed)
+    line.addEventListener('keydown', (event) => {
       event.stopPropagation()
       if (event.key === 'Enter') done(true)
       if (event.key === 'Escape') done(false)
     })
-    typed.addEventListener('blur', () => done(true))
-    return h('div.kit-preset-row.kit-preset-tagging', {},
-      h('span.kit-preset-name', {}, preset.name), typed)
+    // Going from one of the two to the other is not being done.
+    line.addEventListener('focusout', (event) => {
+      if (!line.contains(event.relatedTarget)) done(true)
+    })
+    return line
   }
   const row = (preset) => h('div.kit-preset-row', {
     'data-on': String(preset.name === presets.name)
@@ -5452,7 +6056,7 @@ const presetBrowser = (ui) => () => {
   h('button.kit-preset-star.kit-preset-tag', {
     type: 'button',
     'aria-label': `Tag ${preset.name}`,
-    title: 'Tag it',
+    title: preset.by === 'Mine' ? 'Name it or tag it' : 'Tag it',
     onclick: () => { tagging = preset.name; draw() }
   }, icon('tag')),
   // One that holds more than settings is loaded by hand alone.
@@ -5646,8 +6250,8 @@ const presetBrowser = (ui) => () => {
     const among = tagsAmong(inView)
     presets.wanted = presets.wanted.filter((one) => among.includes(one))
     const { wanted } = presets
-    const shown = presetsTagged(inView, presets.tags, wanted)
-      .filter(({ name }) => [name, ...presets.tagsOf(name)]
+    const shown = presetsTagged(inView, presets.kindsIn(inView), wanted)
+      .filter((one) => [one.name, ...presets.kinds(one)]
         .some((words) => words.toLowerCase().includes(typed)))
     const entry = naming ? save() : null
     bar.replaceChildren(
@@ -5670,7 +6274,9 @@ const presetBrowser = (ui) => () => {
             pill('Put back', false, presets.putBack, '.kit-put-back'))]
         : []),
       ...(said ? [h('p.kit-song-none', { role: 'status' }, said)] : []),
-      ...(among.length
+      // A list seen whole at a glance is not worth narrowing.
+      ...(among.length && (inView.length >= WORTH_NARROWING ||
+        wanted.length || inView.some(presets.sorted))
         ? [h('div.kit-tags', { role: 'group', 'aria-label': 'Tags' },
             among.map((one) => pill(one, wanted.includes(one), () => {
               presets.wanted = wanted.includes(one)
@@ -5681,7 +6287,7 @@ const presetBrowser = (ui) => () => {
         : []),
       ...shown.map((p) => p.name === tagging ? tagLine(p) : row(p)))
     rows.scrollTop = top
-    rows.querySelector('.kit-preset-tagging input')?.focus()
+    rows.querySelector('.kit-preset-tags')?.focus()
   }
   find.addEventListener('input', draw)
   find.addEventListener('keydown', (event) => {
@@ -5694,8 +6300,8 @@ const presetBrowser = (ui) => () => {
   // Redrawn when the list or the one chosen changes, not as values move.
   const listed = () => JSON.stringify([
     presets.name, presets.lost, presets.unsaved, presets.opens,
-    presets.list().map(({ name, holds }) =>
-      [name, holds, presets.isStarred(name), presets.tagsOf(name)])])
+    presets.list().map((one) =>
+      [one.name, one.holds, presets.isStarred(one.name), presets.kinds(one)])])
   const stopSongs = ui.store.on((state, prev) => {
     if (state.songs !== prev.songs && filter === 'Songs') draw()
   })
@@ -5718,6 +6324,47 @@ const presetBrowser = (ui) => () => {
   return [bar, rows]
 }
 
+// All the settings as they are, to and from the clipboard: into another
+// of the same plugin, a message to someone, or back.
+const copyPreset = (ui) => {
+  clip = ui.presets.words
+  navigator.clipboard?.writeText(clip).catch(() => {})
+  ui.hint('Copied', 'All the settings as they are now. Paste them into ' +
+    `another ${ui.name}, or send them to someone.`)
+}
+
+const takePreset = (ui, text) => {
+  const why = ui.presets.take(text)
+  if (why) ui.hint('Not pasted', why)
+}
+
+const pastePreset = async (ui) => {
+  const text = await navigator.clipboard?.readText?.().catch(() => null)
+  takePreset(ui, text || clip)
+}
+
+// A preset's file let go of anywhere on the editor is loaded and not
+// saved. What is no preset goes to the page, where it takes files of
+// its own. No file is ever opened in the page's place.
+const takesFiles = (ui) => {
+  const files = (event) => event.dataTransfer?.types.includes('Files')
+  window.addEventListener('dragover', (event) => {
+    if (!files(event)) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+  })
+  window.addEventListener('drop', async (event) => {
+    if (!files(event)) return
+    event.preventDefault()
+    const [file] = event.dataTransfer.files
+    // A preset is a few thousand letters. What is far longer is not one.
+    const text = file && file.size < 1e6 ? await file.text() : null
+    const { filer } = ui.presets
+    if (file && filer && !text?.trimStart().startsWith('{')) return filer(file)
+    takePreset(ui, text)
+  })
+}
+
 // The name of what is loaded, beside the plugin's own: it opens the
 // browser, and wears a dot once the settings are no longer the preset's.
 // Beside it are the ways to the one before and the next.
@@ -5736,6 +6383,22 @@ const presetPill = (ui) => {
   }
   ui.presets.on(show)
   show()
+  button.addEventListener('contextmenu', (event) => {
+    event.preventDefault()
+    if (ui.presets.words === null) return
+    popup([
+      ['Copy these settings', 'copy', 'Ctrl C', () => copyPreset(ui)],
+      ['Paste settings', 'paste', 'Ctrl V', () => pastePreset(ui)]
+    ], [event.clientX, event.clientY])
+  })
+  button.addEventListener('keydown', (event) => {
+    if (!(event.ctrlKey || event.metaKey)) return
+    const run = { c: copyPreset, v: pastePreset }[event.key.toLowerCase()]
+    if (!run || ui.presets.words === null) return
+    event.preventDefault()
+    run(ui)
+  })
+  takesFiles(ui)
   const stepping = (glyph, label, by) => h('button.kit-preset-step', {
     type: 'button', 'aria-label': label, onclick: () => ui.presets.step(by)
   }, icon(glyph))
@@ -6073,6 +6736,10 @@ const settingsPanel = (ui) => () => {
     // Only where there is somewhere to keep them.
     ['Songs', ui.store.get().files ? songRows(ui) : []],
     ['Controllers', boundRows(ui)],
+    ['Instances', [
+      ['Every instance', 'See and set all that are open', ['Open'], null,
+        () => openOthers(ui)]
+    ]],
     [ui.name, qualityRows(ui, kept)]
   ].filter(([, rows]) => rows.length)
   // Theme files that were left out, each with why, and where they go.
@@ -6517,15 +7184,107 @@ export const ownValue = (words, { typed, said = () => words, label } = {}) => {
 // one from the row itself. One row holds the keyboard's place, the
 // chosen one; the arrows, Home and End walk from it, right goes to
 // the row's buttons and left comes back, and Enter or Space picks.
-// With nothing in it, it says `empty` and is no list.
+// With nothing in it, it says `empty` and is no list. Rows are known
+// by their titles, so no two may have the same.
 // `favourites` (`ui.favourites('takes')`) puts a star on every row and
 // those starred first, by their titles. One starred stays where it is
 // until the list is next drawn, so no row moves from under a pointer.
+// And, each only where it is given:
+// - `hear(title)` is called as a row is pointed at and `quiet()` once
+//   none is, or one is picked, or the list goes.
+// - `rename(title, to)` has a row named where it stands, by F2 or from
+//   its button. It gives back false to refuse the name.
+// - `tags(title)` are the words a row is narrowed by, in a line over the
+//   list, and `tag(title, tags)` has a person write them.
+// - `several`, each [name, run(titles), key], is what can be done to
+//   many: picked with Ctrl or Shift as files are.
+// - `out(title)` is called as a row is dragged off, for the product to
+//   have its side drag a file (`kit::Ask::Drag`).
+// `kept` is an object the product makes once and gives each time, so
+// that what is picked and narrowed to outlives the list being drawn.
 export const ownList = (given, opts = {}) => {
-  const { empty = '', label = '', favourites } = opts
+  const { empty = '', label = '', favourites, kept = {}, several } = opts
   if (!given.length) return h('p.kit-own-none', {}, empty)
-  const first = ([title]) => (favourites?.has(title) ? 0 : 1)
-  const items = [...given].sort((a, b) => first(a) - first(b))
+  const tagsOf = (title) => opts.tags?.(title) ?? []
+  const known = [...new Set(given.flatMap(([title]) => tagsOf(title)))]
+    .sort((a, b) => a.localeCompare(b))
+  const titles = new Set(given.map(([title]) => title))
+  kept.wanted = (kept.wanted ?? []).filter((one) => known.includes(one))
+  kept.picked = new Set([...kept.picked ?? []].filter((it) => titles.has(it)))
+  const shown = () => {
+    const first = ([title]) => (favourites?.has(title) ? 0 : 1)
+    return given.filter(([title]) =>
+      kept.wanted.every((one) => tagsOf(title).includes(one)))
+      .sort((a, b) => first(a) - first(b))
+  }
+  let items = shown()
+  let place = Math.max(0, items.findIndex(([, , on]) => on))
+  // Where a run of picked rows is measured from.
+  let anchor = null
+  let typing = null
+  let [from, to] = [0, 0]
+  const heard = hearing(kept, opts)
+  const list = h('div.kit-own-list', {
+    role: 'listbox',
+    'aria-label': label,
+    'aria-multiselectable': several ? 'true' : null
+  })
+  const long = () => items.length > LONG
+
+  // ---- what is done to rows
+
+  const pickTo = (at, { ctrlKey, shiftKey }) => {
+    const [title] = items[at]
+    const start = Math.max(0, items.findIndex(([it]) => it === anchor))
+    if (shiftKey) {
+      const run = items.slice(Math.min(start, at), Math.max(start, at) + 1)
+      kept.picked = new Set(run.map(([it]) => it))
+    } else if (ctrlKey) {
+      if (!kept.picked.delete(title)) kept.picked.add(title)
+      anchor = title
+    }
+    draw()
+  }
+  const unpick = () => {
+    kept.picked = new Set()
+    draw()
+  }
+  const doToAll = (run) => {
+    const all = items.map(([title]) => title).filter((it) => kept.picked.has(it))
+    kept.picked = new Set()
+    draw()
+    run(all)
+  }
+  const type = (title, kind) => {
+    place = items.findIndex(([it]) => it === title)
+    typing = { title, kind }
+    draw()
+    const field = list.querySelector('.kit-own-typing')
+    field.focus()
+    field.select()
+  }
+  const typed = (words) => {
+    const { title, kind } = typing
+    const said = words.trim()
+    typing = null
+    draw()
+    show(place)
+    if (kind === 'tags') return opts.tag(title, tagsFrom(said, known))
+    if (!said || said === title) return
+    if (opts.rename(title, said) !== false) return
+    type(title, kind)
+    const field = list.querySelector('.kit-own-typing')
+    field.value = words
+    field.setAttribute('aria-invalid', 'true')
+  }
+  const all = (title, more = []) => [
+    opts.rename ? ['Rename', () => type(title, 'name'), 'F2'] : null,
+    opts.tag ? ['Tags', () => type(title, 'tags')] : null,
+    ...more
+  ].filter(Boolean)
+
+  // ---- a row
+
   const star = (title) => {
     const el = h('button.kit-own-star', {
       type: 'button',
@@ -6545,7 +7304,6 @@ export const ownList = (given, opts = {}) => {
     say()
     return el
   }
-  const start = Math.max(0, items.findIndex(([, , on]) => on))
   const offered = (title, more) => h('button.kit-own-more', {
     type: 'button',
     tabindex: -1,
@@ -6557,21 +7315,199 @@ export const ownList = (given, opts = {}) => {
         [box.left, box.bottom + 4])
     }
   }, icon('more'))
-  const list = h('div.kit-own-list', { role: 'listbox', 'aria-label': label },
-    items.map(([title, about, on, press, end, more], i) =>
-      h('div.kit-own-line', { role: 'presentation' },
-        h('button.kit-own-item', {
-          type: 'button',
-          role: 'option',
-          'aria-selected': String(Boolean(on)),
-          tabindex: i === start ? 0 : -1,
-          onclick: press
-        },
-        h('span.kit-own-item-name', {},
-          h('b', {}, title), about ? h('small', {}, about) : null),
-        end ? h('span.kit-own-item-end', {}, end) : null),
-        favourites ? star(title) : null,
-        more?.length ? offered(title, more) : null)))
+  const field = ({ title, kind }) => {
+    const tags = kind === 'tags'
+    const el = h('input.kit-find.kit-own-typing', {
+      type: 'text',
+      value: tags ? tagsOf(title).join(', ') : title,
+      placeholder: tags ? 'Tags, with commas between' : '',
+      'aria-label': tags ? `Tags for ${title}` : `Name of ${title}`
+    })
+    el.addEventListener('keydown', (event) => {
+      event.stopPropagation()
+      if (event.key === 'Enter') typed(el.value)
+      if (event.key !== 'Escape') return
+      typing = null
+      draw()
+      show(place)
+    })
+    // Going elsewhere keeps what was typed, unless it was refused.
+    el.addEventListener('blur', () => {
+      if (typing?.title !== title || !el.isConnected) return
+      if (el.getAttribute('aria-invalid') !== 'true') return typed(el.value)
+      typing = null
+      draw()
+    })
+    return h('div.kit-own-line', { role: 'presentation' }, el)
+  }
+  const line = ([title, about, on, press, end, more], at) => {
+    if (typing?.title === title) return field(typing)
+    const does = all(title, more)
+    let down = null
+    let off = false
+    const item = h('button.kit-own-item', {
+      type: 'button',
+      role: 'option',
+      'data-at': at,
+      'aria-selected': String(Boolean(on)),
+      'aria-checked': several ? String(kept.picked.has(title)) : null,
+      'aria-posinset': long() ? at + 1 : null,
+      'aria-setsize': long() ? items.length : null,
+      tabindex: at === place ? 0 : -1,
+      onclick: (event) => {
+        if (off) return
+        place = at
+        if (several && (event.ctrlKey || event.metaKey || event.shiftKey)) {
+          return pickTo(at, {
+            ctrlKey: event.ctrlKey || event.metaKey, shiftKey: event.shiftKey
+          })
+        }
+        anchor = title
+        if (kept.picked.size) unpick()
+        heard.stop()
+        press()
+      },
+      onpointerdown: (event) => {
+        off = false
+        down = [event.clientX, event.clientY]
+      },
+      onpointermove: (event) => {
+        if (!event.buttons) return heard.at(title, event)
+        if (!opts.out || off || !down) return
+        const far = Math.hypot(event.clientX - down[0], event.clientY - down[1])
+        if (far < DRAGGED_OFF) return
+        off = true
+        heard.stop()
+        opts.out(title)
+      }
+    },
+    h('span.kit-own-item-name', {},
+      h('b', {}, title), about ? h('small', {}, about) : null),
+    end ? h('span.kit-own-item-end', {}, end) : null)
+    return h('div.kit-own-line', { role: 'presentation' }, item,
+      favourites ? star(title) : null,
+      does.length ? offered(title, does) : null)
+  }
+
+  // ---- what of it is drawn: all, or of a long one what is in sight
+
+  const scroller = () => {
+    for (let el = list.parentElement; el; el = el.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(el).overflowY)) return el
+    }
+    return null
+  }
+  const stepOf = () => {
+    const [a, b] = list.children
+    return b ? b.offsetTop - a.offsetTop : 0
+  }
+  // The scroller's top and height in rows of the list.
+  const sight = (view) => {
+    const [step, box] = [stepOf(), list.getBoundingClientRect()]
+    if (!step || !box.height) return null
+    const zoom = box.height / list.offsetHeight
+    const top = (view.getBoundingClientRect().top - box.top) / zoom
+    return { step, top: top / step, rows: view.clientHeight / step }
+  }
+  const spanOf = () => {
+    if (!long()) return [0, items.length]
+    const view = list.isConnected && scroller()
+    const seen = view && sight(view)
+    if (!seen) return [0, SPARE * 2]
+    const start = Math.floor(seen.top) - SPARE
+    const most = items.length - 1
+    return [Math.max(0, Math.min(start, most)),
+      Math.max(1, Math.min(start + Math.ceil(seen.rows) + SPARE * 2, items.length))]
+  }
+  const draw = () => {
+    // Asked of the rows there are, before they go.
+    const span = spanOf()
+    const inside = list.contains(document.activeElement)
+    ;[from, to] = span
+    list.toggleAttribute('data-long', long())
+    list.style.setProperty('--before', from)
+    list.style.setProperty('--after', items.length - to)
+    list.replaceChildren(...items.slice(from, to)
+      .map((item, i) => line(item, from + i)))
+    // Its place may be on a row that is not drawn: the list has it.
+    const drawn = place >= from && place < to
+    list.tabIndex = drawn ? -1 : 0
+    if (inside) (rowAt(place) ?? list).focus({ preventScroll: true })
+    say()
+  }
+  const rowAt = (at) => list.querySelector(`.kit-own-item[data-at="${at}"]`)
+  // The keyboard on the row at `at`, brought into sight if it is not.
+  const show = (at) => {
+    place = Math.max(0, Math.min(items.length - 1, at))
+    const view = long() && scroller()
+    const seen = view && sight(view)
+    if (seen) {
+      const by = place < seen.top ? place - seen.top
+        : Math.max(0, place + 1 - seen.top - seen.rows)
+      view.scrollTop += by * seen.step
+      if (by || !rowAt(place)) draw()
+    }
+    list.querySelector('[tabindex="0"]')?.setAttribute('tabindex', -1)
+    const row = rowAt(place)
+    row?.setAttribute('tabindex', 0)
+    row?.focus()
+  }
+  // Told where it stands once it is on the page, and as that changes.
+  const watch = () => {
+    let view = null
+    const moved = () => {
+      if (!list.isConnected) return gone()
+      const [start, end] = spanOf()
+      const enough = start >= from - SPARE / 2 && start <= from + SPARE / 2 &&
+        end <= to + SPARE / 2
+      if (long() && !typing && !enough) draw()
+    }
+    const sized = new ResizeObserver(() => {
+      if (!list.isConnected) return gone()
+      if (!view) {
+        view = scroller()
+        view?.addEventListener('scroll', moved)
+        if (view) sized.observe(view)
+      }
+      moved()
+    })
+    const gone = () => {
+      view?.removeEventListener('scroll', moved)
+      sized.disconnect()
+    }
+    sized.observe(list)
+  }
+
+  // ---- the line of tags over it, and what can be done to those picked
+
+  const tagsLine = known.length ? h('div.kit-tags.kit-own-tags') : null
+  const bar = several ? h('div.kit-own-several') : null
+  const narrow = (one) => {
+    kept.wanted = kept.wanted.includes(one)
+      ? kept.wanted.filter((it) => it !== one)
+      : [...kept.wanted, one]
+    items = shown()
+    place = Math.max(0, items.findIndex(([, , on]) => on))
+    draw()
+  }
+  const say = () => {
+    // Only the tags that would leave something, and those narrowed to.
+    const left = new Set(items.flatMap(([title]) => tagsOf(title)))
+    tagsLine?.replaceChildren(...known.filter((one) => left.has(one))
+      .map((one) => pill(one, kept.wanted.includes(one), () => narrow(one))))
+    if (!bar) return
+    const many = kept.picked.size
+    bar.toggleAttribute('hidden', !many)
+    bar.replaceChildren(...many
+      ? [h('span', { role: 'status' }, `${many} picked`),
+          h('span.kit-space'),
+          ...several.map(([name, run]) => pill(name, false, () => doToAll(run))),
+          pill('None', false, unpick)]
+      : [])
+  }
+
+  // ---- the keyboard
+
   const STEP = {
     ArrowUp: (at) => at - 1,
     ArrowDown: (at) => at + 1,
@@ -6579,34 +7515,93 @@ export const ownList = (given, opts = {}) => {
     End: () => items.length - 1
   }
   list.addEventListener('keydown', (event) => {
-    const lines = [...list.children]
-    const at = lines.findIndex((line) => line.contains(document.activeElement))
-    if (at < 0) return
-    const across = [...lines[at].children]
-    const [row] = across
-    const onRow = document.activeElement === row
-    const side = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
-    if (side) {
-      return across[across.indexOf(document.activeElement) + side]?.focus()
-    }
-    if (!onRow) return
+    const { key } = event
+    const held = document.activeElement
+    const row = rowAt(place)
+    const across = [...row?.parentElement.children ?? []]
+    const side = { ArrowLeft: -1, ArrowRight: 1 }[key]
+    if (side) return across[across.indexOf(held) + side]?.focus()
+    if (held !== row && held !== list) return
     // Picked here and not left to the button, so that it is one pick
     // however the key reached the page.
-    if (event.key === 'Enter' || event.key === ' ') {
+    if (key === 'Enter' || key === ' ') {
       event.preventDefault()
-      return row.click()
+      if (several && event.ctrlKey) return pickTo(place, event)
+      return row?.click()
     }
-    const does = items[at][5]?.find(([, , key]) => key === event.key)
-    if (does) {
+    if (kept.picked.size && key === 'Escape') {
+      event.stopPropagation()
+      return unpick()
+    }
+    if (several && key.toLowerCase() === 'a' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault()
-      return does[1]()
+      kept.picked = new Set(items.map(([title]) => title))
+      return draw()
     }
-    if (!STEP[event.key]) return
+    const [title, , , , , more] = items[place]
+    const many = kept.picked.size && several.find(([, , one]) => one === key)
+    const does = all(title, more).find(([, , one]) => one === key)
+    if (many || does) {
+      event.preventDefault()
+      return many ? doToAll(many[1]) : does[1]()
+    }
+    if (!STEP[key]) return
     event.preventDefault()
-    const to = Math.max(0, Math.min(lines.length - 1, STEP[event.key](at)))
-    lines[to].querySelector('.kit-own-item').focus()
+    if (several && event.shiftKey && !kept.picked.size) anchor = title
+    show(STEP[key](place))
+    if (several && event.shiftKey) pickTo(place, event)
   })
-  return list
+  // The keyboard given back to a row, by whoever drew this one again.
+  list.addEventListener('kit-own-at', ({ detail }) => show(detail))
+  draw()
+  if (long()) watch()
+  return tagsLine || bar
+    ? h('div.kit-own-box', {}, tagsLine, list, bar)
+    : list
+}
+
+// How many rows a list has before only those in sight are drawn, how
+// many more are drawn each way, and how far a press goes before the row
+// is being dragged off.
+const LONG = 120
+const SPARE = 16
+const DRAGGED_OFF = 6
+
+// A row heard as it is pointed at: only by a pointer that is really
+// moving, as a list drawn again under a still one must change nothing.
+// It ends when the pointer is on no row, at Escape, and when the panel
+// goes, whichever list was there when it began.
+const hearing = (kept, { hear, quiet = () => {} }) => {
+  const stop = () => {
+    if (!kept.heard) return
+    kept.heard.watch.abort()
+    kept.heard = null
+    quiet()
+  }
+  const begin = (title) => {
+    const watch = kept.heard?.watch ?? new AbortController()
+    if (!kept.heard) {
+      const on = { signal: watch.signal, capture: true }
+      window.addEventListener('pointermove', ({ target }) => {
+        if (!target.closest?.('.kit-own-item')) stop()
+      }, on)
+      window.addEventListener('keydown', ({ key }) => {
+        if (key === 'Escape') stop()
+      }, on)
+      window.addEventListener('kit-panel', stop, on)
+      document.documentElement.addEventListener('pointerleave', stop,
+        { signal: watch.signal })
+    }
+    kept.heard = { title, watch }
+    hear(title)
+  }
+  return {
+    stop,
+    at: (title, { movementX, movementY }) => {
+      if (!hear || (!movementX && !movementY)) return
+      if (kept.heard?.title !== title) begin(title)
+    }
+  }
 }
 
 // A field to type in to find one of a product's own things: `said()`
@@ -6754,10 +7749,16 @@ const heldIn = (box) => {
   if (at < 0) return null
   // On a row of a list it goes back to the row in the same place, or
   // the last if that one has gone, and never to a row's button.
-  const rows = () => [...box.querySelectorAll('.kit-own-item')]
-  const row = rows().indexOf(document.activeElement)
-  if (row >= 0) {
-    return () => (rows()[Math.min(row, rows().length - 1)] ?? all()[0])?.focus()
+  // A long list draws only what is in sight, so the list is asked.
+  const lists = () => [...box.querySelectorAll('.kit-own-list')]
+  const list = lists().findIndex((el) => el.contains(document.activeElement))
+  const row = document.activeElement.dataset.at
+  if (row) {
+    return () => {
+      const now = lists()[list]
+      if (!now) return all()[0]?.focus()
+      now.dispatchEvent(new CustomEvent('kit-own-at', { detail: Number(row) }))
+    }
   }
   return () => {
     const el = all()[at]
@@ -7788,14 +8789,19 @@ const sendName = (ui) => {
     if (document.activeElement === field) return
     field.value = ui.store.get().sends?.called ?? ''
   }
-  const keep = () => {
-    const name = field.value.trim()
-    if (name === (ui.store.get().sends?.called ?? '')) return
+  const put = (name) => {
     ui.store.receive({
       ...(ui.store.get().sends ?? {}), type: 'sends', called: name
     })
     post({ type: 'call', name })
     changed(ui.p.send)
+  }
+  const keep = () => {
+    const name = field.value.trim()
+    const before = ui.store.get().sends?.called ?? ''
+    if (name === before) return
+    put(name)
+    ui.session.record({ before, after: name, put })
   }
   field.addEventListener('blur', keep)
   field.addEventListener('keydown', (event) => {
@@ -7925,17 +8931,39 @@ const TAKEN = {
     ? `${label} is not here, so it hears silence`
     : 'Waiting for it to send'),
   quiet: (label) => `Nothing is coming from ${label}`,
-  apart: (label) => `${label} is at another sample rate`,
+  apart: (label) => `${label} is at a sample rate too far from this one`,
   taking: (_, late) => (late ? `${late} ms late` : 'On time')
 }
 export const takenSays = ({ stands, late }, label) =>
   (TAKEN[stands] ?? TAKEN.unset)(label, late)
 
-const takeFrom = (ui, k, uid) => {
-  post({ type: 'takes', input: k, peer: uid })
-  changed(ui.p[SENT_KEYS[k]])
+// A step to undo, one with whatever has been done since `began`. The
+// one it took from until now can only be gone back to while it is here.
+const takeFrom = (ui, k, uid, began) => {
+  const { from } = sendersOf(ui, k)
+  const put = (peer) => {
+    post({ type: 'takes', input: k, peer })
+    changed(ui.p[SENT_KEYS[k]])
+  }
+  put(uid)
+  const before = from.uid ?? '0'
+  const known = before !== '0' || (from.id ?? '0') === '0'
+  if (known && before !== uid) {
+    ui.session.record({ before, after: uid, put }, began)
+  }
 }
 const SENT_KEYS = ['key_sent', 'key_sent_2', 'key_sent_3', 'key_sent_4']
+
+// Whether what is sent is waited for, at the foot of the list of who
+// sends it: in a render, or always.
+const waitRows = (ui) => {
+  const wait = ui.p.key_wait
+  if (!wait) return []
+  return ['Wait for it in a render', 'Always wait for it'].map((name, i) =>
+    [name, wait.plain === i + 1, () => {
+      wait.set(wait.plain === i + 1 ? 0 : (i + 1) / 2)
+    }, i ? 'later, on time' : ''])
+}
 
 // The pill that says whose sound a sidechain takes and opens the list
 // of them. `opts.routed` puts the host's own routing at the head of
@@ -7954,8 +8982,9 @@ export const senderPick = (ui, k = 0, opts = {}) => {
       const using = sent.value > 0.5
       const rows = all.map((one) => [
         one.label, one === at && (using || !opts.routed), () => {
-          takeFrom(ui, k, one.uid)
+          const began = ui.session.begun()
           if (!using) sent.set(1)
+          takeFrom(ui, k, one.uid, began)
         }, one.id === '0' ? 'will send' : ''
       ])
       return [
@@ -7965,7 +8994,8 @@ export const senderPick = (ui, k = 0, opts = {}) => {
         ...rows,
         ...(rows.length
           ? []
-          : [['No other DAP plugin is open', false, () => {}]])
+          : [['No other DAP plugin is open', false, () => {}]]),
+        ...(using ? waitRows(ui) : [])
       ]
     }
   })

@@ -24,6 +24,8 @@ A preset is kept by someone who knew at the time that it was worth keeping. Most
 
 9. **Off the host's thread.** The state is handed to one thread for the library, which waits a moment for the last word (some hosts ask at every change, for their undo) and writes. It is waited for before the library can be unloaded.
 
+10. **A whole channel can be brought into a Kit Chain** (added 2026-12-27), as steps after those there are and one step to undo. A host tells no plugin where it stands on its channel, so each is kept with when it was made. A host that opens a project makes its plugins one after another, so that is the order they stand in as far as anyone here can know, and the list says what it goes by, or that the order is not known. One that a Kit Chain holds is kept with a word that it is inside another, as the chain has it as well. What was not in the channel's last save is left out and counted. A step comes unmatched in level, so that it does what it did there, and without how it was sent or whose sound it took, which were the other song's. It is a page of Kit Chain's own list and not of every plugin's Songs, since only a chain can hold what it brings.
+
 ## What this gives up
 
 - A plugin run in a process of its own does not see the host's window or the others of its kind. If nobody names the song nothing is kept, and two of one plugin on one channel can share a file.

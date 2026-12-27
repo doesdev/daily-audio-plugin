@@ -120,6 +120,8 @@ pub struct Board {
     base: *mut u8,
     slots: usize,
     keeps: Keeps,
+    // The number of this process, as those that send from it say it.
+    here: u32,
 }
 
 // Everything reached through `base` is an atomic.
@@ -304,7 +306,16 @@ impl Board {
             base: room.as_ptr() as *mut u8,
             slots,
             keeps: Keeps::Own(room),
+            here: std::process::id(),
         }
+    }
+
+    // One whose every sender says it is in another program.
+    #[cfg(test)]
+    pub(crate) fn own_elsewhere(slots: usize) -> Self {
+        let mut board = Self::own(slots);
+        board.here = 0;
+        board
     }
 
     /// The one every plugin of ours on this machine shares. `None`
@@ -323,6 +334,7 @@ impl Board {
             base: map.base(),
             slots: SLOTS,
             keeps: Keeps::Machine(map),
+            here: std::process::id(),
         };
         board.back(0, front(SLOTS)).then_some(board)
     }
@@ -472,7 +484,7 @@ impl Board {
                     id,
                     named: read_words(&slot.words)?,
                     rate: f32::from_bits(slot.rate.load(Ordering::Relaxed)),
-                    near: slot.process.load(Ordering::Relaxed) == std::process::id(),
+                    near: slot.process.load(Ordering::Relaxed) == self.here,
                     since: slot.since.load(Ordering::Relaxed),
                 })
             })
@@ -494,7 +506,7 @@ impl Board {
     /// anywhere, by looking at the numbers alone: for the audio thread,
     /// when a sender has come since anyone last looked properly.
     pub fn glance(&self, id: u64) -> Option<usize> {
-        let me = std::process::id();
+        let me = self.here;
         let mut far = None;
         for (i, slot) in self.slots().iter().enumerate() {
             if id == 0 || slot.id.load(Ordering::Acquire) != id {
@@ -575,6 +587,11 @@ impl Board {
     /// Whether `slot` answers to `id`.
     pub fn answers(&self, slot: usize, id: u64) -> bool {
         id != 0 && self.slot(slot).id.load(Ordering::Acquire) == id
+    }
+
+    /// Whether the sender in `slot` is in this same process.
+    pub fn is_near(&self, slot: usize) -> bool {
+        self.slot(slot).process.load(Ordering::Relaxed) == self.here
     }
 
     /// How much `slot` has sent, at what rate, and how late it says it

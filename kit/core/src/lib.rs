@@ -22,18 +22,22 @@ pub mod everywhere;
 mod home;
 mod keep;
 mod learn;
+mod less;
 pub mod level;
 pub mod link;
 pub mod look;
+pub mod others;
 mod param;
 pub mod past;
 mod plugin;
+mod recast;
 pub mod round;
 mod runner;
 mod scope;
 pub mod send;
 mod shared;
 mod side;
+pub mod song;
 pub mod state;
 mod typed;
 
@@ -51,6 +55,7 @@ pub use home::Home;
 pub use keep::{Build, Built, Keep, Parts};
 pub use kit_dsp::MOST_BANDS;
 pub use learn::{LEARNABLE, Learn, PRESSES};
+pub use less::{Less, Wants};
 pub use link::{Links, Peer, Tied};
 pub use param::{
     BAND_SETTINGS, BANDS, BYPASS, HELD_LIGHT, HELD_PRISTINE, HELD_WAYS, KEY_FROM, KEY_HEAR, KEY_OF,

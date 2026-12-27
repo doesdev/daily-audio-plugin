@@ -253,6 +253,8 @@ export const chainTask = () => {
   })
   body.addEventListener('drop', (event) => {
     event.preventDefault()
+    // The editor would try it as a preset.
+    event.stopPropagation()
     take(event.dataTransfer?.files[0])
   })
   document.addEventListener('paste', (event) => {

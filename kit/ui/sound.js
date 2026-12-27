@@ -238,7 +238,8 @@ export const soundOf = (ui, opts = {}) => {
     { before: ref, after: { id, name: nameFor(id) }, put }
   ])
   onSide((said) => { if (said?.sound) hear(said.sound) })
-  drops(take)
+  ui.presets.files(take)
+  drops()
   tellSide({ sound: {} })
   return {
     card: () => card,
@@ -260,7 +261,7 @@ const isFile = (event) =>
 
 // A file over any part of the editor is over the whole of it: where to
 // let go is not something to aim at.
-const drops = (take) => {
+const drops = () => {
   const over = h('div.kit-drop', { hidden: '' },
     h('b', {}, 'Let go to play it'))
   document.body.append(over)
@@ -277,13 +278,7 @@ const drops = (take) => {
   window.addEventListener('dragleave', (event) => {
     if (isFile(event)) show(within - 1)
   })
-  window.addEventListener('dragover', (event) => {
-    if (isFile(event)) event.dataTransfer.dropEffect = 'copy'
-  })
-  window.addEventListener('drop', (event) => {
-    show(0)
-    take(event.dataTransfer?.files?.[0])
-  })
+  window.addEventListener('drop', () => show(0))
 }
 
 const WIDE = 320

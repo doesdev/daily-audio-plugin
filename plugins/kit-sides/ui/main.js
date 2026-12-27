@@ -102,10 +102,26 @@ const draw = (ui) => (pen) => {
 }
 
 const PRESETS = [
-  { name: 'Bass in the middle', values: { sides_from: 120 } },
-  { name: 'A little narrower', values: { balance: -30 } },
-  { name: 'A little wider', values: { balance: 30, sides_from: 100 } },
-  { name: 'Mono', values: { balance: -100 } }
+  {
+    name: 'Bass in the middle',
+    tags: ['Bass'],
+    values: { sides_from: 120 }
+  },
+  {
+    name: 'A little narrower',
+    tags: ['Narrow'],
+    values: { balance: -30 }
+  },
+  {
+    name: 'A little wider',
+    tags: ['Wide'],
+    values: { balance: 30, sides_from: 100 }
+  },
+  {
+    name: 'Mono',
+    tags: ['Narrow'],
+    values: { balance: -100 }
+  }
 ]
 
 mount((ui) => [

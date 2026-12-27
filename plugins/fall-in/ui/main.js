@@ -196,49 +196,63 @@ const draw = (ui, sound) => (pen) => {
 }
 
 const PRESETS = [
-  { name: 'A bowl falls in', values: {} },
+  {
+    name: 'A bowl falls in',
+    tags: ['Slow'],
+    values: {}
+  },
   {
     name: 'Bar into a tone',
+    tags: ['Tuned'],
     values: { body: 'Bar', pull: 100, settle: 3000, decay: 12, damp: 30 }
   },
   {
     name: 'Drumhead finds its note',
+    tags: ['Drums', 'Tuned'],
     values: { body: 'Drum', pull: 100, settle: 900, bright: 75, decay: 3 }
   },
   {
     name: 'Half-caught wire',
+    tags: ['Strong'],
     values: { body: 'Wire', pull: 45, settle: 2500, stray: 80 }
   },
   {
     name: 'Hard strikes hold out',
+    tags: ['Drums'],
     values: { pull: 100, settle: 700, hold: 100, bright: 70 }
   },
   {
     name: 'Wide while it settles',
+    tags: ['Wide'],
     values: { pull: 90, settle: 4000, stray: 100, decay: 10 }
   },
   {
     name: 'Never quite in',
+    tags: ['Slow'],
     values: { body: 'Bar', pull: 55, settle: 1500, stray: 100 }
   },
   {
     name: 'Quick and in tune',
+    tags: ['Quick', 'Tuned'],
     values: { pull: 100, settle: 60, hold: 0, decay: 2.5, damp: 60 }
   },
   {
     name: 'Gong comes to order',
+    tags: ['Slow', 'Wide'],
     values: { own: true, pull: 100, settle: 5000, decay: 14, stray: 100 },
     holds: 'Gong',
     brings: 'gong'
   },
   {
     name: 'Glass, a hair out',
+    tags: ['Tuned'],
     values: { own: true, pull: 60, settle: 1200, decay: 5, stray: 80 },
     holds: 'Glass',
     brings: 'glass'
   },
   {
     name: 'Blocks that find a note',
+    tags: ['Quick', 'Tuned'],
     values: { own: true, pull: 100, settle: 350, decay: 1.6, bright: 75 },
     holds: 'Wood',
     brings: 'wood'

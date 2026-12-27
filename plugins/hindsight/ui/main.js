@@ -187,26 +187,32 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'The hits as they were sent',
+    tags: ['Drums'],
     values: { back_1: 100 }
   },
   {
     name: 'The hits back, the bass filled in',
+    tags: ['Drums', 'Bass'],
     values: { back_1: 100, back_2: 100 }
   },
   {
     name: 'Half back, and an edge',
+    tags: ['Drums', 'Gentle'],
     values: { back_1: 50, edge_1: 4, above_1: 5 }
   },
   {
     name: 'Snap without the peak',
+    tags: ['Drums'],
     values: { edge_1: 6, above_1: 3 }
   },
   {
     name: 'The hits pushed past where they were',
+    tags: ['Drums', 'Strong'],
     values: { back_1: 150, edge_1: 3 }
   },
   {
     name: 'The bass a little down, filled in',
+    tags: ['Drums', 'Bass'],
     values: { back_2: 100, level_2: -2 }
   }
 ]

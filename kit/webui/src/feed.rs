@@ -46,6 +46,7 @@ pub fn live(spec: Spec, link: ScopeLink) -> Feed {
     let ticks = Cell::new(0);
     let worded = Cell::new(0);
     let posted: RefCell<Option<Told>> = RefCell::new(None);
+    let shown = Cell::new(0);
     Box::new(move || {
         // What the plugin's own side has meters say comes first, when
         // that has changed, and now and then for a page that opened
@@ -75,6 +76,19 @@ pub fn live(spec: Spec, link: ScopeLink) -> Feed {
             tied.set(linked);
             let link = link.borrow();
             return Some(bridge::links(&spec, &link.as_ref()?.links));
+        }
+        // The other instances, while the page shows them. Every second
+        // tick at most: their meters never rest, and a message a tick is
+        // all there is for everything else too.
+        if tick.is_multiple_of(2)
+            && let Some(scope) = link.borrow().as_ref()
+            && scope.links.others.is_wanted()
+        {
+            let (to, news) = scope.links.others.since(shown.get());
+            shown.set(to);
+            if !news.is_empty() {
+                return Some(bridge::others(&news));
+            }
         }
         if tick % LOOKS == LOOKS / 2 {
             let link = link.borrow();
@@ -120,6 +134,60 @@ pub fn before(link: &ScopeLink, at: u64) -> Option<Option<String>> {
     Some(bridge::before(&scope.past.all(), at))
 }
 
+/// Where the host's song is, for a page that asks for it with `song`:
+/// told whenever it is somewhere else, and not at all to any other.
+#[derive(Default)]
+pub struct SongFeed {
+    wanted: Cell<bool>,
+    sent: RefCell<String>,
+    // How much sound had gone by at the last tick, and how many ticks
+    // have found no more.
+    gone: Cell<(u64, u32)>,
+}
+
+// How many ticks without a block are a host that has stopped: longer
+// than the longest block there is.
+const STOPPED: u32 = 20;
+
+impl SongFeed {
+    /// Whether the message was this one's.
+    pub fn hear(&self, message: &str) -> bool {
+        let Ok(msg) = serde_json::from_str::<serde_json::Value>(message) else {
+            return false;
+        };
+        let ours = msg["type"] == "song";
+        if ours {
+            self.wanted.set(msg["on"] == true);
+            // Whoever asks has been told nothing yet.
+            self.sent.borrow_mut().clear();
+        }
+        ours
+    }
+
+    pub fn tell(&self, link: &ScopeLink) -> Option<String> {
+        let link = link.borrow();
+        let scope = link.as_ref()?;
+        scope.song.watch(self.wanted.get());
+        if !self.wanted.get() {
+            return None;
+        }
+        let (gone, still) = self.gone.get();
+        let written = scope.written();
+        let still = if written == gone {
+            still.saturating_add(1)
+        } else {
+            0
+        };
+        self.gone.set((written, still));
+        let said = bridge::song(&scope.song.now()?, still < STOPPED);
+        if *self.sent.borrow() == said {
+            return None;
+        }
+        self.sent.replace(said.clone());
+        Some(said)
+    }
+}
+
 /// Does what the page asks of MIDI learn and of linking. `learn`
 /// with a setting's id has it wait for a controller, `learn` with
 /// none stops the waiting, and `forget` frees a setting from its
@@ -139,7 +207,10 @@ pub fn before(link: &ScopeLink, at: u64) -> Option<Option<String>> {
 /// equalisers is open, and with none that neither is. `call`
 /// names this instance for those that take its sound, and `takes` has
 /// sidechain `input` take the sound of the instance `peer`, or with no
-/// peer of nobody.
+/// peer of nobody. `watch` has the page told of every other instance,
+/// for a few seconds from each time it says so, `have` being those whose
+/// lists it holds, and `unwatch` ends it; `put` sets `key` of the
+/// instance `peer` to `value`, from nought to one.
 pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
     Box::new(move |text| {
         let Ok(msg) = serde_json::from_str::<serde_json::Value>(text) else {
@@ -257,6 +328,23 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                     0
                 });
             }
+            (Some("watch"), Some(scope), _) => {
+                let have = msg.get("have").and_then(|have| have.as_array());
+                let have: Vec<u64> = have
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|uid| uid.as_str()?.parse().ok())
+                    .collect();
+                scope.links.others.watch(&have);
+            }
+            (Some("unwatch"), Some(scope), _) => scope.links.others.stop(),
+            (Some("put"), Some(scope), _) => {
+                let key = msg.get("key").and_then(|key| key.as_str());
+                let value = msg.get("value").and_then(|value| value.as_f64());
+                if let (Some(peer), Some(key), Some(value)) = (peer, key, value) {
+                    scope.links.others.put(peer, key, value);
+                }
+            }
             (Some("around"), Some(scope), _) => {
                 let set = msg.get("set").and_then(|s| s.as_str());
                 scope.watch_eq(EqSet::ALL.into_iter().find(|one| Some(one.name()) == set));
@@ -264,7 +352,7 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
             (
                 Some(
                     "learn" | "forget" | "press" | "tie" | "untie" | "alone" | "default" | "rule"
-                    | "hear" | "around" | "call" | "takes",
+                    | "hear" | "around" | "call" | "takes" | "watch" | "unwatch" | "put",
                 ),
                 _,
                 _,
@@ -547,6 +635,56 @@ mod tests {
         let long = "x".repeat(kit::MOST_STEPS);
         assert!(hear(&format!(r#"{{"type":"steps","data":"{long}"}}"#)));
         assert!(steps(&link).flatten().unwrap().len() < 100);
+    }
+
+    #[test]
+    fn a_page_that_asks_is_told_where_the_song_is_as_it_moves() {
+        let (link, scope) = linked();
+        let feed = SongFeed::default();
+        let at = |beats| kit::Transport {
+            playing: true,
+            tempo: Some(120.0),
+            beats: Some(beats),
+            signature: Some((4, 4)),
+            ..kit::Transport::default()
+        };
+        let block = |beats| {
+            scope.song.note(&at(beats));
+            scope.push(0.0, 0.0, 0.0);
+        };
+        // Nobody asked: nothing is told, or noted.
+        assert_eq!(feed.tell(&link), None);
+        block(1.0);
+        assert_eq!(scope.song.now(), None);
+
+        assert!(!feed.hear(r#"{"type":"songs"}"#));
+        assert!(feed.hear(r#"{"type":"song","on":true}"#));
+        assert_eq!(feed.tell(&link), None);
+        block(9.5);
+        let told =
+            |said: Option<String>| -> Value { serde_json::from_str(&said.unwrap()).unwrap() };
+        let first = told(feed.tell(&link));
+        assert_eq!(first["bars"], 2);
+        assert_eq!(first["bar"], 8.0);
+        assert_eq!(first["playing"], true);
+        // Once for each place it is at.
+        block(9.5);
+        assert_eq!(feed.tell(&link), None);
+        block(10.0);
+        assert_eq!(told(feed.tell(&link))["beats"], 10.0);
+
+        // A host that runs it no more is not playing, though it said so.
+        let last: Vec<_> = (0..60).filter_map(|_| feed.tell(&link)).collect();
+        assert_eq!(last.len(), 1);
+        assert_eq!(told(last.first().cloned())["playing"], false);
+        block(10.5);
+        assert_eq!(told(feed.tell(&link))["playing"], true);
+
+        // A page that comes after is told, though nothing has moved.
+        assert!(feed.hear(r#"{"type":"song","on":true}"#));
+        assert!(feed.tell(&link).is_some());
+        assert!(feed.hear(r#"{"type":"song","on":false}"#));
+        assert_eq!(feed.tell(&link), None);
     }
 
     // Answers the page with what it was told, twice over.
@@ -832,6 +970,56 @@ mod tests {
             .filter(|msg| msg["type"] == "learn")
             .count();
         assert_eq!(again, 1);
+    }
+
+    #[test]
+    fn the_page_sees_every_other_instance_and_sets_one() {
+        let made = || {
+            let shared = Arc::new(kit::Shared::new(&SPEC));
+            let running = kit::link::start(&shared, SPEC).expect("a port");
+            (shared, running)
+        };
+        let ((here, _one), (there, _two)) = (made(), made());
+        let link: ScopeLink = Rc::new(RefCell::new(Some(here.scope())));
+        let (hear, feed) = (learner(SPEC, link.clone()), live(SPEC, link));
+        let uid = there.scope().links.own().to_string();
+        there.set(0, 0.25);
+        // What the feed says of that one, asked for as a page does.
+        let told = |have: &str, wants: &dyn Fn(&Value) -> bool| {
+            (0..1500).find_map(|_| {
+                assert!(hear(&format!(r#"{{"type":"watch","have":[{have}]}}"#)));
+                std::thread::sleep(std::time::Duration::from_millis(3));
+                let msg: Value = serde_json::from_str(&feed()?).ok()?;
+                let list = msg.get("list")?.as_array()?;
+                let one = list.iter().find(|one| one["uid"] == uid)?;
+                wants(one).then(|| one.clone())
+            })
+        };
+        assert_eq!(
+            told("", &|_| true).map(|one| one["uid"].clone()),
+            Some(uid.clone().into())
+        );
+        let whole = told("", &|one| one["values"][0] == 0.25).expect("told");
+        assert_eq!(whole["rows"].as_array().unwrap().len(), SPEC.params.len());
+        assert_eq!(whole["rows"][0]["key"], SPEC.params[0].key);
+        assert_eq!(whole["rows"][0]["kind"], "range");
+        assert_eq!(whole["own"], SPEC.own);
+
+        // Set from here, it is so there, and only that is told.
+        let key = SPEC.params[0].key;
+        assert!(hear(&format!(
+            r#"{{"type":"put","peer":"{uid}","key":"{key}","value":0.75}}"#
+        )));
+        let have = format!("{uid:?}");
+        let moved = told(&have, &|one| one["values"][0] == 0.75).expect("moved");
+        assert_eq!(there.value(0), Some(0.75));
+        assert!(moved.get("rows").is_none());
+        assert!(hear(r#"{"type":"unwatch"}"#));
+        assert!(!here.scope().links.others.is_wanted());
+        // Words that are not whole set nothing.
+        assert!(hear(&format!(
+            r#"{{"type":"put","peer":"{uid}","key":"{key}"}}"#
+        )));
     }
 
     #[test]
