@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- See and set every DAP plugin that is open from any one of them: Every instance, in the header, lists them in the order of your tracks, each with its bypass, its level and its main settings. Type a few letters to find one, and choose it to have all of its settings in front of you. Undo takes back what you moved.
+- Two hundred and fifty-six plugins can be open at once and know of one another, where it was sixty-four.
 - The loudness meter says how often each loudness was heard, and measures five channels as the broadcasters' standard weighs them. A new piece, `Course`, keeps how loud a song was from beginning to end in a fixed size, whatever its length. Kit Meters is the first to show it.
 - A plugin that takes its sidechain from Kit Send or another plugin can wait for it, in a render or always, so the two are on time whichever the host runs first. The host is told how long.
 - A sent sidechain works between programs at different sample rates, and where the host works tracks far ahead, where it was silent.

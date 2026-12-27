@@ -373,9 +373,9 @@ impl IConnectionPointTrait for Ear {
     }
 }
 
-// A channel's attributes as a host hands them over: its name, and
-// nothing else asked for.
-struct Channel(Vec<(IAttributeList_::AttrID, Vec<TChar>)>);
+// A channel's attributes as a host hands them over: its name, which of
+// its channels it is where it says, and nothing else asked for.
+struct Channel(Vec<(IAttributeList_::AttrID, Vec<TChar>)>, Option<i64>);
 
 fn words(text: &str) -> Vec<TChar> {
     text.encode_utf16().collect()
@@ -390,8 +390,16 @@ impl IAttributeListTrait for Channel {
         kResultFalse
     }
 
-    unsafe fn getInt(&self, _id: IAttributeList_::AttrID, _value: *mut int64) -> tresult {
-        kResultFalse
+    unsafe fn getInt(&self, id: IAttributeList_::AttrID, value: *mut int64) -> tresult {
+        let asked = unsafe { std::ffi::CStr::from_ptr(id) };
+        let index = unsafe { std::ffi::CStr::from_ptr(ChannelContext::kChannelIndexKey) };
+        let (Some(at), Some(value)) =
+            (self.1.filter(|_| asked == index), unsafe { value.as_mut() })
+        else {
+            return kResultFalse;
+        };
+        *value = at;
+        kResultOk
     }
 
     unsafe fn setFloat(&self, _id: IAttributeList_::AttrID, _value: f64) -> tresult {
@@ -450,13 +458,18 @@ impl Host {
     /// As a host does when the plugin's channel is named or renamed.
     /// Whether the plugin listens for it at all.
     pub fn name_track(&self, name: &str) -> bool {
+        self.place_track(name, None)
+    }
+
+    /// The same, saying which of the host's channels it is, from one.
+    pub fn place_track(&self, name: &str, at: Option<i64>) -> bool {
         let Some(listener) = self.controller.cast::<ChannelContext::IInfoListener>() else {
             return false;
         };
-        let channel = ComWrapper::new(Channel(vec![(
-            ChannelContext::kChannelNameKey,
-            words(name),
-        )]));
+        let channel = ComWrapper::new(Channel(
+            vec![(ChannelContext::kChannelNameKey, words(name))],
+            at,
+        ));
         let list = channel.to_com_ptr::<IAttributeList>().expect("a list");
         unsafe { listener.setChannelContextInfos(list.as_ptr()) == kResultOk }
     }
@@ -901,7 +914,7 @@ impl Host {
     pub fn save_said(&self, kind: Option<&str>, path: &str) -> Vec<u8> {
         let mut said = vec![(PresetAttributes::kFilePathStringType, words(path))];
         said.extend(kind.map(|kind| (PresetAttributes::kStateType, words(kind))));
-        let list = ComWrapper::new(Channel(said));
+        let list = ComWrapper::new(Channel(said, None));
         let stream = ComWrapper::new(Said {
             stream: Stream::of(&[], Manner::PLAIN),
             list: list.to_com_ptr::<IAttributeList>().expect("a list"),

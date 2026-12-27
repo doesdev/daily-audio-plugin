@@ -26,6 +26,7 @@ mod less;
 pub mod level;
 pub mod link;
 pub mod look;
+pub mod others;
 mod param;
 pub mod past;
 mod plugin;

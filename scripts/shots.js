@@ -608,6 +608,17 @@ export const crowded = `(() => {
   }).map((el) => el.className)
 })()`
 
+// What can be pressed or moved and says nothing of itself with help on,
+// by its words: nothing, in an editor that is finished. A menu's items
+// and what puts a thing away say what they are.
+export const unhelped = `import('./kit/kit.js').then(({ tipFor }) =>
+  [...document.querySelectorAll('#app button, #app [role=slider]')]
+    .filter((el) => el.checkVisibility({ visibilityProperty: true }) &&
+      !el.closest('.kit-pop') &&
+      !el.matches('.kit-done, .kit-back, .kit-widen') && !tipFor(el))
+    .map((el) => (el.getAttribute('aria-label') || el.textContent).trim() +
+      ' (' + el.className + ')'))`
+
 const shoot = async (browser, url, scene, size) => {
   const tab = await openScene(browser, url, scene, size)
   try {

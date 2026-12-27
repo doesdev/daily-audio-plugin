@@ -9,11 +9,12 @@ import {
   ironCurve, linkNames, linkState, linkedTo, prefsFor, textFit, tubeCurve,
   ago, placeSaid, plainOf, presetBy, presetIn, presetMoves, presetValues, presetWords,
   presetsIn, presetsTagged, recorded, redone, reduce, songsBy, tagFor, tagsFrom,
-  takenSays, tidyOf, twiceOf, undone
+  takenSays, tidyOf, twiceOf, undone, groupsOf, mainOf, othersIn
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
 import {
-  FILES, LIMITED, PARAMS, SCENES, SENDS, SONGS, TAKEN, openGallery, withGallery
+  FILES, LIMITED, OTHERS, PARAMS, SCENES, SENDS, SONGS, TAKEN, openGallery,
+  withGallery
 } from '../../scripts/gallery.js'
 import { STEPS, crowded, sound } from '../../scripts/shots.js'
 
@@ -3797,6 +3798,135 @@ test('instances are told apart, and each stands somewhere to a setting', (assert
   ])
 })
 
+test('every instance is in the order of the host\'s tracks, and found by any word', (assert) => {
+  const peers = [
+    { uid: '1', name: 'Undertow', track: 'Bass', order: 3 },
+    { uid: '2', name: 'Kit Limiter' },
+    { uid: '3', name: 'Undertow', track: 'Drum Bus', order: 0 },
+    { uid: '4', name: 'Aftersound', track: 'Bass', order: 3 }
+  ]
+  const uids = (typed) => othersIn(peers, typed).map(({ uid }) => uid).join('')
+  // Those the host says nothing of come last.
+  assert.is(uids(), '3412')
+  assert.is(uids('undertow'), '31')
+  assert.is(uids('  bass UNDER '), '1')
+  assert.is(uids('nothing'), '')
+
+  const rows = [
+    { key: 'kind', kind: 'list', group: '' },
+    { key: 'drive', kind: 'range', group: 'Tone' },
+    { key: 'mix', kind: 'range', group: 'Mix' },
+    { key: 'bypass', kind: 'list', group: '' }
+  ]
+  const main = (own) => mainOf({ rows, own }).map(({ row }) => row.key)
+  // Its own numbers, or the kit's where it has none of its own.
+  assert.deepEqual(main(2), ['drive'])
+  assert.deepEqual(main(1), ['drive', 'mix'])
+  assert.deepEqual(groupsOf({ rows, own: 2 }, 'Undertow'), [
+    { title: 'Undertow', ats: [0, 1] },
+    { title: 'Mix', ats: [2] },
+    { title: 'Others', ats: [3] }
+  ])
+})
+
+test('every other instance is seen and set from one', async (assert) => {
+  const row = (uid, rest = '') => `[data-uid="${uid}"] ${rest}`
+  const names = `[...document.querySelectorAll('.kit-other-name b')]
+    .map((el) => el.textContent)`
+  const last = async (tab, type) =>
+    (await posted(tab)).filter((msg) => msg.type === type).at(-1)
+  await onGallery('tone', [['tell', OTHERS.links]], async (tab) => {
+    await click(tab, '.kit-tool.kit-others')
+    // It asks to be told of them, and says what it has.
+    assert.deepEqual(await last(tab, 'watch'), { type: 'watch', have: [] })
+    assert.deepEqual(await tab.evaluate(names),
+      ['Drum Bus', 'Bass', 'Keys', 'Kit Limiter'])
+    assert.is(await text(tab, row(2, '.kit-other-none')), 'Asking it')
+    await STEPS.tell(tab, [OTHERS.told])
+    assert.is(await text(tab, row(1, '[data-key="drive"] output')), '12.0 dB')
+    assert.true(await has(tab, `${row(2).trim()}[data-bypassed]`))
+    // The first is chosen, and all it has is in the sheet, by group.
+    assert.true(await has(tab, `${row(2).trim()}[data-chosen="true"]`))
+    await click(tab, row(1, '.kit-other-name'))
+    assert.is(await text(tab, '.kit-others-all [data-key="tone"] output'), '-30 %')
+    await click(tab, { sel: '.kit-others-all [role="tab"]', text: 'Mix' })
+    assert.is(await text(tab, '.kit-others-all [data-key="mix"] output'), '100 %')
+
+    // The way in is in Settings too, where a header has no room for it,
+    // and in the list a setting is linked from.
+    await click(tab, '.kit-back')
+    await click(tab, '.kit-tool.kit-settings')
+    await click(tab, { sel: '.kit-drawer [role="tab"]', text: 'Instances' })
+    await click(tab, { sel: '.kit-drawer .kit-option', text: 'Open' })
+    assert.true(await has(tab, '.kit-others'))
+    await click(tab, '.kit-back')
+    await STEPS.menu(tab, [`${key('drive')} .kit-scrub`])
+    await click(tab, {
+      sel: '.kit-pop button', text: 'Link Drive with other instances'
+    })
+    await click(tab, '.kit-see-others')
+    await STEPS.tell(tab, [OTHERS.told])
+
+    // Moved here, that one is told, and it stands there in both places.
+    await STEPS.focus(tab, [row(1, '[data-key="drive"]')])
+    await STEPS.key(tab, ['Delete'])
+    assert.deepEqual(await last(tab, 'put'),
+      { type: 'put', peer: '1', key: 'drive', value: 0 })
+    assert.is(await text(tab, row(1, '[data-key="drive"] output')), '0.0 dB')
+    await click(tab, row(1, '.kit-other-power'))
+    assert.deepEqual(await last(tab, 'put'),
+      { type: 'put', peer: '1', key: 'bypass', value: 1 })
+    assert.true(await has(tab, `${row(1).trim()}[data-bypassed]`))
+    // And what it is moved to there is shown here.
+    await tab.evaluate('new Promise((done) => setTimeout(done, 600))')
+    await STEPS.tell(tab, [{
+      type: 'others',
+      list: [{ uid: '1', values: [0.75, 0.35, 0.8, 1, 0.5, 0] }]
+    }])
+    assert.is(await text(tab, row(1, '[data-key="drive"] output')), '18.0 dB')
+    assert.false(await has(tab, `${row(1).trim()}[data-bypassed]`))
+    // Both moves are steps back from here, once it is all put away too.
+    await click(tab, '.kit-back')
+    assert.is((await last(tab, 'unwatch')).type, 'unwatch')
+    await click(tab, '.kit-undo')
+    assert.deepEqual(await last(tab, 'put'),
+      { type: 'put', peer: '1', key: 'bypass', value: 0 })
+    await click(tab, '.kit-undo')
+    assert.deepEqual(await last(tab, 'put'),
+      { type: 'put', peer: '1', key: 'drive', value: 0.5 })
+    assert.deepEqual(tab.errors, [])
+  })
+})
+
+test('one that goes leaves the list, and nothing moves under a hand', async (assert) => {
+  await onGallery('tone', [['tell', OTHERS.links]], async (tab) => {
+    await click(tab, '.kit-tool.kit-others')
+    await STEPS.tell(tab, [OTHERS.told])
+    await tab.evaluate(`document.querySelector('[data-uid="1"]').held = true`)
+    const held = 'document.querySelector(\'[data-uid="1"]\')?.held ?? null'
+    // Values and levels alone make no row again.
+    await STEPS.tell(tab, [{
+      type: 'others', list: [{ uid: '1', levels: [0.9] }]
+    }])
+    assert.is(await tab.evaluate(held), true)
+    const gone = structuredClone(OTHERS.links)
+    gone.peers = gone.peers.filter(({ uid }) => uid !== '2')
+    await STEPS.tell(tab, [gone])
+    assert.false(await has(tab, '[data-uid="2"]'))
+    assert.is(await text(tab, '.kit-others-count'), '3 open')
+    await tab.evaluate(`(() => {
+      const field = document.querySelector('.kit-task-extra .kit-find')
+      field.value = 'limiter'
+      field.dispatchEvent(new Event('input'))
+    })()`)
+    assert.is(await text(tab, '.kit-others-count'), '1 of 3')
+    await STEPS.tell(tab, [{ ...gone, peers: [] }])
+    assert.is(await text(tab, '.kit-others > .kit-other-none'),
+      'No other DAP instance is open')
+    assert.deepEqual(tab.errors, [])
+  })
+})
+
 test('a sender goes by what it is called, and how it stands is said', (assert) => {
   const { sends } = reduce(EMPTY, SENDS)
   assert.is(EMPTY.sends, null)
@@ -6634,7 +6764,7 @@ test('a plugin\'s own header pieces take fewer words before a tool goes', async 
     assert.false(await tab.evaluate(seen('.kit-long')))
     assert.true(await tab.evaluate(seen('.kit-short')))
     // The tempo stays, and every tool after it: the words went first.
-    assert.is(await tab.evaluate(fold), 'tight full density theme own')
+    assert.is(await tab.evaluate(fold), 'tight full density theme others own')
     assert.true(await tab.evaluate(seen('.kit-clock-tempo')))
     assert.false(await tab.evaluate(seen('.kit-clock-place')))
     assert.true(await tab.evaluate(seen('.kit-undo')))
@@ -6680,11 +6810,11 @@ test('a header with room for its tools hides none of them', async (assert) => {
     await STEPS.tell(tab, [{ type: 'full', on: false }])
     await STEPS.wait(tab, [100])
     assert.is(await tab.evaluate(hidden),
-      'kit-copy kit-density kit-full kit-theme')
+      'kit-copy kit-density kit-full kit-others kit-theme')
     assert.is(await tab.evaluate(over), 0)
 
     await tab.send('Emulation.setDeviceMetricsOverride', {
-      width: 990, height: 536, deviceScaleFactor: 2, mobile: false
+      width: 1040, height: 536, deviceScaleFactor: 2, mobile: false
     })
     await tab.evaluate('new Promise((resolve) => setTimeout(resolve, 200))')
     assert.is(await tab.evaluate(hidden), '')

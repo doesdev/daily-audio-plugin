@@ -1099,7 +1099,7 @@ fn line(parts: &[&str]) -> String {
         .join("\t")
 }
 
-fn row_line(what: &str, row: &Param) -> String {
+pub(crate) fn row_line(what: &str, row: &Param) -> String {
     let mut parts = vec![
         what.to_string(),
         row.key.to_string(),
@@ -1171,13 +1171,25 @@ pub struct Row {
     pub choices: Vec<String>,
     pub unit: String,
     pub default: f64,
-    floor: String,
+    /// What it says at the bottom of its range, if not the number.
+    pub floor: String,
     as_a_number: Option<Param>,
     // What a guest's own plugin calls the values it has lately had.
     words: Vec<(f64, String)>,
 }
 
 impl Row {
+    // One from a line of its own (`row_line`).
+    pub(crate) fn told(line: &str) -> Option<Self> {
+        Self::read(&line.split('\t').map(taken).collect::<Vec<_>>())
+    }
+
+    /// What it is, for a page to draw: nothing for one that chooses
+    /// among names.
+    pub fn number(&self) -> Option<Kind> {
+        self.as_a_number.as_ref().map(|number| number.kind)
+    }
+
     fn read(parts: &[String]) -> Option<Self> {
         let [what, key, title, group, default, floor, kind, rest @ ..] = parts else {
             return None;

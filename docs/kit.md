@@ -304,6 +304,10 @@ A plugin takes it in three places. In `PARAMS`, the bands' settings: A plugin wi
 
 `kit_dsp::Frames::new(Frames::size_for(rate, ms))` and then `next(first, second, |spectra| ..)` a sample take two sounds apart and put them back together, `delay()` samples late: a frame and a sixteenth. The function is called once a frame, every `step()` samples, with the two spectra to change where they stand: bin `k` is at `k * rate / size()` Hz. The two share one transform, so an effect steered by a second sound has it nearly free, and one with no second sound gives nought. Left alone, both come back as they were. Measure in it and change in the same call, so the change lies over exactly what was measured. Keep a gain smooth from bin to bin: one that jumps smears in time. Roundabout is the first plugin on it (43 ms frames).
 
+### Every instance
+
+Nothing is written in a plugin for this. Every instance answers another that shows it (`crate::others` in `kit/core/src/others.rs`): its rows once, where each setting stands when that changes, and its meters some twenty times a second, all off the audio thread and only while it is asked, which is said again every second. The four settings a row shows are the first four numbers of the plugin's own, so put what matters most first in the spec: a preset's bars are drawn from the same four.
+
 ### Being looked at, and looking
 
 Every plugin can be looked at by another (`kit::look`, `docs/decisions/0018`), with nothing written: what comes in beside what goes out, its settings and each move of one, what it costs, its saved state, and a trial of a sound on a copy of it that nobody hears. The suite's `looked_at_it_is_what_it_was` holds it to sounding the same meanwhile. The one looking is a plugin with a side: `hand.others().here()` says who is open and `hand.others().have_look(uid)` gives a `Look` at one. It keeps the look alive with `go_on()`, at least once in four seconds.

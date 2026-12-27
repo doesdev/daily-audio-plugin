@@ -271,7 +271,9 @@
       "id": "explains-itself",
       "what": "Learning what a control does without a manual",
       "covers": [
-        "foot"
+        "foot",
+        "tipFor",
+        "helped"
       ],
       "leaders": [
         {
@@ -847,12 +849,15 @@
     },
     {
       "id": "linking",
-      "what": "Moving one setting in several instances at once",
+      "what": "Moving one setting in several instances at once, and seeing and setting them all from one",
       "covers": [
         "linkNames",
         "linkState",
         "linkedTo",
-        "canGoAlone"
+        "canGoAlone",
+        "othersIn",
+        "mainOf",
+        "groupsOf"
       ],
       "leaders": [
         {
@@ -866,11 +871,11 @@
           "source": "https://www.fabfilter.com/help/pro-q/using/instance-list"
         }
       ],
-      "ours": "Any setting of any DAP instance links to the same setting of any others, across different plugins, from a right-click on it: every open instance is listed with a box, one that has no such setting is dimmed, and All takes every one that has. Bypass links from the power button, and a whole Tube or Transformer window from its button or from inside it, where a mark names who it is linked with. A linked control wears a mark. A value crosses in its own units and stops at the other's range. Where the link is made it can be told to keep the distance between its ends instead, in the setting's own units or as a ratio for a pitch, so one channel stands a little over the rest and still follows them; an end that meets its limit goes back to its distance when there is room, and after the project is opened again. One end is moved alone, and keeps the distance it is left at, by a drag with Alt or from its menu until it is told to move with the others again; it follows them all the while, and a link at one value becomes one that keeps its distance for it. Links are saved with the project. Nothing touches the audio thread, and the host is told of a linked move as it is of an editor's. Past Slate's groups in linking setting by setting and across different plugins. Each instance is named by the track it is on, as its host names it, and then its plugin: VST3's channel context and CLAP's track info both give it, and a renamed track is heard of within a second. A host that does not say leaves the plugin's name and a number.",
-      "verdict": "under",
-      "gap": "Another instance cannot be opened or seen from here, where Pro-Q 4 lists and edits them all. Linking any one setting, across different plugins, and moving one end alone are past what it links.",
-      "next": "A list of every instance with what matters most of each to see and move, which Kit Introspect's map is the start of.",
-      "looked": "2026-12-26",
+      "ours": "Any setting of any DAP instance links to the same setting of any others, across different plugins, from a right-click on it: every open instance is listed with a box, one that has no such setting is dimmed, and All takes every one that has. Bypass links from the power button, and a whole Tube or Transformer window from its button or from inside it, where a mark names who it is linked with. A linked control wears a mark. A value crosses in its own units and stops at the other's range. Where the link is made it can be told to keep the distance between its ends instead, in the setting's own units or as a ratio for a pitch, so one channel stands a little over the rest and still follows them; an end that meets its limit goes back to its distance when there is room, and after the project is opened again. One end is moved alone, and keeps the distance it is left at, by a drag with Alt or from its menu until it is told to move with the others again; it follows them all the while, and a link at one value becomes one that keeps its distance for it. Links are saved with the project. Nothing touches the audio thread, and the host is told of a linked move as it is of an editor's. Past Slate's groups in linking setting by setting and across different plugins. Each instance is named by the track it is on, as its host names it, and then its plugin: VST3's channel context and CLAP's track info both give it, and a renamed track is heard of within a second. A host that does not say leaves the plugin's name and a number. Every other instance there is can be seen and set from any one of them (Every instance, in the header, in Settings and where a link is made): a row each, in the order of the host's tracks where it says, with bypass, how loud it goes out and the four settings that matter most of it, found by typing any word of it, and all of its settings by group for the one that is chosen. That is every plugin of ours and every setting each has, where Pro-Q 4's list is of four of its maker's. What is moved from there is told to that one's own host, moves whatever it is linked with, and is a step to undo here. Up to 256 can be open and know one another. None of it costs anything until somebody looks: then each says where it stands when that changes, and its meters some twenty times a second, off the audio thread.",
+      "verdict": "meets",
+      "gap": "Pro-Q 4 draws each instance in its list as the thing it is, its curve over its spectrum, and can pin tracks and keep sets of them; ours shows each by its level and its numbers. Seen through the test hosts only: whether a real host says where its tracks stand is not known for each.",
+      "next": "An instance's own small picture in its row, from what its page already draws. A row pinned.",
+      "looked": "2026-12-27",
       "proof": [
         "two_instances_find_each_other_and_a_linked_setting_moves_both",
         "a_value_crosses_in_its_own_units_and_stops_at_the_others_range",
@@ -891,7 +896,17 @@
         "a link that keeps the distance is chosen where links are made, and said",
         "one_end_is_moved_alone_and_keeps_its_new_distance",
         "an_end_of_a_link_at_one_value_moved_alone_makes_it_one_that_keeps_distance",
-        "a linked setting moves alone from its menu, or for a drag with Alt"
+        "a linked setting moves alone from its menu, or for a drag with Alt",
+        "every_other_instance_can_be_seen_and_set_from_one",
+        "what_is_set_from_another_moves_what_it_is_linked_with",
+        "one_that_nobody_looks_at_any_longer_says_nothing_more",
+        "a_list_too_long_for_one_datagram_comes_whole",
+        "an_editor_is_told_what_is_new_and_the_whole_of_one_it_lacks",
+        "more_than_sixty_four_can_be_open_and_all_know_one_another",
+        "where_the_host_puts_a_track_is_what_other_instances_hear",
+        "the_page_sees_every_other_instance_and_sets_one",
+        "every other instance is seen and set from one",
+        "one that goes leaves the list, and nothing moves under a hand"
       ]
     },
     {

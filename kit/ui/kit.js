@@ -1864,6 +1864,9 @@ export const EMPTY = {
   // and every other instance as { uid, name, track, keys: { key:
   // group } }, its track being its host's name for where it sits.
   links: null,
+  // The other instances as they are shown here, by their numbers, while
+  // they are: { own, rows, meters, values, levels }, as each has told.
+  others: {},
   // Whose sound goes where, where the host side has it: what this
   // instance is called and whether it is sending, `takers` that have
   // its sound, `taken`, the sender of each of its sidechains and how
@@ -1965,6 +1968,16 @@ export const reduce = (state, msg) => {
     // A person's standing word on quality, where the host has one.
     const { everywhere = null } = msg
     return { ...state, links, everywhere }
+  }
+  // What is new of the other instances: each is told in parts, and
+  // `none` is that they are looked at no longer.
+  if (msg.type === 'others') {
+    if (msg.none) return { ...state, others: {} }
+    const others = { ...state.others }
+    msg.list.forEach(({ uid, ...news }) => {
+      others[uid] = { values: [], levels: [], ...others[uid], ...news }
+    })
+    return { ...state, others }
   }
   if (msg.type === 'sends') {
     const { type, ...sends } = msg
@@ -3177,6 +3190,9 @@ export const ICONS = {
   // Two sliders: settings. Not a sun, which would say brightness.
   settings: 'M4 6.5h6M14 6.5h2M12 4.7a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 1 0 ' +
     '0-3.6M4 13.5h2M10 13.5h6M8 11.7a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 1 0 0-3.6',
+  // Rows, each with its mark: every instance there is.
+  others: 'M4.5 5.5h.01M8 5.5h7.500M4.5 10h.01M8 10h7.500M4.5 14.5h.01M8 ' +
+    '14.5h7.500',
   help: 'M7.4 7.6a2.7 2.7 0 1 1 3.9 2.4c-.8.5-1.3 1-1.3 2M10 14.6v.2',
   power: 'M10 3.5v6M6.2 5.8a5.5 5.5 0 1 0 7.6 0',
   grow: 'M4.5 8V4.5H8M12 4.5h3.5V8M15.5 12v3.5H12M8 15.5H4.5V12',
@@ -3275,7 +3291,9 @@ const showTip = (anchor, said) => {
 
 // Gives `el` a tooltip: `say(help)` is `{ title, text }`, or nothing
 // for none; `help` is whether help is on. A press puts it away.
+const tips = new WeakMap()
 const tipped = (el, say) => {
+  tips.set(el, say)
   const open = () => {
     const help = document.documentElement.dataset.help === 'true'
     clearTimeout(tipTimer)
@@ -3291,6 +3309,17 @@ const tipped = (el, say) => {
   ;['pointerleave', 'pointerdown', 'focusout'].forEach((name) =>
     el.addEventListener(name, hideTip))
   return el
+}
+
+// What help says of `el`, or of the nearest thing round it that it says
+// anything of: its words, or nothing. A check reads it, so that no
+// button goes without (`unhelped` in scripts/shots.js).
+export const tipFor = (el) => {
+  for (let at = el; at; at = at.parentElement) {
+    const said = tips.get(at)?.(true)
+    if (said?.text) return said.text
+  }
+  return ''
 }
 
 // The foot of the sheet says what a control is while the pointer is
@@ -3458,6 +3487,12 @@ const marked = (el, handle, ui, tag) => {
   })
   show()
 }
+
+// Has a button of no setting's say what it does while help is on, as a
+// setting does. `about` is the words, or what gives them.
+export const helped = (el, title, about) => tipped(el, (help) => (help
+  ? { title, text: typeof about === 'function' ? about() : about }
+  : null))
 
 // The menu every setting has, whatever shows it, and its marks beside
 // its name. `type` types a value where the control shows one, and
@@ -4117,6 +4152,9 @@ export const tools = (ui) => {
     if (state.values !== prev.values) copy.disabled = !session.apart
   })
   show()
+  const others = tool('others', 'others', 'Every instance', () =>
+    openOthers(ui),
+  'Every other DAP instance that is open, to see and to set from here.')
   const settings = tool('settings', 'settings', 'Settings', () =>
     toggleDrawer('settings', settingsPanel(ui)),
   'Theme, density, how the meters move, and fine drag.')
@@ -4124,8 +4162,8 @@ export const tools = (ui) => {
     capsule(undo, redo),
     capsule(compare, copy),
     sending(ui),
-    capsule(screenSwitch(ui), densitySwitch(), themeSwitch(), settings,
-      helpSwitch()),
+    capsule(screenSwitch(ui), densitySwitch(), themeSwitch(), others,
+      settings, helpSwitch()),
     matcher(ui),
     power(ui)
   ]
@@ -4168,14 +4206,15 @@ export const header = (ui, opts = {}) => {
 // each staying away for every step after it (`kit.css` reads them
 // from `data-fold`). First the gaps close up and the preset's name takes one
 // width, whatever it is. Then only what has another home goes: the
-// whole screen, density and the theme, all in Settings, which stays,
+// whole screen, density, the theme and every instance, all in Settings,
+// which stays,
 // and the arrows beside
 // the preset, whose list stays. Last, undo and redo, which the keyboard still does.
 // Between them a plugin's own pieces take the fewer words they have
 // (`shorter`). Nothing of the plugin's own goes that it has not said
 // may, and nothing that is the only way to something.
 const FOLDS = [
-  'tight', 'full', 'density', 'theme', 'own', 'copy', 'steps', 'undo'
+  'tight', 'full', 'density', 'theme', 'others', 'own', 'copy', 'steps', 'undo'
 ]
 
 const folding = (bar) => {
@@ -4322,8 +4361,11 @@ export const openTasks = (tabs, opts = {}) => {
 }
 
 // A pill that starts something: opening a task, say.
-export const starts = (name, run) =>
-  h('button.kit-option.kit-starts', { type: 'button', onclick: run }, name)
+export const starts = (name, run, about = '') => {
+  const button = h('button.kit-option.kit-starts',
+    { type: 'button', onclick: run }, name)
+  return about ? helped(button, name, about) : button
+}
 
 // ---- the host's song, and a clock in the header
 
@@ -5411,6 +5453,7 @@ const linkPanel = (ui, title, handles, back) => () => {
       h('b.kit-panel-title', {}, `Link ${title}`),
       count,
       h('span.kit-space'),
+      pill('See them', false, () => openOthers(ui), '.kit-see-others'),
       all,
       none,
       pill('Done', false, back ?? closePanel, '.kit-done')),
@@ -5420,6 +5463,306 @@ const linkPanel = (ui, title, handles, back) => () => {
         h('span.kit-options', {}, ways), way),
     list
   ]
+}
+
+// ---- every instance there is, seen and set from this one
+
+// The other instances in the order of the host's tracks where it says,
+// those it says nothing of after them, and then by name: each with the
+// name a person tells it apart by.
+export const othersIn = (peers, typed = '') => {
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean)
+  return linkNames(peers)
+    .map((peer, at) => ({ peer, at }))
+    .sort((a, b) =>
+      (a.peer.order ?? Infinity) - (b.peer.order ?? Infinity) ||
+      a.peer.label.localeCompare(b.peer.label) || a.at - b.at)
+    .map(({ peer }) => peer)
+    .filter(({ label, track = '', name }) => words.every((word) =>
+      `${label} ${track} ${name}`.toLowerCase().includes(word)))
+}
+
+// What matters most of one, to have beside its name: the first of its
+// own settings that are numbers, and of one with none of its own the
+// first it has. `of` is how many.
+export const mainOf = ({ rows, own }, of = 4) => {
+  const numbers = (list) => list.filter(({ row }) => row.kind === 'range')
+  const all = rows.map((row, at) => ({ row, at }))
+  const mine = numbers(all.slice(0, own))
+  return (mine.length ? mine : numbers(all)).slice(0, of)
+}
+
+// Its settings by the group each is in, its own first.
+export const groupsOf = ({ rows, own }, name) => {
+  const by = new Map()
+  rows.forEach((row, at) => {
+    const group = at < own ? name : row.group || 'Others'
+    by.set(group, [...(by.get(group) ?? []), at])
+  })
+  return [...by].map(([title, ats]) => ({ title, ats }))
+}
+
+// How often the host is told that they are still being looked at, how
+// long one moved here is where it was put whatever is still told of it,
+// and how long one may take to answer before it is said not to.
+const WATCHES_MS = 1000
+const PUT_MS = 500
+const ANSWERS_MS = 3000
+
+// A setting as small as a name and its number, with the line under
+// them, for a row that holds several. Worked as a value is.
+const small = (handle, ui) => {
+  const said = h('output.kit-small-said')
+  const show = () => {
+    if (!said.dataset.editing) said.textContent = handle.text
+    el.style.setProperty('--to', handle.value)
+    el.setAttribute('aria-valuetext', handle.text)
+  }
+  const type = typeOver(said, handle, () => show())
+  said.addEventListener('dblclick', (event) => {
+    event.stopPropagation()
+    type()
+  })
+  const el = h('div.kit-control.kit-small', {
+    'data-key': handle.row.key,
+    tabindex: 0,
+    role: 'slider',
+    'aria-label': handle.row.title,
+    style: '--from: 0'
+  }, h('span.kit-title', {}, handle.row.title), said,
+  h('div.kit-line', {}, h('i.kit-line-fill')))
+  handle.on(show)
+  show()
+  adjustable(el, handle, el, ui, { type })
+  settled(el, handle, ui, { type })
+  return hinted(el, ui, handle)
+}
+
+// Every other DAP instance on the glass, a row each: on or bypassed,
+// what it is and where, how loud it goes out, and the few settings that
+// matter most of it. The one that is chosen has all of its settings in
+// the sheet. What is moved here is moved there as in its own editor,
+// and is a step to undo in this one.
+const openOthers = (ui) => {
+  const { store, session } = ui
+  const heard = new Map()
+  const puts = new Map()
+  const since = performance.now()
+  let typed = ''
+  let chosen = null
+  let tab = 0
+
+  const of = (uid) => store.get().others[uid]
+  const onOther = (uid) => (fn) => {
+    heard.set(uid, [...(heard.get(uid) ?? []), fn])
+  }
+  const told = (uid) => (heard.get(uid) ?? []).forEach((fn) => fn())
+
+  // Where a setting of one stands: where it was put from here, until
+  // the other has had time to say so itself.
+  const stands = (uid, at) => {
+    const put = puts.get(`${uid} ${at}`)
+    if (put && performance.now() < put.until) return put.norm
+    return of(uid)?.values[at] ?? 0
+  }
+  const handleOf = (uid, at) => {
+    const row = of(uid).rows[at]
+    const plain = () => plainOf(row, stands(uid, at))
+    return ownHandle(session, row, {
+      now: plain,
+      put: (to) => {
+        const norm = normOf(row, to)
+        puts.set(`${uid} ${at}`,
+          { norm, until: performance.now() + PUT_MS })
+        post({ type: 'put', peer: uid, key: row.key, value: norm })
+        told(uid)
+      },
+      on: onOther(uid),
+      said: () => row.floor && plain() <= row.lo ? row.floor : null
+    })
+  }
+
+  const switchOf = (uid, label) => {
+    const at = of(uid).rows.findIndex(({ key }) => key === 'bypass')
+    if (at < 0) return null
+    const handle = handleOf(uid, at)
+    const button = h('button.kit-tool.kit-other-power', {
+      type: 'button',
+      onclick: () => handle.set(handle.value > 0.5 ? 0 : 1)
+    }, icon('power'))
+    const show = () => {
+      const on = handle.value <= 0.5
+      button.setAttribute('aria-pressed', on)
+      button.setAttribute('aria-label',
+        `${label} is ${on ? 'on. Bypass it' : 'bypassed. Turn it on'}`)
+      button.closest('.kit-other')?.toggleAttribute('data-bypassed', !on)
+    }
+    handle.on(show)
+    return Object.assign(button, { show })
+  }
+
+  // The level it goes out at: the last there is a meter of.
+  const levelOf = (uid) => {
+    const at = of(uid).meters.findLastIndex(({ kind }) => kind === 'level')
+    if (at < 0) return null
+    const lit = ZONES.map(({ name }) => h(`i.kit-segment.kit-zone-${name}`))
+    const show = () => zoneFills(of(uid)?.levels[at] ?? 0).forEach((fill, i) =>
+      lit[i].style.setProperty('--fill', String(Number(fill.toFixed(3)))))
+    onOther(uid)(show)
+    show()
+    return h('div.kit-segments', { 'aria-hidden': 'true' }, lit)
+  }
+
+  const rowOf = (peer) => {
+    const { uid, label, name } = peer
+    const whole = of(uid)?.rows
+    const late = performance.now() - since > ANSWERS_MS
+    const where = peer.called || peer.track
+    const power = whole ? switchOf(uid, label) : null
+    const el = h('div.kit-other', {
+      'data-uid': uid, 'data-chosen': String(uid === chosen)
+    },
+    power ?? h('span.kit-other-power'),
+    h('button.kit-other-name', {
+      type: 'button',
+      'aria-pressed': String(uid === chosen),
+      'aria-label': `${label}. All of its settings`,
+      disabled: !whole,
+      onclick: () => choose(uid)
+    }, h('b', {}, where || label), h('small', {}, where ? name : '')),
+    h('div.kit-other-level', {}, whole ? levelOf(uid) : null),
+    whole
+      ? h('div.kit-other-main', {}, mainOf(of(uid)).map(({ at }) =>
+        small(handleOf(uid, at), ui)))
+      : h('p.kit-other-none', {}, late
+        ? 'It does not answer: it may be from before this could be asked'
+        : 'Asking it'))
+    power?.show()
+    return el
+  }
+
+  const list = h('div.kit-others', { role: 'group', 'aria-label': 'Instances' })
+  const all = h('div.kit-others-all')
+  const count = h('span.kit-others-count', { role: 'status' })
+  const find = ownFind('Find one', {
+    said: () => typed,
+    heard: (words) => {
+      typed = words
+      draw()
+    }
+  })
+
+  const drawAll = () => {
+    const peer = linkNames(store.get().links?.peers ?? [])
+      .find(({ uid }) => uid === chosen)
+    const one = of(chosen)
+    if (!peer || !one?.rows) {
+      return all.replaceChildren(h('p.kit-own-none', {},
+        'Choose one to have all of its settings here'))
+    }
+    const tabs = groupsOf(one, peer.name)
+    tab = Math.min(tab, tabs.length - 1)
+    const strip = h('div.kit-drawer-tabs', { role: 'tablist' },
+      tabs.map(({ title }, i) => h('button.kit-drawer-tab', {
+        type: 'button',
+        role: 'tab',
+        'aria-selected': String(i === tab),
+        onclick: () => {
+          tab = i
+          draw()
+        }
+      }, title)))
+    const slid = all.querySelector('.kit-drawer-tabs')?.scrollLeft ?? 0
+    all.replaceChildren(
+      h('div.kit-others-bar', {}, strip,
+        h('span.kit-others-count', {}, peer.track ? peer.label : '')),
+      rows(ui, tabs[tab].ats.map((at) => handleOf(chosen, at))))
+    strip.scrollLeft = slid
+  }
+
+  // Which there are, and of which of them there is anything to show:
+  // until one of those changes no row is made again, so none goes from
+  // under a hand.
+  let drawn = null
+  const shape = () => {
+    const { links, others } = store.get()
+    return JSON.stringify([
+      (links?.peers ?? []).map(({ uid, name, track, called, order }) =>
+        [uid, name, track, called, order, Boolean(others[uid]?.rows)]),
+      performance.now() - since > ANSWERS_MS
+    ])
+  }
+  const draw = () => {
+    drawn = shape()
+    heard.clear()
+    const { links, others } = store.get()
+    const peers = links?.peers ?? []
+    const shown = othersIn(peers, typed)
+    // The first there is to show is chosen, until another is.
+    if (!peers.some(({ uid }) => uid === chosen)) {
+      chosen = shown.find(({ uid }) => others[uid]?.rows)?.uid ?? null
+    }
+    count.textContent = !peers.length
+      ? ''
+      : typed ? `${shown.length} of ${peers.length}` : `${peers.length} open`
+    const top = list.scrollTop
+    list.replaceChildren(...shown.map(rowOf))
+    if (!shown.length) {
+      list.append(h('p.kit-other-none', {}, peers.length
+        ? `None goes by "${typed.trim()}"`
+        : 'No other DAP instance is open'))
+    }
+    list.scrollTop = top
+    drawAll()
+  }
+  const choose = (uid) => {
+    if (uid === chosen) return
+    chosen = uid
+    tab = 0
+    draw()
+    list.querySelector(`[data-uid="${uid}"] .kit-other-name`)?.focus()
+  }
+  // The arrows go from one to the next.
+  list.addEventListener('keydown', (event) => {
+    const by = { ArrowUp: -1, ArrowDown: 1 }[event.key]
+    if (!by || !event.target.matches('.kit-other-name')) return
+    event.preventDefault()
+    const names = [...list.querySelectorAll('.kit-other-name:not(:disabled)')]
+    names[names.indexOf(event.target) + by]?.focus()
+  })
+
+  const watch = () => post({
+    type: 'watch',
+    have: Object.entries(store.get().others)
+      .filter(([, one]) => one.rows).map(([uid]) => uid)
+  })
+  openTask('others', [
+    glass(
+      taskHeader('Every instance', { extra: [count, find] }),
+      list),
+    sheet(all)
+  ])
+  draw()
+  watch()
+  const off = store.on((state, prev) => {
+    if (state.others === prev.others && state.links === prev.links) return
+    if (shape() !== drawn) return draw()
+    Object.keys(state.others)
+      .filter((uid) => state.others[uid] !== prev.others[uid]).forEach(told)
+  })
+  const turn = setInterval(() => {
+    if (shape() !== drawn) draw()
+    watch()
+  }, WATCHES_MS)
+  const done = () => {
+    if (list.isConnected) return
+    window.removeEventListener('kit-task', done)
+    clearInterval(turn)
+    off()
+    post({ type: 'unwatch' })
+    store.receive({ type: 'others', none: true })
+  }
+  window.addEventListener('kit-task', done)
 }
 
 // ---- panels: the sheet turned over to something else for a moment
@@ -6364,6 +6707,10 @@ const settingsPanel = (ui) => () => {
     // Only where there is somewhere to keep them.
     ['Songs', ui.store.get().files ? songRows(ui) : []],
     ['Controllers', boundRows(ui)],
+    ['Instances', [
+      ['Every instance', 'See and set all that are open', ['Open'], null,
+        () => openOthers(ui)]
+    ]],
     [ui.name, qualityRows(ui, kept)]
   ].filter(([, rows]) => rows.length)
   // Theme files that were left out, each with why, and where they go.

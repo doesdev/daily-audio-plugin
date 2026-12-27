@@ -355,6 +355,26 @@ fn the_track_a_host_names_is_what_other_instances_hear() {
 }
 
 #[test]
+fn where_the_host_puts_a_track_is_what_other_instances_hear() {
+    let host = Host::load::<Gain>(48_000.0, 64);
+    let spec = kit::Spec::of::<Gain>();
+    let shared = std::sync::Arc::new(kit::Shared::new(&spec));
+    let running = kit::link::start(&shared, spec);
+    assert!(running.is_some(), "a port to link on");
+    let order = || {
+        let peers = shared.scope().links.peers();
+        peers.into_iter().find(|p| p.track == "Third bus")?.order
+    };
+    // The format counts channels from one.
+    assert!(host.place_track("Third bus", Some(3)));
+    let from = std::time::Instant::now();
+    while order() != Some(2) {
+        assert!(from.elapsed().as_secs() < 5, "it was never told");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+#[test]
 fn meters_are_told_to_the_host_at_an_editors_pace_whatever_the_buffer() {
     // A level that never stops moving, at the smallest buffers a
     // person runs: told every block it would be thousands a second.

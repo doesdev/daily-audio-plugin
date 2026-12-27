@@ -28,6 +28,7 @@
 //! where it is put is its distance from then on.
 
 use crate::everywhere::{self, Everywhere, Rule};
+use crate::others::{self, Asking, Others, Telling};
 use crate::{BEGIN, END, SET, Shared};
 use crate::{Kind, Param, Spec};
 use std::io::ErrorKind;
@@ -41,7 +42,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 pub const LINKABLE: usize = 512;
 /// The ports instances take, one each: so at most this many at once.
 pub const FIRST_PORT: u16 = 47_310;
-pub const PORTS: u16 = 64;
+pub const PORTS: u16 = 256;
+// Those every instance says it is here to each time, whether or not
+// anyone is known to listen: all there were in builds from before there
+// were more, which know of one another in no other way. Of the rest so
+// many are tried each time, in turn, and whoever is known always.
+const ALWAYS: u16 = 64;
+const IN_TURN: u16 = 32;
 
 /// Set in the number of a group whose ends keep their distance. Every
 /// number `fresh` makes is under it, so no link made before this kind
@@ -172,6 +179,9 @@ pub struct Peer {
     /// Whether it knows of links that keep their distance. One from
     /// before them says nothing of it, and is not asked.
     pub keeps: bool,
+    /// Where its track stands among the host's, from the first, if the
+    /// host has said.
+    pub order: Option<u32>,
     /// Each setting it has, by key, and the group that is in.
     pub keys: Vec<(String, u64)>,
 }
@@ -227,6 +237,57 @@ pub enum Said {
     /// Let the one with this number be looked at (`crate::look`):
     /// yourself, or one that you hold.
     Look(u64),
+    /// Tell whoever listens at `port` what you have to set and where
+    /// it stands (`crate::others`). It has the first `have` of your
+    /// rows.
+    Watch {
+        port: u16,
+        have: usize,
+    },
+    /// Rows `from` on of the `of` that `uid` has, a line each, the
+    /// first `own` of its settings being its own.
+    Rows {
+        uid: u64,
+        from: usize,
+        of: usize,
+        own: usize,
+        lines: Vec<String>,
+    },
+    /// Where each setting of `uid` stands, from nought to one.
+    Values {
+        uid: u64,
+        values: Vec<f64>,
+    },
+    /// What each of its meters reads.
+    Levels {
+        uid: u64,
+        levels: Vec<f64>,
+    },
+    /// Put your `key` at `norm`, as your own editor would.
+    Put {
+        key: String,
+        norm: f64,
+    },
+}
+
+// Numbers as finely as a setting is told, and no longer than need be.
+fn numbers(values: &[f64]) -> String {
+    let each: Vec<String> = values
+        .iter()
+        .map(|v| {
+            let text = format!("{v:.7}");
+            let short = text.trim_end_matches('0').trim_end_matches('.');
+            short.to_string()
+        })
+        .collect();
+    each.join(",")
+}
+
+fn numbered(text: &str) -> Option<Vec<f64>> {
+    text.split(',')
+        .filter(|one| !one.is_empty())
+        .map(|one| one.parse().ok().filter(|v: &f64| v.is_finite()))
+        .collect()
 }
 
 pub fn encode(said: &Said) -> String {
@@ -237,7 +298,7 @@ pub fn encode(said: &Said) -> String {
             // What was added since comes last: an instance from before
             // it was told reads the rest and stops.
             format!(
-                "{magic}\there\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                "{magic}\there\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                 peer.uid,
                 peer.port,
                 peer.name.replace(['\t', '\n'], " "),
@@ -245,7 +306,8 @@ pub fn encode(said: &Said) -> String {
                 peer.track.replace(['\t', '\n'], " "),
                 peer.called.replace(['\t', '\n'], " "),
                 peer.id,
-                u8::from(peer.keeps)
+                u8::from(peer.keeps),
+                peer.order.map_or(String::new(), |at| at.to_string())
             )
         }
         Said::Set {
@@ -273,11 +335,31 @@ pub fn encode(said: &Said) -> String {
             format!("{magic}\trule\t{}\t{}", rule.name(), u8::from(*on))
         }
         Said::Look(uid) => format!("{magic}\tlook\t{uid}"),
+        Said::Watch { port, have } => format!("{magic}\twatch\t{port}\t{have}"),
+        Said::Rows {
+            uid,
+            from,
+            of,
+            own,
+            lines,
+        } => {
+            let lines = lines.join("\n");
+            format!("{magic}\trows\t{uid}\t{from}\t{of}\t{own}\n{lines}")
+        }
+        Said::Values { uid, values } => {
+            format!("{magic}\tvalues\t{uid}\t{}", numbers(values))
+        }
+        Said::Levels { uid, levels } => {
+            format!("{magic}\tlevels\t{uid}\t{}", numbers(levels))
+        }
+        Said::Put { key, norm } => format!("{magic}\tput\t{key}\t{norm}"),
     }
 }
 
 /// `None` for anything that is not one of ours, whoever sent it.
 pub fn decode(text: &str) -> Option<Said> {
+    // Only a list of rows has more than one line.
+    let (text, lines) = text.split_once('\n').unwrap_or((text, ""));
     let mut parts = text.split('\t');
     if parts.next()? != magic() {
         return None;
@@ -301,6 +383,7 @@ pub fn decode(text: &str) -> Option<Said> {
             called: parts.next().unwrap_or("").to_string(),
             id: parts.next().and_then(|id| id.parse().ok()).unwrap_or(0),
             keeps: parts.next() == Some("1"),
+            order: parts.next().and_then(|at| at.parse().ok()),
         }),
         "set" => Said::Set {
             group: parts.next()?.parse().ok()?,
@@ -339,6 +422,29 @@ pub fn decode(text: &str) -> Option<Said> {
             },
         },
         "look" => Said::Look(parts.next()?.parse().ok()?),
+        "watch" => Said::Watch {
+            port: parts.next()?.parse().ok()?,
+            have: parts.next()?.parse().ok()?,
+        },
+        "rows" => Said::Rows {
+            uid: parts.next()?.parse().ok()?,
+            from: parts.next()?.parse().ok()?,
+            of: parts.next()?.parse().ok()?,
+            own: parts.next()?.parse().ok()?,
+            lines: lines.lines().map(String::from).collect(),
+        },
+        "values" => Said::Values {
+            uid: parts.next()?.parse().ok()?,
+            values: numbered(parts.next()?)?,
+        },
+        "levels" => Said::Levels {
+            uid: parts.next()?.parse().ok()?,
+            levels: numbered(parts.next()?)?,
+        },
+        "put" => Said::Put {
+            key: parts.next()?.to_string(),
+            norm: parts.next()?.parse().ok().filter(|v: &f64| v.is_finite())?,
+        },
         _ => return None,
     };
     Some(said)
@@ -360,6 +466,8 @@ pub struct Links {
     version: AtomicU64,
     peers: Mutex<Vec<Peer>>,
     track: Mutex<String>,
+    // Where that stands among the host's, plus one: nought until said.
+    order: AtomicU64,
     asks: Mutex<Vec<(u64, Said)>>,
     // What is to be said to every instance, and where defaults are
     // kept on this machine, if the instance was told.
@@ -370,6 +478,8 @@ pub struct Links {
     /// A person's standing word on quality, as this instance has heard
     /// it.
     pub everywhere: Everywhere,
+    /// The other instances, for as long as the editor shows them.
+    pub others: Others,
 }
 
 impl Default for Links {
@@ -385,11 +495,13 @@ impl Default for Links {
             version: AtomicU64::new(0),
             peers: Mutex::default(),
             track: Mutex::default(),
+            order: AtomicU64::new(0),
             asks: Mutex::default(),
             tells: Mutex::default(),
             kept: Mutex::default(),
             quiet: AtomicBool::new(false),
             everywhere: Everywhere::default(),
+            others: Others::default(),
         }
     }
 }
@@ -532,6 +644,19 @@ impl Links {
 
     pub fn track(&self) -> String {
         self.track.lock().map(|t| t.clone()).unwrap_or_default()
+    }
+
+    /// Where that track stands among the host's, from the first.
+    pub fn set_order(&self, order: Option<u32>) {
+        let to = order.map_or(0, |at| u64::from(at) + 1);
+        if self.order.swap(to, Ordering::AcqRel) != to {
+            self.changed();
+        }
+    }
+
+    pub fn order(&self) -> Option<u32> {
+        let at = self.order.load(Ordering::Acquire);
+        at.checked_sub(1).and_then(|at| u32::try_from(at).ok())
     }
 
     /// Every other instance heard from lately.
@@ -718,6 +843,10 @@ struct Station {
     // datagram went astray.
     told: Vec<Said>,
     said: Instant,
+    // Which of the ports are tried in turn next.
+    turn: u16,
+    asking: Asking,
+    telling: Telling,
 }
 
 fn to(port: u16) -> SocketAddrV4 {
@@ -745,6 +874,7 @@ impl Station {
             port: self.port,
             track: links.track(),
             keeps: true,
+            order: links.order(),
             keys: self
                 .spec
                 .params
@@ -755,12 +885,57 @@ impl Station {
         })
     }
 
-    fn announce(&mut self, links: &Links) {
+    // Says who this is: to `everyone`, whether or not anyone is there,
+    // as it starts, and from then on to whoever is known, to the ports
+    // always tried and to some of the rest in turn. A new one says so
+    // to everyone, so the turns only mend what was lost.
+    fn announce(&mut self, links: &Links, everyone: bool) {
         let here = self.here(links);
-        (FIRST_PORT..FIRST_PORT + PORTS)
-            .filter(|port| *port != self.port)
-            .for_each(|port| self.send(port, &here));
+        let known: Vec<u16> = links.peers().iter().map(|peer| peer.port).collect();
+        let rest = PORTS - ALWAYS;
+        let turn = self.turn;
+        let in_turn = |at: u16| at >= ALWAYS && (at - ALWAYS + rest - turn) % rest < IN_TURN;
+        (0..PORTS)
+            .map(|at| (at, FIRST_PORT + at))
+            .filter(|(at, port)| everyone || *at < ALWAYS || in_turn(*at) || known.contains(port))
+            .filter(|(_, port)| *port != self.port)
+            .for_each(|(_, port)| self.send(port, &here));
+        self.turn = (turn + IN_TURN) % rest;
         self.said = Instant::now();
+    }
+
+    // Shows this one to whoever looks at the others, and the others to
+    // whoever looks here (`crate::others`).
+    fn show(&mut self, shared: &Shared, links: &Links) {
+        let peers = links.peers();
+        let port_of = |uid: u64| peers.iter().find(|p| p.uid == uid).map(|p| p.port);
+        let uids: Vec<u64> = peers.iter().map(|p| p.uid).collect();
+        for (uid, have) in self.asking.due(&links.others, &uids) {
+            if let Some(port) = port_of(uid) {
+                let port_here = self.port;
+                self.send(
+                    port,
+                    &Said::Watch {
+                        port: port_here,
+                        have,
+                    },
+                );
+            }
+        }
+        for (uid, key, norm) in self.asking.puts(&links.others) {
+            if let Some(port) = port_of(uid) {
+                self.send(port, &Said::Put { key, norm });
+            }
+        }
+        let Some(due) = self.telling.due(shared) else {
+            return;
+        };
+        let uid = links.uid();
+        let values = due.values.map(|values| Said::Values { uid, values });
+        let levels = due.levels.map(|levels| Said::Levels { uid, levels });
+        for said in values.iter().chain(&levels) {
+            due.ports.iter().for_each(|port| self.send(*port, said));
+        }
     }
 
     // The plain value of setting `index` as a peer should take it: a
@@ -931,15 +1106,60 @@ impl Station {
                         },
                     );
                 }
-                self.announce(links);
+                self.announce(links, false);
             }
             Said::Rule { rule, on } => links.ruled(rule, on),
             Said::Look(uid) => shared.scope().looks.asked_for(uid, links.own()),
             Said::Leave { key } => {
                 if let Some(index) = self.index_of(&key) {
                     links.set_group(index, 0);
-                    self.announce(links);
+                    self.announce(links, false);
                 }
+            }
+            Said::Watch { port, have } => {
+                if !(FIRST_PORT..FIRST_PORT + PORTS).contains(&port) {
+                    return;
+                }
+                self.telling.asked(port, have == 0);
+                let (uid, of, own) = (links.uid(), others::rows_of(&self.spec), self.spec.own);
+                for (from, lines) in others::lacking(&self.spec, have) {
+                    self.send(
+                        port,
+                        &Said::Rows {
+                            uid,
+                            from,
+                            of,
+                            own,
+                            lines,
+                        },
+                    );
+                }
+            }
+            Said::Rows {
+                uid,
+                from,
+                of,
+                own,
+                lines,
+            } => links.others.listed(uid, from, of, own, &lines),
+            Said::Values { uid, values } => links.others.valued(uid, values),
+            Said::Levels { uid, levels } => links.others.levelled(uid, levels),
+            Said::Put { key, norm } => {
+                let Some(index) = self.index_of(&key) else {
+                    return;
+                };
+                let norm = norm.clamp(0.0, 1.0);
+                if shared
+                    .value(index)
+                    .is_none_or(|now| (now - norm).abs() < 1e-9)
+                {
+                    return;
+                }
+                // Not noted as seen, as what a peer's link says is: it
+                // is a move made here, and news to whatever this
+                // setting is linked with.
+                shared.set(index, norm);
+                shared.edit(index, BEGIN | SET | END);
             }
             Said::Take { plugin, key, plain } => {
                 let meant = plugin.is_empty() || plugin == self.spec.info.name;
@@ -1101,7 +1321,7 @@ impl Station {
             self.say(shared, links, &peers, uid, &said);
             self.asked.push((uid, said, now));
         }
-        self.announce(links);
+        self.announce(links, false);
     }
 
     fn say(&self, shared: &Shared, links: &Links, peers: &[Peer], uid: u64, said: &Said) {
@@ -1242,11 +1462,14 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
         asked: Vec::new(),
         told: Vec::new(),
         said: Instant::now(),
+        turn: 0,
+        asking: Asking::default(),
+        telling: Telling::default(),
     };
     let run = move || {
         // Room for the longest there is: every setting of an equaliser,
         // each linked.
-        let mut buf = vec![0u8; 32_768];
+        let mut buf = vec![0u8; 65_536];
         let mut first = true;
         let mut trying = crate::look::Trying::default();
         let mut tended = Instant::now();
@@ -1260,8 +1483,8 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
             let scope = shared.scope();
             let links = &scope.links;
             if first || station.said.elapsed() >= SAYS {
+                station.announce(links, first);
                 first = false;
-                station.announce(links);
                 station.forget(links);
                 station.ask_again(&shared, links);
                 station.tell_again(&shared, links);
@@ -1276,11 +1499,11 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
                     Ok(got) => got,
                     // Windows answers a datagram sent to a port no one
                     // holds by failing a later read here, once for
-                    // each, and saying it is here to sixty-three
+                    // each, and saying it is here to hundreds of
                     // ports leaves that many waiting in front of what
                     // the peers said. They are stepped over, not
                     // taken for an empty queue.
-                    Err(e) if e.kind() == ErrorKind::ConnectionReset && refused < 256 => {
+                    Err(e) if e.kind() == ErrorKind::ConnectionReset && refused < 1024 => {
                         refused += 1;
                         continue;
                     }
@@ -1303,6 +1526,7 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
             station.broadcast(links, false);
             station.settle(&shared, links);
             station.tell(&shared, links);
+            station.show(&shared, links);
             if tended.elapsed() >= TENDS || scope.sends.hurried() {
                 scope.sends.tend(&shared);
                 scope.looks.tend(&shared, &mut trying);
@@ -1518,6 +1742,7 @@ pub(crate) mod tests {
                 called: String::new(),
                 id: 0,
                 keeps: true,
+                order: Some(4),
                 keys: vec![("drive".into(), 0), ("bypass".into(), 901)],
             }),
             Said::Here(Peer {
@@ -1528,6 +1753,7 @@ pub(crate) mod tests {
                 called: String::new(),
                 id: 0,
                 keeps: false,
+                order: None,
                 keys: vec![],
             }),
             Said::Set {
@@ -1553,6 +1779,29 @@ pub(crate) mod tests {
                 ago: 1010,
             },
             Said::Leave { key: "mix".into() },
+            Said::Watch {
+                port: 47_312,
+                have: 12,
+            },
+            Said::Rows {
+                uid: 5,
+                from: 12,
+                of: 14,
+                own: 3,
+                lines: vec!["setting\tdrive\tDrive".into(), "meter\tout".into()],
+            },
+            Said::Values {
+                uid: 5,
+                values: vec![0.0, 1.0, 0.1234567],
+            },
+            Said::Levels {
+                uid: 5,
+                levels: vec![],
+            },
+            Said::Put {
+                key: "drive".into(),
+                norm: 0.25,
+            },
         ];
         for said in cases {
             assert_eq!(decode(&encode(&said)), Some(said));
@@ -1569,6 +1818,8 @@ pub(crate) mod tests {
             "DAP1\trule\tlouder\t1",
             "DAP1\trule\trenders-best\tyes",
             "DAP1\there\t1\t2\tName\tdrive",
+            "DAP1\tvalues\t1\t0.5,NaN",
+            "DAP1\tput\tdrive\tinf",
         ] {
             assert_eq!(decode(&here(junk)), None, "{junk:?}");
         }
@@ -1584,6 +1835,7 @@ pub(crate) mod tests {
                 called: String::new(),
                 id: 0,
                 keeps: false,
+                order: None,
                 keys: vec![("mix".into(), 0)],
             })
         );
@@ -1959,6 +2211,7 @@ pub(crate) mod tests {
                 called: String::new(),
                 id: 0,
                 keeps: true,
+                order: Some(4),
                 keys: vec![("drive".into(), group)],
             });
             assert!(until(|| {
@@ -2268,5 +2521,152 @@ pub(crate) mod tests {
         }
         // That one: other tests' instances come and go beside this.
         assert!(until(|| !la.links.peers().iter().any(|p| p.uid == gone)));
+    }
+
+    // One of the others as `a` is told of it, once `done` holds of it.
+    fn seen(a: &Instance, uid: u64, done: impl Fn(&others::Other) -> bool) -> bool {
+        until(|| {
+            a.scope().links.others.watch(&[uid]);
+            let all = a.scope().links.others.all();
+            all.iter().any(|one| one.uid == uid && done(one))
+        })
+    }
+
+    #[test]
+    fn every_other_instance_can_be_seen_and_set_from_one() {
+        let (a, b) = (instance(&WIDE), instance(&NARROW));
+        let uid = met(&a, &b);
+        // Nothing is told until somebody looks.
+        assert!(a.scope().links.others.all().is_empty());
+        put(&b, &NARROW, 1, 3.0);
+        assert!(seen(&a, uid, |one| one.is_whole()
+            && (one.values[1] - 0.25).abs() < 1e-6));
+        let all = a.scope().links.others.all();
+        let one = all.iter().find(|one| one.uid == uid).unwrap();
+        let said: Vec<_> = one
+            .rows
+            .iter()
+            .zip(&one.values)
+            .map(|(row, at)| (row.title.as_str(), row.text(*at)))
+            .collect();
+        assert_eq!(
+            said,
+            [("Bypass", "Off".to_string()), ("Drive", "3.00 dB".into())]
+        );
+
+        // Put from here, it is there, and that one's host is told.
+        a.scope().links.others.put(uid, "drive", 0.5);
+        assert!(until(|| at(&b, &NARROW, 1) == 6.0));
+        assert_eq!(b.take_edit(1), BEGIN | SET | END);
+        assert!(seen(&a, uid, |one| (one.values[1] - 0.5).abs() < 1e-6));
+        // And what it is moved to there is told here.
+        put(&b, &NARROW, 1, 9.0);
+        assert!(seen(&a, uid, |one| (one.values[1] - 0.75).abs() < 1e-6));
+        // What it has not is nobody's to put.
+        a.scope().links.others.put(uid, "nothing", 0.5);
+        std::thread::sleep(Duration::from_millis(60));
+        assert_eq!(at(&b, &NARROW, 1), 9.0);
+    }
+
+    #[test]
+    fn what_is_set_from_another_moves_what_it_is_linked_with() {
+        let (a, b, c) = (instance(&WIDE), instance(&NARROW), instance(&WIDE));
+        let uid = met(&a, &b);
+        let far = met(&b, &c);
+        b.scope().links.tie(1, "drive", far, false);
+        assert!(until(|| c.scope().links.group(0) != 0));
+        a.scope().links.others.put(uid, "drive", 1.0);
+        assert!(until(|| at(&b, &NARROW, 1) == 12.0));
+        assert!(until(|| at(&c, &WIDE, 0) == 12.0));
+    }
+
+    #[test]
+    fn one_that_nobody_looks_at_any_longer_says_nothing_more() {
+        let (a, b) = (instance(&WIDE), instance(&NARROW));
+        let uid = met(&a, &b);
+        assert!(seen(&a, uid, others::Other::is_whole));
+        a.scope().links.others.stop();
+        assert!(until(|| a.scope().links.others.all().is_empty()));
+        put(&b, &NARROW, 1, 7.0);
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(a.scope().links.others.all().is_empty());
+    }
+
+    #[test]
+    fn a_list_too_long_for_one_datagram_comes_whole() {
+        let rows: Vec<Param> = (0..LINKABLE as u32)
+            .map(|id| {
+                let key: &'static str = Box::leak(format!("setting_{id}").into_boxed_str());
+                range(id, key, key, "A group with a name", (0.0, 24.0, 0.0), "dB")
+            })
+            .collect();
+        let rows: &'static [Param] = Box::leak(rows.into_boxed_slice());
+        let (a, b) = (instance(&WIDE), instance(rows));
+        let uid = met(&a, &b);
+        put(&b, rows, LINKABLE - 1, 12.0);
+        assert!(seen(&a, uid, |one| one.is_whole()
+            && one.values[LINKABLE - 1] == 0.5));
+        let all = a.scope().links.others.all();
+        let one = all.iter().find(|one| one.uid == uid).unwrap();
+        assert!(
+            one.rows
+                .iter()
+                .zip(rows)
+                .all(|(row, own)| row.key == own.key)
+        );
+        assert!(others::lacking(&spec(rows), 0).len() > 1, "in pieces");
+    }
+
+    #[test]
+    fn an_editor_is_told_what_is_new_and_the_whole_of_one_it_lacks() {
+        let (a, b) = (instance(&WIDE), instance(&NARROW));
+        let uid = met(&a, &b);
+        assert!(seen(&a, uid, others::Other::is_whole));
+        let links = &a.scope().links;
+        let of = |from: u64| {
+            let (to, news) = links.others.since(from);
+            (to, news.into_iter().find(|one| one.uid == uid))
+        };
+        let (to, whole) = of(0);
+        assert_eq!(whole.unwrap().rows.unwrap().len(), 2);
+        // Nothing has moved: there is nothing to say.
+        links.others.watch(&[uid]);
+        assert_eq!(of(to).1, None);
+        // A move is told without the list.
+        put(&b, &NARROW, 1, 3.0);
+        assert!(seen(&a, uid, |one| (one.values[1] - 0.25).abs() < 1e-6));
+        let (to, moved) = of(to);
+        let moved = moved.unwrap();
+        assert_eq!((moved.rows, moved.values.unwrap().len()), (None, 2));
+        // One that opened since has none of it, and says so.
+        links.others.watch(&[]);
+        assert!(of(to).1.unwrap().rows.is_some());
+    }
+
+    #[test]
+    fn more_than_sixty_four_can_be_open_and_all_know_one_another() {
+        let all: Vec<Instance> = (0..80).map(|_| instance(&NARROW)).collect();
+        let uids: Vec<u64> = all.iter().map(|one| one.scope().links.uid()).collect();
+        for one in [&all[0], &all[79]] {
+            let own = one.scope().links.uid();
+            let knows = |uid: &u64| {
+                let peers = one.scope().links.peers();
+                *uid == own || peers.iter().any(|peer| peer.uid == *uid)
+            };
+            assert!(until(|| uids.iter().all(knows)));
+        }
+    }
+
+    #[test]
+    fn where_a_track_stands_in_the_host_is_told() {
+        let (a, b) = (instance(&WIDE), instance(&NARROW));
+        let uid = met(&a, &b);
+        let heard = || {
+            let peers = a.scope().links.peers();
+            peers.into_iter().find(|p| p.uid == uid)?.order
+        };
+        assert_eq!(heard(), None);
+        b.scope().links.set_order(Some(0));
+        assert!(until(|| heard() == Some(0)));
     }
 }

@@ -354,6 +354,100 @@ const used = (song, channel, name, hours, moved, values, plugin = 'Gallery') => 
   at: NOW - hours * HOUR,
   values: values || null
 })
+// Four other instances as the host tells of them: who they are, and
+// then what each has to set and where it stands. The last has not
+// answered.
+const ranged = (key, title, lo, hi, unit, more = {}) => ({
+  key,
+  title,
+  group: '',
+  kind: 'range',
+  lo,
+  hi,
+  step: 0,
+  skew: 1,
+  decimals: 1,
+  unit,
+  default: 0,
+  floor: '',
+  ...more
+})
+const KITS_OWN = [
+  ranged('mix', 'Mix', 0, 100, '%', { group: 'Mix', decimals: 0, default: 100 }),
+  ranged('output', 'Output', -24, 24, 'dB', { group: 'Output' }),
+  {
+    key: 'bypass',
+    title: 'Bypass',
+    group: 'Output',
+    kind: 'list',
+    choices: ['Off', 'On'],
+    default: 0,
+    floor: ''
+  }
+]
+const OUT = [{ key: 'level', title: 'Level', group: '', kind: 'level' }]
+const wearing = (list) => ({
+  own: list.length, rows: [...list, ...KITS_OWN], meters: OUT
+})
+export const OTHERS = {
+  links: {
+    type: 'links',
+    me: '9',
+    groups: {},
+    peers: [
+      { uid: '1', name: 'Undertow', track: 'Bass', order: 3, keys: {} },
+      { uid: '2', name: 'Undertow', track: 'Drum Bus', order: 1, keys: {} },
+      { uid: '3', name: 'Aftersound', track: 'Keys', order: 6, keys: {} },
+      { uid: '4', name: 'Kit Limiter', keys: {} }
+    ]
+  },
+  told: {
+    type: 'others',
+    list: [
+      {
+        uid: '1',
+        ...wearing([
+          ranged('drive', 'Drive', 0, 24, 'dB'),
+          ranged('tone', 'Tone', -100, 100, '%', { decimals: 0 }),
+          ranged('sub', 'Sub', 0, 100, '%', { decimals: 0 })
+        ]),
+        values: [0.5, 0.35, 0.8, 1, 0.5, 0],
+        levels: [0.42]
+      },
+      {
+        uid: '2',
+        ...wearing([
+          ranged('drive', 'Drive', 0, 24, 'dB'),
+          ranged('tone', 'Tone', -100, 100, '%', { decimals: 0 }),
+          ranged('sub', 'Sub', 0, 100, '%', { decimals: 0 })
+        ]),
+        values: [0.25, 0.6, 0.1, 0.7, 0.5, 1],
+        levels: [0.8]
+      },
+      {
+        uid: '3',
+        ...wearing([
+          ranged('time', 'Time', 0, 2000, 'ms', { decimals: 0 }),
+          ranged('feedback', 'Feedback', 0, 100, '%', { decimals: 0 }),
+          ranged('low', 'Low cut', 20, 2000, 'Hz', { decimals: 0, skew: 3 }),
+          ranged('width', 'Width', 0, 200, '%', { decimals: 0 }),
+          {
+            key: 'kind',
+            title: 'Kind',
+            group: '',
+            kind: 'list',
+            choices: ['Tape', 'Clean', 'Dirt'],
+            default: 0,
+            floor: ''
+          }
+        ]),
+        values: [0.2, 0.45, 0.4, 0.5, 0.5, 0.3, 0.5, 0],
+        levels: [0.2]
+      }
+    ]
+  }
+}
+
 export const SONGS = {
   type: 'songs',
   dir: 'C:/Songs',
@@ -1106,6 +1200,18 @@ export const SCENES = [
       }],
       ['menu', '[data-key="drive"] .kit-scrub'],
       ['click', { sel: '.kit-pop button', text: 'Link Drive with other instances' }],
+      ['away']
+    ]
+  },
+  // Every instance there is, one of them chosen.
+  {
+    name: 'others',
+    page: 'tone',
+    steps: [
+      ['tell', OTHERS.links],
+      ['click', '.kit-tool.kit-others'],
+      ['tell', OTHERS.told],
+      ['click', '[data-uid="3"] .kit-other-name'],
       ['away']
     ]
   },

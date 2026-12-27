@@ -69,7 +69,8 @@ button { cursor: pointer; }
 .kit-header[data-fold~='full'] .kit-full,
 .kit-header[data-fold~='density'] .kit-density,
 .kit-tool[hidden],
-.kit-header[data-fold~='theme'] .kit-theme { display: none; }
+.kit-header[data-fold~='theme'] .kit-theme,
+.kit-header[data-fold~='others'] .kit-tool.kit-others { display: none; }
 .kit-short,
 .kit-header[data-fold~='own'] :is(.kit-long, .kit-clock-place) { display: none; }
 .kit-header[data-fold~='own'] .kit-short { display: inline; }
@@ -2226,6 +2227,129 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 }
 
 .kit-peer:disabled { opacity: 0.35; }
+
+/* ---- every instance: a row each on the glass, and all of one in the
+   sheet */
+
+div.kit-others {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.kit-other {
+  flex: none;
+  display: grid;
+  grid-template-columns: 34px minmax(110px, 1fr) minmax(56px, 0.45fr) 3.6fr;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 0 10px 0 6px;
+  border-radius: 14px;
+}
+
+.kit-other[data-chosen='true'] { background: var(--g-pill); }
+.kit-other[data-bypassed] > :not(.kit-other-power) { opacity: 0.45; }
+
+.kit-other-power { width: 34px; height: 34px; border-radius: 50%; }
+
+.kit-other-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  height: 100%;
+  min-height: var(--target);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--g-ink);
+  text-align: left;
+}
+
+.kit-other-name > * {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.kit-other-name b { font-size: 15px; font-weight: 500; }
+.kit-other-name small, .kit-other-none, .kit-others-count {
+  color: var(--g-soft);
+  font-size: 13px;
+}
+
+.kit-others-count { flex: none; white-space: nowrap; }
+.kit-other-none { margin: 0; }
+.kit-others > .kit-other-none { margin: auto; }
+.kit-other-level .kit-segments { margin: 0; }
+
+.kit-other-main {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.kit-small {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 8px;
+  align-items: baseline;
+  padding: 8px 0;
+  color: var(--g-ink);
+  font-size: 13px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.kit-small .kit-title {
+  overflow: hidden;
+  color: var(--g-soft);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.kit-small-said { font-weight: 500; white-space: nowrap; }
+.kit-small-said .kit-entry { width: 64px; font-size: 13px; }
+.kit-small .kit-line { grid-column: 1 / -1; background: var(--g-line); }
+.kit-small .kit-line i { background: var(--g-ink); }
+.kit-small[data-held] :is(.kit-title, .kit-small-said) { color: var(--g-touch); }
+.kit-small[data-held] .kit-line i { background: var(--g-touch); }
+
+.kit-others-all {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: calc(var(--target) * 4);
+}
+
+.kit-others-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  box-shadow: inset 0 -1px var(--track);
+}
+
+.kit-others-bar .kit-drawer-tabs { flex: 0 1 auto; min-width: 0; box-shadow: none; }
+.kit-others-bar .kit-others-count { margin-left: auto; color: var(--soft); }
+
+.kit-others-all .kit-rows {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 34px;
+  align-content: start;
+}
+
+.kit-task-extra .kit-find { margin: 0; flex: 0 1 190px; width: 190px; min-width: 0; border-color: var(--g-line); color: var(--g-ink); }
 
 /* ---- beside the picture, and the solo for mid and side */
 
