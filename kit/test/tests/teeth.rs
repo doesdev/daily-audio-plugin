@@ -675,6 +675,96 @@ fn a_guard_that_cannot_be_looked_into_is_caught() {
     checks::what_the_guard_takes_can_be_seen::<Made<2>>();
 }
 
+// Bends the sound and says it has the soonest filters: 0 never takes
+// them, 1 takes them and the host never hears of it, 2 has the sound
+// itself wait as long as the others would have it, and 3 is right.
+struct Sooner<const F: u8> {
+    bend: [kit_dsp::Oversampled<Plain>; 2],
+    dry: [kit_dsp::Delay; 2],
+    soon: bool,
+    rendering: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Plain;
+
+impl kit_dsp::Bend for Plain {
+    fn retune(&mut self, _rate: f32) {}
+}
+
+impl<const F: u8> Plugin for Sooner<F> {
+    const CATEGORY: kit::Category = kit::Category::Distortion;
+    const INFO: &'static Info = &info("dev.kit.sooner", 344);
+    const PARAMS: &'static [Param] = &[kit::mix(1), kit::oversampling(2), kit::filters(3)];
+
+    fn new() -> Self {
+        Self {
+            bend: [kit_dsp::Oversampled::new(48_000.0, false, Plain); 2],
+            dry: std::array::from_fn(|_| kit_dsp::Delay::new(80)),
+            soon: false,
+            rendering: false,
+        }
+    }
+
+    fn rendering(&mut self, on: bool) {
+        self.rendering = on;
+    }
+
+    fn latency(&self) -> u32 {
+        self.bend[0].delay() as u32
+    }
+
+    fn settle(&mut self, settings: &[f64]) {
+        self.soon = settings[2] > 0.5 && F > 0;
+    }
+
+    fn latency_key(settings: &[f64]) -> u32 {
+        (settings[2] > 0.5 && F != 1) as u32
+    }
+
+    fn prepare(&mut self, rate: f32, _max_block: usize) {
+        let filters = kit_dsp::Filters::of(self.rendering, self.soon);
+        self.bend = [kit_dsp::Oversampled::new(rate, filters, Plain); 2];
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        let mix = block.value(0) / 100.0;
+        let late = if F == 2 { 39 } else { self.bend[0].delay() };
+        for i in 0..block.frames() {
+            for ch in 0..2 {
+                let x = block.input(ch)[i];
+                let bent = self.bend[ch].next(x, 0.0, 1, |_, x, _| x.tanh());
+                self.dry[ch].write(x);
+                let dry = self.dry[ch].read(late as f32 + 1.0);
+                block.output(ch)[i] = dry + (bent - dry) * mix;
+            }
+        }
+    }
+}
+
+#[test]
+fn a_plugin_that_can_be_sooner_passes() {
+    checks::the_least_delay_is_told_and_the_sound_stays_in_line::<Sooner<3>>();
+}
+
+#[test]
+#[should_panic(expected = "with the least delay it is 39 samples late")]
+fn a_least_delay_that_is_no_less_is_caught() {
+    checks::the_least_delay_is_told_and_the_sound_stays_in_line::<Sooner<0>>();
+}
+
+#[test]
+#[should_panic(expected = "the host never hears of it")]
+fn a_least_delay_the_host_never_hears_of_is_caught() {
+    checks::the_least_delay_is_told_and_the_sound_stays_in_line::<Sooner<1>>();
+}
+
+#[test]
+#[should_panic(expected = "not as late as it says")]
+fn a_least_delay_the_dry_sound_does_not_keep_to_is_caught() {
+    checks::the_least_delay_is_told_and_the_sound_stays_in_line::<Sooner<2>>();
+}
+
 // Offers a Mix by band and has only the plain Mix: half as loud wet,
 // whatever the bands say.
 struct Unbanded;

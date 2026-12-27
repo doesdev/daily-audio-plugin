@@ -1001,10 +1001,10 @@
           "source": "https://github.com/jatinchowdhury18/AnalogTapeModel/blob/master/CHANGELOG.md"
         }
       ],
-      "ours": "Off and 2 to 16 times while playing, and a setting of its own for rendering that starts at Best: 16 times, filters 130 dB down, and a valve's feedback solved in 8 turns for 3. The delay is one whole number at every rate, told to the host for playing and for rendering, and a change of rate is crossed over, a bend that remembers going on from the very moment of the sound it stood at: on the kit's transformer no change of any rate for any other is off by more than 72 dB under full scale. Twice takes a pair of sounds to twice the rate together, for an equaliser whose bands may be on the middle or the sides: Kit EQ runs its bands so in a render. Halved goes the other way, down to half the rate and back, for work that costs by the sample and has nothing to say over 20 kHz in a plugin run at 88.2 kHz or more: only what the work reads and what it adds go through it, a tone to 20 kHz at 96 kHz comes back 71 dB or better under itself and 62 samples late, and what would fold is held 80 dB down. Hindsight finds its two buses that way over 64 kHz. Steel's lag, which lets go at a corner each time the flux turns, is worked between the samples in the transformer and in the coils, so a steel core folds less at 4x than it did at 16x (108 dB down for 95, on a tone near full level) and a coil on steel in a band at 5 kHz less at 8x (116 dB down for 100), and both tell Auto what corners they make, so that the rate chosen is the one steel needs and no more.",
-      "verdict": "under",
-      "gap": "No rate has next to no delay, which three leaders offer: even Off is 39 samples late.",
-      "next": "A minimum-phase set of filters for playing.",
+      "ours": "Off and 2 to 16 times while playing, and a setting of its own for rendering that starts at Best: 16 times, filters 130 dB down, and a valve's feedback solved in 8 turns for 3. Filters is a choice of two sets for playing: In step, with no turn of phase and 39 samples late, or Least delay, 5 samples late at every rate. With either only what the bend adds goes through them and the sound itself goes round, so with the least delay a bend that does nothing still gives back the very samples, a sound that is hardly bent has no dip at the top of a Mix, where the leaders' whole wet sound is turned against the dry, and what is added is within 2.5 degrees of the sound to 5 kHz, 20 at 10 kHz and further round above. The delay is one whole number at every rate, told to the host for playing and for rendering, and a change of rate is crossed over, a bend that remembers going on from the very moment of the sound it stood at: on the kit's transformer no change of any rate for any other is off by more than 72 dB under full scale. Twice takes a pair of sounds to twice the rate together, for an equaliser whose bands may be on the middle or the sides: Kit EQ runs its bands so in a render. Halved goes the other way, down to half the rate and back, for work that costs by the sample and has nothing to say over 20 kHz in a plugin run at 88.2 kHz or more: only what the work reads and what it adds go through it, a tone to 20 kHz at 96 kHz comes back 71 dB or better under itself and 62 samples late, and what would fold is held 80 dB down. Hindsight finds its two buses that way over 64 kHz. Steel's lag, which lets go at a corner each time the flux turns, is worked between the samples in the transformer and in the coils, so a steel core folds less at 4x than it did at 16x (108 dB down for 95, on a tone near full level) and a coil on steel in a band at 5 kHz less at 8x (116 dB down for 100), and both tell Auto what corners they make, so that the rate chosen is the one steel needs and no more.",
+      "verdict": "meets",
+      "gap": "The least delay is 5 samples and not none, even at Off, and the highest rate is 16 times where Pro-C 3 and Pro-L 2 go to 32. Nobody has played through it live yet.",
+      "next": null,
       "looked": "2026-12-26",
       "proof": [
         "a_bend_that_does_nothing_gives_back_the_very_samples_late",
@@ -1026,7 +1026,14 @@
         "a_coil_on_steel_folds_little_at_eight_times_the_rate",
         "at_sixteen_times_a_coil_on_steel_sounds_as_it_did",
         "at_sixteen_times_a_steel_core_sounds_as_it_did",
-        "nickel_is_given_the_rate_its_curve_wants_and_no_more"
+        "nickel_is_given_the_rate_its_curve_wants_and_no_more",
+        "the_soonest_filters_have_next_to_no_delay_at_any_rate",
+        "with_the_soonest_filters_what_is_added_is_level_and_turned_only_at_the_top",
+        "mixed_with_the_dry_the_soonest_filters_leave_no_dips",
+        "a_plugin_that_can_be_sooner_passes",
+        "a_least_delay_that_is_no_less_is_caught",
+        "a_least_delay_the_host_never_hears_of_is_caught",
+        "a_least_delay_the_dry_sound_does_not_keep_to_is_caught"
       ]
     },
     {
@@ -2457,17 +2464,21 @@
           "source": "https://downloads.eventideaudio.com/manuals/plug-ins/SplitEQ+2+User+Guide.pdf"
         }
       ],
-      "ours": "kit_dsp::Frames takes two sounds apart in one transform, hands a plugin both spectra to change where they stand, and puts them back: left alone each comes back to nine decimal places, and what is done to one is not in the other. Frames overlap four deep under the root of a Hann window both ways, so a gain that jumps between frames is heard as a fade. The transform is done in pieces over the sixteenth of a frame that follows, so a small buffer never pays for a whole one, and a long frame's pieces are sliced again, so neither does one at 192 kHz. At the 43 ms a plugin would start from it is 2,176 samples late at 48 kHz.",
+      "ours": "kit_dsp::Frames takes two sounds apart in one transform, hands a plugin both spectra to change where they stand, and puts them back: left alone each comes back to nine decimal places, and what is done to one is not in the other. Frames overlap four deep under the root of a Hann window both ways, so a gain that jumps between frames is heard as a fade. The transform is done in pieces over the sixteenth of a frame that follows, so a small buffer never pays for a whole one, and a long frame's pieces are sliced again, so neither does one at 192 kHz. At the 43 ms a plugin would start from it is 2,176 samples late at 48 kHz. TwoLengths runs two at once, long ones under a border and short ones over it, parted by a filter with no turn of phase whose two halves add up to what came in, so left alone they join to the last bits of a single, and one gain across the border has no seam. At 170 and 10 ms, parted at 500 Hz, a G taken out from beside a low E goes 47 dB down and the E is as it was, where frames of 43 ms take 6 dB of the E and leave the G 12 dB down; and a hi-hat combed in pitch has 66 dB less ahead of its hit than in it, where frames of 43 ms have 27. It costs 1.6% of a core for two sounds where one length costs 0.5%, and is 9,184 samples late at 48 kHz, all but 480 of them the long frames' own.",
       "verdict": "under",
-      "gap": "One length of frame for every pitch: 43 ms tells two bass notes apart poorly and blurs a hi-hat, where spiff lets a person trade one for the other",
-      "next": "Two lengths at once, the long one for the bass and the short one for the top, when a plugin on it is heard to need it",
+      "gap": "No plugin runs on two lengths yet, so a person can neither hear them nor choose between them, where spiff has the trade of time against pitch on its face. And with frames of 170 ms for the bass it is later than either leader; 85 ms would be about as late as spiff",
+      "next": "Two lengths in the first plugin that is heard to need them. The three on frames now read how a part of the sound moves from one frame to the next, or find its partials in one, so each would have to be worked out again for two and heard again",
       "looked": "2026-12-26",
       "proof": [
         "left_alone_both_sounds_come_back_as_they_were_as_late_as_it_says",
         "what_is_done_to_one_sound_is_not_heard_in_the_other",
         "a_bin_is_the_pitch_it_says_and_taking_it_out_takes_the_tone_out",
         "a_frames_work_is_done_in_pieces_before_the_next_is_due",
-        "a_long_frames_pieces_are_themselves_done_a_part_at_a_time"
+        "a_long_frames_pieces_are_themselves_done_a_part_at_a_time",
+        "left_alone_the_two_lengths_join_into_what_came_in",
+        "two_bass_notes_a_few_hz_apart_are_told_apart_where_short_frames_run_them_together",
+        "a_hi_hat_is_not_smeared_ahead_of_its_hit_where_long_frames_smear_it",
+        "a_gain_that_changes_with_pitch_has_no_seam_at_the_border"
       ]
     },
     {

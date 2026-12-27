@@ -11,7 +11,7 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Follow, Match, Need, OF_MIDDLE, Oversampled, PLAYING_TURNS,
+    BandMix, Bands, Delay, Filters, Follow, Match, Need, OF_MIDDLE, Oversampled, PLAYING_TURNS,
     RENDERING_TURNS, REST_HELD, REST_KEEP, REST_MOVING, Smooth, StillPitch, Tube, TubeShape,
     tube_curve,
 };
@@ -47,6 +47,7 @@ pub const KEY_TO: usize = 37;
 pub const KEY_HEAR: usize = 38;
 pub const HEARS: usize = 39;
 pub const STRUCK: usize = 40;
+pub const FILTERS: usize = 41;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -163,6 +164,9 @@ const EASE_MS: f32 = 20.0;
 pub struct Stillglow {
     rate: f32,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
     valves: [Oversampled<Tube>; 2],
     needs: [Need; 2],
     // What the valve is mixed with waits as long as the valve is late.
@@ -284,6 +288,7 @@ impl Plugin for Stillglow {
         kit::key_hear(38),
         kit::hears(60),
         kit::struck(61),
+        kit::filters(43),
     ];
 
     // A sidechain: another track's notes can be the ones listened to.
@@ -306,6 +311,7 @@ impl Plugin for Stillglow {
         Self {
             rate,
             rendering: false,
+            soon: false,
             valves: std::array::from_fn(|_| Oversampled::new(rate, false, Tube::new(rate))),
             needs: [Need::new(rate); 2],
             waiting: std::array::from_fn(|_| Delay::new(1)),
@@ -334,20 +340,27 @@ impl Plugin for Stillglow {
     }
 
     fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        BandMix::read(at, MIX, BANDS).latency_ms()
+        let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
+        2 * (BandMix::read(at, MIX, BANDS).latency_ms()) + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        self.valves =
-            std::array::from_fn(|_| Oversampled::new(rate, self.rendering, Tube::new(rate)));
+        self.valves = std::array::from_fn(|_| {
+            Oversampled::new(
+                rate,
+                Filters::of(self.rendering, self.soon),
+                Tube::new(rate),
+            )
+        });
         self.needs = [Need::new(rate); 2];
         let late = self.valves[0].delay();
         self.waiting = std::array::from_fn(|_| Delay::new(late + 1));

@@ -18,8 +18,10 @@ Closed the same day: the window's size, one menu on every setting, stepping thro
 
 Closed the same day: the kit's equaliser in front of what a sidechain plugin follows, a limiter's picture with a time to choose, the most taken held and any moment read, what went into an equaliser drawn behind what came out, and Wound Bells heard as a render will have it.
 
-1. Oversampling with next to no delay for playing, and Best to be heard while playing (`oversampling`, `played-as-rendered`). What it would take away is 39 samples, 0.8 ms at 48 kHz, and it asks for the dry sound to be bent in time with the wet in every plugin that has a Mix, so it is worth less than its place here until somebody plays through one live.
+1. Best among the rates for playing, so that a plugin that oversamples can be heard quite as it will render (`played-as-rendered`).
 2. Five plugins by other makers, CLAPs and VST3s, tried in Kit Chain (`held`), which is hours. It holds VST3s since the same day, tried with ours and with a strict one written for its tests.
+
+Closed since, each now meeting its leaders: a ceiling whose release follows the sound and whose sides can part, one band of what is followed heard alone, the bass Sides from takes given to the middle, and oversampling with next to no delay for playing. That last was put here as asking for the dry sound to be bent in time with the wet wherever there is a Mix. It does not: only what a bend adds goes through the filters, and the sound goes round them, so the two were in line already.
 
 Taken further since: a coil on steel worked between the samples, so it folds as little as a transformer's core does, level matching sure of a big drop after a second and a half, a second slope for Sides from, the left or the right alone followed and a cut as steep as a wall in front of it, and how alike the sides are and which is louder in five bands. Of those only level matching now meets its leaders as a whole. What the others are still under is in their entries.
 

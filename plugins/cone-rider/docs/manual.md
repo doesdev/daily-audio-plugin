@@ -132,6 +132,8 @@ A cone that moves fast bends what rides it by enough to put a little above the t
 
 **When rendering** is what an export to a file gets. **Best** is 16 times with finer filters. **As playing** uses the Oversampling setting, and the rest are a rate by hand.
 
+**Filters**, in Settings beside them, is for playing through Cone Rider live. **In step**, where it starts, is Cone Rider as it always was. **Least delay** makes it 34 samples sooner while you play, 0.7 ms at 48 kHz, and tells your host so. The price is at the very top, and only in what Cone Rider adds: at 10 kHz that is turned in phase by up to an eighteenth of a turn, and by more above it, so a bright sound driven hard can be up to a decibel different at 15 kHz. The sound itself goes round the filters either way, so nothing is lost where the two are mixed. A render has the time, and never uses it.
+
 **Keep as default** makes the two, as they stand, where every new Cone Rider starts, and sets every Cone Rider open in the project to match: **For Cone Rider**. **For every DAP plugin** does the same for all of ours that have these settings.
 
 Cone Rider comes out a little late: the cone needs room to come toward you, and the higher rate needs its filters. At 48 kHz that is 63 samples while playing and 89 when rendering (61 and 87 at 44.1 kHz). It tells your host, which lines the other tracks up with it.

@@ -150,6 +150,8 @@ The core bends the sound, and bending makes a little above the top of hearing th
 
 **When rendering** is what an export to a file gets. **Best** is 16 times with finer filters. **As playing** uses the Oversampling setting, and the rest are a rate by hand.
 
+**Filters**, in Settings beside them, is for playing through Lamina live. **In step**, where it starts, is Lamina as it always was. **Least delay** makes it 34 samples sooner while you play, 0.7 ms at 48 kHz, and tells your host so. The price is at the very top, and only in what Lamina adds: at 10 kHz that is turned in phase by up to an eighteenth of a turn, and by more above it, so a bright sound driven hard can be up to a decibel different at 15 kHz. The sound itself goes round the filters either way, so nothing is lost where the two are mixed. A render has the time, and never uses it.
+
 **Keep as default** makes the two, as they stand, where every new Lamina starts, and sets every Lamina open in the project to match: **For Lamina**. **For every DAP plugin** does the same for all of ours that have these settings.
 
 Lamina comes out a little late for this: 39 samples while playing and 65 when rendering. It tells your host, which lines the other tracks up with it.

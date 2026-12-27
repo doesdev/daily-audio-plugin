@@ -12,8 +12,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    CoilBand, CoilKind, CoilShape, Delay, Inductor, Match, MidSide, Need, Oversampled, Smooth,
-    coil_fill,
+    CoilBand, CoilKind, CoilShape, Delay, Filters, Inductor, Match, MidSide, Need, Oversampled,
+    Smooth, coil_fill,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -44,6 +44,7 @@ pub const ON: usize = 22;
 pub const GUARD: usize = 24;
 pub const SLOPE: usize = 25;
 pub const SIDES_MAKEUP: usize = 26;
+pub const FILTERS: usize = 27;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const INPUT: usize = 1;
@@ -129,6 +130,9 @@ const SIDES: [Param; 4] = band(
 pub struct Bifilar {
     rate: f32,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
     // One coil a half, the middle's and the sides', each run at
     // whatever rate the bend needs, and always the same rate as the
     // other so that the halves are as late as each other.
@@ -221,6 +225,7 @@ impl Plugin for Bifilar {
         kit::sides_from(30),
         kit::sides_slope(32),
         kit::sides_makeup(33),
+        kit::filters(34),
     ];
 
     const METERS: &'static [Param] = &[
@@ -248,6 +253,7 @@ impl Plugin for Bifilar {
         Self {
             rate,
             rendering: false,
+            soon: false,
             coils: std::array::from_fn(|_| Oversampled::new(rate, false, Inductor::new(rate))),
             needs: [Need::new(rate); HALVES],
             waiting: std::array::from_fn(|_| Delay::new(1)),
@@ -276,6 +282,7 @@ impl Plugin for Bifilar {
     // with no turn of phase, which costs latency: so it is decided
     // here, from the settings the render starts with.
     fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         let choice = |i: usize| Self::PARAMS[i].plain(settings[i]).round() as usize;
         let best = quality(choice(OVERSAMPLING), choice(RENDER), self.rendering).best;
@@ -285,11 +292,20 @@ impl Plugin for Bifilar {
         };
     }
 
+    fn latency_key(settings: &[f64]) -> u32 {
+        (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32
+    }
+
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        self.coils =
-            std::array::from_fn(|_| Oversampled::new(rate, self.rendering, Inductor::new(rate)));
+        self.coils = std::array::from_fn(|_| {
+            Oversampled::new(
+                rate,
+                Filters::of(self.rendering, self.soon),
+                Inductor::new(rate),
+            )
+        });
         self.needs = [Need::new(rate); HALVES];
         let late = self.coils[0].delay();
         self.waiting = std::array::from_fn(|_| Delay::new(late + 1));

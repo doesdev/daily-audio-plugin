@@ -178,6 +178,8 @@ A valve adds harmonics, and at an ordinary sample rate the highest of them have 
 
 **When rendering** is what an export to a file gets. **Best** is 16 times with finer filters and a more exact valve, whatever it costs, since nobody is waiting on it in time. **As playing** uses the Oversampling setting, for when a render must be what you heard, and the rest are a rate by hand.
 
+**Filters**, in Settings beside them, is for playing through Undertow live. **In step**, where it starts, is Undertow as it always was. **Least delay** makes it 34 samples sooner while you play, 0.7 ms at 48 kHz, and tells your host so. The price is at the very top, and only in what Undertow adds: at 10 kHz that is turned in phase by up to an eighteenth of a turn, and by more above it, so a bright sound driven hard can be up to a decibel different at 15 kHz. The sound itself goes round the filters either way, so nothing is lost where the two are mixed. A render has the time, and never uses it.
+
 **Keep as default** makes the two, as they stand, where every new Undertow starts, and sets every Undertow open in the project to match: **For Undertow**. **For every DAP plugin** does the same for all of ours that have these settings. A project saved earlier keeps what it was saved with.
 
 ![Quality, in Settings](images/quality.png)

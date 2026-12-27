@@ -80,6 +80,8 @@ Under the pills **Alike** says how alike the left and the right are, from -1 to 
 
 **Oversampling** and **When rendering**, in Settings, set the rate the coils run at. Both halves always run at the same rate, so neither is later than the other.
 
+**Filters**, in Settings beside them, is for playing through Bifilar live. **In step**, where it starts, is Bifilar as it always was. **Least delay** makes it 34 samples sooner while you play, 0.7 ms at 48 kHz, and tells your host so. The price is at the very top, and only in what Bifilar adds: at 10 kHz that is turned in phase by up to an eighteenth of a turn, and by more above it, so a bright sound driven hard can be up to a decibel different at 15 kHz. The sound itself goes round the filters either way, so nothing is lost where the two are mixed. A render has the time, and never uses it.
+
 The output never goes past 18 dB over full scale.
 
 ## What it cannot do

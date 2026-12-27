@@ -485,6 +485,26 @@ pub const fn oversampling(id: u32) -> Param {
     .about("How many times the rate the bend runs at while playing. Auto spends it only where it would be heard")
 }
 
+/// Which filters a bend runs between while playing
+/// (`kit_dsp::Filters`): those with no turn of phase, where it starts, or
+/// the soonest there are, for playing through it. A render has the time
+/// and never gets those. How late the plugin is hangs on it, so it is
+/// read in `settle` and is a part of `latency_key`.
+pub const fn filters(id: u32) -> Param {
+    list(
+        id,
+        FILTERS,
+        "Filters",
+        "Quality",
+        &["In step", "Least delay"],
+        0,
+    )
+    .about("Least delay is for playing through it live: 5 samples late while playing. The very top of what it adds is turned in phase for that. A render never needs it")
+}
+
+/// The key of which filters those are.
+pub const FILTERS: &str = "filters";
+
 pub const fn render_quality(id: u32) -> Param {
     list(
         id,

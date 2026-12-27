@@ -2168,6 +2168,97 @@ pub fn what_the_guard_takes_can_be_seen<P: Plugin>() {
     assert_eq!(seen(0.0).0, 0, "something is kept with the guard off");
 }
 
+/// A plugin that bends the sound between filters (`kit::oversampling`)
+/// has the soonest ones as well (`kit::filters`), off as it opens. With
+/// them it tells the host it is 30 samples sooner or more, asks to be
+/// started again when they are chosen, and is no sooner in a render,
+/// which has the time. And it is as late as it says: with nothing of it
+/// in the Mix what comes out is what went in, late by that, sample for
+/// sample, and as it opens it is as loud as with the others.
+pub fn the_least_delay_is_told_and_the_sound_stays_in_line<P: Plugin>() {
+    if setting::<P>("oversampling").is_none() {
+        return;
+    }
+    let filters = setting::<P>(kit::FILTERS)
+        .expect("it bends the sound and has no way to do it with the least delay");
+    let params = Spec::of::<P>().params;
+    assert_eq!(
+        params[filters].default, 0.0,
+        "it opens with the least delay"
+    );
+    let start = |soon: f64, rendering: bool| {
+        let mut runner = Runner::<P>::new(RATE, 256);
+        runner.set_rendering(rendering);
+        runner.params[filters] = params[filters].normalized(soon);
+        runner.settle();
+        runner
+    };
+    let late = |soon: f64, rendering: bool| start(soon, rendering).latency();
+    assert!(
+        late(1.0, false) + 30 <= late(0.0, false),
+        "with the least delay it is {} samples late for {}",
+        late(1.0, false),
+        late(0.0, false)
+    );
+    assert_eq!(late(1.0, true), late(0.0, true), "a render is not as late");
+    let mut settings: Vec<f64> = params.iter().map(|p| p.default_norm()).collect();
+    let before = P::latency_key(&settings);
+    settings[filters] = params[filters].normalized(1.0);
+    assert_ne!(
+        before,
+        P::latency_key(&settings),
+        "the host never hears of it"
+    );
+
+    let Some(mix) = setting::<P>("mix") else {
+        return;
+    };
+    if P::INFO.audio_in < 2 || P::INFO.audio_out < 2 {
+        return;
+    }
+    let input = wide(RATE);
+    let n = input[0].len();
+    let dry = {
+        let mut runner = start(1.0, false);
+        let levels = ["output", "gain_in"].into_iter().filter_map(setting::<P>);
+        for index in std::iter::once(mix).chain(levels) {
+            runner.params[index] = params[index].normalized(0.0);
+        }
+        for (index, plain) in past_the_mix::<P>() {
+            runner.params[index] = params[index].normalized(plain);
+        }
+        runner.settle();
+        let late = runner.latency() as usize;
+        let out = runner.render(&input, n, 256);
+        (0..2)
+            .flat_map(|ch| (n / 2..n).map(move |i| (ch, i)))
+            .fold(0.0f32, |off, (ch, i)| {
+                off.max((out[ch][i] - input[ch][i - late]).abs())
+            })
+    };
+    assert!(
+        dry < 1e-6,
+        "with no Mix it is not as late as it says: off by {dry}"
+    );
+    let loud = |soon: f64| {
+        let mut runner = start(soon, false);
+        runner.render(&input, n, 256);
+        let out = runner.render(&input, n, 256);
+        let power: f64 = out
+            .iter()
+            .take(2)
+            .flatten()
+            .map(|x| (*x as f64).powi(2))
+            .sum();
+        10.0 * power.max(1e-12).log10()
+    };
+    let off = loud(1.0) - loud(0.0);
+    assert!(
+        off.abs() < 0.2,
+        "with the least delay it is {off:.2} dB louder"
+    );
+}
+
 /// Loaded through each format's own front door, it describes itself as
 /// its spec does and its state survives a save and a load; and what
 /// comes out of each is what comes out of the plugin itself.

@@ -6,8 +6,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Follow, Match, MidSide, Need, OF_MIDDLE, Oversampled, PLAYING_TURNS,
-    RENDERING_TURNS, Smooth, Svf, Tube, TubeShape,
+    BandMix, Bands, Delay, Filters, Follow, Match, MidSide, Need, OF_MIDDLE, Oversampled,
+    PLAYING_TURNS, RENDERING_TURNS, Smooth, Svf, Tube, TubeShape,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -41,6 +41,7 @@ pub const KEY_TO: usize = 37;
 pub const KEY_HEAR: usize = 38;
 pub const SLOPE: usize = 39;
 pub const SIDES_MAKEUP: usize = 40;
+pub const FILTERS: usize = 41;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -99,6 +100,9 @@ pub struct Undertow {
     tube: Oversampled<Tube>,
     need: Need,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
     waiting: [Delay; 3],
     halves: MidSide,
     output: Smooth,
@@ -194,6 +198,7 @@ impl Plugin for Undertow {
         kit::key_hear(42),
         kit::sides_slope(43),
         kit::sides_makeup(44),
+        kit::filters(45),
     ];
 
     // A sidechain: another track can do the pushing.
@@ -227,6 +232,7 @@ impl Plugin for Undertow {
             tube: Oversampled::new(rate, false, Tube::new(rate)),
             need: Need::new(rate),
             rendering: false,
+            soon: false,
             waiting: std::array::from_fn(|_| Delay::new(1)),
             halves: MidSide::new(rate),
             output: Smooth::new(1.0, EASE_MS, rate),
@@ -247,6 +253,7 @@ impl Plugin for Undertow {
     // The Mix by band is late by what its bands need, and only as
     // they stood when the plugin was last started.
     fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
         // Rendering at its best, the guard for bass on the sides is
@@ -262,7 +269,8 @@ impl Plugin for Undertow {
 
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        BandMix::read(at, MIX, BANDS).latency_ms()
+        let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
+        2 * (BandMix::read(at, MIX, BANDS).latency_ms()) + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -275,7 +283,11 @@ impl Plugin for Undertow {
         self.bands.start(self.band_start);
         self.matcher = Match::new(rate);
         self.follow = Follow::new(rate);
-        self.tube = Oversampled::new(rate, self.rendering, Tube::new(rate));
+        self.tube = Oversampled::new(
+            rate,
+            Filters::of(self.rendering, self.soon),
+            Tube::new(rate),
+        );
         self.need = Need::new(rate);
         let late = self.tube.delay() + 1;
         self.waiting = std::array::from_fn(|_| Delay::new(late));

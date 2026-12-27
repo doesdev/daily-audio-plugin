@@ -10,8 +10,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Bend, Delay, FLOOR, Follow, MOST, Match, MidSide, OF_MIDDLE, Oversampled,
-    Smooth, Svf, pole,
+    BandMix, Bands, Bend, Delay, FLOOR, Filters, Follow, MOST, Match, MidSide, OF_MIDDLE,
+    Oversampled, Smooth, Svf, pole,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -39,6 +39,7 @@ pub const KEY_TO: usize = 31;
 pub const KEY_HEAR: usize = 32;
 pub const SLOPE: usize = 33;
 pub const SIDES_MAKEUP: usize = 34;
+pub const FILTERS: usize = 35;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -300,6 +301,9 @@ pub struct ConeRider {
     follow: Follow,
     halves: MidSide,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
     cone: Cone,
     sides: Oversampled<Rider>,
     middle: Oversampled<Rider>,
@@ -389,6 +393,7 @@ impl Plugin for ConeRider {
         kit::key_hear(36),
         kit::sides_slope(37),
         kit::sides_makeup(38),
+        kit::filters(39),
     ];
 
     // A sidechain: another track's bass can move the cone.
@@ -421,6 +426,7 @@ impl Plugin for ConeRider {
             follow: Follow::new(rate),
             halves: MidSide::new(rate),
             rendering: false,
+            soon: false,
             cone: Cone::new(rate),
             sides: Oversampled::new(rate, false, Rider::new(rate)),
             middle: Oversampled::new(rate, false, Rider::new(rate)),
@@ -444,6 +450,7 @@ impl Plugin for ConeRider {
     // The Mix by band is late by what its bands need, and only as
     // they stood when the plugin was last started.
     fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
         // Rendering at its best, the guard for bass on the sides is
@@ -459,7 +466,8 @@ impl Plugin for ConeRider {
 
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        BandMix::read(at, MIX, BANDS).latency_ms()
+        let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
+        2 * (BandMix::read(at, MIX, BANDS).latency_ms()) + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -477,8 +485,16 @@ impl Plugin for ConeRider {
         let (guard, slope) = self.guard_start;
         self.halves.straighten(guard, slope);
         self.cone = Cone::new(rate);
-        self.sides = Oversampled::new(rate, self.rendering, Rider::new(rate));
-        self.middle = Oversampled::new(rate, self.rendering, Rider::new(rate));
+        self.sides = Oversampled::new(
+            rate,
+            Filters::of(self.rendering, self.soon),
+            Rider::new(rate),
+        );
+        self.middle = Oversampled::new(
+            rate,
+            Filters::of(self.rendering, self.soon),
+            Rider::new(rate),
+        );
         self.side_rings = vec![0.0; 2 * ring_of(rate)];
         self.mid_rings = vec![0.0; 2 * ring_of(rate)];
         let late = self.sides.delay() + rest_of(rate) + 1;

@@ -55,6 +55,7 @@ mod transient_ongoing;
 mod transient_reference;
 mod transient_split;
 mod tube;
+mod two_lengths;
 mod valve_loop;
 mod wait;
 
@@ -92,7 +93,7 @@ pub use least::{Depth, LeastChange, TONE};
 pub use level_match::Match;
 pub use loudness::{Loudness, SILENT, SPREAD};
 pub use mid_side::{BOTH, MID, MidSide, SIDE, SideCut, decode, encode, leak_db, mid_side_gains};
-pub use oversample::{Bend, FLOOR, Halved, MOST, Need, Oversampled, Reach, Twice, dot};
+pub use oversample::{Bend, FLOOR, Filters, Halved, MOST, Need, Oversampled, Reach, Twice, dot};
 pub use partials::{PartialShape, find_partials};
 pub use pitch::{Pitch, PitchRead};
 pub use reverb::{Decay, PREDELAY_MS, Point, Predelay, Reverb, Room};
@@ -109,6 +110,7 @@ pub use transient_split::{TransientKey, TransientParts, TransientSplit};
 pub use tube::{
     PENTODE, PLAYING_TURNS, RENDERING_TURNS, STRAPPED, TRIODE, Tube, TubeShape, tube_curve,
 };
+pub use two_lengths::{Length, TwoLengths};
 pub use valve_loop::{
     CONDUCTS, DEEPEST, EMISSION_KNEE, HISS, LEAST_Q, ValveLoop, follows_in, held_under, loop_gain,
     tank_q,

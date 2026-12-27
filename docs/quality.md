@@ -17,9 +17,10 @@ A valve or a transformer bends the sound. Bending makes harmonics, and those abo
 
 ## What a person sees
 
-Two settings, in Settings, under the plugin's own tab, of any plugin that bends the sound, under a line that says they are that plugin's own and saved with the project:
+Three settings, in Settings, under the plugin's own tab, of any plugin that bends the sound, under a line that says they are that plugin's own and saved with the project:
 
 - **Oversampling**, while playing: Auto, Off, 2x, 4x, 8x, 16x.
+- **Filters**, while playing: In step, or Least delay for playing it live (`kit::filters`; "The least delay" below).
 - **When rendering**, to a file: Best, As playing, Off, 2x to 16x.
 - **Keep as default**: For this plugin, or For every DAP plugin. Pressing one does two things at once. Every instance open now that it reaches is set to match, and every instance made from now on starts there. A project saved before keeps what it was saved with.
 
@@ -28,10 +29,29 @@ Two settings, in Settings, under the plugin's own tab, of any plugin that bends 
 ### The oversampler (`kit_dsp::Oversampled`)
 
 - Rates of 2, 4, 8 and 16, each doubling one half-band filter. Every other tap of a half-band is nought, so a doubling costs one sum on the way up and one on the way down.
-- Two sets of filters. When playing, they hold what they stop 80 dB down and the sound is 39 samples late. When rendering they hold it 130 dB down and it is 65 samples late.
+- Three sets of filters. When playing, they hold what they stop 80 dB down and the sound is 39 samples late. When rendering they hold it 130 dB down and it is 65 samples late. The third is for playing with the least delay, 5 samples, and has a section of its own.
 - **The delay is the same whole number of samples at every rate**, Off included. A plugin tells its host that number once for playing and once for rendering, and moving between rates never moves the sound in time. Everything the bend is mixed with waits as long.
 - **Changing rate is not heard.** The new rate runs beside the old until its filters are full, then the two are crossed over 32 samples. At every rate the bend stands at the same moment of the sound, and once the new rate's way up is full the bend itself is handed over there, at the edge of a step. So a core that sums the sound up is neither given a stretch of it twice nor made to miss one, which it would carry for most of a second. The kit's tests change every rate for every other under a transformer, coils, a valve and a ringing tank.
 - A second signal that steers the bend (Undertow's bias) is carried up to the high rate and held back to meet the sound there.
+
+### The least delay (`kit_dsp::Filters::Soon`)
+
+A filter with no turn of phase is late by half its length, and there is no way round that. One with the least delay there is turns the phase of what goes through it, most toward the top. The leaders offer a choice of the two, and with theirs the whole of the bent sound goes through the filter: mixed with a dry sound that has not, half and half, a turn of 60 degrees at 15 kHz is 1.2 dB gone and half a turn at 20 kHz is a hole, with nothing bent at all. The other way out is to send the dry sound through the same filters, and then nothing that goes through the plugin is left alone.
+
+Here neither is needed. Only what the bend adds goes through the filters, and the sound goes round them and waits a whole number of samples, whichever set it is. So a bend that does nothing still gives back the very samples, at every rate, the dry side of a Mix lines up to the sample with the sound inside the wet, and what is turned is only what was added. Each doubling is two chains of all-passes a sample apart, the elliptic half-band, five links for the first and two or three for each after, 80 dB down as the others for playing are. They are late by parts of a sample, and a link before them and one after make that up to a whole one, so that the delay is one number, 5, at every rate and at any sample rate, and a change of rate is handed over at the same moment of the sound as with the others.
+
+How far round what is added comes, at 48 kHz, against the sound:
+
+| | 1 kHz | 2 kHz | 5 kHz | 8 kHz | 10 kHz | 12 kHz | 15 kHz | 20 kHz |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2x | 0 | 0.1 | 1.6 | 7 | 15 | 27 | 59 | 186 |
+| 4x | 0 | 0 | 0.8 | 4 | 10 | 20 | 48 | 170 |
+| 8x | 0 | 0.1 | 1.7 | 8 | 16 | 29 | 64 | 203 |
+| 16x | 0 | 0.1 | 2.3 | 10 | 20 | 35 | 75 | 222 |
+
+It is at its own level to 20 kHz at every rate. What that comes to in the sound: a full tone driven half as far again over a `tanh`, mixed half and half, is within a hundredth of a dB of what the other filters give to 5 kHz, a tenth or so at 10 kHz, about 1 dB off at 15 and 2.8 at 20. At Off nothing is turned at all. What folds is held as far down as with the others for playing, and it costs less than they do: about a third less (`docs/performance.md`).
+
+It is a setting and not the way it always is because it does change the top. It starts at In step, which is what every song made before it has. A render has the time, so it never uses these. Chosen while it plays, the host is asked to start the plugin again, as for anything that moves its delay. The suite holds every plugin that oversamples to all of that (`the_least_delay_is_told_and_the_sound_stays_in_line`).
 
 ### Auto (`kit_dsp::Need`)
 
@@ -151,7 +171,7 @@ It is not a path in doubles from end to end, and the register says so (`doubles`
 
 ## Where it is under
 
-- **No setting has next to no delay.** The leaders' "zero latency" modes use filters that are not the same shape either side of the middle; the kit's are, so even Off is 39 samples late. Next: a minimum-phase set for playing.
+- **The least delay is 5 samples and not none**, Off included, since the delay is the same at every rate and Auto may choose any. And the highest rate is 16 times, where two leaders go to 32.
 - **A sudden brightening is caught a moment late.** Auto takes up a rate at once, but the new rate's filters take about two milliseconds to fill and cross in, and until then the old rate is heard. A render at Best is not affected. Next: look ahead by that much.
 - **The top of the band at 44.1 kHz.** The filters leave everything up to 0.417 of the sample rate alone: 20 kHz at 48 kHz, 18.4 kHz at 44.1 kHz. Above that what the bend adds starts to fall, and what folds lands there too, out of hearing. The sound itself no longer meets the filters at all: only what the bend adds does (`docs/mid-side.md`), so its own level holds to the top.
 - **A hard grid, lifted and driven at the very top of the band** still leaves 80 dB down at 16 times, not 100: the curve has a join in it there that no rate here cures.
