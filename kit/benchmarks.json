@@ -626,10 +626,8 @@
           "source": "https://docs.tokyodawn.net/slickeq-manual/"
         }
       ],
-      "ours": "kit::level_match(id) with kit_dsp::Match: a button in the header, beside the bypass, that holds how loud the sound goes out to how loud it came in, both weighed as the ear has it, by the K weighting of ITU-R BS.1770 that the kit's loudness meter goes by. It compares the two over 400 ms, eases over 150 ms so it cannot act as a compressor, holds once what comes in has stopped (20 dB under its own level of late), so an echo or a room that rings on is left as loud as it is, still learns a passage that is only quieter, reaches at most 24 dB, and sits before the output trim, which stays the person's own. It keeps listening while off, so it is right the moment it is switched on. Every plugin ships it or says why not.",
-      "verdict": "under",
-      "gap": "After a passage falls by more than 20 dB it goes on with the last answer for some seconds before it takes the new one.",
-      "next": "Take the new answer sooner after a big fall, once it is sure what comes in has not stopped.",
+      "ours": "kit::level_match(id) with kit_dsp::Match: a button in the header, beside the bypass, that holds how loud the sound goes out to how loud it came in, both weighed as the ear has it, by the K weighting of ITU-R BS.1770 that the kit's loudness meter goes by. It compares the two over 400 ms, eases over 150 ms so it cannot act as a compressor, holds once what comes in has stopped (20 dB under its own level of late), so an echo or a room that rings on is left as loud as it is, still learns a passage that is only quieter and has the new answer a second and a half after a fall of as much as 40 dB, once a second has shown that what comes in goes on and that nothing is ringing on over it (a fall past 40 dB is taken for a silence with a hiss in it, and waited out for some seconds), reaches at most 24 dB, and sits before the output trim, which stays the person's own. It keeps listening while off, so it is right the moment it is switched on. Every plugin ships it or says why not.",
+      "verdict": "meets",
       "looked": "2026-12-26",
       "proof": [
         "it_undoes_a_change_of_level_whichever_way_it_went",
@@ -642,7 +640,9 @@
         "what_rings_on_after_a_phrase_is_not_turned_down_for_it",
         "a_passage_that_is_only_quieter_is_matched_as_itself",
         "between_the_notes_of_a_bass_it_goes_on_listening",
-        "a_click_at_the_start_of_a_note_does_not_make_the_note_a_silence"
+        "a_click_at_the_start_of_a_note_does_not_make_the_note_a_silence",
+        "after_a_big_fall_the_new_answer_is_taken_soon",
+        "a_tail_over_a_sound_that_goes_on_is_left_as_it_is_too"
       ]
     },
     {
