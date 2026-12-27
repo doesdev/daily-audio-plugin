@@ -8,6 +8,7 @@
 - **Hear what it changes** plays only what one of our plugins does to the sound: what comes out of it less what went in. A render is never touched by it.
 - Type a note for a pitch (A4, Bb3+20), or a multiple or a sum of what is there: x2, /2, ++3, --3. A run of the mouse wheel is one step to undo, and Always fine works for the wheel and the arrow keys as well as a drag.
 - Linked settings can keep the distance between them: choose Same distance where you link them.
+- Linked settings no longer end up apart when two of them are moved within a second or two of each other, or when one is moved just before it is linked.
 - Hold Shift part way through a drag and it slows from where it is. The value used to jump.
 - One drag or press that moves two settings or more is one step to undo, and A and B each undo only what was done to them. Undo on A could bring in a value that only B had had.
 
