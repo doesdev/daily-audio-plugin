@@ -2866,15 +2866,17 @@ div.kit-others {
 
 .kit-figure .kit-value { font-variant-numeric: tabular-nums; }
 
-/* The guard has its line and its slope under its number, so with it
-   the names are what is lined up, and the numbers with them. */
-.kit-stereo .kit-values:has(.kit-stereo-guard) { align-items: start; }
+/* The guard's three settings, each under a figure, and the headphones
+   under the last. */
+.kit-stereo .kit-stereo-guard { align-items: start; }
+.kit-stereo-guard .kit-chooser.kit-chooser { min-height: calc(var(--target) + 5px); }
+.kit-stereo-guard .kit-eq-round { justify-self: start; margin-top: 18px; }
 
-.kit-steep.kit-option {
-  height: 26px;
-  padding: 0 12px;
-  font-size: 12px;
-}
+/* With the strips under them in the whole window there are two rows of
+   figures in the room of one and a half. */
+.kit-sheet[data-wide] .kit-stereo-read { gap: 13px; }
+.kit-sheet[data-wide] .kit-stereo-read .kit-values { --num: 22px; }
+.kit-sheet[data-wide] .kit-stereo-trace .kit-strip-room { height: 48px; }
 
 /* ---- the sidechain: its switch with the way into its sheet set
    inside it, and the sheet (`follows`) */
@@ -3040,6 +3042,7 @@ div.kit-others {
 }
 .kit-follow-bands .kit-values { flex: none; }
 /* A choice stands on the numbers' line, and is ruled where they are. */
+.kit-stereo-guard .kit-chooser,
 .kit-follow-bands .kit-chooser {
   align-items: flex-end;
   min-height: calc(var(--target) + 9px);

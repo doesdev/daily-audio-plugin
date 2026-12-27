@@ -38,6 +38,7 @@ pub const KEY_FROM: usize = 30;
 pub const KEY_TO: usize = 31;
 pub const KEY_HEAR: usize = 32;
 pub const SLOPE: usize = 33;
+pub const SIDES_MAKEUP: usize = 34;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -290,7 +291,7 @@ pub struct ConeRider {
     band_start: BandMix,
     // The corner and the slope of the guard for bass on the sides, where a render at
     // its best does it with no turn of phase; nought where not.
-    guard_start: (f32, bool),
+    guard_start: (f32, usize),
     gain_in: Smooth,
     output: Smooth,
     ride_mid: Smooth,
@@ -387,6 +388,7 @@ impl Plugin for ConeRider {
         kit::key_to(35),
         kit::key_hear(36),
         kit::sides_slope(37),
+        kit::sides_makeup(38),
     ];
 
     // A sidechain: another track's bass can move the cone.
@@ -410,7 +412,7 @@ impl Plugin for ConeRider {
             rate,
             bands: Bands::new(48_000.0, 0),
             band_start: BandMix::plain(1.0),
-            guard_start: (0.0, false),
+            guard_start: (0.0, 0),
             gain_in: Smooth::new(1.0, EASE_MS, rate),
             output: Smooth::new(1.0, EASE_MS, rate),
             ride_mid: Smooth::new(0.0, EASE_MS, rate),
@@ -450,8 +452,8 @@ impl Plugin for ConeRider {
         let choice = |i: usize| Self::PARAMS[i].plain(settings[i]).round() as usize;
         let best = quality(choice(OVERSAMPLING), choice(RENDER), self.rendering).best;
         self.guard_start = match best {
-            true => (at(GUARD), choice(SLOPE) > 0),
-            false => (0.0, false),
+            true => (at(GUARD), choice(SLOPE)),
+            false => (0.0, 0),
         };
     }
 
@@ -472,8 +474,8 @@ impl Plugin for ConeRider {
         self.matcher = Match::new(rate);
         self.follow = Follow::new(rate);
         self.halves = MidSide::new(rate);
-        let (guard, steep) = self.guard_start;
-        self.halves.straighten(guard, steep);
+        let (guard, slope) = self.guard_start;
+        self.halves.straighten(guard, slope);
         self.cone = Cone::new(rate);
         self.sides = Oversampled::new(rate, self.rendering, Rider::new(rate));
         self.middle = Oversampled::new(rate, self.rendering, Rider::new(rate));
@@ -517,7 +519,9 @@ impl Plugin for ConeRider {
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
         // The guard for bass on the sides is set and left: once a block.
-        self.halves.guard(block.value(GUARD), block.on(SLOPE));
+        let makeup = block.value(SIDES_MAKEUP) / 100.0;
+        self.halves.make_up(makeup, block.hearing_guard());
+        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
         let keyed = block.on(KEY);
         // What pushes the cone is set and left: once a block.
         self.follow.shape(&block.followed_bands());

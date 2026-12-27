@@ -9,7 +9,7 @@ Kit Ceiling is a level nothing goes past, between the samples either. That is al
 1. Put Kit Ceiling last, or last but for a dither.
 2. Set **Ceiling** to where the sound may reach. -1.0 dB is what streaming services ask for. It opens at 0 dB, full scale, and does nothing to what stays under it but take off the very top, above 20 kHz, which is how it holds between the samples.
 3. If the sound is not yet loud enough, turn up the **Level** knob. With its rings linked it drives harder and brings the ceiling down by as much, so you hear what it does at one loudness. Unlink them to drive harder and keep the ceiling where it is.
-4. If you hear the bass or a held note roughen, lengthen **Release**, or move **Playing** off Light.
+4. If you hear the bass or a held note roughen, turn on **Auto release**, or move **Playing** off Light.
 
 ### The picture
 
@@ -38,6 +38,12 @@ Drag a number up or down to change it; hold Shift for fine moves; double-click i
 **Release** is how long the gain takes to come back after a peak, from None to 500 ms. At **None**, where it opens, it comes back as fast as it fell. That keeps the most level, but on a loud held bass the gain moves with every wave of it, which bends it. Longer leaves the bass clean and the sound lower for as long. On a steady 50 Hz tone 3 dB over the ceiling, what is added to it stands 23 dB under it at None, 42 dB under at 100 ms and 54 dB under at 500 ms. It is for Light. Past Light the ceiling's own gain is left with next to nothing to do, and Release with it.
 
 ![Release at 150 ms: what is taken is let go slowly](images/release.png)
+
+**Auto release**, beside it and off as it opens, lets the gain come back by itself, and Release rests while it is on. A lone peak is let go at once, in a few milliseconds. Where the sound keeps the gain down it comes back slowly, up to a fifth of a second, so a held bass stays clean: on the same 50 Hz tone what is added stands 45 dB under it. A strike over a loud passage is let go at once as far as the passage, and slowly from there. It too is for Light.
+
+**Link sides** is how far a peak on one side turns the other down with it. At 100%, where it opens, both sides are always turned down alike and the picture between the speakers holds still. At 0% each is turned down for its own peaks alone, which keeps more of a drum that is off to one side and lets the picture lean away from it for as long as it is held. The ceiling holds on both sides at any setting. Past Light each side is held for itself already, and there is little left for it to do.
+
+![Auto release on, and the sides linked half way](images/auto.png)
 
 ### How it is held
 

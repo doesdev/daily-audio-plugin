@@ -150,6 +150,11 @@ macro_rules! suite {
         }
 
         #[test]
+        fn hearing_one_band_of_what_is_followed_plays_it_alone() {
+            $crate::checks::hearing_one_band_of_what_is_followed_plays_it_alone::<$plugin>();
+        }
+
+        #[test]
         fn only_what_it_is_set_to_follow_works_it() {
             $crate::checks::only_what_it_is_set_to_follow_works_it::<$plugin>();
         }
@@ -187,6 +192,11 @@ macro_rules! suite {
         #[test]
         fn the_guard_falls_as_fast_as_it_says() {
             $crate::checks::the_guard_falls_as_fast_as_it_says::<$plugin>();
+        }
+
+        #[test]
+        fn the_guard_gives_back_what_it_takes() {
+            $crate::checks::the_guard_gives_back_what_it_takes::<$plugin>();
         }
 
         // Not a check: prints how loud the hiss is under a low note,

@@ -55,6 +55,7 @@ pub const LISTEN: usize = 43;
 pub const BALANCE: usize = 44;
 pub const GUARD: usize = 45;
 pub const SLOPE: usize = 46;
+pub const SIDES_MAKEUP: usize = 47;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -146,7 +147,7 @@ pub struct Cleave {
     band_start: BandMix,
     // The guard for bass on the sides, which a render at its best does
     // with no turn of phase; nought where not.
-    guard_start: (f32, bool),
+    guard_start: (f32, usize),
     matcher: Match,
     gain_in: Smooth,
     output: Smooth,
@@ -243,6 +244,7 @@ impl Plugin for Cleave {
         kit::balance(44),
         kit::sides_from(45),
         kit::sides_slope(50),
+        kit::sides_makeup(51),
     ];
 
     // A sidechain: another track's notes can be the ones that cut.
@@ -281,7 +283,7 @@ impl Plugin for Cleave {
             reach: Delay::new(1),
             bands: Bands::new(rate, 0),
             band_start: BandMix::plain(1.0),
-            guard_start: (0.0, false),
+            guard_start: (0.0, 0),
             matcher: Match::new(rate),
             gain_in: Smooth::new(1.0, EASE_MS, rate),
             output: Smooth::new(1.0, EASE_MS, rate),
@@ -314,8 +316,8 @@ impl Plugin for Cleave {
         let choice = |i: usize| Self::PARAMS[i].plain(settings[i]).round() as usize;
         let best = quality(choice(OVERSAMPLING), choice(RENDER), self.rendering).best;
         self.guard_start = match best {
-            true => (at(GUARD), choice(SLOPE) > 0),
-            false => (0.0, false),
+            true => (at(GUARD), choice(SLOPE)),
+            false => (0.0, 0),
         };
     }
 
@@ -347,8 +349,8 @@ impl Plugin for Cleave {
         self.follow = Follow::new(rate);
         self.pitch = Pitch::new(rate, LOWEST_HZ, HIGHEST_HZ);
         self.halves = MidSide::new(rate);
-        let (guard, steep) = self.guard_start;
-        self.halves.straighten(guard, steep);
+        let (guard, slope) = self.guard_start;
+        self.halves.straighten(guard, slope);
         self.reading = None;
     }
 
@@ -384,7 +386,9 @@ impl Plugin for Cleave {
         let hearing = block.on(KEY_HEAR);
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
-        self.halves.guard(block.value(GUARD), block.on(SLOPE));
+        let makeup = block.value(SIDES_MAKEUP) / 100.0;
+        self.halves.make_up(makeup, block.hearing_guard());
+        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
         self.follow.shape(&block.followed_bands());
         self.follow.set(
             block.followed_part(OF_MIDDLE + block.choice(KEY_OF)),

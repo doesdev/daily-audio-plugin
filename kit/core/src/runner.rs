@@ -9,8 +9,8 @@ use crate::level;
 use crate::plugin::key_rows;
 use crate::send::{self, Post};
 use crate::side::Back;
-use crate::{Around, BANDS, EqSet, Less, Param, Plugin, Scope, Spec, Wants};
-use kit_dsp::{Alone, BandMix, EQ_WALL, EqBand, EqShape, OF_LEFT, OF_RIGHT, Part};
+use crate::{Around, BANDS, EqSet, KEY_HEAR, Less, Param, Plugin, Scope, Spec, Wants};
+use kit_dsp::{Alone, BandMix, EQ_WALL, EqBand, EqShape, FollowBands, OF_LEFT, OF_RIGHT, Part};
 use std::any::Any;
 use std::sync::Arc;
 
@@ -267,7 +267,18 @@ impl Block<'_> {
     /// whole sound. Never a setting (`Scope::hear`).
     pub fn hearing(&self, set: EqSet) -> Option<usize> {
         let (which, band) = ((self.hearing >> 8) & 0xff, (self.hearing & 0xff) as usize);
-        (which == set as u32 + 1 && band >= 1).then(|| band - 1)
+        let own = match set {
+            EqSet::Key => HEARS_KEY,
+            other => other as u32 + 1,
+        };
+        (which == own && band >= 1).then(|| band - 1)
+    }
+
+    /// Whether the editor wants to hear only what the guard for bass on
+    /// the sides takes from them, for `kit_dsp::MidSide::make_up`.
+    /// Never a setting (`Scope::hear`).
+    pub fn hearing_guard(&self) -> bool {
+        (self.hearing >> 8) & 0xff == HEARS_GUARD
     }
 
     /// Whether what the editor wants heard is not the sound round
@@ -278,10 +289,11 @@ impl Block<'_> {
     }
 
     /// The bands the person has put in front of what the plugin
-    /// follows, for `kit_dsp::Follow::shape`. They are the kit's own
-    /// settings, there for any plugin with `kit::key_from`.
-    pub fn followed_bands(&self) -> [EqBand; KEY_BANDS] {
-        std::array::from_fn(|n| {
+    /// follows, for `kit_dsp::Follow::shape`, and the one of them their
+    /// editor wants heard alone. They are the kit's own settings, there
+    /// for any plugin with `kit::key_from`.
+    pub fn followed_bands(&self) -> FollowBands {
+        let bands: [EqBand; KEY_BANDS] = std::array::from_fn(|n| {
             let first = self.bands.map(|bands| bands + n * KEY_BAND_SETTINGS);
             let at = |k: usize| match (first, k < KEY_BAND_SETTINGS) {
                 (Some(first), true) => self.value(first + k),
@@ -296,7 +308,11 @@ impl Block<'_> {
                 slope: if walled { EQ_WALL } else { band.slope },
                 ..band
             }
-        })
+        });
+        FollowBands {
+            bands,
+            alone: self.hearing(EqSet::Key),
+        }
     }
 
     /// The part of what it follows that the plugin is to listen to, for
@@ -413,8 +429,11 @@ impl Block<'_> {
             .map_or(0, |p| p.index(self.norm(index)))
     }
 
+    /// Whether a switch is on. Hear (`kit::key_hear`) is for as long as
+    /// one of the bands in front of what is followed is heard alone.
     pub fn on(&self, index: usize) -> bool {
-        self.choice(index) > 0
+        let hears = |p: &Param| p.key == KEY_HEAR && self.hearing(EqSet::Key).is_some();
+        self.choice(index) > 0 || self.spec.get(index).is_some_and(hears)
     }
 
     /// Sends a MIDI message out at `offset`. Past `EVENTS` in a block
@@ -502,7 +521,13 @@ pub struct Runner<P: Plugin> {
 /// What stands for the bands of the Mix in what an editor asks to hear
 /// alone (`Scope::hear`), after the three equalisers.
 pub const HEARS_MIX: u32 = 4;
-/// Put with it, only what is changed is wanted: of the band, or of the
+/// And for the bands in front of what a plugin follows. One of them
+/// asked for turns Hear on for as long, since it is played by it.
+pub const HEARS_KEY: u32 = 5;
+/// And for what the guard for bass on the sides takes from them, which
+/// has no bands: any band asked for is all of it.
+pub const HEARS_GUARD: u32 = 6;
+/// Put with the Mix's, only what is changed is wanted: of the band, or of the
 /// whole sound where no band is asked for.
 pub const HEARS_CHANGE: u32 = 0x1_0000;
 

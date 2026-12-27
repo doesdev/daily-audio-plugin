@@ -807,7 +807,8 @@
       "id": "sidechain-filter",
       "what": "Choosing what of a sidechain or an input an effect follows: which part, between which pitches, and hearing it",
       "covers": [
-        "follows"
+        "follows",
+        "followedDb"
       ],
       "leaders": [
         {
@@ -821,11 +822,11 @@
           "source": "https://www.kvraudio.com/product/impress3-by-tbproaudio"
         }
       ],
-      "ours": "kit_dsp::Follow takes the pair an effect follows and gives back the part it is to listen to: all of it, its left, its right, its middle or its sides, between a low edge and a high one of 24 dB an octave each, their memory in doubles, and nothing of it touches the sound or adds delay. Four shared settings go with kit::key (key_of or key_half, key_from, key_to, key_hear). follows() draws the Sidechain switch with a round button set inside it that opens the Sidechain sheet and is filled while what is followed has been narrowed: Input or Sidechain, the part, and a strip from 20 Hz to 20 kHz with how loud what is followed is at each pitch drawn behind and the two edges dragged on it, what they come to said in words in the bar. In front of that stand six bands of the kit's own equaliser (EqSet::Key, Follow::shape): any of its shapes, cuts to 96 dB an octave or a wall (96 dB down 2.6 semitones past its corner, about 440 dB an octave, and no later than the 96 dB cut from four semitones in), each on both sides, the left, the right, the middle or the sides. One side alone and the walls are settings of the kit's own after all that had shipped, so no list a song was saved by has grown. They are laid for every plugin with a sidechain with nothing written but one call, go with its presets, and with none of them on what is followed is what it was to the bit. Bands, in the sheet, opens them over the whole window on the equaliser's own glass, with what goes into them and what comes out drawn behind the curve, and the strip then draws what is followed as the effect hears it, over what came in. Hear plays what is followed by a click or for as long as it is held, from the sheet and from a pill among the listen pills on the glass. The suite holds every plugin with a sidechain to it: what Hear plays is what Follow makes of the sidechain, sample for sample, and a note outside the edges or in the half not chosen moves nothing.",
-      "verdict": "under",
-      "gap": "The bands have no way to be heard one at a time: Hear plays all of what is followed. Pro-C 3's stereo link is a dial, from each side following its own through both following both to the middle or the sides alone; ours is a choice of parts with nothing between them. The strip in the sheet draws the bands that are on the part followed, or on both: with all of it followed it is of the middle, so a band on the left, the right or the sides alone is not drawn in it.",
-      "next": "Hearing one band of what is followed by itself, as the equaliser's own bands can be.",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::Follow takes the pair an effect follows and gives back the part it is to listen to: all of it, its left, its right, its middle or its sides, between a low edge and a high one of 24 dB an octave each, their memory in doubles, and nothing of it touches the sound or adds delay. Four shared settings go with kit::key (key_of or key_half, key_from, key_to, key_hear). follows() draws the Sidechain switch with a round button set inside it that opens the Sidechain sheet and is filled while what is followed has been narrowed: Input or Sidechain, the part, and a strip from 20 Hz to 20 kHz with how loud what is followed is at each pitch drawn behind and the two edges dragged on it, what they come to said in words in the bar. In front of that stand six bands of the kit's own equaliser (EqSet::Key, Follow::shape): any of its shapes, cuts to 96 dB an octave or a wall (96 dB down 2.6 semitones past its corner, about 440 dB an octave, and no later than the 96 dB cut from four semitones in), each on both sides, the left, the right, the middle or the sides. One side alone and the walls are settings of the kit's own after all that had shipped, so no list a song was saved by has grown. They are laid for every plugin with a sidechain with nothing written but one call, go with its presets, and with none of them on what is followed is what it was to the bit. Bands, in the sheet, opens them over the whole window on the equaliser's own glass, with what goes into them and what comes out drawn behind the curve, and the strip then draws what is followed as the effect hears it, over what came in. One band is heard alone by the headphones beside it, click or hold, as the equaliser's own bands are: what is followed after all of them, through a window at that band's pitch and on the part it works on, for as long as it is asked for and never in a render or a preset. The strip counts a band on a part that is half of what is followed for half its power, so none that works on it is left out. Hear plays what is followed by a click or for as long as it is held, from the sheet and from a pill among the listen pills on the glass. The suite holds every plugin with a sidechain to it: what Hear plays is what Follow makes of the sidechain, sample for sample, and a note outside the edges or in the half not chosen moves nothing.",
+      "verdict": "meets",
+      "gap": "Pro-C 3's stereo link is a dial, from each side worked by its own through both by both to the middle or the sides alone. It is how far two gains go together and not what is filtered, so it is judged with the effect that has two gains: here the ends of it are parts to choose from and nothing between them. The strip is an estimate where a band is on half of what is followed: the page is not told how that sound is spread.",
+      "next": null,
+      "looked": "2026-12-27",
       "proof": [
         "each_edge_falls_24_db_an_octave_and_is_flat_up_to_its_corner",
         "at_rest_what_is_followed_is_what_went_in_to_the_bit",
@@ -847,7 +848,12 @@
         "the Sidechain switch has the way into its sheet set inside it",
         "either edge of what is followed is dragged on its strip",
         "what is followed is heard while its pill is held, or until it is pressed again",
-        "bands go in front of what is followed, from the Sidechain sheet"
+        "bands go in front of what is followed, from the Sidechain sheet",
+        "one_band_heard_alone_is_what_is_at_its_pitch_and_no_more",
+        "a_band_on_one_part_is_heard_as_that_part_whatever_is_followed",
+        "a_band_let_go_again_leaves_what_went_in_to_the_bit_and_no_step",
+        "a_sidechain_whose_bands_cannot_be_heard_alone_is_caught",
+        "a band in front of what is followed counts for as much of the part followed as it works on"
       ]
     },
     {
@@ -1324,10 +1330,10 @@
           "source": "https://www.toneprojects.com/basslane-pro.html"
         }
       ],
-      "ours": "Sides from, in the Stereo sheet of every plugin with the listen pills: below the corner, up to 300 Hz, the sides fall at 12 dB an octave, or at 24 with Steep under it pressed, and the middle keeps its whole level and is given the same turn of phase, so above the corner the two halves differ in nothing and nothing leaks between left and right. Off at its lowest, and then the very samples pass. In a render at its best it is done with no turn of phase at all, the same gain and the middle untouched, at the price of latency told to the host.",
-      "verdict": "under",
-      "gap": "Two slopes, 12 and 24 dB an octave, where Pro-Q cuts as steeply as is asked. The bass the sides lose is not made up in the middle, as Midside and Basslane Pro do, and what is taken off cannot be heard alone.",
-      "next": "A makeup for what the middle does not get, and a way to hear what is taken.",
+      "ours": "Sides from, in the Stereo sheet of every plugin with the listen pills: below the corner, up to 300 Hz, the sides fall at 12, 24 or 48 dB an octave (Sides slope), and the middle keeps its whole level and is given the same turn of phase, so above the corner the two halves differ in nothing and nothing leaks between left and right. Sides makeup puts what is taken into the middle, from none to twice, a quarter of a turn from what is there, so that the two add as powers do: at 100% a bass on one side, leaning, or opposite on the two is as strong over both speakers as it was, within a quarter of a dB of what the slope allows, with no gain that follows the sound, and a bass that would cancel in mono is kept. Headphones beside it play only what is taken. Off at its lowest, and then the very samples pass. In a render at its best the guard is done with no turn of phase at all, the same gain and the middle untouched, at the price of latency told to the host; the makeup keeps its own turn there.",
+      "verdict": "meets",
+      "gap": "The bass on the sides is taken away and not only turned down, where Midside has a strength, and the corner goes to 300 Hz where Midside's and Pro-Q's go anywhere. Round the corner itself all of it made up is up to 3 dB short for a bass that was wholly opposite, 1.2 dB for one on one side. Nobody has heard the makeup.",
+      "next": null,
       "looked": "2026-12-26",
       "proof": [
         "a_guard_that_guards_nothing_is_caught",
@@ -1336,10 +1342,17 @@
         "straightened_the_guard_takes_the_same_from_the_sides_and_turns_nothing",
         "a_render_at_its_best_that_turns_the_middle_is_caught",
         "the_sides_lose_their_low_end_and_the_picture_does_not_turn",
-        "the_steeper_guard_falls_24_db_an_octave_and_the_picture_does_not_turn",
+        "the_steeper_guards_fall_24_and_48_db_an_octave_and_the_picture_does_not_turn",
         "changing_the_slope_while_it_plays_makes_no_step",
         "a_steeper_slope_that_is_no_steeper_is_caught",
-        "a_steeper_slope_that_turns_one_half_alone_is_caught"
+        "a_steeper_slope_that_turns_one_half_alone_is_caught",
+        "made_up_the_bass_is_as_strong_as_it_was_wherever_it_stood",
+        "made_up_none_of_it_leaves_the_very_samples",
+        "what_the_guard_takes_can_be_heard_by_itself",
+        "making_up_and_hearing_what_is_taken_come_and_go_without_a_step",
+        "a_makeup_that_adds_nothing_is_caught",
+        "a_makeup_that_falls_in_with_the_middle_is_caught",
+        "a_guard_whose_taking_cannot_be_heard_is_caught"
       ]
     },
     {
@@ -2104,11 +2117,11 @@
           "source": "https://www.toneprojects.com/download/Tone_Projects_Uni-L_Manual.pdf"
         }
       ],
-      "ours": "kit_dsp::Ceiling: for each sample the gain it wants, the least of those over the lookahead, then two running means as long together as the lookahead and two over (Hamalainen, 2002), so the gain never stands over what any sample wants and nothing overshoots, by construction and not by a clamp. Both sides take the one gain. By true peak, what lies above 92% of the way to the top of the rate is taken off, 100 dB down from 96% (above 22 kHz at double rates and over), since nothing that near the top can be read by a filter of a length worth having; the rest is read eight times between the samples with 128 taps a point and a parabola, and also as our own standard meter reads it and by the filter the standard prints, and held 0.01 dB under what was set. On tones whose samples and peaks disagree, signs built to add up between the samples, a square wave, noise clipped to its sign, a sweep to the top of the rate and a mix driven 24 dB, at 44.1, 48 and 96 kHz, a meter that reads 32 points a sample with no limit on its length reads 0.008 to 0.013 dB under the ceiling or further, our standard meter never over it, and the last clamp never acts. Under the ceiling the samples come back as they went by the sample, and 100 dB alike below 92% of the way up by true peak. 0.1% of a core by the sample and about 2% by true peak, at 48 kHz and at 96. kit_dsp::Held is it as a plugin offers it, held by the gain or by the least change before it, to the last bit the two in a row, and Brimful and Kit Ceiling are both made of it. A release of its own can be set (`set_release`: a gain that comes back fast riding one that sinks and comes back slowly, never over the gain without it at any sample, so the ceiling and the delay are the same), and Kit Ceiling offers one speed of it.",
-      "verdict": "under",
-      "gap": "The release does not follow the sound and no pair of times is tuned, where the leaders ship both. Both sides always take one gain, where the leaders let them part by a knob.",
-      "next": "A release that follows the sound, by ear and by docs/limiter.md's measure, then how far the sides may part.",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::Ceiling: for each sample the gain it wants, the least of those over the lookahead, then two running means as long together as the lookahead and two over (Hamalainen, 2002), so the gain never stands over what any sample wants and nothing overshoots, by construction and not by a clamp. Both sides take the one gain, or part by an amount (`set_link`), each never over what it wants for itself, so the ceiling holds on both at any amount. By true peak, what lies above 92% of the way to the top of the rate is taken off, 100 dB down from 96% (above 22 kHz at double rates and over), since nothing that near the top can be read by a filter of a length worth having; the rest is read eight times between the samples with 128 taps a point and a parabola, and also as our own standard meter reads it and by the filter the standard prints, and held 0.01 dB under what was set. On tones whose samples and peaks disagree, signs built to add up between the samples, a square wave, noise clipped to its sign, a sweep to the top of the rate and a mix driven 24 dB, at 44.1, 48 and 96 kHz, a meter that reads 32 points a sample with no limit on its length reads 0.008 to 0.013 dB under the ceiling or further, our standard meter never over it, and the last clamp never acts. Under the ceiling the samples come back as they went by the sample, and 100 dB alike below 92% of the way up by true peak. 0.1% of a core by the sample and about 2% by true peak, at 48 kHz and at 96. kit_dsp::Held is it as a plugin offers it, held by the gain or by the least change before it, to the last bit the two in a row, and Brimful and Kit Ceiling are both made of it. A release of its own can be set (`set_release`: a gain that comes back fast riding one that sinks and comes back slowly, never over the gain without it at any sample, so the ceiling and the delay are the same), and Kit Ceiling offers one speed of it. Or the release follows the sound (`Release::FOLLOWS`): one gain that comes back in 3 ms after a lone peak and in up to 200 where the sound has kept it down over the last 800, so strikes are treated as with no release and a held bass nearly as with a slow one. Auto release and Link sides are switches in Kit Ceiling and Kit Limiter, both at what they were as they open.",
+      "verdict": "meets",
+      "gap": "One amount of link for every peak, where Pro-L 2 has one for its fast stage and one for its slow. The release that follows was tuned by docs/limiter.md's measures on made sounds and nobody has heard it.",
+      "next": null,
+      "looked": "2026-12-27",
       "proof": [
         "nothing_between_the_samples_passes_the_ceiling_on_a_meter_far_finer_than_the_standard",
         "no_sample_passes_the_ceiling_and_the_last_clamp_never_acts",
@@ -2128,7 +2141,12 @@
         "made_for_a_host_that_waits_it_is_the_same_sound_half_a_frame_later",
         "what_goes_in_comes_out_that_many_samples_later",
         "a_ceiling_is_held_as_played_but_in_a_file_with_a_way_of_its_own",
-        "nothing_passes_the_ceiling_on_a_meter_built_on_the_standards_printed_filter"
+        "nothing_passes_the_ceiling_on_a_meter_built_on_the_standards_printed_filter",
+        "a_release_that_follows_lets_a_lone_peak_go_and_holds_on_after_a_loud_stretch",
+        "a_release_that_follows_leaves_a_held_bass_as_clean_as_a_slow_one",
+        "however_far_the_sides_part_nothing_passes_the_ceiling_on_either",
+        "the_sides_part_by_the_amount_they_are_let",
+        "let_part_and_held_together_again_it_is_the_ceiling_it_was_and_makes_no_step"
       ]
     },
     {

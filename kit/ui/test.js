@@ -19,6 +19,7 @@ import {
   bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept,
   bandsMean, FOLLOW_FROM, FOLLOW_TO, followEdgeAt, followEdges, followHeight,
   followNarrowed, followSays, followSnap, stillness,
+  followedDb,
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
   EQ_WALL, eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
@@ -1631,6 +1632,25 @@ test('bands add up to one curve', (assert) => {
   const bands = [eqBand({ gain: 6 }), eqBand({ gain: -2 }), eqBand({ on: false })]
 
   assert.true(Math.abs(eqCurve(bands, 1000) - 4) < 1e-9)
+})
+
+test('a band in front of what is followed counts for as much of the part followed as it works on', (assert) => {
+  const place = { both: 0, left: 1, right: 2, middle: 3, sides: 4 }
+  const cut = (on) => ({
+    on: true, shape: 0, hz: 1000, gain: -30, q: 1, slope: 12, place: place[on]
+  })
+  const at = (on, part) => followedDb([cut(on)], part)(1000)
+  const cases = [
+    // All of it, none of it, and half its power.
+    ['both', 'Stereo', -30], ['both', 'Sides', -30],
+    ['left', 'Left', -30], ['left', 'Right', 0], ['left', 'Stereo', -3],
+    ['left', 'Middle', -3], ['right', 'Sides', -3],
+    ['middle', 'Middle', -30], ['middle', 'Sides', 0],
+    ['middle', 'Left', -3], ['sides', 'Stereo', -3], ['sides', 'Middle', 0]
+  ]
+  cases.forEach(([on, part, want]) => assert.true(
+    Math.abs(at(on, part) - want) < 0.1, `${on}, ${part}: ${at(on, part)}`))
+  assert.is(followedDb([], 'Stereo')(1000), 0)
 })
 
 test('each shape shows the numbers it is set by', (assert) => {

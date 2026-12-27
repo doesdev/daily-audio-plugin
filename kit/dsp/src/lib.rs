@@ -72,7 +72,8 @@ pub use eq::{
     Place as EqPlace, SLOPE_STEP, STEEPEST, Shape as EqShape, eq_analog_db, eq_band_db,
 };
 pub use follow::{
-    FOLLOW_FROM, FOLLOW_TO, Follow, Followed, OF_LEFT, OF_MIDDLE, OF_RIGHT, OF_SIDES, OF_STEREO,
+    FOLLOW_BANDS, FOLLOW_FROM, FOLLOW_TO, Follow, FollowBands, Followed, OF_LEFT, OF_MIDDLE,
+    OF_RIGHT, OF_SIDES, OF_STEREO,
 };
 pub use follower::Follower;
 pub use frames::{Frames, Spectra};

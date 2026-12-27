@@ -28,6 +28,7 @@ pub const BALANCE: usize = 10;
 pub const GUARD: usize = 11;
 pub const BANDS: usize = 12;
 pub const SLOPE: usize = 24;
+pub const SIDES_MAKEUP: usize = 25;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -174,6 +175,7 @@ impl Plugin for SeatingPlan {
         kit::band_mix(22, 5),
         kit::band_mix(23, 6),
         kit::sides_slope(24),
+        kit::sides_makeup(25),
         // Ids 60 and up are the meters'.
     ];
 
@@ -255,7 +257,9 @@ impl Plugin for SeatingPlan {
         let matching = block.choice(MATCH) == 1;
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
-        self.halves.guard(block.value(GUARD), block.on(SLOPE));
+        let makeup = block.value(SIDES_MAKEUP) / 100.0;
+        self.halves.make_up(makeup, block.hearing_guard());
+        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
         // The seats are worked a frame at a time, so a moved setting
         // is faded to by the frames themselves.
         let asked = Asked {
