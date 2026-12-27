@@ -1793,6 +1793,8 @@ const makeSession = (store) => {
   // What the page has beside the settings, for A and B to keep too.
   const others = new Set()
   const locked = new Set()
+  // What else is kept for the next page, and is no part of A and B.
+  const notes = new Map()
 
   // The plugin keeps the steps and both sets for the next page, which
   // the host may close this one for at any moment.
@@ -1813,7 +1815,9 @@ const makeSession = (store) => {
       data: {
         slot,
         history: packed(history, nameOf, STEPS_KEPT),
-        other: packedSide(kept[slot === 'A' ? 'B' : 'A'])
+        other: packedSide(kept[slot === 'A' ? 'B' : 'A']),
+        notes: Object.fromEntries(
+          [...notes].map(([name, note]) => [name, note.now()]))
       }
     })
   }
@@ -1825,6 +1829,8 @@ const makeSession = (store) => {
     if (touched || !['A', 'B'].includes(left?.slot)) return
     history = unpacked(left.history, putOf)
     slot = left.slot
+    Object.entries(left.notes ?? {})
+      .forEach(([name, was]) => notes.get(name)?.put(was))
     const { other } = left
     if (other?.values?.length === store.get().values.length) {
       const named = [...others].filter((one) => one.key in (other.more ?? {}))
@@ -1859,6 +1865,12 @@ const makeSession = (store) => {
   }
   return {
     resume,
+    // Has the plugin keep `now()`, plain data, for the next page to be
+    // given by `put`. It gives back what says that it has changed.
+    note: (name, note) => {
+      notes.set(name, note)
+      return keepSoon
+    },
     leave: () => { rest(); if (keeping) keep() },
     // Whether A and B are not the same, and the other made as this
     // one is, which is a step there to undo.
@@ -2863,20 +2875,30 @@ const fitText = (el, most = 13, least = 10.5) => {
 // Types over the value `out` shows. Enter keeps what was typed if the
 // setting can hold it; Escape, or anything it cannot hold, leaves it as
 // it was. `show` puts the value back in words.
-const typeOver = (out, handle, show) => (start) => {
+const typeOver = (out, handle, show) => overwrite(out, {
+  label: handle.row.title,
+  text: () => handle.text,
+  keep: (said) => {
+    const norm = parseValue(handle.row, said, handle.value)
+    if (norm !== null) handle.set(norm)
+  },
+  show
+})
+
+const overwrite = (out, { label, text, keep, show }) => (start) => {
   if (out.dataset.editing) return
   out.dataset.editing = 'true'
+  const had = document.activeElement === out
   const input = h('input.kit-entry', {
-    type: 'text', value: start ?? handle.text, 'aria-label': handle.row.title
+    type: 'text', value: start ?? text(), 'aria-label': label
   })
-  const done = (keep) => {
+  const done = (kept) => {
     if (!out.dataset.editing) return
     delete out.dataset.editing
-    const norm = keep
-      ? parseValue(handle.row, input.value, handle.value)
-      : null
-    if (norm !== null) handle.set(norm)
+    if (kept) keep(input.value)
     show()
+    // The keyboard goes back to the words, where it was on them.
+    if (had && out.isConnected) out.focus()
   }
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') done(true)
@@ -3936,6 +3958,17 @@ const popup = (items, [x, y], first = 0, closed = () => {}) => {
 }
 
 // What a right-click on a setting offers.
+// Back to where the preset put it, for one that has been moved since.
+// One that rests there goes back by its default.
+const backItem = (ui, handle) => {
+  const away = handle.own
+    ? null
+    : ui?.presets.away.find(([index]) => index === handle.index)
+  if (!away || Math.abs(away[1] - handle.row.default) < 1e-9) return null
+  return [`Back to ${describe(handle.row, away[1])}, as ${ui.presets.name}`,
+    'undo', '', () => handle.set(away[1])]
+}
+
 const settingMenu = (handle, type, ui, at) => {
   const { row } = handle
   // Presets, controllers and links are for the host's settings.
@@ -3963,6 +3996,7 @@ const settingMenu = (handle, type, ui, at) => {
     type && ['Type a value', 'type', 'Enter', () => type()],
     [`Return to ${describe(row, row.default)}`, 'reset', 'Del',
       () => handle.set(row.default)],
+    backItem(ui, handle),
     ['Copy', 'copy', 'Ctrl C', () => copyValue(handle)],
     ['Paste', 'paste', 'Ctrl V', () => pasteValue(handle)],
     hosts && [locked ? 'Unlock' : 'Lock against presets', 'lock', '',
@@ -4029,6 +4063,15 @@ const makePresets = (store, session, plugin, factory) => {
   let mark = null
   const waiting = []
   let before = null
+  const noted = session.note('preset', {
+    now: () => ({ at, loaded }),
+    put: (was) => {
+      at = was.at
+      loaded = was.loaded
+      named = true
+      tell()
+    }
+  })
   const keepOwn = () => {
     try { window.localStorage.setItem(key, JSON.stringify(own)) } catch {}
   }
@@ -4072,6 +4115,7 @@ const makePresets = (store, session, plugin, factory) => {
   ]
   const differs = (preset) => placed(preset.values).some((v, i) =>
     Math.abs(v - store.get().values[i]) > 1e-9 && !session.isLocked(i))
+  const current = () => loaded ?? list().find((p) => p.name === at)
   let ask = null
   const go = (to) => presetMoves(store.get().values, to, session.locked)
     .forEach(([index, , after]) => session.put(index, after))
@@ -4086,6 +4130,7 @@ const makePresets = (store, session, plugin, factory) => {
     at = preset.name
     loaded = preset.by === 'Songs' ? preset : null
     mark = more.length ? carried?.() : null
+    noted()
     tell()
   }
   store.on((state, prev) => {
@@ -4142,6 +4187,7 @@ const makePresets = (store, session, plugin, factory) => {
     have(mine().filter((p) => !names.includes(p.name)),
       out.map(({ name }) => ({ type: 'preset-delete', name })))
     if (names.includes(at)) at = 'Init'
+    noted()
     return () => have([...mine(), ...out],
       out.map(({ name }) => ({ type: 'preset-back', name })))
   }
@@ -4153,8 +4199,19 @@ const makePresets = (store, session, plugin, factory) => {
     get changed () {
       if (before) return false
       if (mark !== null && mark !== carried()) return true
-      const preset = loaded ?? list().find((p) => p.name === at)
+      const preset = current()
       return !preset || differs(preset)
+    },
+    // Which settings are not where the named preset put them, each
+    // [index, where that was]: what has been changed since.
+    get away () {
+      const preset = before ? null : current()
+      const now = store.get().values
+      return !preset
+        ? []
+        : placed(preset.values).map((to, index) => [index, to])
+          .filter(([index, to]) =>
+            Math.abs(to - now[index]) > 1e-9 && !session.isLocked(index))
     },
     // The plugin's page says what its presets carry stands at now, in
     // words that are the same whenever it is, and says so again by
@@ -4283,6 +4340,7 @@ const makePresets = (store, session, plugin, factory) => {
       at = called
       loaded = null
       mark = carried?.() ?? null
+      noted()
       have([...rest, preset], [{ type: 'preset-save', ...preset }])
       if (hosted()) saving = { ...preset, over: Boolean(was) }
       return called
@@ -5427,12 +5485,40 @@ const rowControl = (handle, ui, el, said) => {
   return [button]
 }
 
-export const rows = (ui, handles) => h('div.kit-prefs.kit-rows', {},
-  handles.map((handle) => {
+// Settings one to a row. One that has been moved from where the preset
+// put it has a dot by its name, which puts it back.
+export const rows = (ui, handles) => {
+  const backs = new Map()
+  const back = (handle) => {
+    const button = h('button.kit-row-back', {
+      type: 'button',
+      hidden: true,
+      onclick: () => {
+        const away = ui.presets.away.find(([i]) => i === handle.index)
+        if (away) handle.set(away[1])
+      }
+    })
+    tipped(button, () => ({ title: button.getAttribute('aria-label') }))
+    backs.set(handle.index, { button, row: handle.row })
+    return button
+  }
+  const show = () => {
+    const moved = new Map(ui.presets.away)
+    backs.forEach(({ button, row }, index) => {
+      button.hidden = !moved.has(index)
+      if (button.hidden) return
+      button.setAttribute('aria-label', `Changed. Back to ` +
+        `${describe(row, moved.get(index))}, as ${ui.presets.name} has it`)
+    })
+  }
+  const all = h('div.kit-prefs.kit-rows', {}, handles.map((handle) => {
     const said = h('output.kit-row-value')
     const el = h('div.kit-prefs-row.kit-control', {
       'data-key': handle.row.key, 'data-id': handle.row.id
-    }, h('span.kit-prefs-name', {}, h('span.kit-row-name', {}, handle.row.title),
+    }, h('span.kit-prefs-name', {},
+      h('span.kit-row-title', {},
+        h('span.kit-row-name', {}, handle.row.title),
+        handle.own ? null : back(handle)),
       handle.row.about ? h('small', {}, handle.row.about) : null),
     ...rowControl(handle, ui, () => el, said))
     const type = handle.row.kind === 'list'
@@ -5441,11 +5527,21 @@ export const rows = (ui, handles) => h('div.kit-prefs.kit-rows', {},
     settled(el, handle, ui, { type })
     return hinted(el, ui, handle)
   }))
+  const off = ui.presets.on(() => {
+    if (all.isConnected) show()
+    else off()
+  })
+  show()
+  return all
+}
 
 // A row of a product's own, for what is neither a setting nor the
 // host's: it looks as a setting's row does, and what it holds is the
 // product's to make. `ownOptions` is a choice as pills, each [name,
 // chosen, press], and `ownValue` is words where a value would be.
+// `typed`, if given, is told what a person types over them, by a
+// double click, Enter or the first digit; the words are then what the
+// product makes of it, `said()`.
 export const ownRow = (title, about, ...controls) =>
   h('div.kit-prefs-row', { 'data-own': title },
     h('span.kit-prefs-name', {}, title, about ? h('small', {}, about) : null),
@@ -5459,7 +5555,28 @@ export const ownRows = (...rows) =>
 export const ownOptions = (items) => items.map(([name, on, press]) =>
   pill(name, on, press))
 
-export const ownValue = (words) => h('output.kit-row-value', {}, words)
+export const ownValue = (words, { typed, said = () => words, label } = {}) => {
+  const out = h('output.kit-row-value', {}, words)
+  if (!typed) return out
+  const edit = overwrite(out, {
+    label: label ?? words,
+    text: said,
+    keep: typed,
+    show: () => { out.textContent = said() }
+  })
+  out.tabIndex = 0
+  out.setAttribute('role', 'button')
+  out.setAttribute('aria-label', `${label ?? ''} ${words}, type over it`.trim())
+  out.addEventListener('dblclick', () => edit())
+  out.addEventListener('keydown', (event) => {
+    if (event.target !== out || event.ctrlKey || event.metaKey) return
+    const first = /^[\d.+-]$/.test(event.key)
+    if (event.key !== 'Enter' && !first) return
+    event.preventDefault()
+    edit(first ? event.key : undefined)
+  })
+  return out
+}
 
 // A list of things of a product's own to pick one from (its takes,
 // its scales): `items` are [title, about, chosen, press, end, more],
@@ -5599,6 +5716,31 @@ export const drawer = (ui, title, tabs) => () => toggleDrawer(
       event.preventDefault()
       go(KEYS[event.key]())
     })
+    // All of a drawer's settings that have been changed since the
+    // preset, whichever tab they are on, and back in one step.
+    const mine = () => {
+      const held = new Set(tabs.flatMap(({ handles = [] }) => handles)
+        .filter((handle) => !handle.own).map(({ index }) => index))
+      return ui.presets.away.filter(([index]) => held.has(index))
+    }
+    const all = pill('', false, () => {
+      const to = [...ui.store.get().values]
+      mine().forEach(([index, was]) => { to[index] = was })
+      ui.session.apply(to)
+    }, '.kit-drawer-back')
+    tipped(all, () => ({
+      title: `Back to what ${ui.presets.name} has, in one step to undo`
+    }))
+    const count = () => {
+      const many = mine().length
+      all.hidden = !many
+      all.textContent = `Put ${many} back`
+    }
+    const off = ui.presets.on(() => {
+      if (all.isConnected) count()
+      else off()
+    })
+    count()
     const draw = () => {
       strip.replaceChildren(...tabs.map(({ name }, i) =>
         h('button.kit-drawer-tab', {
@@ -5637,6 +5779,7 @@ export const drawer = (ui, title, tabs) => () => toggleDrawer(
       h('div.kit-panel-bar', {},
         h('b.kit-panel-title', {}, title),
         h('span.kit-space'),
+        all,
         pill('Done', false, closePanel, '.kit-done')),
       strip,
       body

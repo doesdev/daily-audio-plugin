@@ -1010,7 +1010,8 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   color: var(--ink);
 }
 
-.kit-widen[hidden] { display: none; }
+.kit-widen[hidden],
+.kit-drawer [hidden] { display: none; }
 .kit-widen:hover { background: var(--hover, rgba(127, 127, 140, 0.14)); }
 
 .kit-panel-bar {
@@ -1413,6 +1414,31 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 
 /* On a sheet they take its width and what height they need. */
 .kit-own-rows { flex: none; grid-column: 1 / -1; }
+
+.kit-row-title { display: flex; align-items: center; gap: 2px; }
+
+/* A setting moved since its preset: a dot by its name that puts it
+   back. The dot is small and what is pressed is not. */
+.kit-row-back {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  margin: -4px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+}
+
+.kit-row-back::after {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.kit-row-back:hover::after { inset: 6px; }
 
 .kit-rows .kit-slider-track { flex: none; width: 130px; }
 

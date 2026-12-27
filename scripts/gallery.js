@@ -451,6 +451,18 @@ export const SCENES = [
     size: EQ_SIZE,
     steps: [['click', { sel: '.kit-starts', text: 'More' }], ['away']]
   },
+  // Two of them moved since the preset, each with its way back.
+  {
+    name: 'rows-changed',
+    page: 'product',
+    size: EQ_SIZE,
+    steps: [
+      ['click', { sel: '.kit-starts', text: 'More' }],
+      ['slide', '.kit-drawer [data-key="resonance"] .kit-slider-track', 40],
+      ['slide', '.kit-drawer [data-key="low"] .kit-slider-track', -10],
+      ['away']
+    ]
+  },
   {
     name: 'own-rows',
     page: 'product',

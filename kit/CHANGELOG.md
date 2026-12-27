@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- A row of a drawer that has been moved since its preset has a dot by its name, which puts it back; a setting's menu can do the same anywhere, and one press at the top of the drawer puts back all of it as one step (`presets.away`). Which preset is loaded is remembered when the editor is shut and opened again.
+- `ownValue` can be typed over, where it is given `typed`.
 - One end of a link can be moved without the others, and keeps the distance it is left at: a drag with Alt, or Move this one alone in its menu until it is told to move with the others again. It still follows them. A link at one value becomes one that keeps its distance for it (`Links::go_alone`, `go_with`).
 - An arrow key held down is one step to undo and one gesture for the host, as a run of the wheel is (`handle.press`). A percentage typed for a setting that is no share of anything is of what is there: "50%" halves it.
 - One of A and B can be copied to the other, by a button beside them or by a right-click where the header is full, and undo on that side brings back what it was. Undo, redo and both sides are still there when an editor is opened again, for as long as the instance lives (`Scope::steps`). A page that keeps something of its own with them gives `session.also` a `key`.

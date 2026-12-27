@@ -2476,15 +2476,15 @@
           "source": "https://goodhertz.com/vulf-comp/manual/?v=3.10"
         }
       ],
-      "ours": "drawer(ui, title, tabs) opens a drawer beside Settings, with the same tabs and the same Done and Escape, and rows(ui, handles) lays settings out one to a row: its name, a line on what it does where it has one, and the setting. A row has the menu every setting has, and its value is typed over by a double click, Enter or the first digit. A range is a line with a thumb and its value in words, dragged as one gesture and moved by the wheel, the keys and a double click; a choice of up to three is pills; a longer one opens a list, which lies over the drawer. A control among values can take the room of more than one (span), and a choice can carry a title. With more tabs than fit, the strip slides and fades on the side where there are more, the chosen tab is always brought into view, and the arrows, Home and End move along it.",
-      "verdict": "under",
-      "gap": "A double click puts one back to where it rests, and nothing marks a row a person has changed from what a preset or a feel set, and there is no way back to what the preset set for one row or for all, which a product with a hundred rows wants. No search across tabs.",
-      "next": "What was changed by hand marked, with a way back.",
+      "ours": "drawer(ui, title, tabs) opens a drawer beside Settings, with the same tabs and the same Done and Escape, and rows(ui, handles) lays settings out one to a row: its name, a line on what it does where it has one, and the setting. A row moved since its preset has a dot by its name that puts it back where the preset had it, its menu says the same, and one press beside Done puts back all of a drawer's, whichever tab they are on, as one step to undo; which preset it was outlives the editor being shut. A row has the menu every setting has, and its value is typed over by a double click, Enter or the first digit. A range is a line with a thumb and its value in words, dragged as one gesture and moved by the wheel, the keys and a double click; a choice of up to three is pills; a longer one opens a list, which lies over the drawer. A control among values can take the room of more than one (span), and a choice can carry a title. With more tabs than fit, the strip slides and fades on the side where there are more, the chosen tab is always brought into view, and the arrows, Home and End move along it.",
+      "verdict": "meets",
+      "gap": "No search across tabs, which a product with a hundred rows would want before the leader does.",
       "looked": "2026-12-26",
       "proof": [
         "a product has a drawer of its own, its settings one to a row",
         "a drawer with more tabs than fit shows there are more and reaches each",
-        "a row of a drawer and a fader are typed as a value is"
+        "a row of a drawer and a fader are typed as a value is",
+        "what was changed since the preset is marked in a drawer, with a way back"
       ]
     },
     {
@@ -2508,15 +2508,15 @@
           "source": "https://www.soundonsound.com/reviews/toontrack-ezdrummer-3"
         }
       ],
-      "ours": "A tab is { name, handles, own }. own(again) returns the product's rows, made with ownRow(title, about, ...controls): the same name, the same line under it and the same room as a setting's row, with ownOptions for a choice as pills and ownValue for words where a value would be. They come first in the tab, the settings under them. A press is the product's to hear and no setting moves; again() draws the tab again from what the product now says, keeping the place scrolled to and the keyboard's place. ownHandle gives a product's own value the line, the pills or the list a setting has, with undo and A and B; Kit Chain's steps and hands are worked so. ownRows(...rows) puts the same rows where there is no drawer round them, as on a task's sheet, and they look there as they do in a drawer.",
-      "verdict": "under",
-      "gap": "A value in a row cannot be typed, which the leader's can. A list of things is its own element (a-list-of-a-product-s-own).",
-      "next": "Typing in a row, which would make this meet the leader",
+      "ours": "A tab is { name, handles, own }. own(again) returns the product's rows, made with ownRow(title, about, ...controls): the same name, the same line under it and the same room as a setting's row, with ownOptions for a choice as pills and ownValue for words where a value would be, which can be typed over by a double click, Enter or the first digit where the product says what to do with what is typed. They come first in the tab, the settings under them. A press is the product's to hear and no setting moves; again() draws the tab again from what the product now says, keeping the place scrolled to and the keyboard's place. ownHandle gives a product's own value the line, the pills or the list a setting has, with undo and A and B; Kit Chain's steps and hands are worked so. ownRows(...rows) puts the same rows where there is no drawer round them, as on a task's sheet, and they look there as they do in a drawer.",
+      "verdict": "meets",
+      "gap": "A list of things is its own element (a-list-of-a-product-s-own).",
       "looked": "2026-12-26",
       "proof": [
         "a tab of a drawer holds rows of a product beside its settings",
         "rows of a product look the same in a task as in a drawer",
-        "what is no setting of the host's is worked and undone as one is"
+        "what is no setting of the host's is worked and undone as one is",
+        "words in a row of a product's own can be typed over"
       ]
     },
     {

@@ -2268,6 +2268,99 @@ test('a row of a drawer and a fader are typed as a value is', async (assert) => 
   }
 })
 
+test('what was changed since the preset is marked in a drawer, with a way back', async (assert) => {
+  const open = ['click', { sel: '.kit-starts', text: 'More' }]
+  await onGallery('product', [open], async (tab) => {
+    const row = (name) => `.kit-drawer [data-key="${name}"]`
+    const back = (name) => `${row(name)} .kit-row-back`
+    const marked = () => tab.evaluate(`[...document.querySelectorAll(
+      '.kit-drawer .kit-row-back')].filter((el) => !el.hidden)
+      .map((el) => el.closest('[data-key]').dataset.key)`)
+    const all = () => tab.evaluate(`(({ hidden, textContent }) =>
+      hidden ? null : textContent)(document.querySelector('.kit-drawer-back'))`)
+    const settings = () => tab.evaluate(SETTINGS)
+    const names = await tab.evaluate(`[...document.querySelectorAll(
+      '.kit-drawer .kit-rows [data-key]')].map((el) => el.dataset.key)`)
+    const [one, two] = names
+    const line = (name) => `${row(name)} .kit-slider-track`
+    // A preset that has one of them away from where it rests.
+    await STEPS.slide(tab, [line(two), 40])
+    await tab.evaluate("window.kit.presets.save('Mine') && true")
+    assert.deepEqual([await marked(), await all()], [[], null])
+    const saved = await settings()
+
+    await STEPS.slide(tab, [line(one), 30])
+    await STEPS.slide(tab, [line(two), -20])
+    assert.deepEqual([await marked(), await all()], [[one, two], 'Put 2 back'])
+    assert.true((await tab.evaluate(
+      `document.querySelector('${back(one)}').ariaLabel`)).endsWith('as Mine has it'))
+    assert.deepEqual(await tab.evaluate(spills), [])
+    const both = await settings()
+
+    await click(tab, back(one))
+    assert.deepEqual([await marked(), await all()], [[two], 'Put 1 back'])
+    // From its menu as well, wherever the setting is shown.
+    await STEPS.menu(tab, [line(two)])
+    const items = await tab.evaluate(`[...document.querySelectorAll(
+      '.kit-pop button span')].map((el) => el.textContent)`)
+    assert.is(items.filter((said) => said.endsWith(', as Mine')).length, 1)
+    await STEPS.key(tab, ['Escape'])
+
+    await STEPS.key(tab, ['z', { ctrl: true }])
+    assert.deepEqual(await settings(), both)
+    await click(tab, '.kit-drawer-back')
+    assert.deepEqual(await settings(), saved)
+    assert.deepEqual([await marked(), await all()], [[], null])
+    await STEPS.key(tab, ['z', { ctrl: true }])
+    assert.deepEqual(await settings(), both)
+
+    // Which preset it was is there for the next page too.
+    await STEPS.wait(tab, [200])
+    const { notes } = await tab.evaluate(
+      "window.posted.filter(({ type }) => type === 'steps').at(-1).data")
+    assert.is(notes.preset.at, 'Mine')
+  })
+})
+
+test('words in a row of a product\'s own can be typed over', async (assert) => {
+  await onGallery('product', [], async (tab) => {
+    await tab.evaluate(`import('./kit/kit.js').then(({ ownRow, ownRows, ownValue }) => {
+      let bars = 4
+      window.typed = []
+      const typed = (said) => {
+        window.typed.push(said)
+        const n = Number(said)
+        if (n > 0) bars = n
+      }
+      document.querySelector('.kit-sheet').append(ownRows(
+        ownRow('Length', null, ownValue('4 bars', {
+          label: 'Length', typed, said: () => bars + ' bars'
+        })),
+        ownRow('Key', null, ownValue('C'))))
+      return true
+    })`)
+    const LENGTH = '[data-own="Length"] .kit-row-value'
+    const typed = () => tab.evaluate('window.typed')
+    await STEPS.dblclick(tab, [LENGTH])
+    await STEPS.type(tab, ['8', 'Enter'])
+    assert.is(await text(tab, LENGTH), '8 bars')
+    // The keyboard is on it still, and a digit starts afresh.
+    await STEPS.focus(tab, [LENGTH])
+    await STEPS.key(tab, ['Enter'])
+    await STEPS.type(tab, ['no', 'Enter'])
+    assert.is(await text(tab, LENGTH), '8 bars')
+    assert.is(await tab.evaluate(
+      `document.activeElement === document.querySelector('${LENGTH}')`), true)
+    await STEPS.key(tab, ['Enter'])
+    await STEPS.type(tab, ['9', 'Escape'])
+    assert.is(await text(tab, LENGTH), '8 bars')
+    assert.deepEqual(await typed(), ['8', 'no'])
+    // Plain words are words.
+    await STEPS.dblclick(tab, ['[data-own="Key"] .kit-row-value'])
+    assert.false(await has(tab, '.kit-entry'))
+  })
+})
+
 test('level matching is one press in the header, and says which way it is', async (assert) => {
   const label = 'document.querySelector(".kit-match").ariaLabel'
   await onGallery('main', [], async (tab) => {
