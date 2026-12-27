@@ -26,9 +26,15 @@ pub struct Ours {
     pub called: String,
 }
 
-/// Anything else, as a person describes it.
+/// Anything else, as a person describes it, or as one of ours that
+/// holds it does.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Other {
+    /// The number it can be looked at by where it is held, and nought
+    /// where it is not (`kit::look::Guest`).
+    pub uid: u64,
+    /// The one its holder keeps it under with the project.
+    pub key: u64,
     pub name: String,
     pub maker: String,
     pub version: String,
@@ -135,6 +141,8 @@ impl Step {
             // More than one is held in is no chain of anybody's.
             _ if value.to_string().len() > WORDS => None,
             "other" => Some(Self::Other(Other {
+                uid: number(value, "uid"),
+                key: number(value, "key"),
                 name: words(value, "name"),
                 maker: words(value, "maker"),
                 version: words(value, "version"),
@@ -158,15 +166,23 @@ impl Step {
     pub fn write(&self) -> Value {
         match self {
             Self::Ours(ours) => ours.write(),
-            Self::Other(other) => json!({
-                "kind": "other",
-                "name": other.name,
-                "maker": other.maker,
-                "version": other.version,
-                "settings": other.settings,
-                "notes": other.notes,
-                "pictures": other.pictures,
-            }),
+            Self::Other(other) => {
+                let mut out = json!({
+                    "kind": "other",
+                    "name": other.name,
+                    "maker": other.maker,
+                    "version": other.version,
+                    "settings": other.settings,
+                    "notes": other.notes,
+                    "pictures": other.pictures,
+                });
+                // Of one that is held, and never of one described.
+                if other.uid != 0 {
+                    out["uid"] = json!(other.uid.to_string());
+                    out["key"] = json!(other.key);
+                }
+                out
+            }
             Self::More(value) => value.clone(),
         }
     }
@@ -301,6 +317,13 @@ mod tests {
                     settings: "Ratio: 4:1\n\n Attack : 10 ms\nHard knee".into(),
                     notes: "Left of the EQ".into(),
                     pictures: vec!["a1b2.png".into()],
+                    ..Other::default()
+                }),
+                Step::Other(Other {
+                    uid: 4_503_599_627_370_493,
+                    key: 3,
+                    name: "One that is held".into(),
+                    ..Other::default()
                 }),
             ],
             end: Some(End::Ours(kick())),

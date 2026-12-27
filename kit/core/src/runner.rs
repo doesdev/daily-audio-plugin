@@ -9,7 +9,7 @@ use crate::level;
 use crate::plugin::key_rows;
 use crate::send::{self, Post};
 use crate::side::Back;
-use crate::{Around, BANDS, EqSet, Param, Plugin, Scope, Spec};
+use crate::{Around, BANDS, EqSet, Less, Param, Plugin, Scope, Spec, Wants};
 use kit_dsp::{Alone, BandMix, EqBand, Part};
 use std::any::Any;
 use std::sync::Arc;
@@ -473,9 +473,9 @@ pub struct Runner<P: Plugin> {
     /// them, and what one of them heard alone is made with.
     bands: Option<usize>,
     alone: Alone,
-    /// How much of the sound that came in is taken from what goes out,
-    /// for only what the plugin changes to be heard.
-    less: f32,
+    /// Takes the sound that came in from what goes out, for only what
+    /// the plugin changes to be heard.
+    less: Less,
 }
 
 /// What stands for the bands of the Mix in what an editor asks to hear
@@ -609,7 +609,7 @@ impl<P: Plugin> Runner<P> {
             post: None,
             bands: P::PARAMS.iter().position(|p| p.key == BANDS),
             alone: Alone::new(rate, P::INFO.audio_out as usize),
-            less: 0.0,
+            less: Less::new(rate),
         }
         .lagged()
     }
@@ -1114,34 +1114,15 @@ impl<P: Plugin> Runner<P> {
     /// looks at it. What came in is as late as what goes out by now. An
     /// instrument is all change.
     fn leave_the_change(&mut self, n: usize) {
-        let wanted = self.scope.as_ref().is_some_and(|scope| {
+        if self.rendering {
+            return self.less.stop();
+        }
+        let wants = self.scope.as_ref().and_then(|scope| {
             let hearing = scope.hearing();
             let own = hearing >> 8 & 0xff == HEARS_MIX && hearing & HEARS_CHANGE != 0;
-            own || scope.looks.differs()
+            own.then_some(Wants::AsItIs).or(scope.looks.differs())
         });
-        if self.rendering {
-            self.less = 0.0;
-            return;
-        }
-        if !wanted && self.less == 0.0 {
-            return;
-        }
-        let (from, fade) = (self.less, self.fade);
-        let step = |less: f32| match wanted {
-            true => (less + fade).min(1.0),
-            false => (less - fade).max(0.0),
-        };
-        for (ch, out) in self.outs.iter_mut().enumerate() {
-            let Some(input) = self.ins.get(ch).or(self.ins.last()) else {
-                return;
-            };
-            let mut less = from;
-            for (sample, came) in out[..n].iter_mut().zip(input) {
-                less = step(less);
-                *sample -= came * less;
-            }
-        }
-        self.less = (0..n).fold(from, |less, _| step(less));
+        self.less.take(n, wants, &self.ins, &mut self.outs);
     }
 
     /// The band of the Mix the editor wants heard alone, by its edges:

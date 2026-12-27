@@ -21,6 +21,7 @@ mod eq;
 mod home;
 mod keep;
 mod learn;
+mod less;
 pub mod level;
 pub mod link;
 pub mod look;
@@ -49,6 +50,7 @@ pub use home::Home;
 pub use keep::{Build, Built, Keep, Parts};
 pub use kit_dsp::MOST_BANDS;
 pub use learn::{LEARNABLE, Learn};
+pub use less::{Less, Wants};
 pub use link::{Links, Peer, Tied};
 pub use param::{
     BAND_SETTINGS, BANDS, BYPASS, HELD_LIGHT, HELD_PRISTINE, HELD_WAYS, KEY_FROM, KEY_HEAR, KEY_OF,

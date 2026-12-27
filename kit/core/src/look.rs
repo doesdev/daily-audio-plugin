@@ -14,11 +14,16 @@
 //! looker's own. A plugin at the head of a chain (`Plugin::SENDER`)
 //! can be asked to play it out loud instead, in place of its track.
 //!
+//! `Guest` is the first half for one that has none of its own: another
+//! maker's plugin that one of ours holds. The one that holds it says
+//! who it is, writes what goes through it and makes its copies, and
+//! whoever looks need not know the difference.
+//!
 //! As on the board, what is found here was written by another program
 //! and is trusted no further than its size.
 
 use crate::board::{Named, RING, Tape, now_ms};
-use crate::{Keep, Kind, Param, Parts, Plugin, Runner, Shared, Spec, Transport, state};
+use crate::{Keep, Kind, Param, Parts, Plugin, Runner, Shared, Spec, Transport, Wants, state};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering, fence};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::thread::JoinHandle;
@@ -43,9 +48,9 @@ const WANTED_MS: u64 = 4_000;
 const HERE_MS: u64 = 3_000;
 // Changes whenever the shape of `Head` does.
 const CALLED: &str = "dap-look-1";
-// How long going into and out of a trial played out loud takes.
 // How long the wish to hear only what it changes is believed.
 const DIFFERS_MS: u64 = 1_500;
+// How long going into and out of a trial played out loud takes.
 const FADE_SECONDS: f32 = 0.005;
 
 // What an asker wants done with a trial.
@@ -113,6 +118,9 @@ struct Head {
     // milliseconds, and nought for no longer. Last, in room that was
     // there and not used, so one built before it still fits.
     differs: AtomicU64,
+    // Whether that is wanted once both are as loud. One built before
+    // it plays the change as it is.
+    as_loud: AtomicU64,
 }
 
 type Heard = [[AtomicU32; 4]; HELD];
@@ -390,6 +398,8 @@ pub struct Looks {
     copier: OnceLock<Copier>,
     // What it is made of, where only a running instance knows.
     chain: Mutex<Option<String>>,
+    // Those it holds that cannot be asked themselves.
+    guests: Mutex<Vec<Weak<Guest>>>,
     room: OnceLock<Arc<Room>>,
     uid: AtomicU64,
     // When it was last asked for over the links, or by itself.
@@ -456,6 +466,26 @@ impl Looks {
         self.asked.store(now_ms(), Ordering::Release);
     }
 
+    /// Someone wants to look at `uid`: at `own`, which this is, or at
+    /// one that it holds.
+    pub fn asked_for(&self, uid: u64, own: u64) {
+        if uid == own {
+            return self.wanted();
+        }
+        let guests = self.guests.lock().unwrap_or_else(|e| e.into_inner());
+        let mut here = guests.iter().filter_map(Weak::upgrade);
+        if let Some(guest) = here.find(|guest| guest.uid() == uid) {
+            guest.wanted();
+        }
+    }
+
+    /// Those that may be asked for by way of this one, in place of any
+    /// before.
+    pub fn host_to(&self, all: &[Arc<Guest>]) {
+        let mut guests = self.guests.lock().unwrap_or_else(|e| e.into_inner());
+        *guests = all.iter().map(Arc::downgrade).collect();
+    }
+
     /// Whether anyone is looking.
     pub fn on(&self) -> bool {
         self.on.load(Ordering::Acquire)
@@ -465,147 +495,77 @@ impl Looks {
         self.on().then(|| self.room.get()).flatten()
     }
 
-    /// Everything of it that is not for the audio thread.
-    pub(crate) fn tend(&self, shared: &Shared, trying: &mut Trying) {
+    // Whether anyone wants to look, by what was asked and by what a
+    // looker says in the room itself. Where nobody does it stops.
+    fn is_wanted(&self) -> bool {
         let now = now_ms();
         let fresh = |ms: u64| now.saturating_sub(ms) <= WANTED_MS;
-        let wants = fresh(self.asked.load(Ordering::Acquire))
-            || (self.on()
-                && self
-                    .room
-                    .get()
-                    .is_some_and(|room| fresh(room.head().wanted.load(Ordering::Acquire))));
-        if !wants {
-            if self.on.swap(false, Ordering::AcqRel)
-                && let Some(room) = self.room.get()
-            {
-                room.head().here.store(0, Ordering::Release);
-            }
-            return;
+        let room = || self.room.get().filter(|_| self.on());
+        let wanted = fresh(self.asked.load(Ordering::Acquire))
+            || room().is_some_and(|room| fresh(room.head().wanted.load(Ordering::Acquire)));
+        if !wanted
+            && self.on.swap(false, Ordering::AcqRel)
+            && let Some(room) = self.room.get()
+        {
+            room.head().here.store(0, Ordering::Release);
         }
-        let Some(spec) = self.spec.get() else {
-            return;
-        };
-        let scope = shared.scope();
-        let uid = scope.links.own();
+        wanted
+    }
+
+    // The room of `uid`, which this is, made if there is none.
+    fn opened(&self, uid: u64) -> Option<&Arc<Room>> {
         self.uid.store(uid, Ordering::Relaxed);
         if self.room.get().is_none()
             && let Some(room) = Room::of(uid)
         {
             let _ = self.room.set(room);
         }
-        let Some(room) = self.room.get() else {
-            return;
-        };
-        let head = room.head();
-        let said = about(
-            spec,
-            shared,
-            self.keep.get().and_then(Weak::upgrade).as_deref(),
-            self.chain.lock().ok().and_then(|chain| chain.clone()),
-        );
+        self.room.get()
+    }
+
+    // Says who it is, where that is news, and that it is here.
+    fn says(&self, head: &Head, said: String, trying: &mut Trying) {
         if trying.said.as_ref() != Some(&said) {
             head.about.write(said.as_bytes());
             trying.said = Some(said);
         }
-        head.here.store(now, Ordering::Release);
+        head.here.store(now_ms(), Ordering::Release);
         self.on.store(true, Ordering::Release);
-        self.give_state(head, spec, shared);
-        self.answer(room, spec, scope.rate(), trying);
     }
 
-    fn give_state(&self, head: &Head, spec: &Spec, shared: &Shared) {
-        let asked = head.state_asked.load(Ordering::Acquire);
-        if asked == head.state_given.load(Ordering::Relaxed) {
+    /// Everything of it that is not for the audio thread.
+    pub(crate) fn tend(&self, shared: &Shared, trying: &mut Trying) {
+        if !self.is_wanted() {
             return;
         }
-        let keep = self.keep.get().and_then(Weak::upgrade);
-        let bytes = keep.map_or(Vec::new(), |keep| state::save(spec, shared, &keep));
-        if !head.state.write(&bytes) {
-            head.state.write(&[]);
-        }
-        head.state_given.store(asked, Ordering::Release);
-    }
-
-    // Starts whatever trial has been asked for since the last.
-    fn answer(&self, room: &Arc<Room>, spec: &Spec, rate: f32, trying: &mut Trying) {
-        if trying.thread.as_ref().is_some_and(|t| !t.is_finished()) {
-            let stopped = room.head().stop.load(Ordering::Acquire) == trying.seen;
-            trying.stop.store(stopped, Ordering::Release);
+        let Some(spec) = self.spec.get() else {
             return;
-        }
-        if let Some(thread) = trying.thread.take() {
-            // One that fell over is told of, not waited for for ever.
-            if thread.join().is_err() {
-                finish(room.head(), trying.seen, false);
-            }
-        }
-        let head = room.head();
-        let asked = head.asked.load(Ordering::Acquire);
-        if asked == trying.seen || asked == head.done.load(Ordering::Acquire) {
-            return;
-        }
-        trying.seen = asked;
-        let how = head.how.load(Ordering::Relaxed);
-        if how == ALOUD {
-            // The runner plays it. It must be there to be read first.
-            if !spec.sender || !room.ready() {
-                finish(head, asked, false);
-            }
-            return;
-        }
-        let keep = self.keep.get().and_then(Weak::upgrade);
-        let frames = (head.frames.load(Ordering::Relaxed) as usize).min(TRIAL);
-        if !room.ready() || spec.info.audio_in == 0 || !(rate > 0.0 && rate.is_finite()) {
-            finish(head, asked, false);
-            return;
-        }
-        let trial = Trial {
-            rate,
-            block: head.block.load(Ordering::Relaxed) as usize,
-            rendering: how == COPY_RENDERING,
-            values: head.trial_values[..spec.params.len().min(ROWS)]
-                .iter()
-                .map(|v| f64::from_bits(v.load(Ordering::Relaxed)))
-                .map(|v| if v.is_finite() { v } else { 0.0 })
-                .collect(),
-            parts: keep.map_or_else(Parts::default, |keep| keep.parts()),
-            sound: std::array::from_fn(|ch| {
-                room.sound()[..frames]
-                    .iter()
-                    .map(|frame| tame(f32::from_bits(frame[ch].load(Ordering::Relaxed))))
-                    .collect()
-            }),
         };
-        trying.stop = Arc::new(AtomicBool::new(false));
-        let (room, stop) = (room.clone(), trying.stop.clone());
-        let (copier, plain) = (self.copier.get().cloned(), spec.try_out);
-        let thread = std::thread::Builder::new()
-            .name("dap-trial".into())
-            .spawn(move || {
-                let head = room.head();
-                let tried = match copier {
-                    Some(copier) => copier(&trial, &stop),
-                    None => plain(&trial, &stop),
-                };
-                let Some(tried) = tried else {
-                    finish(head, asked, false);
-                    return;
-                };
-                let [l, r] = &tried.sound;
-                for (frame, (l, r)) in room.sound().iter().zip(l.iter().zip(r)) {
-                    frame[0].store(l.to_bits(), Ordering::Relaxed);
-                    frame[1].store(r.to_bits(), Ordering::Relaxed);
-                }
-                head.trial_late.store(tried.late, Ordering::Relaxed);
-                head.took_ns
-                    .store(tried.took.as_nanos() as u64, Ordering::Relaxed);
-                finish(head, asked, true);
-            });
-        match thread {
-            Ok(thread) => trying.thread = Some(thread),
-            Err(_) => finish(head, asked, false),
-        }
+        let scope = shared.scope();
+        let Some(room) = self.opened(scope.links.own()) else {
+            return;
+        };
+        let head = room.head();
+        let keep = || self.keep.get().and_then(Weak::upgrade);
+        let said = about(
+            spec,
+            shared,
+            keep().as_deref(),
+            self.chain.lock().ok().and_then(|chain| chain.clone()),
+        );
+        self.says(head, said, trying);
+        give_state(head, || {
+            keep().map_or(Vec::new(), |keep| state::save(spec, shared, &keep))
+        });
+        let copier = self.copier.get().cloned();
+        let able = Able {
+            sender: spec.sender,
+            hears: spec.info.audio_in > 0,
+            settings: spec.params.len(),
+            copier: copier.unwrap_or_else(|| Arc::new(spec.try_out)),
+        };
+        let parts = || keep().map_or_else(Parts::default, |keep| keep.parts());
+        answer(room, scope.rate(), able, parts, trying);
     }
 
     // ---- the runner's part, on the audio thread
@@ -615,11 +575,15 @@ impl Looks {
         self.on().then(Instant::now)
     }
 
-    /// Whether someone who looks wants to hear only what it changes.
-    pub(crate) fn differs(&self) -> bool {
-        self.room().is_some_and(|room| {
-            let since = room.head().differs.load(Ordering::Relaxed);
-            since != 0 && now_ms().saturating_sub(since) <= DIFFERS_MS
+    /// How someone who looks wants to hear only what it changes, if
+    /// anyone does.
+    pub(crate) fn differs(&self) -> Option<Wants> {
+        let head = self.room()?.head();
+        let since = head.differs.load(Ordering::Relaxed);
+        let wanted = since != 0 && now_ms().saturating_sub(since) <= DIFFERS_MS;
+        wanted.then(|| match head.as_loud.load(Ordering::Relaxed) {
+            0 => Wants::AsItIs,
+            _ => Wants::AsLoud,
         })
     }
 
@@ -696,28 +660,11 @@ impl Looks {
             return;
         };
         let head = room.head();
-        head.rate.store(rate.to_bits(), Ordering::Relaxed);
-        head.late.store(late, Ordering::Relaxed);
-        head.rendering.store(rendering as u32, Ordering::Relaxed);
+        stands(head, rate, late, rendering);
         let from = head.tape.goes_on(at);
-
         head.rows
             .store((params.len() + meters.len()) as u64, Ordering::Relaxed);
-        let moved = head.moved.load(Ordering::Relaxed);
-        let mut more = moved;
-        for (row, (value, held)) in params.iter().zip(&head.values).enumerate() {
-            if held.load(Ordering::Relaxed) != value.to_bits() {
-                held.store(value.to_bits(), Ordering::Relaxed);
-                let slot = &head.moves[more as usize % MOVES];
-                slot.at.store(from, Ordering::Relaxed);
-                slot.row.store(row as u64, Ordering::Relaxed);
-                slot.to.store(value.to_bits(), Ordering::Relaxed);
-                more += 1;
-            }
-        }
-        if more != moved {
-            head.moved.store(more, Ordering::Release);
-        }
+        move_to(head, from, params);
         let held = head.values.iter().skip(params.len());
         // From 0 to 1 as every row is, whoever reads them and however
         // old it is: a level over full scale is full.
@@ -726,27 +673,387 @@ impl Looks {
         }
 
         // One channel stands for both.
-        let of = |bufs: &[Vec<f32>], ch: usize, i: usize| {
+        let of = |bufs: &'_ [Vec<f32>], ch: usize, i: usize| {
             bufs.get(ch).or(bufs.last()).map_or(0.0f32, |b| b[i])
         };
-        let ring = room.heard();
-        for i in 0..n {
-            let frame = &ring[(from as usize).wrapping_add(i) % HELD];
-            let sound = [of(ins, 0, i), of(ins, 1, i), of(outs, 0, i), of(outs, 1, i)];
-            for (slot, x) in frame.iter().zip(sound) {
-                slot.store(x.to_bits(), Ordering::Relaxed);
+        heard(room, from, n, rate, took, |i| {
+            [of(ins, 0, i), of(ins, 1, i), of(outs, 0, i), of(outs, 1, i)]
+        });
+    }
+}
+
+// ---- what is written for whoever looks, from one place at a time
+
+fn stands(head: &Head, rate: f32, late: u32, rendering: bool) {
+    head.rate.store(rate.to_bits(), Ordering::Relaxed);
+    head.late.store(late, Ordering::Relaxed);
+    head.rendering.store(rendering as u32, Ordering::Relaxed);
+}
+
+// Every setting as it now is, and which of them moved at `at`.
+fn move_to(head: &Head, at: u64, params: &[f64]) {
+    let moved = head.moved.load(Ordering::Relaxed);
+    let mut more = moved;
+    for (row, (value, held)) in params.iter().zip(&head.values).enumerate() {
+        if held.load(Ordering::Relaxed) != value.to_bits() {
+            held.store(value.to_bits(), Ordering::Relaxed);
+            let slot = &head.moves[more as usize % MOVES];
+            slot.at.store(at, Ordering::Relaxed);
+            slot.row.store(row as u64, Ordering::Relaxed);
+            slot.to.store(value.to_bits(), Ordering::Relaxed);
+            more += 1;
+        }
+    }
+    if more != moved {
+        head.moved.store(more, Ordering::Release);
+    }
+}
+
+// The `n` frames from `from` on, each as what came in and what went
+// out, and how long they took.
+fn heard(
+    room: &Room,
+    from: u64,
+    n: usize,
+    rate: f32,
+    took: Option<Duration>,
+    frame: impl Fn(usize) -> [f32; 4],
+) {
+    let (head, ring) = (room.head(), room.heard());
+    for i in 0..n {
+        let slots = &ring[(from as usize).wrapping_add(i) % HELD];
+        for (slot, x) in slots.iter().zip(frame(i)) {
+            slot.store(x.to_bits(), Ordering::Relaxed);
+        }
+    }
+    if let Some(took) = took {
+        let took = took.as_nanos() as u64;
+        head.busy_ns.fetch_add(took, Ordering::Relaxed);
+        head.timed.fetch_add(n as u64, Ordering::Relaxed);
+        let share = (took as f64 * rate as f64 / (n.max(1) as f64 * 1e9)) as f32;
+        if share > f32::from_bits(head.worst.load(Ordering::Relaxed)) {
+            head.worst.store(share.to_bits(), Ordering::Relaxed);
+        }
+    }
+    head.tape.reaches(from + n as u64);
+}
+
+// ---- what either half of one looked at does for whoever asks
+
+// What one can do for a trial.
+struct Able {
+    sender: bool,
+    // Whether it takes any sound in.
+    hears: bool,
+    settings: usize,
+    copier: Copier,
+}
+
+fn give_state(head: &Head, saves: impl FnOnce() -> Vec<u8>) {
+    let asked = head.state_asked.load(Ordering::Acquire);
+    if asked == head.state_given.load(Ordering::Relaxed) {
+        return;
+    }
+    if !head.state.write(&saves()) {
+        head.state.write(&[]);
+    }
+    head.state_given.store(asked, Ordering::Release);
+}
+
+// Starts whatever trial has been asked for since the last.
+fn answer(
+    room: &Arc<Room>,
+    rate: f32,
+    able: Able,
+    parts: impl FnOnce() -> Parts,
+    trying: &mut Trying,
+) {
+    if trying.thread.as_ref().is_some_and(|t| !t.is_finished()) {
+        let stopped = room.head().stop.load(Ordering::Acquire) == trying.seen;
+        trying.stop.store(stopped, Ordering::Release);
+        return;
+    }
+    if let Some(thread) = trying.thread.take() {
+        // One that fell over is told of, not waited for for ever.
+        if thread.join().is_err() {
+            finish(room.head(), trying.seen, false);
+        }
+    }
+    let head = room.head();
+    let asked = head.asked.load(Ordering::Acquire);
+    if asked == trying.seen || asked == head.done.load(Ordering::Acquire) {
+        return;
+    }
+    trying.seen = asked;
+    let how = head.how.load(Ordering::Relaxed);
+    if how == ALOUD {
+        // The runner plays it. It must be there to be read first.
+        if !able.sender || !room.ready() {
+            finish(head, asked, false);
+        }
+        return;
+    }
+    let frames = (head.frames.load(Ordering::Relaxed) as usize).min(TRIAL);
+    if !room.ready() || !able.hears || !(rate > 0.0 && rate.is_finite()) {
+        finish(head, asked, false);
+        return;
+    }
+    let trial = Trial {
+        rate,
+        block: head.block.load(Ordering::Relaxed) as usize,
+        rendering: how == COPY_RENDERING,
+        values: head.trial_values[..able.settings.min(ROWS)]
+            .iter()
+            .map(|v| f64::from_bits(v.load(Ordering::Relaxed)))
+            .map(|v| if v.is_finite() { v } else { 0.0 })
+            .collect(),
+        parts: parts(),
+        sound: std::array::from_fn(|ch| {
+            room.sound()[..frames]
+                .iter()
+                .map(|frame| tame(f32::from_bits(frame[ch].load(Ordering::Relaxed))))
+                .collect()
+        }),
+    };
+    trying.stop = Arc::new(AtomicBool::new(false));
+    let (room, stop, copier) = (room.clone(), trying.stop.clone(), able.copier);
+    let thread = std::thread::Builder::new()
+        .name("dap-trial".into())
+        .spawn(move || {
+            let head = room.head();
+            let Some(tried) = copier(&trial, &stop) else {
+                finish(head, asked, false);
+                return;
+            };
+            let [l, r] = &tried.sound;
+            for (frame, (l, r)) in room.sound().iter().zip(l.iter().zip(r)) {
+                frame[0].store(l.to_bits(), Ordering::Relaxed);
+                frame[1].store(r.to_bits(), Ordering::Relaxed);
+            }
+            head.trial_late.store(tried.late, Ordering::Relaxed);
+            head.took_ns
+                .store(tried.took.as_nanos() as u64, Ordering::Relaxed);
+            finish(head, asked, true);
+        });
+    match thread {
+        Ok(thread) => trying.thread = Some(thread),
+        Err(_) => finish(head, asked, false),
+    }
+}
+
+// ---- one that another speaks for
+
+/// A setting of a guest, in the terms of whoever holds it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GuestSetting {
+    /// What it goes by for good.
+    pub key: String,
+    pub title: String,
+    pub group: String,
+    pub lo: f64,
+    pub hi: f64,
+    pub default: f64,
+    /// What each of its steps is called, for one that has few.
+    pub choices: Vec<String>,
+    /// What the plugin calls the values it has lately had, each from 0
+    /// to 1. Only the plugin can say.
+    pub words: Vec<(f64, String)>,
+}
+
+/// Who a guest is, as whoever holds it says.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GuestIs {
+    pub name: String,
+    pub maker: String,
+    pub version: String,
+    /// What a host knows it by.
+    pub known_by: String,
+    pub track: String,
+    /// The number whoever holds it keeps it under.
+    pub kept_as: u64,
+    /// How many channels it has, in and out.
+    pub wide: [u32; 2],
+    pub settings: Vec<GuestSetting>,
+}
+
+// How much of what it may say goes to its settings: any past that are
+// counted and not told of.
+const TOLD: usize = ABOUT - (16 << 10);
+
+impl GuestIs {
+    // How many of its settings are told of, and all of it in words.
+    fn said(&self) -> (usize, String) {
+        let mut lines = vec![
+            line(&["plugin", &self.name]),
+            line(&["maker", &self.maker]),
+            line(&["version", &self.version]),
+            line(&["clap_id", &self.known_by]),
+            line(&["track", &self.track]),
+            line(&["id", &self.kept_as.to_string()]),
+            line(&["in", &self.wide[0].to_string()]),
+            line(&["out", &self.wide[1].to_string()]),
+            line(&["settings", &self.settings.len().to_string()]),
+        ];
+        let first = lines.len();
+        let mut long = 0;
+        for one in self.settings.iter().take(ROWS) {
+            let said = one.said();
+            long += said.len() + 1;
+            if long > TOLD {
+                break;
+            }
+            lines.push(said);
+        }
+        let told = lines.len() - first;
+        lines.insert(first, line(&["own", &told.to_string()]));
+        (told, lines.join("\n"))
+    }
+}
+
+impl GuestSetting {
+    fn said(&self) -> String {
+        let mut parts: Vec<String> = vec![
+            "setting".into(),
+            self.key.clone(),
+            self.title.clone(),
+            self.group.clone(),
+            self.default.to_string(),
+            String::new(),
+        ];
+        match self.choices.is_empty() {
+            false => {
+                parts.push("list".into());
+                parts.extend(self.choices.iter().cloned());
+            }
+            true => {
+                parts.push("told".into());
+                parts.extend([self.lo, self.hi].map(|x| x.to_string()));
+                let words = self.words.iter();
+                parts.extend(words.flat_map(|(at, said)| [at.to_string(), said.clone()]));
             }
         }
-        if let Some(took) = took {
-            let took = took.as_nanos() as u64;
-            head.busy_ns.fetch_add(took, Ordering::Relaxed);
-            head.timed.fetch_add(n as u64, Ordering::Relaxed);
-            let share = (took as f64 * rate as f64 / (n.max(1) as f64 * 1e9)) as f32;
-            if share > f32::from_bits(head.worst.load(Ordering::Relaxed)) {
-                head.worst.store(share.to_bits(), Ordering::Relaxed);
-            }
+        line(&parts.iter().map(String::as_str).collect::<Vec<_>>())
+    }
+}
+
+/// The half of being looked at that another maker's plugin does not
+/// have, kept for it by whichever of ours holds it.
+pub struct Guest {
+    looks: Looks,
+    uid: u64,
+    copier: Copier,
+    trying: Mutex<Trying>,
+    // The song's own word on it, as the thread that tends it has it.
+    rendering: AtomicBool,
+}
+
+impl Guest {
+    /// One that has its copies made by `copier`.
+    pub fn new(copier: Copier) -> Arc<Self> {
+        Arc::new_cyclic(|me: &Weak<Self>| Self {
+            looks: Looks::default(),
+            uid: crate::link::fresh(me.as_ptr() as usize),
+            copier,
+            trying: Mutex::default(),
+            rendering: AtomicBool::new(false),
+        })
+    }
+
+    /// The number it is looked at by.
+    pub fn uid(&self) -> u64 {
+        self.uid
+    }
+
+    /// Someone wants to look.
+    pub fn wanted(&self) {
+        self.looks.wanted();
+    }
+
+    /// Whether anyone wants to. Until then there is no need to tend it.
+    pub fn is_wanted(&self) -> bool {
+        self.looks.is_wanted()
+    }
+
+    /// Has it use `room` and no other.
+    pub fn open_in(&self, room: Arc<Room>) {
+        self.looks.open_in(room);
+    }
+
+    /// Says whether it is rendered to a file or played.
+    pub fn rendering(&self, on: bool) {
+        self.rendering.store(on, Ordering::Relaxed);
+    }
+
+    pub fn is_rendering(&self) -> bool {
+        self.rendering.load(Ordering::Relaxed)
+    }
+
+    /// Everything of it that is not for the audio thread, some thirty
+    /// times a second while it is wanted: who it is, where its settings
+    /// are from 0 to 1, and what it would save, asked for only when
+    /// somebody has. Never waits for a trial.
+    pub fn tend(&self, is: &GuestIs, values: &[f64], rate: f32, saves: impl FnOnce() -> Vec<u8>) {
+        if !self.is_wanted() {
+            return;
         }
-        head.tape.reaches(from + n as u64);
+        let Some(room) = self.looks.opened(self.uid) else {
+            return;
+        };
+        let Ok(mut trying) = self.trying.lock() else {
+            return;
+        };
+        let head = room.head();
+        let (told, said) = is.said();
+        let values = &values[..values.len().min(told)];
+        // What it is called now is there before it moves there.
+        head.rows.store(values.len() as u64, Ordering::Relaxed);
+        self.looks.says(head, said, &mut trying);
+        move_to(head, head.tape.head(), values);
+        give_state(head, saves);
+        let able = Able {
+            sender: false,
+            hears: is.wide[0] > 0,
+            settings: told,
+            copier: self.copier.clone(),
+        };
+        answer(room, rate, able, Parts::default, &mut trying);
+    }
+
+    // ---- on the audio thread
+
+    /// When what it is about to do is to be timed: only while someone
+    /// is looking, and `write` is wanted only then.
+    pub fn clock(&self) -> Option<Instant> {
+        self.looks.clock()
+    }
+
+    /// How someone who looks wants to hear only what it changes, if
+    /// anyone does.
+    pub fn differs(&self) -> Option<Wants> {
+        self.looks.differs()
+    }
+
+    /// Writes a block: `ins` as late as `outs`, which is `late`, the
+    /// song being at `at` where it plays.
+    pub fn write(
+        &self,
+        rate: f32,
+        at: Option<i64>,
+        late: u32,
+        took: Duration,
+        [l, r]: [&[f32]; 2],
+        [ol, or]: [&[f32]; 2],
+    ) {
+        let Some(room) = self.looks.room() else {
+            return;
+        };
+        let n = [l, r, ol, or].iter().map(|ch| ch.len()).min();
+        let head = room.head();
+        stands(head, rate, late, self.rendering.load(Ordering::Relaxed));
+        let from = head.tape.goes_on(at);
+        heard(room, from, n.unwrap_or(0), rate, Some(took), |i| {
+            [l[i], r[i], ol[i], or[i]]
+        });
     }
 }
 
@@ -866,6 +1173,8 @@ pub struct Row {
     pub default: f64,
     floor: String,
     as_a_number: Option<Param>,
+    // What a guest's own plugin calls the values it has lately had.
+    words: Vec<(f64, String)>,
 }
 
 impl Row {
@@ -884,6 +1193,17 @@ impl Row {
                     step: number(2)?,
                     skew: number(3)?,
                     decimals: (number(4)? as usize).min(9),
+                    unit: "",
+                },
+                ..blank
+            }),
+            "told" => Some(Param {
+                kind: Kind::Range {
+                    lo: number(0)?,
+                    hi: number(1)?,
+                    step: 0.0,
+                    skew: 1.0,
+                    decimals: 2,
                     unit: "",
                 },
                 ..blank
@@ -912,6 +1232,17 @@ impl Row {
             default: default.parse().ok()?,
             floor: floor.clone(),
             as_a_number,
+            words: match kind.as_str() {
+                "told" => rest
+                    .get(2..)
+                    .unwrap_or_default()
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .filter_map(|[at, words]| Some((at.parse().ok()?, words.clone())))
+                    .collect(),
+                _ => Vec::new(),
+            },
         })
     }
 
@@ -928,6 +1259,10 @@ impl Row {
 
     /// And as its own editor would say it.
     pub fn text(&self, norm: f64) -> String {
+        let mut words = self.words.iter();
+        if let Some((_, said)) = words.find(|(at, _)| (at - norm).abs() < 1e-9) {
+            return said.clone();
+        }
         let Some(number) = &self.as_a_number else {
             let at = self.plain(norm) as usize;
             return self.choices.get(at).cloned().unwrap_or_default();
@@ -949,6 +1284,8 @@ impl Row {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct About {
     pub named: Named,
+    /// Who made it, where that is not us.
+    pub maker: String,
     pub version: String,
     pub clap_id: String,
     /// The number it is known by, which a project keeps.
@@ -978,6 +1315,7 @@ impl About {
             let number = || first.parse().unwrap_or(0u64);
             match parts[0].as_str() {
                 "plugin" => out.named.plugin = first,
+                "maker" => out.maker = first,
                 "version" => out.version = first,
                 "clap_id" => out.clap_id = first,
                 "called" => out.named.name = first,
@@ -1248,9 +1586,12 @@ impl Look {
 
     /// Has it play only what it changes, what goes out less what came
     /// in, in place of its sound, or stop. Said again at least once a
-    /// second for as long as it is wanted.
-    pub fn hear_change(&self, on: bool) {
-        let since = if on { now_ms() } else { 0 };
+    /// second for as long as it is wanted. One built before it could
+    /// be had as loud plays it as it is.
+    pub fn hear_change(&self, wants: Option<Wants>) {
+        let as_loud = wants == Some(Wants::AsLoud);
+        self.head().as_loud.store(as_loud as u64, Ordering::Relaxed);
+        let since = if wants.is_some() { now_ms() } else { 0 };
         self.head().differs.store(since, Ordering::Relaxed);
     }
 
@@ -1782,6 +2123,195 @@ mod tests {
         assert!(cost.mean > 0.0 && cost.mean < 0.5, "{cost:?}");
         assert!(cost.worst >= cost.mean, "{cost:?}");
         assert_eq!(set.look.cost(), Cost::default(), "nothing since");
+    }
+
+    #[test]
+    fn only_what_it_changes_is_heard_by_whoever_looks_as_it_is_or_as_loud() {
+        let mut set = Set::<false>::seen();
+        // Half as loud, and nothing else.
+        for (wants, much) in [
+            (Some(Wants::AsItIs), -0.5),
+            (Some(Wants::AsLoud), 0.0),
+            (None, 0.5),
+        ] {
+            set.look.hear_change(wants);
+            (0..200).for_each(|_| drop(set.block()));
+            let at = set.at;
+            for (i, x) in set.block().iter().enumerate() {
+                let want = ramp(at + i - LATE) * much;
+                assert!(
+                    (x - want).abs() < 1e-4,
+                    "{wants:?} at {i}: {x} and not {want}"
+                );
+            }
+        }
+    }
+
+    // A guest with two settings, seen, and what it says it is.
+    fn guest(copier: Copier) -> (Arc<Guest>, Look, GuestIs) {
+        let guest = Guest::new(copier);
+        let room = Arc::new(Room::own());
+        guest.open_in(room.clone());
+        let is = GuestIs {
+            name: "Old Faithful".into(),
+            maker: "Somebody\tElse".into(),
+            version: "3".into(),
+            known_by: "com.somebody.faithful".into(),
+            track: "Bass, 2".into(),
+            kept_as: 7,
+            wide: [2, 2],
+            settings: vec![
+                GuestSetting {
+                    key: "12".into(),
+                    title: "Drive".into(),
+                    group: "Sound".into(),
+                    lo: -10.0,
+                    hi: 10.0,
+                    default: 0.0,
+                    words: vec![(0.5, "none".into()), (0.75, "5 of them".into())],
+                    ..GuestSetting::default()
+                },
+                GuestSetting {
+                    key: "9".into(),
+                    title: "Shape".into(),
+                    hi: 2.0,
+                    choices: ["Soft", "Hard", "Flat"].map(String::from).to_vec(),
+                    ..GuestSetting::default()
+                },
+            ],
+        };
+        (guest, Look::into(room), is)
+    }
+
+    fn no_copy() -> Copier {
+        Arc::new(|_, _| None)
+    }
+
+    #[test]
+    fn a_guest_is_looked_at_as_one_of_ours_is_and_only_when_someone_wants_to() {
+        let (guest, look, is) = guest(no_copy());
+        let write = |at: i64, x: f32| {
+            let (dry, wet) = ([x; N], [x * 0.5; N]);
+            let took = Duration::from_micros(200);
+            guest.write(RATE, Some(at), 32, took, [&dry, &dry], [&wet, &wet]);
+        };
+        guest.tend(&is, &[0.5, 0.0], RATE, Vec::new);
+        write(0, 1.0);
+        assert!(!look.here() && guest.clock().is_none());
+        assert_eq!(look.written(), 0);
+
+        guest.wanted();
+        guest.tend(&is, &[0.5, 0.0], RATE, Vec::new);
+        assert!(look.here() && guest.clock().is_some());
+        write(1000, 1.0);
+        write(1000 + N as i64, 0.5);
+        let mut frames = Vec::new();
+        assert!(look.read(0, 2 * N, |_, f| frames.push(f)));
+        assert_eq!(frames[0], [1.0, 1.0, 0.5, 0.5]);
+        assert_eq!(frames[N], [0.5, 0.5, 0.25, 0.25]);
+        assert_eq!((look.rate(), look.late()), (RATE, 32));
+        assert_eq!(look.when(1000 + N as i64), Some(N as u64));
+        let cost = look.cost();
+        let share = 200e-6 * RATE / N as f32;
+        assert!((cost.mean - share).abs() < 1e-3, "{cost:?} and not {share}");
+
+        let about = look.about();
+        assert_eq!(about.named.plugin, "Old Faithful");
+        assert_eq!(about.maker, "Somebody\tElse");
+        assert_eq!((about.id, about.inputs), (7, 2));
+        assert_eq!((about.settings(), about.own, about.in_all), (2, 2, 2));
+        let [drive, shape] = &about.rows[..] else {
+            panic!("two of them");
+        };
+        assert_eq!(drive.plain(0.75), 5.0);
+        assert_eq!(drive.text(0.75), "5 of them", "in its own words");
+        assert_eq!(drive.text(0.6), "2.00", "where it was never asked");
+        assert_eq!(shape.text(0.5), "Hard");
+
+        // A move is told of once, at the frame it is found at.
+        let first = look.moved();
+        guest.tend(&is, &[0.75, 0.0], RATE, Vec::new);
+        let to = Move {
+            at: 2 * N as u64,
+            row: 0,
+            to: 0.75,
+        };
+        assert_eq!(look.moves(first), [to]);
+        assert_eq!(look.values(), [0.75, 0.0]);
+
+        // And what it would save, asked for only when somebody has.
+        let asked = look.ask_state();
+        guest.tend(&is, &[0.75, 0.0], RATE, || b"kept".to_vec());
+        assert_eq!(look.state(asked), Some(b"kept".to_vec()));
+        guest.tend(&is, &[0.75, 0.0], RATE, || panic!("nobody asked"));
+    }
+
+    #[test]
+    fn a_guest_is_tried_out_by_whoever_holds_it() {
+        let gain = |trial: &Trial, _: &AtomicBool| {
+            let much = trial.values[0] as f32;
+            Some(Tried {
+                sound: trial
+                    .sound
+                    .clone()
+                    .map(|ch| ch.iter().map(|x| x * much).collect()),
+                late: 5,
+                took: Duration::from_micros(3),
+            })
+        };
+        let (guest, look, is) = guest(Arc::new(gain));
+        guest.wanted();
+        guest.tend(&is, &[0.5, 0.0], RATE, Vec::new);
+        let asked = look.try_out(64, false, &[0.25, 0.0], [&[0.5], &[1.0]]);
+        let (asked, until) = (asked.unwrap(), Instant::now() + Duration::from_secs(10));
+        let tried = loop {
+            guest.tend(&is, &[0.5, 0.0], RATE, Vec::new);
+            match look.tried(asked) {
+                Answer::Yes(tried) => break tried,
+                Answer::No => panic!("it can be done"),
+                Answer::Waiting => assert!(Instant::now() < until, "no answer"),
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        assert_eq!(tried.sound, [vec![0.125], vec![0.25]]);
+        assert_eq!(tried.late, 5);
+    }
+
+    #[test]
+    fn a_guest_with_more_settings_than_can_be_told_says_how_many_it_has() {
+        let (guest, look, mut is) = guest(no_copy());
+        let long = GuestSetting {
+            choices: vec!["A choice with a long name".into(); 40],
+            ..is.settings[1].clone()
+        };
+        is.settings = vec![long; 700];
+        guest.wanted();
+        guest.tend(&is, &[0.5; 700], RATE, Vec::new);
+        let about = look.about();
+        assert_eq!(about.in_all, 700);
+        assert!(
+            (100..700).contains(&about.settings()),
+            "{}",
+            about.settings()
+        );
+        assert_eq!(look.values().len(), about.settings());
+    }
+
+    #[test]
+    fn one_that_holds_guests_passes_on_who_is_asked_for() {
+        let set = Set::<false>::new();
+        let looks = &set.shared.scope().looks;
+        let (one, other) = (Guest::new(no_copy()), Guest::new(no_copy()));
+        assert_ne!(one.uid(), other.uid());
+        looks.host_to(&[one.clone(), other.clone()]);
+        looks.asked_for(other.uid(), 3);
+        assert!(other.is_wanted() && !one.is_wanted() && !looks.is_wanted());
+        looks.asked_for(3, 3);
+        assert!(looks.is_wanted());
+        // One that has gone is asked for in vain.
+        let gone = one.uid();
+        drop(one);
+        looks.asked_for(gone, 3);
     }
 
     #[test]

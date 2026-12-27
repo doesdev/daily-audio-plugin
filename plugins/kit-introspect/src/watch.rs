@@ -438,7 +438,7 @@ impl Eye {
         if let Some(target) = &mut self.target
             && (on || target.differs)
         {
-            target.look.hear_change(on);
+            target.look.hear_change(on.then_some(kit::Wants::AsItIs));
             target.differs = on;
         }
     }

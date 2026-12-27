@@ -426,7 +426,12 @@ impl Links {
     /// (`crate::look`). One from before that was thought of does not
     /// answer.
     pub fn have_look(&self, peer: u64) {
-        self.ask(peer, Said::Look(peer));
+        self.have_look_in(peer, peer);
+    }
+
+    /// The same of `guest`, which `peer` holds (`look::Guest`).
+    pub fn have_look_in(&self, peer: u64, guest: u64) {
+        self.ask(peer, Said::Look(guest));
     }
 
     /// The group setting `index` is in: 0 for none.
@@ -870,8 +875,7 @@ impl Station {
                 }
                 self.announce(links);
             }
-            Said::Look(uid) if uid == links.own() => shared.scope().looks.wanted(),
-            Said::Look(_) => {}
+            Said::Look(uid) => shared.scope().looks.asked_for(uid, links.own()),
             Said::Leave { key } => {
                 if let Some(index) = self.index_of(&key) {
                     links.set_group(index, 0);
@@ -1414,6 +1418,14 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(!asks.scope().looks.on(), "nobody looks at the one asking");
+        // And so is one that it holds, which has no ear of its own.
+        let guest = crate::look::Guest::new(Arc::new(|_, _| None));
+        asked.scope().looks.host_to(std::slice::from_ref(&guest));
+        while !guest.is_wanted() {
+            assert!(Instant::now() < until, "it was never passed on");
+            asks.scope().links.have_look_in(uid, guest.uid());
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     #[test]
