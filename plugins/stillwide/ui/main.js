@@ -10,7 +10,7 @@
 
 import {
   mount, glass, header, stage, column, listen, readouts, meter, picture,
-  sheet, groups, value, control, choice, foot, follows, h, stillness
+  sheet, groups, value, control, foot, follows, stands, h, stillness
 } from './kit/kit.js'
 import { PHRASE_SECS, WIDEST, hzOfNote, modelPhrase } from './wide.js'
 
@@ -288,5 +288,5 @@ mount((ui) => [
         ? value(handle, { ui, bipolar: true })
         : control(handle, { ui })
     }),
-    foot(ui, choice(ui.p.rests, { ui }), follows(ui)))
+    foot(ui, ...stands(ui), follows(ui)))
 ], { presets: PRESETS })

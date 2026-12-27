@@ -9,8 +9,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range};
 use kit_dsp::{
-    BandMix, Bands, Follow, Match, MidSide, OF_MIDDLE, Pitch, PitchRead, REST_HELD, REST_KEEP,
-    REST_MOVING, STILL_SURE, Smooth, Stillness, decode, encode,
+    BandMix, Bands, Follow, Match, MidSide, OF_MIDDLE, REST_HELD, REST_KEEP, REST_MOVING, Smooth,
+    StillPitch, decode, encode,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -36,6 +36,8 @@ pub const KEY_TO: usize = 29;
 pub const KEY_HEAR: usize = 30;
 pub const SLOPE: usize = 31;
 pub const SIDES_MAKEUP: usize = 32;
+pub const HEARS: usize = 33;
+pub const STRUCK: usize = 34;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -168,12 +170,9 @@ pub struct Stillwide {
     moving: Smooth,
     held: Smooth,
     follow: Follow,
-    pitch: Pitch,
-    stillness: Stillness,
+    still: StillPitch,
     smear: Smear,
     halves: MidSide,
-    // The latest reading and width, for the meters.
-    reading: Option<PitchRead>,
     width: f32,
 }
 
@@ -286,6 +285,8 @@ impl Plugin for Stillwide {
         kit::key_hear(30),
         kit::sides_slope(36),
         kit::sides_makeup(37),
+        kit::hears(60),
+        kit::struck(61),
     ];
 
     // A sidechain: another track's notes can be the ones listened to.
@@ -315,11 +316,9 @@ impl Plugin for Stillwide {
             moving: Smooth::new(0.0, EASE_MS, rate),
             held: Smooth::new(0.7, EASE_MS, rate),
             follow: Follow::new(rate),
-            pitch: Pitch::new(rate, LOWEST_HZ, HIGHEST_HZ),
-            stillness: Stillness::new(rate),
+            still: StillPitch::new(rate, LOWEST_HZ, HIGHEST_HZ),
             smear: Smear::new(rate),
             halves: MidSide::new(rate),
-            reading: None,
             width: 0.0,
         }
     }
@@ -356,22 +355,18 @@ impl Plugin for Stillwide {
         self.moving = Smooth::new(at(MOVING) / 100.0, EASE_MS, rate);
         self.held = Smooth::new(at(HELD) / 100.0, EASE_MS, rate);
         self.follow = Follow::new(rate);
-        self.pitch = Pitch::new(rate, LOWEST_HZ, HIGHEST_HZ);
-        self.stillness = Stillness::new(rate);
+        self.still = StillPitch::new(rate, LOWEST_HZ, HIGHEST_HZ);
         self.smear = Smear::new(rate);
         self.halves = MidSide::new(rate);
-        self.reading = None;
         self.width = 0.0;
     }
 
     fn reset(&mut self) {
         self.bands.reset();
         self.follow.reset();
-        self.pitch.reset();
-        self.stillness.reset();
+        self.still.reset();
         self.smear.reset();
         self.halves.reset();
-        self.reading = None;
         self.width = 0.0;
     }
 
@@ -396,12 +391,13 @@ impl Plugin for Stillwide {
             block.value(KEY_FROM),
             block.value(KEY_TO),
         );
-        self.stillness.set(
+        self.still.set(
             block.value(SETTLE),
             block.value(LET_GO),
             block.value(STEADY),
             block.choice(RESTS),
         );
+        self.still.listen(block.choice(HEARS), block.choice(STRUCK));
         let (moving, held) = (block.value(MOVING) / 100.0, block.value(HELD) / 100.0);
         let spread = (block.value(SPREAD) * self.rate * 0.001) as f64;
 
@@ -425,8 +421,7 @@ impl Plugin for Stillwide {
                 false => self.follow.next(ins[0], ins[1]),
             };
             block.follow(i, listened.raw);
-            self.reading = self.pitch.next(listened.one);
-            let still = self.stillness.next(self.reading);
+            let still = self.still.next(listened.one);
             self.width = width_at(moving, held, still);
             let (mid, side) = encode(ins[0], ins[1]);
             // The middle, smeared in time, is put on the sides alone:
@@ -469,11 +464,11 @@ impl Plugin for Stillwide {
         }
         block.meter(INPUT, to_fraction(heard));
         block.meter(LEVEL, to_fraction(loudest));
-        block.meter(STILL, self.stillness.get() as f64);
+        block.meter(STILL, self.still.get() as f64);
         block.meter(
             NOTE,
-            self.reading
-                .filter(|r| r.sure >= STILL_SURE)
+            self.still
+                .pitch()
                 .map_or(0.0, |r| note_fraction(r.hz) as f64),
         );
         block.meter(WIDTH, self.width as f64);

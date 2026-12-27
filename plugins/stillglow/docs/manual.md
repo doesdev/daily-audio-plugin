@@ -6,7 +6,7 @@ Stillglow is a valve whose character follows whether the note is standing still.
 
 ## Getting started
 
-Put Stillglow on a voice, a lead guitar, a solo line: one note at a time is what it listens to. It works on a mono track as well as a stereo one.
+Put Stillglow on a voice, a lead guitar, a solo line: one note at a time is what it listens to, or chords when you ask it to. It works on a mono track as well as a stereo one.
 
 Play a run and then hold a note. The run goes through the valve as hard as **Moving** pushes it, which at its default is a little warmth and no more. The held note is pushed toward **Held** over **Settle** and leaned by **Lean**, and the next note takes that back over **Let go**. **Steady** is how far the pitch may waver and still count as held.
 
@@ -80,7 +80,12 @@ Drag the window's corner to make the whole editor bigger or smaller. Every setti
 
 ![In rests Moving with a short Settle](images/rests.png)
 
-Stillglow hears pitch alone: a note struck again at the same pitch counts as held, and a chord, which has no one pitch, counts as moving. It listens from about G2 (100 Hz) to the top of a soprano (1200 Hz): notes under G2 are not heard as notes, and do not glow.
+Stillglow listens to one note at a time unless you ask for chords; until then a chord, which has no one pitch, counts as moving. It listens from about G2 (100 Hz) to the top of a soprano (1200 Hz): notes under G2 are not heard as notes, and do not glow.
+
+Beside In rests is what Stillglow listens for, on a pill that says **One note** or **Chords** and opens two choices.
+
+- **Hears**: **One note** is told by its pitch. **Chords** is for a guitar, a piano or a pad: the chord counts as held while most of what sounds stays where it was. A note added on top leaves it held, and the next chord lets it go, even one that shares notes with it. It takes about a tenth of a second to tell.
+- **Struck again**: what a note played again on the same pitch does. **Holds on**, where it rests, takes it as the one note it was. **12 dB**, **6 dB** and **3 dB** take it as a new one when it comes that much louder than the sound had been: 12 for hard picking only, 3 for soft. The pill has a dot while one of them is chosen.
 
 ### Sidechain
 
@@ -174,7 +179,7 @@ Each side has its own valve, and both are worked by the one stillness, read from
 
 ## Troubleshooting
 
-**Nothing glows.** Stillglow has to hear one note at a time between G2 and the top of a soprano. A chord, a drum, or a bass under G2 is never held. Watch the columns along the foot of the glass: if they stay low on a held note, raise **Steady** (the note may be wavering more than it allows) or shorten **Settle**.
+**Nothing glows.** Stillglow has to hear one note at a time between G2 and the top of a soprano, or a chord with **Chords** chosen. A drum, or a bass under G2, is never held. Watch the columns along the foot of the glass: if they stay low on a held note, raise **Steady** (the note may be wavering more than it allows) or shorten **Settle**.
 
 **Every note glows, runs too.** **Settle** is shorter than the notes of the run, or **Let go** longer than the gaps between them. Lengthen Settle or shorten Let go.
 

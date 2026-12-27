@@ -10,7 +10,7 @@
 
 import {
   mount, glass, header, stage, readouts, meter, picture, sheet, groups,
-  value, control, choice, foot, follows, h, stillness, eitherSide
+  value, control, foot, follows, stands, h, stillness, eitherSide
 } from './kit/kit.js'
 import {
   PHRASE_SECS, hzOfNote, modelPhrase, roomFraction
@@ -264,12 +264,12 @@ mount((ui) => {
       ? value(handle, { ui, bipolar: true })
       : control(handle, { ui })
   })
-  const rests = choice(ui.p.rests, { ui })
+  const still = stands(ui)
   const followed = follows(ui)
   // The kit's two equalisers, either side of the room: one open takes
   // the room's picture and settings' place.
   const eqs = eitherSide(ui, {
-    around: 'the room', own: [room, own, rests, followed]
+    around: 'the room', own: [room, own, ...still, followed]
   })
   return [
     glass(
@@ -282,6 +282,6 @@ mount((ui) => {
         room,
         eqs.pictures)),
     sheet(eqs.rows, own, eqs.values,
-      foot(ui, rests, followed, eqs.foots, eqs.done))
+      foot(ui, ...still, followed, eqs.foots, eqs.done))
   ]
 }, { presets: PRESETS })

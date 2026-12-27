@@ -66,7 +66,12 @@ Drag the window's corner to make the whole editor bigger or smaller. Every setti
 
 ![In rests set to Held, Moving at 20%: the width goes on opening after the note](images/rests.png)
 
-Stillwide listens to notes from G2 (100 Hz) to D6 (1.2 kHz): a baritone's lowest notes to a soprano's highest. A note under G2 is taken for no note, so it does what In rests says. It listens to one note at a time; a chord is heard as whichever note is clearest, or as no note. It hears pitch alone: a note struck again on the same pitch counts as held.
+Stillwide listens to notes from G2 (100 Hz) to D6 (1.2 kHz): a baritone's lowest notes to a soprano's highest. A note under G2 is taken for no note, so it does what In rests says. It listens to one note at a time unless you ask for chords; until then a chord is heard as whichever note is clearest, or as no note.
+
+Beside In rests is what Stillwide listens for, on a pill that says **One note** or **Chords** and opens two choices.
+
+- **Hears**: **One note** is told by its pitch. **Chords** is for a guitar, a piano or a pad: the chord counts as held while most of what sounds stays where it was. A note added on top leaves it held, and the next chord lets it go, even one that shares notes with it. It takes about a tenth of a second to tell.
+- **Struck again**: what a note played again on the same pitch does. **Holds on**, where it rests, takes it as the one note it was. **12 dB**, **6 dB** and **3 dB** take it as a new one when it comes that much louder than the sound had been: 12 for hard picking only, 3 for soft. The pill has a dot while one of them is chosen.
 
 ### Width
 
