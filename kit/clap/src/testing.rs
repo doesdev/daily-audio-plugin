@@ -28,6 +28,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 enum In {
     Value(clap_event_param_value),
     Midi(clap_event_midi),
+    Note(clap_event_note),
+    Expression(clap_event_note_expression),
 }
 
 /// Something the plugin sent out of a block.
@@ -58,6 +60,8 @@ unsafe extern "C" fn in_get(
     match lists.input.get(index as usize) {
         Some(In::Value(e)) => &e.header,
         Some(In::Midi(e)) => &e.header,
+        Some(In::Note(e)) => &e.header,
+        Some(In::Expression(e)) => &e.header,
         None => std::ptr::null(),
     }
 }
@@ -402,6 +406,40 @@ impl Host {
             port_index: 0,
             data: midi.data,
         }));
+    }
+
+    /// The same in the format's own words, as a host sends notes and
+    /// pressure on them that does not send MIDI.
+    pub fn send_in_words(&mut self, midi: Event) {
+        let [status, key, much] = midi.data;
+        let (channel, key) = (i16::from(status & 0x0F), i16::from(key));
+        let much = f64::from(much) / 127.0;
+        let note = |kind| {
+            In::Note(clap_event_note {
+                header: header::<clap_event_note>(midi.offset, kind),
+                note_id: -1,
+                port_index: 0,
+                channel,
+                key,
+                velocity: much,
+            })
+        };
+        self.lists.input.push(match status & 0xF0 {
+            0x90 => note(CLAP_EVENT_NOTE_ON),
+            0x80 => note(CLAP_EVENT_NOTE_OFF),
+            _ => In::Expression(clap_event_note_expression {
+                header: header::<clap_event_note_expression>(
+                    midi.offset,
+                    CLAP_EVENT_NOTE_EXPRESSION,
+                ),
+                expression_id: CLAP_NOTE_EXPRESSION_PRESSURE,
+                note_id: -1,
+                port_index: 0,
+                channel,
+                key,
+                value: much,
+            }),
+        });
     }
 
     /// Plays `frames` of `input` into `output`. No allocation.

@@ -247,7 +247,7 @@ Values are by key, in the setting's own terms (a number, a choice's name, a mete
 ## What the kit does not do yet
 
 - Sample-accurate automation: a setting takes one value a block.
-- Polyphonic pressure and program changes into a VST3. Controllers, a channel's pressure and pitch bend arrive, with their channel and at their sample, as they always have in CLAP: VST3 hands them over as changes to hidden parameters that stand in for them, 130 for each channel, which a plugin that takes MIDI in now has (`kit/vst3/src/controller.rs`).
+- Program changes into a VST3. Notes, pressure on one of them and how fast each is let go arrive as events, and controllers, a channel's pressure and pitch bend with their channel and at their sample, as they always have in CLAP: VST3 hands them over as changes to hidden parameters that stand in for them, 130 for each channel, which a plugin that takes MIDI in now has (`kit/vst3/src/controller.rs`).
 - What `kit/benchmarks.json` marks `under`: the check prints the list.
 - The parts of the design canvas that need a live signal or notes from the page: `docs/design.md` lists them.
 - A/B and undo are forgotten when the editor closes. They can be kept with the project now (below), and nothing does yet.

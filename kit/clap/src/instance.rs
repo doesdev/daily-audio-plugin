@@ -457,14 +457,21 @@ fn headers<'a>(in_events: *const clap_input_events) -> impl Iterator<Item = &'a 
 }
 
 /// A keyboard's notes and messages from the host's events, as MIDI 1.0
-/// bytes at their sample offsets: CLAP notes and raw MIDI.
+/// bytes at their sample offsets: CLAP notes, pressure on one of them
+/// and raw MIDI.
 fn keys<'a>(in_events: *const clap_input_events) -> impl Iterator<Item = Event> + 'a {
     headers(in_events).filter_map(|head| {
         let offset = head.time;
         let note = |status: u8| {
             let n = unsafe { &*(head as *const clap_event_header as *const clap_event_note) };
             let velocity = (n.velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
-            let velocity = if status == 0x90 { velocity.max(1) } else { 0 };
+            // At nought a note that starts would read as one that ends,
+            // and one that is cut off was not let go of at any speed.
+            let velocity = match head.type_ {
+                CLAP_EVENT_NOTE_ON => velocity.max(1),
+                CLAP_EVENT_NOTE_OFF => velocity,
+                _ => 0,
+            };
             let data = [
                 status | (n.channel.max(0) as u8 & 0x0F),
                 n.key.clamp(0, 127) as u8,
@@ -475,6 +482,22 @@ fn keys<'a>(in_events: *const clap_input_events) -> impl Iterator<Item = Event> 
         match head.type_ {
             CLAP_EVENT_NOTE_ON => note(0x90),
             CLAP_EVENT_NOTE_OFF | CLAP_EVENT_NOTE_CHOKE => note(0x80),
+            CLAP_EVENT_NOTE_EXPRESSION => {
+                let e = unsafe {
+                    &*(head as *const clap_event_header as *const clap_event_note_expression)
+                };
+                // On a note told only by the host's number for it there
+                // is no key to say.
+                let on_key = e.expression_id == CLAP_NOTE_EXPRESSION_PRESSURE && e.key >= 0;
+                on_key.then(|| Event {
+                    offset,
+                    data: [
+                        0xA0 | (e.channel.max(0) as u8 & 0x0F),
+                        e.key.min(127) as u8,
+                        (e.value.clamp(0.0, 1.0) * 127.0).round() as u8,
+                    ],
+                })
+            }
             CLAP_EVENT_MIDI => {
                 let m = unsafe { &*(head as *const clap_event_header as *const clap_event_midi) };
                 Some(Event {

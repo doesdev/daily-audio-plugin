@@ -2672,7 +2672,7 @@
     },
     {
       "id": "midi-into-a-vst3",
-      "what": "Controllers, pressure and pitch bend played to a plugin in a VST3, which hands a plugin notes and nothing else",
+      "what": "Controllers, pressure and pitch bend played to a plugin in a VST3, which hands a plugin notes and little else",
       "covers": [],
       "leaders": [
         {
@@ -2681,13 +2681,15 @@
           "source": "https://raw.githubusercontent.com/juce-framework/JUCE/master/modules/juce_audio_processors_headless/format_types/juce_VST3Common.h"
         }
       ],
-      "ours": "The same for a plugin that takes MIDI in: 130 hidden, unautomated parameters a channel, mapped through IMidiMapping, each point of each change handed to process as the MIDI it was at its own sample, bend in its fourteen bits. A controller still moves the setting that learned it. A plugin that takes no MIDI keeps the 128 it had, for learning alone. A channel's pressure goes out as well as in.",
-      "verdict": "under",
-      "gap": "Pressure on one key, and how fast a key was let go, are dropped coming in and going out, where the leader carries both; the same plugin as a CLAP is given them. No plugin of ours answers to either yet.",
-      "next": "Both carried in and out.",
+      "ours": "The same for a plugin that takes MIDI in: 130 hidden, unautomated parameters a channel, mapped through IMidiMapping, each point of each change handed to process as the MIDI it was at its own sample, bend in its fourteen bits. Pressure on one key and how fast a key was let go come in and go out as the format's own events. All of it is alike in a CLAP, whether the host sends MIDI there or the format's own notes. A controller still moves the setting that learned it. A plugin that takes no MIDI keeps the 128 it had, for learning alone. A channel's pressure goes out as well as in.",
+      "verdict": "meets",
+      "gap": "No plugin of ours answers to pressure on a key or to how fast one is let go yet. Program changes and system exclusive are not carried in a VST3.",
+      "next": "An instrument that answers to pressure on a key.",
       "looked": "2026-12-26",
       "proof": [
         "controllers_pressure_and_bend_reach_a_plugin_with_their_channel_and_sample",
+        "pressure_on_a_key_and_how_fast_it_is_let_go_are_carried_in_and_out",
+        "pressure_on_a_key_and_how_fast_it_is_let_go_are_carried_however_they_are_said",
         "a_controller_played_on_any_channel_still_moves_the_setting_that_learned_it",
         "conforms_as_a_vst3"
       ]
