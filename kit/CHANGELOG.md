@@ -2,6 +2,10 @@
 
 What changed in the kit every plugin is built on, for whoever writes one. An entry a day, newest first. What a person using a plugin sees is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-27
+
+- What is usual at each place in the bar now says how far under it a moment falls (`Habit::under`), so a hit that was left out is told from the usual hit played softly, whatever the gain is asked to do. It also says whether a hit usually begins near a moment (`Habit::starting`), so what is played in a hit's place can begin where the hit would have.
+
 ## 2026-12-26
 
 - What playing As rendered costs is measured with an instrument played, not silent: the tenfold difference was all in the notes (`cost_of_playing_as_rendered`).

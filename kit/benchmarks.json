@@ -2304,7 +2304,7 @@
           "source": "https://www.ableton.com/en/live-manual/12/using-grooves/"
         }
       ],
-      "ours": "kit_dsp::Habit cuts a round (a beat, a bar or a few, placed by kit::round from the host's transport, or a beat of its own where the host gives none) into 2,048 cells and keeps the level usual in each, learned as the part plays over as many rounds as Memory asks, and says of every moment how far it is outside all that is usual within Slack of it, a hit where none usually starts told apart from the usual hit played louder. A stray once is not learned from; twice the same way is the part having changed. What is learned is written and read back to half a decibel, so it can be kept with a project. The leaders take a target from a person or a pattern from one clip; here each place is its own target and it is learned from the part itself. Force of Habit and Off Script are built on it. That twice is learned from and once is not, how Memory works and what Slack allows are held by the tests of Force of Habit.",
+      "ours": "kit_dsp::Habit cuts a round (a beat, a bar or a few, placed by kit::round from the host's transport, or a beat of its own where the host gives none) into 2,048 cells and keeps the level usual in each, learned as the part plays over as many rounds as Memory asks, and says of every moment how far it is outside all that is usual within Slack of it, a hit where none usually starts told apart from the usual hit played louder. A stray once is not learned from; twice the same way is the part having changed. What is learned is written and read back to half a decibel, so it can be kept with a project. The leaders take a target from a person or a pattern from one clip; here each place is its own target and it is learned from the part itself. It also says how far under all that is usual a moment falls, whatever is asked of the gain, so that a hit left out is told from the usual hit played, and whether a hit usually begins near a moment, so that what is played in a hit's place begins where the hit would have: Understudy plays something in its place by them. Force of Habit, Off Script and Understudy are built on it. That twice is learned from and once is not, how Memory works and what Slack allows are held by the tests of Force of Habit.",
       "verdict": "under",
       "gap": "It knows one level for the whole sound: a snare that strays is measured with the hat over it, where Drum Leveler listens through a filter to one drum in a kit and needs no tempo. It takes in how early or late a hit is and never tells it, where a groove in Live carries timing as well as level. Every test is of made hits at a steady tempo, and nobody has listened. Learning a level for each place in the bar from the part itself was found in no other product.",
       "next": "Tell how early or late as well as how loud, and listen through a filter. Then a played part, and the owner's ear.",
@@ -2317,6 +2317,9 @@
         "a_hit_where_there_usually_is_none_gets_only_its_share",
         "what_is_learned_is_written_and_read_back_to_half_a_decibel",
         "a_round_of_another_length_starts_again",
+        "a_hit_left_out_is_told_how_far_under_its_place_it_is",
+        "a_hit_played_softer_is_told_by_how_much",
+        "nothing_is_under_where_nothing_has_been_heard_or_the_song_is_stopped",
         "a_bar_starts_a_round_where_the_host_says_it_began",
         "with_no_place_from_the_host_its_own_beat_runs_on"
       ]
