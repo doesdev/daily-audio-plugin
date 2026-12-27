@@ -6069,6 +6069,8 @@ test('a tone is matched to the sidechain with bands placed as one step', async (
     assert.true(/^Within 0\.\d dB/.test(await toneSaid(tab)),
       await toneSaid(tab))
     assert.is(await bandsOn(tab), before, 'nothing is placed yet')
+    // Said as the picture is drawn, which is a frame after the press.
+    await settle(tab)
     assert.true(/dotted line/.test(
       await attr(tab, EQ_GLASS, 'aria-description')))
     assert.deepEqual(await tab.evaluate(spills), [])
