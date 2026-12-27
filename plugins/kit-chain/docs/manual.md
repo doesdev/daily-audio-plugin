@@ -65,7 +65,7 @@ A plugin that needs time to look ahead makes the chain later. Your host is told,
 
 A plugin with a sidechain has one more list in its foot. It can hear the track's sidechain, what comes into the chain, or what comes out of any plugin before it. A compressor late in the chain can be worked by the sound as it was at the start, say.
 
-Where it hears the track's sidechain, the list beside that says whose sound that is: the track your host routes to Kit Chain, or any other DAP plugin that sends. That is one choice for the whole chain. In a host's list it is **Sidechain source**.
+Where it hears the track's sidechain, the list beside that says whose sound that is: the track your host routes to Kit Chain, or any other DAP plugin that sends. That is one choice for the whole chain. In a host's list it is **Sidechain source**. At the foot of that list, **Wait for it in a render** and **Always wait for it** hold this plugin's own sound back until what is sent is there, so the two are on time whichever your host runs first, and your host is told how long. In a host's list that is **Wait for a sent sidechain**: Never, In a render or Always.
 
 ## Parting the sound
 
@@ -168,7 +168,7 @@ What you hear from Kit Chain is not changed. **Send level** is how loud it is se
 
 **Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Kit Chain". Beside Send the sheet says who takes it.
 
-What is sent lines up with the song by itself. It can arrive a little late, by the chain's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+What is sent lines up with the song by itself. It can arrive a little late, by the chain's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Its sheet can have it wait for the sound, in a render or always, so that the two are on time. A host that rests a silent track, or renders one track alone, sends nothing from it.
 
 In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
 

@@ -84,7 +84,7 @@ Stillroom listens to notes from G2 (100 Hz) to D6 (1.2 kHz): a baritone's lowest
 
 **Sidechain**, at the foot of the sheet, hands the listening to another track. Route that track to Stillroom's sidechain input in your host (the second input, named Sidechain), then switch it on. That track's notes now set how long the room is, and this track's own notes are not listened to. So a singer's held notes can lengthen the room on a pad. The sidechain itself is never heard and never goes into the room. With it on and nothing routed, no note is heard, and the room does what In rests says.
 
-Nothing has to be routed for it. **Sent**, beside Sidechain in the Sidechain sheet, takes the sound of another DAP plugin: pick which one from the list. One marked "will send" is not sending yet and starts when you pick it. The bar says how late its sound arrives, or why none does. In a host's list this choice is **Sidechain source**, Routed or Sent.
+Nothing has to be routed for it. **Sent**, beside Sidechain in the Sidechain sheet, takes the sound of another DAP plugin: pick which one from the list. One marked "will send" is not sending yet and starts when you pick it. The bar says how late its sound arrives, or why none does. In a host's list this choice is **Sidechain source**, Routed or Sent. At the foot of that list, **Wait for it in a render** and **Always wait for it** hold this plugin's own sound back until what is sent is there, so the two are on time whichever your host runs first, and your host is told how long. In a host's list that is **Wait for a sent sidechain**: Never, In a render or Always.
 
 ![The sidechain's notes set the room](images/sidechain.png)
 
@@ -212,7 +212,7 @@ What you hear from Stillroom is not changed. **Send level** is how loud it is se
 
 **Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Stillroom". Beside Send the sheet says who takes it.
 
-What is sent lines up with the song by itself. It can arrive a little late, by Stillroom's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+What is sent lines up with the song by itself. It can arrive a little late, by Stillroom's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Its sheet can have it wait for the sound, in a render or always, so that the two are on time. A host that rests a silent track, or renders one track alone, sends nothing from it.
 
 In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
 

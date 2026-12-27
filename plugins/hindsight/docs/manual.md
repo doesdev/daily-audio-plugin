@@ -68,7 +68,7 @@ What the chain takes is read from a bus that holds, which dips under whatever th
 
 **Key 1 Level** and **Key 2 Level**, from -12 to +6 dB: the bus louder or quieter where it sits in the mix, after everything else. Nothing else in the mix moves with it.
 
-**Key 1 from** and **Key 2 from**, the pill in the foot while that bus's tab is open: where the bus comes from, the host's routing or the sound another DAP plugin sends, picked by name. In a host's list these are **Sidechain source** and **Sidechain 2 source**, each Routed or Sent. A bus sent this way has to arrive on time for its lane to be right, so send it from a plugin with one band in its Send mix.
+**Key 1 from** and **Key 2 from**, the pill in the foot while that bus's tab is open: where the bus comes from, the host's routing or the sound another DAP plugin sends, picked by name. In a host's list these are **Sidechain source** and **Sidechain 2 source**, each Routed or Sent. A bus sent this way has to arrive on time for its lane to be right, so send it from a plugin with one band in its Send mix. At the foot of that list, **Wait for it in a render** and **Always wait for it** hold this plugin's own sound back until what is sent is there, so the two are on time whichever your host runs first, and your host is told how long. In a host's list that is **Wait for a sent sidechain**: Never, In a render or Always.
 
 **Key 1 Hear** and **Key 2 Hear**, in the foot while that bus's tab is open:
 
@@ -139,7 +139,7 @@ What you hear from Hindsight is not changed. **Send level** is how loud it is se
 
 **Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Hindsight". Beside Send the sheet says who takes it.
 
-What is sent lines up with the song by itself. It can arrive a little late, by Hindsight's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+What is sent lines up with the song by itself. It can arrive a little late, by Hindsight's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Its sheet can have it wait for the sound, in a render or always, so that the two are on time. A host that rests a silent track, or renders one track alone, sends nothing from it.
 
 In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
 

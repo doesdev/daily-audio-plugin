@@ -34,4 +34,4 @@ Against Blue Cat's Connector and DDMF's SendIt, by `docs/design.md`'s seven:
 - Character: the house look; a send wants no more.
 - Presets: five, each a part of a track something else is likely to be worked by.
 
-Where it is under: between programs at different sample rates it sends nothing, where Connector resamples; a render does not wait for the sender, so it can be a block late as playing can; and it only goes to our own plugins.
+Where it is under: it does not cross from one computer to another, as Connector does over a network; and it only goes to our own plugins.

@@ -46,7 +46,7 @@ Drag across the picture for **Cone** and up for **Push**. Whatever a held settin
 
 **Sidechain**, at the foot of the sheet, hands the pushing to another track. Route that track to Cone Rider's sidechain input in your host (the second input, named Sidechain), then switch it on. The middle of that track now moves the cone, and nothing of this track's own does: a kick or a bass on another channel can bend a pad's sides. The sidechain itself is never heard. With it on and nothing routed, nothing moves the cone. **Input** still sets how hard it pushes.
 
-Nothing has to be routed for it. **Sent**, beside Sidechain in the Sidechain sheet, takes the sound of another DAP plugin: pick which one from the list. One marked "will send" is not sending yet and starts when you pick it. The bar says how late its sound arrives, or why none does. In a host's list this choice is **Sidechain source**, Routed or Sent.
+Nothing has to be routed for it. **Sent**, beside Sidechain in the Sidechain sheet, takes the sound of another DAP plugin: pick which one from the list. One marked "will send" is not sending yet and starts when you pick it. The bar says how late its sound arrives, or why none does. In a host's list this choice is **Sidechain source**, Routed or Sent. At the foot of that list, **Wait for it in a render** and **Always wait for it** hold this plugin's own sound back until what is sent is there, so the two are on time whichever your host runs first, and your host is told how long. In a host's list that is **Wait for a sent sidechain**: Never, In a render or Always.
 
 The picture draws the cone from what this track hears. With the sidechain on the page is not sent the other track, so the cone is drawn from its travel meter, which moves more slowly than a bass.
 
@@ -162,7 +162,7 @@ What you hear from Cone Rider is not changed. **Send level** is how loud it is s
 
 **Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Cone Rider". Beside Send the sheet says who takes it.
 
-What is sent lines up with the song by itself. It can arrive a little late, by Cone Rider's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+What is sent lines up with the song by itself. It can arrive a little late, by Cone Rider's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Its sheet can have it wait for the sound, in a render or always, so that the two are on time. A host that rests a silent track, or renders one track alone, sends nothing from it.
 
 In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
 
