@@ -435,8 +435,33 @@ fn whole() -> (Arc<Shared>, Desk, Runner<Understudy>) {
 fn the_page_is_told_the_round_and_where_it_was_stood_in_for() {
     let (shared, desk, mut runner) = whole();
     let page = shared.scope().side().expect("the editor's way in");
+    let back = desk.back().expect("a ring");
     let input = left_out(&[5]);
-    added(&mut runner, &input[..beat_at(5, 1) + 12_000]);
+    // Played at a pace a host might, a picture's worth at a time: the
+    // ring to the side has room for a few pictures and a full one
+    // drops what comes, so played as fast as a machine can, the side
+    // of a busy machine falls behind and the last pictures, the ones
+    // that were stood in for, are never sent.
+    let n = beat_at(5, 1) + 12_000;
+    let mut start = 0;
+    while start < n {
+        let frames = BLOCK.min(n - start);
+        runner.run(
+            frames,
+            song(start as f64 / BEAT as f64),
+            |_, s, into| {
+                for (i, x) in into.iter_mut().enumerate() {
+                    *x = input[start + s + i];
+                }
+            },
+            |_, _, _| {},
+            |_| {},
+        );
+        start += frames;
+        if start % (BLOCK * 16) == 0 {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
     // Stood in for in some column of what the side was last sent.
     let stood = |said: &str| {
         said.split("],[")
@@ -449,7 +474,11 @@ fn the_page_is_told_the_round_and_where_it_was_stood_in_for() {
         if let Some(said) = page.said().filter(|said| stood(said) > 0) {
             break said;
         }
-        assert!(std::time::Instant::now() < until, "no picture stood in");
+        let dropped = back.dropped();
+        assert!(
+            std::time::Instant::now() < until,
+            "no picture stood in ({dropped} dropped by a full ring)"
+        );
         std::thread::sleep(std::time::Duration::from_millis(2));
     };
     assert!(said.contains("\"beats\":4"), "{said}");
