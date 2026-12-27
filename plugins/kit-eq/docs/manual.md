@@ -43,6 +43,19 @@ The picture works from the keyboard too, once it is clicked or tabbed to:
 | Delete | Take away |
 | Escape | Let several go |
 
+### Making one sound stand like another
+
+**Match tone**, at the top of the picture, sets bands so that this sound has the tone of another. The sheet then has what is needed for it, and nothing you hear changes until you place the bands.
+
+![Matching one sound to another](images/tone.png)
+
+1. Under **Sound like**, let it hear the sound you want. **Sidechain** hears the track routed to the sidechain, and this sound along with it, so you play the song once and are done. **This input** hears what comes into Kit EQ: play the other sound through this track and press it again when enough has gone by. That is kept, here and for any other Kit EQ, so it can come from another song.
+2. Under **This sound**, press **Hear** and play the sound you are changing. The sidechain way has done this already.
+3. A dotted line is what would make the one like the other, and the bright line is what the bands offered would do. **Bands** is the most it may use, and **How much** how much of the difference is made up. The sheet says how near they come.
+4. **Place** puts them in. They are bands like any other, beside those you had: drag them, change them, switch them off. One undo takes them all away.
+
+Ten seconds or more of each is better than one. How loud each is makes no difference, only its tone. Where one of them has nothing at a pitch, nothing is asked for there, and never more than 18 dB anywhere. It sets both sides alike. Match tone is not **Match**, which holds the level. **Leave**, or Escape, goes back with nothing placed.
+
 ### The column beside the picture
 
 A band can work on the middle of the sound or on its sides, so the column shows the sound as those two halves. **Both**, **Mid** and **Side** choose what is heard. **Alike** says how alike the left and the right are, and **Leans** which of the two is louder and by how much. Each half has a bar, as long as that half is loud going out, with a tick where it came in. Under them are the levels in and out, and two small numbers to drag: Output and Balance.
@@ -105,7 +118,7 @@ The pill at the right of the row is the part of the sound the band works on: **B
 
 ![How a band follows the level](images/level.png)
 
-**Threshold** is the level where the gain starts to move, **Range** how far it moves at most and which way, **Reach** how far past the threshold the level is when it has moved all of that, and **Attack** and **Release** how fast it goes and comes back. Moves when is **Over**, which moves it as the level rises past the threshold, or **Under**, as it falls below. Whole sound, which a host lists as **Against the whole sound**, takes the level against everything else, so a loud take and a quiet one are treated alike. **Key** listens to the plugin's sidechain and not to the sound itself. While a band set so is chosen, the sidechain is drawn in the picture as a stepped line, or the picture says that it is silent. It is both sides of it together, so what is only between the two is not seen. Beside it a pill says where that comes from, for every band that listens to it (**Sidechain source** in a host's list): the track the host routes there, or another DAP plugin, picked by name, with nothing routed. On the picture, a faint line is where the band was set, a dotted one where it goes at most, and the curve is where it is now. At the foot of that list, **Wait for it in a render** and **Always wait for it** hold this plugin's own sound back until what is sent is there, so the two are on time whichever your host runs first, and your host is told how long. In a host's list that is **Wait for a sent sidechain**: Never, In a render or Always.
+**Threshold** is the level where the gain starts to move, **Range** how far it moves at most and which way, **Reach** how far past the threshold the level is when it has moved all of that, and **Attack** and **Release** how fast it goes and comes back. Moves when is **Over**, which moves it as the level rises past the threshold, or **Under**, as it falls below. Whole sound, which a host lists as **Against the whole sound**, takes the level against everything else, so a loud take and a quiet one are treated alike. **Key** listens to the plugin's sidechain and not to the sound itself. While a band set so is chosen, the sidechain is drawn in the picture as a stepped line, or the picture says that it is silent. It is both sides of it together. Beside it a pill says where that comes from, for every band that listens to it (**Sidechain source** in a host's list): the track the host routes there, or another DAP plugin, picked by name, with nothing routed. On the picture, a faint line is where the band was set, a dotted one where it goes at most, and the curve is where it is now. At the foot of that list, **Wait for it in a render** and **Always wait for it** hold this plugin's own sound back until what is sent is there, so the two are on time whichever your host runs first, and your host is told how long. In a host's list that is **Wait for a sent sidechain**: Never, In a render or Always.
 
 ### Phase
 
