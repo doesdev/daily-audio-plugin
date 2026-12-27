@@ -272,8 +272,46 @@ const plainVars = (vars) => Object.fromEntries(
 
 export const themesFrom = (msg) => (
   Array.isArray(msg?.themes) ? msg.themes : []
-).filter(aTheme).map(({ name, base, vars }) => (
-  { name, base, vars: plainVars(vars) }))
+).filter(aTheme).map(({ name, base, vars, made }) => ({
+  name, base, vars: plainVars(vars), ...(made ? { made: madeOf(made) } : {})
+}))
+
+// A theme's colours by job and its glow as its writer put them, for a
+// person to go on from.
+export const THEME_JOBS = {
+  sheet: ['Sheet', 'Under the settings', '--sheet'],
+  ink: ['Ink', 'Words and numbers', '--ink'],
+  soft: ['Soft', 'Labels and help', '--soft'],
+  glass: ['Glass', 'Under the picture', '--glass'],
+  'glass-ink': ['Glass ink', 'Words and lines on it', '--g-ink'],
+  'glass-soft': ['Glass soft', 'Labels on it', '--g-soft'],
+  ground: ['Ground', 'Behind the window', '--ground'],
+  chosen: ['Chosen', 'The picked option', '--chosen'],
+  touch: ['Touch', 'What is being moved', '--touch'],
+  alert: ['Alert', 'A level over', '--alert'],
+  track: ['Track', 'A line under a value', '--track'],
+  edge: ['Edge', 'Round a button', '--edge'],
+  'glass-line': ['Glass line', 'A grid on the glass', '--g-line'],
+  'glass-pill': ['Glass pill', 'A button on the glass', '--g-pill']
+}
+const madeOf = (made) => {
+  const { size = 0, strength = 0 } = made?.glow ?? {}
+  return {
+    colours: Object.fromEntries(Object.entries(made?.colours ?? {})
+      .filter(([, colour]) => A_COLOUR.test(colour))),
+    glow: { size: Number(size) || 0, strength: Number(strength) || 0 }
+  }
+}
+
+// A colour as a person may type it, as a theme's file has it: with its
+// # or without, and three digits for six. Nothing for what is none.
+export const colourFrom = (text) => {
+  const said = String(text).trim().replace(/^#/, '')
+  const all = /^[0-9a-f]{3}$/i.test(said)
+    ? said.replace(/./g, (digit) => digit + digit)
+    : said
+  return A_COLOUR.test(`#${all}`) ? `#${all.toUpperCase()}` : null
+}
 
 // What to draw for the theme a person chose: one there is by its
 // name, or ours where they chose light or dark. With nothing chosen,
@@ -2171,11 +2209,15 @@ export const leftFrom = (msg) => ({
   folder: aWord(msg?.folder, 400),
   standing: aWord(msg?.default, LONGEST_THEME)
 })
+// The theme being made, while it is: what is drawn in place of the
+// one chosen (`look`), and what hears what the host makes of it.
+const making = { look: null, hear: () => {} }
+
 const currentLook = () => document.documentElement.dataset.look ?? null
 
 const applyTheme = (theme) => {
   const root = document.documentElement
-  const look = lookFor(theme, themes,
+  const look = making.look ?? lookFor(theme, themes,
     window.matchMedia('(prefers-color-scheme: light)').matches,
     themesLeft.standing)
   THEME_NAMES.forEach((name) => root.style.removeProperty(name))
@@ -2536,6 +2578,7 @@ export const mount = (build, opts = {}) => {
   const receive = (msg) => {
     if (msg.type === 'choices') return hearChoices(msg.values ?? {})
     if (msg.type === 'themes') return hearThemes(msg)
+    if (msg.type === 'theme-tried') return making.hear(msg)
     if (msg.type === 'steps') return session.resume(msg.data)
     if (msg.type === 'side') return sideHeard.forEach((fn) => fn(msg.data))
     return store.receive(msg)
@@ -5290,6 +5333,164 @@ const boundRows = (ui) => {
         [], null]]
 }
 
+// The theme that is on, where it is one of a person's own to change:
+// how a product's own is made is not told.
+const changes = () => themes.find(({ name, made }) =>
+  made && name === currentLook()) ?? null
+
+const GLOWS = {
+  None: { size: 0, strength: 0 },
+  Soft: { size: 12, strength: 0.35 },
+  Strong: { size: 24, strength: 0.65 }
+}
+
+// A theme made on the page: its colours by the job each does, seen on
+// the editor beside the drawer as they are changed, and kept as a file
+// of a person's own. The host has the only say in what a theme may be
+// (`kit_webui::themes`), so each change is tried there, and what it
+// says is drawn or, where words could not be read, told in words while
+// the last that could be stays up. `from` is one to go on from.
+const makeTheme = (ui, from = null) => {
+  const draft = {
+    name: from?.name ?? '',
+    base: from?.base ?? currentTheme(),
+    colours: { ...from?.made.colours },
+    glow: from?.made.glow ?? GLOWS.None,
+    over: from?.name ?? null,
+    rows: true
+  }
+  const theme = () => ({
+    name: draft.name.trim(),
+    base: draft.base,
+    colours: draft.colours,
+    glow: draft.glow
+  })
+  let again = () => {}
+  const says = h('p.kit-theme-says', { role: 'status' })
+  const say = (why = '') => {
+    says.textContent = why && `${why[0].toUpperCase()}${why.slice(1)}`
+    says.hidden = !why
+  }
+  const attempt = () => post({ type: 'theme-try', theme: theme() })
+  // `rows` is whether they are drawn again once the host has answered,
+  // which would put a picker away.
+  const change = (next, rows = true) => {
+    Object.assign(draft, next, { rows })
+    attempt()
+  }
+  const colour = (job, value) => {
+    const { [job]: gone, ...rest } = draft.colours
+    change({ colours: value ? { ...rest, [job]: value } : rest })
+  }
+  // What the page draws a job in now, for one the theme leaves to ours.
+  const drawn = (name) => colourFrom(
+    window.getComputedStyle(document.documentElement).getPropertyValue(name)
+  ) ?? '#808080'
+  const jobRow = ([job, [title, about, name]]) => {
+    const own = draft.colours[job]
+    const now = own ?? drawn(name)
+    const well = h('input.kit-theme-well', {
+      type: 'color', value: now, 'aria-label': `${title}, pick a colour`
+    })
+    // Seen while the picker is being moved in, and the row is drawn
+    // again only when it is left, which would put the picker away.
+    well.addEventListener('input', () => change({
+      colours: { ...draft.colours, [job]: colourFrom(well.value) }
+    }, false))
+    well.addEventListener('change', () => again())
+    return ownRow(title, about,
+      own
+        ? pill('Ours', false, () => colour(job, null))
+        : null,
+      ownValue(now, {
+        label: title,
+        said: () => draft.colours[job] ?? now,
+        typed: (text) => {
+          const to = colourFrom(text)
+          if (to) colour(job, to)
+        }
+      }),
+      well)
+  }
+  const named = h('input.kit-find.kit-theme-name', {
+    type: 'text',
+    placeholder: 'Its name',
+    'aria-label': "The theme's name",
+    maxlength: LONGEST_THEME
+  })
+  named.value = draft.name
+  named.addEventListener('input', () => { draft.name = named.value })
+  named.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') return
+    event.stopPropagation()
+    if (event.key === 'Enter') keepIt()
+  })
+  const keepIt = () => (draft.name.trim()
+    ? post({ type: 'theme-save', theme: theme(), over: draft.over })
+    : (say('give it a name first'), named.focus()))
+  const top = () => [
+    h('div.kit-theme-keep', {}, named, pill('Keep it', false, keepIt)),
+    says
+  ]
+  const FINER = Object.keys(THEME_JOBS).slice(-4)
+  const jobs = (finer) => Object.entries(THEME_JOBS)
+    .filter(([job]) => FINER.includes(job) === finer)
+  const tab = (rows) => (redraw) => {
+    again = redraw
+    return [...top(), ...rows()]
+  }
+  const sameGlow = (glow) => glow.size === draft.glow.size &&
+    glow.strength === draft.glow.strength
+  const title = from ? `Change ${from.name}` : 'Make a theme'
+  drawer(ui, title, [
+    {
+      name: 'Colours',
+      own: tab(() => [
+        ownRow('Starts from', 'For what it does not name',
+          ...ownOptions(['Light', 'Dark'].map((base) => [
+            base, base.toLowerCase() === draft.base,
+            () => change({ base: base.toLowerCase() })]))),
+        ...jobs(false).map(jobRow)
+      ])
+    },
+    {
+      name: 'Finer',
+      own: tab(() => [
+        ownRow('Glow', 'Light round what is chosen',
+          ...ownOptions(Object.entries(GLOWS).map(([name, glow]) => [
+            name, sameGlow(glow), () => change({ glow })]))),
+        ...jobs(true).map(jobRow)
+      ])
+    }
+  ], { shut: 'Cancel' })()
+  say()
+  making.hear = (msg) => {
+    if (msg.saved) {
+      closePanel()
+      setTheme(msg.saved)
+      window.dispatchEvent(new Event('kit-choices'))
+      return
+    }
+    say(typeof msg.why === 'string' ? msg.why : '')
+    if (!msg.why && aTheme({ ...msg, name: 'x' })) {
+      making.look = { name: null, base: msg.base, vars: plainVars(msg.vars) }
+      drawTheme()
+    }
+    if (draft.rows) again()
+    draft.rows = false
+  }
+  // Put away without being kept, the editor is as it was.
+  const done = () => {
+    if (document.querySelector('.kit-theme-keep')) return
+    window.removeEventListener('kit-panel', done)
+    making.look = null
+    making.hear = () => {}
+    drawTheme()
+  }
+  window.addEventListener('kit-panel', done)
+  attempt()
+}
+
 // Settings: kept for every plugin of ours, not saved with a song,
 // but for a plugin's quality, which is the plugin's own.
 const settingsPanel = (ui) => () => {
@@ -5339,8 +5540,11 @@ const settingsPanel = (ui) => () => {
           h('span', {}, h('b', {}, file), ` was left out: ${why}`)),
         h('span.kit-themes-where', {},
           h('span', {}, `Your own themes go in ${themesLeft.folder}`),
-          pill('Open the folder', false,
-            () => post({ type: 'themes-open' }))))])
+          h('span.kit-themes-do', {},
+            pill(changes() ? `Change ${changes().name}` : 'Make a theme',
+              false, () => makeTheme(ui, changes())),
+            pill('Open the folder', false,
+              () => post({ type: 'themes-open' })))))])
   const strip = h('div.kit-drawer-tabs', { role: 'tablist' })
   const draw = () => {
     at = Math.min(at, tabs().length - 1)
@@ -5878,8 +6082,9 @@ export const ownFind = (label, { said = () => '', heard }) => {
 // handles, own }], each a tab of rows. `handles` are settings; `own`
 // makes the product's own rows, which come first, and is given a
 // way to have the tab drawn again when what they show has changed.
-// It returns what opens and shuts the drawer.
-export const drawer = (ui, title, tabs) => () => toggleDrawer(
+// It returns what opens and shuts the drawer. `shut` is what the
+// button that puts it away says, where that is not Done.
+export const drawer = (ui, title, tabs, { shut = 'Done' } = {}) => () => toggleDrawer(
   title.toLowerCase(), () => {
     let at = 0
     const strip = h('div.kit-drawer-tabs', { role: 'tablist' })
@@ -5976,7 +6181,7 @@ export const drawer = (ui, title, tabs) => () => toggleDrawer(
         h('b.kit-panel-title', {}, title),
         h('span.kit-space'),
         all,
-        pill('Done', false, closePanel, '.kit-done')),
+        pill(shut, false, closePanel, '.kit-done')),
       strip,
       body
     ]

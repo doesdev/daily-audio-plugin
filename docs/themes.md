@@ -54,6 +54,12 @@ What is written on the chosen colour is not the theme's to say: it is the theme'
 
 A theme is chosen in Settings, under Theme, beside Light, Dark and Auto, which follows the computer, and holds for every editor of ours in every host, as those do. Theme is for, under it, has the choice be this plugin's alone (kept as `theme.<plugin>`), and Every plugin gives it back. One added or mended while an editor is open shows within a couple of seconds.
 
+## Made on the page
+
+Make a theme, in Settings under Look, opens a drawer with every job and its colour: one is picked or typed, the editor beside it is drawn in it at once, and Keep it writes the file and puts the theme on. With a theme of a person's own on, the same button changes that one. Ours, on a row, leaves that job to the base. Under a new name it is one more theme, and the first stays as it was; put away without being kept, nothing has changed.
+
+The page holds no rule of its own about what a theme may be. Each change is sent as `{ type: 'theme-try', theme }` and `kit_webui::themes` answers with what to draw, or with why it cannot be a theme, in words; the last that could be stays up meanwhile. `theme-save` is refused where the name is another theme's, ours or a product's.
+
 ## A product's own theme
 
 A product may ship themes as its own: `const THEMES: &[&str] = &[include_str!("../themes/house.json")];` on its `Plugin`, each the text of a theme file as above. They are read and checked the same way, come first in Settings, and keep their names: a person's file cannot take one. The first is the look the product opens in until a person chooses another, and the one "Match" goes back to. One that cannot be taken is left out and said, as "built in", so its maker finds out from the tests and not from a person.
@@ -76,7 +82,8 @@ The folder is anyone's to write in, so it is read with care (`kit_webui::themes`
 3. Done: Settings is a drawer (`docs/design.md`, "The drawer"), and its Look tab says which theme files were left out, why, and where the folder is.
 4. Done: a product ships themes as its own and opens in the first.
 5. Done: a choice of theme for one product and not the rest, and a button that opens the folder.
-6. Not yet: an editor for a theme on the page, live as a job anything draws, and a level's zones as jobs.
+6. Done: a theme is made and changed on the page ("Made on the page", below).
+7. Not yet: live as a job anything draws, and a level's zones as jobs.
 
 ## A rule for whoever writes a page
 

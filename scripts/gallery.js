@@ -589,6 +589,32 @@ export const SCENES = [
     ]
   },
   { name: 'settings', steps: [['click', '.kit-settings'], ['away']] },
+  // A theme being made, with what it says when words cannot be read.
+  {
+    name: 'theme-making',
+    steps: [
+      ['tell', { type: 'themes', themes: [], folder: 'x' }],
+      ['click', '.kit-settings'],
+      ['click', { sel: '.kit-themes-left .kit-option', text: 'Make a theme' }],
+      ['told', [{
+        type: 'theme-tried',
+        base: 'dark',
+        vars: {
+          '--sheet': '#1D1813',
+          '--chosen': '#C86BFF',
+          '--g-chosen': '#C86BFF',
+          '--on-chosen': '#1D1813',
+          '--on-g-chosen': '#101117',
+          '--touch': '#C86BFF',
+          '--glow': '0 0 12px rgba(200, 107, 255, 0.35)'
+        }
+      }, {
+        type: 'theme-tried', why: 'its soft cannot be read on its sheet (2.1 to 1)'
+      }]],
+      ['away'],
+      ['wait', 200]
+    ]
+  },
   // A list of a product's own, one of it a favourite.
   {
     name: 'list-favourites',

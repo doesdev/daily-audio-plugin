@@ -4309,6 +4309,106 @@ test('a plugin can have a theme of its own, and the others keep theirs', async (
   })
 })
 
+test('a theme is made on the page, seen as it is, and kept', async (assert) => {
+  const root = (name) => `document.documentElement.dataset.${name} ?? null`
+  const painted = (name) => `document.documentElement.style
+    .getPropertyValue('${name}')`
+  const row = (name, inside) => `[data-own="${name}"] ${inside}`
+  const DUSK = {
+    name: 'Dusk',
+    base: 'dark',
+    vars: { '--chosen': '#C86BFF' },
+    made: { colours: { chosen: '#C86BFF' }, glow: null }
+  }
+  const list = {
+    type: 'themes', themes: [DUSK], folder: '/somewhere/doesdev/themes'
+  }
+  await onGallery('main', [], async (tab) => {
+    const last = async () => (await posted(tab)).at(-1)
+    await STEPS.tell(tab, [{ ...list, themes: [] }])
+    await click(tab, '.kit-settings')
+    const make = { sel: '.kit-themes-left .kit-option', text: 'Make a theme' }
+    await tab.evaluate(`document.querySelector('.kit-themes-left')
+      .scrollIntoView() ?? true`)
+    await click(tab, make)
+    assert.deepEqual(await last(), {
+      type: 'theme-try',
+      theme: {
+        name: '', base: 'dark', colours: {}, glow: { size: 0, strength: 0 }
+      }
+    })
+    // More than the drawer is tall, it scrolls that way and no other.
+    assert.true(await tab.evaluate(`[...document.querySelectorAll(
+      '.kit-drawer-rows, .kit-drawer-rows *')].every((el) =>
+      el.getBoundingClientRect().right <= document.querySelector('.kit-drawer')
+        .getBoundingClientRect().right)`))
+
+    // A colour is typed, tried by the host, and drawn as it answers.
+    await tab.evaluate(`document.querySelector('${row('Chosen', '.kit-row-value')}')
+      .dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) ?? true`)
+    await tab.evaluate(`(() => {
+      const field = document.querySelector('${row('Chosen', '.kit-entry')}')
+      field.value = 'c86bff'
+      field.blur()
+      return true
+    })()`)
+    assert.deepEqual((await last()).theme.colours, { chosen: '#C86BFF' })
+    await STEPS.tell(tab, [{
+      type: 'theme-tried', base: 'dark', vars: DUSK.vars
+    }])
+    assert.is(await tab.evaluate(painted('--chosen')), '#C86BFF')
+    assert.is(await text(tab, row('Chosen', '.kit-row-value')), '#C86BFF')
+
+    // One that could not be read is told, and what could be stays up.
+    await STEPS.tell(tab, [{
+      type: 'theme-tried', why: 'its ink cannot be read on its sheet (1.2 to 1)'
+    }])
+    assert.is(await text(tab, '.kit-theme-says'),
+      'Its ink cannot be read on its sheet (1.2 to 1)')
+    assert.is(await tab.evaluate(painted('--chosen')), '#C86BFF')
+
+    // The picker is moved in without the row it is on being drawn anew.
+    assert.true(await tab.evaluate(`(() => {
+      const well = document.querySelector('${row('Ink', '.kit-theme-well')}')
+      well.value = '#ffeedd'
+      well.dispatchEvent(new Event('input', { bubbles: true }))
+      window.kit.receive({ type: 'theme-tried', base: 'dark', vars: {} })
+      return well.isConnected
+    })()`))
+    assert.is((await last()).theme.colours.ink, '#FFEEDD')
+
+    // It is not kept without a name, and is put on once it is kept.
+    const keep = { sel: '.kit-theme-keep .kit-option', text: 'Keep it' }
+    await click(tab, keep)
+    assert.is(await text(tab, '.kit-theme-says'), 'Give it a name first')
+    await tab.evaluate(`(() => {
+      const field = document.querySelector('.kit-theme-name')
+      field.value = 'Dusk'
+      field.dispatchEvent(new Event('input'))
+      return true
+    })()`)
+    await click(tab, keep)
+    const kept = await last()
+    assert.deepEqual([kept.type, kept.theme.name, kept.over],
+      ['theme-save', 'Dusk', null])
+    await STEPS.told(tab, [[list, { type: 'theme-tried', saved: 'Dusk' }]])
+    assert.false(await has(tab, '.kit-drawer'))
+    assert.is(await tab.evaluate(root('look')), 'Dusk')
+
+    // Changed later it goes on from what it was; put away, nothing of
+    // what was tried stays.
+    await click(tab, '.kit-settings')
+    await click(tab, { sel: '.kit-themes-left .kit-option', text: 'Change Dusk' })
+    assert.is(await text(tab, row('Chosen', '.kit-row-value')), '#C86BFF')
+    await click(tab, { sel: row('Chosen', '.kit-option'), text: 'Ours' })
+    assert.deepEqual((await last()).theme.colours, {})
+    await STEPS.tell(tab, [{ type: 'theme-tried', base: 'dark', vars: {} }])
+    assert.is(await tab.evaluate(painted('--chosen')), '')
+    await STEPS.key(tab, ['Escape'])
+    assert.is(await tab.evaluate(painted('--chosen')), '#C86BFF')
+  })
+})
+
 test('a product of its own wears its wordmark and says who made it', async (
   assert
 ) => {

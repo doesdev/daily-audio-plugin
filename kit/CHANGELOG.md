@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- A theme can be made on the page: Make a theme, in Settings under Look, has every job with its colour, picked or typed and seen at once, and Keep it writes the file. One that could not be read says why. A drawer's last button can say something else than Done (`shut`).
 - The tags on a preset of a person's own are in its file, so they go with it to whoever it is sent to.
 - A theme can be for one plugin alone (Theme is for, in Settings), and Open the folder makes the folder of a person's own themes and shows it.
 - A panel that needs more height than the sheet goes up over the foot of the glass, which no longer moves for it. Which panels are kept wide is remembered between sessions and hosts.

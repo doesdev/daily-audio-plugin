@@ -384,6 +384,11 @@ impl Panel {
                     link.wants_themes.set(true);
                     return;
                 }
+                let folder = choices::file().map(|file| file.with_file_name(themes::FOLDER));
+                if let Some(all) = themes::handle(folder.as_deref(), link.spec.themes, req.body()) {
+                    all.iter().for_each(|msg| link.send(msg));
+                    return;
+                }
                 if let Some(wish) = hosted::wish(&link.spec, req.body()) {
                     link.wishes.borrow_mut().push(wish);
                     return;

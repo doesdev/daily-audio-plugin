@@ -9,8 +9,9 @@
 //! Nothing here is asked for when a plugin is made or scanned. The
 //! folder is read on the editor's own thread, with the choices.
 
+use crate::presets::file_name;
 use serde_json::{Map, Value, json};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The folder's name, beside the choices file.
 pub const FOLDER: &str = "themes";
@@ -80,6 +81,10 @@ pub struct Theme {
     pub base: Base,
     /// The page's names and what each is set to, in a fixed order.
     pub vars: Vec<(&'static str, String)>,
+    /// Its colours and its glow as its writer put them, for the page to
+    /// start from when a person changes it. Nothing for one the product
+    /// ships, which is not theirs to change.
+    pub made: Value,
 }
 
 /// A file that was not taken, and why, in words for its writer.
@@ -267,6 +272,7 @@ pub fn read(text: &str) -> Result<Theme, String> {
         name: name.to_string(),
         base,
         vars,
+        made: json!({ "colours": colours, "glow": all.get("glow") }),
     })
 }
 
@@ -274,26 +280,33 @@ pub fn read(text: &str) -> Result<Theme, String> {
 // be, if it is refused: its maker reads that, not a person.
 const BUILT_IN: &str = "built in";
 
+// Every file in `dir` that says it is a theme, by name.
+fn files(dir: &Path) -> Vec<PathBuf> {
+    let json = |path: &PathBuf| {
+        path.extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+    };
+    let all = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    let mut all: Vec<_> = all.map(|entry| entry.path()).filter(json).collect();
+    all.sort();
+    all
+}
+
 /// The themes a product ships as its own (`Plugin::THEMES`), then
 /// every theme in `dir` that can be taken, by file name; and each
 /// that cannot, with why. A folder that is not there holds none. A
 /// file cannot take the name of a theme the product ships.
 pub fn scan(dir: &Path, own: &[&str]) -> (Vec<Theme>, Vec<Refused>) {
-    let mut files: Vec<_> = std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("json"))
-        })
-        .collect();
-    files.sort();
+    let files = files(dir);
     let (mut themes, mut refused): (Vec<Theme>, Vec<Refused>) = (Vec::new(), Vec::new());
     for text in own {
         match read(text) {
-            Ok(theme) if themes.iter().all(|t: &Theme| t.name != theme.name) => themes.push(theme),
+            Ok(theme) if themes.iter().all(|t: &Theme| t.name != theme.name) => {
+                themes.push(Theme {
+                    made: Value::Null,
+                    ..theme
+                });
+            }
             Ok(theme) => refused.push(Refused {
                 file: BUILT_IN.into(),
                 why: format!("another theme here is already called {}", theme.name),
@@ -347,6 +360,95 @@ pub fn stamp(dir: &Path) -> Vec<(std::ffi::OsString, u64, Option<std::time::Syst
     all
 }
 
+// How a theme is told to the page.
+fn told(theme: &Theme) -> Value {
+    let vars: Map<String, Value> = theme
+        .vars
+        .iter()
+        .map(|(name, value)| (name.to_string(), json!(value)))
+        .collect();
+    let base = match theme.base {
+        Base::Dark => "dark",
+        Base::Light => "light",
+    };
+    let mut said = json!({ "name": theme.name, "base": base, "vars": vars });
+    if !theme.made.is_null() {
+        said["made"] = theme.made.clone();
+    }
+    said
+}
+
+// Writes `theme` to a file of its own in `folder`, or over the theme
+// called `over`, which a person is changing. One cannot take the name
+// of another, nor a file that is something else.
+fn save(folder: &Path, own: &[&str], theme: &Value, over: Option<&str>) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(theme).unwrap_or_default() + "\n";
+    let made = read(&text)?;
+    let file = file_name(&made.name).ok_or("its name has no letter a file can have")?;
+    let same = |text: &str| read(text).is_ok_and(|theme| theme.name == made.name);
+    let taken = format!("another theme here is already called {}", made.name);
+    if own.iter().any(|text| same(text)) {
+        return Err(taken);
+    }
+    let there = files(folder)
+        .into_iter()
+        .find(|path| std::fs::read_to_string(path).is_ok_and(|text| same(&text)));
+    let path = match there {
+        Some(path) if over == Some(made.name.as_str()) => path,
+        Some(_) => return Err(taken),
+        None => folder.join(file),
+    };
+    if over != Some(made.name.as_str()) && path.exists() {
+        return Err("a file of that name is there already and is no theme".into());
+    }
+    std::fs::create_dir_all(folder)
+        .and_then(|()| std::fs::write(&path, text))
+        .map_err(|e| format!("it could not be written: {e}"))
+}
+
+/// What to tell the page when `text` is about a theme it is making:
+/// one being tried, which comes back as it would be drawn or with why
+/// it cannot be, and one to keep. `None` when it is neither.
+pub fn handle(folder: Option<&Path>, own: &[&str], text: &str) -> Option<Vec<String>> {
+    let msg: Value = serde_json::from_str(text).ok()?;
+    let kind = msg.get("type")?.as_str()?;
+    let theme = msg.get("theme").cloned().unwrap_or_default();
+    let answer = |said: Value| {
+        let mut all = json!({ "type": "theme-tried" });
+        for (key, value) in said.as_object().into_iter().flatten() {
+            all[key] = value.clone();
+        }
+        all.to_string()
+    };
+    match kind {
+        "theme-try" => {
+            // It may not have a name yet, which is asked for when it is
+            // kept.
+            let mut theme = theme;
+            theme["name"] = json!("Being made");
+            Some(vec![match read(&theme.to_string()) {
+                Ok(theme) => answer(told(&theme)),
+                Err(why) => answer(json!({ "why": why })),
+            }])
+        }
+        "theme-save" => {
+            let folder = folder.ok_or("there is nowhere to keep it".to_string());
+            let over = msg.get("over").and_then(Value::as_str);
+            Some(
+                match folder.and_then(|dir| save(dir, own, &theme, over).map(|()| dir)) {
+                    Ok(dir) => {
+                        let (taken, refused) = scan(dir, own);
+                        let all = message(Some(dir), &taken, &refused, standing(own).as_deref());
+                        vec![all, answer(json!({ "saved": theme["name"] }))]
+                    }
+                    Err(why) => vec![answer(json!({ "why": why }))],
+                },
+            )
+        }
+        _ => None,
+    }
+}
+
 /// The name of the theme a product opens in: the first it ships, if
 /// that one could be taken.
 pub fn standing(own: &[&str]) -> Option<String> {
@@ -365,21 +467,7 @@ pub fn message(
     refused: &[Refused],
     standing: Option<&str>,
 ) -> String {
-    let themes: Vec<Value> = themes
-        .iter()
-        .map(|theme| {
-            let vars: Map<String, Value> = theme
-                .vars
-                .iter()
-                .map(|(name, value)| (name.to_string(), json!(value)))
-                .collect();
-            let base = match theme.base {
-                Base::Dark => "dark",
-                Base::Light => "light",
-            };
-            json!({ "name": theme.name, "base": base, "vars": vars })
-        })
-        .collect();
+    let themes: Vec<Value> = themes.iter().map(told).collect();
     let refused: Vec<Value> = refused
         .iter()
         .map(|r| json!({ "file": r.file, "why": r.why }))
@@ -395,7 +483,6 @@ pub fn message(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     const DUSK: &str = r##"{
       "name": "Dusk",
@@ -447,6 +534,76 @@ mod tests {
         // The least a theme can be changes nothing at all.
         let bare = read(r#"{"name":"Bare","base":"light"}"#).unwrap();
         assert_eq!(bare.vars, []);
+    }
+
+    #[test]
+    fn a_theme_being_made_is_shown_as_it_would_be_or_says_why_not() {
+        let tried = |colours: Value| -> Value {
+            let theme = json!({ "name": "", "base": "dark", "colours": colours });
+            let said = json!({ "type": "theme-try", "theme": theme }).to_string();
+            let all = handle(None, &[], &said).unwrap();
+            assert_eq!(all.len(), 1);
+            serde_json::from_str(&all[0]).unwrap()
+        };
+        let good = tried(json!({ "chosen": "#C86BFF" }));
+        assert_eq!(good["type"], "theme-tried");
+        assert_eq!(good["vars"]["--chosen"], "#C86BFF");
+        assert_eq!(good["vars"]["--on-chosen"], "#28282D");
+        assert_eq!(good["why"], Value::Null);
+
+        let bad = tried(json!({ "ink": "#333333" }));
+        assert!(bad["why"].as_str().unwrap().contains("ink cannot be read"));
+        assert_eq!(bad["vars"], Value::Null);
+        assert_eq!(handle(None, &[], r#"{"type":"choice"}"#), None);
+        assert_eq!(handle(None, &[], "not JSON"), None);
+    }
+
+    #[test]
+    fn a_theme_made_on_the_page_is_kept_as_a_file_and_can_be_changed() {
+        let dir = fresh("kept").join("themes");
+        let own = [r#"{"name":"House","base":"dark"}"#];
+        let save = |name: &str, ink: &str, over: Value| -> Result<Vec<Value>, String> {
+            let theme = json!({ "name": name, "base": "dark", "colours": { "ink": ink } });
+            let said = json!({ "type": "theme-save", "theme": theme, "over": over });
+            let all = handle(Some(&dir), &own, &said.to_string()).unwrap();
+            let all: Vec<Value> = all
+                .iter()
+                .map(|m| serde_json::from_str(m).unwrap())
+                .collect();
+            match all.last().unwrap()["why"].as_str() {
+                Some(why) => Err(why.into()),
+                None => Ok(all),
+            }
+        };
+        // The folder is made for it, and the page is told of all there
+        // are and then that it was kept.
+        let all = save("Dusk", "#FFFFFF", Value::Null).unwrap();
+        assert_eq!(all[0]["themes"][1]["name"], "Dusk");
+        assert_eq!(all[0]["themes"][1]["made"]["colours"]["ink"], "#FFFFFF");
+        assert_eq!(all[1]["saved"], "Dusk");
+        assert!(dir.join("Dusk.json").is_file());
+
+        // Another of its name is not written over it; it changed is.
+        assert!(save("Dusk", "#EEEEEE", Value::Null).is_err());
+        assert!(save("Dusk", "#EEEEEE", json!("House")).is_err());
+        let all = save("Dusk", "#EEEEEE", json!("Dusk")).unwrap();
+        assert_eq!(all[0]["themes"][1]["made"]["colours"]["ink"], "#EEEEEE");
+        // Under a new name it is one more, and the first is as it was.
+        let all = save("Dawn", "#DDDDDD", json!("Dusk")).unwrap();
+        assert_eq!(all[0]["themes"].as_array().unwrap().len(), 3);
+
+        // A name that is ours, the product's, no name, or no file's.
+        for bad in ["", "Light", "House", "???"] {
+            assert!(save(bad, "#FFFFFF", Value::Null).is_err(), "{bad}");
+        }
+        // Nor does it take the place of a file that is no theme.
+        std::fs::write(dir.join("Notes.json"), "mine").unwrap();
+        assert!(save("Notes", "#FFFFFF", Value::Null).is_err());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("Notes.json")).unwrap(),
+            "mine"
+        );
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
     }
 
     #[test]

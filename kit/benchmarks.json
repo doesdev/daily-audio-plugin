@@ -2415,10 +2415,8 @@
           "source": "https://surge-synth-team.org/surge-xt/manual/main-menu/"
         }
       ],
-      "ours": "Every colour the kit's page draws with has a name, none is written where it is used, and what is chosen, what warns and what glows are jobs of their own. In our two themes chosen is ink and glow is nothing, so every picture of the kit is as it was to the pixel. A person's own theme is a JSON file of hex colours by job in a folder on their machine, with a base of ours for whatever it does not name; it is offered in Settings beside ours, for every plugin or for the one that is open alone, holds in every host, and one added or mended while an editor is open is taken within a couple of seconds. The folder is read with care: only plain colours reach the page (checked on both sides), a theme whose ink could not be read on its sheet or its glass is refused with how far apart they are, and files are held to a size and a number. What is written on the chosen colour is worked out, not asked for (docs/themes.md). A product may ship themes as its own (Plugin::THEMES), checked the same way and first in the list; it opens in the first of them until a person chooses.",
-      "verdict": "under",
-      "gap": "No editor for a theme: it is written by hand, where the leader has one built in. A level's zone colours and one plugin's own news colour are not jobs, and nothing draws live. Not run in a host.",
-      "next": "A way to make a theme on the page: the jobs with their colours, changed and seen at once, and saved as a file.",
+      "ours": "Every colour the kit's page draws with has a name, none is written where it is used, and what is chosen, what warns and what glows are jobs of their own. In our two themes chosen is ink and glow is nothing, so every picture of the kit is as it was to the pixel. A person's own theme is a JSON file of hex colours by job in a folder on their machine, with a base of ours for whatever it does not name; it is offered in Settings beside ours, for every plugin or for the one that is open alone, holds in every host, and one added or mended while an editor is open is taken within a couple of seconds. The folder is read with care: only plain colours reach the page (checked on both sides), a theme whose ink could not be read on its sheet or its glass is refused with how far apart they are, and files are held to a size and a number. What is written on the chosen colour is worked out, not asked for (docs/themes.md). A product may ship themes as its own (Plugin::THEMES), checked the same way and first in the list; it opens in the first of them until a person chooses. A theme is made on the page too: every job with its colour, picked or typed, drawn on the editor beside it at once, told in words when it could not be read, and kept as a file (Make a theme, in Settings). A button opens the folder. A level's zones stay the same in every theme, since they mean something, and the job called live has nothing that draws it yet.",
+      "verdict": "meets",
       "looked": "2026-12-26",
       "proof": [
         "in our own themes what is chosen is ink and nothing glows",
@@ -2440,7 +2438,10 @@
         "a_products_own_themes_are_said_first_and_even_with_nowhere_to_keep_a_file",
         "a product opens in the theme it ships until a person chooses",
         "a plugin can have a theme of its own, and the others keep theirs",
-        "a_page_may_ask_for_the_themes_folder_and_names_no_other"
+        "a_page_may_ask_for_the_themes_folder_and_names_no_other",
+        "a theme is made on the page, seen as it is, and kept",
+        "a_theme_being_made_is_shown_as_it_would_be_or_says_why_not",
+        "a_theme_made_on_the_page_is_kept_as_a_file_and_can_be_changed"
       ]
     },
     {

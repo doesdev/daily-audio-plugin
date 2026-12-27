@@ -1405,6 +1405,29 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 
 .kit-themes-left b { font-weight: 500; color: var(--ink); }
 
+/* A theme being made. */
+.kit-theme-keep {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0 12px;
+}
+.kit-theme-keep .kit-find { flex: 1 1 0; width: auto; min-width: 0; }
+.kit-theme-says { margin: 0 0 10px; color: var(--alert); font-size: 14px; }
+.kit-theme-well {
+  flex: none;
+  width: 44px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: transparent;
+  overflow: hidden;
+}
+.kit-theme-well::-webkit-color-swatch-wrapper { padding: 0; }
+.kit-theme-well::-webkit-color-swatch { border: 0; }
+.kit-themes-do { flex: none; display: flex; gap: 8px; }
+
 .kit-themes-where {
   display: flex;
   align-items: center;
