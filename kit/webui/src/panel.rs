@@ -4,12 +4,13 @@
 
 use crate::bridge::{self, Action};
 use crate::carried::{self, Shelves};
-use crate::choices::{Choice, Choices};
+use crate::choices::{self, Choice, Choices};
 use crate::drag;
 use crate::feed::{Feed, Hear, ScopeLink, said, steps};
 use crate::hosted::{self, HostMenu, Wish};
 use crate::presets::{self, Deleted};
 use crate::songs::Shelf;
+use crate::themes;
 use crate::window::{self, Hwnd};
 use kit::{Ask, Parts, Spec};
 use serde_json::Value;
@@ -70,6 +71,9 @@ struct Link {
     // of it, done on the timer: a host may open windows of its own.
     menu: RefCell<Option<Box<dyn HostMenu>>>,
     wishes: RefCell<Vec<Wish>>,
+    // Whether the themes folder is to be opened: on the timer too, for
+    // the shell runs a message loop of its own.
+    wants_themes: Cell<bool>,
     // What the person has chosen for every editor, where there is
     // somewhere to keep it.
     choices: Choices,
@@ -179,6 +183,11 @@ impl Link {
     fn tick(&self) {
         self.answer();
         self.wish();
+        if self.wants_themes.take()
+            && let Some(file) = choices::file()
+        {
+            let _ = drag::show_folder(&file.with_file_name(themes::FOLDER));
+        }
         self.keep_size(false);
         (self.pull)();
         let now: Vec<f64> = self.values.iter().map(Cell::get).collect();
@@ -332,6 +341,7 @@ impl Panel {
             hear: RefCell::new(None),
             menu: RefCell::new(None),
             wishes: RefCell::default(),
+            wants_themes: Cell::new(false),
             choices: Choices::installed(spec.themes),
             opened: Instant::now(),
             sized: RefCell::new(None),
@@ -368,6 +378,10 @@ impl Panel {
                     .is_some_and(|hear| hear(req.body()));
                 let heard = heard || link.shelf.hear(req.body());
                 if heard || link.choices.hear(req.body()) || link.give(req.body()) {
+                    return;
+                }
+                if bridge::opens_themes(req.body()) {
+                    link.wants_themes.set(true);
                     return;
                 }
                 if let Some(wish) = hosted::wish(&link.spec, req.body()) {

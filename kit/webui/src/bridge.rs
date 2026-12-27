@@ -48,6 +48,13 @@ pub fn zoom(text: &str) -> Option<f64> {
     Some(value.clamp(ZOOMS.0, ZOOMS.1))
 }
 
+/// Whether the page asks for the folder of a person's own themes to be
+/// opened. It never says which folder: only the plugin knows that.
+pub fn opens_themes(text: &str) -> bool {
+    serde_json::from_str::<Value>(text)
+        .is_ok_and(|msg| msg.get("type").and_then(Value::as_str) == Some("themes-open"))
+}
+
 /// An action from the page, or `None` for anything malformed or aimed
 /// at something the page may not change.
 pub fn parse(spec: &Spec, text: &str) -> Option<Action> {
@@ -557,6 +564,17 @@ mod tests {
 
         assert_eq!(over["levels"], json!([1.2]));
         assert_eq!(over["levelTexts"], json!(["+12.0 dB"]));
+    }
+
+    #[test]
+    fn a_page_may_ask_for_the_themes_folder_and_names_no_other() {
+        assert!(opens_themes(r#"{"type":"themes-open"}"#));
+        assert!(opens_themes(
+            r#"{"type":"themes-open","dir":"C:\\elsewhere"}"#
+        ));
+        for text in [r#"{"type":"themes"}"#, "themes-open", "", "[]"] {
+            assert!(!opens_themes(text), "{text}");
+        }
     }
 
     #[test]

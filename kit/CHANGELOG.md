@@ -4,6 +4,10 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- A theme can be for one plugin alone (Theme is for, in Settings), and Open the folder makes the folder of a person's own themes and shows it.
+- A panel that needs more height than the sheet goes up over the foot of the glass, which no longer moves for it. Which panels are kept wide is remembered between sessions and hosts.
+- What is put away (a panel, a drawer, a task) gives the keyboard back to what opened it.
+- A list of a product's own can have favourites: `ownList(items, { favourites: ui.favourites('takes') })` puts a star on each row and those starred first, kept beside the plugin's presets.
 - A row of a drawer that has been moved since its preset has a dot by its name, which puts it back; a setting's menu can do the same anywhere, and one press at the top of the drawer puts back all of it as one step (`presets.away`). Which preset is loaded is remembered when the editor is shut and opened again.
 - `ownValue` can be typed over, where it is given `typed`.
 - One end of a link can be moved without the others, and keeps the distance it is left at: a drag with Alt, or Move this one alone in its menu until it is told to move with the others again. It still follows them. A link at one value becomes one that keeps its distance for it (`Links::go_alone`, `go_with`).

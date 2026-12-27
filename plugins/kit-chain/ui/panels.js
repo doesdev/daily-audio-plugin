@@ -58,7 +58,9 @@ export const adder = (ui, take) => {
       }),
       ownList(found.map((name) => [
         name, name === seen.asked && seen.trouble, false, () => pick(name)
-      ]), { label: 'Plugins', empty: none })
+      ]), {
+        label: 'Plugins', empty: none, favourites: ui.favourites('plugins')
+      })
     ]
   }
   const show = drawer(ui, 'Add a plugin', [{

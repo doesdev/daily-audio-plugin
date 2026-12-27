@@ -373,11 +373,14 @@ test('a panel widens over it all and moves nothing under it', async (assert) => 
     const sheet = await tab.evaluate(box('.kit-sheet'))
     const app = await tab.evaluate(box('#app'))
 
-    // Presets open in the sheet, which is never smaller for them.
+    // Presets open in the sheet, which is never smaller for them. They
+    // are taller than it: it goes up over the glass, which stays put.
     await click(tab, '.kit-preset')
     assert.false(await tab.evaluate(wide))
     const grown = await tab.evaluate(box('.kit-sheet'))
-    assert.true(grown[3] - grown[1] >= sheet[3] - sheet[1])
+    assert.true(grown[3] - grown[1] > sheet[3] - sheet[1])
+    assert.deepEqual([grown[0], grown[2], grown[3]], [sheet[0], sheet[2], sheet[3]])
+    assert.deepEqual(await tab.evaluate(box('.kit-glass')), glass)
 
     // Widened they lie over the whole editor, and the glass under
     // them is where it was.
@@ -396,6 +399,14 @@ test('a panel widens over it all and moves nothing under it', async (assert) => 
     assert.true(await tab.evaluate(wide))
     await click(tab, '.kit-widen')
     assert.deepEqual(await tab.evaluate(box('.kit-sheet')), grown)
+    // For every editor in every host, as the theme is.
+    assert.deepEqual((await posted(tab)).filter(({ type }) => type === 'choice')
+      .map(({ key, value }) => [key, value]),
+    [['wide.presets', 'on'], ['wide.presets', 'off']])
+    await click(tab, '.kit-done')
+    await STEPS.tell(tab, [{ type: 'choices', values: { 'wide.presets': 'on' } }])
+    await click(tab, '.kit-preset')
+    assert.true(await tab.evaluate(wide))
     await click(tab, '.kit-done')
     assert.deepEqual(await tab.evaluate(box('.kit-sheet')), sheet)
     assert.deepEqual(await tab.evaluate(box('.kit-glass')), glass)
@@ -1032,9 +1043,15 @@ const opened = (assert, page, open, density, [where, size]) =>
     try {
       await tab.evaluate(
         `document.documentElement.dataset.density = '${density}'`)
+      const glass = `(() => {
+        const r = document.querySelector('.kit-glass').getBoundingClientRect()
+        return [r.left, r.top, r.right, r.bottom].map(Math.round)
+      })()`
+      const before = await tab.evaluate(glass)
       await click(tab, open)
-      // Either it fits the sheet whole, with the glass above it left
-      // room for what it holds, or it is laid over it all.
+      // Either it is whole in the sheet, or it is laid over it all, and
+      // the glass is moved by neither.
+      assert.deepEqual(await tab.evaluate(glass), before, said)
       const isWide = await tab.evaluate(
         'document.querySelector(".kit-sheet").hasAttribute("data-wide")')
       if (!isWide) {
@@ -4231,6 +4248,67 @@ test('settings say which theme files were left out, and where they go', async (
   })
 })
 
+test('a plugin can have a theme of its own, and the others keep theirs', async (assert) => {
+  const root = (name) =>
+    `document.documentElement.dataset.${name} ?? null`
+  const pick = (row, text) => ({ sel: `[data-setting="${row}"] .kit-option`, text })
+  const chosen = (row) => `[...document.querySelectorAll(
+    '[data-setting="${row}"] [aria-pressed="true"]')]
+    .map((el) => el.textContent).join()`
+  const themes = {
+    type: 'themes',
+    themes: [{ name: 'Dusk', base: 'dark', vars: { '--chosen': '#C86BFF' } }],
+    folder: '/somewhere/doesdev/themes'
+  }
+  const WHOSE = 'theme-is-for'
+  await onGallery('main', [], async (tab) => {
+    const choices = async () => (await posted(tab))
+      .filter(({ type }) => type === 'choice').map(({ key, value }) => [key, value])
+    const drawn = async () =>
+      [await tab.evaluate(root('look')), await tab.evaluate(root('theme'))]
+    await STEPS.tell(tab, [themes])
+    await click(tab, '.kit-settings')
+    await click(tab, pick('theme', 'Light'))
+    assert.is(await tab.evaluate(chosen(WHOSE)), 'Every plugin')
+
+    // Its own starts as what it is drawn in, and goes its own way.
+    await click(tab, pick(WHOSE, 'Gallery alone'))
+    assert.deepEqual(await drawn(), [null, 'light'])
+    await click(tab, pick('theme', 'Dusk'))
+    assert.deepEqual(await drawn(), ['Dusk', 'dark'])
+    assert.is(await tab.evaluate(chosen('theme')), 'Dusk')
+    assert.deepEqual(await choices(), [['theme', 'light'],
+      ['theme.gallery', 'light'], ['theme.gallery', 'Dusk']])
+    await click(tab, pick('theme', 'Auto'))
+    assert.deepEqual((await choices()).at(-1), ['theme.gallery', 'system'])
+    assert.is(await tab.evaluate(chosen(WHOSE)), 'Gallery alone')
+
+    // Chosen for it in another host, it is followed, and another
+    // plugin's is not this one's.
+    await STEPS.tell(tab, [{
+      type: 'choices',
+      values: { theme: 'dark', 'theme.gallery': 'light', 'theme.undertow': 'Dusk' }
+    }])
+    assert.deepEqual(await drawn(), [null, 'light'])
+    // The button in the header changes the one it has.
+    await tab.evaluate("document.querySelector('.kit-theme').click() ?? true")
+    assert.deepEqual((await choices()).at(-1), ['theme.gallery', 'dark'])
+    await STEPS.tell(tab, [{
+      type: 'choices', values: { theme: 'light', 'theme.gallery': 'dark' }
+    }])
+    assert.deepEqual(await drawn(), [null, 'dark'])
+    // Back with the rest, it is as they are.
+    await click(tab, pick(WHOSE, 'Every plugin'))
+    assert.deepEqual((await choices()).at(-1), ['theme.gallery', 'all'])
+    assert.deepEqual(await drawn(), [null, 'light'])
+
+    await tab.evaluate(`document.querySelector('.kit-themes-left')
+      .scrollIntoView() ?? true`)
+    await click(tab, { sel: '.kit-themes-left .kit-option', text: 'Open the folder' })
+    assert.deepEqual((await posted(tab)).at(-1), { type: 'themes-open' })
+  })
+})
+
 test('a product of its own wears its wordmark and says who made it', async (
   assert
 ) => {
@@ -4534,14 +4612,21 @@ test('a row of a list has things to do to it, by press and by key', async (
       assert.is(await menu(), 'Rename,Delete')
       await click(tab, { sel: '.kit-pop button', text: 'Delete' })
       assert.is(await names(), 'Take 3,Take 1')
-      // By key: right from a row is its button, left is back, and
+      // By key: right from a row is its star and then its button, left
+      // is back, and
       // Delete on a row does what its list says Delete does.
       await tab.evaluate(
         `document.querySelector('${list} [tabindex="0"]').focus()`)
       await STEPS.key(tab, ['ArrowRight'])
       assert.is(await tab.evaluate(
         "document.activeElement.getAttribute('aria-label')"),
+      'Put Take 3 in your favourites')
+      await STEPS.key(tab, ['ArrowRight'])
+      await STEPS.key(tab, ['ArrowRight'])
+      assert.is(await tab.evaluate(
+        "document.activeElement.getAttribute('aria-label')"),
       'More for Take 3')
+      await STEPS.key(tab, ['ArrowLeft'])
       await STEPS.key(tab, ['ArrowLeft'])
       assert.is(await tab.evaluate(
         "document.activeElement.querySelector('b')?.textContent ?? ''"),
@@ -4559,6 +4644,89 @@ test('a row of a list has things to do to it, by press and by key', async (
       await tab.close()
     }
   }))
+})
+
+test('a favourite in a list is starred where it is and comes first from then on', async (
+  assert
+) => {
+  const list = '.kit-drawer .kit-own-list'
+  const takes = async (tab, name = 'Takes') => {
+    await click(tab, { sel: '.kit-starts', text: 'More' })
+    await click(tab, { sel: '.kit-drawer-tab', text: name })
+  }
+  await onGallery('product', [], async (tab) => {
+    const names = () => tab.evaluate(
+      `[...document.querySelectorAll('${list} .kit-own-item b')]
+        .map((el) => el.textContent).join()`)
+    const pressed = () => tab.evaluate(
+      `[...document.querySelectorAll('${list} .kit-own-star')]
+        .map((el) => el.getAttribute('aria-pressed')).join()`)
+    const star = `${list} .kit-own-line:nth-child(3) .kit-own-star`
+    await takes(tab)
+    assert.is(await names(), 'Take 3,Take 2,Take 1')
+    await click(tab, star)
+    // The row stays under the pointer, and is not picked by it.
+    assert.is(await names(), 'Take 3,Take 2,Take 1')
+    assert.is(await pressed(), 'false,false,true')
+    await click(tab, '.kit-done')
+    await takes(tab)
+    assert.is(await names(), 'Take 1,Take 3,Take 2')
+    await click(tab, `${list} .kit-own-line:first-child .kit-own-star`)
+    await click(tab, '.kit-done')
+    await takes(tab)
+    assert.is(await names(), 'Take 3,Take 2,Take 1')
+    await click(tab, '.kit-done')
+
+    // Where the host keeps files they are kept there.
+    await STEPS.tell(tab, [{
+      type: 'presets', list: [], dir: 'x', favourites: { takes: ['Take 2'] }
+    }])
+    await takes(tab)
+    assert.is(await names(), 'Take 2,Take 3,Take 1')
+    await click(tab, star)
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'favourite', list: 'takes', name: 'Take 1', on: true })
+    assert.is(await pressed(), 'true,false,true')
+  })
+})
+
+test('what is put away gives the keyboard back to what opened it', async (assert) => {
+  const at = `(({ activeElement: el }) => el === document.body
+    ? 'nothing'
+    : el.getAttribute('aria-label') ?? el.textContent)(document)`
+  const press = (sel, text = '') => `(() => {
+    const el = [...document.querySelectorAll('${sel}')]
+      .find((one) => one.textContent.includes('${text}'))
+    el.focus()
+    el.click()
+    return el.getAttribute('aria-label') ?? el.textContent
+  })()`
+  await onGallery('product', [], async (tab) => {
+    const cases = [
+      ['a panel', '.kit-preset', ''],
+      ['the drawer', '.kit-settings', ''],
+      ['a drawer of its own', '.kit-starts', 'More'],
+      ['a task', '.kit-starts', 'Edit notes']
+    ]
+    await cases.reduce((done, [what, sel, words]) => done.then(async () => {
+      const from = await tab.evaluate(press(sel, words))
+      assert.false(await tab.evaluate(at) === from, what)
+      await STEPS.key(tab, ['Escape'])
+      assert.is(await tab.evaluate(at), from, what)
+    }), Promise.resolve())
+
+    // Another opened over it: it goes back to what opened that.
+    await tab.evaluate(press('.kit-settings'))
+    const last = await tab.evaluate(press('.kit-preset'))
+    await STEPS.key(tab, ['Escape'])
+    assert.is(await tab.evaluate(at), last)
+
+    // Gone somewhere else meanwhile, it stays there.
+    await tab.evaluate(press('.kit-settings'))
+    await tab.evaluate("document.querySelector('.kit-preset').focus() ?? true")
+    await tab.evaluate("document.querySelector('.kit-drawer .kit-done').click() ?? true")
+    assert.is(await tab.evaluate(at), last)
+  })
 })
 
 test('a picture draws again when the product says what it shows has changed', async (

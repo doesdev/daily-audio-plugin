@@ -25,7 +25,7 @@ In our own two themes chosen is ink and glow is nothing: purple stays what is be
 
 ## A theme is a file
 
-A person's own themes are plain JSON files in a `themes` folder beside the choices file: `%LOCALAPPDATA%\doesdev\themes` on Windows. The folder is not made for them; they make it.
+A person's own themes are plain JSON files in a `themes` folder beside the choices file: `%LOCALAPPDATA%\doesdev\themes` on Windows. The folder is not made until it is wanted: Open the folder, in Settings under Look, makes it and shows it.
 
 ```json
 {
@@ -52,13 +52,13 @@ A person's own themes are plain JSON files in a `themes` folder beside the choic
 
 What is written on the chosen colour is not the theme's to say: it is the theme's ink or its sheet, whichever reads better there.
 
-A theme is chosen in Settings, under Theme, beside Light, Dark and Auto, which follows the computer, and holds for every editor of ours in every host, as those do. One added or mended while an editor is open shows within a couple of seconds.
+A theme is chosen in Settings, under Theme, beside Light, Dark and Auto, which follows the computer, and holds for every editor of ours in every host, as those do. Theme is for, under it, has the choice be this plugin's alone (kept as `theme.<plugin>`), and Every plugin gives it back. One added or mended while an editor is open shows within a couple of seconds.
 
 ## A product's own theme
 
 A product may ship themes as its own: `const THEMES: &[&str] = &[include_str!("../themes/house.json")];` on its `Plugin`, each the text of a theme file as above. They are read and checked the same way, come first in Settings, and keep their names: a person's file cannot take one. The first is the look the product opens in until a person chooses another, and the one "Match" goes back to. One that cannot be taken is left out and said, as "built in", so its maker finds out from the tests and not from a person.
 
-The choice of theme is still one for every product of ours: a person who chooses Dark has Dark everywhere, a product with its own look included.
+The choice of theme is still one for every product of ours: a person who chooses Dark has Dark everywhere, a product with its own look included, unless they have given that product a theme of its own.
 
 ## What is refused
 
@@ -75,7 +75,8 @@ The folder is anyone's to write in, so it is read with care (`kit_webui::themes`
 2. Done: a person's own themes, read from the folder, checked, offered in Settings and followed by every open editor.
 3. Done: Settings is a drawer (`docs/design.md`, "The drawer"), and its Look tab says which theme files were left out, why, and where the folder is.
 4. Done: a product ships themes as its own and opens in the first.
-5. Not yet: a choice of theme for one product and not the rest, a button that opens the folder, live as a job anything draws, and a level's zones as jobs.
+5. Done: a choice of theme for one product and not the rest, and a button that opens the folder.
+6. Not yet: an editor for a theme on the page, live as a job anything draws, and a level's zones as jobs.
 
 ## A rule for whoever writes a page
 

@@ -589,6 +589,40 @@ export const SCENES = [
     ]
   },
   { name: 'settings', steps: [['click', '.kit-settings'], ['away']] },
+  // A list of a product's own, one of it a favourite.
+  {
+    name: 'list-favourites',
+    page: 'product',
+    size: [960, 640],
+    steps: [
+      ['tell', {
+        type: 'presets', list: [], dir: 'x', favourites: { takes: ['Take 1'] }
+      }],
+      ['click', { sel: '.kit-starts', text: 'More' }],
+      ['click', { sel: '.kit-drawer-tab', text: 'Takes' }],
+      ['hover', '.kit-own-line:nth-child(3)'],
+      ['wait', 200]
+    ]
+  },
+  // With a person's own themes, one left out, and where they go.
+  {
+    name: 'settings-themes',
+    steps: [
+      ['tell', {
+        type: 'themes',
+        themes: [
+          { name: 'Dusk', base: 'dark', vars: { '--chosen': '#C86BFF' } },
+          { name: 'Harbour', base: 'dark', vars: { '--ink': '#ECE8F0' } }
+        ],
+        refused: [
+          { file: 'pale.json', why: 'its ink cannot be read on its sheet' }
+        ],
+        folder: 'C:\\Users\\me\\AppData\\Local\\doesdev\\themes'
+      }],
+      ['click', '.kit-settings'],
+      ['away']
+    ]
+  },
   {
     name: 'presets-starred',
     steps: [

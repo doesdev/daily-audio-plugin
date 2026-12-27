@@ -954,8 +954,12 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   gap: 10px;
 }
 
+/* Lifted off the page while a panel is open, where it was. */
+.kit-sheet[data-panel] { position: absolute; z-index: 3; margin: 0; }
+
 /* In the sheet a panel is never cut short: the sheet is at least the
-   height it had, and grows for a panel that needs more. Only widened,
+   height it had, and grows up over the glass for a panel that needs
+   more. Only widened,
    where the room is the whole editor and fixed, does what a panel
    holds scroll. */
 .kit-sheet[data-wide] .kit-panel {
@@ -969,8 +973,8 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   overflow: hidden auto;
 }
 
-/* Widened, the sheet is laid over the whole editor, and this is left
-   where it was, at its size, so the glass keeps its own. */
+/* Left where the sheet was, at its size, while a panel lifts it off the
+   page, so the glass keeps its own. */
 .kit-sheet-hold {
   flex: none;
   margin: calc(-1 * var(--lap)) 26px 2px;
@@ -978,7 +982,7 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 
 .kit-sheet[data-wide] {
   position: absolute;
-  inset: 18px;
+  inset: 18px !important;
   z-index: 6;
   min-height: 0 !important;
   margin: 0;
@@ -1401,6 +1405,15 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 
 .kit-themes-left b { font-weight: 500; color: var(--ink); }
 
+.kit-themes-where {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.kit-themes-where .kit-option { flex: none; height: 32px; font-size: 14px; }
+
 /* Settings in rows, for a drawer of a product's own. */
 .kit-drawer-rows {
   flex: 1 1 0;
@@ -1506,6 +1519,28 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 }
 
 .kit-own-more:hover { background: var(--track); color: inherit; }
+
+/* A star is there for the row being looked at, and stays on those that
+   have one. */
+.kit-own-star {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: var(--target);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0;
+}
+.kit-own-star[aria-pressed='true'] { opacity: 1; }
+.kit-own-line:hover .kit-own-star:not([aria-pressed='true']),
+.kit-own-line:focus-within .kit-own-star:not([aria-pressed='true']) {
+  opacity: 0.45;
+}
+.kit-own-line .kit-own-star:is(:hover, :focus-visible) { opacity: 1 !important; }
+.kit-own-star[aria-pressed='true'] .kit-icon path { fill: currentColor; }
 .kit-own-more svg { width: 20px; height: 20px; stroke-width: 2.4; }
 
 .kit-own-item {

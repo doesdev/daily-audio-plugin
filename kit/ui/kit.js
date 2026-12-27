@@ -1550,6 +1550,8 @@ export const EMPTY = {
   files: null,
   // The names of those starred, the plugin's own among them.
   starred: [],
+  // A person's favourites in a product's own lists, by the list.
+  favourites: {},
   // What each preset is tagged with, by its name.
   tags: {},
   // The preset a new instance opens with, where one was chosen.
@@ -1665,6 +1667,7 @@ export const reduce = (state, msg) => {
       files: msg.list,
       filesDir: msg.dir,
       starred: msg.starred ?? state.starred,
+      favourites: msg.favourites ?? state.favourites,
       tags: msg.tags ?? state.tags,
       opens: msg.opens === undefined ? state.opens : msg.opens
     }
@@ -2118,8 +2121,35 @@ const byKey = (rows, make) => Object.fromEntries(
 
 const THEME_KEY = 'kit-theme'
 
+// The plugin on the page once it is known, as a choice for it alone
+// is kept: `theme.kit-room`.
+let whose = null
+const ownKey = (name, plugin) =>
+  `${name}.${plugin.toLowerCase().replace(/[^a-z0-9]/g, '-')}`
+  .slice(0, 32)
+
+const readKept = (key) => {
+  try { return window.localStorage.getItem(key) } catch { return null }
+}
+
+const writeKept = (key, value) => {
+  try {
+    if (value == null) window.localStorage.removeItem(key)
+    else window.localStorage.setItem(key, value)
+  } catch {}
+}
+
+// The theme of this plugin alone, or nothing while it is as every
+// other is.
+const ownTheme = () => {
+  const own = whose && readKept(`${THEME_KEY}:${ownKey('theme', whose)}`)
+  return own === 'all' ? null : own
+}
+
 const savedTheme = () => {
-  try { return window.localStorage.getItem(THEME_KEY) } catch { return null }
+  const own = ownTheme()
+  if (own) return own === 'system' ? null : own
+  return readKept(THEME_KEY)
 }
 
 const currentTheme = () => document.documentElement.dataset.theme
@@ -2204,8 +2234,7 @@ const setPref = (key, choice) => {
 const SONGS_KEY = 'songs'
 const LISTED_KEY = 'host-presets'
 let songChoices = {}
-const songKey = (plugin) =>
-  `${SONGS_KEY}.${plugin.toLowerCase().replace(/[^a-z0-9]/g, '-')}`
+const songKey = (plugin) => ownKey(SONGS_KEY, plugin)
 const chooseSongs = (key, value) => {
   songChoices = { ...songChoices, [key]: value }
   say(key, value)
@@ -2238,14 +2267,31 @@ const songRows = (ui) => {
   ]
 }
 
-// Back to whatever the system is set to, forgetting the choice.
-const forgetTheme = () => {
-  try { window.localStorage.removeItem(THEME_KEY) } catch {}
+const drawTheme = () => {
   startTheme()
   window.dispatchEvent(new Event('kit-theme'))
 }
 
+// Back to whatever the system is set to, forgetting the choice.
+const forgetTheme = () => {
+  writeKept(THEME_KEY, null)
+  drawTheme()
+}
+
+// This plugin's own theme: one by name, light, dark, `system`, or
+// `all` for the one every plugin has.
+const holdOwnTheme = (theme) => {
+  writeKept(`${THEME_KEY}:${ownKey('theme', whose)}`, theme)
+  drawTheme()
+}
+
+const setOwnTheme = (theme) => {
+  holdOwnTheme(theme)
+  say(ownKey('theme', whose), theme)
+}
+
 const followComputer = () => {
+  if (ownTheme()) return setOwnTheme('system')
   forgetTheme()
   say('theme', 'system')
 }
@@ -2263,11 +2309,35 @@ const themeNow = () => {
   return currentLook() ?? base[0].toUpperCase() + base.slice(1)
 }
 
+// A theme as it is kept, by what it is offered as, and back again.
+const themeAs = (pick) => pick === 'Auto'
+  ? 'system'
+  : themes.some(({ name }) => name === pick) ? pick : pick.toLowerCase()
+const themeSaid = (kept) => themeOptions()
+  .find((pick) => themeAs(pick) === (kept ?? 'system')) ?? null
+
 const pickTheme = (pick) => (pick === 'Auto'
   ? followComputer()
-  : setTheme(themes.some(({ name }) => name === pick)
-    ? pick
-    : pick.toLowerCase()))
+  : setTheme(themeAs(pick)))
+
+// The theme, and whether it is every plugin's or this one's alone. One
+// that goes its own way starts with what it is drawn in now, and one
+// that goes back has what every plugin has.
+const themeRows = (ui) => {
+  const REACH = ['Every plugin', `${ui.name} alone`]
+  const own = ownTheme()
+  return [
+    ['Theme', themesLeft.standing
+      ? `${themesLeft.standing} unless told`
+      : 'Follows the computer unless told',
+    themeOptions(), themeSaid(savedTheme()), pickTheme],
+    ['Theme is for', 'Whose the choice above is', REACH, REACH[own ? 1 : 0],
+      (pick) => {
+        if (pick === REACH[0]) setOwnTheme('all')
+        else if (!own) setOwnTheme(savedTheme() ?? 'system')
+      }]
+  ]
+}
 
 // What this plugin offers, set once as the page is built.
 let densities = DENSITIES
@@ -2328,13 +2398,17 @@ const switchDensity = () => {
 }
 
 const holdTheme = (theme) => {
-  applyTheme(theme)
-  try { window.localStorage.setItem(THEME_KEY, theme) } catch {}
-  window.dispatchEvent(new Event('kit-theme'))
+  writeKept(THEME_KEY, theme)
+  drawTheme()
   return theme
 }
 
+// For every plugin, or for this one where it has a theme of its own.
 const setTheme = (theme) => {
+  if (ownTheme()) {
+    setOwnTheme(theme)
+    return theme
+  }
   say('theme', theme)
   return holdTheme(theme)
 }
@@ -2360,6 +2434,12 @@ const myChoices = () => {
 // own sent where the store has none.
 const hearChoices = (told) => {
   hearSongChoices(told)
+  hearWide(told)
+  const own = whose && told[ownKey('theme', whose)]
+  if (own && own !== (ownTheme() ?? 'all')) {
+    holdOwnTheme(own)
+    window.dispatchEvent(new Event('kit-choices'))
+  }
   const { take, send } = choicesFor(told, myChoices())
   const { theme, density, past, ...settings } = take
   if (theme === 'system') forgetTheme()
@@ -2499,6 +2579,8 @@ export const mount = (build, opts = {}) => {
     if (built || !state.ready) return
     built = true
     document.title = state.name
+    whose = state.name
+    drawTheme()
     const presets = makePresets(store, session, state.name, opts.presets ?? [])
     window.kit.presets = presets
     const ui = {
@@ -2509,6 +2591,7 @@ export const mount = (build, opts = {}) => {
       store,
       session,
       presets,
+      favourites: favouritesOf(store, state.name),
       // What the foot of the sheet says about the control under the
       // pointer; `foot` sets it up.
       hint: () => {},
@@ -3715,16 +3798,30 @@ const folding = (bar) => {
 // The task's parts go in ahead of the page's, so everything that
 // looks for the sheet or the glass (a panel, help along the foot)
 // finds the task's while it is open.
+// Gives the keyboard back to `el`, which opened what has just been put
+// away, where it was in that (`inside`) and what opened it is still
+// there. Pressed somewhere else meanwhile, it stays there.
+const heldBy = (box) => box.contains(document.activeElement) ||
+  document.activeElement === document.body
+const giveBack = (el, inside) => {
+  if (inside && el?.isConnected) el.focus()
+}
+
+// What opened the task that has the window.
+const taskFrom = { el: null }
+
 export const closeTask = () => {
   const app = document.getElementById('app')
   const mine = [...(app?.querySelectorAll(':scope > [data-task]') ?? [])]
   if (!mine.length) return false
   closePanel()
+  const inside = mine.some(heldBy)
   mine.forEach((part) => part.remove())
   app.querySelectorAll(':scope > [data-under]').forEach((el) => {
     el.hidden = false
     delete el.dataset.under
   })
+  giveBack(taskFrom.el, inside)
   window.dispatchEvent(new Event('kit-task'))
   return true
 }
@@ -3732,8 +3829,12 @@ export const closeTask = () => {
 export const openTask = (name, parts) => {
   const app = document.getElementById('app')
   if (!app) return
+  const from = document.activeElement
   closeTask()
   closePanel()
+  // From a panel that has gone, or from a task before this one, it is
+  // what the closing of that gave the keyboard to.
+  taskFrom.el = from.isConnected ? from : document.activeElement
   ;[...app.children].filter((el) => !el.hidden).forEach((el) => {
     el.hidden = true
     el.dataset.under = 'true'
@@ -4017,6 +4118,34 @@ const settingMenu = (handle, type, ui, at) => {
 }
 
 // ---- presets: the plugin's own, and the person's, kept by the page
+
+// A person's favourites in one of a product's own lists, called
+// `of`, for `ownList` to star and put first. Kept with the plugin's
+// presets, so for every instance and every host, or on the page where
+// the host keeps no files.
+const favouritesOf = (store, plugin) => (of) => {
+  const key = `kit-favourites:${plugin}`
+  const lists = () => (store.get().files != null
+    ? store.get().favourites
+    : kept(key) ?? {})
+  const has = (name) => (lists()[of] ?? []).includes(name)
+  return {
+    has,
+    set: (name, on) => {
+      const { files, filesDir } = store.get()
+      const now = {
+        ...lists(),
+        [of]: [...(lists()[of] ?? []).filter((one) => one !== name),
+          ...(on ? [name] : [])]
+      }
+      if (files == null) return keep(key, now)
+      post({ type: 'favourite', list: of, name, on })
+      store.receive({
+        type: 'presets', list: files, dir: filesDir, favourites: now
+      })
+    }
+  }
+}
 
 const makePresets = (store, session, plugin, factory) => {
   const key = `kit-presets:${plugin}`
@@ -4563,28 +4692,52 @@ const linkPanel = (ui, title, handles, back) => () => {
 // ---- panels: the sheet turned over to something else for a moment
 
 //
-// A panel never moves what is round it. It has the sheet's own room,
-// and what does not fit there scrolls. For more, any panel can be
-// widened to lie over the whole editor: the sheet is lifted out of
-// the page and laid over it, and something its size is left where it
-// was, so the glass under it does not shift by a pixel and is there
-// unchanged when the panel is put back. Which panels a person keeps
-// wide is remembered; Settings, which is long, starts that way.
-const WIDE = { settings: true, 'follow-bands': true }
+// A panel never moves what is round it. The sheet is lifted out of the
+// page while one is open, and something its size is left where it was,
+// so the glass does not shift by a pixel: a panel that needs more
+// height than the sheet has goes up over the foot of the glass. For
+// more still, any panel can be widened to lie over the whole editor.
+// Which panels a person keeps wide is remembered, for every editor.
+const WIDE_AT_FIRST = { 'follow-bands': true }
+const wideKey = (name) => `wide.${name}`
+const keptWide = (name) => {
+  const kept = readKept(`kit-${wideKey(name)}`)
+  return kept ? kept === 'on' : Boolean(WIDE_AT_FIRST[name])
+}
+const keepWide = (name, on) => {
+  writeKept(`kit-${wideKey(name)}`, on ? 'on' : 'off')
+  say(wideKey(name), on ? 'on' : 'off')
+}
+const hearWide = (told) => Object.entries(told)
+  .filter(([key, value]) => /^wide\.[a-z-]+$/.test(key) &&
+    ['on', 'off'].includes(value))
+  .forEach(([key, value]) => writeKept(`kit-${key}`, value))
+
+// Lifts the sheet to where it already is, laid over the page, or puts
+// it back in it.
+const liftSheet = (sheetEl) => {
+  const around = sheetEl.offsetParent ?? document.getElementById('app')
+  const [left, top] = [sheetEl.offsetLeft, sheetEl.offsetTop]
+  const { offsetWidth: wide, offsetHeight: high } = sheetEl
+  sheetEl.before(h('div.kit-sheet-hold', { style: `height: ${high}px` }))
+  Object.assign(sheetEl.style, {
+    minHeight: `${high}px`,
+    left: `${left}px`,
+    right: `${around.clientWidth - left - wide}px`,
+    bottom: `${around.clientHeight - top - high}px`
+  })
+}
+const lowerSheet = (sheetEl) => {
+  const held = sheetEl.previousElementSibling
+  if (held?.matches('.kit-sheet-hold')) held.remove()
+  Object.assign(sheetEl.style,
+    { minHeight: '', left: '', right: '', bottom: '' })
+}
 
 // Lays the open panel over the whole editor, or puts it back.
 const widenPanel = (on) => {
   const sheetEl = document.querySelector('.kit-sheet[data-panel]')
   if (!sheetEl) return
-  const held = sheetEl.previousElementSibling?.matches('.kit-sheet-hold')
-    ? sheetEl.previousElementSibling
-    : null
-  if (on && !held) {
-    sheetEl.before(h('div.kit-sheet-hold', {
-      style: `height: ${sheetEl.style.minHeight}`
-    }))
-  }
-  if (!on) held?.remove()
   if (on) sheetEl.dataset.wide = ''
   else delete sheetEl.dataset.wide
   const button = sheetEl.querySelector('.kit-widen')
@@ -4599,10 +4752,17 @@ const widenPanel = (on) => {
 // The drawer (docs/design.md, "The drawer"): what is deep and used
 // beside the editor, such as Settings, opens from the side under the
 // header, so the header and most of the picture stay in reach.
+const panelFrom = { el: null }
+const openedFrom = (from) => {
+  panelFrom.el = from.isConnected ? from : document.activeElement
+}
+
 const closeDrawer = () => {
   const drawer = document.querySelector('.kit-drawer')
   if (!drawer) return
+  const inside = heldBy(drawer)
   drawer.remove()
+  giveBack(panelFrom.el, inside)
   window.dispatchEvent(new Event('kit-panel'))
 }
 
@@ -4611,8 +4771,10 @@ const toggleDrawer = (name, build) => {
   const header = document.querySelector('.kit-header')
   if (!app || !header) return
   const same = document.querySelector('.kit-drawer')?.dataset.panel === name
+  const from = document.activeElement
   closePanel()
   if (same) return
+  openedFrom(from)
   const drawer = h('aside.kit-drawer', {
     'data-panel': name, 'aria-label': name
   }, h('div.kit-panel', { 'data-panel': name }, build()))
@@ -4624,7 +4786,7 @@ const toggleDrawer = (name, build) => {
   drawer.style.top = `${header.offsetTop + header.offsetHeight + 10}px`
   app.append(drawer)
   window.dispatchEvent(new Event('kit-panel'))
-  drawer.querySelector('input, button')?.focus()
+  drawer.querySelector('input, button:not([hidden])')?.focus()
 }
 
 const closePanel = () => {
@@ -4632,33 +4794,38 @@ const closePanel = () => {
   const sheetEl = document.querySelector('.kit-sheet[data-panel]')
   if (!sheetEl) return
   widenPanel(false)
-  sheetEl.querySelector('.kit-panel')?.remove()
-  sheetEl.style.minHeight = ''
+  const panel = sheetEl.querySelector('.kit-panel')
+  const inside = Boolean(panel) && heldBy(panel)
+  panel?.remove()
+  lowerSheet(sheetEl)
   delete sheetEl.dataset.panel
+  giveBack(panelFrom.el, inside)
   window.dispatchEvent(new Event('kit-panel'))
 }
 
-// Whether the stage has been left less room than what it holds needs.
-const crushed = (stage) => {
-  if (!stage) return false
-  const room = stage.getBoundingClientRect()
-  return [...stage.querySelectorAll('*')]
-    .map((el) => el.getBoundingClientRect())
-    .some((r) => r.height && (r.top < room.top - 1 ||
-      r.bottom > room.bottom + 1))
+// The least of the glass's picture that a panel leaves in sight. One
+// that would leave less is laid over it all instead.
+const LEFT_IN_SIGHT = 0.5
+const buried = (sheetEl) => {
+  const stage = document.querySelector('.kit-stage')?.getBoundingClientRect()
+  if (!stage?.height) return false
+  const top = sheetEl.getBoundingClientRect().top
+  return top - stage.top < stage.height * LEFT_IN_SIGHT
 }
 
 // Opens the panel `name` over the sheet, or closes it if it is open.
-// The sheet keeps at least its height, so the glass does not jump for
-// a panel that fits, and grows for one that does not: nothing in a
-// panel is cut off or made to scroll while it sits in the sheet.
+// The sheet keeps at least its height and grows up over the glass for
+// a panel that needs more: nothing in one is cut off or made to scroll
+// while it sits in the sheet.
 const togglePanel = (name, build) => {
   const sheetEl = document.querySelector('.kit-sheet')
   if (!sheetEl) return
   const same = sheetEl.dataset.panel === name
+  const from = document.activeElement
   closePanel()
   if (same) return
-  sheetEl.style.minHeight = `${sheetEl.offsetHeight}px`
+  openedFrom(from)
+  liftSheet(sheetEl)
   sheetEl.dataset.panel = name
   const panel = h('div.kit-panel', { 'data-panel': name }, build())
   panel.addEventListener('keydown', (event) => {
@@ -4671,18 +4838,19 @@ const togglePanel = (name, build) => {
     h('button.kit-widen', {
       type: 'button',
       onclick: () => {
-        WIDE[name] = !('wide' in sheetEl.dataset)
-        widenPanel(WIDE[name])
+        const on = !('wide' in sheetEl.dataset)
+        keepWide(name, on)
+        widenPanel(on)
       }
     }))
   sheetEl.append(panel)
-  // A panel the sheet cannot hold without crushing the glass above it
-  // is only ever shown wide, and is not offered the way back.
-  const fits = !crushed(document.querySelector('.kit-stage'))
+  // A panel that would bury the glass is only ever shown wide, and is
+  // not offered the way back.
+  const fits = !buried(sheetEl)
   panel.querySelector('.kit-widen')?.toggleAttribute('hidden', !fits)
-  widenPanel(!fits || Boolean(WIDE[name]))
+  widenPanel(!fits || keptWide(name))
   window.dispatchEvent(new Event('kit-panel'))
-  panel.querySelector('input, button')?.focus()
+  panel.querySelector('input, button:not([hidden])')?.focus()
 }
 
 const pill = (name, on, onclick, kind = '') => h(`button.kit-option${kind}`, {
@@ -5133,10 +5301,7 @@ const settingsPanel = (ui) => () => {
   // own.
   const tabs = () => [
     ['Look', [
-      ['Theme', themesLeft.standing
-        ? `${themesLeft.standing} unless told`
-        : 'Follows the computer unless told',
-        themeOptions(), themeNow(), pickTheme],
+      ...themeRows(ui),
       ...(densities.length < 2
         ? []
         : [['Density', 'How much is shown at once', densities.map(title),
@@ -5172,7 +5337,10 @@ const settingsPanel = (ui) => () => {
     : [h('div.kit-themes-left', {},
         ...themesLeft.refused.map(({ file, why }) =>
           h('span', {}, h('b', {}, file), ` was left out: ${why}`)),
-        h('span', {}, `Your own themes go in ${themesLeft.folder}`))])
+        h('span.kit-themes-where', {},
+          h('span', {}, `Your own themes go in ${themesLeft.folder}`),
+          pill('Open the folder', false,
+            () => post({ type: 'themes-open' }))))])
   const strip = h('div.kit-drawer-tabs', { role: 'tablist' })
   const draw = () => {
     at = Math.min(at, tabs().length - 1)
@@ -5585,10 +5753,35 @@ export const ownValue = (words, { typed, said = () => words, label } = {}) => {
 // the row's end opens them as a list, and `key` (Delete, F2) does
 // one from the row itself. One row holds the keyboard's place, the
 // chosen one; the arrows, Home and End walk from it, right goes to
-// the row's button and left comes back, and Enter or Space picks.
+// the row's buttons and left comes back, and Enter or Space picks.
 // With nothing in it, it says `empty` and is no list.
-export const ownList = (items, { empty = '', label = '' } = {}) => {
-  if (!items.length) return h('p.kit-own-none', {}, empty)
+// `favourites` (`ui.favourites('takes')`) puts a star on every row and
+// those starred first, by their titles. One starred stays where it is
+// until the list is next drawn, so no row moves from under a pointer.
+export const ownList = (given, opts = {}) => {
+  const { empty = '', label = '', favourites } = opts
+  if (!given.length) return h('p.kit-own-none', {}, empty)
+  const first = ([title]) => (favourites?.has(title) ? 0 : 1)
+  const items = [...given].sort((a, b) => first(a) - first(b))
+  const star = (title) => {
+    const el = h('button.kit-own-star', {
+      type: 'button',
+      tabindex: -1,
+      onclick: () => {
+        favourites.set(title, !favourites.has(title))
+        say()
+      }
+    }, icon('star'))
+    const say = () => {
+      const on = favourites.has(title)
+      el.setAttribute('aria-pressed', String(on))
+      el.setAttribute('aria-label', on
+        ? `Take ${title} out of your favourites`
+        : `Put ${title} in your favourites`)
+    }
+    say()
+    return el
+  }
   const start = Math.max(0, items.findIndex(([, , on]) => on))
   const offered = (title, more) => h('button.kit-own-more', {
     type: 'button',
@@ -5614,6 +5807,7 @@ export const ownList = (items, { empty = '', label = '' } = {}) => {
         h('span.kit-own-item-name', {},
           h('b', {}, title), about ? h('small', {}, about) : null),
         end ? h('span.kit-own-item-end', {}, end) : null),
+        favourites ? star(title) : null,
         more?.length ? offered(title, more) : null)))
   const STEP = {
     ArrowUp: (at) => at - 1,
@@ -5625,11 +5819,13 @@ export const ownList = (items, { empty = '', label = '' } = {}) => {
     const lines = [...list.children]
     const at = lines.findIndex((line) => line.contains(document.activeElement))
     if (at < 0) return
-    const [row, button] = ['.kit-own-item', '.kit-own-more']
-      .map((sel) => lines[at].querySelector(sel))
+    const across = [...lines[at].children]
+    const [row] = across
     const onRow = document.activeElement === row
-    if (event.key === 'ArrowRight' && onRow && button) return button.focus()
-    if (event.key === 'ArrowLeft' && !onRow) return row.focus()
+    const side = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+    if (side) {
+      return across[across.indexOf(document.activeElement) + side]?.focus()
+    }
     if (!onRow) return
     // Picked here and not left to the button, so that it is one pick
     // however the key reached the page.

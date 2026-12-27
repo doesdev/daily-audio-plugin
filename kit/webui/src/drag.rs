@@ -37,6 +37,12 @@ windows_link::link!("shell32.dll" "system" fn SHOpenFolderAndSelectItems(
     folder: Pidl, count: u32, items: *const Pidl, flags: u32
 ) -> i32);
 
+windows_link::link!("shell32.dll" "system" fn ShellExecuteW(
+    hwnd: Hwnd, verb: *const u16, file: *const u16, args: *const u16,
+    dir: *const u16, show: i32
+) -> isize);
+
+const SW_SHOWNORMAL: i32 = 1;
 const DROPEFFECT_COPY: u32 = 1;
 const DRAGDROP_S_DROP: i32 = 0x0004_0100;
 const DRAGDROP_S_CANCEL: i32 = 0x0004_0101;
@@ -230,6 +236,29 @@ pub fn reveal(path: &Path) -> Result<(), String> {
     match hr {
         0.. => Ok(()),
         _ => Err(failed("Showing the file", hr)),
+    }
+}
+
+/// Opens the folder `dir` in Explorer, made first if it is not there.
+pub fn show_folder(dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let _ole = Ole::init();
+    let (verb, dir) = (wide(Path::new("open")), wide(dir));
+    let null = std::ptr::null();
+    let done = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            dir.as_ptr(),
+            null,
+            null,
+            SW_SHOWNORMAL,
+        )
+    };
+    // Anything over 32 is a success, as it has been since the start.
+    match done {
+        33.. => Ok(()),
+        _ => Err(format!("The folder could not be opened ({done})")),
     }
 }
 

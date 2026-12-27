@@ -274,6 +274,7 @@ const PAGES = {
                 ]
               ]), {
                 label: 'Takes',
+                favourites: ui.favourites('takes'),
                 empty: `No take goes by "${going.find.trim()}"`
               })
             ]

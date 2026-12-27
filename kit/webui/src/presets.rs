@@ -12,7 +12,7 @@ use crate::sixty_four;
 use kit::{Parts, Shared, Spec};
 use serde_json::{Map, Value, json};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
@@ -161,6 +161,41 @@ pub fn star(dir: &Path, name: &str, on: bool) -> io::Result<()> {
     fs::write(dir.join(STARRED), all.join("\n") + "\n")
 }
 
+// A person's favourites in the lists a product has of its own (the
+// plugins it can put in, say), a list's name and a tab before each, the
+// newest last. Beside the folder of presets, which they are not.
+const FAVOURITES: &str = "Favourites.txt";
+// More than anyone finds again by looking.
+const MOST_FAVOURITES: usize = 500;
+
+fn favourites(dir: &Path) -> Vec<(String, String)> {
+    let all = fs::read_to_string(dir.with_file_name(FAVOURITES)).unwrap_or_default();
+    let pair = |line: &str| {
+        let (of, name) = line.split_once('\t')?;
+        Some((of.to_owned(), name.trim_end().to_owned()))
+    };
+    all.lines().filter_map(pair).collect()
+}
+
+/// Has `name` a favourite in the list called `of`, or not.
+pub fn favour(dir: &Path, of: &str, name: &str, on: bool) -> io::Result<()> {
+    let bad = |words: &str| words.trim().is_empty() || words.contains(char::is_control);
+    if bad(of) || bad(name) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let mut all = favourites(dir);
+    all.retain(|(list, one)| list != of || one != name);
+    if on {
+        all.push((of.into(), name.into()));
+    }
+    let late = all.len().saturating_sub(MOST_FAVOURITES);
+    let lines = all[late..]
+        .iter()
+        .map(|(of, name)| format!("{of}\t{name}\n"));
+    fs::create_dir_all(dir)?;
+    fs::write(dir.with_file_name(FAVOURITES), lines.collect::<String>())
+}
+
 // What each is tagged with, one to a line and a tab before each tag.
 // Beside them as the stars are, and not in a preset's own file, for
 // the plugin's own can be tagged too.
@@ -279,10 +314,15 @@ pub fn start(spec: &Spec, dir: &Path, shared: &Shared) {
 
 /// The presets in `dir`, as the page is told of them.
 pub fn message(spec: &Spec, dir: &Path) -> String {
+    let mut lists: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (of, name) in favourites(dir) {
+        lists.entry(of).or_default().push(name);
+    }
     json!({
         "type": "presets",
         "list": list(spec, dir),
         "starred": starred(dir),
+        "favourites": lists,
         "tags": tags(dir)
             .into_iter()
             .map(|(name, tags)| (name, json!(tags)))
@@ -356,6 +396,10 @@ pub fn handle(
         "preset-star" => {
             let on = msg.get("on") == Some(&json!(true));
             let _ = star(dir, name()?, on);
+        }
+        "favourite" => {
+            let on = msg.get("on") == Some(&json!(true));
+            let _ = favour(dir, msg.get("list")?.as_str()?, name()?, on);
         }
         "preset-tag" => {
             let with = msg.get("tags")?.as_array()?;
@@ -618,6 +662,47 @@ mod tests {
         // It is no preset itself.
         assert_eq!(list(&spec, &dir), Vec::<Value>::new());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_favourite_is_kept_for_the_list_it_is_in() {
+        let top = scratch("favourites");
+        let (dir, spec, deleted) = (top.join("Presets"), spec(), Deleted::default());
+        let tell = |list: &str, name: &str, on: bool| {
+            let said = json!({ "type": "favourite", "list": list, "name": name, "on": on });
+            told(&spec, &dir, &deleted, &said.to_string())["favourites"].clone()
+        };
+        assert_eq!(
+            tell("plugins", "Echo.clap", true),
+            json!({ "plugins": ["Echo.clap"] })
+        );
+        tell("plugins", "Room.clap", true);
+        let both = json!({ "plugins": ["Echo.clap", "Room.clap"], "takes": ["Room.clap"] });
+        assert_eq!(tell("takes", "Room.clap", true), both);
+        assert_eq!(tell("takes", "Room.clap", true), both, "once");
+        for bad in ["", "Two\nlines", "A\ttab"] {
+            assert_eq!(tell("takes", bad, true), both, "{bad:?}");
+            assert_eq!(tell(bad, "Room.clap", true), both, "{bad:?}");
+        }
+        assert_eq!(
+            tell("plugins", "Echo.clap", false),
+            json!({ "plugins": ["Room.clap"], "takes": ["Room.clap"] })
+        );
+        // It is no preset, nor beside them.
+        assert_eq!(list(&spec, &dir), Vec::<Value>::new());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+
+        // The oldest go first once there are more than can be kept.
+        let many = |at: usize| format!("plugins\tNo {at}\n");
+        fs::write(
+            top.join(FAVOURITES),
+            (0..MOST_FAVOURITES).map(many).collect::<String>(),
+        )
+        .unwrap();
+        let kept = tell("plugins", "Newest", true)["plugins"].clone();
+        let kept = kept.as_array().unwrap();
+        assert_eq!((kept.len(), &kept[0]), (MOST_FAVOURITES, &json!("No 1")));
+        let _ = fs::remove_dir_all(&top);
     }
 
     #[test]
