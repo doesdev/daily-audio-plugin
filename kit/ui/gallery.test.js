@@ -5863,11 +5863,14 @@ test('a header with room for its tools hides none of them', async (assert) => {
     // With every tool there is, at the size a plugin starts at: what is
     // in Settings as well, or a right-click on A and B away, makes room
     // for the arrows beside the preset.
-    assert.is(await tab.evaluate(hidden), 'kit-copy kit-density kit-theme')
+    await STEPS.tell(tab, [{ type: 'full', on: false }])
+    await STEPS.wait(tab, [100])
+    assert.is(await tab.evaluate(hidden),
+      'kit-copy kit-density kit-full kit-theme')
     assert.is(await tab.evaluate(over), 0)
 
     await tab.send('Emulation.setDeviceMetricsOverride', {
-      width: 940, height: 536, deviceScaleFactor: 2, mobile: false
+      width: 990, height: 536, deviceScaleFactor: 2, mobile: false
     })
     await tab.evaluate('new Promise((resolve) => setTimeout(resolve, 200))')
     assert.is(await tab.evaluate(hidden), '')
