@@ -3608,6 +3608,8 @@ div.kit-others {
   background: var(--ink);
   color: var(--sheet);
 }
+/* As wide for one band as for several, so nothing beside it moves. */
+.kit-eq-which { min-width: 140px; justify-content: space-between; }
 .kit-eq-part { display: flex; align-items: center; gap: 8px; }
 
 /* On the glass, the pill that says how the equaliser runs. */

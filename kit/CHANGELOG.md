@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- **Choose several bands of an equaliser at once:** draw a box round their dots, or Shift-click them. Drag one and all of them go, with how far apart they are kept, and the numbers, the shape, the part, the power button and the bin are for all of them. Each is one step to undo.
+- **An equaliser's picture works from the keyboard:** click it or tab to it, and the arrows move the band, Ctrl with an arrow goes to the next, Shift with that chooses one more, Ctrl+A chooses all, Enter switches off and Delete takes away.
 - **An equaliser draws a curve for each part of the sound:** where bands work on the middle, the sides, the left or the right alone, each part has its own whole curve with its name by it, and the one the chosen band works on is the brightest. Where every part gets the same there is one curve, as before.
 - **The ridden bands take their own time:** in Brimful and Kit Limiter, a Timing tab gives the low, middle and top bands a longer or shorter Rise and Fall than the two that are set, and Together says how far the bands go down with the one ridden hardest, from each by itself to all alike. As they open nothing has changed.
 - **Play live through a finished song:** in Settings, Delay, everywhere, Least delay has every plugin that oversamples play 5 samples late in place of 39, over what each is set to, until you take it back. A render never uses it.

@@ -1726,6 +1726,36 @@ export const eqNearest = (bands, span, [x, y], [width, height], reach = 18) =>
     .filter(([far]) => far <= reach)
     .reduce((best, one) => (one[0] < best[0] ? one : best), [Infinity, -1])[1]
 
+// The bands whose dots are in the box between two places on the
+// picture, whichever way round it was drawn.
+export const eqInBox = (bands, span, from, to, [width, height]) =>
+  bands.flatMap((band, n) => {
+    const [across, up] = eqSpot(band, span)
+    const within = [across * width, (1 - up) * height].every((v, i) =>
+      v >= Math.min(from[i], to[i]) && v <= Math.max(from[i], to[i]))
+    return band.on && within ? [n] : []
+  })
+
+// Where settings that stand at `froms`, all of the kind `row` is, are
+// put when one that was at `from` goes to `to`: each by as much, so
+// that how far apart they are is kept. As much is as many times where a
+// setting is read so (a pitch, a width, a time), and the same amount
+// where it is not. One that comes to an end of its range stops all.
+export const eqShifted = ({ lo, hi, skew }, froms, from, to) => {
+  const times = skew > 1 && lo > 0
+  const [into, back] = times ? [Math.log, Math.exp] : [(v) => v, (v) => v]
+  const at = froms.map(into)
+  const by = clamp(into(to) - into(from),
+    into(lo) - Math.min(...at), into(hi) - Math.max(...at))
+  return at.map((v) => back(v + by))
+}
+
+// Bands by their places in the order they are counted, as they are
+// said: "Bands 2, 3 and 5".
+export const eqNamed = (places) => (places.length < 2
+  ? `Band ${places[0]}`
+  : `Bands ${places.slice(0, -1).join(', ')} and ${places.at(-1)}`)
+
 // A pitch and a gain as they are said.
 export const eqSaysHz = (hz) => (hz < 1000
   ? `${Math.round(hz)} Hz`
@@ -11422,6 +11452,15 @@ const eqRead = (ui, set, n) => {
   }
 }
 
+// The settings of how a band follows the level.
+const LEVELS = [
+  'threshold', 'range', 'reach', 'attack', 'release', 'below', 'relative',
+  'keyed', 'linear'
+]
+const awaySays = (count) => (count > 1
+  ? `Take these ${count} bands away`
+  : 'Take this band away')
+
 export const equaliser = (ui, opts = {}) => {
   const set = opts.set ?? 'eq'
   const count = eqCount(ui, set)
@@ -11430,6 +11469,10 @@ export const equaliser = (ui, opts = {}) => {
   const canMove = Boolean(at(0, 'follows'))
   const all = () => Array.from({ length: count }, (_, n) => read(n))
   let picked = eqOrder(all())[0] ?? -1
+  // The bands chosen beside it, if any: the sheet shows `picked`, and
+  // what is done to it is done to all of them.
+  const also = new Set()
+  const members = () => [picked, ...also].filter((n) => n >= 0)
   let view = 'band'
   const watchers = new Set()
   const tell = () => {
@@ -11466,41 +11509,107 @@ export const equaliser = (ui, opts = {}) => {
     tell()
   })
   window.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || alone < 0) return
-    hear(-1)
+    if (event.key !== 'Escape' || (alone < 0 && !also.size)) return
+    // One press puts one thing away.
+    if (event.defaultPrevented || !pic.checkVisibility()) return
+    event.preventDefault()
+    if (alone >= 0) hear(-1)
+    else choose([picked])
   })
-  const pick = (n) => {
-    if (n === picked) return
+  // Chooses bands, the first of them the one the sheet shows.
+  const choose = ([n = -1, ...rest]) => {
+    // A run of the wheel or a key was on those chosen before.
+    if (n !== picked || rest.length || also.size) session.rest()
+    const same = n === picked
     picked = n
-    if (n < 0 || !read(n).follows) view = 'band'
+    also.clear()
+    rest.forEach((one) => also.add(one))
+    if (!same && (n < 0 || !read(n).follows)) view = 'band'
     // Listening goes with the choice: the next band is heard.
-    if (alone >= 0) hear(n)
+    if (alone >= 0 && !same) hear(n)
     else tell()
   }
-  // Switches a band off and on, keeping it.
-  const bypass = (n = picked) => {
-    if (n < 0 || !at(n, 'bypass')) return
-    putAll(n, { bypass: read(n).bypass ? 0 : 1 })
+  const pick = (n) => { if (n !== picked || also.size) choose([n]) }
+  // One more chosen, which the sheet then shows, or one let go.
+  const toggle = (n) => {
+    const now = members()
+    if (!now.includes(n)) choose([n, ...now])
+    else if (now.length > 1) choose(now.filter((one) => one !== n))
+  }
+  // Switches bands off and on, keeping them: as the first is, so all.
+  const bypass = (ns = members()) => {
+    if (!ns.length || !at(ns[0], 'bypass')) return
+    const to = read(ns[0]).bypass ? 0 : 1
+    putAll(ns.map((n) => [n, { bypass: to }]))
     tell()
   }
 
   // One setting of whichever band is chosen: what a control reads and
   // moves, so the sheet's numbers are built once and follow the
   // choice.
+  // With several chosen it moves the same one of each it is a setting
+  // of, their distances kept, as one gesture and one step to undo.
+  const takes = (field, n) => {
+    const band = read(n)
+    if (LEVELS.includes(field)) return band.follows && eqHasGain(band.shape)
+    if (field === 'gain' || field === 'follows') return eqHasGain(band.shape)
+    const shown = eqShows(band.shape, band.slope === EQ_WALL)
+    if (field === 'q') return shown.includes('q') || shown.includes('ring')
+    return field !== 'wall' || isCut(band.shape)
+  }
+  const together = (field) => {
+    const handles = members().filter((n) => takes(field, n))
+      .map((n) => at(n, field))
+    const lead = at(picked, field)
+    const plains = handles.map((handle) => handle.plain)
+    const from = lead.plain
+    const befores = handles.map((handle) => handle.value)
+    let began = null
+    return {
+      begin: () => {
+        began = session.begun()
+        handles.forEach(({ row }) => post({ type: 'begin', id: row.id }))
+      },
+      move: (value) => {
+        if (!handles.length) return
+        const to = plainOf(lead.row, value)
+        const goes = lead.row.kind === 'list'
+          ? handles.map(() => to)
+          : eqShifted(lead.row, plains, from, to)
+        handles.forEach((handle, i) =>
+          handle.move(normOf(handle.row, goes[i])))
+      },
+      end: () => {
+        handles.forEach(({ row }) => post({ type: 'end', id: row.id }))
+        session.record({
+          batch: handles.map((handle, i) => ({
+            index: handle.index, before: befores[i], after: handle.value
+          })).filter((move) => move.before !== move.after)
+        }, began)
+      }
+    }
+  }
   const chosen = (field) => {
     const real = () => at(Math.max(picked, 0), field)
-    return {
+    let act = null
+    const self = {
       get index () { return real().index },
       get row () { return real().row },
       get value () { return real().value },
       get text () { return real().text },
       get plain () { return real().plain },
-      begin: () => real().begin(),
-      move: (value) => real().move(value),
-      end: () => real().end(),
-      set: (value) => real().set(value),
-      turn: (value) => real().turn(value),
-      press: (value) => real().press(value),
+      begin: () => {
+        act = also.size ? together(field) : real()
+        act.begin()
+      },
+      move: (value) => act?.move(value),
+      end: () => {
+        act?.end()
+        act = null
+      },
+      set: (value) => { self.begin(); self.move(value); self.end() },
+      turn: (value) => session.turn(self, value),
+      press: (value) => session.press(self, () => self.move(value)),
       on: (fn) => {
         watchers.add(fn)
         return store.on((s, prev) => {
@@ -11511,12 +11620,15 @@ export const equaliser = (ui, opts = {}) => {
         })
       }
     }
+    return self
   }
 
-  // Several settings moved as one step to undo.
-  const putAll = (n, moves) => {
-    const batch = Object.entries(moves).map(([field, plain]) => {
-      const handle = at(n, field)
+  // Several settings moved, each band with its own, as one step to
+  // undo.
+  const putAll = (each) => {
+    const moves = each.flatMap(([n, fields]) =>
+      Object.entries(fields).map(([field, plain]) => [at(n, field), plain]))
+    const batch = moves.map(([handle, plain]) => {
       const after = normOf(handle.row, plain)
       const before = handle.value
       session.put(handle.index, after)
@@ -11527,29 +11639,42 @@ export const equaliser = (ui, opts = {}) => {
   const add = (hz = 1000, db = 0) => {
     const n = eqFree(all())
     if (n < 0) return
-    putAll(n, {
-      ...eqNew(hz, db), q: 0.71, slope: 1, place: 0, on: 1,
+    putAll([[n, {
+      ...eqNew(hz, db),
+      q: 0.71,
+      slope: 1,
+      place: 0,
+      on: 1,
       ...(canMove ? { follows: 0 } : {}),
       ...(at(n, 'bypass') ? { bypass: 0 } : {}),
       ...(at(n, 'wall') ? { wall: 0 } : {})
-    })
+    }]])
     pick(n)
   }
-  const remove = (n = picked) => {
-    if (n < 0) return
+  const remove = (ns = members()) => {
+    if (!ns.length) return
+    session.rest()
     const order = eqOrder(all())
-    const where = order.indexOf(n)
-    putAll(n, { on: 0 })
-    picked = order[where + 1] ?? order[where - 1] ?? -1
+    const where = Math.max(...ns.map((n) => order.indexOf(n)))
+    const left = order.filter((n) => !ns.includes(n))
+    // The next one up is chosen, or where there is none the one below.
+    const next = left.find((n) => order.indexOf(n) > where)
+    putAll(ns.map((n) => [n, { on: 0 }]))
+    picked = next ?? left.at(-1) ?? -1
+    also.clear()
     view = 'band'
     if (alone >= 0) hear(-1)
     else tell()
   }
-  const step = (by) => {
+  // The next band up or down in pitch, in place of those chosen or as
+  // one more of them.
+  const step = (by, more = false) => {
     const order = eqOrder(all())
     if (!order.length) return
     const to = order.indexOf(picked) + by
-    pick(order[(to + order.length) % order.length])
+    const n = order[(to + order.length) % order.length]
+    if (more) choose([n, ...members().filter((one) => one !== n)])
+    else pick(n)
   }
 
   // ---- the picture
@@ -11660,6 +11785,13 @@ export const equaliser = (ui, opts = {}) => {
     const held = heldBand(pen.touched)
     const band = bands[picked]
     const shown = picked >= 0 && band?.on
+    // What is chosen does by itself, as it is set: of several, all of
+    // them together.
+    const chosenShape = () => {
+      const those = members().map((n) => bands[n])
+        .filter((one) => one.on && (!one.bypass || one === band))
+      return hzs.map((hz) => eqCurve(those, hz))
+    }
     // A curve with the chosen band as `other` in place of as it is now.
     const instead = ({ of, db }, other) => {
       const own = eqLines([other], hzs)[0]
@@ -11708,7 +11840,7 @@ export const equaliser = (ui, opts = {}) => {
       // Purple for what is being touched: the band's own shape.
       ctx.fillStyle = pen.accent
       ctx.globalAlpha = 0.22
-      line(eqLines([band], hzs)[0], { fill: true })
+      line(chosenShape(), { fill: true })
       ctx.globalAlpha = 1
     } else if (shown && band.follows && eqHasGain(band.shape)) {
       // A band that follows the level: faint where it was set, dotted
@@ -11726,7 +11858,7 @@ export const equaliser = (ui, opts = {}) => {
       ctx.strokeStyle = pen.soft
       ctx.lineWidth = 1.5
       ctx.setLineDash([2, 6])
-      line(eqLines([band], hzs)[0])
+      line(chosenShape())
       ctx.setLineDash([])
     }
 
@@ -11752,6 +11884,8 @@ export const equaliser = (ui, opts = {}) => {
       const [across, up] = eqSpot({ ...now[i], on: true }, span)
       const [px, py] = [across * width, (1 - up) * height]
       const on = i === picked
+      const among = on || also.has(i)
+      const lit = held === picked && among
       drawn.push([px - 14, py - 14, px + 14, py + 14])
       if (one.bypass && !(listening && on)) {
         // Off, it keeps its place: a ring where its dot was.
@@ -11762,10 +11896,10 @@ export const equaliser = (ui, opts = {}) => {
         ctx.arc(px, py, on ? 8 : 5.5, 0, Math.PI * 2)
         ctx.fill()
         ctx.stroke()
-        if (on) {
+        if (among) {
           ctx.lineWidth = 1.5
           ctx.beginPath()
-          ctx.arc(px, py, 13, 0, Math.PI * 2)
+          ctx.arc(px, py, on ? 13 : 11, 0, Math.PI * 2)
           ctx.stroke()
         }
         return
@@ -11789,16 +11923,29 @@ export const equaliser = (ui, opts = {}) => {
         ctx.stroke()
       }
       eqDot(ctx, one.place, [px, py], on ? 9 : 7,
-        on && (held === i || listening) ? pen.accent : pen.ink,
+        lit || (on && listening) ? pen.accent : pen.ink,
         token('--glass'))
-      if (on && held !== i && !listening) {
+      if (among && !lit && !listening) {
         ctx.strokeStyle = pen.ink
         ctx.lineWidth = 1.5
         ctx.beginPath()
-        ctx.arc(px, py, 13, 0, Math.PI * 2)
+        ctx.arc(px, py, on ? 13 : 11, 0, Math.PI * 2)
         ctx.stroke()
       }
     })
+
+    // The box being drawn round some of them, which is what is touched.
+    if (box?.open) {
+      const [[ax, ay], [bx, by]] = [box.from, box.to]
+      const sides = [Math.min(ax, bx), Math.min(ay, by),
+        Math.abs(bx - ax), Math.abs(by - ay)]
+      ctx.fillStyle = ctx.strokeStyle = pen.accent
+      ctx.lineWidth = 1
+      ctx.globalAlpha = 0.1
+      ctx.fillRect(...sides)
+      ctx.globalAlpha = 1
+      ctx.strokeRect(...sides)
+    }
 
     // Which part each curve is of, in words by it, where the curves are
     // furthest apart and nothing else is drawn.
@@ -11857,18 +12004,20 @@ export const equaliser = (ui, opts = {}) => {
     const isHeld = listening || (held === picked && !band.bypass)
     const down = Math.abs(moved[picked]) >= 0.05
     const named = `Band ${order.indexOf(picked) + 1}`
+    const more = also.size ? `and ${also.size} more` : ''
     const said = listening
       ? (heardHow() === 'change'
           ? `Hearing what ${named.toLowerCase()} changes`
           : eqHearSays(band))
       : (isHeld
           ? [eqSaysHz(band.hz),
-              eqHasGain(band.shape) ? eqSaysDb(band.gain) : '']
+              eqHasGain(band.shape) ? eqSaysDb(band.gain) : '', more]
               .filter(Boolean).join('  ')
           : (down
               ? `${Math.abs(moved[picked]).toFixed(1)} dB ` +
                 `${moved[picked] < 0 ? 'down' : 'up'} now`
-              : (band.bypass ? `${named}, off` : named)))
+              : [`${named}${band.bypass ? ', off' : ''}`, more]
+                  .filter(Boolean).join(' ')))
     ctx.font = `600 12px ${font}`
     const pill = ctx.measureText(said).width + 26
     // By its dot, so the two are read together.
@@ -11893,14 +12042,21 @@ export const equaliser = (ui, opts = {}) => {
       pic.setAttribute('aria-description', said)
     }
   }
-  const pic = picture(ui, draw, {
-    label: opts.label ?? 'The equaliser: the sound coming out as columns, ' +
-      'a dash where each stood going in, the curve over them, and a dot ' +
-      'for each band. Drag a dot to move its band, ' +
-      'double-click the glass to add one there'
-  })
+  const label = opts.label ?? 'The equaliser: the sound coming out as ' +
+    'columns, a dash where each stood going in, the curve over them, and ' +
+    'a dot for each band. Drag a dot to move its band, ' +
+    'double-click the glass to add one there'
+  const pic = picture(ui, draw, { label })
   pic.classList.add('kit-eq-picture')
   pic.dataset.drag = 'true'
+  // The keyboard works it too, so it is a place to stand.
+  pic.setAttribute('role', 'application')
+  pic.tabIndex = 0
+  // The foot says how it is worked while it is pointed at.
+  const worked = 'Drag a dot to move it. Double-click to add one. ' +
+    'Shift-click them, or draw a box, to choose several.'
+  pic.addEventListener('pointerenter', () => ui.hint?.('The bands', worked))
+  pic.addEventListener('pointerleave', () => ui.hint?.())
   // With `opts.grow`, a button over the picture gives it the whole
   // window: the sheet keeps its row and puts its numbers away. It
   // has no ground of its own, so nothing is hidden behind it, and it
@@ -11934,7 +12090,10 @@ export const equaliser = (ui, opts = {}) => {
       grow.addEventListener(name, (event) => event.stopPropagation()))
     pic.append(grow)
     window.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && full() && alone < 0) grown(false)
+      if (event.key === 'Escape' && full() && !event.defaultPrevented) {
+        event.preventDefault()
+        grown(false)
+      }
     })
   }
 
@@ -11953,56 +12112,102 @@ export const equaliser = (ui, opts = {}) => {
     return eqNearest(bands, eqSpan(bands), ...where(event))
   }
   let drag = null
+  // A box being drawn from an empty place: `keep` is what was chosen
+  // and stays so, with Shift, and `open` whether it is a box yet and
+  // not a press.
+  let box = null
   pic.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return
     const n = under(event)
-    if (n < 0) return
-    pick(n)
-    // Alt and a click is the band's power button.
-    if (event.altKey) {
-      bypass(n)
+    const [[px, py], [width, height]] = where(event)
+    if (n < 0) {
+      const keep = event.shiftKey ? members() : []
+      box = { from: [px, py], to: [px, py], keep, open: false }
+      pic.setPointerCapture(event.pointerId)
       return
     }
-    const band = read(n)
-    // Listened to, a dot moves across only: its gain is not what is
-    // being looked for.
-    const handles = [at(n, 'hz'),
-      eqHasGain(band.shape) && alone !== n ? at(n, 'gain') : null]
-    const moving = handles.filter(Boolean)
-    const [[px, py], [width, height]] = where(event)
-    drag = {
-      n, handles, moving, px, py, width, height, band,
-      span: eqSpan(all()),
-      before: moving.map((handle) => handle.value)
+    // Alt and a click is the band's power button.
+    if (event.altKey) {
+      if (!members().includes(n)) pick(n)
+      bypass()
+      return
     }
+    // With Shift a click chooses one more or lets one go, and a drag is
+    // a fine one: which it is, is known when it moves or is let go.
+    const chosenNow = members()
+    const among = chosenNow.includes(n)
+    const clicked = event.shiftKey
+      ? () => toggle(n)
+      : (chosenNow.length > 1 ? () => pick(n) : null)
+    drag = { n, px, py, width, height, clicked, going: null }
     pic.setPointerCapture(event.pointerId)
     session.rest()
-    moving.forEach((handle) => post({ type: 'begin', id: handle.row.id }))
+    if (event.shiftKey && !among) return
+    // Pressed among several it leads them, and all of them go.
+    if (among) choose([n, ...chosenNow.filter((one) => one !== n)])
+    else pick(n)
     ui.touch(at(n, 'hz').row.key)
   })
+  // Listened to, dots move across only: their gain is not what is being
+  // looked for.
+  const takeUp = () => {
+    const { n } = drag
+    if (!members().includes(n)) pick(n)
+    const fields = alone >= 0 || !members().some((one) => takes('gain', one))
+      ? ['hz']
+      : ['hz', 'gain']
+    const going = fields.map((field) => [field, together(field)])
+    going.forEach(([, one]) => one.begin())
+    drag.going = Object.fromEntries(going)
+    drag.band = read(n)
+    drag.span = eqSpan(all())
+    ui.touch(at(n, 'hz').row.key)
+  }
+  // How far a press goes before it is a drag, in pixels.
+  const DRAGS = 3
   pic.addEventListener('pointermove', (event) => {
+    const [[px, py], [width, height]] = where(event)
+    if (box) {
+      box.to = [clamp(px, 0, width), clamp(py, 0, height)]
+      const [ax, ay] = box.from
+      box.open = box.open || Math.hypot(px - ax, py - ay) > DRAGS
+      if (!box.open) return
+      const bands = all()
+      const inside = eqInBox(bands, eqSpan(bands), box.from, box.to,
+        [width, height])
+      const those = [...new Set([...box.keep, ...inside])]
+      choose(those.length ? those : [picked])
+      return
+    }
     if (!drag) return
-    const [[px, py]] = where(event)
+    if (!drag.going) {
+      if (Math.hypot(px - drag.px, py - drag.py) <= DRAGS) return
+      takeUp()
+    }
     // Shift is a tenth of the speed; Ctrl keeps the pitch.
     const by = isFine(event) ? 0.1 : 1
-    const [hz, gain] = drag.handles
+    const [hz, gain] = [at(drag.n, 'hz'), at(drag.n, 'gain')]
     const across = eqAcross(drag.band.hz) + (px - drag.px) / drag.width * by
     if (!event.ctrlKey && !event.metaKey) {
-      hz.move(normOf(hz.row, eqHz(across)))
+      drag.going.hz.move(normOf(hz.row, eqHz(across)))
     }
-    gain?.move(normOf(gain.row, clamp(drag.band.gain +
+    drag.going.gain?.move(normOf(gain.row, clamp(drag.band.gain +
       (drag.py - py) / drag.height * 2 * drag.span * by, -30, 30)))
   })
-  const drop = () => {
+  const drop = (event) => {
+    if (box) {
+      // A press on nothing lets several go and leaves the one shown.
+      if (!box.open && !box.keep.length && also.size) choose([picked])
+      box = null
+      tell()
+      return
+    }
     if (!drag) return
-    const { moving, before } = drag
+    const { going, clicked } = drag
     drag = null
-    moving.forEach((handle) => post({ type: 'end', id: handle.row.id }))
-    session.record({
-      batch: moving.map((handle, i) => ({
-        index: handle.index, before: before[i], after: handle.value
-      })).filter((move) => move.before !== move.after)
-    })
+    if (going) {
+      Object.values(going).forEach((one) => one.end())
+    } else if (event.type === 'pointerup') clicked?.()
     ui.touch(null)
   }
   pic.addEventListener('pointerup', drop)
@@ -12022,7 +12227,8 @@ export const equaliser = (ui, opts = {}) => {
     const n = under(event)
     if (n < 0) return
     event.preventDefault()
-    const q = at(n, 'q')
+    // Over one of several it is the width of them all.
+    const q = members().includes(n) ? chosen('q') : at(n, 'q')
     const by = notchOf(event)
     if (by && !drag) {
       q.turn(normOf(q.row, clamp(q.plain * 1.12 ** by, 0.1, 40)))
@@ -12032,24 +12238,50 @@ export const equaliser = (ui, opts = {}) => {
     const n = under(event)
     if (n < 0) return
     event.preventDefault()
-    pick(n)
-    const shape = at(n, 'shape')
+    if (!members().includes(n)) pick(n)
+    const shape = chosen('shape')
+    const count = members().length
     popup([
       ...EQ_SHAPES.map((name, i) => [
         name, i === shape.plain ? 'chosen' : 'blank', '',
         () => shape.set(i / (EQ_SHAPES.length - 1))
       ]),
-      ['Take this band away', 'close', '', () => remove(n)]
+      [awaySays(count), 'close', '', () => remove()]
     ], [event.clientX, event.clientY])
+  })
+  // The keys, with the picture the place they are on: the arrows move
+  // what is chosen as they move a number, and with Ctrl go from band to
+  // band, or with Shift too choose one more.
+  const [moveHz, moveGain] = ['hz', 'gain'].map((field) => chosen(field))
+  pic.addEventListener('keydown', (event) => {
+    if (event.target !== pic) return
+    const mod = event.ctrlKey || event.metaKey
+    const by = ARROWS[event.key]
+    const does = {
+      a: mod && (() => choose([
+        ...new Set([...members(), ...eqOrder(all())])])),
+      Enter: () => bypass(),
+      Delete: () => remove(),
+      Backspace: () => remove()
+    }[event.key]
+    const upright = event.key === 'ArrowUp' || event.key === 'ArrowDown'
+    if (!does && !by) return
+    event.preventDefault()
+    if (does) return does()
+    if (mod) return step(by, event.shiftKey)
+    if (picked < 0) return
+    const handle = upright ? moveGain : moveHz
+    if (upright && !members().some((n) => takes('gain', n))) return
+    handle.press(nudged(handle.row, handle.value, by, isFine(event)))
   })
 
   // ---- the row: which band, and the part it works on
   const bandSaid = h('span')
-  const bandPill = opener('', 'Choose a band', () => {
+  const bandPill = opener('.kit-eq-which', 'Choose a band', () => {
     const bands = all()
     chooseFrom(bandPill, 'The bands', [
       ...eqOrder(bands).map((n, i) => ({
-        chosen: n === picked,
+        chosen: members().includes(n),
         run: () => pick(n),
         faint: bands[n].bypass,
         aside: at(n, 'bypass')
@@ -12061,7 +12293,7 @@ export const equaliser = (ui, opts = {}) => {
                 'aria-label': says(),
                 'aria-pressed': String(!bands[n].bypass),
                 onclick: () => {
-                  bypass(n)
+                  bypass([n])
                   const off = read(n).bypass
                   power.setAttribute('aria-pressed', String(!off))
                   power.setAttribute('aria-label', says())
@@ -12228,12 +12460,25 @@ export const equaliser = (ui, opts = {}) => {
     adder.disabled = eqFree(bands) < 0
     // A band taken away from anywhere is no longer listened to.
     if (alone >= 0 && alone !== picked) hear(picked)
+    // Bands taken away from anywhere are no longer among those chosen.
+    ;[...also].filter((n) => !bands[n].on || n === picked)
+      .forEach((n) => also.delete(n))
+    const count = also.size + 1
+    if (!none && also.size) {
+      bandSaid.textContent = `${count} of ${order.length} bands`
+    }
+    remover.setAttribute('aria-label', awaySays(count))
+    const chosenSays = also.size
+      ? `${eqNamed(order.flatMap((n, i) =>
+          (members().includes(n) ? [i + 1] : [])))} are chosen. ${label}`
+      : label
+    pic.setAttribute('aria-label', chosenSays)
     const off = !none && band.bypass
     ;[listener, switcher].forEach((b) => { b.hidden = none })
     listener.setAttribute('aria-pressed', String(!none && alone === picked))
     switcher.setAttribute('aria-pressed', String(!off))
-    switcher.setAttribute('aria-label',
-      off ? 'This band is off' : 'This band is on')
+    const these = also.size ? 'These bands are' : 'This band is'
+    switcher.setAttribute('aria-label', `${these} ${off ? 'off' : 'on'}`)
     values.dataset.off = String(off)
     // What listening goes by wears the colour of a thing held.
     const lit = !none && alone === picked

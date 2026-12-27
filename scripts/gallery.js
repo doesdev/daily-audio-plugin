@@ -663,6 +663,27 @@ export const SCENES = [
     size: EQ_SIZE,
     steps: [['click', '.kit-eq-row .kit-eq-select:last-child'], ['away']]
   },
+  // A box being drawn round some of the bands.
+  {
+    name: 'eq-box',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['sound', 0.3, 0.13],
+      ['pressAt', '.kit-eq-picture', [0.25, 0.12], 490, 170]
+    ]
+  },
+  // And those in it moved together.
+  {
+    name: 'eq-several',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['sound', 0.3, 0.13],
+      ['boxAt', '.kit-eq-picture', [0.25, 0.12], 490, 170],
+      ['pressAt', '.kit-eq-picture', [0.693, 0.357], 24, -24]
+    ]
+  },
   {
     name: 'eq-sides',
     page: 'sides',

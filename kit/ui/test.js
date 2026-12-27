@@ -23,7 +23,8 @@ import {
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
   EQ_WALL, eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
-  eqLinearSays, eqDot, eqColumns, eqLines, eqNamesAt, eqParts, EQ_PLACES, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
+  eqLinearSays, eqDot, eqColumns, eqLines, eqNamesAt, eqParts, EQ_PLACES,
+  eqInBox, eqShifted, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
   choicesFor, themesFrom, lookFor, leftFrom
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
@@ -2101,6 +2102,37 @@ test('the name of a curve stands where it is furthest from the others', (assert)
   assert.deepEqual(eqNamesAt([flat, bump], (k, i) => i !== 3),
     [[4, -1], [4, 1]])
   assert.deepEqual(eqNamesAt([flat, bump], () => false), [null, null])
+})
+
+test('bands moved together keep how far apart they are', (assert) => {
+  const hz = { lo: 10, hi: 30000, skew: 4 }
+  const gain = { lo: -30, hi: 30, skew: 1 }
+  const cases = [
+    // Pitches by the same ratio, so the distance heard is the same.
+    ['up an octave', hz, [100, 1000], 100, 200, [200, 2000]],
+    ['from one not among them', hz, [100, 1000], 50, 25, [50, 500]],
+    // Gains by the same dB.
+    ['up 3 dB', gain, [-2, 5], 5, 8, [1, 8]],
+    // One at the end of its range stops them all.
+    ['past the top', hz, [1000, 20000], 1000, 4000, [1500, 30000]],
+    ['past the bottom', gain, [-28, 5], 5, -5, [-30, 3]],
+    ['none', gain, [], 5, 8, []]
+  ]
+  cases.forEach(([said, row, froms, from, to, want]) =>
+    eqShifted(row, froms, from, to).forEach((v, i) =>
+      assert.true(Math.abs(v - want[i]) < 1e-6, `${said}: ${v}`)))
+})
+
+test('a box drawn on the picture holds the bands whose dots are in it', (assert) => {
+  const bands = [
+    eqBand({ hz: 200, gain: 6 }), eqBand({ hz: 2000, gain: -6 }),
+    eqBand({ hz: 2000, gain: 6 }), eqBand({ hz: 2000, on: false })
+  ]
+  const inside = (from, to) => eqInBox(bands, 21, from, to, [300, 200])
+  assert.deepEqual(inside([0, 0], [300, 200]), [0, 1, 2])
+  // Drawn either way round.
+  assert.deepEqual(inside([300, 100], [150, 0]), [2])
+  assert.deepEqual(inside([0, 0], [20, 20]), [])
 })
 
 test('the phase pill says how the equaliser runs and what it costs', (assert) => {
