@@ -319,6 +319,7 @@ fn setting(info: &clap_param_info) -> Setting {
         default: info.default_value,
         stepped: has(CLAP_PARAM_IS_STEPPED),
         can_be_moved: has(CLAP_PARAM_IS_AUTOMATABLE) && !has(CLAP_PARAM_IS_READONLY),
+        shows: has(CLAP_PARAM_IS_READONLY),
         hidden: has(CLAP_PARAM_IS_HIDDEN),
         bypass: has(CLAP_PARAM_IS_BYPASS),
     }

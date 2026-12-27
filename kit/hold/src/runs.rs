@@ -26,7 +26,7 @@ pub struct Moved {
 pub enum What {
     /// A person took hold of it.
     Begin,
-    /// Where it is now, in its own units.
+    /// Where it is now.
     To(f64),
     /// And let go.
     End,
@@ -118,8 +118,8 @@ impl Runs {
         &self.outs.sound[0][ch]
     }
 
-    /// Moves a setting `at` a frame of the next block, in its own
-    /// units. False when there is no more room in the block.
+    /// Moves a setting `at` a frame of the next block, to a value as
+    /// `Held::to_play` has it. False when there is no more room in the block.
     pub fn set(&mut self, id: u32, value: f64, at: u32) -> bool {
         self.plays.set(id, value, at)
     }
@@ -131,7 +131,7 @@ impl Runs {
     }
 
     /// Settings the plugin moved by itself in the last block, as its
-    /// editor does.
+    /// editor does: `Held::from_play` says where to.
     pub fn moved(&self) -> &[Moved] {
         self.plays.moved()
     }

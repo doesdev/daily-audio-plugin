@@ -7,14 +7,14 @@
 //! file that cannot be replaced until the host is closed, which is so
 //! in any host.
 
-use crate::clap::Inside;
-use crate::{Held, Refused};
+use crate::{Format, Held, Refused, clap, vst3};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 /// What a plugin is, as its library lists it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Listed {
+    pub format: Format,
     /// What it goes by in a project: never changed by its maker.
     pub id: String,
     pub name: String,
@@ -27,13 +27,24 @@ pub struct Listed {
 impl Listed {
     /// Whether it takes a sound in and gives one out.
     pub fn is_effect(&self) -> bool {
-        self.features.iter().any(|word| word == "audio-effect")
+        let is = |word: &str| self.features.iter().any(|has| has == word);
+        match self.format {
+            Format::Clap => is("audio-effect"),
+            // Some say nothing of what they are, and are effects.
+            Format::Vst3 => is("Fx") || !is("Instrument"),
+        }
     }
+}
+
+enum Inside {
+    Clap(clap::Inside),
+    Vst3(vst3::Inside),
 }
 
 /// An open file of plugins.
 pub struct Library {
     file: PathBuf,
+    format: Format,
     inside: Inside,
     plugins: Vec<Listed>,
     alone: Option<unsafe extern "C" fn()>,
@@ -71,11 +82,18 @@ unsafe fn load(file: &Path) -> Result<libloading::Library, libloading::Error> {
 impl Library {
     /// Opens a file, or gives the one that is open already. This runs
     /// what is in the file: only for one that was asked for by name.
+    /// What it is opened as goes by its name too.
     pub fn open(file: &Path) -> Result<&'static Self, Refused> {
+        Self::open_as(file, Format::of(file).unwrap_or(Format::Clap))
+    }
+
+    /// The same as one format or the other, whatever it is called: ours
+    /// are both in one library.
+    pub fn open_as(file: &Path, format: Format) -> Result<&'static Self, Refused> {
         let file = std::path::absolute(file).map_err(|_| Refused::Missing)?;
         // Held while it opens, so two that ask at once open it once.
         let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(found) = open.iter().find(|one| one.file == file) {
+        if let Some(found) = open.iter().find(|one| one.is(&file, format)) {
             return Ok(found);
         }
         if !file.exists() {
@@ -83,8 +101,16 @@ impl Library {
         }
 
         let why = |e: libloading::Error| Refused::NotALibrary(e.to_string());
-        let library = unsafe { load(&file) }.map_err(why)?;
-        if !Inside::is_in(&library) {
+        let inner = match format {
+            Format::Clap => file.clone(),
+            Format::Vst3 => vst3::inner(&file)?,
+        };
+        let library = unsafe { load(&inner) }.map_err(why)?;
+        let is_one = match format {
+            Format::Clap => clap::Inside::is_in(&library),
+            Format::Vst3 => vst3::Inside::is_in(&library),
+        };
+        if !is_one {
             return Err(Refused::NotAPlugin);
         }
         let alone = unsafe { library.get::<unsafe extern "C" fn()>(b"dap_alone\0") }
@@ -92,16 +118,32 @@ impl Library {
             .map(|f| *f);
         // From here its own code runs, and it stays.
         let library: &'static libloading::Library = Box::leak(Box::new(library));
-        let inside = Inside::open(library, &file)?;
-        let plugins = inside.listed().ok_or(Refused::NotAPlugin)?;
+        let (inside, plugins) = match format {
+            Format::Clap => {
+                let inside = clap::Inside::open(library, &inner)?;
+                let listed = inside.listed();
+                (Inside::Clap(inside), listed)
+            }
+            Format::Vst3 => {
+                let inside = vst3::Inside::open(library, &inner, alone.is_some())?;
+                let listed = inside.listed();
+                (Inside::Vst3(inside), listed)
+            }
+        };
+        let plugins = plugins.ok_or(Refused::NotAPlugin)?;
         let made: &'static Self = Box::leak(Box::new(Self {
             file,
+            format,
             inside,
             plugins,
             alone,
         }));
         open.push(made);
         Ok(made)
+    }
+
+    fn is(&self, file: &Path, format: Format) -> bool {
+        self.file == file && self.format == format
     }
 
     pub fn file(&self) -> &Path {
@@ -142,6 +184,9 @@ impl Library {
         if !self.plugins.iter().any(|one| one.id == id) {
             return Err(Refused::Unknown);
         }
-        self.inside.make(id, copy).map(Held::new)
+        match &self.inside {
+            Inside::Clap(inside) => inside.make(id, copy).map(Held::new),
+            Inside::Vst3(inside) => inside.make(id, copy).map(Held::new),
+        }
     }
 }

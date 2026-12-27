@@ -1,10 +1,9 @@
 //! One plugin, as the thread that made it has it, whatever format it
 //! is in.
 
-use crate::Refused;
-use crate::clap;
 use crate::editor::{Editor, Shows};
-use crate::runs::{Moved, Plays, Runs, Shape};
+use crate::runs::{Moved, Plays, Runs, Shape, What};
+use crate::{Refused, clap, vst3};
 use std::cell::RefCell;
 use std::marker::PhantomData;
 use std::rc::Rc;
@@ -24,6 +23,9 @@ pub struct Setting {
     pub stepped: bool,
     /// Whether a host may move it.
     pub can_be_moved: bool,
+    /// Whether it is a reading of the plugin's own, as a meter is, and
+    /// nothing to be set.
+    pub shows: bool,
     /// Whether its maker would rather it was not shown.
     pub hidden: bool,
     /// Whether it is the plugin's own bypass.
@@ -63,6 +65,14 @@ pub(crate) trait Holds {
     fn value(&self, id: u32) -> Option<f64>;
     fn words(&self, id: u32, value: f64) -> Option<String>;
     fn read(&self, id: u32, written: &str) -> Option<f64>;
+    /// A setting's value as the half that plays is told it.
+    fn to_play(&self, _id: u32, value: f64) -> f64 {
+        value
+    }
+    /// And as this half has it, from that.
+    fn own(&self, _id: u32, told: f64) -> f64 {
+        told
+    }
     fn save(&self) -> Result<Vec<u8>, Refused>;
     fn open(&self, kept: &[u8]) -> Result<(), Refused>;
     fn has_editor(&self) -> bool;
@@ -164,6 +174,19 @@ impl Held {
         clap::Held::new(false, make).map(Self::new)
     }
 
+    /// A VST3 of `class`, as `Listed::id` has it, from a factory rather
+    /// than a file, which has to outlast it.
+    ///
+    /// # Safety
+    /// `factory` must be an `IPluginFactory`.
+    pub unsafe fn of_factory(
+        factory: *mut std::ffi::c_void,
+        class: &str,
+        copy: bool,
+    ) -> Result<Self, Refused> {
+        unsafe { vst3::of_factory(factory, class, copy) }.map(Self::new)
+    }
+
     /// The number one of ours goes by among the others while it lives,
     /// for whoever would look at it (`kit::look`). `None` for another
     /// maker's, and for one of ours that was built before it could say.
@@ -238,6 +261,29 @@ impl Held {
     /// The value it makes of what a person wrote for a setting.
     pub fn read(&self, id: u32, written: &str) -> Option<f64> {
         self.inner.read(id, written)
+    }
+
+    /// A value of a setting as `Runs::set` is given it, and a Hand moves
+    /// between two of. A CLAP plays in the units it shows. A VST3 plays
+    /// everything from 0 to 1, and only this half knows what that is in
+    /// its own.
+    pub fn to_play(&self, id: u32, value: f64) -> f64 {
+        self.inner.to_play(id, value)
+    }
+
+    /// What `Runs::moved` tells of, in the plugin's own units.
+    pub fn from_play(&self, moved: Moved) -> Moved {
+        let what = match moved.what {
+            What::To(told) => What::To(self.inner.own(moved.id, told)),
+            other => other,
+        };
+        Moved { what, ..moved }
+    }
+
+    /// The steps a stepped setting plays in, from one to the next.
+    pub fn step_in_play(&self, setting: &Setting) -> f64 {
+        let at = |value| self.to_play(setting.id, value);
+        (at(setting.hi) - at(setting.lo)) / (setting.hi - setting.lo).max(1.0)
     }
 
     /// What it would have a project keep.

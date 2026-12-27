@@ -1236,7 +1236,9 @@ dependencies = [
  "kit",
  "kit-clap",
  "kit-test",
+ "kit-vst3",
  "libloading",
+ "vst3",
 ]
 
 [[package]]

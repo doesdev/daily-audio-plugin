@@ -1,7 +1,7 @@
 //! What a file of CLAPs has in it.
 
 use super::Held;
-use crate::{Listed, Refused, text};
+use crate::{Format, Listed, Refused, text};
 use clap_sys::entry::clap_plugin_entry;
 use clap_sys::factory::plugin_factory::{CLAP_PLUGIN_FACTORY_ID, clap_plugin_factory};
 use clap_sys::plugin::clap_plugin_descriptor;
@@ -73,6 +73,7 @@ unsafe fn said(one: &clap_plugin_descriptor) -> Listed {
     }
     unsafe {
         Listed {
+            format: Format::Clap,
             id: text(one.id),
             name: text(one.name),
             maker: text(one.vendor),
