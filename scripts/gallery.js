@@ -510,7 +510,7 @@ export const withGallery = async (fn) => {
   try {
     mkdirSync(join(site, 'kit'))
     const files = [
-      'kit.js', 'limit.js', 'kit.css', 'look.css', 'fonts.css'
+      'kit.js', 'limit.js', 'page.css', 'kit.css', 'look.css', 'fonts.css'
     ]
     files.forEach((file) =>
       cpSync(join(UI, file), join(site, 'kit', file)))
@@ -564,6 +564,20 @@ export const SCENES = [
   // A wordmark and a transport beside the kit's own tools want a
   // wider window than a daily plugin's.
   { name: 'product', page: 'product', size: EQ_SIZE },
+  // The kit's tools on a page a product brings, and what they open.
+  { name: 'placed', page: 'placed', size: EQ_SIZE },
+  {
+    name: 'placed-settings',
+    page: 'placed',
+    size: EQ_SIZE,
+    steps: [['click', '.kit-settings'], ['away']]
+  },
+  {
+    name: 'placed-presets',
+    page: 'placed',
+    size: EQ_SIZE,
+    steps: [['click', '.kit-preset'], ['away']]
+  },
   // Two tasks a tab apart, and a slider with its number out.
   {
     name: 'tasks',

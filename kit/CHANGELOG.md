@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- **A product with a page of its own can have the kit's tools on it:** undo, the two states, presets, level matching, Settings, every instance and help, placed where the page likes, and any control of the kit's beside its own. `attach({ pieces })` hands it the `ui` a page of the kit's is built from, `bar` is a strip of the glass for them that folds, and nothing of the kit's look reaches the page's own elements.
 - **The ridden bands take their own time:** in Brimful and Kit Limiter, a Timing tab gives the low, middle and top bands a longer or shorter Rise and Fall than the two that are set, and Together says how far the bands go down with the one ridden hardest, from each by itself to all alike. As they open nothing has changed.
 - **Play live through a finished song:** in Settings, Delay, everywhere, Least delay has every plugin that oversamples play 5 samples late in place of 39, over what each is set to, until you take it back. A render never uses it.
 - **An effect steered by a held note can listen for chords,** and take a note struck again on the same pitch as a new one. `kit_dsp::StillPitch` does it, with `kit::hears`, `kit::struck` and `stands(ui)` in the foot. Stillroom, Stillglow and Stillwide have it, and sound as they did until it is asked for.

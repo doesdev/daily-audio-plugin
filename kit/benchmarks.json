@@ -3048,7 +3048,10 @@
     {
       "id": "a-page-a-product-brings",
       "what": "A product whose editor is a page of its own, made for what that product does, on the same editor, formats and state as every other plugin",
-      "covers": [],
+      "covers": [
+        "bar",
+        "presets"
+      ],
       "leaders": [
         {
           "who": "JUCE, which most plugins are built on",
@@ -3056,18 +3059,22 @@
           "source": "https://docs.juce.com/master/classWebBrowserComponent.html"
         }
       ],
-      "ours": "A plugin gives the kit its own files in place of the kit's page (Plugin::ASSETS) and the page joins the editor with attach where a page of the kit's calls mount. It says it is ready, wears the theme and density a person chose for every editor, and talks with the plugin's own side in the product's own words. Nothing of the kit's page is built (docs/decisions/0016). The kit's look is a stylesheet of its own (look.css: the type, both themes' colours, a level's zones, what density changes), apart from the rules for the kit's elements, so such a page links it with the fonts and draws with the same names a person's theme sets. The theme is handed to such a page as a choice (what there is to pick, which is picked, picking one, and being told when it changes), so it can offer it in a control of its own; it is the same choice Settings makes, said to every other editor. Told the size the page was laid out for, attach asks the editor to zoom the whole view to the window, so the page, its pointer and all it measures are scaled as one with none of its own sums changed, and it lays out in whatever room is left over, as the kit's own page does.",
-      "verdict": "under",
-      "gap": "The join and the names of the look. A page a product brings still has to draw with those names itself, and has none of the kit's tools (undo, the two states, presets, level matching, help), and of Settings only the theme. Of what such a page does better, a line drawn against the clock and a bar that folds are now in the kit; lists the page draws are not. The scaling is asked for and answered in tests on each side, and the editor's part (a line that zooms the view) is only compiled by CI: it has not been seen to scale a page. Run in a headless page; not in a host.",
-      "next": "The first product's page drawn with the look's names, so a theme colours it. Then the window, then what such a page does better taken into the kit, then the kit's tools as pieces such a page can place (docs/decisions/0016).",
-      "looked": "2026-12-26",
+      "ours": "A plugin gives the kit its own files in place of the kit's page (Plugin::ASSETS) and the page joins the editor with attach where a page of the kit's calls mount. It says it is ready, wears the theme and density a person chose for every editor, and talks with the plugin's own side in the product's own words. Nothing of the kit's page is built (docs/decisions/0016). The kit's look is a stylesheet of its own (look.css: the type, both themes' colours, a level's zones, what density changes), apart from the rules for the kit's elements, so such a page links it with the fonts and draws with the same names a person's theme sets. The theme is handed to such a page as a choice (what there is to pick, which is picked, picking one, and being told when it changes), so it can offer it in a control of its own; it is the same choice Settings makes, said to every other editor. Told the size the page was laid out for, attach asks the editor to zoom the whole view to the window, so the page, its pointer and all it measures are scaled as one with none of its own sums changed, and it lays out in whatever room is left over, as the kit's own page does (seen in a WebView2, not in a real host). Past what the leader gives, the kit's tools are pieces such a page places where it likes: attach({ pieces }) hands it the same ui a page of the kit's is built from, joined by the same code, and undo, the two states, presets, level matching, sending, Settings, every instance, help and the power button go in a strip of the glass in its own head, which folds where there is little room; any control of the kit's goes anywhere, with its menu, its help and its place in the history. What they open is laid over the page and under its head. The kit's rules reach nothing of the page's own, and a key the page has used is left to it. Said plainly: a rule the page has for every button reaches the kit's buttons too, and no product has been released with a page of its own yet.",
+      "verdict": "meets",
+      "looked": "2026-12-27",
       "proof": [
         "a page a product brings says it is ready and wears what a person chose",
         "a page a product brings talks with its side through the kit",
         "what the kit says to its own page does not trouble one a product brings",
         "the look is apart from the elements that wear it",
         "a page a product brings can offer the theme as its own control",
-        "a page a product brings asks the editor to scale it to its window"
+        "a page a product brings asks the editor to scale it to its window",
+        "a page a product brings places the kit's tools where it likes",
+        "what the kit opens on a page a product brings lies over it, under its head",
+        "what is a page of its own is left as it has it beside the pieces",
+        "a key a page a product brings has used is not taken for undo",
+        "the tools fold on a page a product brings where it has little room",
+        "a_page_a_product_brings_is_scaled_to_its_window_and_has_the_kits_tools"
       ]
     },
     {

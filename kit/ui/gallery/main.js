@@ -8,7 +8,8 @@ import {
   slider, play, record, clock, openTask, openTasks, taskHeader, starts, drawer, picker,
   ownRow, ownRows, ownOptions, ownValue, ownList, ownFind,
   span, pairs, pad, notice, menu, toggle, column, listen, flag, levelled,
-  follows, stands, equaliser, eitherSide, attach, sweep
+  follows, stands, equaliser, eitherSide, attach, sweep, bar, presets, tools,
+  helped
 } from './kit/kit.js'
 import {
   dbOf, footWords, levelLane, limitPicture, takenHang, wordsAt
@@ -512,7 +513,53 @@ const own = () => {
   app.dataset.ready = 'true'
 }
 
+// The same with the kit's tools placed on it: a page with a layout, a
+// ground and ways with its elements of its own, none of the kit's glass
+// or sheet, and the pieces it wants put where it wants them.
+const PLACED = `
+  html, body { margin: 0; height: 100%; background: var(--ground);
+    color: var(--ink); font-family: var(--font); overflow: hidden }
+  #app { display: grid; grid-template-rows: auto 1fr auto; height: 100% }
+  .own-head { display: flex; justify-content: space-between;
+    align-items: center; padding: 12px 20px }
+  .own-head h1 { margin: 0; font-size: 22px; font-weight: 500 }
+  .own-lanes { display: flex; gap: 14px; padding: 0 20px }
+  .own-lane { flex: 1; padding: 20px; border: 10px solid var(--track);
+    width: 100px }
+  .own-foot { display: flex; align-items: end; gap: 34px; padding: 18px 20px }
+`
+const el = (tag, name, ...children) => {
+  const made = document.createElement(tag)
+  made.className = name
+  made.append(...children)
+  return made
+}
+const placed = () => {
+  document.querySelector('link[href="kit/page.css"]').remove()
+  document.head.append(el('style', '', PLACED))
+  const app = document.getElementById('app')
+  const head = el('header', 'own-head', el('h1', '', 'Three lanes'))
+  const lanes = el('section', 'own-lanes',
+    ...['Low', 'Middle', 'High'].map((name) => el('div', 'own-lane', name)))
+  const foot = el('footer', 'own-foot')
+  app.append(head, lanes, foot)
+  window.heard = []
+  window.own = attach({
+    under: head,
+    presets: PRESETS,
+    hear: (msg) => window.heard.push(msg.type),
+    pieces: (ui) => {
+      head.append(bar(presets(ui), ...tools(ui)))
+      foot.append(value(ui.p.drive, { ui }), value(ui.p.tone, { ui }),
+        choice(ui.p.shape, { ui }),
+        helped(el('button', 'own-say', 'Say'), 'Say', 'Says it.'))
+      app.dataset.ready = 'true'
+    }
+  })
+}
+
 if (page === 'own') own()
+else if (page === 'placed') placed()
 else {
   mount(PAGES[page] ?? PAGES.main, {
     presets: page === 'tagged' ? TAGGED : PRESETS, densities: CLOSE[page]

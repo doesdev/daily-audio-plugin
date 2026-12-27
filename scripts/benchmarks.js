@@ -220,6 +220,7 @@ const RUST = [
   'kit/test/src/heard.rs', 'kit/test/src/words.rs',
   'kit/core/src/runner.rs', 'kit/core/src/scope.rs',
   'kit/webui/src/presets.rs', 'kit/webui/src/feed.rs',
+  'kit/webui/tests/brought.rs',
   'kit/vst3/src/connect.rs', 'kit/vst3/src/editor.rs',
   'kit/core/src/learn.rs', 'kit/core/src/state.rs',
   'kit/vst3/tests/host.rs', 'kit/clap/tests/host.rs',

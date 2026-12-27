@@ -2953,6 +2953,16 @@ const fitWindow = (base) => {
   fit()
 }
 
+// What the kit lays over a page (tips, menus, the drawer, a task) is laid
+// over this: `#app`, or what a page a product brings says it is. `under`
+// is what of that page's the drawer opens beneath, so it stays in reach.
+const home = { el: null, under: null }
+const homeEl = () => home.el ?? document.getElementById('app')
+const makeHome = (el, under = null) => {
+  Object.assign(home, { el, under })
+  homeEl()?.setAttribute('data-kit-home', '')
+}
+
 // Builds the page once the host says hello. `build` gets the handles
 // and returns a node or a list of them. `opts.density` is the density
 // the plugin starts in until the person picks one, `opts.densities`
@@ -2960,7 +2970,21 @@ const fitWindow = (base) => {
 // the presets it ships: [{ name, values: { key: value in its own
 // terms } }].
 export const mount = (build, opts = {}) => {
-  const root = opts.root ?? document.getElementById('app')
+  makeHome(opts.root ?? null)
+  return join(opts, (ui, store) => {
+    const root = homeEl()
+    root.replaceChildren(...[build(ui)].flat(Infinity).filter(Boolean))
+    fitTo(root, store.get().size, () => store.get().full === true)
+    root.dataset.ready = 'true'
+  })
+}
+
+// Everything a page of the kit's tools needs but the page: what the
+// plugin is and how it stands, its history, its presets, the past of its
+// meters and the keys that work anywhere. `made` is given the handles
+// once the host says hello, and `opts.hear` whatever it says that is
+// none of the kit's.
+const join = (opts, made) => {
   startTheme()
   startDensity(opts.density, opts.densities)
   prefs = readPrefs()
@@ -2984,7 +3008,8 @@ export const mount = (build, opts = {}) => {
     if (msg.type === 'steps') return session.resume(msg.data)
     if (msg.type === 'before') return hearBefore(msg)
     if (msg.type === 'side') return sideHeard.forEach((fn) => fn(msg.data))
-    return store.receive(msg)
+    store.receive(msg)
+    opts.hear?.(msg)
   }
   window.kit = {
     receive, store, session, touched: () => touched, trail, tellSide, onSide
@@ -3031,7 +3056,7 @@ export const mount = (build, opts = {}) => {
     const open = document.querySelector(
       '.kit-sheet[data-panel], .kit-drawer')
     const waiting = store.get().learn?.waiting != null
-    const task = document.querySelector('#app > [data-task]')
+    const task = homeEl()?.querySelector(':scope > [data-task]')
     const full = store.get().full === true
     if (!open && !waiting && !task && !full) return
     event.stopImmediatePropagation()
@@ -3108,7 +3133,7 @@ export const mount = (build, opts = {}) => {
       // Says something on the glass in place of the picture, until it
       // is answered: `notice`'s options, or nothing to take it away.
       notify: (said) => {
-        const stageEl = document.querySelector('.kit-stage')
+        const stageEl = document.querySelector('.kit-stage') ?? homeEl()
         stageEl?.querySelector(':scope > .kit-notice')?.remove()
         if (stageEl) delete stageEl.dataset.noticed
         if (!said || !stageEl) return
@@ -3136,14 +3161,14 @@ export const mount = (build, opts = {}) => {
         ]
       })
     }
-    root.replaceChildren(...[build(ui)].flat(Infinity).filter(Boolean))
-    fitTo(root, state.size, () => store.get().full === true)
+    made(ui, store)
     store.on((now, prev) => {
       if (now.full !== prev.full) window.dispatchEvent(new Event('kit-screen'))
     })
-    root.dataset.ready = 'true'
   })
   window.addEventListener('keydown', (event) => {
+    // A page a product brings may have its own use for any of these.
+    if (event.defaultPrevented) return
     const typing = event.target.matches?.('input, select')
     const mod = event.ctrlKey || event.metaKey
     // Escape hands the keyboard back to the host, so its transport
@@ -3174,6 +3199,22 @@ export const mount = (build, opts = {}) => {
   return store
 }
 
+// The joining of a page that has none of the kit's tools.
+const alone = (opts) => {
+  startTheme()
+  startDensity(opts.density, opts.densities)
+  prefs = readPrefs()
+  applyPrefs()
+  const receive = (msg) => {
+    if (msg?.type === 'choices') return hearChoices(msg.values ?? {})
+    if (msg?.type === 'themes') return hearThemes(msg)
+    if (msg?.type === 'side') return sideHeard.forEach((fn) => fn(msg.data))
+    return opts.hear?.(msg)
+  }
+  window.kit = { receive, tellSide, onSide }
+  post({ type: 'ready' })
+}
+
 // A product that brings a page of its own (its markup, its styles and
 // its modules, given as the plugin's assets in place of the kit's)
 // joins the kit's editor with this where a page of the kit's calls
@@ -3190,19 +3231,17 @@ export const mount = (build, opts = {}) => {
 // `opts.hear` is given whatever else the kit says (its hello, its
 // meters, settings moved outside the page) for a page that wants it;
 // one whose side says all of that in the product's words leaves it out.
+// `opts.pieces` is for a page that would have the kit's tools as well:
+// it is called once, when the host has said hello, with the same `ui` a
+// page of the kit's is built from, and puts what it wants of the kit's
+// where it likes: `bar(presets(ui), tools(ui))`, a `value`, `levels(ui)`,
+// any of them. The page links `kit.css` for those. What they open is laid
+// over `opts.home`, which fills the window (`#app` where it is not said),
+// and the drawer under `opts.under`, the page's own head.
 export const attach = (opts = {}) => {
-  startTheme()
-  startDensity(opts.density, opts.densities)
-  prefs = readPrefs()
-  applyPrefs()
-  const receive = (msg) => {
-    if (msg?.type === 'choices') return hearChoices(msg.values ?? {})
-    if (msg?.type === 'themes') return hearThemes(msg)
-    if (msg?.type === 'side') return sideHeard.forEach((fn) => fn(msg.data))
-    return opts.hear?.(msg)
-  }
-  window.kit = { receive, tellSide, onSide }
-  post({ type: 'ready' })
+  makeHome(opts.home ?? null, opts.under ?? null)
+  if (opts.pieces) join(opts, (ui) => opts.pieces(ui))
+  else alone(opts)
   if (opts.size) fitWindow(opts.size)
   // The theme, for a page that offers it as a control of its own in
   // place of the kit's Settings: `on` is told when it changes, here or
@@ -3377,7 +3416,7 @@ const hideTip = () => {
 
 const showTip = (anchor, said) => {
   hideTip()
-  const app = document.getElementById('app')
+  const app = homeEl()
   if (!app || !anchor.isConnected) return
   tip = h('div.kit-tip', { role: 'tooltip' },
     said.title ? h('b', {}, said.title) : null,
@@ -4072,7 +4111,7 @@ export const picture = (ui, draw, opts = {}) => {
     const width = canvas.clientWidth
     const height = canvas.clientHeight
     if (!width || !height) return
-    const app = document.getElementById('app')
+    const app = homeEl()
     const zoom = Number(app?.style.zoom) || 1
     const density = (window.devicePixelRatio || 1) * zoom
     canvas.width = Math.round(width * density)
@@ -4250,6 +4289,11 @@ const screenSwitch = (ui) => {
   return button
 }
 
+// A strip of the glass for the kit's tools on a page that has none. It
+// folds as the header does where the page gives it less room.
+export const bar = (...children) => folding(
+  h('div.kit-bar', { role: 'toolbar', 'aria-label': 'Tools' }, children))
+
 // Step back and forward through the page's own changes, and flip
 // between two sets of settings to hear which is better.
 export const tools = (ui) => {
@@ -4348,7 +4392,7 @@ export const header = (ui, opts = {}) => {
       note)
   return folding(h('header.kit-header', {},
     heading,
-    presetPill(ui),
+    presets(ui),
     opts.extra,
     h('div.kit-tools', {}, tools(ui))))
 }
@@ -4421,7 +4465,7 @@ const giveBack = (el, inside) => {
 const taskFrom = { el: null }
 
 export const closeTask = () => {
-  const app = document.getElementById('app')
+  const app = homeEl()
   const mine = [...(app?.querySelectorAll(':scope > [data-task]') ?? [])]
   if (!mine.length) return false
   closePanel()
@@ -4437,7 +4481,7 @@ export const closeTask = () => {
 }
 
 export const openTask = (name, parts) => {
-  const app = document.getElementById('app')
+  const app = homeEl()
   if (!app) return
   const from = document.activeElement
   closeTask()
@@ -4505,7 +4549,7 @@ export const openTasks = (tabs, opts = {}) => {
     closePanel()
     from.parts.forEach((part) => part.remove())
     parts.forEach((part) => { part.dataset.task = tabs[at].name })
-    document.getElementById('app').prepend(...parts)
+    homeEl().prepend(...parts)
     window.dispatchEvent(new Event('kit-task'))
     tab.focus()
   }
@@ -4805,7 +4849,7 @@ const pasteValue = (handle) => {
 // `closed` is called as it goes, whichever way it went. More may be
 // put under what is there with `more`, below a line.
 const popup = (items, [x, y], first = 0, closed = () => {}) => {
-  const app = document.getElementById('app')
+  const app = homeEl()
   const close = () => {
     menu.remove()
     window.removeEventListener('pointerdown', away, true)
@@ -5961,10 +6005,18 @@ const hearWide = (told) => Object.entries(told)
     ['on', 'off'].includes(value))
   .forEach(([key, value]) => writeKept(`kit-${key}`, value))
 
+// A page a product brings has no sheet for a panel to lie over, so one
+// is lent to it for as long as the panel is open, along the foot of the
+// page and as wide as it is.
+const lentSheet = () => (homeEl()
+  ? h('section.kit-sheet', { 'data-lent': '' })
+  : null)
+const isLent = (sheetEl) => 'lent' in sheetEl.dataset
+
 // Lifts the sheet to where it already is, laid over the page, or puts
 // it back in it.
 const liftSheet = (sheetEl) => {
-  const around = sheetEl.offsetParent ?? document.getElementById('app')
+  const around = sheetEl.offsetParent ?? homeEl()
   const [left, top] = [sheetEl.offsetLeft, sheetEl.offsetTop]
   const { offsetWidth: wide, offsetHeight: high } = sheetEl
   sheetEl.before(h('div.kit-sheet-hold', { style: `height: ${high}px` }))
@@ -6014,10 +6066,19 @@ const closeDrawer = () => {
   window.dispatchEvent(new Event('kit-panel'))
 }
 
+// How far down the page the drawer begins: under the header, or under
+// what a page a product brings says is its own.
+const drawerTop = (app) => {
+  const head = home.under ?? document.querySelector('.kit-header')
+  if (!head) return 18
+  const zoom = Number(app.style.zoom) || 1
+  const { bottom } = head.getBoundingClientRect()
+  return (bottom - app.getBoundingClientRect().top) / zoom + 10
+}
+
 const toggleDrawer = (name, build) => {
-  const app = document.getElementById('app')
-  const header = document.querySelector('.kit-header')
-  if (!app || !header) return
+  const app = homeEl()
+  if (!app) return
   const same = document.querySelector('.kit-drawer')?.dataset.panel === name
   const from = document.activeElement
   closePanel()
@@ -6031,7 +6092,7 @@ const toggleDrawer = (name, build) => {
     event.stopPropagation()
     closePanel()
   })
-  drawer.style.top = `${header.offsetTop + header.offsetHeight + 10}px`
+  drawer.style.top = `${drawerTop(app)}px`
   app.append(drawer)
   window.dispatchEvent(new Event('kit-panel'))
   drawer.querySelector('input, button:not([hidden])')?.focus()
@@ -6045,7 +6106,8 @@ const closePanel = () => {
   const panel = sheetEl.querySelector('.kit-panel')
   const inside = Boolean(panel) && heldBy(panel)
   panel?.remove()
-  lowerSheet(sheetEl)
+  if (isLent(sheetEl)) sheetEl.remove()
+  else lowerSheet(sheetEl)
   delete sheetEl.dataset.panel
   giveBack(panelFrom.el, inside)
   window.dispatchEvent(new Event('kit-panel'))
@@ -6055,6 +6117,8 @@ const closePanel = () => {
 // that would leave less is laid over it all instead.
 const LEFT_IN_SIGHT = 0.5
 const buried = (sheetEl) => {
+  // One that is lent keeps under the head of the page it is lent to.
+  if (isLent(sheetEl)) return sheetEl.offsetTop < drawerTop(homeEl())
   const stage = document.querySelector('.kit-stage')?.getBoundingClientRect()
   if (!stage?.height) return false
   const top = sheetEl.getBoundingClientRect().top
@@ -6066,14 +6130,15 @@ const buried = (sheetEl) => {
 // a panel that needs more: nothing in one is cut off or made to scroll
 // while it sits in the sheet.
 const togglePanel = (name, build) => {
-  const sheetEl = document.querySelector('.kit-sheet')
+  const sheetEl = document.querySelector('.kit-sheet') ?? lentSheet()
   if (!sheetEl) return
   const same = sheetEl.dataset.panel === name
   const from = document.activeElement
   closePanel()
   if (same) return
   openedFrom(from)
-  liftSheet(sheetEl)
+  if (isLent(sheetEl)) homeEl().append(sheetEl)
+  else liftSheet(sheetEl)
   sheetEl.dataset.panel = name
   const panel = h('div.kit-panel', { 'data-panel': name }, build())
   panel.addEventListener('keydown', (event) => {
@@ -6570,7 +6635,7 @@ const takesFiles = (ui) => {
 // The name of what is loaded, beside the plugin's own: it opens the
 // browser, and wears a dot once the settings are no longer the preset's.
 // Beside it are the ways to the one before and the next.
-const presetPill = (ui) => {
+export const presets = (ui) => {
   const name = h('span.kit-preset-at')
   const button = h('button.kit-preset', {
     type: 'button',
@@ -9437,7 +9502,7 @@ const drawn = (el, canvas, draw) => {
   const paint = () => {
     const [w, high] = [canvas.clientWidth, canvas.clientHeight]
     if (!w || !high) return
-    const app = document.getElementById('app')
+    const app = homeEl()
     const density = (window.devicePixelRatio || 1) *
       (Number(app?.style.zoom) || 1)
     canvas.width = Math.round(w * density)
@@ -10983,7 +11048,7 @@ const tonePicture = (ui, kind, handles) => {
   const paint = () => {
     const [width, height] = [canvas.clientWidth, canvas.clientHeight]
     if (!width || !height) return
-    const app = document.getElementById('app')
+    const app = homeEl()
     const density = (window.devicePixelRatio || 1) *
       (Number(app?.style.zoom) || 1)
     canvas.width = Math.round(width * density)
@@ -11206,7 +11271,7 @@ const shapeIcon = (shape) =>
 // where there is room, else under. A press elsewhere or Escape puts
 // it away. Returns how to put it away.
 const floated = (el, anchor, opts = {}) => {
-  const app = document.getElementById('app')
+  const app = homeEl()
   const close = () => {
     el.remove()
     window.removeEventListener('pointerdown', away, true)
@@ -11792,7 +11857,7 @@ export const equaliser = (ui, opts = {}) => {
   // window: the sheet keeps its row and puts its numbers away. It
   // has no ground of its own, so nothing is hidden behind it, and it
   // stands wherever nothing is drawn (`eqClear`).
-  const app = () => document.getElementById('app')
+  const app = () => homeEl()
   const full = () => app()?.dataset.full === 'true'
   const grown = (on) => {
     if (on) app().dataset.full = 'true'

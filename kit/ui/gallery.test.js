@@ -6865,6 +6865,139 @@ test('what the kit says to its own page does not trouble one a product brings',
     })
   })
 
+test('a page a product brings places the kit\'s tools where it likes', async (
+  assert
+) => {
+  await onGallery('placed', [], async (tab) => {
+    // The tools are there, in its own head, and none of the kit's page.
+    assert.true(await has(tab, '.own-head .kit-bar .kit-undo'))
+    assert.true(await has(tab, '.own-head .kit-bar .kit-preset'))
+    assert.false(await has(tab, '.kit-glass'))
+    assert.false(await has(tab, '.kit-sheet'))
+    // A setting of the kit's works, is a step, and is taken back.
+    const drive = `${key('drive')} .kit-value`
+    const was = await text(tab, drive)
+    await tab.evaluate(`window.kit.session.record({ index: 0, before:
+      window.kit.store.get().values[0], after: 1 }) ?? true`)
+    assert.false(await tab.evaluate(
+      'document.querySelector(".kit-undo").disabled'))
+    await click(tab, '.kit-undo')
+    assert.is(await text(tab, drive), was)
+    // A and B, and a preset, as anywhere.
+    await click(tab, '.kit-compare')
+    assert.is(await text(tab, '.kit-compare-slot[data-on="true"]'), 'B')
+    await click(tab, '.kit-preset')
+    await tab.evaluate(`[...document.querySelectorAll('.kit-preset-pick')]
+      .find((el) => el.textContent.includes('Broken radio')).click() ?? true`)
+    assert.is(await text(tab, '.kit-preset-at'), 'Broken radio')
+    assert.is(await text(tab, drive), '34.0 dB')
+  }, [960, 640])
+})
+
+test('what the kit opens on a page a product brings lies over it, under its head', async (
+  assert
+) => {
+  const inside = (opened) => `(() => {
+    const box = (sel) => document.querySelector(sel).getBoundingClientRect()
+    const [it, head, app] = ['${opened}', '.own-head', '#app'].map(box)
+    return [it.top >= head.bottom, it.bottom <= app.bottom,
+      it.right <= app.right]
+  })()`
+  await onGallery('placed', [], async (tab) => {
+    // Settings, which is a drawer anywhere, and the presets, which on
+    // the kit's page lie over a sheet: this page has none and is lent
+    // one, which goes when they do.
+    const cases = [
+      ['.kit-settings', '.kit-drawer'], ['.kit-preset', '.kit-sheet']
+    ]
+    for (const [sel, opened] of cases) {
+      await click(tab, sel)
+      assert.deepEqual(await tab.evaluate(inside(opened)),
+        [true, true, true], sel)
+      assert.deepEqual(await tab.evaluate(spills), [], sel)
+      await STEPS.key(tab, ['Escape'])
+      assert.false(await has(tab, opened), sel)
+      // And again, by the button that opened it.
+      await click(tab, sel)
+      await click(tab, sel)
+      assert.false(await has(tab, opened), sel)
+    }
+    // No name in the list is cut short.
+    await click(tab, '.kit-preset')
+    assert.deepEqual(await tab.evaluate(
+      `[...document.querySelectorAll('.kit-preset-pick *')]
+        .filter((el) => el.scrollWidth > el.clientWidth + 1 &&
+          getComputedStyle(el).display !== 'inline')
+        .map((el) => el.className)`), [])
+    await STEPS.key(tab, ['Escape'])
+    // Help says what the page's own things are too.
+    await click(tab, '.kit-help')
+    await STEPS.hover(tab, ['.own-say'])
+    await tab.evaluate('new Promise((r) => setTimeout(() => r(true), 300))')
+    assert.is(await text(tab, '.kit-tip'), 'SaySays it.')
+  }, [960, 640])
+})
+
+test('what is a page of its own is left as it has it beside the pieces', async (
+  assert
+) => {
+  await onGallery('placed', [], async (tab) => {
+    const style = (sel, name) => tab.evaluate(
+      `getComputedStyle(document.querySelector('${sel}'))['${name}']`)
+    assert.is(await style('.own-lane', 'boxSizing'), 'content-box')
+    assert.is(await style('.own-say', 'cursor'), 'default')
+    assert.is(await style('.kit-undo', 'boxSizing'), 'border-box')
+    assert.is(await style('.kit-settings', 'cursor'), 'pointer')
+    // A theme colours both.
+    const ground = () => style('body', 'backgroundColor')
+    const before = await ground()
+    await click(tab, '.kit-theme')
+    assert.not(await ground(), before)
+    // What it is told is the page's to hear as well.
+    assert.true((await tab.evaluate('window.heard')).includes('hello'))
+  }, [960, 640])
+})
+
+test('the tools fold on a page a product brings where it has little room', async (
+  assert
+) => {
+  const shown = (sel) => `(() => {
+    const el = document.querySelector('.kit-bar ${sel}')
+    return Boolean(el && el.getClientRects().length)
+  })()`
+  const cases = [
+    [960, true], [620, false]
+  ]
+  for (const [width, wide] of cases) {
+    await onGallery('placed', [['wait', 100]], async (tab) => {
+      assert.is(await tab.evaluate(shown('.kit-theme')), wide, `${width}`)
+      // What is the only way to something never goes.
+      for (const sel of ['.kit-settings', '.kit-preset', '.kit-compare']) {
+        assert.true(await tab.evaluate(shown(sel)), `${sel} at ${width}`)
+      }
+      const bar = "document.querySelector('.kit-bar')"
+      assert.true(await tab.evaluate(
+        `${bar}.scrollWidth <= ${bar}.clientWidth + 1`), `${width}`)
+      assert.deepEqual(await tab.evaluate(spills), [], `${width}`)
+    }, [width, 640])
+  }
+})
+
+test('a key a page a product brings has used is not taken for undo', async (
+  assert
+) => {
+  await onGallery('placed', [], async (tab) => {
+    await click(tab, '.kit-compare')
+    const slots = async () => (await posted(tab)).length
+    await tab.evaluate(`window.addEventListener('keydown', (event) => {
+      if (event.key === 'F11') event.preventDefault()
+    }, true) ?? true`)
+    const before = await slots()
+    await STEPS.key(tab, ['F11'])
+    assert.is(await slots(), before)
+  }, [960, 640])
+})
+
 test('a live picture is drawn every frame, with nothing said to it', async (
   assert
 ) => {
