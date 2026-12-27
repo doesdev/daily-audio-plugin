@@ -24,6 +24,10 @@ path = "examples/demo.rs"
 name = "kit-chain-scenes"
 path = "examples/scenes.rs"
 
+[[example]]
+name = "kit-chain-cores"
+path = "examples/cores.rs"
+
 # A plugin in a file of its own, for the tests to put in a chain.
 [[example]]
 name = "kit-chain-held-step"

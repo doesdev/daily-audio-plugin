@@ -2,6 +2,46 @@
    river: a stretch for each step with its name under it, and between
    them where something may be put. */
 .chain-over { position: absolute; inset: 0; }
+.chain-road { position: absolute; inset: 0 auto 0 0; width: 100%; }
+
+/* A chain longer than the glass goes on past its ends, and the whole of
+   it is in little underneath. */
+.kit-picture[data-long] .chain-over {
+  bottom: 26px;
+  overflow-x: clip;
+}
+.chain-whole { display: none; }
+.kit-picture[data-long] .chain-whole {
+  position: absolute;
+  inset: auto 0 0;
+  display: block;
+  height: 18px;
+  cursor: grab;
+  touch-action: none;
+}
+.chain-marks { position: absolute; inset: 4px 0; }
+.chain-marks i {
+  position: absolute;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--g-ink)
+    calc(20% + 80% * var(--does, 0)), transparent);
+}
+.chain-marks i[data-rests] {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--g-soft);
+  opacity: 0.6;
+}
+.chain-marks i[data-news] { background: var(--alert); }
+.chain-marks i[data-picked] { box-shadow: 0 5px 0 -3px var(--g-ink); }
+.chain-here {
+  position: absolute;
+  inset: 0 auto;
+  border: 1.5px solid var(--g-soft);
+  border-radius: 6px;
+}
+.chain-whole:hover .chain-here { border-color: var(--g-ink); }
+.chain-whole[data-held] { cursor: grabbing; }
+.chain-whole[data-held] .chain-here { border-color: var(--g-touch); }
 
 .chain-stretch {
   position: absolute;

@@ -8,6 +8,7 @@ use kit::look::{Look, Room};
 use kit_chain::crew::{Crew, Shop, Stands};
 use kit_chain::layout::{Grip, Hears, Item, Layout, Parted, Split, Step, Which};
 use kit_chain::parts::Kind;
+use kit_chain::plan::STEPS;
 use kit_chain::stage::{Post, Song, Stage};
 use kit_chain::tripwire::Tripwire;
 use kit_chain::worn::Wear;
@@ -115,6 +116,9 @@ struct Set {
     heard: Vec<f32>,
     song: Song,
     restarts: usize,
+    // How long it waits between one stretch of the song and the next.
+    // Those who come have to hear it faster than it goes by.
+    pace: Duration,
 }
 
 impl Set {
@@ -127,6 +131,7 @@ impl Set {
             heard: Vec::new(),
             song: Song::default(),
             restarts: 0,
+            pace: Duration::from_millis(1),
         };
         set.restart(0);
         set
@@ -165,7 +170,7 @@ impl Set {
                     break;
                 }
                 assert!(Instant::now() < until, "it never got there");
-                std::thread::sleep(Duration::from_millis(1));
+                std::thread::sleep(self.pace);
             }
         }
     }
@@ -594,6 +599,31 @@ fn playing_a_chain_of_held_plugins_allocates_nothing() {
         });
         assert_eq!(made, 0);
     }
+}
+
+#[test]
+fn a_chain_as_long_as_there_may_be_plays_every_plugin_in_it() {
+    let format = Format::Clap;
+    let folder = Folder::new("long", format);
+    let ends = |keys: &[u32]| {
+        let mut set = Set::new(folder.shop());
+        set.pace = Duration::from_secs_f32(1600.0 / RATE);
+        let mut layout = row(format, keys);
+        layout.last = 99;
+        // As a project would have it, with more than there is room for.
+        set.lay(Layout::read(&layout.write()));
+        let at = |key: &u32| set.crew.stands(*key) == Some(Stands::Plays);
+        let plays = keys.iter().filter(|key| at(key)).count();
+        tuned(&mut set, 1);
+        tuned(&mut set, STEPS as u32);
+        (plays, set.last())
+    };
+    let (two, short) = ends(&[1, STEPS as u32]);
+    let all: Vec<u32> = (1..=STEPS as u32 + 3).collect();
+    let (full, long) = ends(&all);
+    assert_eq!((two, full), (2, STEPS));
+    // Those between do nothing, and nothing is what they do.
+    assert_eq!(off(&short, &long), 0.0);
 }
 
 #[test]

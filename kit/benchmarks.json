@@ -3075,12 +3075,15 @@
           "source": "https://github.com/Kushview/element"
         }
       ],
-      "ours": "A crate that opens an installed CLAP or VST3, ours or another maker's, and runs it in this process, one shape with either format behind it: its settings in its own units and words, automation to the sample, what it saves, its latency and tail, whether it is rendered, the track it is on, and the thread rules of the format kept by the types. Every plugin of ours plays from its own file, as either, what it plays when run directly, to the last bit. What is installed is listed without opening any of it, and one there in both formats is one row in Kit Chain, which takes the CLAP unless the VST3 is asked for. Kit Chain holds up to twelve, of either kind in one chain, in a row or side by side, with their latency made up for, moves them while they play, and opens the editor of each in a window apart from its own. How Kit Chain uses it, latency and editors included, is held by its own tests.",
+      "ours": "A crate that opens an installed CLAP or VST3, ours or another maker's, and runs it in this process, one shape with either format behind it: its settings in its own units and words, automation to the sample, what it saves, its latency and tail, whether it is rendered, the track it is on, and the thread rules of the format kept by the types. Every plugin of ours plays from its own file, as either, what it plays when run directly, to the last bit. What is installed is listed without opening any of it, and one there in both formats is one row in Kit Chain, which takes the CLAP unless the VST3 is asked for. Kit Chain holds up to 64, of either kind in one chain, in a row or side by side, with their latency made up for, moves them while they play, shows the whole of a chain longer than its picture in little underneath, and opens the editor of each in a window apart from its own. How Kit Chain uses it, latency and editors included, is held by its own tests.",
       "verdict": "under",
-      "gap": "No instruments and no notes. Twelve plugins, where the leader holds 64, on one core, where it can use several. An editor is a window of its own and not a part of the chain's, and is shown on Windows alone. Audio Units and the older VST are not held, and on macOS no VST3 is. No other maker's plugin has been tried: the VST3s it was built against are ours and a strict one written for the tests from the format's own rules.",
-      "next": "Five plugins by other makers, some of each format, tried in it.",
-      "looked": "2026-12-26",
+      "gap": "No instruments and no notes. One core, where the leader can use several for lanes side by side: with no more latency that has the audio thread wait for another, which was measured at 26 to 101 ms at its longest against 3 ms on one core, so it is not done (docs/decisions/0025). Four lanes, where the leader has eight. An editor is a window of its own and not a part of the chain's, and is shown on Windows alone. Audio Units and the older VST are not held, and on macOS no VST3 is. No other maker's plugin has been tried: the VST3s it was built against are ours and a strict one written for the tests from the format's own rules.",
+      "next": "Five plugins by other makers, some of each format, tried in it. Then instruments, and the notes a host sends on to them.",
+      "looked": "2026-12-27",
       "proof": [
+        "as_many_as_a_chain_holds_play_one_after_another_and_make_nothing",
+        "a_chain_as_long_as_there_may_be_plays_every_plugin_in_it",
+        "a chain longer than the glass is gone along by hand",
         "held_from_its_own_file_it_is_what_it_is_run_directly",
         "a_plugin_is_told_which_thread_it_is_on",
         "what_one_saves_another_opens_with",

@@ -8,7 +8,7 @@
 //! sample being lost.
 
 /// The most steps a chain has.
-pub const STEPS: usize = 12;
+pub const STEPS: usize = 64;
 /// The most lanes a split has.
 pub const LANES: usize = 4;
 /// The most splits a chain has.
@@ -75,7 +75,14 @@ pub struct Seated {
     pub key: Option<Joint>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+/// Every seat with nobody in it.
+pub const NOBODY: [Seated; SEATS] = [Seated {
+    late: None,
+    no_sooner: 0,
+    key: None,
+}; SEATS];
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct Plan {
     /// Each after everything it takes from.
     pub nodes: Vec<Node>,
@@ -93,6 +100,17 @@ struct Road {
     from: Joint,
     late: usize,
     gain: f64,
+}
+
+impl Default for Plan {
+    fn default() -> Self {
+        Self {
+            nodes: Vec::new(),
+            gives: Vec::new(),
+            late: 0,
+            arrives: [0; SEATS],
+        }
+    }
 }
 
 impl Plan {

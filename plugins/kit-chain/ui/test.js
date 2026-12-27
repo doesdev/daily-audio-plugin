@@ -12,8 +12,8 @@ import {
   placeOf, since, stepsOf, taken, wordsOf
 } from './chain.js'
 import {
-  STREAMS, between, flowed, laid, louder, louderSaid, nearest, spanOf,
-  toneOf, topOf, wideOf
+  LEAST, STREAMS, alongTo, between, flowed, laid, louder, louderSaid, muchOf,
+  nearest, spanOf, toneOf, topOf, wideFor, wideOf
 } from './river.js'
 
 const step = (name) => ({
@@ -208,6 +208,35 @@ test('the river has every step between the joints either side of it', (
   assert.is(lay.gaps.length, 7)
 })
 
+test('a chain longer than the glass goes on past it, wide enough to read', (
+  assert
+) => {
+  assert.is(wideFor(EMPTY, 900), 900)
+  assert.is(wideFor(chainOf('a', 'b', 'c', 'd'), 900), 900)
+  const long = chainOf(...Array(MOST).fill('x'))
+  assert.is(MOST, 64)
+  assert.is(wideFor(long, 900), MOST * LEAST)
+  const { steps } = laid(long, wideFor(long, 900), 260)
+  steps.forEach(({ w }) => assert.is(w, LEAST))
+
+  // It goes along no further than it takes to have a step on the glass.
+  const to = (along, k) => alongTo(along, steps[k], 900, MOST * LEAST)
+  assert.is(to(0, 0), 0)
+  assert.is(to(0, 3), 0)
+  assert.is(to(0, 10), 11 * LEAST + LEAST / 3 - 900)
+  assert.is(to(0, MOST - 1), MOST * LEAST - 900)
+  assert.is(to(5000, 2), 2 * LEAST - LEAST / 3)
+})
+
+test('a step is as bright in little as it does much', (assert) => {
+  const joint = (after, db) =>
+    ({ after, lane: null, db: Array(STREAMS).fill(db) })
+  const shown = flowed({}, [joint(0, -20), joint(1, -20), joint(2, -14)])
+  assert.is(muchOf(shown['0:'], shown['1:']), 0)
+  assert.true(muchOf(shown['1:'], shown['2:']) > 0.9)
+  assert.is(muchOf(null, shown['1:']), 0)
+})
+
 test('what is let go of goes to the nearest gap of its own road', (assert) => {
   const chain = besides(chainOf('a', 'b', 'c'), 2)
   const { key } = chain.steps[1]
@@ -344,6 +373,67 @@ test('a stretch is moved, rested and brought back by hand', async (assert) => {
     assert.is(await tab.evaluate(
       "document.querySelector('.chain-head b').textContent"), 'Ballast')
     assert.deepEqual(keysOf(await told('chain')), [2, 3, 1, 4])
+  })
+})
+
+test('a chain longer than the glass is gone along by hand', async (assert) => {
+  await onPage(async ({ tab, told, does, says }) => {
+    const is = (js) => tab.evaluate(js)
+    const isLong = "getComputedStyle(find('.chain-whole')).display !== 'none'"
+    assert.false(await is(isLong), 'four are all on the glass')
+
+    const names = Array.from({ length: MOST }, (_, i) => `Kit Valve ${i + 1}`)
+    const chain = chainOf(...names)
+    const tells = (chain) => says({
+      kind: 'chain', chain, not: {}, keyed: [], titles: []
+    })
+    await tells(chain)
+    assert.true(await is(isLong))
+    assert.is(await is("document.querySelectorAll('.chain-marks i').length"),
+      MOST)
+    // How far the middle of a step is along the glass, as a part of it.
+    const partOf = (key) => is(`(() => {
+      const view = find('.chain-over').getBoundingClientRect()
+      const one = find('[data-step="${key}"]').getBoundingClientRect()
+      return ((one.left + one.right) / 2 - view.left) / view.width
+    })()`)
+    const isOn = async (key) => {
+      const part = await partOf(key)
+      return part > 0 && part < 1
+    }
+    assert.deepEqual([await isOn(1), await isOn(MOST)], [true, false])
+    // There is no more to put in, and no gap offers to.
+    assert.is(await is("document.querySelectorAll('.chain-gap').length"), 0)
+
+    await does('clickAt', '.chain-whole', [0.99, 0.5])
+    assert.deepEqual([await isOn(1), await isOn(MOST)], [false, true])
+    await does('focus', '.chain-whole')
+    await does('key', 'Home')
+    assert.true(await isOn(1))
+
+    // One moved by the keyboard stays in sight.
+    await does('focus', "[data-step='8']")
+    for (let i = 0; i < 6; i += 1) await does('key', 'ArrowRight')
+    assert.is(keysOf(await told('chain')).indexOf(8), 13)
+    assert.true(await isOn(8), 'it is followed')
+
+    // And one held by the end of the glass goes on along the road.
+    await tells(chain)
+    await does('focus', '.chain-whole')
+    await does('key', 'Home')
+    const { x, w } = await is(`(() => {
+      const view = find('.chain-over').getBoundingClientRect()
+      const one = find("[data-step='1'] .chain-name").getBoundingClientRect()
+      return { x: view.right - (one.left + one.right) / 2, w: view.width }
+    })()`)
+    assert.true(w > 0)
+    await does('press', nameAt(1), x - 10)
+    await STEPS.wait(tab, [900])
+    assert.false(await isOn(4), 'the road has gone by')
+    await tab.evaluate(`find("[data-step='1']").dispatchEvent(
+      new PointerEvent('pointerup', { bubbles: true, button: 0 }))`)
+    await STEPS.wait(tab, [90])
+    assert.true(keysOf(await told('chain')).indexOf(1) > 9)
   })
 })
 

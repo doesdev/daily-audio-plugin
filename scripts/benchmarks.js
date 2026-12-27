@@ -252,6 +252,7 @@ const RUST = [
   'kit/clap/tests/sized.rs', 'kit/vst3/tests/sized.rs',
   'kit/hold/tests/awkward.rs', 'kit/webui/src/songs/tests.rs',
   'plugins/kit-chain/tests/looked.rs', 'plugins/kit-chain/tests/sound.rs',
+  'plugins/kit-chain/tests/crew.rs', 'plugins/kit-chain/tests/plays.rs',
   'plugins/kit-introspect/tests/sound.rs'
 ]
 

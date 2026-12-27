@@ -163,6 +163,11 @@ impl Plugin for KitChain {
             "text/javascript",
             include_str!("../ui/panels.js"),
         ),
+        (
+            "/whole.js",
+            "text/javascript",
+            include_str!("../ui/whole.js"),
+        ),
         ("/style.css", "text/css", include_str!("../ui/style.css")),
     ];
 
