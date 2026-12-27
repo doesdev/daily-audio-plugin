@@ -8,8 +8,9 @@
 //! comes out that what went in does not account for. The rest each make
 //! a sound to be put through and read what became of it: `Sweep` for
 //! the gain, the phase and each harmonic at every pitch, `Tones` for
-//! distortion and what folds back, `Pair` for two pitches at once,
-//! `Steps` for the level out at each level in, `Burst` for how fast it
+//! distortion, what folds back and the shape the wave is bent into,
+//! `Scan` for all that comes out at every pitch for every pitch that
+//! goes in, `Pair` for two pitches at once, `Steps` for the level out at each level in, `Burst` for how fast it
 //! gives and recovers, `Hush` for what it says when nothing is said.
 
 mod against;
@@ -17,6 +18,7 @@ pub mod chain;
 mod late;
 mod levels;
 pub mod pictures;
+mod scan;
 mod sweep;
 mod tones;
 pub mod wav;
@@ -24,8 +26,9 @@ pub mod wav;
 pub use against::{Against, Curve};
 pub use late::{Late, find_late, find_whole};
 pub use levels::{Burst, Bursted, Hush, Hushed, Stepped, Steps};
+pub use scan::{ROWS, Scan, Scanned};
 pub use sweep::{HARMONICS, Sweep, Swept};
-pub use tones::{Pair, Tone, Tones};
+pub use tones::{EITHER, Pair, Paired, Shape, TURN, Tone, Tones};
 
 /// A left and a right.
 pub type Stereo = [Vec<f32>; 2];

@@ -478,7 +478,9 @@ impl Trials {
             }
             (Made::Sweep(made), _) => to.swept = Some(made.read(&back, late as f64)),
             (Made::Tones(made), _) => to.tones = made.read(&back[0], late),
-            (Made::Pair(made), _) => to.pair_db = made.read(&back[0], late),
+            (Made::Pair(made), _) => {
+                to.pair_db = made.read(&back[0], late).map(|pair| pair.moved_db);
+            }
             (Made::Steps(made), _) => to.steps = made.read(&back[0], late),
             (Made::Burst(made), _) => to.burst = made.read(&back[0], late),
             (Made::Hush(made), _) => to.hush = Some([made.read(&back[0]), made.read(&back[1])]),

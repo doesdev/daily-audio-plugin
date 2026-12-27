@@ -7,7 +7,7 @@
 //! over, and an odd number, so each harmonic, and each fold of one,
 //! falls in a bin of its own and nothing has to be guessed.
 
-use crate::{Stereo, amp_db, db_amp, power_db};
+use crate::{POINTS, SILENCE_DB, Stereo, amp_db, bins, db_amp, power_db, wrapped};
 use kit_dsp::Fft;
 use std::f64::consts::TAU;
 
@@ -48,25 +48,51 @@ pub struct Tone {
     pub standing: f64,
 }
 
+/// How many points one turn of a note is drawn with.
+pub const TURN: usize = 128;
+
+/// One turn of a note, as it comes out: what the wave is bent into.
+/// What went in is a sine that starts at nought and rises, so the one
+/// against the other is the shape every height of the wave is given.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shape {
+    pub hz: f64,
+    /// How high the sine that went in was.
+    pub amp: f64,
+    /// How far the note itself is turned, in degrees. That is taken
+    /// out of the shape, which would else be a loop wherever there is a
+    /// filter: only what is turned otherwise than the note is left.
+    pub turned: f64,
+    pub out: Vec<f32>,
+}
+
 // The notes, in Hz, spread as an ear hears them.
 const NOTES: [f64; 12] = [
     50.0, 100.0, 200.0, 400.0, 1000.0, 2000.0, 4000.0, 6000.0, 8000.0, 10_000.0, 12_500.0, 15_000.0,
 ];
 
-fn odd_turns(hz: f64, rate: f64, size: usize) -> usize {
+pub(crate) fn odd_turns(hz: f64, rate: f64, size: usize) -> usize {
     let turns = (hz * size as f64 / rate).round() as usize;
     (turns | 1).max(3)
 }
 
-fn powers(sound: &[f32]) -> Vec<f64> {
+// Each part of it, as tall as it is, and how far it is turned.
+fn parts(sound: &[f32]) -> (Vec<f64>, Vec<f64>) {
     let size = sound.len();
     let mut re: Vec<f64> = sound.iter().map(|x| *x as f64).collect();
     let mut im = vec![0.0; size];
     Fft::new(size).run(&mut re, &mut im, false);
-    let scale = (2.0 / size as f64).powi(2);
-    // As the square of each part's height.
-    (0..=size / 2)
-        .map(|k| (re[k] * re[k] + im[k] * im[k]) * scale)
+    for x in re.iter_mut().chain(&mut im) {
+        *x *= 2.0 / size as f64;
+    }
+    (re, im)
+}
+
+// As the square of each part's height.
+pub(crate) fn powers(sound: &[f32]) -> Vec<f64> {
+    let (re, im) = parts(sound);
+    (0..=sound.len() / 2)
+        .map(|k| re[k] * re[k] + im[k] * im[k])
         .collect()
 }
 
@@ -117,6 +143,62 @@ impl Tones {
             .collect()
     }
 
+    /// The shape each note was given, on one side of what came back.
+    /// It is put together from the note and its harmonics, so neither
+    /// hiss nor what folded back is in it.
+    pub fn shapes(&self, back: &[f32], late: usize) -> Vec<Shape> {
+        let late = late.min(self.settles);
+        let given = &self.sound()[0];
+        self.turns
+            .iter()
+            .enumerate()
+            .filter_map(|(note, turns)| {
+                let from = note * self.step() + self.settles;
+                let went = parts(&given[from..from + SIZE]);
+                let came = parts(back.get(from + late..from + late + SIZE)?);
+                Some(self.shape(*turns, &went, &came))
+            })
+            .collect()
+    }
+
+    fn shape(
+        &self,
+        turns: usize,
+        went: &(Vec<f64>, Vec<f64>),
+        came: &(Vec<f64>, Vec<f64>),
+    ) -> Shape {
+        let angle = |(re, im): &(Vec<f64>, Vec<f64>), k: usize| im[k].atan2(re[k]);
+        let turned = wrapped((angle(came, turns) - angle(went, turns)).to_degrees());
+        // One that comes out upside down is, and is not half a turn
+        // late.
+        let late = match turned.abs() > 90.0 {
+            true => turned - 180.0 * turned.signum(),
+            false => turned,
+        };
+        // Where a sine that starts at nought has its first part.
+        let start = angle(went, turns) + TAU / 4.0 + late.to_radians();
+        let harmonics = (SIZE / 2 - 1) / turns;
+        let out = (0..TURN)
+            .map(|i| {
+                let at = i as f64 / TURN as f64 * TAU;
+                let sum: f64 = (1..=harmonics)
+                    .map(|n| {
+                        let (re, im) = (came.0[n * turns], came.1[n * turns]);
+                        let (sin, cos) = (n as f64 * (at - start)).sin_cos();
+                        re * cos - im * sin
+                    })
+                    .sum();
+                (sum + came.0[0] * 0.5) as f32
+            })
+            .collect();
+        Shape {
+            hz: turns as f64 * self.rate / SIZE as f64,
+            amp: self.amp,
+            turned,
+            out,
+        }
+    }
+
     fn one(&self, turns: usize, power: &[f64]) -> Tone {
         let first = power[turns].max(1e-20);
         let half = SIZE / 2;
@@ -156,8 +238,29 @@ impl Tones {
 
 const PAIR: usize = 16_384;
 
+/// How many notes either side of the high one are read.
+pub const EITHER: usize = 10;
+
+/// What became of two notes together.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Paired {
+    /// How much of the high note comes back at pitches the low one has
+    /// moved it to, in dB against it.
+    pub moved_db: f64,
+    pub low_hz: f64,
+    pub high_hz: f64,
+    /// Each of those, from `EITHER` low notes under the high one to as
+    /// many over it, in dB against the high one, which is not among
+    /// them.
+    pub sides_db: Vec<f32>,
+    /// All that comes out, by pitch, in dB against the louder of the
+    /// two as it went in.
+    pub heard_db: Vec<f32>,
+}
+
 /// A low note and a high one a quarter as loud, together.
 pub struct Pair {
+    rate: f64,
     settles: usize,
     low: usize,
     high: usize,
@@ -169,6 +272,7 @@ impl Pair {
     /// together.
     pub fn new(rate: f64, level_db: f64) -> Self {
         Self {
+            rate,
             settles: (SETTLES * rate) as usize,
             low: odd_turns(60.0, rate, PAIR),
             high: odd_turns(7000.0, rate, PAIR),
@@ -187,23 +291,40 @@ impl Pair {
         [one.clone(), one]
     }
 
-    /// How much of the high note comes back at pitches the low one has
-    /// moved it to, in dB against it.
-    pub fn read(&self, back: &[f32], late: usize) -> Option<f64> {
+    /// Reads one side of what came back, `late` frames late.
+    pub fn read(&self, back: &[f32], late: usize) -> Option<Paired> {
         let from = self.settles + late.min(self.settles);
         let power = powers(back.get(from..from + PAIR)?);
-        let moved: f64 = (1..=10)
-            .flat_map(|n| [self.high - n * self.low, self.high + n * self.low])
-            .filter_map(|bin| power.get(bin))
-            .sum();
-        Some(power_db(moved / power[self.high].max(1e-20)))
+        let high = power[self.high].max(1e-20);
+        let moved: Vec<f64> = (1..=EITHER)
+            .rev()
+            .map(|n| self.high - n * self.low)
+            .chain((1..=EITHER).map(|n| self.high + n * self.low))
+            .map(|bin| power.get(bin).copied().unwrap_or(0.0))
+            .collect();
+        let hz_per_bin = self.rate / PAIR as f64;
+        let given = (0.8 * self.amp).powi(2);
+        let least = |db: f64| db.max(SILENCE_DB) as f32;
+        Some(Paired {
+            moved_db: power_db(moved.iter().sum::<f64>() / high),
+            low_hz: self.low as f64 * hz_per_bin,
+            high_hz: self.high as f64 * hz_per_bin,
+            sides_db: moved.iter().map(|p| least(power_db(p / high))).collect(),
+            heard_db: (0..POINTS)
+                .map(|k| {
+                    let (from, to) = bins(k, hz_per_bin, PAIR / 2);
+                    let most = power[from..=to].iter().copied().fold(0.0, f64::max);
+                    least(power_db(most / given))
+                })
+                .collect(),
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::made;
+    use crate::{made, point_of};
 
     const RATE: f64 = 48_000.0;
 
@@ -274,12 +395,77 @@ mod tests {
     #[test]
     fn a_low_note_that_moves_a_high_one_is_measured() {
         let pair = Pair::new(RATE, 0.0);
-        let clean = pair.read(&pair.sound()[0], 0).unwrap();
+        let clean = pair.read(&pair.sound()[0], 0).unwrap().moved_db;
         assert!(clean < -110.0, "{clean}");
         // x + 0.1 x^2: each side of the high note 0.1 of the low one.
         let bent = made::each(&pair.sound(), || Box::new(|x| x + 0.1 * x * x));
-        let moved = pair.read(&bent[0], 0).unwrap();
+        let read = pair.read(&bent[0], 0).unwrap();
         let want = amp_db(0.1 * 0.8 * 2f64.sqrt());
+        let moved = read.moved_db;
         assert!((moved - want).abs() < 0.1, "{moved} {want}");
+        // Each of the two nearest is as strong as on paper, and there
+        // are no others.
+        let want = amp_db(0.1 * 0.8) as f32;
+        for (i, db) in read.sides_db.iter().enumerate() {
+            match i == EITHER - 1 || i == EITHER {
+                true => assert!((db - want).abs() < 0.1, "{i}: {db} {want}"),
+                false => assert!(*db < -90.0, "{i}: {db}"),
+            }
+        }
+        // And both notes stand where they were played.
+        let at = |hz: f64| read.heard_db[point_of(hz)];
+        assert!(at(read.low_hz).abs() < 0.1, "{}", at(read.low_hz));
+        let high = at(read.high_hz) as f64 - amp_db(0.25);
+        assert!(high.abs() < 0.1, "{high}");
+        assert!(at(1000.0) < -100.0, "{}", at(1000.0));
+    }
+
+    fn shapes(with: impl FnMut() -> Box<dyn FnMut(f64) -> f64>, late: usize) -> Vec<Shape> {
+        let tones = Tones::new(RATE, amp_db(0.5));
+        let all = tones.shapes(&made::each(&tones.sound(), with)[0], late);
+        assert_eq!(all.len(), NOTES.len());
+        all
+    }
+
+    // What went in at each point of a shape.
+    fn went(shape: &Shape, i: usize) -> f64 {
+        shape.amp * (i as f64 / TURN as f64 * TAU).sin()
+    }
+
+    #[test]
+    fn the_shape_a_wave_is_bent_into_is_read_as_it_is_on_paper() {
+        let bend = |x: f64| x + 0.2 * x * x - 0.5 * x * x * x;
+        for shape in shapes(|| Box::new(bend), 0) {
+            // Where the third harmonic has no room, neither has the
+            // shape.
+            if shape.hz * 3.0 > RATE / 2.0 {
+                continue;
+            }
+            assert!(shape.turned.abs() < 0.1, "{}", shape.turned);
+            for (i, out) in shape.out.iter().enumerate() {
+                let want = bend(went(&shape, i));
+                assert!((*out as f64 - want).abs() < 1e-4, "{} {i}", shape.hz);
+            }
+        }
+    }
+
+    #[test]
+    fn a_shape_is_no_loop_for_a_filter_and_upside_down_where_it_is() {
+        let turned = shapes(
+            || {
+                let (mut dark, mut late) = (made::lowpass(900.0, RATE), made::late(100));
+                Box::new(move |x| -late(dark(x)))
+            },
+            100,
+        );
+        for shape in turned.iter().filter(|shape| shape.hz > 300.0) {
+            let (db, degrees) = made::lowpass_says(900.0, RATE, shape.hz);
+            let want = crate::wrapped(degrees + 180.0);
+            assert!((shape.turned - want).abs() < 0.5, "{}", shape.turned);
+            for (i, out) in shape.out.iter().enumerate() {
+                let want = -went(shape, i) * db_amp(db);
+                assert!((*out as f64 - want).abs() < 1e-3, "{} {i}", shape.hz);
+            }
+        }
     }
 }
