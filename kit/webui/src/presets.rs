@@ -104,6 +104,13 @@ pub fn parts_of(spec: &Spec, dir: &Path, name: &str) -> Option<Parts> {
     spec.carried(&parts_in(&serde_json::from_str(&words).ok()?))
 }
 
+fn write_pretty(path: &Path, value: &Value) -> io::Result<()> {
+    fs::write(
+        path,
+        serde_json::to_string_pretty(value).unwrap_or_default(),
+    )
+}
+
 pub fn save(
     spec: &Spec,
     dir: &Path,
@@ -125,11 +132,16 @@ pub fn save(
         };
         preset["parts"] = parts.iter().map(written).collect::<Map<_, _>>().into();
     }
+    // Saved over, it is still tagged as it was.
+    let path = dir.join(file);
+    let tagged = read_preset(&path)
+        .and_then(|was| tags_in(&was))
+        .or_else(|| Some(tags(dir).into_iter().find(|(one, _)| one == name)?.1));
+    if let Some(tagged) = tagged {
+        preset["tags"] = json!(tagged);
+    }
     fs::create_dir_all(dir)?;
-    fs::write(
-        dir.join(file),
-        serde_json::to_string_pretty(&preset).unwrap_or_default(),
-    )
+    write_pretty(&path, &preset)
 }
 
 pub fn delete(dir: &Path, name: &str) -> io::Result<()> {
@@ -196,13 +208,40 @@ pub fn favour(dir: &Path, of: &str, name: &str, on: bool) -> io::Result<()> {
     fs::write(dir.with_file_name(FAVOURITES), lines.collect::<String>())
 }
 
-// What each is tagged with, one to a line and a tab before each tag.
-// Beside them as the stars are, and not in a preset's own file, for
-// the plugin's own can be tagged too.
+// What each is tagged with. One of a person's own has its tags in its
+// file, so they go where it is sent; the plugin's own, which have no
+// file, are here, one to a line and a tab before each tag. So are the
+// tags of one last tagged before its file held them.
 const TAGS: &str = "Tags.txt";
 // As many of them, and as long, as can be read under a name.
 const MOST_TAGS: usize = 8;
 const LONGEST_TAG: usize = 24;
+
+// Those of `with` that are tags, each once however it is written. A
+// preset's file may be anyone's.
+fn few_and_short<'a>(with: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let mut kept: Vec<String> = Vec::new();
+    for one in with.map(str::trim) {
+        let one: String = one.chars().take(LONGEST_TAG).collect();
+        let known = |had: &String| had.to_lowercase() == one.to_lowercase();
+        let bad = one.is_empty() || one.contains(char::is_control);
+        if !bad && kept.len() < MOST_TAGS && !kept.iter().any(known) {
+            kept.push(one);
+        }
+    }
+    kept
+}
+
+// The tags in a preset's own file, or `None` where it says nothing of
+// them.
+fn tags_in(preset: &Value) -> Option<Vec<String>> {
+    let all = preset.get("tags")?.as_array()?;
+    Some(few_and_short(all.iter().filter_map(Value::as_str)))
+}
+
+fn read_preset(path: &Path) -> Option<Value> {
+    serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
+}
 
 fn tags(dir: &Path) -> Vec<(String, Vec<String>)> {
     let all = fs::read_to_string(dir.join(TAGS)).unwrap_or_default();
@@ -217,24 +256,45 @@ fn tags(dir: &Path) -> Vec<(String, Vec<String>)> {
     all.lines().filter_map(line).collect()
 }
 
-/// Has the preset called `name` tagged with `with` and nothing else.
-pub fn tag(dir: &Path, name: &str, with: &[&str]) -> io::Result<()> {
-    let bad = |words: &str| words.trim().is_empty() || words.contains(char::is_control);
-    if bad(name) {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
-    let mut kept: Vec<String> = Vec::new();
-    for one in with.iter().filter(|one| !bad(one)) {
-        let one: String = one.trim().chars().take(LONGEST_TAG).collect();
-        let known = |had: &String| had.to_lowercase() == one.to_lowercase();
-        if kept.len() < MOST_TAGS && !kept.iter().any(known) {
-            kept.push(one);
+// Every preset's tags, those in the files of a person's own first.
+fn all_tags(dir: &Path) -> BTreeMap<String, Vec<String>> {
+    let mut all: BTreeMap<_, _> = tags(dir).into_iter().collect();
+    let files = fs::read_dir(dir).into_iter().flatten().flatten();
+    for path in files.map(|entry| entry.path()) {
+        if path.extension().is_none_or(|e| e != "json") {
+            continue;
+        }
+        let Some(preset) = read_preset(&path) else {
+            continue;
+        };
+        let name = preset.get("name").and_then(Value::as_str);
+        if let (Some(name), Some(tags)) = (name, tags_in(&preset)) {
+            all.insert(name.into(), tags);
         }
     }
+    all.retain(|_, tags| !tags.is_empty());
+    all
+}
+
+/// Has the preset called `name` tagged with `with` and nothing else.
+pub fn tag(dir: &Path, name: &str, with: &[&str]) -> io::Result<()> {
+    let name = name.trim();
+    if name.is_empty() || name.contains(char::is_control) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let kept = few_and_short(with.iter().copied());
+    let file = file_name(name).map(|file| dir.join(file));
+    let own = file.and_then(|file| Some((read_preset(&file)?, file)));
+    let own = own.filter(|(preset, _)| preset.get("name").and_then(Value::as_str) == Some(name));
     let mut all = tags(dir);
-    all.retain(|(one, _)| one != name.trim());
-    if !kept.is_empty() {
-        all.push((name.trim().into(), kept));
+    all.retain(|(one, _)| one != name);
+    match own {
+        Some((mut preset, file)) => {
+            preset["tags"] = json!(kept);
+            write_pretty(&file, &preset)?;
+        }
+        None if !kept.is_empty() => all.push((name.into(), kept)),
+        None => {}
     }
     let lines = all
         .iter()
@@ -323,10 +383,7 @@ pub fn message(spec: &Spec, dir: &Path) -> String {
         "list": list(spec, dir),
         "starred": starred(dir),
         "favourites": lists,
-        "tags": tags(dir)
-            .into_iter()
-            .map(|(name, tags)| (name, json!(tags)))
-            .collect::<Map<_, _>>(),
+        "tags": all_tags(dir),
         "opens": opens(dir).map(|(name, _)| name),
         "dir": dir.to_string_lossy(),
     })
@@ -734,6 +791,63 @@ mod tests {
         );
         assert_eq!(list(&spec, &dir), Vec::<Value>::new());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_presets_tags_go_where_its_file_is_sent() {
+        let (mine, theirs) = (scratch("tags-mine"), scratch("tags-theirs"));
+        let (spec, deleted) = (spec(), Deleted::default());
+        let tell =
+            |dir: &Path, said: Value| told(&spec, dir, &deleted, &said.to_string())["tags"].clone();
+        let save = |dir: &Path| {
+            let said = json!({ "type": "preset-save", "name": "Night drive", "values": {} });
+            tell(dir, said)
+        };
+        let tag = |dir: &Path, tags: Value| {
+            let said = json!({ "type": "preset-tag", "name": "Night drive", "tags": tags });
+            tell(dir, said)
+        };
+        save(&mine);
+        let tagged = json!({ "Night drive": ["bass", "Dark"] });
+        assert_eq!(tag(&mine, json!(["bass", "Dark"])), tagged);
+        // Saved over, it is tagged as it was.
+        assert_eq!(save(&mine), tagged);
+
+        // Someone else has it by its file alone, and can change them.
+        fs::create_dir_all(&theirs).unwrap();
+        fs::copy(mine.join("Night drive.json"), theirs.join("Sent.json")).unwrap();
+        let there: Value = serde_json::from_str(&message(&spec, &theirs)).unwrap();
+        assert_eq!(there["tags"], tagged);
+        fs::rename(theirs.join("Sent.json"), theirs.join("Night drive.json")).unwrap();
+        assert_eq!(tag(&theirs, json!([])), json!({}));
+
+        // Deleted and put back, they come with it.
+        let on = |what: &str| json!({ "type": what, "name": "Night drive" });
+        assert_eq!(tell(&mine, on("preset-delete")), json!({}));
+        assert_eq!(tell(&mine, on("preset-back")), tagged);
+
+        // One tagged before its file held them has them still, and takes
+        // them in with it the next time it is saved.
+        fs::write(theirs.join(TAGS), "Night drive\tsoft\n").unwrap();
+        fs::write(
+            theirs.join("Night drive.json"),
+            r#"{"name":"Night drive","values":{}}"#,
+        )
+        .unwrap();
+        let soft = json!({ "Night drive": ["soft"] });
+        assert_eq!(save(&theirs), soft);
+        fs::remove_file(theirs.join(TAGS)).unwrap();
+        assert_eq!(save(&theirs), soft);
+
+        // A stranger's file says no more than a person could.
+        let long = "x".repeat(99);
+        let file = json!({ "name": "Odd", "values": {}, "tags": [7, "a\nb", "Lo", "lo", long] });
+        fs::write(theirs.join("Odd.json"), file.to_string()).unwrap();
+        let odd: Value = serde_json::from_str(&message(&spec, &theirs)).unwrap();
+        assert_eq!(odd["tags"]["Odd"], json!(["Lo", "x".repeat(LONGEST_TAG)]));
+        for dir in [mine, theirs] {
+            let _ = fs::remove_dir_all(&dir);
+        }
     }
 
     #[test]

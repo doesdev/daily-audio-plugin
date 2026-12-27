@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- The tags on a preset of a person's own are in its file, so they go with it to whoever it is sent to.
 - A theme can be for one plugin alone (Theme is for, in Settings), and Open the folder makes the folder of a person's own themes and shows it.
 - A panel that needs more height than the sheet goes up over the foot of the glass, which no longer moves for it. Which panels are kept wide is remembered between sessions and hosts.
 - What is put away (a panel, a drawer, a task) gives the keyboard back to what opened it.

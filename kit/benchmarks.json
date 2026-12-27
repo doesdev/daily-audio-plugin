@@ -176,10 +176,10 @@
           "source": "https://u-he.com/downloads/manuals/plugins/zebra3/Zebra3%20user%20guide.pdf"
         }
       ],
-      "ours": "A browser over the sheet: search, the plugin's own and one's own, a four-bar picture of each, hear one by pointing at it, press to keep it, save and delete one's own, lock a setting against them. Arrows beside the name load the one before and the next of whichever view was last open (all, one's own, or the starred), and never move however long the name is. Any can be starred, the plugin's own as well. Any, the plugin's own as well, can be what a new instance opens with. Any can be tagged, in words of one's own typed on its row; the search finds by them, and a line of every tag there is narrows the list, by several at once, and the arrows keep to what is left. The last one deleted or saved over is named above the list with a way to put it back, one after another for as long as the editor is open, and a save the disk refuses is said to have failed. One's own are files, one JSON file a preset, in a folder under the application data, so they can be copied and shared; where a host keeps none the page keeps them, and hands them over when it can. A preset naming settings this version lacks asks first. Where a plugin's sound is more than its settings (Kit Chain's plugins), a preset carries that too, says in words what is in it, and loads whole as one step to undo; such a one is loaded by a press and not tried by pointing. The path through a real webview is run on Windows (kit/webui/tests/carried.rs), its messages and not the browser on the page.",
+      "ours": "A browser over the sheet: search, the plugin's own and one's own, a four-bar picture of each, hear one by pointing at it, press to keep it, save and delete one's own, lock a setting against them. Arrows beside the name load the one before and the next of whichever view was last open (all, one's own, or the starred), and never move however long the name is. Any can be starred, the plugin's own as well. Any, the plugin's own as well, can be what a new instance opens with. Any can be tagged, in words of one's own typed on its row; the search finds by them, and a line of every tag there is narrows the list, by several at once, and the arrows keep to what is left. The last one deleted or saved over is named above the list with a way to put it back, one after another for as long as the editor is open, and a save the disk refuses is said to have failed. One's own are files, one JSON file a preset, in a folder under the application data, so they can be copied and shared; where a host keeps none the page keeps them, and hands them over when it can. A preset naming settings this version lacks asks first. Where a plugin's sound is more than its settings (Kit Chain's plugins), a preset carries that too, says in words what is in it, and loads whole as one step to undo; such a one is loaded by a press and not tried by pointing. The path through a real webview is run on Windows (kit/webui/tests/carried.rs), its messages and not the browser on the page. The tags of one of a person's own are in its file, so they go where it is sent.",
       "verdict": "under",
-      "gap": "No folders and no colours of star; the plugins' own presets come without tags, and a tag stays on this machine when a preset's file is sent to someone. One that carries more than settings cannot be what a new instance opens with. In a narrow window the arrows are folded away with the list still there. Hearing one by pointing at it, and finding what another song used, are past the leaders.",
-      "next": "Tags that go with a preset's file, then tags on the plugins' own.",
+      "gap": "No folders and no colours of star, and the plugins' own presets come without tags. One that carries more than settings cannot be what a new instance opens with. In a narrow window the arrows are folded away with the list still there. Hearing one by pointing at it, and finding what another song used, are past the leaders.",
+      "next": "Tags on the plugins' own presets.",
       "looked": "2026-12-26",
       "proof": [
         "a preset names settings in their own terms and leaves the rest",
@@ -202,7 +202,8 @@
         "any preset can be the one a new instance opens with",
         "tags are read from what was typed, and narrow a list together",
         "a preset is tagged, and the list and the arrows are narrowed by a tag",
-        "tags_are_kept_for_any_preset_and_are_few_and_short"
+        "tags_are_kept_for_any_preset_and_are_few_and_short",
+        "a_presets_tags_go_where_its_file_is_sent"
       ]
     },
     {
