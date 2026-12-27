@@ -17,6 +17,7 @@ use std::cell::{Cell, RefCell};
 use std::num::NonZeroIsize;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Instant;
 use wry::dpi::{PhysicalPosition, PhysicalSize};
 use wry::http::{Response, StatusCode, header};
 use wry::raw_window_handle::{
@@ -65,6 +66,9 @@ struct Link {
     // What the person has chosen for every editor, where there is
     // somewhere to keep it.
     choices: Choices,
+    // When the editor opened, which what is said of the meters is
+    // timed from.
+    opened: Instant,
     // A size to keep once the window has stood at it.
     sized: RefCell<Option<(Choice, u32)>>,
     // What each song used, and the host's own list of presets.
@@ -171,7 +175,8 @@ impl Link {
                 self.send(&bridge::state(&self.spec, &now[..count]));
             }
             if now[count..] != sent[count..] {
-                self.send(&bridge::meters(&self.spec, &now[count..]));
+                let at = self.opened.elapsed().as_millis() as u64;
+                self.send(&bridge::meters(&self.spec, &now[count..], at));
             }
         }
         *sent = now;
@@ -291,6 +296,7 @@ impl Panel {
             side: RefCell::new(None),
             hear: RefCell::new(None),
             choices: Choices::installed(spec.themes),
+            opened: Instant::now(),
             sized: RefCell::new(None),
             shelf: Shelf::installed(spec, adopt),
             shelves: Shelves::installed(spec, adopt),

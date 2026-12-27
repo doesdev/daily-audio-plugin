@@ -453,7 +453,7 @@ mod tests {
 
         // The host carries that a level is full, and how far over it
         // is comes from the processor. The host's own value stays 1.
-        scope.level(0, 1.0 + 3.2 / 60.0);
+        scope.level(0, &SPEC.meters[0], 1.0 + 3.2 / 60.0);
         values[1].set(1.0);
         wait_for(&editor, LEVEL_TEXT, "\"+3.2 dB\"");
         assert_eq!(values[1].get(), 1.0);

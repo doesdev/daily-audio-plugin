@@ -95,9 +95,10 @@ pub struct Scope {
 
 /// What an editor shows of each setting and meter: as the host has it,
 /// but for a level, which is the loudest it has been since the editor
-/// last looked (`Scope::loudest`).
+/// last looked, or for a gain the least (`Param::dips`).
 pub struct Levels {
     first: usize,
+    rows: &'static [Param],
     // For each meter that is a level, how it last was.
     last: Box<[Option<Cell<Last>>]>,
     new: Cell<bool>,
@@ -121,6 +122,7 @@ impl Levels {
         };
         Self {
             first: spec.params.len(),
+            rows: spec.meters,
             last: spec.meters.iter().map(level).collect(),
             new: Cell::new(true),
         }
@@ -134,7 +136,7 @@ impl Levels {
             && let Some(scope) = scope
         {
             for k in 0..self.last.len() {
-                let _ = scope.loudest(k);
+                let _ = scope.kept(k);
             }
         }
         let level = index.checked_sub(self.first);
@@ -143,8 +145,9 @@ impl Levels {
         };
         let was = last.get();
         // With no block since, it stands, unless the host has news.
-        let now = match scope.and_then(|scope| scope.loudest(k)) {
-            Some(loudest) => loudest,
+        let kept = scope.map_or(0, |scope| scope.kept(k));
+        let now = match self.rows[k].from_kept(kept) {
+            Some(most) => most,
             None if told != was.told => told,
             None => was.shown,
         };
@@ -200,20 +203,25 @@ impl Scope {
     /// is, past 1 for one over full scale. The loudest since it was
     /// last read is what is kept, so a clip a block long is not gone
     /// before an editor has looked.
-    pub fn level(&self, index: usize, told: f64) {
+    /// For a gain (`Param::dips`) it is the least that is kept.
+    pub fn level(&self, index: usize, row: &Param, told: f64) {
         if let Some(slot) = self.levels.get().and_then(|all| all.get(index)) {
-            // Larger as bits is larger as a level, and never nought,
-            // which is for nothing told since.
-            slot.fetch_max(told.max(0.0).to_bits() | 1, Ordering::Relaxed);
+            slot.fetch_max(row.kept(told), Ordering::Relaxed);
         }
     }
 
-    /// From an editor: the loudest the level at `index` has been since
-    /// it was last asked, or `None` if no block has gone by. An editor
-    /// that opens asks once first, for what was before it is not news.
+    /// From an editor: what the level at `index` has kept since it was
+    /// last asked, for `Param::from_kept`, or nought if no block has
+    /// gone by. An editor that opens asks once first, for what was
+    /// before it is not news.
+    pub fn kept(&self, index: usize) -> u64 {
+        let slot = self.levels.get().and_then(|all| all.get(index));
+        slot.map_or(0, |slot| slot.swap(0, Ordering::Relaxed))
+    }
+
+    /// The same as a number, for a level that is not a gain.
     pub fn loudest(&self, index: usize) -> Option<f64> {
-        let slot = self.levels.get()?.get(index)?;
-        let bits = slot.swap(0, Ordering::Relaxed);
+        let bits = self.kept(index);
         (bits != 0).then(|| f64::from_bits(bits))
     }
 
@@ -693,6 +701,7 @@ mod tests {
         const METERS: &[Param] = &[
             crate::meter(5, "level", "Level"),
             crate::meter(6, "less", "Less").fraction(),
+            crate::meter(7, "taken", "Taken").dips(),
         ];
         let spec = Spec {
             info: &INFO,
@@ -711,17 +720,23 @@ mod tests {
         };
         let scope = Scope::default();
         scope.know(&spec);
-        scope.level(0, 1.2);
+        scope.level(0, &METERS[0], 1.2);
+        scope.level(2, &METERS[2], 0.1);
         let levels = Levels::new(&spec);
         let first = spec.params.len();
         let look = |told: f64| levels.read(first, told, Some(&scope));
 
         assert_eq!(look(0.5), 0.5, "what was before it opened is not news");
         for told in [0.4, 1.05, 0.3] {
-            scope.level(0, told);
+            scope.level(0, &METERS[0], told);
+            scope.level(2, &METERS[2], told);
         }
         assert!((look(0.3) - 1.05).abs() < 1e-9);
-        scope.level(0, 0.3);
+        // A gain is news when it falls: what was taken in one block
+        // of three is not lost to the two in which nothing was.
+        let gain = levels.read(first + 2, 0.4, Some(&scope));
+        assert!((gain - 0.3).abs() < 1e-9, "{gain}");
+        scope.level(0, &METERS[0], 0.3);
         assert!((look(0.3) - 0.3).abs() < 1e-9);
         // With no block since, it stands where it was.
         assert!((look(0.3) - 0.3).abs() < 1e-9);

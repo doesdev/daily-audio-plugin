@@ -397,8 +397,8 @@ impl<P: Plugin> Processor<P> {
             }
         }
 
-        for (slot, told) in self.loudest.iter().zip(meters) {
-            slot.fetch_max(told.max(0.0).to_bits(), Ordering::Relaxed);
+        for ((slot, row), told) in self.loudest.iter().zip(self.spec.meters).zip(meters) {
+            slot.fetch_max(row.kept(*told), Ordering::Relaxed);
         }
         // The meters, no oftener than an editor can show: the time is
         // counted in samples, so the size of the host's buffer has no
@@ -415,9 +415,10 @@ impl<P: Plugin> Processor<P> {
         for (i, ((slot, row), &told)) in rows.enumerate() {
             // A parameter stops at 1: how far past it a level is goes
             // to the editor beside the host (`Scope::level`). A level is
-            // the loudest since the last telling, anything else as it
-            // now is.
-            let most = f64::from_bits(self.loudest[i].swap(0, Ordering::Relaxed));
+            // the loudest since the last telling, or for a gain the
+            // least, and anything else as it now is.
+            let kept = self.loudest[i].swap(0, Ordering::Relaxed);
+            let most = row.from_kept(kept).unwrap_or(told);
             let value = if row.is_level() { most } else { told }.clamp(0.0, 1.0);
             let last = f64::from_bits(slot.load(Ordering::Relaxed));
             let fills = value >= 1.0 && last < 1.0;

@@ -1,9 +1,14 @@
 // The parts of a limiter's page that more than one plugin is made of:
 // how a ceiling is held and what that costs, in words and as two lines
 // of notches; three bands ridden down, a lane each; and what a ceiling
-// took. A plugin asks for them by name, as it does for kit.js.
+// took; and the picture they are drawn in, whose length is chosen, which
+// keeps the most that was taken and reads any moment that is pointed
+// at. A plugin asks for them by name, as it does for kit.js.
 
-import { control, choice, toggle, h, TRAIL } from './kit.js'
+import {
+  PASTS, TRAIL, choice, clamp, columnsOf, control, h, pastShape, picture,
+  toggle
+} from './kit.js'
 
 // ---- how a ceiling is held
 
@@ -72,6 +77,10 @@ const NEWS = '#F2C94B'
 export const dbOf = (fraction) => FLOOR_DB + fraction * -FLOOR_DB
 export const leanOf = (fraction) => fraction * 2 * LEAN_DB - LEAN_DB
 
+// What a gain told as a meter took, in dB. A meter that was never told
+// stands at nought, which is no gain a ceiling has.
+export const tookOf = (fraction) => fraction > 0 ? 0 - dbOf(fraction) : 0
+
 export const RIDDEN = [
   { key: 'low', name: 'Low', push: 'push_low' },
   { key: 'middle', name: 'Middle', push: 'push_middle' },
@@ -101,6 +110,36 @@ export const leanSaid = (db) => {
   return `${size.toFixed(1)} dB ${db < 0 ? 'lower' : 'higher'} in the balance`
 }
 
+// ---- a moment of the picture
+
+// The column under `x`, counted back from the newest at the right.
+export const columnAt = (x, width, columns) =>
+  clamp(Math.floor((width - x) / (width / columns)), 0, columns - 1)
+
+// The lane at `y`, or the nearest where it is between two.
+export const laneAt = (lanes, y) => {
+  const off = lanes.map(({ top, bottom }) => Math.max(top - y, y - bottom, 0))
+  return off.indexOf(Math.min(...off))
+}
+
+const levelSaid = (fraction) =>
+  fraction > 0 ? `${dbOf(fraction).toFixed(1)} dB` : 'silent'
+
+const takenSaid = (db) => {
+  if (Math.abs(db) < 0.05) return 'nothing taken'
+  return `${Math.abs(db).toFixed(1)} dB ${db > 0 ? 'taken' : 'given back'}`
+}
+
+// A moment in words, a part to a thing: a level as it came and as it
+// went on, and what was taken, in dB, where that is known better than
+// by the one less the other.
+export const momentSaid = ({ came, went, took }) => {
+  if (came === null || came === undefined) return ['nothing heard']
+  const apart = came > 0 && went > 0 ? dbOf(came) - dbOf(went) : 0
+  return [`in ${levelSaid(came)}`, `out ${levelSaid(went)}`,
+    takenSaid(took ?? apart)]
+}
+
 // ---- the DOM
 
 export const fontOf = () =>
@@ -118,11 +157,23 @@ export const wordsAt = (pen, words, x, y, opts = {}) => {
 }
 
 // A line of words across the foot of the glass: smaller within reason
-// where it is narrow, never past it.
+// where it is narrow, never past it. While a moment is read it is that
+// which is said there, each of its four parts at a place and a size of
+// its own, so that going from one moment to the next moves none of them.
+const PARTS = [0, 0.32, 0.53, 0.75, 1]
 export const footWords = (pen, words) => {
-  const { ctx, width, height } = pen
-  ctx.fillStyle = pen.soft
+  const { ctx, height } = pen
+  const width = pen.footRoom ?? pen.width
+  const read = pen.reading?.()
   ctx.textBaseline = 'alphabetic'
+  if (read) {
+    ctx.fillStyle = pen.ink
+    ctx.font = `${clamp(width / 32, 9, 11)}px ${fontOf()}`
+    read.forEach((part, i) => ctx.fillText(part, PARTS[i] * width,
+      height - 2, (PARTS[i + 1] - PARTS[i]) * width - 6))
+    return
+  }
+  ctx.fillStyle = pen.soft
   let size = 11
   ctx.font = `${size}px ${fontOf()}`
   while (size > 9 && ctx.measureText(words).width > width) {
@@ -132,12 +183,33 @@ export const footWords = (pen, words) => {
   ctx.fillText(words, 0, height - 2, width)
 }
 
-// A level over the last four seconds against a mark, in a box: as it
-// came in, dim, and as it went on, solid in front of it, with the mark
+// A meter's past as the picture's columns: in a `limitPicture` by the
+// clock and as long as was chosen, in any other the last few seconds.
+const pastOf = (pen, meter) => pen.past?.(meter) ?? pen.trail(meter)
+const columnsIn = (pen) => pen.columns ?? TRAIL
+
+// Where a lane's words stand over it.
+const OVER_LANE = 16
+
+// Tells a `limitPicture` that a lane is there to be read: `says(i)` is
+// its column `i` in words, oldest first, a part to a thing and three
+// at most.
+export const laneRead = (pen, name, { top, bottom }, count, says) =>
+  pen.lanes?.push({ name, top: top - OVER_LANE, bottom, count, says })
+
+// A level over the last seconds against a mark, in a box: as it came
+// in, dim, and as it went on, solid in front of it, with the mark
 // dashed. What was taken off is purple while `taking`, and the mark is
-// while `marking`.
-export const levelLane = (pen, box, { came, went, mark, taking, marking }) => {
+// while `marking`. With a `name` it can be read at a moment, `took`
+// being what was taken in each column, in dB, where that is known
+// better than by the one level less the other.
+export const levelLane = (pen, box, opts) => {
+  const { came, went, mark, taking, marking, name, took } = opts
   const { ctx } = pen
+  if (name) {
+    laneRead(pen, name, box, came.length, (i) =>
+      momentSaid({ came: came[i], went: went[i], took: took?.[i] }))
+  }
   const [top, base] = [box.top, box.bottom]
   const y = (db) => {
     const over = Math.min(OVER_DB, Math.max(-UNDER_DB, db - mark))
@@ -150,7 +222,7 @@ export const levelLane = (pen, box, { came, went, mark, taking, marking }) => {
   ctx.lineTo(box.right, Math.round(base) + 0.5)
   ctx.stroke()
 
-  const step = (box.right - box.left) / TRAIL
+  const step = (box.right - box.left) / columnsIn(pen)
   const wide = Math.max(1.5, step * 0.66)
   came.forEach((c, i) => {
     if (!(c > 0)) return
@@ -199,36 +271,294 @@ export const rideLane = (ui, pen, band, box, playing) => {
         right: true, color: touched === 'hold' ? pen.accent : pen.soft
       })
   }
-  levelLane(pen, { ...box, top: box.top + 16 }, {
-    came: playing ? pen.trail(ui.m[`${key}_in`]) : [],
-    went: playing ? pen.trail(ui.m[`${key}_out`]) : [],
+  levelLane(pen, { ...box, top: box.top + OVER_LANE }, {
+    name,
+    came: playing ? pastOf(pen, ui.m[`${key}_in`]) : [],
+    went: playing ? pastOf(pen, ui.m[`${key}_out`]) : [],
     mark: ui.p.output.plain - ui.p[push].plain,
     taking: touched === 'ride',
     marking: touched === push || touched === 'output'
   })
 }
 
-// What a ceiling took, hanging from its line over the last four
-// seconds: `taken` is the meter's readings, `span` how many dB the box
-// is tall.
-export const takenHang = (pen, box, taken, { held, span = TAKEN_DB }) => {
+// What a ceiling took, hanging from its line over the last seconds:
+// `taken` is the meter's columns, `span` how many dB the box is tall.
+// The most a `limitPicture` has kept is a thin line across it, at its
+// foot where it is more than fits. With a `name` it can be read at a
+// moment, `came` and `went` being the levels to say with it.
+export const takenHang = (pen, box, taken, opts) => {
+  const { held, span = TAKEN_DB, name, came = [], went = [] } = opts
   const { ctx } = pen
+  if (name) {
+    laneRead(pen, name, box, taken.length, (i) => momentSaid({
+      came: came[i], went: went[i], took: tookOf(taken[i])
+    }))
+  }
+  const deep = (db) => Math.min(1, db / span) * (box.bottom - box.top - 1)
   ctx.strokeStyle = held ? pen.accent : pen.ink
   ctx.lineWidth = 1.5
   ctx.beginPath()
   ctx.moveTo(box.left, box.top)
   ctx.lineTo(box.right, box.top)
   ctx.stroke()
-  const step = (box.right - box.left) / TRAIL
+  const step = (box.right - box.left) / columnsIn(pen)
   const wide = Math.max(1.5, step * 0.66)
   ctx.fillStyle = pen.ink
   taken.forEach((f, i) => {
-    const took = -dbOf(f)
+    const took = tookOf(f)
     if (!(took > 0.05)) return
     const x = box.right - (taken.length - i) * step
-    const tall = Math.min(1, took / span) * (box.bottom - box.top - 1)
-    ctx.fillRect(x, box.top + 1, wide, tall)
+    ctx.fillRect(x, box.top + 1, wide, deep(took))
   })
+  if (!(pen.most > 0.05)) return
+  const y = Math.round(box.top + 1 + deep(pen.most)) - 0.5
+  ctx.strokeStyle = pen.soft
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.moveTo(box.left, y)
+  ctx.lineTo(box.right, y)
+  ctx.stroke()
+}
+
+// ---- the picture they are drawn in
+
+// Something small to press on the glass. Enter and Space are its own,
+// whatever the host does with them, and the foot of the sheet says what
+// it is while it is pointed at or has the keyboard.
+const pressed = (ui, kind, run, hint) => {
+  const el = h(`button.${kind}`, {
+    type: 'button',
+    onclick: run,
+    onkeydown: (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) run()
+    }
+  })
+  ;['pointerenter', 'focus'].forEach((name) =>
+    el.addEventListener(name, () => ui.hint(...hint)))
+  ;['pointerleave', 'blur'].forEach((name) =>
+    el.addEventListener(name, () => ui.hint()))
+  return el
+}
+
+// How long the picture is, as three words on the glass.
+const lengthPick = (ui) => {
+  const options = PASTS.map((length) => {
+    const el = pressed(ui, 'kit-limit-length', () => ui.past.pick(length),
+      ['Length', 'How long the picture is, from its left edge to now. It ' +
+        'changes nothing in the sound, and is kept for every editor that ' +
+        'has it.'])
+    el.textContent = length
+    return el
+  })
+  const show = () => options.forEach((el, i) =>
+    el.setAttribute('aria-pressed', PASTS[i] === ui.past.now()))
+  window.addEventListener('kit-past', show)
+  show()
+  return h('div.kit-limit-lengths', {
+    role: 'group', 'aria-label': 'How long the picture is'
+  }, options)
+}
+
+// The most that was taken since the editor opened or since it was last
+// pressed, as words that start it again. It stands where the lane it
+// belongs to puts it.
+const mostKept = (ui, taken, changed) => {
+  let most = 0
+  let after = ''
+  const said = (db) => `${db.toFixed(1)} dB ${after}`
+  const el = pressed(ui, 'kit-limit-most', () => {
+    most = 0
+    show()
+    changed()
+  }, ['The most taken', 'The most that was taken at any moment since the ' +
+    'editor opened. Press it to start again.'])
+  const show = () => {
+    el.textContent = said(most)
+    el.setAttribute('aria-label',
+      `The most taken: ${most.toFixed(1)} dB. Start again`)
+  }
+  ui.store.on(({ levels }, prev) => {
+    if (levels === prev.levels || !prev.ready) return
+    const took = taken((meter) => levels[meter.index] ?? 0)
+    if (!(took > most)) return
+    most = took
+    show()
+  })
+  show()
+  el.hidden = true
+  return {
+    el,
+    now: () => most,
+    // At `x`, on the line of words at `y`; how wide it may ever be, so
+    // what stands after it never moves.
+    at: (pen, x, y, words) => {
+      if (words !== after) {
+        after = words
+        show()
+      }
+      el.hidden = false
+      el.style.left = `${x}px`
+      el.style.top = `${y - 12}px`
+      pen.ctx.font = `400 12px ${fontOf()}`
+      return pen.ctx.measureText(said(20)).width
+    }
+  }
+}
+
+// The moment being read, marked down every lane and over none of the
+// words above them. What is under the line is cleared either side of
+// it, so it shows on a column as well.
+const momentLine = (pen, lanes, back) => {
+  const step = pen.width / pen.columns
+  const x = pen.width - (back + 1) * step + Math.max(1.5, step * 0.66) / 2
+  const at = clamp(Math.round(x), 1, pen.width - 2)
+  pen.ctx.fillStyle = pen.ink
+  lanes.forEach(({ top, bottom }) => {
+    const [from, tall] = [top + OVER_LANE, bottom - top - OVER_LANE]
+    pen.ctx.clearRect(at - 1, from, 3, tall)
+    pen.ctx.fillRect(at, from, 1, tall)
+  })
+}
+
+// A limiter's picture. `draw(pen)` draws it as in `picture`, and its
+// pen has more. `pen.past(meter)` is that meter over the length that
+// was chosen, as `pen.columns` columns with the newest last, each the
+// highest in it, or the least with `{ least: true }`; in place of a
+// meter it takes `(at) => number`, worked out for each slot from
+// `at(meter)`. `pen.most` is the most that was taken, in dB, by
+// `opts.taken(at)`, and `pen.mostAt(x, y, words)` puts it on the glass
+// with `words` after it and gives back how much room it wants. Lanes
+// that are given a `name` are read by pointing: the picture stands
+// still for as long as it is pointed at, and `footWords`, which is
+// called last, says the moment. The arrow keys do the same from the
+// keyboard.
+export const limitPicture = (ui, draw, opts) => {
+  // The moment being read: the past as it stood when it was first
+  // pointed at, how many columns back, and which lane, by where the
+  // pointer is or by its number. Null while nothing is read.
+  let read = null
+  let lanes = []
+  const most = mostKept(ui, opts.taken, () => pic.refresh())
+  const lengths = lengthPick(ui)
+
+  const laneNow = () => read.lane ?? laneAt(lanes, read.y)
+  const agoOf = ({ seconds, columns }) => read.back * seconds / columns
+  const momentNow = (shape) => {
+    // With nothing drawn there is no moment to read.
+    if (!read || !lanes.some(({ count }) => count)) return null
+    const { name, count, says } = lanes[laneNow()]
+    const ago = agoOf(shape)
+    const i = count - 1 - read.back
+    return [`${name}, ${ago.toFixed(1)} s back`,
+      ...(i < 0 ? ['nothing heard'] : says(i))]
+  }
+
+  const paint = (pen) => {
+    const shape = pastShape(ui.past.now())
+    const past = read?.past ?? ui.past.all()
+    lanes = []
+    let placed = false
+    let said = null
+    draw({
+      ...pen,
+      columns: shape.columns,
+      lanes,
+      most: most.now(),
+      footRoom: pen.width - lengths.offsetWidth - 14,
+      past: (what, { least = false } = {}) => columnsOf(past, shape,
+        (slot) => {
+          const at = (meter) => slot[meter.index] ?? 0
+          return typeof what === 'function' ? what(at) : at(what)
+        }, least ? Math.min : Math.max),
+      mostAt: (x, y, words = 'at most') => {
+        placed = true
+        return most.at(pen, x, y, words)
+      },
+      reading: () => {
+        said = momentNow(shape)
+        return said
+      }
+    })
+    if (!placed) most.el.hidden = true
+    if (said) {
+      momentLine({ ...pen, columns: shape.columns }, lanes, read.back)
+    }
+    moment.setAttribute('aria-valuemax', shape.seconds)
+    moment.setAttribute('aria-valuenow',
+      said ? agoOf(shape).toFixed(1) : 0)
+    moment.setAttribute('aria-valuetext', said?.join(', ') ?? 'now')
+  }
+
+  const pic = picture(ui, paint, opts)
+  const reads = (next) => {
+    read = { past: read?.past ?? ui.past.all(), ...next }
+    pic.refresh()
+  }
+  const letGo = () => {
+    if (!read) return
+    read = null
+    pic.refresh()
+  }
+
+  // From the keyboard: left and right through the moments, up and down
+  // through the lanes. It lies over the picture and lets the pointer
+  // through, since a button or a slider inside a picture is not read.
+  const moment = h('div.kit-limit-moment', {
+    role: 'slider',
+    tabindex: 0,
+    'aria-label': 'A moment of the picture, in seconds back from its end',
+    'aria-valuemin': 0
+  })
+  moment.addEventListener('keydown', (event) => {
+    const { columns } = pastShape(ui.past.now())
+    const far = event.shiftKey ? 10 : 1
+    const across = {
+      ArrowLeft: (back) => back + far,
+      ArrowRight: (back) => back - far,
+      Home: () => columns - 1,
+      End: () => 0
+    }[event.key]
+    const down = { ArrowUp: -1, ArrowDown: 1 }[event.key]
+    // Escape goes back to now, and only that: the next one hands the
+    // keyboard to the host.
+    if (event.key === 'Escape' && read) letGo()
+    else if (across || down) {
+      const back = across && read ? across(read.back) : read?.back
+      const lane = read ? laneNow() + (down ?? 0) : 0
+      reads({
+        back: clamp(back ?? (event.key === 'Home' ? columns - 1 : 0), 0,
+          columns - 1),
+        lane: clamp(lane, 0, Math.max(0, lanes.length - 1))
+      })
+    } else return
+    event.preventDefault()
+    event.stopPropagation()
+  })
+  moment.addEventListener('focus', () => ui.hint('A moment of the picture',
+    'Left and right go through it, Shift by ten, up and down from lane to ' +
+    'lane. Escape goes back to now.'))
+  moment.addEventListener('blur', () => { ui.hint(); letGo() })
+
+  const el = h('div.kit-limit', {}, pic, moment, most.el, lengths)
+  el.addEventListener('pointermove', (event) => {
+    // Dragging the picture moves a setting, which is watched as it
+    // plays, and what is pressed on the glass is not a moment of it.
+    if (event.buttons || event.target.closest('button')) return letGo()
+    const box = pic.getBoundingClientRect()
+    if (!box.width || !box.height) return
+    const { columns } = pastShape(ui.past.now())
+    reads({
+      back: columnAt(event.clientX - box.left, box.width, columns),
+      y: (event.clientY - box.top) / box.height * pic.clientHeight
+    })
+  })
+  el.addEventListener('pointerdown', letGo)
+  el.addEventListener('pointerleave', letGo)
+  window.addEventListener('kit-past', () => { letGo(); pic.refresh() })
+  return el
 }
 
 // How the ceiling is held, in words that end at `x`: playing, and the

@@ -102,8 +102,10 @@ const STILL = `*, *::before, *::after {
 // with `text`.
 const standIn = (hello, theme) => `
 try { localStorage.setItem('kit-theme', ${JSON.stringify(theme)}) } catch {}
-// Each scene starts at the plugin's own density, whatever the last chose.
+// Each scene starts at the plugin's own density and with the shortest
+// past, whatever the last chose.
 try { localStorage.removeItem('kit-density') } catch {}
+try { localStorage.removeItem('kit-past') } catch {}
 window.posted = []
 window.find = (spec) => {
   if (typeof spec === 'string') return document.querySelector(spec)
@@ -319,6 +321,20 @@ export const STEPS = {
     await mouse(tab, 'mousePressed', point)
     await mouse(tab, 'mouseMoved', { x: point.x + dx, y: point.y + dy })
   },
+  // The pointer over a share of an element's box, for what is read by
+  // pointing. It is told and not moved: taking the shot moves the
+  // browser's own pointer, which would leave again.
+  pointAt: async (tab, [spec, [fx, fy]]) => {
+    await STEPS.away(tab)
+    await tab.evaluate(`(() => {
+      const r = window.find(${JSON.stringify(spec)}).getBoundingClientRect()
+      const [x, y] = [r.left + ${fx} * r.width, r.top + ${fy} * r.height]
+      return document.elementFromPoint(x, y).dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true, clientX: x, clientY: y
+        }))
+    })()`)
+  },
   // The same, and let go.
   clickAt: async (tab, [spec, [fx, fy]]) => {
     const box = await tab.evaluate(`(() => {
@@ -416,7 +432,10 @@ export const STEPS = {
   tell: (tab, [msg]) => tab.evaluate(
     `window.kit.receive(${JSON.stringify(msg)}) ?? true`
   ),
-  wait: (tab, [ms]) => new Promise((resolve) => setTimeout(resolve, ms))
+  // Many of them, one after the other.
+  told: (tab, [msgs]) => tab.evaluate(
+    `${JSON.stringify(msgs)}.forEach((msg) => window.kit.receive(msg)) ?? true`
+  )
 }
 
 // The box to capture: the union of what `crop` names, padded, inside

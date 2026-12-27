@@ -314,6 +314,78 @@ export const HOLD_MS = 2000
 // at the 30 a second the host sends.
 export const TRAIL = 120
 
+// ---- the past: the meters by the clock, for a picture of any length
+
+// `TRAIL` counts readings, and the timer that sends them is as slow as
+// 21 a second where it was asked for 30, so how long ago one was
+// cannot be told from it. The past is kept in slots of a thirtieth of
+// a second instead, filled by when the host says each reading was.
+const PAST_RATE = 30
+
+// How long a picture of the past may be, as it is chosen.
+export const PASTS = ['4 s', '10 s', '30 s']
+
+// A picture is so many columns, each of so many whole slots, so that
+// one that slides is never divided anew and nothing in it shimmers.
+const PAST_SHAPES = {
+  '4 s': { seconds: 4, per: 1, columns: 120 },
+  '10 s': { seconds: 10, per: 2, columns: 150 },
+  '30 s': { seconds: 30, per: 6, columns: 150 }
+}
+export const pastShape = (choice) =>
+  PAST_SHAPES[choice] ?? PAST_SHAPES[PASTS[0]]
+
+// The longest, and a column more, so its oldest is whole.
+const PAST_MOST = 30 * PAST_RATE + 6
+
+// What the meters were, slot by slot, oldest first, and how many slots
+// there have ever been. `hear` takes the levels, when they were read in
+// ms (one that does not say is the slot after the last), and whether
+// sound ran since the one before. The host says nothing while no meter
+// moves: while sound ran they stood as they were, and while none did
+// there was nothing, which is a slot of null.
+export const makePast = (most = PAST_MOST) => {
+  let past = { slots: [], count: 0 }
+  let last = null
+  let owed = 0
+  const hear = (levels, at = null, ran = true) => {
+    const timed = at !== null && last !== null
+    const due = timed ? owed + (at - last) * PAST_RATE / 1000 : 1
+    const count = Math.max(1, Math.round(due))
+    if (timed) owed = clamp(due - count, -1, 1)
+    if (at !== null) last = at
+    // A slot or two between is the timer being late, and no stop.
+    const before = ran || count < 4 ? past.slots.at(-1) ?? null : null
+    const between = Array(Math.min(count, most) - 1).fill(before)
+    past = {
+      slots: [...past.slots, ...between, levels].slice(-most),
+      count: past.count + count
+    }
+  }
+  return { hear, all: () => past }
+}
+
+// The past as columns, oldest first and no more than there is room
+// for: `read` makes a number of a slot's levels, or null for none, and
+// `pick` the one to show of a column's.
+export const columnsOf = (
+  { slots, count }, { per, columns }, read, pick = Math.max
+) => {
+  const first = count - slots.length
+  const from = Math.max(Math.floor(first / per),
+    Math.floor((count - 1) / per) - columns + 1)
+  return slots.reduce((shown, slot, i) => {
+    const at = Math.floor((first + i) / per) - from
+    if (at < 0) return shown
+    const value = slot === null ? null : read(slot)
+    const was = shown[at] ?? null
+    shown[at] = was === null || value === null
+      ? was ?? value
+      : pick(was, value)
+    return shown
+  }, [])
+}
+
 // The held peak after a reading of `level` at time `now`.
 export const held = (hold, level, now, ms = HOLD_MS) =>
   level >= hold.level || now - hold.at > ms ? { level, at: now } : hold
@@ -481,7 +553,8 @@ export const prefsFor = (saved) => Object.fromEntries(
     [key, PREFS[key].includes(saved?.[key]) ? saved[key] : standard])
 )
 
-// These and the theme and density are kept by the page, which one
+// These, the theme, the density and how long a picture of the past is
+// are kept by the page, which one
 // host's editors share. The host side keeps them too, each under its
 // own name in one small file, so they hold in every host and an
 // editor open somewhere else follows at once: the page says each as
@@ -489,6 +562,7 @@ export const prefsFor = (saved) => Object.fromEntries(
 const CHOSEN = {
   theme: ['light', 'dark', 'system'],
   density: DENSITIES,
+  past: PASTS,
   ...PREFS
 }
 // What the store calls having chosen nothing, where that has a name.
@@ -1248,6 +1322,9 @@ export const EMPTY = {
   values: [],
   texts: [],
   levels: [],
+  // When they were read, in ms from when the editor opened, or null
+  // from a host that does not say.
+  readAt: null,
   // The levels with how far over full scale they are still in them.
   peaks: [],
   levelTexts: [],
@@ -1344,7 +1421,12 @@ export const reduce = (state, msg) => {
     return { ...state, says: msg.texts ?? {} }
   }
   if (msg.type === 'meters') {
-    return { ...state, ...levelsOf(msg.levels), levelTexts: msg.levelTexts }
+    return {
+      ...state,
+      ...levelsOf(msg.levels),
+      levelTexts: msg.levelTexts,
+      readAt: msg.at ?? null
+    }
   }
   // The page's own move, shown at once in the page's own words; the
   // host's text follows within a tick.
@@ -1788,6 +1870,29 @@ const startDensity = (preferred, asked) => {
     densityFor(saved, preferred, densities)
 }
 
+// How long a picture of the past is: how it is looked at and no
+// setting of the sound, so it is kept as the density is, for every
+// editor that draws one.
+const PAST_KEY = 'kit-past'
+let pastChoice = PASTS[0]
+
+const startPast = () => {
+  let saved = null
+  try { saved = window.localStorage.getItem(PAST_KEY) } catch {}
+  pastChoice = PASTS.includes(saved) ? saved : PASTS[0]
+}
+
+const holdPast = (choice) => {
+  pastChoice = choice
+  try { window.localStorage.setItem(PAST_KEY, choice) } catch {}
+  window.dispatchEvent(new Event('kit-past'))
+}
+
+const setPast = (choice) => {
+  holdPast(choice)
+  say('past', choice)
+}
+
 const switchDensity = () => {
   const next = nextDensity(currentDensity(), densities)
   setDensity(next)
@@ -1816,6 +1921,7 @@ const myChoices = () => {
   return {
     theme: read(THEME_KEY),
     density: read(DENSITY_KEY),
+    past: read(PAST_KEY),
     ...Object.fromEntries(Object.entries(prefs)
       .filter(([key, choice]) => choice !== PREF_DEFAULTS[key]))
   }
@@ -1827,10 +1933,11 @@ const myChoices = () => {
 const hearChoices = (told) => {
   hearSongChoices(told)
   const { take, send } = choicesFor(told, myChoices())
-  const { theme, density, ...settings } = take
+  const { theme, density, past, ...settings } = take
   if (theme === 'system') forgetTheme()
   else if (theme) holdTheme(theme)
   if (density) holdDensity(density)
+  if (past) holdPast(past)
   if (Object.keys(settings).length) holdPrefs({ ...prefs, ...settings })
   if (Object.keys(take).length) window.dispatchEvent(new Event('kit-choices'))
   Object.entries(send).forEach(([name, value]) => say(name, value))
@@ -1908,8 +2015,11 @@ export const mount = (build, opts = {}) => {
   prefs = readPrefs()
   applyPrefs()
   let touched = null
-  // The last few seconds of every meter, a reading a tick.
+  // The last few seconds of every meter, a reading a tick, and the
+  // last half a minute by the clock.
   const trail = []
+  const past = makePast()
+  startPast()
   const store = makeStore()
   const session = makeSession(store)
   // What a person chose for every editor is the page's own business
@@ -1924,10 +2034,20 @@ export const mount = (build, opts = {}) => {
   window.kit = {
     receive, store, session, touched: () => touched, trail, tellSide, onSide
   }
+  // When the last reading was, and how much sound had gone by then, in
+  // ms: whether sound ran between two is told by whether it went on.
+  let then = null
   store.on((state, prev) => {
     if (state.levels === prev.levels || !prev.ready) return
     trail.push(state.levels)
     if (trail.length > TRAIL) trail.shift()
+    const at = state.readAt
+    const { at: gone, rate } = state.signal ?? {}
+    const sound = gone === undefined ? null : gone / rate * 1000
+    const told = then !== null && then.sound !== null && at !== null
+    past.hear(state.levels, at,
+      !told || sound - then.sound >= (at - then.at) / 2)
+    then = { at, sound }
   })
   // Escape puts an open panel away, and only that: the keyboard goes
   // back to the host on the next one.
@@ -1969,6 +2089,14 @@ export const mount = (build, opts = {}) => {
       // A meter's readings over the last few seconds, oldest first:
       // the one live thing the page hears of the sound itself.
       trail: (handle) => trail.map((levels) => levels[handle.index] ?? 0),
+      // The same by the clock and for longer (`makePast`), and how much
+      // of it a person has chosen to see: `kit-past` is said on the
+      // window when that changes.
+      past: {
+        all: past.all,
+        now: () => pastChoice,
+        pick: setPast
+      },
       touch: (key) => {
         touched = key
         window.dispatchEvent(new Event('kit-touch'))
