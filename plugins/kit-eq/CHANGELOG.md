@@ -1,5 +1,42 @@
 # Kit EQ: what changed
 
+## 0.10.0 (2026-12-27)
+
+- A line for each part of the sound: where bands work on the middle, the sides, the left or the right, each part has its own line in the picture, with its name by it.
+- Several bands at once: draw a box round their dots, or Shift-click them, and move, turn, reshape, switch off or take away all of them together. How far apart they are is kept, and each is one step to undo.
+- The picture works from the keyboard: arrows move the band, Ctrl with an arrow goes to the next, Ctrl+A chooses all, Enter switches off and Delete takes away.
+- Freeze holds the sound in the picture still while you look and set bands by it.
+- Grab a peak rings the pitches that stand out: press one to put a narrow band there, and drag as you press to pull it down.
+- A piano along the bottom, with the chosen band's key lit, and its pitch said as a note beside its Hz. Settings, under Look, puts the keys away.
+- Detail and pace of the sound, in Settings under Look: how narrow its columns are and how quickly they move.
+- See the sidechain: while a band set to Key is chosen, the sidechain is drawn as a stepped line, or the picture says it is silent.
+- Match tone: make this sound stand like another. It hears what you want from the sidechain or from what comes in here, then hears this sound, and places the bands that bring the one to the other. You choose how many bands and how much of the difference, and one undo takes them all back.
+- Wall: a low or high cut can be as steep as can be, with all that is three semitones past it over 90 dB down. The foot says how long it rings. In linear phase a low one needs a long Length to be as steep.
+- Straight line: a tilt can be one line from the bottom of hearing to the top, and the foot says how many dB an octave it is.
+- Width for a shelf: a 12 dB an octave shelf can slide or step, with a dip and a rise either side of a sharp one.
+- Auto gain takes back at once what your bands add to how loud it is, worked out from the bands, and says how much. Match still measures, and both can be on.
+- Stands out: a band that follows the level can turn down only the pitches in it that stand out, so a ringing note goes and the sound round it stays. It makes the plugin about 100 ms late while any band is set so, and the header says so.
+- The list of where the sidechain comes from shows only for a band with Key on.
+- The sidechain can be a pulse at the tempo or the notes played to Kit EQ, with no track behind it: pick either where you choose which sender it takes.
+- The Stereo sheet shows more. A faint line stays round all the sound has done since you opened it. Given the whole window, five bands say how alike the two sides are, the furthest each went, and which side was the louder over the last ten seconds; drag a line between two bands to move them.
+- A sidechain sent to Kit EQ can be waited for, in a render or always, so the two are on time whichever your host runs first. Your host is told. It works between programs at different sample rates too.
+- How loud the sidechain is taken can be set, by 24 dB either way, wherever it comes from.
+- Match catches up a second and a half after a big drop in level.
+- The presets Kit EQ comes with are tagged by what they are for, and your own can be sorted into folders on disk. Rename a preset of your own where you tag it, and its tags go with its file when you send it to someone. Copy all the settings from the menu on the preset's name and paste them into another Kit EQ, or drop a preset's file on the editor.
+- Fixed: with about thirty or more DAP plugins open at once on a busy Windows machine, one could bring the host down.
+- Every instance, in the header, has all the DAP plugins that are open, up to 256, in the order of your tracks. Each has a small live picture of what goes in and what comes out, its level and its main settings: bypass one, or choose one to have all it has in front of you. Pin the ones you are working on, show them alone, and keep a set of them under a name.
+- A and B, and what you can undo, are saved with your project: open the song next week and B is still there, and so are the steps back. One of A and B can be copied to the other: right-click it, or press the button beside them where there is room.
+- Settings can have every DAP plugin render at Best, play at its lightest, or play with the least delay, whatever each one is set to, and each has its own choice back when you stop.
+- Teach your hardware once: in Settings, under Controllers, Keep these has every new instance start with the controllers this one follows. A button on your controller can turn a switch over, or go to the next in a list, with each press.
+- F11, or Full screen in Settings, gives the editor the whole screen. Escape brings it back.
+- Kit EQ can have a theme of its own while every other plugin keeps theirs: Theme is for, in Settings. You can make a theme there too, with each colour seen as you pick it, or drop a theme's file on the editor to keep it and wear it.
+- Move one end of a link without the others: drag it with Alt held, or choose Move this one alone from its menu. It keeps the distance you leave it at, and still follows the rest.
+- The menu of a setting you have moved since its preset offers to put it back to what the preset has. What your host offers in groups opens there under each group's name, and the arrow keys walk the menu.
+- The bars of In and Out carry a small mark where the average over a third of a second is, beside the peak. The input counts clipped samples as the output does.
+- With help on, every button says what it does. The presets, their stars and tags, links and a Mix by bands said nothing before.
+- A panel taller than the sheet opens over the foot of the picture and no longer moves it, and one you widen opens wide the next time. Shut it and the keyboard is back on what opened it. An arrow key held down is one step to undo.
+- The VST3 no longer lets an old tail ring on when your host stops and starts it again.
+
 ## 0.9.0 (2026-12-26)
 
 - The window opens as large as you last left it, in any host.

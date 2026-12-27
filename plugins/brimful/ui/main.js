@@ -1,6 +1,6 @@
 // Brimful's editor. The glass shows what only this limiter does: the
 // sound in three bands, each as it came in, dim, and as it went on,
-// solid, over the last 4, 10 or 30 seconds, with the mark its gain
+// solid, over a stretch from 4 seconds to all since it was opened, with the mark its gain
 // rides it towards dashed across it; where each band now sits in the
 // balance against where it came in, in words beside it; and under them
 // what the ceiling took, with a thin line at the most it has taken, and

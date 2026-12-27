@@ -1,5 +1,5 @@
 // Kit Ceiling's editor. The glass shows the peaks about the ceiling
-// over the last 4, 10 or 30 seconds: as they came to it, dim, and as
+// over a stretch from 4 seconds to all since it was opened: as they came to it, dim, and as
 // they went on, solid, with the ceiling dashed across them. Under it,
 // what was taken off, hanging from a line of its own at a larger scale
 // with a thin line at the most that was taken, and in words that most,
