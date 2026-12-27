@@ -54,7 +54,7 @@ Only Drip Feed and Fall In were tried. The others are from reading their code.
 | Well Timed, Roshambo | How loud each harmonic is, in place of Tone's slope | Good, and next to free. The harmonics stay where they are, which both depend on |
 | Aftersound | The hammer: the sound put into the strings in place of its one-cycle blow | Likely good. A string has many modes, so what strikes it is heard, as it was not in a bubble |
 | Wound Bells | The body, but only three modes to a key | Fair. Its coils are too dear for more. Built since with one coil a key and the rest riding on it, which is neither (`docs/performance.md`) |
-| Inrush | The ring of its plates | Fair |
+| Inrush | The ring of its plates | Fair. Built since, but not so: rung by the hum the sounds were 1 to 3 dB apart, since a hum rings only what it stands on. The jump of a core switched on strikes the sound instead (`docs/performance.md`) |
 | Quench, Kindling | What the oscillator builds out of, in place of hiss | Poor for tone: a tuned tank has one mode, like the bubble |
 
 ## What it would take

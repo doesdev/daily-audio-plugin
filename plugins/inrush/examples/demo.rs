@@ -3,14 +3,18 @@
 //! WAV a setting worth hearing. Each plays the same phrase twice:
 //! first with every key switched on at the peak of its voltage and no
 //! memory, so each note is its hum and nothing more, then with the
-//! settings that show the inrush.
+//! settings that show the inrush. Six more, one for each sound the kit
+//! has, play it as it is, then with that sound struck by keys switched
+//! on near the peak, and then near the worst moment.
 
 use inrush::{
-    FILL, INRUSH, Inrush, LOOSE, MEMORY, OUTPUT, RELEASE, SETTLE, STACK, STACK_DECAY, TOUCH,
+    FILL, INRUSH, Inrush, LOOSE, MEMORY, OUTPUT, OWN, RELEASE, SETTLE, STACK, STACK_DECAY, TOUCH,
 };
-use kit::{Event, Plugin, Runner};
+use kit::{Event, Keep, Plugin, Runner};
+use kit_sound::{STARTERS, Sound};
 use kit_test::wav;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 const RATE: f32 = 48_000.0;
 const BLOCK: usize = 512;
@@ -39,8 +43,13 @@ const PHRASE: &[Note] = &[
 ];
 const LENGTH: f32 = 10.0;
 
-fn render(settings: &[(usize, f64)]) -> Vec<Vec<f32>> {
+fn render(settings: &[(usize, f64)], sound: Option<&Sound>) -> Vec<Vec<f32>> {
     let mut runner = Runner::<Inrush>::new(RATE, BLOCK);
+    if let Some(sound) = sound {
+        let keep = Arc::new(Keep::of::<Inrush>());
+        keep.load(sound.parts());
+        runner.keep(keep);
+    }
     for &(index, plain) in settings {
         runner.params[index] = Inrush::PARAMS[index].normalized(plain);
     }
@@ -107,12 +116,28 @@ fn main() -> std::io::Result<()> {
 
     for (name, settings) in demos {
         let plain = [settings, &[(INRUSH, 0.0), (MEMORY, 0.0)]].concat();
-        let (before, after) = (render(&plain), render(settings));
+        let (before, after) = (render(&plain, None), render(settings, None));
         let both: Vec<Vec<f32>> = (0..2)
             .map(|ch| before[ch].iter().chain(&after[ch]).copied().collect())
             .collect();
         let file = PathBuf::from(&out).join(format!("{name}.wav"));
         wav::write(&file, RATE as u32, &both)?;
+        println!("{}", file.display());
+    }
+    for one in &STARTERS {
+        let sound = one.sound();
+        let struck = |inrush| {
+            render(
+                &[(OUTPUT, 12.0), (OWN, 1.0), (INRUSH, inrush)],
+                Some(&sound),
+            )
+        };
+        let parts = [render(&[(OUTPUT, 12.0)], None), struck(25.0), struck(90.0)];
+        let whole: Vec<Vec<f32>> = (0..2)
+            .map(|ch| parts.iter().flat_map(|p| p[ch].iter().copied()).collect())
+            .collect();
+        let file = PathBuf::from(&out).join(format!("hum-then-{}.wav", one.key));
+        wav::write(&file, RATE as u32, &whole)?;
         println!("{}", file.display());
     }
     Ok(())

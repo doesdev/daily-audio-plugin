@@ -36,11 +36,11 @@
     },
     "character": {
       "verdict": "under",
-      "note": "The house look, and a voice neither leader has: a core switched on, growling an octave under until its flux settles. But one object and one stack of plates, where Chromaphone has two layers of eight resonators and effects and RipplerX nine models; no filter, envelope or effect past what the iron does; nobody has listened to it."
+      "note": "The house look, and a voice neither leader has: a core switched on, growling an octave under until its flux settles. A sound of a person's own can be bolted to the cores and is struck as each is switched on: the kit's six are 11.4 dB apart in tone on average as it opens and 14.2 with the plates tight, where its own six presets without one are 7.9. But one object, one stack of plates and one sound, where Chromaphone has two layers of eight resonators and effects and RipplerX nine models; no filter, envelope or effect past what the iron does; nobody has listened to it."
     },
     "presets": {
       "verdict": "under",
-      "note": "A handful that show the inrush, the memory and the plates. Chromaphone ships over a thousand."
+      "note": "Eleven that show the inrush, the memory and the plates, five of them on a sound they bring. Chromaphone ships over a thousand."
     }
   },
   "tools": {
@@ -61,6 +61,6 @@
     "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes",
     "send": true,
     "sent": "What moves its notes is their own flux in their own cores, which is the instrument: there is no other sound for a sidechain to bring in",
-    "brought": "It should have it, after Wound Bells: the stack of plates its hum rings is one pitch, and could be the overtones of a sound. The loose plate that rattles against the stack is worked out from that one pitch, and has to be worked out again for many"
+    "brought": true
   }
 }

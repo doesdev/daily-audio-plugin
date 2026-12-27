@@ -2,10 +2,16 @@
 //! each promise.
 
 use inrush::{
-    FILL, INRUSH, Inrush, KEYS, KEYS_AT, LOOSE, MEMORY, OFFSETS, RELEASE, RENDER, SETTLE, SPAN,
-    SWINGS, TOUCH, drawn, magnetised, offset_at_switch, stretch, swing_of,
+    FILL, INRUSH, Inrush, KEYS, KEYS_AT, LOOSE, MEMORY, OFFSETS, OWN, RELEASE, RENDER, RING,
+    SETTLE, SPAN, SWINGS, TOUCH, drawn, magnetised, offset_at_switch, stretch, swing_of,
 };
-use kit::{Event, Param, Plugin, Runner};
+use kit::{Event, Keep, Param, Plugin, Runner, Transport};
+use kit_sound::{STARTERS, Sound};
+use std::f64::consts::TAU;
+use std::sync::Arc;
+
+#[global_allocator]
+static COUNTING: kit_test::Counting = kit_test::Counting;
 
 const RATE: f32 = 48_000.0;
 const BLOCK: usize = 256;
@@ -379,4 +385,234 @@ fn high_passed(x: &[f32], hz: f32) -> Vec<f32> {
             .collect::<Vec<f32>>()
     };
     once(&once(x))
+}
+
+// Inrush holding `sound`, struck in place of nothing: Own is on unless
+// `settings` say otherwise.
+fn holding(settings: &[(usize, f64)], sound: &Sound) -> Runner<Inrush> {
+    let mut runner = with(&[&[(OWN, 1.0)], settings].concat());
+    let keep = Arc::new(Keep::of::<Inrush>());
+    keep.load(sound.parts());
+    runner.keep(keep);
+    runner
+}
+
+fn strike(settings: &[(usize, f64)], sound: &Sound, key: u8, seconds: f32) -> Vec<f32> {
+    let notes = [(0.0, [ON, key, 127])];
+    play_on(&mut holding(settings, sound), &notes, seconds).0
+}
+
+// Overtones that no hum has: on the note, and at 2.7 and 5.3 times it.
+fn odd() -> Sound {
+    let tones = [(220.0, 0.5, 1.2), (594.0, 0.4, 1.2), (1166.0, 0.3, 0.6)];
+    let made: Vec<f64> = (0..72_000)
+        .map(|i| i as f64 / kit_sound::RATE)
+        .map(|t| {
+            let one = |&(hz, tall, rings): &(f64, f64, f64)| {
+                tall * (TAU * hz * t).sin() * (-6.9078 * t / rings).exp()
+            };
+            tones.iter().map(one).sum()
+        })
+        .collect();
+    Sound::new("odd", &made).expect("a sound")
+}
+
+const FAR: f32 = 594.0 / 220.0;
+
+#[test]
+fn a_sound_changes_nothing_until_own_is_on_and_own_nothing_without_one() {
+    let as_it_was = held(&[], A2, 110, 0.6);
+    let notes = [(0.0, [ON, A2, 110])];
+    let off = play_on(&mut holding(&[(OWN, 0.0)], &odd()), &notes, 0.6).0;
+    let none = held(&[(OWN, 1.0)], A2, 110, 0.6);
+
+    assert!(off == as_it_was, "a sound that is not on is heard");
+    assert!(none == as_it_was, "Own with no sound is heard");
+}
+
+#[test]
+fn switched_on_a_key_rings_the_sound_at_its_own_pitch() {
+    for key in [A2, A3, 69] {
+        let far = hz_of(key) * FAR;
+        let with_none = at_hz(during(&held(&[], key, 127, 0.4), 0.05, 0.35), far);
+        let rung = at_hz(during(&strike(&[], &odd(), key, 0.4), 0.05, 0.35), far);
+
+        assert!(rung > 0.01, "key {key}: {rung}");
+        assert!(rung > 10.0 * with_none, "key {key}: {rung}, {with_none}");
+    }
+}
+
+#[test]
+fn the_further_off_centre_a_key_is_switched_on_the_harder_it_strikes() {
+    let rung = |inrush: f64| {
+        let set = [(INRUSH, inrush), (MEMORY, 0.0)];
+        at_hz(
+            during(&strike(&set, &odd(), A3, 0.4), 0.05, 0.35),
+            hz_of(A3) * FAR,
+        )
+    };
+    let (none, half, whole) = (rung(0.0), rung(50.0), rung(100.0));
+
+    assert!(none < 0.02 * whole, "at the peak it is not struck: {none}");
+    assert!(half > 0.3 * whole && half < 0.7 * whole, "{half}, {whole}");
+}
+
+#[test]
+fn with_memory_a_key_strikes_by_how_its_last_note_was_cut_off() {
+    // Cut off at the top of a swing, and half a swing on from there.
+    let second = |first_ms: f32| {
+        let set = [
+            (MEMORY, 100.0),
+            (INRUSH, 40.0),
+            (RELEASE, 5.0),
+            (TOUCH, 0.0),
+        ];
+        let off = first_ms / 1000.0;
+        let notes = [
+            (0.0, [ON, A3, 100]),
+            (off, [OFF, A3, 0]),
+            (off + 0.3, [ON, A3, 100]),
+        ];
+        let x = play_on(&mut holding(&set, &odd()), &notes, off + 0.7).0;
+        at_hz(during(&x, off + 0.35, off + 0.65), hz_of(A3) * FAR)
+    };
+    let swing = 1000.0 / 110.0;
+    let (one, other) = (second(swing * 38.25), second(swing * 38.75));
+    let (less, more) = (one.min(other), one.max(other));
+
+    assert!(more > 1.5 * less, "{one} one way, {other} the other");
+}
+
+#[test]
+fn a_struck_key_settles_onto_its_hum() {
+    let x = strike(&[(SETTLE, 200.0)], &odd(), A3, 4.0);
+    let late = during(&x, 3.5, 4.0);
+    let (hum, far) = (at_hz(late, hz_of(A3)), at_hz(late, hz_of(A3) * FAR));
+
+    assert!(hum > 3e-3, "the hum goes on: {hum}");
+    assert!(far < 0.01 * hum, "and the sound is gone: {far}");
+}
+
+// How loud `x` is at `hz`, faded in and out so that what is beside it
+// is not read as it.
+fn faded(x: &[f32], hz: f32) -> f32 {
+    let turn = std::f32::consts::TAU / x.len() as f32;
+    let fade = |(i, s): (usize, &f32)| s * (1.0 - (turn * i as f32).cos());
+    at_hz(&x.iter().enumerate().map(fade).collect::<Vec<_>>(), hz)
+}
+
+#[test]
+fn ring_is_how_long_a_sound_rings_against_how_long_it_did() {
+    // How far the far overtone falls in half a second. It rang 1.2 s.
+    let fell = |ring: f64| {
+        // With the hum taken out, which is louder than what is left.
+        let x = high_passed(&strike(&[(RING, ring)], &odd(), A3, 1.0), 450.0);
+        let at = |from| faded(during(&x, from, from + 0.1), hz_of(A3) * FAR);
+        20.0 * (at(0.1) / at(0.6)).log10()
+    };
+    for (ring, want) in [(100.0, 25.0), (50.0, 50.0), (400.0, 6.25)] {
+        let got = fell(ring);
+        assert!((got / want - 1.0).abs() < 0.02, "at {ring}%: {got} dB");
+    }
+}
+
+#[test]
+fn let_go_a_sound_dies_within_release() {
+    let set = [(RELEASE, 100.0), (RING, 400.0)];
+    let notes = [(0.0, [ON, A3, 100]), (0.5, [OFF, A3, 0])];
+    let x = play_on(&mut holding(&set, &odd()), &notes, 1.5).0;
+    let (sounding, after) = (rms(during(&x, 0.3, 0.5)), rms(during(&x, 0.9, 1.5)));
+
+    assert!(after < 1e-3 * sounding, "{sounding} held, {after} after");
+}
+
+#[test]
+fn loose_plates_rattle_on_a_sound_as_on_a_hum() {
+    let top = |loose: f64| {
+        let x = strike(&[(LOOSE, loose), (FILL, 100.0)], &odd(), A2, 1.0);
+        rms(&high_passed(&x, 6000.0))
+    };
+    let (tight, rattling) = (top(0.0), top(100.0));
+
+    assert!(rattling > 2.0 * tight, "{tight} tight, {rattling} loose");
+}
+
+#[test]
+fn eight_hard_notes_of_any_sound_are_no_taller_than_the_iron_alone() {
+    let keys = [33u8, 40, 45, 52, 57, 64, 69, 76];
+    let notes = keys.map(|key| (0.0, [ON, key, 127]));
+    let tall = |mut runner: Runner<Inrush>| {
+        let x = play_on(&mut runner, &notes, 1.0).0;
+        x.iter().fold(0.0f32, |m, s| m.max(s.abs()))
+    };
+    for loose in [0.0, 20.0, 100.0] {
+        let set = [(FILL, 100.0), (INRUSH, 100.0), (LOOSE, loose)];
+        let none = tall(with(&set));
+        for one in &STARTERS {
+            let peak = tall(holding(&set, &one.sound()));
+            println!("{}, loose {loose}: {peak}, with none {none}", one.name);
+
+            assert!(peak > 0.1 && peak <= none, "{}, {loose}: {peak}", one.name);
+        }
+    }
+}
+
+#[test]
+fn every_sound_is_about_as_loud_as_a_key_with_none() {
+    // As it is struck: wood is gone in a tenth of a second.
+    let none = rms(&held(&[], A3, 100, 0.05));
+    for one in &STARTERS {
+        let notes = [(0.0, [ON, A3, 100])];
+        let x = play_on(&mut holding(&[], &one.sound()), &notes, 0.05).0;
+        let by = 20.0 * (rms(&x) / none).log10();
+        println!("{}: {by:.1} dB", one.name);
+
+        assert!(by.abs() < 7.0, "{}: {by} dB", one.name);
+    }
+}
+
+#[test]
+fn a_note_rings_on_as_struck_when_its_sound_is_taken_out() {
+    let of = |taken: bool| {
+        let keep = Arc::new(Keep::of::<Inrush>());
+        keep.load(odd().parts());
+        let mut runner = with(&[(OWN, 1.0)]);
+        runner.keep(keep.clone());
+        let again = [(0.0, [ON, A3, 100])];
+        play_on(&mut runner, &again, 0.3);
+        if taken {
+            keep.remove(kit_sound::PART);
+        }
+        let on = play_on(&mut runner, &[], 0.3).0;
+        (on, play_on(&mut runner, &again, 0.3).0)
+    };
+    let (kept, taken) = (of(false), of(true));
+
+    assert!(rms(&kept.0) > 1e-3);
+    assert!(kept.0 == taken.0, "it rings on");
+    assert!(kept.1 != taken.1, "the next key has no sound");
+}
+
+#[test]
+fn a_sound_struck_allocates_nothing() {
+    let mut runner = holding(&[], &STARTERS[1].sound());
+    let mut left = 0;
+    let made = kit_test::allocations(|| {
+        for block in 0..200u32 {
+            if block % 20 == 0 {
+                let data = [ON, 40 + block as u8 / 4, 100];
+                runner.push(Event { offset: 3, data });
+            }
+            runner.run(
+                BLOCK,
+                Transport::default(),
+                |_, _, into| into.fill(0.0),
+                |_, _, from| left += from.len(),
+                |_| {},
+            );
+        }
+    });
+
+    assert!(left > 0);
+    assert_eq!(made, 0, "allocations or frees");
 }
