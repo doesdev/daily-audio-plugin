@@ -23,7 +23,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
-  alikeOf, clips, eqCurve, eqLive, eqMoved, leansOf, plainOf, sidesOf
+  EQ_STRAIGHT, EQ_WALL, alikeOf, clips, eqCurve, eqLive, eqMoved, leansOf,
+  plainOf, sidesOf
 } from '../kit/ui/kit.js'
 import { eachAlone } from './lib/browser.js'
 import { ROOT, exampleOf, pluginDir } from './lib/plugins.js'
@@ -359,13 +360,19 @@ export const soundAround = ({ params, meters, values, levels }, keyed) => {
     .map((key) => {
       const follows = plain(`${key}follows`) === 1
       const at = meters.findIndex((row) => row.key === `${key}moved`)
+      const shape = plain(`${key}shape`)
       return {
         on: plain(`${key}on`) === 1,
-        shape: plain(`${key}shape`),
+        shape,
         hz: plain(`${key}hz`),
         gain: plain(`${key}gain`) + (follows ? eqMoved(levels[at]) : 0),
         q: plain(`${key}q`),
-        slope: (plain(`${key}slope`) + 1) * 6,
+        slope: plain(`${key}wall`) === 1 && [3, 4].includes(shape)
+          ? EQ_WALL
+          : plain(`${key}straight`) === 1 && shape === 7
+            ? EQ_STRAIGHT
+            : (plain(`${key}slope`) + 1) * 6,
+        bend: plain(`${key}shelf`),
         bypass: plain(`${key}bypass`) === 1
       }
     })

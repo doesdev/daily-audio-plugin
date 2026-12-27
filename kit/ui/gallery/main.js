@@ -120,7 +120,7 @@ const PAGES = {
       glass(
         header(ui, { note: 'The kit\'s equaliser', extra: eq.phase }),
         stage(eq.picture)),
-      sheet(eq.row, eq.values, foot(ui, eq.foot))
+      sheet(eq.row, eq.values, foot(ui, eq.gain, eq.foot))
     ]
   },
   main: (ui) => [

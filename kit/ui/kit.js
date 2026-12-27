@@ -1492,9 +1492,17 @@ const [BELL, LOW_SHELF, HIGH_SHELF, LOW_CUT, HIGH_CUT, NOTCH, BAND_PASS, TILT] =
 
 // A cut's slope past all those: a wall, for a band that has it.
 export const EQ_WALL = Infinity
+// And a tilt's: one straight line, a fifth of its gain an octave.
+export const EQ_STRAIGHT = -1
+const STRAIGHT_FROM = 10
 const isCut = (shape) => shape === LOW_CUT || shape === HIGH_CUT
 const isShelf = (shape) =>
   shape === LOW_SHELF || shape === HIGH_SHELF || shape === TILT
+
+// Whether a band can follow the level: it has a gain, and is not a tilt
+// in a straight line, which is many filters in a row.
+export const eqCanFollow = ({ shape, slope }) => eqHasGain(shape) &&
+  !(shape === TILT && slope === EQ_STRAIGHT)
 
 // Whether a shape has a gain to set.
 export const eqHasGain = (shape) => shape === BELL || isShelf(shape)
@@ -1503,14 +1511,18 @@ export const eqHasGain = (shape) => shape === BELL || isShelf(shape)
 // shows them: a bell has a gain and a width, a shelf a gain and a
 // slope, a cut a slope and how much it rings, and the rest a width.
 // Where a cut can be a wall it says so last, and one that is has
-// neither slope nor ring.
-export const eqShows = (shape, wall) => {
+// neither slope nor ring; and a tilt that is a straight line has no
+// slope to choose. `bend` is whether a shelf has a width of its own.
+export const eqShows = (shape, wall, { straight, bend } = {}) => {
   if (isCut(shape)) {
     return wall === true
       ? ['hz', 'wall']
       : ['hz', 'slope', 'ring', ...(wall === false ? ['wall'] : [])]
   }
-  if (isShelf(shape)) return ['hz', 'gain', 'slope']
+  if (shape === TILT && straight) return ['hz', 'gain']
+  if (isShelf(shape)) {
+    return ['hz', 'gain', 'slope', ...(bend && shape !== TILT ? ['bend'] : [])]
+  }
   return shape === BELL ? ['hz', 'gain', 'q'] : ['hz', 'q']
 }
 
@@ -1518,6 +1530,7 @@ export const eqShows = (shape, wall) => {
 // sixteen or a wall, a shelf or a tilt 6 or 12, and the rest what they are.
 export const eqSlope = (shape, slope) => {
   const sixes = Math.max(1, Math.round(slope / 6)) * 6
+  if (shape === TILT && slope === EQ_STRAIGHT) return slope
   if (isCut(shape)) return slope === EQ_WALL ? slope : Math.min(96, sixes)
   return isShelf(shape) ? Math.min(12, sixes) : 12
 }
@@ -1567,7 +1580,13 @@ const eqPower = (band, hz) => {
   const power = eqPower2(x)
   const slope = eqSlope(band.shape, band.slope)
   const tilt = band.shape === TILT ? root * root : 1
-  const steep = Math.sqrt(root) / EQ_FLAT
+  // A 12 dB an octave shelf's bend, as wide as every one was before it
+  // could be set.
+  const steep = Math.sqrt(root) / (band.bend ?? EQ_FLAT)
+  if (band.shape === TILT && slope === EQ_STRAIGHT) {
+    return 10 ** (clamp(band.gain, -30, 30) *
+      Math.log2(Math.max(hz, STRAIGHT_FROM) / band.hz) / 50)
+  }
   switch (band.shape) {
     case BELL:
       return power([1, root / q, 1]) / power([1, 1 / (root * q), 1])
@@ -1599,6 +1618,30 @@ const eqPower = (band, hz) => {
 export const eqDb = (band, hz) => (band.on
   ? 10 * Math.log10(Math.max(1e-30, eqPower(band, hz)))
   : 0)
+
+// What turns the sound back down by as much as a set of bands turn it up,
+// in dB, worked out from them: `kit_dsp::EqMakeUp`, whose numbers these
+// are and which says what they stand for.
+const MAKE_UP = [
+  0.0071, 0.0129, 0.0213, 0.0315, 0.0424, 0.0524, 0.0606, 0.0597, 0.0567,
+  0.0527, 0.0482, 0.0437, 0.0395, 0.0357, 0.0325, 0.0302, 0.0294, 0.0305,
+  0.0334, 0.0358, 0.0359, 0.0340, 0.0311, 0.0280, 0.0250, 0.0223, 0.0198,
+  0.0178, 0.0158, 0.0141
+]
+const MIDDLE = 0.8
+export const eqMakeUp = (bands) => {
+  const louder = MAKE_UP.reduce((sum, counts, k) => {
+    const hz = 1000 * 2 ** ((k - 16) / 3)
+    const [both, left, right, mid, side] = EQ_PLACES.map((_, place) =>
+      10 ** (eqCurve(bands.filter((band) => band.place === place), hz) / 10))
+    return sum + counts * both * 0.5 * (left + right) *
+      (MIDDLE * mid + (1 - MIDDLE) * side)
+  }, 0)
+  return clamp(-10 * Math.log10(Math.max(1e-12, louder)), -30, 30)
+}
+
+// How long a wall at `hz` rings on for, in ms, until it is 60 dB down.
+export const eqWallRings = (hz) => 56600 / hz
 
 // What every band does together at a pitch.
 export const eqCurve = (bands, hz) =>
@@ -1960,9 +2003,10 @@ export const eqClear = (rects, [width, height], box = 36, opts = {}) => {
 // What the list of bands says of one beside its pitch.
 export const eqSays = (band) => {
   if (band.bypass) return 'off'
-  if (band.follows && eqHasGain(band.shape)) return 'follows level'
-  if (eqHasGain(band.shape)) return eqSaysDb(band.gain)
+  if (band.follows && eqCanFollow(band)) return 'follows level'
   const slope = eqSlope(band.shape, band.slope)
+  if (slope === EQ_STRAIGHT) return `${eqSaysDb(band.gain)}, straight`
+  if (eqHasGain(band.shape)) return eqSaysDb(band.gain)
   return isCut(band.shape)
     ? slope === EQ_WALL ? 'wall' : `${slope} dB/oct`
     : EQ_SHAPES[band.shape].toLowerCase()
@@ -1982,6 +2026,17 @@ export const eqLinearSays = (linear, following) => {
   }
   const [some, is] = [linear || 'None', linear === 1 ? 'is' : 'are']
   return `${some} of ${following} ${is} linear. ${where}`
+}
+
+// What a wall at `hz` costs, in words: how long it rings on for, or in
+// linear phase that some of it is before the sound.
+export const eqWallSays = (hz, linear) => {
+  if (linear) return 'Rings before and after'
+  const ms = eqWallRings(hz)
+  const long = ms >= 1000
+    ? `${(ms / 1000).toFixed(1)} s`
+    : `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`
+  return `Rings for ${long}`
 }
 
 // What the phase pill says: how the equaliser runs and what it costs.
@@ -12092,23 +12147,32 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
 // to listen to, and `opts.label` what the picture is called. Returns
 // its parts, for the page to place: `picture` for the glass, `row`,
 // `values` and `foot` for the sheet (the last inside the kit's
-// `foot`), and `phase`, the pill for the header, where the plugin has
-// the settings for it. `pick(n)` chooses a band and `picked()` says
+// `foot`), `phase`, the pill for the header, and `gain`, the pill of the
+// gain worked out from the bands, each where the plugin has the settings
+// for it. `pick(n)` chooses a band and `picked()` says
 // which is chosen.
 // Band `n` of the equaliser `set` as its settings have it. The kit's
 // own, in front of what is followed, follows no level itself.
 const eqRead = (ui, set, n) => {
   const at = (field) => ui.p[`${set}${n + 1}_${field}`]
   const plain = (field) => at(field).plain
+  const shape = plain('shape')
+  const sixes = (plain('slope') + 1) * 6
+  const [wall, straight] = ['wall', 'straight']
+    .map((field) => at(field)?.plain === 1)
+  // At 0.71 a shelf's bend is the one it always had, to the last digit.
+  const bend = at('shelf')?.plain ?? EQ_FLAT
+  const slope = wall && isCut(shape)
+    ? EQ_WALL
+    : straight && shape === TILT ? EQ_STRAIGHT : sixes
   return {
     on: plain('on') === 1,
     shape: plain('shape'),
     hz: plain('hz'),
     gain: plain('gain'),
     q: plain('q'),
-    slope: at('wall')?.plain === 1 && isCut(plain('shape'))
-      ? EQ_WALL
-      : (plain('slope') + 1) * 6,
+    slope,
+    ...(Math.abs(bend - EQ_FLAT) > 0.005 ? { bend } : {}),
     place: plain('place'),
     follows: at('follows')?.plain === 1,
     range: at('range')?.plain ?? 0,
@@ -12221,8 +12285,11 @@ export const equaliser = (ui, opts = {}) => {
   // of, their distances kept, as one gesture and one step to undo.
   const takes = (field, n) => {
     const band = read(n)
-    if (LEVELS.includes(field)) return band.follows && eqHasGain(band.shape)
-    if (field === 'gain' || field === 'follows') return eqHasGain(band.shape)
+    if (LEVELS.includes(field)) return band.follows && eqCanFollow(band)
+    if (field === 'follows') return eqCanFollow(band)
+    if (field === 'gain') return eqHasGain(band.shape)
+    if (field === 'straight') return band.shape === TILT
+    if (field === 'shelf') return isShelf(band.shape) && band.shape !== TILT
     const shown = eqShows(band.shape, band.slope === EQ_WALL)
     if (field === 'q') return shown.includes('q') || shown.includes('ring')
     return field !== 'wall' || isCut(band.shape)
@@ -12316,6 +12383,7 @@ export const equaliser = (ui, opts = {}) => {
     ...(canMove ? { follows: 0 } : {}),
     ...(at(n, 'bypass') ? { bypass: 0 } : {}),
     ...(at(n, 'wall') ? { wall: 0 } : {}),
+    ...(at(n, 'straight') ? { straight: 0, shelf: 0.71 } : {}),
     ...fields
   })
   const add = (hz = 1000, db = 0) => {
@@ -12631,7 +12699,7 @@ export const equaliser = (ui, opts = {}) => {
       ctx.globalAlpha = 0.22
       line(chosenShape(), { fill: true })
       ctx.globalAlpha = 1
-    } else if (shown && band.follows && eqHasGain(band.shape)) {
+    } else if (shown && band.follows && eqCanFollow(band)) {
       // A band that follows the level: faint where it was set, dotted
       // where it goes at most. The curve itself is where it is now.
       // On each curve it has a part in.
@@ -12956,7 +13024,7 @@ export const equaliser = (ui, opts = {}) => {
   const listensToKey = () => {
     const band = picked >= 0 ? read(picked) : null
     return Boolean(opts.key && set === 'eq' && band?.on && band.follows &&
-      band.keyed && !band.bypass && eqHasGain(band.shape))
+      band.keyed && !band.bypass && eqCanFollow(band))
   }
   const pianoTall = (width, height) => (prefs.piano === 'Shown' &&
     height >= PIANO_ROOM &&
@@ -13431,8 +13499,11 @@ export const equaliser = (ui, opts = {}) => {
       says: withUnit
     }),
     shape: menu(chosen('shape'), { ui }),
-    // Only the bands in front of what is followed can be one.
-    ...(at(0, 'wall') ? { wall: menu(chosen('wall'), { ui }) } : {})
+    // One of a plugin's own says so in the foot.
+    ...(at(0, 'wall') && set === KEY_EQ
+      ? { wall: menu(chosen('wall'), { ui }) }
+      : {}),
+    ...(at(0, 'shelf') ? { bend: value(chosen('shelf'), { ui }) } : {})
   }
   // The pitch as a note as well, drawn beside the name of the number
   // (kit.css) and no part of that name.
@@ -13469,7 +13540,43 @@ export const equaliser = (ui, opts = {}) => {
   const follow = canMove
     ? flag(chosen('follows'), { ui, title: 'Follows level' })
     : h('span')
-  const foot = h('span.kit-eq-foot', {}, ways, footLevel, follow)
+  // A cut's wall and a tilt's straight line, and what each comes to.
+  const walled = at(0, 'wall') && set !== KEY_EQ
+    ? flag(chosen('wall'), { ui, title: 'Wall' })
+    : h('span')
+  const straightened = at(0, 'straight')
+    ? flag(chosen('straight'), { ui, title: 'Straight line' })
+    : h('span')
+  const comesTo = h('span.kit-eq-comes')
+  const foot = h('span.kit-eq-foot', {}, ways, footLevel, comesTo, walled,
+    straightened, follow)
+  // The gain worked out from the bands, with how much it is.
+  const gained = ui.p.auto_gain
+    ? flag(ui.p.auto_gain, { ui, title: 'Auto gain' })
+    : null
+  const gainSaid = h('span.kit-eq-gain')
+  gained?.querySelector('button').append(gainSaid)
+  const showGain = () => {
+    if (!gained) return
+    const db = eqMakeUp(eqLive(all()))
+    const says = ui.p.auto_gain.plain === 1 ? ` ${eqSaysDb(db)}` : ''
+    if (gainSaid.textContent !== says) gainSaid.textContent = says
+  }
+  const showShape = () => {
+    const band = picked >= 0 ? read(picked) : null
+    const says = band?.slope === EQ_WALL
+      ? eqWallSays(band.hz, linearNow())
+      : band?.slope === EQ_STRAIGHT
+        ? `${eqSaysDb(band.gain / 5)} an octave`
+        : ''
+    if (comesTo.textContent !== says) comesTo.textContent = says
+    comesTo.hidden = !says || view === 'level'
+  }
+  store.on((state, prev) => {
+    if (state.values === prev.values) return
+    showGain()
+    showShape()
+  })
 
   const show = () => {
     const bands = all()
@@ -13478,7 +13585,7 @@ export const equaliser = (ui, opts = {}) => {
     if (!bands[picked]?.on) picked = order[0] ?? -1
     const none = picked < 0
     const band = none ? null : bands[picked]
-    const canFollow = canMove && !none && eqHasGain(band.shape)
+    const canFollow = canMove && !none && eqCanFollow(band)
     if (!canFollow || !band.follows) view = 'band'
     bandSaid.textContent = none
       ? 'No bands'
@@ -13529,9 +13636,18 @@ export const equaliser = (ui, opts = {}) => {
         ? [empty]
         : (view === 'level'
             ? level
-            : [...eqShows(band.shape, made.wall && band.slope === EQ_WALL)
-                .map((field) => made[field]), made.shape])))
+            : [...eqShows(band.shape,
+                at(0, 'wall') && band.slope === EQ_WALL, {
+                  straight: band.slope === EQ_STRAIGHT,
+                  bend: Boolean(made.bend) && band.slope === 12
+                }).flatMap((field) => made[field] ?? []), made.shape])))
+      values.dataset.many = String(view !== 'level' &&
+        values.children.length > 4)
     }
+    walled.hidden = none || !isCut(band.shape)
+    straightened.hidden = none || band.shape !== TILT
+    showShape()
+    showGain()
     // Which way is heard shows while listening, where there are two.
     ways.hidden = alone < 0 || linearNow()
     wayButtons.forEach(([name, button]) =>
@@ -13543,7 +13659,10 @@ export const equaliser = (ui, opts = {}) => {
   watchers.add(show)
   // A band switched on or off, reshaped or set to follow from anywhere
   // (the host, undo, a preset) is shown too.
-  const WATCHED = ['on', 'shape', 'hz', 'place', 'follows', 'bypass', 'wall']
+  const WATCHED = [
+    'on', 'shape', 'hz', 'place', 'follows', 'bypass', 'wall', 'straight',
+    'slope'
+  ]
   store.on((state, prev) => {
     if (state.values === prev.values) return
     const moved = Array.from({ length: count }, (_, n) => n).some((n) =>
@@ -13570,6 +13689,7 @@ export const equaliser = (ui, opts = {}) => {
     values,
     foot,
     phase: ui.p.eq_phase ? eqPhase(ui) : null,
+    gain: gained,
     pick,
     picked: () => picked,
     hear,

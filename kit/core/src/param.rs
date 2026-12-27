@@ -220,6 +220,17 @@ pub const fn level_match(id: u32) -> Param {
     )
 }
 
+/// A gain worked out from an equaliser's bands and not from the sound, Off
+/// or On, with this key: it takes back at once what they add to how loud a
+/// sound is on average. `kit_dsp::EqMakeUp` works it out, and the plugin
+/// turns what comes out of the bands by it before `Match` measures that, so
+/// the two can both be on.
+pub const fn auto_gain(id: u32) -> Param {
+    toggle(id, "auto_gain", "Auto gain", "Output", false).about(
+        "Turns the sound by as much as the bands make it louder or quieter, worked out from the bands as they are set. It is there at once and never moves with the sound; Match measures, and is nearer for the sound that is playing",
+    )
+}
+
 // ---- settings every plugin of a kind shares, so they mean the same
 // thing and sit in the same place everywhere
 

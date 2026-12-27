@@ -21,7 +21,8 @@ import {
   followNarrowed, followSays, followSnap, stillness,
   followedDb,
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
-  EQ_WALL, eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
+  EQ_STRAIGHT, EQ_WALL, eqCanFollow, eqMakeUp, eqWallSays, eqNew, eqOrder,
+  eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
   eqLinearSays, eqDot, eqColumns, eqLines, eqNamesAt, eqParts, EQ_PLACES,
   eqGoes, eqInBox, eqKeys, eqNote, eqPeaks, eqShifted, noteHz, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
@@ -1719,15 +1720,51 @@ test('the curve drawn is the analog one the engine is fitted to', (assert) => {
     [4, 1000, 0, 0.71, EQ_WALL, 1000, -3.0103],
     [4, 1000, 0, 9, EQ_WALL, 1100, -50.8842],
     [3, 1000, 0, 0.71, EQ_WALL, 1000 / 1.05, -27.6394],
-    [3, 1000, 0, 0.71, EQ_WALL, 500, -96.7309]
+    [3, 1000, 0, 0.71, EQ_WALL, 500, -96.7309],
+    // A tilt in a straight line, and shelves with a width of their own,
+    // whose own Q says nothing to them.
+    [7, 1000, 3, 0.71, EQ_STRAIGHT, 4000, 1.2],
+    [7, 1000, -5, 0.71, EQ_STRAIGHT, 62.5, 4.0],
+    [2, 1000, 9, 0.71, 12, 4000, 7.3349, 0.3],
+    [2, 1000, 9, 0.71, 12, 700, -2.4167, 1.6],
+    [1, 200, -6, 0.71, 12, 140, -7.8731, 1.6],
+    [2, 1000, 9, 0.71, 12, 1000, 4.5]
   ]
 
-  cases.forEach(([shape, hz, gain, q, slope, at, db]) => assert.true(
-    Math.abs(eqDb(eqBand({ shape, hz, gain, q, slope }), at) - db) < 0.001,
+  cases.forEach(([shape, hz, gain, q, slope, at, db, bend]) => assert.true(
+    Math.abs(eqDb(eqBand({ shape, hz, gain, q, slope, bend }), at) - db) <
+      0.001,
     `shape ${shape} at ${at}`
   ))
   assert.is(eqDb(eqBand({ on: false, gain: 12 }), 1000), 0)
   assert.is(eqDb(eqBand({ shape: 8 }), 500), 0)
+})
+
+test('the gain that makes up for bands is the one the engine turns by', (assert) => {
+  // The same bands and figures as the engine's own test
+  // (the_gain_that_makes_up_for_bands_is_the_one_the_page_says in
+  // kit/dsp/src/eq/make_up.rs).
+  const cases = [
+    [[], 0],
+    [[{ gain: 6, q: 1 }], -1.3947],
+    [[{ shape: 1, hz: 200, gain: -6 }], 1.5630],
+    [[{ shape: 2, hz: 4000, gain: 9 }, { hz: 300, gain: 4, q: 0.7, place: 3 }],
+      -3.4566],
+    [[{ gain: 12, q: 0.5, place: 4 }], -1.7897],
+    [[{ shape: 3, hz: 500, slope: EQ_WALL }], 3.4303],
+    [[{ gain: 24, on: false }], 0]
+  ]
+  cases.forEach(([bands, want]) => {
+    const got = eqMakeUp(bands.map(eqBand))
+    assert.true(Math.abs(got - want) < 0.001, `${got}, not ${want}`)
+  })
+})
+
+test('a wall says how long it rings', (assert) => {
+  assert.is(eqWallSays(60, false), 'Rings for 943 ms')
+  assert.is(eqWallSays(40, false), 'Rings for 1.4 s')
+  assert.is(eqWallSays(8000, false), 'Rings for 7.1 ms')
+  assert.is(eqWallSays(1000, true), 'Rings before and after')
 })
 
 test('bands add up to one curve', (assert) => {
@@ -1770,12 +1807,23 @@ test('each shape shows the numbers it is set by', (assert) => {
   assert.deepEqual(eqShows(3, false), ['hz', 'slope', 'ring', 'wall'])
   assert.deepEqual(eqShows(4, true), ['hz', 'wall'])
   assert.deepEqual(eqShows(0, false), ['hz', 'gain', 'q'])
+  // A tilt that is a straight line has no slope, and a shelf that can be
+  // as wide as asked says so last.
+  assert.deepEqual(eqShows(7, false, { straight: true }), ['hz', 'gain'])
+  assert.deepEqual(eqShows(2, false, { bend: true }),
+    ['hz', 'gain', 'slope', 'bend'])
+  assert.deepEqual(eqShows(7, false, { bend: true }), ['hz', 'gain', 'slope'])
+  // And a straight line cannot follow the level.
+  assert.deepEqual([[7, 12], [7, EQ_STRAIGHT], [2, 12], [3, 12]]
+    .map(([shape, slope]) => eqCanFollow({ shape, slope })),
+  [true, false, true, false])
 })
 
 test('a cut is any slope in sixes, a shelf 6 or 12, the rest 12', (assert) => {
   const cases = [
     [3, 96, 96], [4, 200, 96], [3, 20, 18], [1, 48, 12], [7, 6, 6], [0, 48, 12],
-    [3, EQ_WALL, EQ_WALL], [1, EQ_WALL, 12]
+    [3, EQ_WALL, EQ_WALL], [1, EQ_WALL, 12], [7, EQ_STRAIGHT, EQ_STRAIGHT],
+    [1, EQ_STRAIGHT, 6]
   ]
 
   cases.forEach(([shape, slope, want]) =>
@@ -1843,6 +1891,8 @@ test('a band says what it is in a few words', (assert) => {
   assert.is(eqSays(eqBand({ shape: 3, slope: 24 })), '24 dB/oct')
   assert.is(eqSays(eqBand({ shape: 3, slope: EQ_WALL })), 'wall')
   assert.is(eqSays(eqBand({ shape: 5 })), 'notch')
+  assert.is(eqSays(eqBand({ shape: 7, gain: 3, slope: EQ_STRAIGHT })),
+    '+3.0 dB, straight')
 })
 
 test('a bypassed band is on the glass and not in the curve', (assert) => {

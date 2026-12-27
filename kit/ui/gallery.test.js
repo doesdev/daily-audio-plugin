@@ -5466,6 +5466,10 @@ test('a band that follows the level has a second view, with how it follows', asy
     assert.deepEqual(await eqTitles(tab),
       ['Threshold', 'Range', 'Reach', 'Attack', 'Release', 'Moves when'],
       'set to follow, it shows how')
+    assert.is(await tab.evaluate(`new Set(
+      [...document.querySelector('.kit-eq-values').children]
+        .map((el) => Math.round(el.getBoundingClientRect().top))).size`), 1,
+    'all six in one line')
     assert.false(await tab.evaluate(
       'document.querySelector(".kit-eq-foot-level").hidden'))
 
@@ -5962,6 +5966,84 @@ test('how many bands a tone is matched with, and how much of it, can be said', a
     assert.is(await toneSaid(tab), 'No band is worth placing')
     // None of it was a step to undo.
     assert.is(await tab.evaluate('window.kit.session.canUndo'), false)
+  })
+})
+
+test('a cut can be a wall, which says how it rings', async (assert) => {
+  const names = `[...document.querySelectorAll('.kit-eq-values .kit-title')]
+    .map((el) => el.firstChild.textContent)`
+  const wall = { sel: '.kit-eq-foot .kit-option', text: 'Wall' }
+  const comes = '.kit-eq-comes'
+  await onEq([], async (tab) => {
+    // The first band is a low cut at 45 Hz.
+    assert.deepEqual(await tab.evaluate(names),
+      ['Frequency', 'Slope', 'Ring', 'Shape'])
+    await click(tab, wall)
+    assert.deepEqual(await tab.evaluate(names), ['Frequency', 'Shape'])
+    assert.is(await text(tab, comes), 'Rings before and after')
+    await STEPS.set(tab, ['eq_phase', 0])
+    assert.is(await text(tab, comes), 'Rings for 1.3 s')
+    await STEPS.set(tab, ['eq1_hz', 566])
+    assert.is(await text(tab, comes), 'Rings for 100 ms')
+    assert.deepEqual(await tab.evaluate(spills), [])
+    // A band that is no cut has nothing of it.
+    await STEPS.set(tab, ['eq1_shape', 0])
+    assert.is(await tab.evaluate(
+      `document.querySelector('${comes}').offsetParent`), null)
+    assert.is(await tab.evaluate(
+      `find(${JSON.stringify(wall)}).offsetParent`), null)
+  })
+})
+
+test('a tilt can be a straight line, which says how steep it is', async (assert) => {
+  const straight = { sel: '.kit-eq-foot .kit-option', text: 'Straight line' }
+  await onEq([], async (tab) => {
+    await STEPS.set(tab, ['eq1_shape', 7])
+    await STEPS.set(tab, ['eq1_gain', 6])
+    assert.true(await has(tab, '.kit-eq-values [data-key="eq1_slope"]'))
+    await click(tab, straight)
+    assert.is(await text(tab, '.kit-eq-comes'), '+1.2 dB an octave')
+    assert.false(await has(tab, '.kit-eq-values [data-key="eq1_slope"]'))
+    // It is many filters, and stays as it is set.
+    assert.is(await tab.evaluate(`find({
+      sel: '.kit-eq-foot .kit-option', text: 'Follows level'
+    }).offsetParent`), null)
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a 12 dB an octave shelf has a width of its own', async (assert) => {
+  const width = '.kit-eq-values [data-key="eq1_shelf"]'
+  await onEq([], async (tab) => {
+    await STEPS.set(tab, ['eq1_shape', 2])
+    await STEPS.set(tab, ['eq1_slope', 1])
+    assert.true(await has(tab, width))
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    // At 6 there is no bend to widen, and a tilt has none either.
+    await STEPS.set(tab, ['eq1_slope', 0])
+    assert.false(await has(tab, width))
+    await STEPS.set(tab, ['eq1_slope', 1])
+    await STEPS.set(tab, ['eq1_shape', 7])
+    assert.false(await has(tab, width))
+  })
+})
+
+test('auto gain says how much the bands are made up for, as they move', async (assert) => {
+  const gain = { sel: '.kit-option', text: 'Auto gain' }
+  const says = (tab) => tab.evaluate(
+    `find(${JSON.stringify(gain)}).textContent`)
+  await onEq([], async (tab) => {
+    assert.is(await says(tab), 'Auto gain', 'off, it does nothing')
+    await click(tab, gain)
+    const before = await says(tab)
+    assert.true(/^Auto gain [+-]\d+\.\d dB$/.test(before), before)
+    await STEPS.set(tab, ['eq3_gain', 12])
+    const db = (said) => Number(said.match(/[+-][\d.]+/)[0])
+    assert.true(db(await says(tab)) < db(before) - 1, await says(tab))
+    // One switched off counts for nothing.
+    await STEPS.set(tab, ['eq3_bypass', 1])
+    assert.true(db(await says(tab)) > db(before))
   })
 })
 

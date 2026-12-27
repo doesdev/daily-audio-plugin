@@ -3838,6 +3838,20 @@ div.kit-others {
 .kit-eq-values[data-view='level'] .kit-chooser {
   font-size: calc(var(--num) * 0.62);
 }
+/* A shelf with a width of its own is five. */
+.kit-eq-values[data-many='true'] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.kit-eq-values[data-many='true'] .kit-number {
+  font-size: calc(var(--num) * 0.9);
+}
+.kit-eq-values[data-many='true'] .kit-chooser {
+  font-size: calc(var(--num) * 0.54);
+  white-space: nowrap;
+}
+/* What a wall or a straight line comes to, beside its switch. */
+.kit-eq-comes { color: var(--soft); white-space: nowrap; }
+.kit-eq-gain { font-variant-numeric: tabular-nums; }
 /* While a tone is matched: what has been heard of each sound, with what
    hears it under it where a number has its line. */
 .kit-eq-heard .kit-options { align-self: flex-start; }
