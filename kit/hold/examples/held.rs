@@ -68,5 +68,11 @@ impl Plugin for Gain {
     }
 }
 
+/// How many have this library open, for a test to ask.
+#[unsafe(no_mangle)]
+pub extern "C" fn how_many_have_it_open() -> usize {
+    kit::leaving::inside()
+}
+
 kit_clap::export!(Gain);
 kit_vst3::export!(Gain);

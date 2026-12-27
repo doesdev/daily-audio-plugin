@@ -6,10 +6,15 @@
 //! from under any of them brings the host down. What it costs is a
 //! file that cannot be replaced until the host is closed, which is so
 //! in any host.
+//!
+//! It is told when it is done with all the same (`Library::leave`):
+//! some have threads to stop, and take the whole process down as it
+//! ends if they were never told to.
 
 use crate::{Format, Held, Refused, clap, vst3};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 /// What a plugin is, as its library lists it.
 #[derive(Debug, Clone, PartialEq)]
@@ -54,6 +59,16 @@ enum Inside {
     Vst3(vst3::Inside),
 }
 
+impl Inside {
+    // Told that it is done with, once.
+    fn leave(&self) {
+        match self {
+            Self::Clap(inside) => inside.leave(),
+            Self::Vst3(inside) => inside.leave(),
+        }
+    }
+}
+
 /// An open file of plugins.
 pub struct Library {
     file: PathBuf,
@@ -61,6 +76,9 @@ pub struct Library {
     inside: Inside,
     plugins: Vec<Listed>,
     alone: Option<unsafe extern "C" fn()>,
+    // Held by each plugin made from it that lives.
+    lives: Arc<()>,
+    left: AtomicBool,
 }
 
 // The factory may be asked from any thread, by the format's rules.
@@ -143,16 +161,40 @@ impl Library {
                 (Inside::Vst3(inside), listed)
             }
         };
-        let plugins = plugins.ok_or(Refused::NotAPlugin)?;
+        let Some(plugins) = plugins else {
+            inside.leave();
+            return Err(Refused::NotAPlugin);
+        };
         let made: &'static Self = Box::leak(Box::new(Self {
             file,
             format,
             inside,
             plugins,
             alone,
+            lives: Arc::default(),
+            left: AtomicBool::new(false),
         }));
         open.push(made);
         Ok(made)
+    }
+
+    /// Tells every library that nothing is held from any more that it is
+    /// done with, and how many were told. For as the program that holds
+    /// them ends, or the plugin that does is let go of. One that is asked
+    /// for again after is opened again.
+    pub fn leave() -> usize {
+        let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+        let before = open.len();
+        open.retain(|one| {
+            one.left.store(true, Ordering::SeqCst);
+            let lives = Arc::strong_count(&one.lives) > 1;
+            match lives {
+                true => one.left.store(false, Ordering::SeqCst),
+                false => one.inside.leave(),
+            }
+            lives
+        });
+        before - open.len()
     }
 
     fn is(&self, file: &Path, format: Format) -> bool {
@@ -196,9 +238,15 @@ impl Library {
     fn made(&self, id: &str, copy: bool) -> Result<Held, Refused> {
         let listed = self.plugins.iter().find(|one| one.id == id);
         let played = listed.ok_or(Refused::Unknown)?.is_instrument();
-        match &self.inside {
-            Inside::Clap(inside) => inside.make(id, copy).map(|held| Held::new(held, played)),
-            Inside::Vst3(inside) => inside.make(id, copy).map(|held| Held::new(held, played)),
+        let lives = self.lives.clone();
+        if self.left.load(Ordering::SeqCst) {
+            return Err(Refused::WouldNotStart);
         }
+        let mut held = match &self.inside {
+            Inside::Clap(inside) => Held::new(inside.make(id, copy)?, played),
+            Inside::Vst3(inside) => Held::new(inside.make(id, copy)?, played),
+        };
+        held.of_library(lives);
+        Ok(held)
     }
 }

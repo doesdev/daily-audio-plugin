@@ -20,6 +20,7 @@ use clap_sys::plugin::clap_plugin;
 use clap_sys::stream::{clap_istream, clap_ostream};
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::rc::Rc;
+use std::sync::Arc;
 
 // The plugin and its host, which both halves have.
 pub struct Made {
@@ -180,6 +181,10 @@ impl Held {
 }
 
 impl Holds for Held {
+    fn of_library(&mut self, lives: Arc<()>) {
+        self.owned.of_library(lives);
+    }
+
     fn shape(&self) -> Shape {
         self.shape.clone()
     }

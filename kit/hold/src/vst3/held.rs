@@ -449,6 +449,10 @@ fn has(info: &ParameterInfo, flag: i32) -> bool {
 }
 
 impl Holds for Held {
+    fn of_library(&mut self, lives: Arc<()>) {
+        self.owned.of_library(lives);
+    }
+
     fn shape(&self) -> Shape {
         self.shape.clone()
     }

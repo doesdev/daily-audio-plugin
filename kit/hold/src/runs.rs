@@ -43,16 +43,56 @@ pub enum What {
     End,
 }
 
+/// One channel of sound for a block, with room to spare on both sides.
+/// A plugin that writes past the end of its block, as some do that cut
+/// a block where a note falls, then spoils nothing of anybody's.
+pub(crate) struct Channel {
+    all: Vec<f32>,
+    from: usize,
+    block: usize,
+}
+
+// What the widest instructions there are would have a sound begin at.
+const ALIGNED: usize = 64;
+
+impl Channel {
+    fn new(block: usize) -> Self {
+        let spare = block.max(1024);
+        let all = vec![0.0f32; block + 2 * spare + ALIGNED];
+        let from = spare + all[spare..].as_ptr().align_offset(ALIGNED);
+        Self { all, from, block }
+    }
+
+    // Of all there is of it, and not of the block alone.
+    fn at(&mut self) -> *mut f32 {
+        self.all[self.from..].as_mut_ptr()
+    }
+}
+
+impl std::ops::Deref for Channel {
+    type Target = [f32];
+    fn deref(&self) -> &[f32] {
+        &self.all[self.from..self.from + self.block]
+    }
+}
+
+impl std::ops::DerefMut for Channel {
+    fn deref_mut(&mut self) -> &mut [f32] {
+        &mut self.all[self.from..self.from + self.block]
+    }
+}
+
 /// The ports of one side: each channel's sound, and where the plugin
 /// finds it.
 pub(crate) struct Ports {
-    pub sound: Vec<Vec<Vec<f32>>>,
+    pub sound: Vec<Vec<Channel>>,
     pub at: Vec<Vec<*mut f32>>,
 }
 
 impl Ports {
     fn of(channels: &[usize], block: usize) -> Self {
-        let each = |n: &usize| (vec![vec![0.0; block]; *n], vec![std::ptr::null_mut(); *n]);
+        let some = |n: usize| (0..n).map(|_| Channel::new(block)).collect::<Vec<_>>();
+        let each = |n: &usize| (some(*n), vec![std::ptr::null_mut(); *n]);
         let (sound, at) = channels.iter().map(each).unzip();
         Self { sound, at }
     }
@@ -62,7 +102,7 @@ impl Ports {
     pub fn point(&mut self) {
         let all = self.sound.iter_mut().flatten();
         let at = self.at.iter_mut().flatten();
-        all.zip(at).for_each(|(sound, at)| *at = sound.as_mut_ptr());
+        all.zip(at).for_each(|(sound, at)| *at = sound.at());
     }
 
     fn silence(&mut self) {
@@ -176,5 +216,30 @@ impl Runs {
     /// Has it forget what it has heard.
     pub fn reset(&mut self) {
         self.plays.reset();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_that_writes_past_its_block_spoils_no_other_channel() {
+        for block in [1, 17, 64, 512, 4096] {
+            let mut ports = Ports::of(&[2, 2], block);
+            ports.point();
+            let at: Vec<_> = ports.at.iter().flatten().copied().collect();
+            for (k, at) in at.iter().enumerate() {
+                assert_eq!(*at as usize % ALIGNED, 0, "{block}: channel {k}");
+                // The block, and as much again.
+                let written = unsafe { std::slice::from_raw_parts_mut(*at, 2 * block) };
+                written.fill(1.0 + k as f32);
+            }
+            for (k, channel) in ports.sound.iter().flatten().enumerate() {
+                assert_eq!(channel.len(), block);
+                let own = |x: &f32| *x == 1.0 + k as f32;
+                assert!(channel.iter().all(own), "{block}: channel {k}");
+            }
+        }
     }
 }

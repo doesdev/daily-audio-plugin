@@ -23,6 +23,7 @@ pub mod glance;
 mod home;
 mod keep;
 mod learn;
+pub mod leaving;
 mod less;
 pub mod level;
 pub mod link;

@@ -118,9 +118,17 @@ pub fn alone() {
     kit::send::alone();
 }
 
-/// Call from the library's deinit: frees what the editor registered.
+/// Call from the library's init.
+pub fn load() {
+    kit::leaving::came();
+}
+
+/// Call from the library's deinit: the last of these frees what the
+/// editor registered.
 pub fn unload() {
-    kit_webui::unregister();
+    if kit::leaving::went() {
+        kit_webui::unregister();
+    }
 }
 
 /// One plugin as a library lists it: what a host reads of it before
@@ -221,6 +229,7 @@ macro_rules! export {
             };
 
             unsafe extern "C" fn init(_: *const c_char) -> bool {
+                $crate::load();
                 true
             }
 

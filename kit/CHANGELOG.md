@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- **Holding a plugin is safer for whoever holds it:** `kit_hold` gives each channel of a held plugin room to spare on both sides, so one that writes past the end of its block spoils nothing else, and tells each file when it is done with (`Library::leave`), which some need or they take the whole process down as it ends. Tried with twenty-four plugins by other makers.
+- **A plugin's file can be open twice in one program,** by a host and by a plugin that holds others: it counts who has it open (`kit::leaving`), clears up only as the last one goes, and its editor opens again after that.
 - **A room rings as its line is drawn:** between two points of a reverb's decay the time is within 5% of a straight line from one to the other, about what an ear can tell, where it strayed by up to 12%. Points can stand a third of an octave apart, and any of them can be narrow, the ends and the middle too. A room asked for what it cannot give is turned down and never grows.
 - **A narrow point is met whatever stands beside it:** two hundred rooms drawn by chance, narrow points among wide ones, meet every point within 10%, and nineteen in twenty of them within 2%. Points far and unevenly apart keep near their line too.
 - **How far off a sound is from its room:** `Room.distance`. Near, the first echoes are clear and the room after them is low; at 1, which is where it starts, the room is what it was, to the last bit.

@@ -18,7 +18,7 @@ Closed the same day: the window's size, one menu on every setting, stepping thro
 
 Closed the same day: the kit's equaliser in front of what a sidechain plugin follows, a limiter's picture with a time to choose, the most taken held and any moment read, what went into an equaliser drawn behind what came out, and Wound Bells heard as a render will have it.
 
-1. Five plugins by other makers, CLAPs and VST3s, tried in Kit Chain (`held`), which is hours. It holds VST3s since the same day, tried with ours and with a strict one written for its tests.
+1. The notes a held plugin makes, handed to those after it in Kit Chain (`held`). Twenty-four VST3s by two other makers were tried in it on 27 December 2026, which found two faults, both mended (`docs/decisions/0024`). A CLAP by another maker is still to be tried: none was on the machine.
 
 Closed since, each now meeting its leaders: a plugin that oversamples heard quite as it will render, a ceiling whose release follows the sound and whose sides can part, one band of what is followed heard alone, the bass Sides from takes given to the middle, and oversampling with next to no delay for playing. That last was put here as asking for the dry sound to be bent in time with the wet wherever there is a Mix. It does not: only what a bend adds goes through the filters, and the sound goes round them, so the two were in line already.
 

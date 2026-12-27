@@ -36,3 +36,8 @@ crate-type = ["cdylib"]
 name = "kit-hold-plain"
 path = "examples/plain.rs"
 crate-type = ["cdylib"]
+
+# Tries whatever is in a file, for one of another maker's.
+[[example]]
+name = "kit-hold-tried"
+path = "examples/tried.rs"

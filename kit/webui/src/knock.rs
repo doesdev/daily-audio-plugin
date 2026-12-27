@@ -62,11 +62,8 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, w: usize, l: isize) -> i
 }
 
 fn register() {
-    static DONE: OnceLock<()> = OnceLock::new();
-    DONE.get_or_init(|| {
-        let class = WndClassW::plain(wndproc, class_name());
-        unsafe { RegisterClassW(&class) };
-    });
+    let class = WndClassW::plain(wndproc, class_name());
+    unsafe { RegisterClassW(&class) };
 }
 
 pub(crate) fn unregister() {

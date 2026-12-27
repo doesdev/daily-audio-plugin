@@ -53,6 +53,8 @@ pub struct Asked {
 /// What a format does for the half of a plugin that stays on the
 /// thread that made it. Each is as `Held` has it.
 pub(crate) trait Holds {
+    /// Tells it what to hold on to for as long as it lives.
+    fn of_library(&mut self, lives: Arc<()>);
     fn shape(&self) -> Shape;
     fn start(&mut self, rate: f64, block: usize) -> Result<Box<dyn Plays>, Refused>;
     fn tend(&self) -> Asked;
@@ -95,6 +97,9 @@ pub(crate) struct Owned<M: Made> {
     made: Arc<M>,
     // Between being made ready to play and being let rest.
     ready: bool,
+    // Says to its library that it lives, for as long as this is here:
+    // so it comes last.
+    lives: Option<Arc<()>>,
 }
 
 impl<M: Made> Owned<M> {
@@ -102,7 +107,12 @@ impl<M: Made> Owned<M> {
         Self {
             made: Arc::new(made),
             ready: false,
+            lives: None,
         }
+    }
+
+    pub fn of_library(&mut self, lives: Arc<()>) {
+        self.lives = Some(lives);
     }
 
     pub fn made(&self) -> &Arc<M> {
@@ -144,7 +154,7 @@ impl<M: Made> Drop for Owned<M> {
             // Its other half is still in the audio thread's hands: it
             // is left alive for good, which costs what it holds. To
             // free it would be to free what is being played.
-            false => std::mem::forget(self.made.clone()),
+            false => std::mem::forget((self.made.clone(), self.lives.take())),
         }
     }
 }
@@ -167,6 +177,10 @@ impl Held {
             inner: Box::new(inner),
             _here: PhantomData,
         }
+    }
+
+    pub(crate) fn of_library(&mut self, lives: Arc<()>) {
+        self.inner.of_library(lives);
     }
 
     /// A CLAP made by `make`, which is given its host. For a plugin
