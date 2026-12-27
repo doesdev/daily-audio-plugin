@@ -333,7 +333,9 @@ impl Plugin for KitLimiter {
                 None => mixed,
             };
             most = most.max(out_l.abs()).max(out_r.abs());
-            let heard_now = self.heard.next(self.matcher.came(0, left) + self.matcher.came(1, right));
+            let heard_now = self
+                .heard
+                .next(self.matcher.came(0, left) + self.matcher.came(1, right));
             let driven = [self.driven[0].next(l), self.driven[1].next(r)];
             // Each band as it went on, as late as what goes out, to be
             // heard alone.

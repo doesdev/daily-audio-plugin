@@ -404,7 +404,9 @@ impl Plugin for Undertow {
             // and so does what the level is matched to.
             let carried = self.bands.next(0, carried, wet);
             let passed = self.bands.wait(0, passed);
-            let heard_now = self.bands.wait(1, self.matcher.came(0, left) + self.matcher.came(1, right));
+            let heard_now = self
+                .bands
+                .wait(1, self.matcher.came(0, left) + self.matcher.came(1, right));
 
             self.lean = (self.lean - self.lean_fall).max(bias.abs() / REACH);
             swing = swing.max((carried * drive).abs() / REACH);

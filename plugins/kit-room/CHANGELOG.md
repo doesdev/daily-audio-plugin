@@ -9,7 +9,7 @@
 - A level over 0 dB says how far over it is, "+3.2 dB" for one, where it stopped at 0. The clip lamp can be put out with Enter or Space as well as by a click, and a screen reader is told whether it clipped.
 - Type a note for a pitch (A4, Bb3+20), or a multiple or a sum of what is there: x2, /2, ++3, --3. A run of the mouse wheel is one step to undo, and Always fine works for the wheel and the arrow keys as well as a drag.
 - Linked settings can keep the distance between them: choose Same distance where you link them.
-- Beside Out is how many samples have clipped, put back with the lamp by one click. Both are for what goes over full scale, and no longer for a sound held right at it.
+- Beside Out is how many samples have clipped, put back with the lamp by one click. Both are for what goes over full scale, and no longer for a sound held right at it. A level just under it reads 0, where it read -0.
 - The equaliser's picture shows what its bands do to your sound: a dash across each column is how loud that pitch was going in, over the column where the bands took some away and under its top where they added. Low notes are drawn far more finely, so 40 and 50 Hz are two notes and not one lump. **Before the equaliser**, in Settings under Look, puts the dashes away.
 - Each of the two equalisers now draws its own sound, where both drew what left the plugin.
 - A Predelay, from 0 to 250 ms: how long after the sound the room begins, which keeps a voice or a hit clear of its own room. It moves with no click and no slide in pitch, and the sound itself is never late. On the glass the room stands off the ground by as much, and you can drag the gap. It opens at 0, so your projects sound as they did.

@@ -34,7 +34,8 @@ pub fn says(fraction: f64) -> String {
     let db = fraction_to_db(fraction);
     match db >= 0.05 {
         true => format!("+{db:.1}"),
-        false => format!("{db:.0}"),
+        // Nought added, so what rounds to nought has no sign.
+        false => format!("{:.0}", db.round() + 0.0),
     }
 }
 
@@ -127,6 +128,8 @@ mod tests {
         let cases = [
             (-30.0, "-30"),
             (0.0, "0"),
+            // Nearer to it than half a dB is at it, with no sign.
+            (-0.3, "0"),
             // Too little over to be a tenth of anything.
             (0.04, "0"),
             (0.1, "+0.1"),

@@ -2642,6 +2642,13 @@ button.kit-zone-lamp { padding: 0; border: 0; }
    window it has room for the two edges as numbers to type, too. */
 .kit-sheet:not([data-wide]) .kit-follow-more { display: none; }
 .kit-sheet:not([data-wide]) .kit-follow-sheet { gap: 8px; }
+/* Beside the choices where there is room to read their names, and in a
+   row of their own where there is not. */
+.kit-sheet[data-wide] .kit-follow-row { flex-wrap: wrap; row-gap: 14px; }
+.kit-sheet[data-wide] .kit-follow-row .kit-values {
+  flex-basis: 230px;
+  max-width: 360px;
+}
 
 .kit-follow-strip .kit-strip-room { height: 44px; }
 .kit-sheet[data-wide] .kit-follow-strip .kit-strip-room { height: 150px; }

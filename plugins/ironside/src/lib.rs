@@ -484,7 +484,9 @@ impl Plugin for Ironside {
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top.
             let (out_l, out_r) = kit_dsp::decode(mid, side);
-            let came = self.bands.wait(0, self.matcher.came(0, left) + self.matcher.came(1, right));
+            let came = self
+                .bands
+                .wait(0, self.matcher.came(0, left) + self.matcher.came(1, right));
             let made = self.matcher.made(0, out_l) + self.matcher.made(1, out_r);
             let output = output * self.matcher.next(came, made, matching);
             // Soloing and weighing the halves come last.

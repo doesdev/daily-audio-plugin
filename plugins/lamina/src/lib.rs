@@ -583,7 +583,8 @@ impl Plugin for Lamina {
             let output = self.output.next(output);
             // What came in, before Input: matching holds the level
             // going out to it.
-            let came = self.matcher.came(0, sample(block, 0, i)) + self.matcher.came(1, sample(block, 1, i));
+            let came = self.matcher.came(0, sample(block, 0, i))
+                + self.matcher.came(1, sample(block, 1, i));
             let gain_in = self.gain_in.next(gain_in);
             let ins = [sample(block, 0, i) * gain_in, sample(block, 1, i) * gain_in];
             let mut outs = [0.0f32; 2];

@@ -541,7 +541,8 @@ impl Plugin for ConeRider {
         for i in 0..block.frames() {
             // What came in, before Input: matching holds the level
             // going out to this, so Input then only pushes the cone.
-            let came = self.matcher.came(0, sample(block, 0, i)) + self.matcher.came(1, sample(block, 1, i));
+            let came = self.matcher.came(0, sample(block, 0, i))
+                + self.matcher.came(1, sample(block, 1, i));
             let output = self.output.next(output);
             let (gain_in, throw) = (self.gain_in.next(gain_in), self.throw.next(throw));
             let ride_mid = self.ride_mid.next(ride_mid);

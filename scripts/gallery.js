@@ -590,6 +590,8 @@ export const SCENES = [
       }],
       ['click', '.kit-preset'],
       ['click', '.kit-preset-drop[aria-label*="Old one"]'],
+      // Back to the top, which reaching the last of them scrolled off.
+      ['wheel', '.kit-preset-list', 3],
       ['away']
     ]
   },

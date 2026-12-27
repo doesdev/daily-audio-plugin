@@ -2865,6 +2865,16 @@ test('the Sidechain sheet fits as it sits, and given the whole window shows its 
     assert.true(await tab.evaluate(shown(`.kit-follow-sheet ${key('key_from')}`)))
     assert.true(await tab.evaluate(shown(`.kit-follow-sheet ${key('key_to')}`)))
     assert.deepEqual(await tab.evaluate(spills), [])
+    // Every name is read whole: none is wider than its own place.
+    assert.deepEqual(await tab.evaluate(`
+      [...document.querySelectorAll('.kit-follow-more .kit-title')]
+        .filter((el) => {
+          const words = document.createRange()
+          words.selectNodeContents(el)
+          const place = el.closest('.kit-value-of, .kit-control')
+            .getBoundingClientRect()
+          return words.getBoundingClientRect().right > place.right + 1
+        }).map((el) => el.textContent)`), [])
   })
 })
 
