@@ -121,6 +121,19 @@ The steeper filters for rendering cost within a tenth of these. The valve is thr
 
 Taking the valve's offset off (`docs/tone.md`, "The offset") adds about a sixth to these, measured on 25 December 2026 on another machine, before and after: 0.02% of a core at the plain rate, 0.10% at 4 times, 0.18% at 8 and 0.35% at 16. The same for the other two that have it, on a 55 Hz note with noise in both channels: Ironside from 0.52% to 0.59% as it opens and 3.4% to 4.0% in a render at its best, and Small Hours from 1.0% to 1.2% and 15.5% to 18.2%. Yoke EQ, for its shelves, goes from 1.3% to 1.4% and 20.1% to 21.3%.
 
+Steel costs more at Auto since 26 December 2026, when Auto began to give it the rate it needs (`docs/quality.md`, "Auto"). One channel of a loud made mix at 48 kHz, release build, the old code and the new timed by turns on a machine with other work on it, the best of many runs:
+
+| Bend | Auto before | Auto now | Rates before (1, 2, 4, 8, 16) | Rates now |
+| --- | --- | --- | --- | --- |
+| A core, nickel, Drive a half | 0.36% | 0.34% | 12, 88, 0, 0, 0% of the time | the same |
+| A core, Iron 30%, Drive a half | 0.36% | 0.85% | 12, 88, 0, 0, 0% | 0, 29, 71, 0, 0% |
+| A core, steel, Drive a half | 0.35% | 1.27% | 12, 88, 0, 0, 0% | 0, 1, 44, 54, 0% |
+| A core, steel, full Drive | 0.54% | 0.93% | 0, 65, 35, 0, 0% | 0, 1, 95, 3, 0% |
+| Three coils, Iron 30%, Drive 70% | 0.94% | 2.19% | 47, 53, 0, 0, 0% | 1, 47, 52, 0, 0% |
+| Three coils, steel, Drive 70% | 0.98% | 1.08% | 47, 53, 0, 0, 0% | the same |
+
+Working a core's lag between the samples is about 0.12% of that at any rate held up to 4 times, and a tenth of the whole at 16. Nearly every sample takes a short way through it, standing well inside its play or being dragged steadily on; looking ahead on every sample cost five times as much. For the old lag to have folded as little, a steel core would have run at 16 times throughout, 2.9%, and still not have reached the floor.
+
 Two things were measured on the way:
 
 - **A second build for AVX2 was no faster.** The filter sums were laid out eight abreast, compiled once for any x86-64 and once for AVX2, and chosen by asking the processor. A sum of 56 took 8.6 ns the plain way and 9.2 ns the wide way, and the filters as a whole were the same to within the noise. The plain build already does them four at a time, and at these lengths the adding up at the end is what takes the time. The second build was taken out.
@@ -165,6 +178,12 @@ The room is no longer the cost to chase: the velvet feedback matrix `docs/reverb
 ## The equaliser
 
 `kit_dsp::Eq` costs 0.10% of a core for a bell on both sides at 48 kHz, 0.35% for eight and 0.98% for twenty-four, all in doubles; 0.05% of each is the one section that puts the top right. Making a bell's sections is about 110 ns, so a band set once a block is free; one set anew every sample is 1.09% a band, nearly all of it the making. A band that follows the level is 0.36%, and eight of them 2.8%. In linear phase it is 0.71% at 40 ms and 1.03% at 340 ms whatever the bands, twice that with a band on the middle or sides, and about 3% more while a change is worked out; the slowest 16 samples are within budget to 680 ms at 48 kHz and 340 ms at 96 kHz, now that the long filter's largest pieces are summed a little every block (`docs/eq.md`, "Linear phase"). A band that follows the level in linear phase costs as much again: 1.0% at 85 ms. Making a steep high cut put high takes 6 microseconds, against half of one lower down. Running a whole block through one band before the next was tried and was no quicker, so there is one way in, a sample at a time. `docs/eq.md` has the table.
+
+## The sound round an equaliser
+
+What the picture of an equaliser draws of the sound (`docs/eq.md`, "The sound behind the curve"), measured on 26 December 2026 in a release build on a current Windows machine that was busy with other builds, so these are on the high side. On the audio thread, copying what goes in and comes out into rings: 0.006% of a core for each equaliser at 48 kHz, with nothing allocated and nothing waited on. On the editor's thread, one reading of pitch is 0.19 to 0.25 ms at 48 kHz, 0.33 to 0.37 at 96 and 0.51 to 0.63 at 192; there are two for each picture, before and after, about thirty times a second, so about 1.2% of a core at 48 kHz while an editor is up and none otherwise. The page used to work out a coarser one itself, for the sound after alone, in 0.57 ms. The rings are 256 KB for each equaliser to 48 kHz, 512 at 96 and 1 MB at 192.
+
+To see it again: `DAP_MEASURE=1 cargo test --release -p kit-webui what_a_reading -- --ignored --nocapture`.
 
 ## The full paths, played
 
@@ -239,7 +258,7 @@ Brimful (9 December 2026) is the kit's ceiling (`kit_dsp::Ceiling`) after its th
 - Over 64 kHz the true peak reading takes off what lies above 22 kHz, not 92% of the way to the top, so its filter is as short in time as at 48 kHz, and reads with 16 taps a point where it reads with 128 at the plain rates: there is nothing between the samples up there that fewer taps miss.
 - The waits are plain rings that are read where they are written, not a delay line that works out its place by remainder each sample.
 
-In the release build, timed three times the same afternoon on a machine that was busy: 3.3% to 5.6% at 48 kHz in blocks of 64, and 4.2% to 5.3% at 96 kHz in blocks of 4,096. Timed alone at 48 kHz the bands are about 1.1% and the ceiling with true peak about 2%; with true peak off the ceiling is next to nothing.
+In the release build, timed three times the same afternoon on a machine that was busy: 3.3% to 5.6% at 48 kHz in blocks of 64, and 4.2% to 5.3% at 96 kHz in blocks of 4,096. Timed alone at 48 kHz the bands are about 1.1% and the ceiling with true peak about 2%; with true peak off the ceiling is next to nothing. Reading by the standard's printed filter as well (26 December 2026) cost nothing that can be told from the noise, 1.67% before and 1.69% after: each short reading and the one with its taps backwards are now one pair of sums.
 
 The budget check never moves a setting, and moving one is where the bands were dear. A border moved while playing had its new filter worked out in one block, an inverse transform of 8,192 points at 96 kHz, and again in every block while the last move was still being crossed to. Timed as the check times, each block the middle of five runs, in the check's build, with the low border moved every 400 blocks of 16 at 96 kHz: the block of the move took 118% of its length, a dropout. The filter is now worked out a part a block, the same to the bit (`kit_dsp::BandRide`), and the worst block with the same moves takes 31%, against 17% with nothing moved.
 

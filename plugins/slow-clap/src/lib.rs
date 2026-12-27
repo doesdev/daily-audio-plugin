@@ -306,8 +306,8 @@ impl Plugin for SlowClap {
                 for (ch, out) in outs.iter_mut().enumerate() {
                     let dry = ins[ch][i];
                     *out = self.bands.next(ch, dry, dry + claps[ch][i]);
-                    came += dry * dry;
-                    made += *out * *out;
+                    came += self.matcher.came(ch, dry);
+                    made += self.matcher.made(ch, *out);
                 }
                 // What it is matched to waits as long as the Mix is late.
                 let came = self.bands.wait(0, came);

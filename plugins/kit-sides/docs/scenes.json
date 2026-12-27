@@ -5,7 +5,9 @@
    "input": 0.8,
    "level": 0.78,
    "mid": 0.78,
-   "side": 0.55
+   "side": 0.55,
+   "mid_out": 0.78,
+   "side_out": 0.55
   }
  },
  {
@@ -15,7 +17,9 @@
    "input": 0.8,
    "level": 0.78,
    "mid": 0.78,
-   "side": 0.55
+   "side": 0.55,
+   "mid_out": 0.78,
+   "side_out": 0.55
   }
  },
  {
@@ -25,6 +29,8 @@
    "level": 0.78,
    "mid": 0.78,
    "side": 0.55,
+   "mid_out": 0.78,
+   "side_out": 0,
    "listen": "Mid"
   }
  },
@@ -34,7 +40,9 @@
    "input": 0.8,
    "level": 0.78,
    "mid": 0.78,
-   "side": 0.55
+   "side": 0.55,
+   "mid_out": 0.78,
+   "side_out": 0.246
   },
   "steps": [
    [
@@ -51,7 +59,9 @@
    "input": 0.8,
    "level": 0.78,
    "mid": 0.78,
-   "side": 0.74
+   "side": 0.74,
+   "mid_out": 0.78,
+   "side_out": 0.66
   },
   "steps": [
    [
@@ -68,7 +78,9 @@
    "input": 0.8,
    "level": 0.78,
    "mid": 0.78,
-   "side": 0.55
+   "side": 0.55,
+   "mid_out": 0.78,
+   "side_out": 0.55
   },
   "steps": [
    [
@@ -91,6 +103,8 @@
    "level": 0.78,
    "mid": 0.78,
    "side": 0.55,
+   "mid_out": 0.78,
+   "side_out": 0.52,
    "sides_from": 120
   },
   "steps": [

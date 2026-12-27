@@ -26,7 +26,7 @@ Drag a dot across for its band's pitch and up for its gain; hold Shift for a ten
 
 ### Setting things
 
-The sheet has three tabs: one for each band and one for the core. Drag a number to change it, hold Shift for fine, double-click it to type one, or double-click its line for the default.
+The sheet has three tabs: one for each band and one for the core. Drag a number to change it, hold Shift for fine, double-click it to type one, or double-click its line for the default. A pitch can be a note, `A4`. Typing `x2`, `/2`, `++3` or `--3` works from what is there.
 
 ![The sides' tab, in the light theme](images/light.png)
 
@@ -74,7 +74,9 @@ Coil, at the foot, opens the core by itself: Drive, Size and Iron, the same thre
 
 **Listen**, the three pills over the knob, plays both halves, the middle alone or the sides alone. The Stereo sheet, from the header, has **Sides from**: below that pitch the sides are taken away, to keep bass in the middle.
 
-**Input** and **Output** are the knob of two rings beside the meters, and **Link levels** ties them so that pushing the input harder does not make it louder. **Match**, the two bars on the header, holds the level going out to the level coming in. **Bypass** is the power button.
+Under the pills **Alike** says how alike the left and the right are, from -1 to +1, over the last third of a second. Below 0 they work against each other, and it turns red: on a single speaker some of the sound will vanish. **Leans** says which side is louder and by how much: L 2.0 is the left by 2 dB. Both only read the sound.
+
+**Input** and **Output** are the knob of two rings beside the meters, and **Link levels** ties them so that pushing the input harder does not make it louder. **Match**, the two bars on the header, holds how loud it goes out to how loud it came in. **Bypass** is the power button.
 
 **Oversampling** and **When rendering**, in Settings, set the rate the coils run at. Both halves always run at the same rate, so neither is later than the other.
 
@@ -120,6 +122,6 @@ This all stays on your computer, in the folder `%APPDATA%\doesdev\Songs`. Bifila
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end. **Same value**, where the panel starts, keeps them at one value. **Same distance** lets each stand where it is and moves them together, and one that meets the end of its range goes back to its distance when there is room.
 
 Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project. Each instance is listed by the track it is on and then its plugin, as in "Drum Bus, Undertow". Where a host does not tell a plugin its track, or two would read alike, they are numbered in the order they were added.

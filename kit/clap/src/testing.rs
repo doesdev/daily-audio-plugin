@@ -337,6 +337,32 @@ impl Host {
         unsafe { ext.as_ref() }.expect("the extension")
     }
 
+    /// Opens the editor in a hidden window, drags it to `drag` and
+    /// shuts it: the size it asked to be opened at.
+    #[cfg(windows)]
+    pub fn open_window(&self, drag: Option<(u32, u32)>) -> (u32, u32) {
+        use clap_sys::ext::gui::*;
+        let gui = self.extension::<clap_plugin_gui>(CLAP_EXT_GUI);
+        let window = kit_webui::testing::HostWindow::open();
+        let parent = clap_window {
+            api: CLAP_WINDOW_API_WIN32.as_ptr(),
+            specific: clap_window_handle {
+                win32: window.hwnd(),
+            },
+        };
+        let (mut w, mut h) = (0, 0);
+        unsafe {
+            assert!(gui.create.unwrap()(self.plugin, parent.api, false));
+            assert!(gui.get_size.unwrap()(self.plugin, &mut w, &mut h));
+            assert!(gui.set_parent.unwrap()(self.plugin, &parent));
+            if let Some((w, h)) = drag {
+                assert!(gui.set_size.unwrap()(self.plugin, w, h));
+            }
+            gui.destroy.unwrap()(self.plugin);
+        }
+        (w, h)
+    }
+
     /// Input channel `ch` for the next block.
     pub fn input(&mut self, ch: usize) -> &mut [f32] {
         &mut self.input[ch]

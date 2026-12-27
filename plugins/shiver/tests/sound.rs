@@ -272,11 +272,12 @@ fn pitch_moves_where_it_rings() {
 
 #[test]
 fn matched_it_goes_out_as_loud_as_it_came_in() {
+    let loud = |x: &[f32]| signals::loudness(RATE, [x, x]);
     let voice = signals::sung(RATE);
     let mut runner = with(&[(MATCH, 1.0), (SWAY, 100.0), (SHAKE, 80.0)]);
     let out = &through(&mut runner, &voice)[0];
     let late = runner.latency() as usize;
-    let (came, went) = (rms(&voice[SECOND..]), rms(&out[SECOND + late..]));
+    let (came, went) = (loud(&voice[SECOND..]), loud(&out[SECOND + late..]));
     let db = 20.0 * (went / came).log10();
     assert!(db.abs() < 1.0, "{db}");
 }

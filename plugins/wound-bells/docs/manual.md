@@ -22,7 +22,7 @@ The bends are read from the sound itself, from each note's own coil as it swings
 
 ### Setting things
 
-Drag a number to change it, hold Shift for fine, double-click it to type one, or double-click its line for the default.
+Drag a number to change it, hold Shift for fine, double-click it to type one, or double-click its line for the default. Typing `x2`, `/2`, `++3` or `--3` works from what is there.
 
 ![The light theme](images/light.png)
 
@@ -68,6 +68,8 @@ A character is a kind of core to start from; it sets those three. At rest puts t
 
 **Oversampling** and **When rendering**, in Settings, set the rate the coils run at. A coil bends the sound, and at a higher rate what it adds does not fold back into hearing. Auto chooses the rate from the settings alone, as the hardest note on any key would need it, so a note that is ringing is never moved to another rate by what is played. While playing, a partial that has rung down far under hearing is let go to save work; a render at Best works every one out to the end, and a render at As playing is what was heard.
 
+**When playing**, beside them, is what you hear while playing. **Light**, where it starts, is Wound Bells made cheap as above. **As rendered** plays what a render at Best gets, so you can hear it before you make it: sixteen times the rate whatever Oversampling says, the steeper filters, and every partial to the end of its ring. It is heavy, and meant for a listen and not to be left on. On the machine it was measured on, up to three notes at a time took 31% of a core at 48 kHz, where Light takes 3%, and 56% at 96 kHz; at 192 kHz it took more than a whole core, so it cannot keep up there. It is 26 samples later than Light, and your host is told. With it on, a render is what you heard, whichever way When rendering is set. Your host may leave a short gap in the sound when you change it.
+
 **Bypass** is the power button.
 
 ## What it cannot do
@@ -107,3 +109,9 @@ There is one for each Wound Bells in a song, as it was at the last save. If you 
 In Settings, under **Songs**, all of this can be switched off for every DAP plugin or for Wound Bells alone. **In the host** also puts your presets, or those and what songs used, in the preset list of a host that plays VST3s. They are copies: save over one there and it is yours, and is not changed again. What you save with the host's own button is listed among Wound Bells's presets either way.
 
 This all stays on your computer, in the folder `%APPDATA%\doesdev\Songs`. Wound Bells needs to know the name of the song, which not every host tells a plugin. Where it cannot be told, nothing is kept.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end. **Same value**, where the panel starts, keeps them at one value. **Same distance** lets each stand where it is and moves them together, and one that meets the end of its range goes back to its distance when there is room.
+
+Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project. Each instance is listed by the track it is on and then its plugin, as in "Drum Bus, Undertow". Where a host does not tell a plugin its track, or two would read alike, they are numbered in the order they were added.

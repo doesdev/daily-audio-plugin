@@ -1,5 +1,21 @@
 # Kit Chain: what changed
 
+## 0.4.0 (2026-12-26)
+
+- The window opens as large as you last left it, in any host.
+- Right-click any setting, a pill or a switch as well as a number, for one menu: put it back, copy it, lock it against presets, link it, learn it to a controller, and what your host offers for it. Settings has a list of every controller you have bound.
+- Arrows beside the preset step to the next and the one before. Presets can be starred and tagged, and the list narrowed to either. One you deleted or saved over can be put back, and any preset can be what a new Kit Chain opens with.
+- In the Mix's sheet you can hear one band alone, or only what Kit Chain changes, in a band or in the whole sound. A render is never touched by it.
+- A level over 0 dB says how far over it is, "+3.2 dB" for one, where it stopped at 0. The clip lamp can be put out with Enter or Space as well as by a click, and a screen reader is told whether it clipped.
+- Type a note for a pitch (A4, Bb3+20), or a multiple or a sum of what is there: x2, /2, ++3, --3. A run of the mouse wheel is one step to undo, and Always fine works for the wheel and the arrow keys as well as a drag.
+- Linked settings can keep the distance between them: choose Same distance where you link them.
+- Linked settings no longer end up apart when two of them are moved within a second or two of each other, or when one is moved just before it is linked.
+- Beside Out is how many samples have clipped, put back with the lamp by one click. Both are for what goes over full scale, and no longer for a sound held right at it. A level just under it reads 0, where it read -0.
+- Level matching goes by how loud the sound is to the ear, and not by its level alone. More bass no longer turns everything else down so far, and more treble is no longer let through too loud.
+- Level matching leaves what rings on alone. Once the sound stopped it turned a tail down, by up to 24 dB, and the next phrase started too quiet.
+- Hold Shift part way through a drag and it slows from where it is. The value used to jump.
+- One drag or press that moves two settings or more is one step to undo, and A and B each undo only what was done to them. Undo on A could bring in a value that only B had had.
+
 ## 0.3.0 (2026-12-26)
 
 - A preset is the whole chain. Save one and it has every plugin, how each was set, their order, how the sound is parted, and what is round each. Load it and the chain changes while the music plays; one undo brings back the one you had, as you had it. The list says which plugins are in each.

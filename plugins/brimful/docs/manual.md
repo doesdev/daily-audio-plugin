@@ -15,18 +15,22 @@ Brimful is a limiter for a loud mix, the last thing on the master. It cuts the s
 
 ### The picture
 
-The glass has a lane for each band, newest at the right and four seconds across, a strip under them for the ceiling, and under that a lane for how loud the master is.
+The glass has a lane for each band, newest at the right, a strip under them for the ceiling, and under that a lane for how loud the master is.
 
 - In each lane the dim column is the band as it came in, after the drive, and the solid column in front of it is the band as it went on into the ceiling. What shows of the dim column over the solid one is what the band's gain took.
 - The dashed line is the band's mark: the ceiling, less the band's push. A band over its mark is ridden down towards it.
 - Over each lane, on the left, where the band reaches and how hard it is pushed; on the right, where it now sits in the balance of the whole against where it sat coming in, over the last few seconds: "0.3 dB higher in the balance", or "in its place".
-- The strip under the lanes hangs from the ceiling: how many dB the ceiling took at each moment, down to 6 dB at its foot, with the ceiling and how much it is taking now written over it.
-- The loudness lane: the thin line is how loud the master is now (over 400 ms), the solid line how loud it has been over the last three seconds (short term), and the dashed line is **Target**. Over it, on the left, the short term in LUFS; on the right, the integrated loudness of the whole pass, how far it is over or under the target, how far the loudness has moved (its range, in LU), and the highest true peak, as much of that as fits. Drag the picture up or down to set the target.
+- The strip under the lanes hangs from the ceiling: how many dB the ceiling took at each moment, down to 6 dB at its foot, with the ceiling and how much it is taking now written over it. The thin line across it is the most it has taken since you opened the editor, which is also in words beside **Ceiling**: "1.9 dB off at most". Press the words to start again, or tab to them and press Enter or Space.
+- The loudness lane: the thin line is how loud the master is now (over 400 ms), the solid line how loud it has been over the last three seconds (short term), and the dashed line is **Target**. Over it, on the left, the short term in LUFS; on the right, the integrated loudness of the whole pass, how far it is over or under the target, how far the loudness has moved (its range, in LU), the highest true peak, and how far that stands over the integrated loudness (PLR, the peak to loudness ratio), as much of that as fits. Drag the picture up or down to set the target.
 - While you hold **Ride**, what it takes off each band turns purple. While you hold a band's push or **Ceiling**, the marks turn purple. While you hold **Hold**, the words on the balance do; while you hold **Target**, the target's line and words; and while you hold **Dither** or **Shape**, the ceiling's words.
 
 ![Ride held at 90%: what it takes off each band is purple](images/ride.png)
 
 ![The same in the light theme](images/ride-light.png)
+
+**4 s**, **10 s** and **30 s** at the foot of the glass are how long the picture is. In the longer two each column is the most of a few readings, so nothing brief is lost. The choice changes nothing in the sound and is kept for every plugin of ours with this picture.
+
+Point at the picture to read a moment of it: it stands still, a line marks the place, and the foot of the glass says how far back it is, how loud the band was as it came in and as it went on, and what was taken. Over the strip it is what came into Brimful, what went out and what the ceiling took, and over the loudness lane how loud it was. Take the pointer off it and it goes on from now. From the keyboard, tab to the picture and use the left and right arrows, with Shift for ten at a time, and up and down for the lane; Escape goes back to now.
 
 With nothing playing, the lanes are empty and say so.
 
@@ -36,7 +40,7 @@ With nothing playing, the lanes are empty and say so.
 
 ### Setting things
 
-Drag a number up or down to change it; hold Shift for fine moves; double-click it to type a value, or its line to go back to the default. While you hold a setting its range and default are shown under it. The settings are on four tabs under the glass, and Hear is at the foot.
+Drag a number up or down to change it; hold Shift for fine moves; double-click it to type a value, or its line to go back to the default. Typing `x2`, `/2`, `++3` or `--3` works from what is there. While you hold a setting its range and default are shown under it. The settings are on four tabs under the glass, and Hear is at the foot.
 
 ![The Ride tab, pointed at](images/controls.png)
 
@@ -122,7 +126,7 @@ Changing between Fair, Fine and Pristine while playing makes no break. Going to 
 
 **Input** and **Link levels** are the knob on the glass, under "Level". The inner ring is Input: how hard the sound is driven into the bands and the ceiling, from -24 to +24 dB. The outer ring is Ceiling. Each fills from the top. **Link levels** is the round button at the foot of the knob, and starts on: with it on, the knob is one control, and turning it up drives harder and brings the ceiling down by the same, so you hear more limiting at the same loudness. Turn it off and each ring is its own. The link is the editor's: automation of Input from your host moves Input alone.
 
-**Match** holds the level going out to the level coming in, so you hear what the limiting does and are not fooled by its being louder. It only ever turns the sound down, so the ceiling still holds, and it rests while you hear anything but Out.
+**Match** holds how loud it goes out to how loud it came in, so you hear what the limiting does and are not fooled by its being louder. It only ever turns the sound down, so the ceiling still holds, and it rests while you hear anything but Out.
 
 **Bypass** passes the sound through unchanged, as late as Brimful is. It is the On button at the top right and your host's own bypass for the plugin.
 
@@ -136,7 +140,7 @@ The bands take 20 ms, and the ceiling its lookahead, and with true peak on a fur
 
 **The bass sounds as if it is moving.** **Fall** is short for a held bass note: lengthen it. Or lower **Low** so the low band is ridden less, and leave more to the ceiling.
 
-**A meter shows the output over the ceiling.** With true peak on, a meter that reads 32 points between samples finds nothing over. A meter whose filters are short can read a little high: one built on the figures printed in the standard read up to 0.3 dB over in our tests, on bare tones and on noise driven hard, and 0.04 dB over on a mix made for testing. If a delivery is judged by such a meter, set the ceiling 0.3 dB lower. If your meter still reads over, it reads more than the sound has; check with Hear on Out and nothing after Brimful.
+**A meter shows the output over the ceiling.** With true peak on, a meter that reads 32 points between samples finds nothing over. A meter built on the figures printed in the standard, which reads a little high, finds nothing over either: the ceiling is held to that reading too. If your meter still reads over, it reads more than the sound has; check with Hear on Out and nothing after Brimful.
 
 **It costs more than most.** About 5% of a core at 48 kHz and at 96 kHz: the three bands, and the true peak reading. With true peak off the ceiling itself costs next to nothing. The loudness reading and dither add about a twentieth to that.
 
@@ -170,7 +174,7 @@ This all stays on your computer, in the folder `%APPDATA%\doesdev\Songs`. Brimfu
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 3 dB is 3 dB everywhere, and a value past another's range stops at its end.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 3 dB is 3 dB everywhere, and a value past another's range stops at its end. **Same value**, where the panel starts, keeps them at one value. **Same distance** lets each stand where it is and moves them together, and one that meets the end of its range goes back to its distance when there is room.
 
 Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project.
 

@@ -418,6 +418,7 @@ impl Plugin for Lodestone {
         let matching = block.choice(MATCH) == 1;
         let keyed = block.on(KEY);
         // What the hits are heard in is set and left: once a block.
+        self.follow.shape(&block.followed_bands());
         self.follow.set(
             block.choice(KEY_OF),
             block.value(KEY_FROM),
@@ -462,7 +463,8 @@ impl Plugin for Lodestone {
             // is another track's and is left as it comes.
             // What came in, before Input: matching holds the level
             // going out to it.
-            let came = sample(block, 0, i).powi(2) + sample(block, 1, i).powi(2);
+            let came = self.matcher.came(0, sample(block, 0, i))
+                + self.matcher.came(1, sample(block, 1, i));
             let gain_in = self.gain_in.next(gain_in);
             let ins = [sample(block, 0, i) * gain_in, sample(block, 1, i) * gain_in];
             let mut outs = [0.0f32; 2];
@@ -497,7 +499,7 @@ impl Plugin for Lodestone {
                 // The Mix, plain or by band: by band it is late by
                 // what the bands need.
                 outs[ch] = self.bands.next(ch, dry, bent);
-                made += outs[ch] * outs[ch];
+                made += self.matcher.made(ch, outs[ch]);
             }
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top.

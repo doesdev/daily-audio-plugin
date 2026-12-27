@@ -34,7 +34,7 @@
     },
     "compare": {
       "verdict": "under",
-      "note": "Lines held under the ones there are now and saved with the project, and one setting drawn five ways at once. Undo, redo and A/B from the kit. But the difference cannot be heard, which FxDiff plays, nor one chain taken from another, which Plugindoctor draws."
+      "note": "Lines held under the ones there are now and saved with the project, and one setting drawn five ways at once. Undo, redo and A/B from the kit. What one plugin changes can be heard alone where it stands. But not what a whole chain changes, nor with the level matched first, both of which FxDiff has, nor can one chain be taken from another, which Plugindoctor draws."
     },
     "explains": {
       "verdict": "exceeds",

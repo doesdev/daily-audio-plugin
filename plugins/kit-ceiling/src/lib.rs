@@ -275,8 +275,10 @@ impl Plugin for KitCeiling {
             let driven = [self.driven[0].next(l), self.driven[1].next(r)];
             came = came.max(driven[0].abs()).max(driven[1].abs());
             went = went.max(out_l.abs()).max(out_r.abs());
-            let heard_now = self.heard.next(left * left + right * right);
-            let made = out_l * out_l + out_r * out_r;
+            let heard_now = self
+                .heard
+                .next(self.matcher.came(0, left) + self.matcher.came(1, right));
+            let made = self.matcher.made(0, out_l) + self.matcher.made(1, out_r);
             let gain = self.matcher.next(heard_now, made, matching).min(1.0);
             let out = match taken {
                 true => [driven[0] - out_l, driven[1] - out_r],

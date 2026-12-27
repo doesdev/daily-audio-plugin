@@ -16,21 +16,21 @@ Then use **Balance** to make the sound narrower (toward the middle) or wider (to
 
 The dark glass shows what the sound is made of.
 
-At the top are two bars, **Middle** and **Sides**, each with how loud that half is. A bar is soft as far as that half came in and solid as far as it is going out. At rest the two are the same, so the bars are solid. Turn Balance toward the middle and the sides' bar goes soft past where it now stops, with how many dB it has been turned down written beside it. Listen to one half and the other says **not heard**.
+At the top are two bars, **Middle** and **Sides**, each with how loud that half is. A bar is soft as far as that half came in and solid as far as it is going out, after Listen, Balance, Sides from and Output. At rest the two are the same, so the bars are solid. Turn Balance toward the middle and the sides' bar goes soft past where it now stops, with how loud the sides now go out written at its right. Raise Sides from and a bass on the sides goes the same way, until it is gone. Output moves both solid bars. Turned up, a solid bar runs past where its half came in, and a notch in it marks that place. A half you are not listening to, or one with nothing left of it, says **not heard**.
 
 ![Listening to the middle alone](images/mid.png)
 
-Under the bars are the last four seconds, up to now at the right: the middle in columns going up, the sides in columns going down. A sound that is all in the middle has nothing below the line. A wide one has as much below as above.
+Under the bars are the last four seconds, up to now at the right: the middle in columns going up, the sides in columns going down, soft and solid as the bars are. A sound that is all in the middle has nothing below the line. A wide one has as much below as above.
 
 Drag the picture across for Balance.
 
 ### Setting things
 
-The numbers are the controls. Drag a number, or the line under it, left and right. While you hold it, it turns purple, the ends of its range and a mark at its default appear, and what it shapes on the glass turns purple with it.
+The numbers are the controls. Drag a number, or the line under it, left and right. While you hold it, it turns purple, the ends of its range and a mark at its default appear, and what it shapes on the glass turns purple with it: both bars for Balance and Output, the sides' alone for Sides from.
 
 ![Balance being dragged toward the middle: the sides' bar goes soft](images/held.png)
 
-Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. The foot of the sheet says what the control under the pointer does.
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. A pitch can be a note, `A4`. Typing `x2`, `/2`, `++3` or `--3` works from what is there. The foot of the sheet says what the control under the pointer does.
 
 Right-click a number for its menu: type a value, return to the default, copy, paste, lock it so a preset leaves it alone, or learn a controller for it. With a number selected you can also start typing digits, and Delete puts it back to its default.
 
@@ -50,7 +50,7 @@ Drag the window's corner to make the whole editor bigger or smaller. Every setti
 
 **Listen** is which half is heard: **Both**, **Mid** or **Side**. Mid plays what the two sides share, out of both speakers. Side plays what differs, the same out of each speaker but turned over in one, which is what a side is. It is for listening and finding out; put it back to Both before you bounce.
 
-Under the pills is a line, **Alike**, that shows how alike the left and the right are at this moment: at the right end they are the same, a sound in the middle; in the centre they have nothing to do with each other; at the left end they are opposite, and would cancel if the mix were played in mono.
+Under the pills is a line, **Alike**, that shows how alike the left and the right are at this moment: at the right end they are the same, a sound in the middle; in the centre they have nothing to do with each other; at the left end they are opposite, and would cancel if the mix were played in mono. The line under it, **Leans**, says which side is louder and by how much, over the last third of a second: L 2.0 is the left by 2 dB. Its ends are 12 dB, and the number goes on past them.
 
 ### Balance
 
@@ -62,11 +62,11 @@ Under the pills is a line, **Alike**, that shows how alike the left and the righ
 
 It is done so that the picture does not turn: taking the bass off the sides with an ordinary filter would shift them against the middle and blur where things sit. Here the middle is shifted to match, and loses none of its level.
 
-![Sides from being dragged up](images/wide.png)
+![Sides from being dragged up: the bass on the sides came in and does not go out](images/wide.png)
 
 ### The Stereo sheet
 
-The round button beside Alike opens the **Stereo** sheet, as every Daily Audio Plugin with a Listen has it. It draws the sound as a cloud of dots: upright for a sound in the middle, spread sideways for a wide one. Beside it are Alike as a number, the levels of the middle and the sides, and Sides from. **Mono** there is Balance at -100%.
+The round button beside Alike opens the **Stereo** sheet, as every Daily Audio Plugin with a Listen has it. It draws the sound as a cloud of dots: upright for a sound in the middle, spread sideways for a wide one. A sample that clipped is drawn in red. Beside it are Alike and Leans as numbers, the levels of the middle and the sides, and Sides from. **Mono** there is Balance at -100%.
 
 ![The Stereo sheet](images/stereo.png)
 
@@ -118,6 +118,6 @@ This all stays on your computer, in the folder `%APPDATA%\doesdev\Songs`. Kit Si
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end. **Same value**, where the panel starts, keeps them at one value. **Same distance** lets each stand where it is and moves them together, and one that meets the end of its range goes back to its distance when there is room.
 
 Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project. Each instance is listed by the track it is on and then its plugin, as in "Drum Bus, Undertow". Where a host does not tell a plugin its track, or two would read alike, they are numbered in the order they were added.

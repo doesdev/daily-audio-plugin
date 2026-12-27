@@ -47,7 +47,7 @@ The numbers are the controls. Drag a number, or the line under it, left and righ
 
 ![Repeats being dragged, and the echoes it shapes](images/repeats.png)
 
-Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one: `3` for Margin, say.
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one: `3` for Margin, say. A pitch can be a note, `A4`. Typing `x2`, `/2`, `++3` or `--3` works from what is there.
 
 The settings are on four tabs, **Answer**, **Echo**, **Habit** and **Output**, each with a small chart of where its settings stand. Sidechain is always at the foot of the sheet, which also says what the control under the pointer does.
 
@@ -105,11 +105,11 @@ What it has learned is forgotten when the song is started again or the plugin is
 
 **Output** sets the level after everything else, from -24 to +12 dB.
 
-**In** and **Out** on the glass show the peak level before and after. If the level going out reaches full scale, the last segment lights and stays lit until you click it.
+**In** and **Out** on the glass show the peak level before and after. If the level going out goes over full scale, the last segment lights and stays lit until you click it. Beside **Out** is how many samples have clipped, and the same click puts that back.
 
 **Bypass** passes the sound through unchanged. It is the On button at the top right, and your host's own bypass for the plugin: the two are the same setting.
 
-**Match** holds the level going out to the level coming in over a few tenths of a second. It is the button with two bars beside On. Echoes add to the level, so with Match on the whole is turned down a little while they sound. It works on the level before Output and reaches at most 24 dB either way.
+**Match** holds how loud it goes out to how loud it came in over a few tenths of a second. It is the button with two bars beside On. Echoes add to the level, so with Match on the whole is turned down a little while they sound. It works on the level before Output and reaches at most 24 dB either way.
 
 ### Sidechain
 
@@ -123,6 +123,7 @@ The round button set inside the Sidechain switch opens the Sidechain sheet, whic
 
 - **Of it** (a host lists it as **Part followed**) is which part of that sound is listened to: all of it in **Stereo**, its **Middle** or its **Sides**.
 - The strip runs from 20 Hz to 20 kHz, with how loud what is followed is at each pitch drawn behind it. Drag in from either end to set **Followed from** and **Followed to**: outside them the listening hears less the further out, by 24 dB an octave, and that part of the strip is dimmed. Double-click the strip to put both back. Given the whole window (the button by Done) the two are also numbers to type.
+- **Bands** opens six bands of an equaliser that what is followed goes through first, for more than two edges can do: a cut as steep as 96 dB an octave, or a lift or a dip at any pitch, each on both sides, the left, the right, the middle or the sides. Press the plus or double-click the glass to add one, and drag its dot. Behind the curve is what is followed, before the bands and after. The sound itself does not go through them. In a host's list they are **Followed, band 1**, **Followed, band 1 shape**, **Followed, band 1 frequency**, **Followed, band 1 gain**, **Followed, band 1 width**, **Followed, band 1 slope**, **Followed, band 1 part**, **Followed, band 2**, **Followed, band 2 shape**, **Followed, band 2 frequency**, **Followed, band 2 gain**, **Followed, band 2 width**, **Followed, band 2 slope**, **Followed, band 2 part**, **Followed, band 3**, **Followed, band 3 shape**, **Followed, band 3 frequency**, **Followed, band 3 gain**, **Followed, band 3 width**, **Followed, band 3 slope**, **Followed, band 3 part**, **Followed, band 4**, **Followed, band 4 shape**, **Followed, band 4 frequency**, **Followed, band 4 gain**, **Followed, band 4 width**, **Followed, band 4 slope**, **Followed, band 4 part**, **Followed, band 5**, **Followed, band 5 shape**, **Followed, band 5 frequency**, **Followed, band 5 gain**, **Followed, band 5 width**, **Followed, band 5 slope**, **Followed, band 5 part**, **Followed, band 6**, **Followed, band 6 shape**, **Followed, band 6 frequency**, **Followed, band 6 gain**, **Followed, band 6 width**, **Followed, band 6 slope**, **Followed, band 6 part**.
 - **Hear it** (**Hear followed** in a host) plays what is followed in place of what Off Script makes, for setting the rest by ear. Click it to leave it on, or hold it for a quick listen.
 
 None of this filters the sound itself or its echoes: it changes only what the habit is learned from. With the Sidechain switch off and the edges drawn in, it is this track's own snare, say, that decides what strays, and what is echoed then is the whole sound at that moment.
@@ -192,6 +193,6 @@ This all stays on your computer, in the folder `%APPDATA%\doesdev\Songs`. Off Sc
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end. **Same value**, where the panel starts, keeps them at one value. **Same distance** lets each stand where it is and moves them together, and one that meets the end of its range goes back to its distance when there is room.
 
 Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project. Each instance is listed by the track it is on and then its plugin, as in "Drum Bus, Undertow". Where a host does not tell a plugin its track, or two would read alike, they are numbered in the order they were added.

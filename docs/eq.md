@@ -6,7 +6,7 @@ The owner asked for it on 4 December 2026: the kit used filters everywhere and h
 
 ## What is in it now, and what is not
 
-This is the sound: the bands, their fitting, their easing, and the curve. It has no face yet and no plugin uses it. The owner's order of 4 December is to drive the kit's equaliser through its stages before any plugin takes it: first the top put right (done, below), then bands that follow the sound's level (done, below), then linear phase (done, below). After those come the editor's sheet for it (drawn on the design canvas first), the cuts and the full equaliser before and after the room in Kit Room, and Kit EQ, the equaliser alone and free.
+This is the sound: the bands, their fitting, their easing, and the curve. Its face is `equaliser(ui)` in the page, and Kit EQ, Kit Room and Stillroom use it; what the picture shows of the sound is below ("The sound behind the curve"). The owner's order of 4 December is to drive the kit's equaliser through its stages before any plugin takes it: first the top put right (done, below), then bands that follow the sound's level (done, below), then linear phase (done, below). After those come the editor's sheet for it (drawn on the design canvas first), the cuts and the full equaliser before and after the room in Kit Room, and Kit EQ, the equaliser alone and free.
 
 It becomes a tool in `scripts/benchmarks.js`'s `TOOLS` when it has settings a plugin can take and a sheet on the page; then the whole line-up is looked at again, as `docs/daily-run.md` says.
 
@@ -188,6 +188,18 @@ Everything a band keeps and every number it is made of is a double. A 20 Hz bell
 
 `Eq::response(hz, part)` is what the equaliser does at a pitch to the left, the right, the middle or the sides, in dB and in radians, worked out from the very sections that run. Tones through seven bands of every kind come out as loud as it says to a hundredth of a dB. `eq_band_db` is one band's own curve.
 
+## The sound behind the curve
+
+The picture draws the sound coming out of the equaliser as dim columns, and across each a dash where it stood going in. Over a column the bands took from, the dash stands clear with a paler column up to it; in one they added to, it is under the top. The dash can be put away in Settings, under Look, for every editor on the machine: it is a way of looking and not a setting, so no project or preset holds it.
+
+**What "before" is.** It is what goes into that equaliser and not what goes into the plugin, wherever the two differ. A plugin with one equaliser and nothing else (`EqSet::Main`, Kit EQ) has nothing to write: before is what came in, held back by the plugin's own delay so that the two are the same moment, and after is what goes out, so Output, Match and Balance are in the difference too. A plugin with two, either side of what it does, says what goes in and comes out of each with `Block::around(set, i, before, after)`, and the suite fails one that does not. Until 26 December both of those pictures drew the whole plugin's output.
+
+**How the sound is read.** Each pitch is read from as long a stretch as it needs: 341 ms from 200 Hz down, 171 round 400, 85 round 800 and 43 from 1.6 kHz up (at 48 kHz, and near it at any rate), with one length giving way to the next in between, so there is no step. The picture before had one stretch of 21 ms for everything, whose steps are 47 Hz apart: every note under 100 Hz was one lump. Now 40 and 50 Hz are two notes with a dip of 8 dB or more between them, a steady tone at any pitch reads its own level to within half a dB, and the top moves as quickly as it needs to. Each longer stretch is the same sound at half the rate, so all four are short transforms. Left and right are read together as power: a sound on one side alone reads 3 dB less than on both, and one that is only between the sides, which the old picture could not see at all, is seen.
+
+**What it costs.** `docs/performance.md` ("The sound round an equaliser") has the figures. The audio thread only copies samples; the reading is done on the editor's own thread, about thirty times a second, only while an editor is up, and only for the one of two equalisers that is open.
+
+**What is still under.** The longest stretch is a third of a second, so a bass note takes about that long to stand at its full height, and there is no choosing between finer and quicker. 40 and 45 Hz are not told apart. No sound from the side input, no other track, no holding the picture still, and no peak taken hold of to make a band.
+
 ## What it costs
 
 On the daily run's machine, at 48 kHz, both sides:
@@ -214,7 +226,7 @@ Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 - **Slopes**: cuts in steps of 6 dB an octave to 96; shelves at 6 or 12, with no width of their own. The leaders have any slope, to a brick wall, on every shape.
 - **Shapes**: no level tilt across the whole spectrum, no flat topped bell, no bell whose width follows its gain, no models of old equalisers.
 - **Bands**: 24, as Pro-Q; Kirchhoff-EQ has 32.
-- **No matching to another sound.** The picture of the sound and the matching of level came with its face.
+- **No matching to another sound.** The matching of level came with its face.
 - **Stereo only**: no surround.
 
 ## The inductor

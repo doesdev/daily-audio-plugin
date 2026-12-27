@@ -4,7 +4,7 @@
 use kit::{Param, Plugin, Runner};
 use kit_dsp::{Reverb, Room};
 use kit_room::{DECAY, FREEZE, KitRoom, MIX, OUTPUT, SIZE, WANDER};
-use kit_room::{PLAYED, RENDER};
+use kit_room::{PLAYED, PREDELAY, RENDER};
 use kit_test::signals;
 
 const RATE: f32 = 48_000.0;
@@ -378,5 +378,90 @@ fn rendering_as_playing_is_what_is_heard_to_the_bit() {
     assert!(
         out(false) == out(true),
         "a render at As playing is not what is heard"
+    );
+}
+
+// ---- the predelay
+
+#[test]
+fn it_opens_with_no_predelay_so_a_project_saved_before_there_was_one_sounds_as_it_did() {
+    // A setting a project says nothing of is at its default. And it
+    // is last, with the next id, so no setting from before has moved.
+    let p = &KitRoom::PARAMS[PREDELAY];
+    assert_eq!((p.key, p.id), ("predelay", 29));
+    assert_eq!(p.plain(p.normalized(p.default)), 0.0);
+    assert_eq!(PREDELAY, KitRoom::PARAMS.len() - 1);
+    assert_eq!(
+        [RENDER, PLAYED].map(|i| KitRoom::PARAMS[i].id),
+        [27, 28],
+        "a setting from before has moved"
+    );
+}
+
+#[test]
+fn the_predelay_is_the_kit_s_sample_for_sample_at_every_rate() {
+    for rate in [44_100.0, 48_000.0, 96_000.0, 192_000.0] {
+        for rendering in [false, true] {
+            let mut runner = Runner::<KitRoom>::new(rate, 256);
+            for (index, plain) in [(MIX, 100.0), (OUTPUT, 0.0), (PREDELAY, 85.0)] {
+                runner.params[index] = KitRoom::PARAMS[index].normalized(plain);
+            }
+            runner.set_rendering(rendering);
+            runner.settle();
+            let input = &signals::sung(rate)[..rate as usize];
+            let out = runner.render(&[input.to_vec(), input.to_vec()], input.len(), 256);
+
+            let mut reverb = match rendering {
+                true => Reverb::whole(rate),
+                false => Reverb::new(rate),
+            };
+            let secs: [f32; 5] = std::array::from_fn(|k| KitRoom::PARAMS[DECAY + k].default as f32);
+            reverb.set(&Room {
+                decay: secs.into(),
+                ..Room::default()
+            });
+            reverb.set_predelay(85.0);
+            let (mut worst, mut loudest) = (0.0f32, 0.0f32);
+            for (x, got) in input.iter().zip(&out[0]) {
+                let want = reverb.next(*x, *x).0;
+                worst = worst.max((want - got).abs());
+                loudest = loudest.max(want.abs());
+            }
+            assert!(loudest > 0.01, "{rate}: nothing to compare");
+            assert!(
+                worst < 1e-5,
+                "{rate}, rendering {rendering}: off by up to {worst}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_predelay_moves_the_room_and_leaves_the_sound_itself_where_it_was() {
+    // A click at half Mix: the click comes out where it went in, and
+    // the room 100 ms further off than it was. The host is told of no
+    // latency, since the sound itself has none.
+    let click: Vec<f32> = std::iter::once(0.5)
+        .chain(vec![0.0; RATE as usize / 2])
+        .collect();
+    let first = |predelay: f64| {
+        let mut runner = with(&[(MIX, 50.0), (PREDELAY, predelay)]);
+        let (left, _) = rung(&mut runner, &click, 0.0);
+        assert_eq!(runner.latency(), 0);
+        assert!(left[0].abs() > 0.1, "the click itself is {}", left[0]);
+        1 + left[1..].iter().position(|s| s.abs() > 1e-6).unwrap()
+    };
+    assert_eq!(first(100.0) - first(0.0), RATE as usize / 10);
+}
+
+#[test]
+fn the_host_is_told_the_predelay_is_part_of_how_long_it_rings() {
+    let mut runner = with(&[(DECAY + 1, 7.5), (PREDELAY, 200.0)]);
+    runner.settle();
+    let want = 7.7 * RATE;
+    assert!(
+        (runner.tail() as f32 - want).abs() < 2.0,
+        "told {}, not {want}",
+        runner.tail()
     );
 }

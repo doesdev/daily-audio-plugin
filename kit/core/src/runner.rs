@@ -3,10 +3,14 @@
 //! so a plugin's input and output never alias, and it cuts a block
 //! longer than the host promised into pieces that fit.
 
+use crate::eq::{KEY_BAND_SETTINGS, KEY_BANDS};
 use crate::keep::{Keep, Made};
+use crate::level;
+use crate::plugin::key_rows;
 use crate::send::{self, Post};
 use crate::side::Back;
-use crate::{EqSet, Param, Plugin, Scope, Spec};
+use crate::{Around, BANDS, EqSet, Param, Plugin, Scope, Spec};
+use kit_dsp::{Alone, BandMix, EqBand, Part};
 use std::any::Any;
 use std::sync::Arc;
 
@@ -95,8 +99,14 @@ pub struct Block<'a> {
     spec: &'static [Param],
     out: &'a mut Vec<Event>,
     meters: &'a mut [f64],
+    told: &'static [Param],
     followed: &'a mut [f32],
+    around: [Option<&'a Around>; 2],
+    written: u64,
     hearing: u32,
+    // Where the bands in front of what is followed start, if it has
+    // them.
+    bands: Option<usize>,
     kept: Option<&'a (dyn Any + Send + Sync)>,
     kept_is_new: bool,
     back: Option<&'a Back>,
@@ -177,7 +187,21 @@ impl Block<'_> {
     /// that band but only what the band adds or takes away, for
     /// `kit_dsp::Eq::hear_how`.
     pub fn hearing_change(&self) -> bool {
-        self.hearing & 0x1_0000 != 0
+        self.hearing & HEARS_CHANGE != 0
+    }
+
+    /// The bands the person has put in front of what the plugin
+    /// follows, for `kit_dsp::Follow::shape`. They are the kit's own
+    /// settings, there for any plugin with `kit::key_from`.
+    pub fn followed_bands(&self) -> [EqBand; KEY_BANDS] {
+        std::array::from_fn(|n| {
+            let first = self.bands.map(|bands| bands + n * KEY_BAND_SETTINGS);
+            let at = |k: usize| match (first, k < KEY_BAND_SETTINGS) {
+                (Some(first), true) => self.value(first + k),
+                _ => 0.0,
+            };
+            EqBand::read(at, 0, 0.0)
+        })
     }
 
     /// For a plugin with a sidechain: sample `i` of the one sound it
@@ -187,6 +211,25 @@ impl Block<'_> {
     pub fn follow(&mut self, i: usize, raw: f32) {
         if let Some(slot) = self.followed.get_mut(i) {
             *slot = raw;
+        }
+    }
+
+    /// For a plugin with an equaliser either side of what it does
+    /// (`EqSet::Before` and `After`): what goes into one of them at
+    /// sample `i` and what comes out of it, a left and a right of
+    /// each, for the picture behind its curve. Only the plugin knows
+    /// them, and the two have to be of one moment. The one equaliser
+    /// of a plugin that is nothing else needs no telling: it is what
+    /// came in and what goes out.
+    #[inline]
+    pub fn around(&self, set: EqSet, i: usize, before: (f32, f32), after: (f32, f32)) {
+        let kept = match set {
+            EqSet::Main | EqSet::Key => None,
+            EqSet::Before => self.around[0],
+            EqSet::After => self.around[1],
+        };
+        if let Some(kept) = kept {
+            kept.write(self.written + i as u64, before, after);
         }
     }
 
@@ -275,10 +318,11 @@ impl Block<'_> {
         }
     }
 
-    /// Reports meter `index` for this block, 0 to 1.
+    /// Reports meter `index` for this block, 0 to 1, and past 1 for a
+    /// level over full scale (`level::to_fraction`).
     pub fn meter(&mut self, index: usize, value: f64) {
-        if let Some(slot) = self.meters.get_mut(index) {
-            *slot = value.clamp(0.0, 1.0);
+        if let (Some(slot), Some(row)) = (self.meters.get_mut(index), self.told.get(index)) {
+            *slot = row.told(value);
         }
     }
 }
@@ -331,7 +375,21 @@ pub struct Runner<P: Plugin> {
     /// What sends its sound to others and takes theirs, once there is
     /// a `Scope` to say to whom.
     post: Option<Post>,
+    /// Where the bands of its Mix start among the settings, if it has
+    /// them, and what one of them heard alone is made with.
+    bands: Option<usize>,
+    alone: Alone,
+    /// How much of the sound that came in is taken from what goes out,
+    /// for only what the plugin changes to be heard.
+    less: f32,
 }
+
+/// What stands for the bands of the Mix in what an editor asks to hear
+/// alone (`Scope::hear`), after the three equalisers.
+pub const HEARS_MIX: u32 = 4;
+/// Put with it, only what is changed is wanted: of the band, or of the
+/// whole sound where no band is asked for.
+pub const HEARS_CHANGE: u32 = 0x1_0000;
 
 /// What a host's sound comes in: singles or doubles. A format's
 /// wrapper is written once for both and this picks the runner's way.
@@ -438,6 +496,9 @@ impl<P: Plugin> Runner<P> {
             fine_out: buffers(P::INFO.audio_out, max),
             rendering: false,
             post: None,
+            bands: P::PARAMS.iter().position(|p| p.key == BANDS),
+            alone: Alone::new(rate, P::INFO.audio_out as usize),
+            less: 0.0,
         }
         .lagged()
     }
@@ -577,6 +638,18 @@ impl<P: Plugin> Runner<P> {
             2 => (self.outs[0][k] - self.outs[1][k]) * 0.5,
             _ => 0.0,
         };
+        // The one equaliser of a plugin: what came in, held back as
+        // long as the plugin is late, and what goes out.
+        if let Some(around) = scope.around(EqSet::Main) {
+            let pair = |bufs: &[Vec<f32>], k: usize| {
+                let of = |ch: usize| bufs.get(ch).or(bufs.last()).map_or(0.0, |buf| buf[k]);
+                (of(0), of(1))
+            };
+            let at = scope.written();
+            (0..n).for_each(|k| {
+                around.write(at + k as u64, pair(&self.ins, k), pair(&self.outs, k));
+            });
+        }
         let follows = !self.followed.is_empty();
         (0..n).for_each(|k| {
             if follows {
@@ -584,6 +657,8 @@ impl<P: Plugin> Runner<P> {
             }
             scope.push(mixed(&self.ins, k), mixed(&self.outs, k), apart(k))
         });
+        let clipped = |buf: &Vec<f32>| buf[..n].iter().filter(|x| level::clips(**x)).count();
+        scope.clip(self.outs.iter().map(clipped).sum::<usize>() as u64);
         if self.outs.len() == 2 {
             scope.compare((0..n).map(|k| (mixed(&self.outs, k), apart(k))));
         }
@@ -775,13 +850,18 @@ impl<P: Plugin> Runner<P> {
             spec: Spec::of::<P>().params,
             out: &mut self.sent,
             meters: &mut self.meters,
+            told: P::METERS,
             followed: &mut self.followed[..],
+            around: [EqSet::Before, EqSet::After]
+                .map(|set| self.scope.as_ref().and_then(|scope| scope.around(set))),
+            written: self.scope.as_ref().map_or(0, |scope| scope.written()),
             // A render to a file is the whole sound, whatever an
             // editor left open is listening to.
             hearing: match (&self.scope, self.rendering) {
                 (Some(scope), false) => scope.hearing(),
                 _ => 0,
             },
+            bands: (key_rows::<P>() > 0).then_some(P::PARAMS.len()),
             kept: self.kept.as_deref().map(Made::what),
             kept_is_new: self.kept_is_new,
             back: self.back.as_deref(),
@@ -795,6 +875,13 @@ impl<P: Plugin> Runner<P> {
         self.hold_back(n, fine);
         self.fade_to_dry(n);
         self.show(n);
+        if let Some(scope) = &self.scope {
+            for (i, (row, told)) in P::METERS.iter().zip(&self.meters).enumerate() {
+                if row.is_level() {
+                    scope.level(i, row, *told);
+                }
+            }
+        }
         if let (Some(post), Some(scope)) = (self.post.as_mut(), &self.scope) {
             let late = self.lag.first().map_or(0, Vec::len) as u32;
             post.send(
@@ -821,12 +908,67 @@ impl<P: Plugin> Runner<P> {
                 [&self.params, &self.meters],
             );
         }
+        // Last, so that who takes its sound or looks at it has the whole.
+        self.leave_the_change(n);
+        let part = self.hears_part();
+        self.alone.process(part, &mut self.outs, n);
         for e in &self.sent {
             send(Event {
                 offset: e.offset + start as u32,
                 ..*e
             });
         }
+    }
+
+    /// Takes the sound that came in away from what goes out while only
+    /// what the plugin changes is wanted, by its editor or by one that
+    /// looks at it. What came in is as late as what goes out by now. An
+    /// instrument is all change.
+    fn leave_the_change(&mut self, n: usize) {
+        let wanted = self.scope.as_ref().is_some_and(|scope| {
+            let hearing = scope.hearing();
+            let own = hearing >> 8 & 0xff == HEARS_MIX && hearing & HEARS_CHANGE != 0;
+            own || scope.looks.differs()
+        });
+        if self.rendering {
+            self.less = 0.0;
+            return;
+        }
+        if !wanted && self.less == 0.0 {
+            return;
+        }
+        let (from, fade) = (self.less, self.fade);
+        let step = |less: f32| match wanted {
+            true => (less + fade).min(1.0),
+            false => (less - fade).max(0.0),
+        };
+        for (ch, out) in self.outs.iter_mut().enumerate() {
+            let Some(input) = self.ins.get(ch).or(self.ins.last()) else {
+                return;
+            };
+            let mut less = from;
+            for (sample, came) in out[..n].iter_mut().zip(input) {
+                less = step(less);
+                *sample -= came * less;
+            }
+        }
+        self.less = (0..n).fold(from, |less, _| step(less));
+    }
+
+    /// The band of the Mix the editor wants heard alone, by its edges:
+    /// `None` for the whole sound, and in a render.
+    fn hears_part(&mut self) -> Option<Part> {
+        if self.rendering {
+            self.alone.reset();
+            return None;
+        }
+        let hearing = self.scope.as_ref()?.hearing();
+        let (first, band) = (self.bands?, (hearing & 0xff) as usize);
+        if hearing >> 8 & 0xff != HEARS_MIX {
+            return None;
+        }
+        let at = |k: usize| P::PARAMS[k].plain(self.params[k]) as f32;
+        BandMix::read(at, first, first).part(band, self.rate)
     }
 
     /// Mixes the sound that came in over what the plugin made, by how
@@ -924,6 +1066,7 @@ impl<P: Plugin> Runner<P> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::level::{fraction_to_db, peak, to_fraction};
     use crate::{Info, Role, meter, range};
 
     // Doubles what it hears, echoes each note a sample late, and
@@ -949,7 +1092,8 @@ mod tests {
             min_size: (200, 100),
         };
         const PARAMS: &'static [Param] = &[range(0, "gain", "Gain", "", (0.0, 4.0, 2.0), "")];
-        const METERS: &'static [Param] = &[meter(1, "len", "Length").fraction()];
+        const METERS: &'static [Param] =
+            &[meter(1, "len", "Length").fraction(), meter(2, "out", "Out")];
 
         fn new() -> Self {
             Self
@@ -972,6 +1116,8 @@ mod tests {
             }
             let frames = block.frames();
             block.meter(0, frames as f64 / 100.0);
+            let out = to_fraction(peak(block.output(0)));
+            block.meter(1, out);
         }
     }
 
@@ -999,7 +1145,19 @@ mod tests {
         let want: Vec<f32> = input.iter().map(|s| s * 2.0).collect();
         assert_eq!(out, vec![want.clone(), want]);
         assert_eq!(sent, vec![4, 17, 36], "each a sample late, in order");
-        assert_eq!(runner.meters(), [0.08], "the last piece was 8 long");
+        assert_eq!(runner.meters()[0], 0.08, "the last piece was 8 long");
+    }
+
+    #[test]
+    fn a_level_over_full_scale_is_reported_by_how_far_and_a_share_stops_at_the_whole() {
+        let mut runner = Runner::<Double>::new(48_000.0, 200);
+        runner.render(&vec![vec![1.0; 200]; 2], 200, 200);
+
+        let [share, level] = runner.meters() else {
+            panic!("two meters");
+        };
+        assert_eq!(*share, 1.0);
+        assert!((fraction_to_db(*level) - 6.02).abs() < 0.01, "{level}");
     }
 
     // Says back where each piece it was given stood, as meters.
@@ -1349,6 +1507,124 @@ mod tests {
         }
     }
 
+    // Late by 40 samples and half as loud, as a plugin that is one
+    // equaliser may be; and the one below stands between two, and says
+    // what goes either side of each.
+    struct Equalises([Vec<f32>; 2], usize);
+    static MAIN: [Param; crate::EQ_BAND_SETTINGS] = crate::eq_bands(EqSet::Main, 100);
+
+    impl Plugin for Equalises {
+        const INFO: &'static Info = &Info {
+            audio_in: 2,
+            audio_out: 2,
+            ..*Double::INFO
+        };
+        const PARAMS: &'static [Param] = &MAIN;
+
+        fn new() -> Self {
+            Self([vec![0.0; 40], vec![0.0; 40]], 0)
+        }
+
+        fn latency(&self) -> u32 {
+            40
+        }
+
+        fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+        fn process(&mut self, block: &mut Block) {
+            for i in 0..block.frames() {
+                for (ch, held) in self.0.iter_mut().enumerate() {
+                    let x = block.input(ch)[i];
+                    block.output(ch)[i] = std::mem::replace(&mut held[self.1], x) * 0.5;
+                }
+                self.1 = (self.1 + 1) % 40;
+            }
+        }
+    }
+
+    struct Between;
+    static EITHER: [Param; 2 * crate::EQ_BAND_SETTINGS] = crate::joined(
+        crate::eq_bands::<{ crate::EQ_BAND_SETTINGS }>(EqSet::Before, 100),
+        crate::eq_bands::<{ crate::EQ_BAND_SETTINGS }>(EqSet::After, 200),
+    );
+
+    impl Plugin for Between {
+        const INFO: &'static Info = Equalises::INFO;
+        const PARAMS: &'static [Param] = &EITHER;
+
+        fn new() -> Self {
+            Self
+        }
+
+        fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+        fn process(&mut self, block: &mut Block) {
+            for i in 0..block.frames() {
+                let x = (block.input(0)[i], block.input(1)[i]);
+                let times = |by: f32| (x.0 * by, x.1 * by);
+                block.around(EqSet::Before, i, x, times(2.0));
+                block.around(EqSet::After, i, times(3.0), times(4.0));
+                // Not one it has: nothing comes of saying so.
+                block.around(EqSet::Main, i, x, x);
+            }
+        }
+    }
+
+    // What goes into `set` and what comes out, a left and a right of
+    // each.
+    fn around(scope: &Scope, set: EqSet, n: usize) -> Option<[[Vec<f32>; 2]; 2]> {
+        let (mut before, mut after) = Default::default();
+        scope
+            .heard_around(set, n, &mut before, &mut after)
+            .then_some([before, after])
+    }
+
+    #[test]
+    fn what_goes_into_an_equaliser_is_kept_beside_what_comes_out_of_it() {
+        let shared = crate::Shared::new(&Spec::of::<Equalises>());
+        let scope = shared.scope();
+        assert!(scope.has_eq(EqSet::Main) && !scope.has_eq(EqSet::After));
+        // Nowhere to keep it until the rate is known.
+        assert!(around(&scope, EqSet::Main, 4).is_none());
+        for rate in [48_000.0, 192_000.0] {
+            let mut runner = Runner::<Equalises>::new(rate, 64);
+            runner.watch(scope.clone());
+            let input: Vec<Vec<f32>> = [1.0, -3.0]
+                .map(|by| (1..=1000).map(|i| i as f32 * by).collect())
+                .into();
+            runner.render(&input, 1000, 64);
+            let [before, after] = around(&scope, EqSet::Main, 100).expect("it has one");
+            // Of one moment, late as the plugin is.
+            for (ch, input) in input.iter().enumerate() {
+                assert_eq!(before[ch], input[860..960], "{rate}");
+                let half: Vec<f32> = before[ch].iter().map(|x| x * 0.5).collect();
+                assert_eq!(after[ch], half, "{rate}");
+            }
+        }
+        assert!(around(&scope, EqSet::Before, 4).is_none());
+    }
+
+    #[test]
+    fn a_plugin_between_two_equalisers_says_what_goes_either_side_of_each() {
+        let shared = crate::Shared::new(&Spec::of::<Between>());
+        let scope = shared.scope();
+        let mut runner = Runner::<Between>::new(48_000.0, 32);
+        let input = [vec![0.25f32; 100], vec![0.5f32; 100]];
+        // Watched by nobody, saying so is nothing.
+        runner.render(&input, 100, 100);
+        runner.watch(scope.clone());
+        runner.render(&input, 100, 100);
+        for (set, went_in, came_out) in [(EqSet::Before, 1.0, 2.0), (EqSet::After, 3.0, 4.0)] {
+            // No more than there has been.
+            let [before, after] = around(&scope, set, 5000).expect("it has it");
+            for (ch, x) in [0.25, 0.5].into_iter().enumerate() {
+                assert_eq!(before[ch], [x * went_in; 100], "{set:?}");
+                assert_eq!(after[ch], [x * came_out; 100], "{set:?}");
+            }
+        }
+        assert!(around(&scope, EqSet::Main, 4).is_none());
+    }
+
     // Writes which band of the equaliser after it the editor wants
     // heard alone, counted from one, nought for none.
     struct Hears;
@@ -1395,6 +1671,131 @@ mod tests {
         assert_eq!(runner.render(&input, 4, 4)[0][0], 0.0);
     }
 
+    // Gives back what it is given, and has a Mix set by band.
+    struct Banded;
+
+    impl Plugin for Banded {
+        const INFO: &'static Info = Double::INFO;
+        const PARAMS: &'static [Param] = {
+            const SET: [Param; crate::BAND_SETTINGS + 1] = {
+                let mut all = [crate::mix(1); crate::BAND_SETTINGS + 1];
+                all[1] = crate::band_count(2);
+                let mut n = 1;
+                while n <= crate::MOST_BANDS {
+                    if n < crate::MOST_BANDS {
+                        all[1 + n] = crate::band_border(2 + n as u32, n);
+                    }
+                    all[6 + n] = crate::band_mix(7 + n as u32, n);
+                    n += 1;
+                }
+                all
+            };
+            &SET
+        };
+
+        fn new() -> Self {
+            Self
+        }
+
+        fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+        fn process(&mut self, block: &mut Block) {
+            for ch in 0..block.outputs() {
+                let (given, out) = block.io(ch);
+                out.copy_from_slice(given);
+            }
+        }
+    }
+
+    #[test]
+    fn a_band_of_the_mix_is_heard_alone_and_never_in_a_render_or_a_picture() {
+        let scope = Arc::new(Scope::default());
+        let mut runner = Runner::<Banded>::new(48_000.0, 64);
+        runner.watch(scope.clone());
+        let set = |runner: &mut Runner<Banded>, key: &str, plain: f64| {
+            let k = Banded::PARAMS.iter().position(|p| p.key == key).unwrap();
+            runner.params[k] = Banded::PARAMS[k].normalized(plain);
+        };
+        set(&mut runner, "bands", 3.0);
+        set(&mut runner, "border_1", 200.0);
+        set(&mut runner, "border_2", 2000.0);
+        let tone = |hz: f64| -> Vec<f32> {
+            let turn = std::f64::consts::TAU * hz / 48_000.0;
+            (0..9600).map(|i| (turn * i as f64).sin() as f32).collect()
+        };
+        let loud = |heard: &[f32]| heard[4800..].iter().fold(0.0f32, |a, s| a.max(s.abs()));
+        // Of 60 Hz, 632 Hz and 10 kHz, which are heard with each band.
+        let cases = [
+            (0, [true, true, true]),
+            (1, [true, false, false]),
+            (2, [false, true, false]),
+            (3, [false, false, true]),
+            // There is no fourth: the whole.
+            (4, [true, true, true]),
+        ];
+        for fine in [false, true] {
+            for (band, want) in cases {
+                for (hz, heard) in [60.0, 632.0, 10_000.0].into_iter().zip(want) {
+                    scope.hear(HEARS_MIX << 8 | band);
+                    let given = [tone(hz), tone(hz)];
+                    let most = match fine {
+                        false => loud(&runner.render(&given, 9600, 64)[0]),
+                        true => {
+                            let given = given.map(|ch| ch.iter().map(|s| *s as f64).collect());
+                            let out = runner.render_fine(&given, 9600, 64);
+                            let out: Vec<f32> = out[0].iter().map(|s| *s as f32).collect();
+                            loud(&out)
+                        }
+                    };
+                    assert_eq!(most > 0.9, heard, "band {band}, {hz} Hz: {most}");
+                    assert!(heard || most < 0.02, "band {band}, {hz} Hz: {most}");
+                    // Drawn and sent on, it is still the whole sound.
+                    let mut drawn = Vec::new();
+                    scope.latest(512, &mut Vec::new(), &mut drawn);
+                    assert!(drawn.iter().any(|s| s.abs() > 0.9), "{band} {hz}");
+                }
+            }
+        }
+
+        scope.hear(HEARS_CHANGE | HEARS_MIX << 8 | 1);
+        runner.set_rendering(true);
+        let given = [tone(10_000.0), tone(10_000.0)];
+        assert_eq!(runner.render(&given, 9600, 64)[0], given[0]);
+        // One band is the plain Mix, with none to hear alone.
+        runner.set_rendering(false);
+        set(&mut runner, "bands", 1.0);
+        scope.hear(HEARS_MIX << 8 | 1);
+        assert_eq!(runner.render(&given, 9600, 64)[0], given[0]);
+    }
+
+    #[test]
+    fn only_what_a_plugin_changes_is_heard_when_asked_and_never_in_a_render() {
+        let given = [vec![0.25f32; 4800], vec![-0.5f32; 4800]];
+        let fine = given
+            .clone()
+            .map(|ch| ch.iter().map(|s| *s as f64).collect());
+        let end = |out: &[Vec<f32>]| [out[0][4799], out[1][4799]];
+        let scope = Arc::new(Scope::default());
+        let mut runner = Runner::<Double>::new(48_000.0, 64);
+        runner.watch(scope.clone());
+        assert_eq!(end(&runner.render(&given, 4800, 64)), [0.5, -1.0]);
+
+        scope.hear(HEARS_CHANGE | HEARS_MIX << 8);
+        assert_eq!(end(&runner.render(&given, 4800, 64)), [0.25, -0.5]);
+        let out = runner.render_fine(&fine, 4800, 64);
+        assert_eq!([out[0][4799], out[1][4799]], [0.25, -0.5]);
+        // Drawn, it is still the whole sound.
+        let mut drawn = Vec::new();
+        scope.latest(1, &mut Vec::new(), &mut drawn);
+        assert_eq!(drawn, [-0.25]);
+
+        runner.set_rendering(true);
+        assert_eq!(end(&runner.render(&given, 4800, 64)), [0.5, -1.0]);
+        runner.set_rendering(false);
+        scope.hear(0);
+        assert_eq!(end(&runner.render(&given, 4800, 64)), [0.5, -1.0]);
+    }
+
     #[test]
     fn a_watched_runner_copies_what_came_in_and_what_went_out() {
         let scope = Arc::new(Scope::default());
@@ -1427,6 +1828,26 @@ mod tests {
         // And then the same on both.
         runner.render(&[left.clone(), left], 48_000, 64);
         assert!(scope.alike().expect("measured") > 0.9);
+    }
+
+    #[test]
+    fn a_watched_runner_counts_every_sample_that_clips_on_each_side() {
+        // `Double` doubles: over half of full scale clips.
+        let mut left = vec![0.1; 1000];
+        let mut right = vec![0.5; 1000];
+        (left[3], left[4], left[999]) = (0.51, -0.7, 3.0);
+        right[4] = 0.6;
+        for block in [16, 64] {
+            let scope = Arc::new(Scope::default());
+            let mut runner = Runner::<Double>::new(48_000.0, 64);
+            runner.watch(scope.clone());
+            assert_eq!(scope.clipped(), 0);
+            runner.render(&[left.clone(), right.clone()], 1000, block);
+            assert_eq!(scope.clipped(), 4, "in blocks of {block}");
+            // And on from there.
+            runner.render(&[left.clone(), right.clone()], 1000, block);
+            assert_eq!(scope.clipped(), 8, "in blocks of {block}");
+        }
     }
 
     #[test]

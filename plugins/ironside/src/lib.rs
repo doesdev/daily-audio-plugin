@@ -386,6 +386,7 @@ impl Plugin for Ironside {
         self.halves.guard(block.value(GUARD));
         let keyed = block.on(KEY);
         // What fills the core is set and left: once a block.
+        self.follow.shape(&block.followed_bands());
         self.follow.set(
             OF_MIDDLE + block.choice(KEY_OF),
             block.value(KEY_FROM),
@@ -483,8 +484,10 @@ impl Plugin for Ironside {
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top.
             let (out_l, out_r) = kit_dsp::decode(mid, side);
-            let came = self.bands.wait(0, left * left + right * right);
-            let made = out_l * out_l + out_r * out_r;
+            let came = self
+                .bands
+                .wait(0, self.matcher.came(0, left) + self.matcher.came(1, right));
+            let made = self.matcher.made(0, out_l) + self.matcher.made(1, out_r);
             let output = output * self.matcher.next(came, made, matching);
             // Soloing and weighing the halves come last.
             let (mid, side) = self.halves.weigh(mid, side, balance, listen);

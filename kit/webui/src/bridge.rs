@@ -147,10 +147,14 @@ pub fn state(spec: &Spec, values: &[f64]) -> String {
     .to_string()
 }
 
-/// The meters as values and as the text the host shows for them.
-pub fn meters(spec: &Spec, values: &[f64]) -> String {
+/// The meters as values and as the text the host shows for them, and
+/// when they were read, `at` ms after the editor opened: they are read
+/// on a timer that keeps poor time, and not said while none has moved,
+/// so a page cannot tell from how many it has had how long ago one was.
+pub fn meters(spec: &Spec, values: &[f64], at: u64) -> String {
     json!({
         "type": "meters",
+        "at": at,
         "levels": values,
         "levelTexts": texts(spec.meters, values),
     })
@@ -193,8 +197,10 @@ pub fn learn(spec: &Spec, learn: &kit::Learn) -> String {
 
 /// Linking as the page shows it: this instance's number, the group
 /// of each of its linked settings by id, and every other instance
-/// with the group of each of its settings by key. Numbers this large
-/// go as text, since a page's numbers cannot hold them all.
+/// with the group of each of its settings by key. `keeps` is the ids of
+/// those whose link keeps its distance, and of a peer whether it knows
+/// of such links. Numbers this large go as text, since a page's numbers
+/// cannot hold them all.
 pub fn links(spec: &Spec, links: &kit::Links) -> String {
     let groups: serde_json::Map<String, Value> = spec
         .params
@@ -204,6 +210,13 @@ pub fn links(spec: &Spec, links: &kit::Links) -> String {
             0 => None,
             group => Some((p.id.to_string(), json!(group.to_string()))),
         })
+        .collect();
+    let keeps: Vec<u32> = spec
+        .params
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| kit::link::keeps_distance(links.group(*i)))
+        .map(|(_, p)| p.id)
         .collect();
     let peers: Vec<Value> = links
         .peers()
@@ -218,6 +231,7 @@ pub fn links(spec: &Spec, links: &kit::Links) -> String {
                 "uid": peer.uid.to_string(),
                 "name": peer.name,
                 "track": peer.track,
+                "keeps": peer.keeps,
                 "keys": keys,
             })
         })
@@ -226,6 +240,7 @@ pub fn links(spec: &Spec, links: &kit::Links) -> String {
         "type": "links",
         "me": links.uid().to_string(),
         "groups": groups,
+        "keeps": keeps,
         "peers": peers,
     })
     .to_string()
@@ -293,7 +308,9 @@ pub const SIGNAL_SCALE: f32 = 16384.0;
 /// many samples of sound have ever gone by, so the page can tell
 /// which of these are new since the last it was sent. `alike` is how
 /// alike the left and the right are as the plugin measured it from
-/// every sample (`Scope::alike`), where it has two channels out, and
+/// every sample (`Scope::alike`), where it has two channels out, with
+/// how far the sound leans to the right, in dB (`Scope::leans`), and
+/// `clipped` how many samples have clipped since the editor opened.
 /// `spread`, when it is given, how much of each step of pitch is on
 /// the sides (`spread::Spread`). `followed`, when it is given, is how
 /// loud what a plugin with a sidechain follows is at each of the
@@ -305,9 +322,11 @@ pub fn signal(
     input: &[f32],
     output: &[f32],
     apart: &[f32],
-    alike: Option<f32>,
+    alike: Option<[f32; 2]>,
+    clipped: u64,
     spread: Option<&[i32]>,
     followed: Option<&[i32]>,
+    around: &[(&str, [Vec<i32>; 2])],
 ) -> String {
     let whole = |samples: &[f32]| -> Vec<i32> {
         samples
@@ -323,16 +342,25 @@ pub fn signal(
         "input": whole(input),
         "output": whole(output),
         "side": whole(apart),
+        "clipped": clipped,
     });
-    if let Some(alike) = alike {
-        // To a thousandth: finer than it is read.
-        told["alike"] = json!((alike as f64 * 1000.0).round() / 1000.0);
+    if let Some(both) = alike {
+        // To a thousandth: finer than either is read.
+        let [alike, leans] = both.map(|v| json!((v as f64 * 1000.0).round() / 1000.0));
+        (told["alike"], told["leans"]) = (alike, leans);
     }
     if let Some(spread) = spread {
         told["spread"] = json!(spread);
     }
     if let Some(followed) = followed {
         told["followed"] = json!(followed);
+    }
+    if !around.is_empty() {
+        told["around"] = around
+            .iter()
+            .map(|(set, [before, after])| (set.to_string(), json!([before, after])))
+            .collect::<serde_json::Map<_, _>>()
+            .into();
     }
     told.to_string()
 }
@@ -501,10 +529,19 @@ mod tests {
     #[test]
     fn state_and_meters_carry_the_hosts_text() {
         let state: Value = serde_json::from_str(&state(&SPEC, &[0.0, 0.0])).expect("json");
-        let meters: Value = serde_json::from_str(&meters(&SPEC, &[0.0])).expect("json");
+        let meters: Value = serde_json::from_str(&meters(&SPEC, &[0.0], 47)).expect("json");
 
         assert_eq!(state["texts"], json!(["0 ms", "Tape"]));
         assert_eq!(meters["levelTexts"], json!(["silent"]));
+        assert_eq!(meters["at"], json!(47), "and when they were read");
+    }
+
+    #[test]
+    fn a_level_over_full_scale_reaches_the_page_as_it_is() {
+        let over: Value = serde_json::from_str(&meters(&SPEC, &[1.2], 94)).expect("json");
+
+        assert_eq!(over["levels"], json!([1.2]));
+        assert_eq!(over["levelTexts"], json!(["+12.0 dB"]));
     }
 
     #[test]

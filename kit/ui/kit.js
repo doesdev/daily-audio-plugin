@@ -44,6 +44,24 @@ export const dragged = (row, from, by, fine = false, span = 160) => {
   return clamp(from + by / (fine ? length * 10 : length))
 }
 
+// A drag from `value`, taken hold of with the pointer at `start`: given
+// where the pointer is now, where that puts the control. Shift pressed
+// or let go part way changes how far the next pixel goes and nothing
+// before it, so the value never jumps.
+export const dragFrom = (value, start) => {
+  let last = start
+  let slow = null
+  return (row, at, fine = false, span) => {
+    if (slow !== null && fine !== slow) {
+      value = dragged(row, value, last - start, slow, span)
+      start = last
+    }
+    slow = fine
+    last = at
+    return dragged(row, value, at - start, fine, span)
+  }
+}
+
 // One notch of the wheel or an arrow key: a step where the steps are
 // few, else a fiftieth of the range (a five-hundredth when fine), and
 // never less than one step.
@@ -117,10 +135,87 @@ export const ringTurn = (row, norm) => {
   return room > 0 ? clamp((plain - rest) / room, -1, 1) : 0
 }
 
+// What may come after a number typed for a setting, and what it makes
+// of it. This, the note and the share are read as the host reads them
+// (kit/core/src/typed.rs), and kit/core/tests/typed.txt holds both to
+// it.
+const scalesOf = (unit) => {
+  const own = unit.toLowerCase()
+  const more = {
+    kHz: [['k', 1], ['hz', 0.001]], ms: [['s', 1000]], s: [['ms', 0.001]]
+  }
+  return [
+    ['', 1], [own, 1], ...(more[unit] ?? []), ['k', 1000], [`k${own}`, 1000]
+  ]
+}
+
+const bareOf = (said) =>
+  (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(said) ? Number(said) : null)
+
+const amountOf = (scales, said) => scales.reduce((found, [suffix, by]) => {
+  if (found !== null || !said.endsWith(suffix)) return found
+  const number = bareOf(said.slice(0, said.length - suffix.length))
+  return number === null ? null : number * by
+}, null)
+
+const NOTE =
+  /^([a-g])([#\u266fb\u266d]?)(-?\d+)(?:([+-][\d.]+)(?:c|ct|cents)?)?$/
+const FROM_C = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 }
+
+// A note as its pitch in hertz: A4 is 440, and cents may follow it.
+export const noteHz = (said) => {
+  const [, name, bent, octave, more = '0'] = said.match(NOTE) ?? []
+  const cents = bareOf(more)
+  if (!name || cents === null || Math.abs(octave) > 10) return null
+  const by = !bent ? 0 : '#\u266f'.includes(bent) ? 1 : -1
+  const fromA4 = (Number(octave) - 4) * 12 + FROM_C[name] + by - 9
+  return 440 * 2 ** ((fromA4 + cents / 100) / 12)
+}
+
+// A number in the setting's own units, without regard to its range: as
+// a person writes one, a share where the setting has a natural whole,
+// a note where it is a pitch.
+const numberOf = (row, said) => {
+  const share = !row.unit && row.hi === 1 && (row.lo === 0 || row.lo === -1)
+  const scales = scalesOf(row.unit)
+  const number = amountOf(
+    share || row.unit === 'x' ? [...scales, ['%', 0.01]] : scales, said)
+  if (number !== null) return number
+  const hz = /^k?Hz$/.test(row.unit) ? noteHz(said) : null
+  return hz === null ? null : row.unit === 'kHz' ? hz / 1000 : hz
+}
+
+// A multiple or a sum of `is`, the number there now: "x2", "2x" and
+// "/2", and "++3" and "--3" for so much more or less. One sign alone is
+// always the value's own, as it is to a host: "-3" is three under
+// nought, whatever was there. After a number a sign adds to it or takes
+// away, so "3" can be typed on to "6 dB" as "6 dB-3".
+const workedOut = (row, said, is) => {
+  const times = (text) => bareOf(text ?? '')
+  const amount = (text) => amountOf(scalesOf(row.unit), text)
+  const apply = (from, sign, text) => {
+    const by = '+-'.includes(sign) ? amount(text) : times(text)
+    if (from === null || by === null) return null
+    if (sign === '+') return from + by
+    if (sign === '-') return from - by
+    if (sign !== '/') return from * by
+    return by === 0 ? null : from / by
+  }
+  const more = said.match(/^(\+\+|--|[x*/])([\d.].*)$/)
+  if (more) return is === null ? null : apply(is, more[1][0], more[2])
+  const fold = said.match(/^([\d.]+)x$/)
+  if (fold) return is === null ? null : apply(is, 'x', fold[1])
+  const both = said.match(/^(.+?)([+\-x*/])([\d.].*)$/)
+  return both ? apply(numberOf(row, both[1]), both[2], both[3]) : null
+}
+
 // The normalized value for text a person typed, or null. A number may
 // carry the setting's unit or not, and a k for thousands ("8k", "1.2k
-// Hz"); a list is chosen by name, or by the start of one.
-export const parseValue = (row, text) => {
+// Hz"); a pitch may be a note ("A4", "Bb3+20"); a list is chosen by
+// name, or by the start of one. `now` is where the setting is, for a
+// multiple or a sum of it. A number out of range stops at the end of
+// it.
+export const parseValue = (row, text, now = null) => {
   const typed = text.trim().toLowerCase()
   if (!typed) return null
   if (row.kind === 'list') {
@@ -132,13 +227,12 @@ export const parseValue = (row, text) => {
     return at < 0 ? null : normOf(row, at)
   }
   if (row.kind !== 'range') return null
-  const unit = row.unit.toLowerCase()
-  const bare = (unit && typed.endsWith(unit)
-    ? typed.slice(0, -unit.length)
-    : typed).trim().replace(',', '.')
-  const match = bare.match(/^([+-]?\d*\.?\d+)\s*(k?)$/)
-  if (!match) return null
-  const plain = Number(match[1]) * (match[2] ? 1000 : 1)
+  if (row.floor && typed === row.floor.toLowerCase()) return 0
+  const said = typed.replace(/\s/g, '').replace(/,/g, '.')
+    .replace(/\u00d7/g, 'x')
+  const plain = numberOf(row, said) ??
+    workedOut(row, said, now === null ? null : plainOf(row, now))
+  if (plain === null) return null
   return snap(row, normOf(row, clamp(plain, row.lo, row.hi)))
 }
 
@@ -197,16 +291,22 @@ export const fitScale = ([width, height], [baseW, baseH]) =>
 
 export const NO_HISTORY = { past: [], future: [] }
 
+const movesOf = (change) => change.batch ?? [change]
+
 // A finished gesture: `index` went from `before` to `after`. Several
 // settings moved as one (a preset loaded) are a `batch` of those, and
-// step back and forward as one.
-export const recorded = (history, change) => {
+// step back and forward as one. One that `joins` was under way while
+// the last was, a pad's other half, and is the same step as it.
+export const recorded = (history, change, joins = false) => {
   const nothing = change.batch
     ? !change.batch.length
     : change.before === change.after
-  return nothing
-    ? history
-    : { past: [...history.past, change].slice(-100), future: [] }
+  if (nothing) return history
+  const last = joins && history.past.at(-1)
+  const [past, step] = last
+    ? [history.past.slice(0, -1), { batch: [last, change].flatMap(movesOf) }]
+    : [history.past, change]
+  return { past: [...past, step].slice(-100), future: [] }
 }
 
 // [the history after stepping back, the change undone] or null.
@@ -252,7 +352,9 @@ export const nextDensity = (density, offered = DENSITIES) =>
 // ---- meters: six segments, and a peak that holds for a moment
 
 // A level is a fraction of the 60 dB under full scale. Each zone ends
-// at `to` dB; the last is the clip lamp, lit at full scale alone.
+// at `to` dB; the last is the clip lamp, lit only over that. One
+// over full scale comes as more than 1 (`kit::level`), which only a
+// number is made of: to whatever draws a level it is full.
 export const ZONES = [
   { name: 'ink', to: -24 },
   { name: 'green', to: -12 },
@@ -261,6 +363,10 @@ export const ZONES = [
   { name: 'red', to: 0 },
   { name: 'lamp', to: 0 }
 ]
+
+// Whether a level, or a sample, is over full scale: the one thing the
+// kit calls a clip, as `level::clips` in Rust has it.
+export const clips = (level) => Math.abs(level) > 1
 
 // How full each of the six segments is, 0 to 1, for a level.
 export const zoneFills = (level) => {
@@ -278,11 +384,87 @@ export const zoneOf = (level) => {
   return ZONES.find(({ to }) => db < to)?.name ?? 'red'
 }
 
+// Levels as they came, and as they are drawn.
+const levelsOf = (peaks = []) =>
+  ({ peaks, levels: peaks.map((peak) => clamp(peak)) })
+
 export const HOLD_MS = 2000
 
 // How many readings of the meters are kept: about four seconds' worth
 // at the 30 a second the host sends.
 export const TRAIL = 120
+
+// ---- the past: the meters by the clock, for a picture of any length
+
+// `TRAIL` counts readings, and the timer that sends them is as slow as
+// 21 a second where it was asked for 30, so how long ago one was
+// cannot be told from it. The past is kept in slots of a thirtieth of
+// a second instead, filled by when the host says each reading was.
+const PAST_RATE = 30
+
+// How long a picture of the past may be, as it is chosen.
+export const PASTS = ['4 s', '10 s', '30 s']
+
+// A picture is so many columns, each of so many whole slots, so that
+// one that slides is never divided anew and nothing in it shimmers.
+const PAST_SHAPES = {
+  '4 s': { seconds: 4, per: 1, columns: 120 },
+  '10 s': { seconds: 10, per: 2, columns: 150 },
+  '30 s': { seconds: 30, per: 6, columns: 150 }
+}
+export const pastShape = (choice) =>
+  PAST_SHAPES[choice] ?? PAST_SHAPES[PASTS[0]]
+
+// The longest, and a column more, so its oldest is whole.
+const PAST_MOST = 30 * PAST_RATE + 6
+
+// What the meters were, slot by slot, oldest first, and how many slots
+// there have ever been. `hear` takes the levels, when they were read in
+// ms (one that does not say is the slot after the last), and whether
+// sound ran since the one before. The host says nothing while no meter
+// moves: while sound ran they stood as they were, and while none did
+// there was nothing, which is a slot of null.
+export const makePast = (most = PAST_MOST) => {
+  let past = { slots: [], count: 0 }
+  let last = null
+  let owed = 0
+  const hear = (levels, at = null, ran = true) => {
+    const timed = at !== null && last !== null
+    const due = timed ? owed + (at - last) * PAST_RATE / 1000 : 1
+    const count = Math.max(1, Math.round(due))
+    if (timed) owed = clamp(due - count, -1, 1)
+    if (at !== null) last = at
+    // A slot or two between is the timer being late, and no stop.
+    const before = ran || count < 4 ? past.slots.at(-1) ?? null : null
+    const between = Array(Math.min(count, most) - 1).fill(before)
+    past = {
+      slots: [...past.slots, ...between, levels].slice(-most),
+      count: past.count + count
+    }
+  }
+  return { hear, all: () => past }
+}
+
+// The past as columns, oldest first and no more than there is room
+// for: `read` makes a number of a slot's levels, or null for none, and
+// `pick` the one to show of a column's.
+export const columnsOf = (
+  { slots, count }, { per, columns }, read, pick = Math.max
+) => {
+  const first = count - slots.length
+  const from = Math.max(Math.floor(first / per),
+    Math.floor((count - 1) / per) - columns + 1)
+  return slots.reduce((shown, slot, i) => {
+    const at = Math.floor((first + i) / per) - from
+    if (at < 0) return shown
+    const value = slot === null ? null : read(slot)
+    const was = shown[at] ?? null
+    shown[at] = was === null || value === null
+      ? was ?? value
+      : pick(was, value)
+    return shown
+  }, [])
+}
 
 // The held peak after a reading of `level` at time `now`.
 export const held = (hold, level, now, ms = HOLD_MS) =>
@@ -318,6 +500,37 @@ export const fingerprint = (params, values) => params
   .filter(([row]) => row.kind !== 'list')
   .slice(0, 4)
   .map(([, value]) => value)
+
+// Which presets a view of them shows, and the one `by` steps on from
+// `name` among those shown: round at either end, and from one that is
+// not among them to the first or the last.
+export const presetsIn = (list, view, starred = []) => list.filter((one) =>
+  ({ Mine: one.by === 'Mine', Starred: starred.includes(one.name) })[view] ??
+    true)
+
+// The tags in what was typed, commas between: each once however it is
+// written, and as one of `known` is written where it is one of them.
+// No more, nor longer, than the files keep.
+export const tagsFrom = (typed, known = []) => {
+  const same = (one) => (other) => one.toLowerCase() === other.toLowerCase()
+  return typed.split(',')
+    .map((one) => one.replace(/\s+/g, ' ').trim().slice(0, 24).trim())
+    .filter(Boolean)
+    .map((one) => known.find(same(one)) ?? one)
+    .filter((one, at, all) => all.findIndex(same(one)) === at)
+    .slice(0, 8)
+}
+
+// Those of `list` that have every one of `wanted`, by what `tags` says
+// each name is tagged with.
+export const presetsTagged = (list, tags, wanted) => list.filter(({ name }) =>
+  wanted.every((one) => tags[name]?.includes(one)))
+
+export const presetBy = (list, name, by) => {
+  const at = list.findIndex((one) => one.name === name)
+  if (at < 0) return list[by > 0 ? 0 : list.length - 1]
+  return list[(at + by + list.length) % list.length]
+}
 
 // Whether a setting is about where sound is sent and where it is
 // taken from (`kit::send`). That is how a plugin sits in a project
@@ -426,11 +639,18 @@ export const PREFS = {
   hold: ['Off', '2 s', 'Until pressed'],
   motion: ['Full', 'Still'],
   fine: ['With Shift', 'Always'],
-  fall: ['Fast', 'Medium', 'Slow']
+  fall: ['Fast', 'Medium', 'Slow'],
+  // Whether what goes into an equaliser is drawn behind what comes
+  // out of it.
+  before: ['Shown', 'Away']
 }
 
 export const PREF_DEFAULTS = {
-  hold: '2 s', motion: 'Full', fine: 'With Shift', fall: 'Medium'
+  hold: '2 s',
+  motion: 'Full',
+  fine: 'With Shift',
+  fall: 'Medium',
+  before: 'Shown'
 }
 
 // Saved choices over the defaults, dropping any no longer offered.
@@ -439,7 +659,8 @@ export const prefsFor = (saved) => Object.fromEntries(
     [key, PREFS[key].includes(saved?.[key]) ? saved[key] : standard])
 )
 
-// These and the theme and density are kept by the page, which one
+// These, the theme, the density and how long a picture of the past is
+// are kept by the page, which one
 // host's editors share. The host side keeps them too, each under its
 // own name in one small file, so they hold in every host and an
 // editor open somewhere else follows at once: the page says each as
@@ -447,6 +668,7 @@ export const prefsFor = (saved) => Object.fromEntries(
 const CHOSEN = {
   theme: ['light', 'dark', 'system'],
   density: DENSITIES,
+  past: PASTS,
   ...PREFS
 }
 // What the store calls having chosen nothing, where that has a name.
@@ -695,6 +917,31 @@ export const alikeOf = (left, right) => {
   return size > 1e-10 ? clamp(sum((l, r) => l * r) / size, -1, 1) : 0
 }
 
+// How much louder the right is than the left in dB, under nought where
+// the left is the louder, as `Scope::leans` has it: silence leans
+// neither way, and one side alone goes as far as is told.
+const LEANS_MOST = 60
+export const leansOf = (left, right) => {
+  const power = (side) => Math.max(1e-10,
+    side.reduce((sum, v) => sum + v * v, 0) / Math.max(1, side.length))
+  return clamp(10 * Math.log10(power(right) / power(left)),
+    -LEANS_MOST, LEANS_MOST)
+}
+
+// That in words: the louder side, and by how much. A tenth at a time
+// up to ten, where a tenth still says something.
+const leansBy = (db) => {
+  const far = Math.abs(db)
+  return far.toFixed(far < 9.95 ? 1 : 0)
+}
+export const leansSays = (db) => {
+  if (db === null) return ''
+  const by = leansBy(db)
+  if (by === '0.0') return by
+  const side = db < 0 ? 'L' : 'R'
+  return Math.abs(db) >= LEANS_MOST ? `${side} only` : `${side} ${by}`
+}
+
 // The loudest of some samples in decibels, or null for silence.
 export const peakDb = (samples) => {
   const peak = samples.reduce((top, v) => Math.max(top, Math.abs(v)), 0)
@@ -801,13 +1048,28 @@ export const fanOf = (output, side, rays = 61) => {
   const reach = new Array(rays).fill(0)
   output.forEach((m, i) => {
     const s = side[i] ?? 0
-    const [x, y] = m >= 0 ? [-s, m] : [s, -m]
-    const far = Math.hypot(x, y)
+    const far = Math.hypot(m, s)
     if (!far) return
-    const ray = Math.round((Math.atan2(x, y) / Math.PI + 0.5) * (rays - 1))
+    const ray = rayOf(m, s, rays)
     reach[ray] = Math.max(reach[ray], far)
   })
   return reach
+}
+const rayOf = (m, s, rays) => {
+  const [x, y] = m >= 0 ? [-s, m] : [s, -m]
+  return Math.round((Math.atan2(x, y) / Math.PI + 0.5) * (rays - 1))
+}
+
+// Whether the left or the right clipped at a sample told as their
+// middle and side, and which rays of the fan have one that did.
+const clippedAt = (m, s) => clips(m + s) || clips(m - s)
+export const fanClips = (output, side, rays = 61) => {
+  const marked = new Array(rays).fill(false)
+  output.forEach((m, i) => {
+    const s = side[i] ?? 0
+    if (clippedAt(m, s)) marked[rayOf(m, s, rays)] = true
+  })
+  return marked
 }
 
 // Where a pitch is along the strip of the sides by pitch, from 20 Hz
@@ -961,6 +1223,32 @@ export const eqSpan = (bands) => (bands.some((band) => band.on &&
 // How far up the picture a gain stands, 0 to 1, and back.
 export const eqUp = (db, span) => 0.5 + db / (2 * span)
 export const eqGain = (up, span) => (up - 0.5) * 2 * span
+
+// How tall each of `count` columns across the picture stands, 0 to 1
+// over the 96 dB they show, from `levels`: the sound's dB at steps of
+// pitch an equal ratio apart, with null for nothing (kit-webui's
+// `Pitches`). A column is as tall as the loudest step whose middle is
+// in it, or where there are more columns than steps, as tall as the
+// sound is between the two steps it stands between.
+const SOUND_DB = 96
+export const eqColumns = (levels, count) => {
+  if (!levels?.length) return Array.from({ length: count }, () => 0)
+  const at = (i) => {
+    const db = levels[clamp(i, 0, levels.length - 1)]
+    return db === null ? 0 : clamp(1 + db / SOUND_DB)
+  }
+  const per = levels.length / count
+  return Array.from({ length: count }, (_, i) => {
+    if (per < 1) {
+      const middle = (i + 0.5) * per - 0.5
+      const low = Math.floor(middle)
+      return at(low) + (at(low + 1) - at(low)) * (middle - low)
+    }
+    const from = Math.ceil(i * per - 0.5)
+    const to = Math.ceil((i + 1) * per - 0.5)
+    return Math.max(...levels.slice(from, to).map((_, k) => at(from + k)))
+  })
+}
 
 // Where a band's dot stands, across and up: at its pitch and its
 // gain, or for a shape with no gain at its corner, 3 dB down for a
@@ -1194,7 +1482,8 @@ export const followSays = (from, to) => {
 
 // How high on the strip a level stands, from 72 dB under full scale
 // at the foot to full scale at the top.
-export const followHeight = (db) => clamp((db + 72) / 72)
+const FOLLOW_DB = 72
+export const followHeight = (db) => clamp((db + FOLLOW_DB) / FOLLOW_DB)
 
 export const EMPTY = {
   ready: false,
@@ -1206,6 +1495,11 @@ export const EMPTY = {
   values: [],
   texts: [],
   levels: [],
+  // When they were read, in ms from when the editor opened, or null
+  // from a host that does not say.
+  readAt: null,
+  // The levels with how far over full scale they are still in them.
+  peaks: [],
   levelTexts: [],
   // What the plugin's own side has a meter say in place of its
   // number, by the meter's key.
@@ -1213,9 +1507,18 @@ export const EMPTY = {
   // The person's own presets as the host keeps them, in files; null
   // until it says, and for a host that keeps none.
   files: null,
+  // The names of those starred, the plugin's own among them.
+  starred: [],
+  // What each preset is tagged with, by its name.
+  tags: {},
+  // The preset a new instance opens with, where one was chosen.
+  opens: null,
   // The sound itself, while audio runs: { rate, input, output }, the
   // latest samples each way, oldest first. Null until the host sends.
   signal: null,
+  // How many samples had clipped when the count was last put back: the
+  // host counts them all from when the editor opened.
+  clippedFrom: 0,
   // MIDI learn, where the host side has it: { waiting, map }, the id
   // of the setting waiting for a controller and each setting's
   // controller by its id. Null until the host says.
@@ -1233,18 +1536,46 @@ export const EMPTY = {
   sends: null
 }
 
+// The levels either side of each equaliser as the host sends them, in
+// tenths of a dB and a floor for nothing, in dB with null for nothing.
+const aroundOf = (told) => Object.fromEntries(Object.entries(told)
+  .map(([set, ways]) => {
+    const [before, after] = ways.map((levels) =>
+      levels.map((v) => (v <= -1200 ? null : v / 10)))
+    return [set, { before, after }]
+  }))
+
+// How many samples of what goes out have clipped since the count was
+// last put back.
+export const clippedSince = ({ signal, clippedFrom }) =>
+  (signal?.clipped ?? 0) - clippedFrom
+
+// A count of them, in few letters however long it is.
+export const clippedSays = (count) => {
+  const [by, unit] = count < 1e4
+    ? [1, '']
+    : count < 1e6 ? [1e3, 'k'] : [1e6, 'M']
+  const n = count / by
+  // Never rounded up to one that has not been reached.
+  const said = unit === 'M' && n < 10 ? Math.floor(n * 10) / 10 : Math.floor(n)
+  return count ? `${said}${unit} clipped` : ''
+}
+
 export const reduce = (state, msg) => {
   if (msg.type === 'hello') {
     const { type, version, ...rest } = msg
-    return { ...EMPTY, ...rest, ready: true }
+    return { ...EMPTY, ...rest, ...levelsOf(rest.levels), ready: true }
   }
   if (msg.type === 'state') {
     return { ...state, values: msg.values, texts: msg.texts }
   }
   if (msg.type === 'signal') {
     const real = (samples) => samples.map((v) => v / msg.scale)
+    const clipped = msg.clipped ?? 0
     return {
       ...state,
+      // A count that has gone back is another run of sound.
+      clippedFrom: clipped < state.clippedFrom ? 0 : state.clippedFrom,
       signal: {
         rate: msg.rate,
         input: real(msg.input),
@@ -1253,6 +1584,9 @@ export const reduce = (state, msg) => {
         // How alike the plugin measured the two sides to be, and how
         // many samples of sound have gone by, where the host says.
         ...(msg.alike === undefined ? {} : { alike: msg.alike }),
+        // Which way they lean, and how many samples have clipped.
+        ...(msg.leans === undefined ? {} : { leans: msg.leans }),
+        ...(msg.clipped === undefined ? {} : { clipped }),
         ...(msg.at === undefined ? {} : { at: msg.at }),
         // How much of each step of pitch is on the sides, which comes
         // with some of the sound and stands until it comes again.
@@ -1263,16 +1597,22 @@ export const reduce = (state, msg) => {
         // same steps, in dB: it comes and stands the same way.
         ...(msg.followed
           ? { followed: msg.followed.map((v) => (v <= -120 ? null : v)) }
-          : state.signal?.followed ? { followed: state.signal.followed } : {})
+          : state.signal?.followed ? { followed: state.signal.followed } : {}),
+        // How loud each step of pitch is going into each equaliser on
+        // the page and coming out, in dB: { eq: { before, after } }.
+        ...(msg.around ? { around: aroundOf(msg.around) } : {})
       }
     }
+  }
+  if (msg.type === 'unclip') {
+    return { ...state, clippedFrom: state.signal?.clipped ?? 0 }
   }
   if (msg.type === 'learn') {
     return { ...state, learn: { waiting: msg.waiting, map: msg.map ?? {} } }
   }
   if (msg.type === 'links') {
-    const { me, groups = {}, peers = [] } = msg
-    return { ...state, links: { me, groups, peers } }
+    const { me, groups = {}, keeps = [], peers = [] } = msg
+    return { ...state, links: { me, groups, keeps, peers } }
   }
   if (msg.type === 'sends') {
     const { type, ...sends } = msg
@@ -1282,8 +1622,14 @@ export const reduce = (state, msg) => {
     return {
       ...state,
       files: msg.list,
-      filesDir: msg.dir
+      filesDir: msg.dir,
+      starred: msg.starred ?? state.starred,
+      tags: msg.tags ?? state.tags,
+      opens: msg.opens === undefined ? state.opens : msg.opens
     }
+  }
+  if (msg.type === 'host-menu') {
+    return { ...state, hostMenu: { id: msg.id, items: msg.items } }
   }
   if (msg.type === 'host-presets') return { ...state, hostFiles: msg.list }
   if (msg.type === 'preset-refused') {
@@ -1297,7 +1643,12 @@ export const reduce = (state, msg) => {
     return { ...state, says: msg.texts ?? {} }
   }
   if (msg.type === 'meters') {
-    return { ...state, levels: msg.levels, levelTexts: msg.levelTexts }
+    return {
+      ...state,
+      ...levelsOf(msg.levels),
+      levelTexts: msg.levelTexts,
+      readAt: msg.at ?? null
+    }
   }
   // The page's own move, shown at once in the page's own words; the
   // host's text follows within a tick.
@@ -1338,11 +1689,16 @@ const makeSession = (store) => {
   let history = NO_HISTORY
   let slot = 'A'
   const kept = { A: null, B: null }
+  // Gestures are counted as they begin and end, to know which of them
+  // were under way at once.
+  let count = 0
+  let ended = 0
   const listeners = new Set()
   const tell = () => listeners.forEach((fn) => fn())
 
   // One setting moved as a whole gesture, without recording it.
   const put = (index, value) => {
+    rest()
     const id = store.get().params[index].id
     post({ type: 'begin', id })
     store.receive({ type: 'local', index, value })
@@ -1353,11 +1709,33 @@ const makeSession = (store) => {
     if (!result) return
     const [next, change] = result
     history = next
-    const moves = change.batch ?? [change]
-    moves.forEach((move) => (move.put
+    ended = 0
+    movesOf(change).forEach((move) => (move.put
       ? move.put(pick(move))
       : put(move.index, pick(move))))
     tell()
+  }
+  // A run of the wheel under way: the handle it is on, held as a hand
+  // holds it, so all of it is one gesture for the host and one step
+  // here. It is over when the wheel has rested, or when anything else
+  // is done.
+  let run = null
+  const rest = () => {
+    if (!run) return
+    const { handle, timer } = run
+    clearTimeout(timer)
+    run = null
+    handle.end()
+  }
+  const turn = (handle, value) => {
+    if (run?.handle !== handle) {
+      rest()
+      handle.begin()
+      run = { handle }
+    }
+    clearTimeout(run.timer)
+    run.timer = setTimeout(rest, RUN_MS)
+    handle.move(value)
   }
   // What the page has beside the settings, for A and B to keep too.
   const others = new Set()
@@ -1366,12 +1744,32 @@ const makeSession = (store) => {
     on: (fn) => { listeners.add(fn); return () => listeners.delete(fn) },
     // `change` is a setting's, or { before, after, put } for what is no
     // setting: `put` is given one of the two to go back to.
-    record: (change) => { history = recorded(history, change); tell() },
+    // `began` is what `begun` gave when the gesture started: one that
+    // started before the last had ended is one step with it.
+    begun: () => {
+      rest()
+      return ++count
+    },
+    // One notch of the wheel over `handle`, and the end of a run.
+    turn,
+    rest,
+    record: (change, began = Infinity) => {
+      const next = recorded(history, change, began < ended)
+      if (next !== history) ended = ++count
+      history = next
+      tell()
+    },
     // Has A and B keep something more: `now()` says what it is and
     // `put` brings it back.
     also: (one) => { others.add(one); return () => others.delete(one) },
-    undo: () => step(undone(history), (change) => change.before),
-    redo: () => step(redone(history), (change) => change.after),
+    undo: () => {
+      rest()
+      step(undone(history), (change) => change.before)
+    },
+    redo: () => {
+      rest()
+      step(redone(history), (change) => change.after)
+    },
     get canUndo () { return history.past.length > 0 },
     get canRedo () { return history.future.length > 0 },
     get slot () { return slot },
@@ -1379,6 +1777,7 @@ const makeSession = (store) => {
     // Every setting to `to` as one step, but for the locked ones, and
     // with them whatever `more` changes, each as `record` is given it.
     apply: (to, more = []) => {
+      rest()
       const moves = presetMoves(store.get().values, to, [...locked])
       moves.forEach(([index, , after]) => put(index, after))
       more.forEach((one) => one.put(one.after))
@@ -1388,6 +1787,7 @@ const makeSession = (store) => {
           ...more
         ]
       })
+      ended = 0
       tell()
     },
     // A locked setting stays where it is when a preset is loaded.
@@ -1399,13 +1799,18 @@ const makeSession = (store) => {
     isLocked: (index) => locked.has(index),
     get locked () { return [...locked] },
     // Keeps what is set now under this letter and goes to the other,
-    // which starts as a copy: the first flip changes nothing.
+    // which starts as a copy: the first flip changes nothing. Each has
+    // its own steps to undo, a copy starting with those it was made by.
     flip: () => {
+      rest()
       const now = [...store.get().values]
       const more = new Map([...others].map((one) => [one, one.now()]))
-      kept[slot] = { values: now, more }
+      const left = { values: now, more, history }
+      kept[slot] = left
       slot = slot === 'A' ? 'B' : 'A'
-      const to = kept[slot] ?? kept[slot === 'A' ? 'B' : 'A']
+      const to = kept[slot] ?? left
+      history = to.history
+      ended = 0
       differences(now, to.values).forEach(([i, v]) => put(i, v))
       to.more.forEach((was, one) => {
         if (was !== more.get(one)) one.put(was)
@@ -1415,10 +1820,14 @@ const makeSession = (store) => {
   }
 }
 
+// How long the wheel rests before what it did is a step of its own.
+const RUN_MS = 500
+
 // A handle on one setting: what a control reads and how it moves it.
 const settingHandle = (store, session, index) => {
   const row = () => store.get().params[index]
   let before = null
+  let began = null
   const move = (value) => {
     const norm = snap(row(), value)
     if (norm === store.get().values[index]) return
@@ -1427,11 +1836,12 @@ const settingHandle = (store, session, index) => {
   }
   const begin = () => {
     before = store.get().values[index]
+    began = session.begun()
     post({ type: 'begin', id: row().id })
   }
   const end = () => {
     post({ type: 'end', id: row().id })
-    session.record({ index, before, after: store.get().values[index] })
+    session.record({ index, before, after: store.get().values[index] }, began)
   }
   return {
     index,
@@ -1445,6 +1855,8 @@ const settingHandle = (store, session, index) => {
     end,
     // A whole gesture at once: a click, a key, a typed value.
     set: (value) => { begin(); move(value); end() },
+    // One notch of the wheel, part of a run (`makeSession`).
+    turn (value) { session.turn(this, value) },
     on: (fn) => store.on((s, prev) => {
       const moved = s.values[index] !== prev.values[index]
       if (moved || s.texts[index] !== prev.texts[index]) fn()
@@ -1477,12 +1889,16 @@ export const ownHandle = (session, row, { now, put, on, said }) => {
     : whole.step > 0 ? Math.round((whole.hi - whole.lo) / whole.step) : 0
   whole.default = normOf(whole, row.default ?? 0)
   let before = null
-  const begin = () => { before = now() }
+  let began = null
+  const begin = () => {
+    before = now()
+    began = session.begun()
+  }
   const move = (norm) => {
     const plain = plainOf(whole, snap(whole, norm))
     if (plain !== now()) put(plain)
   }
-  const end = () => session.record({ before, after: now(), put })
+  const end = () => session.record({ before, after: now(), put }, began)
   return {
     own: true,
     row: whole,
@@ -1495,14 +1911,27 @@ export const ownHandle = (session, row, { now, put, on, said }) => {
     move,
     end,
     set: (norm) => { begin(); move(norm); end() },
+    turn (norm) { session.turn(this, norm) },
     on
   }
 }
+
+// Several settings moved in one go, each [handle, to]: one gesture.
+const moveAll = (moves) => {
+  moves.forEach(([handle]) => handle.begin())
+  moves.forEach(([handle, to]) => handle.move(to))
+  moves.forEach(([handle]) => handle.end())
+}
+
+const defaultAll = (handles) =>
+  moveAll(handles.map((handle) => [handle, handle.row.default]))
 
 const meterHandle = (store, index) => ({
   index,
   get row () { return store.get().meters[index] },
   get value () { return store.get().levels[index] ?? 0 },
+  // The same, and past 1 for a level over full scale.
+  get peak () { return store.get().peaks[index] ?? 0 },
   // Words the plugin's own side has it say, a note's name for one,
   // where it would say its number; null when it has none.
   get named () {
@@ -1510,10 +1939,18 @@ const meterHandle = (store, index) => ({
     return says[meters[index]?.key] ?? null
   },
   get text () { return this.named ?? store.get().levelTexts[index] ?? '' },
+  // For the level of what goes out, which is what is counted: how many
+  // samples have clipped since that was put back. Null for any other.
+  get clipped () {
+    const { meters } = store.get()
+    return meters[index]?.key === 'level' ? clippedSince(store.get()) : null
+  },
+  putBack: () => store.receive({ type: 'unclip' }),
   on: (fn) => store.on((s, prev) => {
     const key = s.meters[index]?.key
     const renamed = s.says[key] !== prev.says[key]
-    if (s.levels[index] !== prev.levels[index] || renamed) fn()
+    const counted = key === 'level' && clippedSince(s) !== clippedSince(prev)
+    if (s.peaks[index] !== prev.peaks[index] || renamed || counted) fn()
   })
 })
 
@@ -1706,6 +2143,29 @@ const startDensity = (preferred, asked) => {
     densityFor(saved, preferred, densities)
 }
 
+// How long a picture of the past is: how it is looked at and no
+// setting of the sound, so it is kept as the density is, for every
+// editor that draws one.
+const PAST_KEY = 'kit-past'
+let pastChoice = PASTS[0]
+
+const startPast = () => {
+  let saved = null
+  try { saved = window.localStorage.getItem(PAST_KEY) } catch {}
+  pastChoice = PASTS.includes(saved) ? saved : PASTS[0]
+}
+
+const holdPast = (choice) => {
+  pastChoice = choice
+  try { window.localStorage.setItem(PAST_KEY, choice) } catch {}
+  window.dispatchEvent(new Event('kit-past'))
+}
+
+const setPast = (choice) => {
+  holdPast(choice)
+  say('past', choice)
+}
+
 const switchDensity = () => {
   const next = nextDensity(currentDensity(), densities)
   setDensity(next)
@@ -1734,6 +2194,7 @@ const myChoices = () => {
   return {
     theme: read(THEME_KEY),
     density: read(DENSITY_KEY),
+    past: read(PAST_KEY),
     ...Object.fromEntries(Object.entries(prefs)
       .filter(([key, choice]) => choice !== PREF_DEFAULTS[key]))
   }
@@ -1745,10 +2206,11 @@ const myChoices = () => {
 const hearChoices = (told) => {
   hearSongChoices(told)
   const { take, send } = choicesFor(told, myChoices())
-  const { theme, density, ...settings } = take
+  const { theme, density, past, ...settings } = take
   if (theme === 'system') forgetTheme()
   else if (theme) holdTheme(theme)
   if (density) holdDensity(density)
+  if (past) holdPast(past)
   if (Object.keys(settings).length) holdPrefs({ ...prefs, ...settings })
   if (Object.keys(take).length) window.dispatchEvent(new Event('kit-choices'))
   Object.entries(send).forEach(([name, value]) => say(name, value))
@@ -1826,8 +2288,11 @@ export const mount = (build, opts = {}) => {
   prefs = readPrefs()
   applyPrefs()
   let touched = null
-  // The last few seconds of every meter, a reading a tick.
+  // The last few seconds of every meter, a reading a tick, and the
+  // last half a minute by the clock.
   const trail = []
+  const past = makePast()
+  startPast()
   const store = makeStore()
   const session = makeSession(store)
   // What a person chose for every editor is the page's own business
@@ -1842,10 +2307,20 @@ export const mount = (build, opts = {}) => {
   window.kit = {
     receive, store, session, touched: () => touched, trail, tellSide, onSide
   }
+  // When the last reading was, and how much sound had gone by then, in
+  // ms: whether sound ran between two is told by whether it went on.
+  let then = null
   store.on((state, prev) => {
     if (state.levels === prev.levels || !prev.ready) return
     trail.push(state.levels)
     if (trail.length > TRAIL) trail.shift()
+    const at = state.readAt
+    const { at: gone, rate } = state.signal ?? {}
+    const sound = gone === undefined ? null : gone / rate * 1000
+    const told = then !== null && then.sound !== null && at !== null
+    past.hear(state.levels, at,
+      !told || sound - then.sound >= (at - then.at) / 2)
+    then = { at, sound }
   })
   // Escape puts an open panel away, and only that: the keyboard goes
   // back to the host on the next one.
@@ -1887,6 +2362,14 @@ export const mount = (build, opts = {}) => {
       // A meter's readings over the last few seconds, oldest first:
       // the one live thing the page hears of the sound itself.
       trail: (handle) => trail.map((levels) => levels[handle.index] ?? 0),
+      // The same by the clock and for longer (`makePast`), and how much
+      // of it a person has chosen to see: `kit-past` is said on the
+      // window when that changes.
+      past: {
+        all: past.all,
+        now: () => pastChoice,
+        pick: setPast
+      },
       touch: (key) => {
         touched = key
         window.dispatchEvent(new Event('kit-touch'))
@@ -1941,6 +2424,8 @@ export const mount = (build, opts = {}) => {
     if (event.shiftKey) session.redo()
     else session.undo()
   })
+  // A run of the wheel is not left held when the page goes.
+  window.addEventListener('pagehide', session.rest)
   // The browser's own menu is never ours: where a right-click has a
   // menu it has opened by now, and anywhere else nothing opens. A box
   // being typed in keeps its own, for its copy and paste.
@@ -2081,6 +2566,8 @@ export const ICONS = {
   ears: 'M4.5 12v-2a5.5 5.5 0 0 1 11 0v2M4.5 11.5h1.6v4H5.3a.8.8 0 0 1-.8-.8Z' +
     'M15.5 11.5h-1.6v4h.8a.8.8 0 0 0 .8-.8Z',
   chevron: 'M6 8l4 4 4-4',
+  star: 'M10 4.1l1.9 3.9 4.3.6-3.1 3 .7 4.3-3.8-2-3.8 2 .7-4.3-3.1-3 4.3-.6Z',
+  home: 'M4.8 9 10 4.5l5.2 4.5v6.5H4.8z',
   prev: 'M12.5 5 7.5 10l5 5',
   next: 'M7.5 5l5 5-5 5',
   plus: 'M10 4.5v11M4.5 10h11',
@@ -2093,6 +2580,9 @@ export const ICONS = {
   blank: '',
   // Three dots: what else can be done to a row.
   more: 'M5 10h.01M10 10h.01M15 10h.01',
+  tag: 'M4 4h5.5l6.5 6.5-5.5 5.5L4 9.5zM7.2 7.2h.01',
+  tick: 'M4.5 10.5l3.5 3.5 7.5-8',
+  none: '',
   close: 'M5.5 5.5l9 9M14.5 5.5l-9 9',
   type: 'M4 15.5h12M6 12l1-3.5 6-6 2.5 2.5-6 6z',
   reset: 'M5 10a5 5 0 1 0 1.6-3.7M5 3.5v3h3',
@@ -2221,10 +2711,40 @@ const fitText = (el, most = 13, least = 10.5) => {
   }
 }
 
+// Types over the value `out` shows. Enter keeps what was typed if the
+// setting can hold it; Escape, or anything it cannot hold, leaves it as
+// it was. `show` puts the value back in words.
+const typeOver = (out, handle, show) => (start) => {
+  if (out.dataset.editing) return
+  out.dataset.editing = 'true'
+  const input = h('input.kit-entry', {
+    type: 'text', value: start ?? handle.text, 'aria-label': handle.row.title
+  })
+  const done = (keep) => {
+    if (!out.dataset.editing) return
+    delete out.dataset.editing
+    const norm = keep
+      ? parseValue(handle.row, input.value, handle.value)
+      : null
+    if (norm !== null) handle.set(norm)
+    show()
+  }
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') done(true)
+    if (event.key === 'Escape') done(false)
+    event.stopPropagation()
+  })
+  input.addEventListener('pointerdown', (event) => event.stopPropagation())
+  input.addEventListener('blur', () => done(true))
+  out.replaceChildren(input)
+  if (start == null) return input.select()
+  // What was typed stays, and what is typed next goes after it.
+  input.focus()
+  input.setSelectionRange(start.length, start.length)
+}
+
 // A value as its number drawn large and its unit small, which can be
-// typed over: double-click it, or press Enter on its control. Enter
-// keeps what was typed if the setting can hold it; Escape, or anything
-// it cannot hold, leaves it as it was.
+// typed over: double-click it, or press Enter on its control.
 const valueText = (handle) => {
   const out = h('output.kit-value')
   // A number too wide for its column is drawn smaller, not let run
@@ -2260,32 +2780,7 @@ const valueText = (handle) => {
   // What stood in for the typeface until it came was another width.
   document.fonts?.ready.then(fit)
   document.fonts?.addEventListener?.('loadingdone', fit)
-  const edit = (start) => {
-    if (out.dataset.editing) return
-    out.dataset.editing = 'true'
-    const input = h('input.kit-entry', {
-      type: 'text', value: start ?? handle.text, 'aria-label': handle.row.title
-    })
-    const done = (keep) => {
-      if (!out.dataset.editing) return
-      delete out.dataset.editing
-      const norm = keep ? parseValue(handle.row, input.value) : null
-      if (norm !== null) handle.set(norm)
-      show()
-    }
-    input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') done(true)
-      if (event.key === 'Escape') done(false)
-      event.stopPropagation()
-    })
-    input.addEventListener('pointerdown', (event) => event.stopPropagation())
-    input.addEventListener('blur', () => done(true))
-    out.replaceChildren(input)
-    if (start == null) return input.select()
-    // What was typed stays, and what is typed next goes after it.
-    input.focus()
-    input.setSelectionRange(start.length, start.length)
-  }
+  const edit = typeOver(out, handle, show)
   out.addEventListener('dblclick', (event) => {
     event.stopPropagation()
     edit()
@@ -2293,6 +2788,59 @@ const valueText = (handle) => {
   handle.on(show)
   show()
   return Object.assign(out, { edit })
+}
+
+// Has `el` say of itself what is done to its setting from elsewhere:
+// linked, locked, bound to a controller or waiting for one.
+const marked = (el, handle, ui, tag) => {
+  const { session, store } = ui
+  const show = () => {
+    const { learn, links } = store.get()
+    const locked = session.isLocked(handle.index)
+    const said = tagFor(handle.row.id, learn, locked)
+    el.toggleAttribute('data-linked',
+      linkedTo(links, [handle.row]).length > 0)
+    const flag = (name, on) => {
+      if (on) el.dataset[name] = 'true'
+      else delete el.dataset[name]
+    }
+    flag('locked', locked)
+    flag('learning', learn?.waiting === handle.row.id)
+    if (tag) tag.textContent = said
+    else if (said) el.setAttribute('aria-description', said.trim())
+    else el.removeAttribute('aria-description')
+  }
+  session.on(show)
+  store.on((state, prev) => {
+    if (state.learn !== prev.learn || state.links !== prev.links) show()
+  })
+  // A handle can go over to another setting, as an equaliser's does
+  // when another band is chosen.
+  let id = handle.row.id
+  handle.on(() => {
+    if (handle.row.id === id) return
+    id = handle.row.id
+    show()
+  })
+  show()
+}
+
+// The menu every setting has, whatever shows it, and its marks beside
+// its name. `type` types a value where the control shows one, and
+// `which` says whose menu a press opens where a control holds two, and
+// how that one is typed.
+const settled = (el, handle, ui, { type, which } = {}) => {
+  el.addEventListener('contextmenu', (event) => {
+    // One inside another has opened its own.
+    if (event.defaultPrevented) return
+    event.preventDefault()
+    const [whose, typed] = which?.(event) ?? [handle, type]
+    settingMenu(whose, typed, ui, [event.clientX, event.clientY])
+  })
+  if (!ui || handle.own) return
+  const tag = h('span.kit-tag')
+  ;(el.querySelector('.kit-title, .kit-row-name') ?? el).append(tag)
+  marked(el, handle, ui, tag)
 }
 
 // A control's shell: its key, for the page and its tests to find it by.
@@ -2303,32 +2851,52 @@ const shell = (handle, kind, opts, ...children) => {
   // Among values a control may take the room of more than one.
   if (opts.span) el.style.gridColumn = `span ${opts.span}`
   const { ui } = opts
-  if (ui && !handle.own) {
-    // A control that has no menu of its own still has this one.
-    // A value opens its own, fuller one, and marks the event: this
-    // waits a moment to see, since either may hear the click first.
-    el.addEventListener('contextmenu', (event) => {
-      event.preventDefault()
-      setTimeout(() => {
-        const item = !event.kitMenu && linkItem(ui, handle.row.title, [handle])
-        if (item) popup([item], [event.clientX, event.clientY])
-      }, 0)
-    })
-    // And says so while it is linked to another instance.
-    const show = () => {
-      const linked = linkedTo(ui.store.get().links, [handle.row]).length > 0
-      el.toggleAttribute('data-linked', linked)
-    }
-    ui.store.on((state, prev) => { if (state.links !== prev.links) show() })
-    show()
-  }
+  settled(el, handle, ui, opts)
   return hinted(el, ui, handle)
+}
+
+// Whether a move is to be a fine one: Shift, or always by preference.
+const isFine = (event) => event.shiftKey || prefs.fine === 'Always'
+
+// Which way a notch of the wheel goes, 1 for more and 0 for neither. A
+// browser turns the wheel on its side while Shift is held.
+const notchOf = (event) => -Math.sign(event.deltaY || event.deltaX)
+
+// Which way each arrow key goes.
+const ARROWS = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }
+
+// What the keys do to the setting `el` stands for: the arrows by a
+// step, Delete for the default, Enter or a digit to type (`type`), and
+// copy and paste.
+const keyed = (el, handle, type) => {
+  el.addEventListener('keydown', (event) => {
+    // What is typed over it is its own business.
+    if (event.target !== el) return
+    const mod = event.ctrlKey || event.metaKey
+    const key = event.key.toLowerCase()
+    if (mod && key === 'c') copyValue(handle)
+    if (mod && key === 'v') pasteValue(handle)
+    if (type && event.key === 'Enter') type()
+    // A digit, a sign or a point starts a value, with no click first.
+    if (type && !mod && /^[\d.+-]$/.test(event.key)) {
+      event.preventDefault()
+      type(event.key)
+    }
+    // Delete is the default, as it is in the hosts people know.
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      handle.set(handle.row.default)
+    }
+    const by = ARROWS[event.key]
+    if (!by) return
+    event.preventDefault()
+    handle.set(nudged(handle.row, handle.value, by, isFine(event)))
+  })
 }
 
 // Dragging along it, the wheel, the arrow keys and double-click for
 // the default, on the element that stands for a setting's value.
 // `mark` is the control that wears the purple while it is held.
-const adjustable = (el, handle, mark, ui, upright = false) => {
+const adjustable = (el, handle, mark, ui, { upright = false, type } = {}) => {
   const along = (event) => (upright ? -event.clientY : event.clientX)
   let from = null
   const hold = (on) => {
@@ -2338,7 +2906,7 @@ const adjustable = (el, handle, mark, ui, upright = false) => {
   }
   el.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return
-    from = { at: along(event), value: handle.value }
+    from = dragFrom(handle.value, along(event))
     el.setPointerCapture(event.pointerId)
     hold(true)
     handle.begin()
@@ -2347,9 +2915,8 @@ const adjustable = (el, handle, mark, ui, upright = false) => {
     if (!from) return
     const box = el.getBoundingClientRect()
     const span = upright ? box.height : box.width
-    const fine = event.shiftKey || prefs.fine === 'Always'
-    const by = along(event) - from.at
-    handle.move(dragged(handle.row, from.value, by, fine, span))
+    const fine = isFine(event)
+    handle.move(from(handle.row, along(event), fine, span))
   })
   const stop = () => {
     if (!from) return
@@ -2362,19 +2929,12 @@ const adjustable = (el, handle, mark, ui, upright = false) => {
   el.addEventListener('dblclick', () => handle.set(handle.row.default))
   el.addEventListener('wheel', (event) => {
     event.preventDefault()
-    const by = event.deltaY < 0 ? 1 : -1
-    handle.set(nudged(handle.row, handle.value, by, event.shiftKey))
-  }, { passive: false })
-  el.addEventListener('keydown', (event) => {
-    // Delete is the default, as it is in the hosts people know.
-    if (event.key === 'Delete' || event.key === 'Backspace') {
-      handle.set(handle.row.default)
+    const by = notchOf(event)
+    if (by && !from) {
+      handle.turn(nudged(handle.row, handle.value, by, isFine(event)))
     }
-    const by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }
-    if (!by[event.key]) return
-    event.preventDefault()
-    handle.set(nudged(handle.row, handle.value, by[event.key], event.shiftKey))
-  })
+  }, { passive: false })
+  keyed(el, handle, type)
   return el
 }
 
@@ -2399,50 +2959,17 @@ export const value = (handle, opts = {}) => {
     h('span', {}, describe(handle.row, 0)),
     h('span', {}, describe(handle.row, 1)))
   const kind = opts.bipolar ? 'setting.kit-bipolar' : 'setting'
-  const tag = h('span.kit-tag')
-  const el = shell(handle, kind, opts,
-    h('span.kit-title', {}, opts.title ?? handle.row.short, tag), scrub, range)
+  const el = shell(handle, kind, { ...opts, type: out.edit },
+    h('span.kit-title', {}, opts.title ?? handle.row.short), scrub, range)
   const show = () => {
     line.style.setProperty('--from', Math.min(rest, handle.value))
     line.style.setProperty('--to', Math.max(rest, handle.value))
     line.style.setProperty('--at', handle.value)
     scrub.setAttribute('aria-valuetext', handle.text)
   }
-  scrub.addEventListener('keydown', (event) => {
-    const mod = event.ctrlKey || event.metaKey
-    if (event.key === 'Enter') out.edit()
-    // A digit, a sign or a point starts a value, with no click first.
-    else if (!mod && /^[\d.+-]$/.test(event.key)) {
-      event.preventDefault()
-      out.edit(event.key)
-    } else if (mod && event.key.toLowerCase() === 'c') copyValue(handle)
-    else if (mod && event.key.toLowerCase() === 'v') pasteValue(handle)
-  })
-  el.addEventListener('contextmenu', (event) => {
-    event.preventDefault()
-    event.kitMenu = true
-    valueMenu(el, handle, out, opts.ui, [event.clientX, event.clientY])
-  })
-  if (opts.ui && !handle.own) {
-    const { session, store } = opts.ui
-    const mark = () => {
-      const locked = session.isLocked(handle.index)
-      const { learn } = store.get()
-      const flag = (name, on) => {
-        if (on) el.dataset[name] = 'true'
-        else delete el.dataset[name]
-      }
-      flag('locked', locked)
-      flag('learning', learn?.waiting === handle.row.id)
-      tag.textContent = tagFor(handle.row.id, learn, locked)
-    }
-    session.on(mark)
-    store.on((state, prev) => { if (state.learn !== prev.learn) mark() })
-    mark()
-  }
   handle.on(show)
   show()
-  adjustable(scrub, handle, el, opts.ui)
+  adjustable(scrub, handle, el, opts.ui, { type: out.edit })
   // The Mix of a plugin that can set it by band has the way in.
   if (handle.row.key === 'mix' && hasBands(opts.ui)) byBand(opts.ui, el)
   return el
@@ -2543,25 +3070,45 @@ export const toggle = (handle, opts = {}) => {
 // A level: the number is the meter, and under it six segments with
 // space between, breaking at -24, -12, -6, -3 and 0 dB. Ink, green,
 // yellow, orange, red, and a last one that is the clip lamp: it stays
-// lit until clicked. The number takes its segment's colour from yellow
-// up, and keeps it for as long as a peak is held.
+// lit until clicked, or put out by a key. The number takes its
+// segment's colour from yellow up, and keeps it for as long as a peak
+// is held; over full scale it says how far over. The level of what goes
+// out also says how many samples have clipped, beside its name, and the
+// press that puts the lamp out puts the count back with it.
+const samplesSaid = (count) =>
+  (count ? `, ${count} ${count === 1 ? 'sample' : 'samples'}` : '')
 export const meter = (handle, opts = {}) => {
-  const out = h('output.kit-value')
-  const segments = ZONES.map(({ name }) =>
-    h(`i.kit-segment.kit-zone-${name}`))
+  const title = handle.row.title
+  // The number is the meter to a screen reader. The lamp is a button,
+  // which could not be reached inside one.
+  const out = h('output.kit-value', {
+    role: 'meter', 'aria-label': title, 'aria-valuemin': 0, 'aria-valuemax': 1
+  })
+  const segments = ZONES.map(({ name }) => (name === 'lamp'
+    ? h('button.kit-segment.kit-zone-lamp', { type: 'button' })
+    : h(`i.kit-segment.kit-zone-${name}`)))
+  const counted = handle.clipped === null ? '' : h('span.kit-clipped')
+  const lamp = segments.at(-1)
+  lamp.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    event.stopPropagation()
+    if (!event.repeat) lamp.click()
+  })
   const el = h('div.kit-control.kit-meter', {
     'data-key': handle.row.key,
     'data-meter': handle.row.meter,
     onclick: () => {
       delete el.dataset.clipped
       hold = { level: 0, at: 0 }
+      if (handle.clipped) handle.putBack()
       show(false)
     }
   },
   h('span.kit-title', {}, opts.title ?? handle.row.short),
+  counted,
   out,
-  h('div.kit-segments', { role: 'meter', 'aria-label': handle.row.title },
-    segments))
+  h('div.kit-segments', {}, segments))
   let hold = { level: 0, at: 0 }
   let said = handle.text
   let named = handle.named !== null
@@ -2586,7 +3133,7 @@ export const meter = (handle, opts = {}) => {
   const show = (wait = true) => {
     const ms = holdFor(prefs.hold)
     const before = hold
-    hold = held(hold, handle.value, performance.now(), ms)
+    hold = held(hold, handle.peak, performance.now(), ms)
     // The number is the peak that is held, in the host's own words
     // for it, not whatever the last reading happened to be.
     // Words the plugin has it say are said as they are, at once.
@@ -2603,7 +3150,16 @@ export const meter = (handle, opts = {}) => {
       unit ? h('span.kit-unit', {}, ` ${unit}`) : ''
     )
     el.dataset.zone = zoneOf(hold.level)
-    if (handle.value >= 0.999) el.dataset.clipped = 'true'
+    // The lamp and the count are one thing told twice: a clip that no
+    // reading of the level had in it lights the lamp all the same.
+    const count = handle.clipped ?? 0
+    if (clips(handle.peak) || count) el.dataset.clipped = 'true'
+    if (counted) counted.textContent = clippedSays(count)
+    out.setAttribute('aria-valuenow', clamp(hold.level))
+    out.setAttribute('aria-valuetext', said)
+    lamp.setAttribute('aria-label', el.dataset.clipped
+      ? `${title} clipped${samplesSaid(count)}. Put the lamp out`
+      : `${title} has not clipped`)
     clearTimeout(release)
     // Let go of the held peak even if no new reading comes.
     if (wait && ms && ms < Infinity) {
@@ -2735,8 +3291,9 @@ export const picture = (ui, draw, opts = {}) => {
   // the picture is of, with no meter moving beside it.
   onSide(ask)
   if (opts.drag) draggable(el, ui, opts.drag)
-  ;['resize', 'kit-theme', 'kit-touch', 'kit-density'].forEach((name) =>
-    window.addEventListener(name, ask))
+  // A choice made in another editor may be of what is drawn.
+  ;['resize', 'kit-theme', 'kit-touch', 'kit-density', 'kit-choices']
+    .forEach((name) => window.addEventListener(name, ask))
   // Its box can change with the window unchanged: what sits beside it
   // may size itself once it is laid out, as the knob of two rings
   // does. Drawn again at the new size, it is never shown stretched.
@@ -2757,7 +3314,10 @@ const draggable = (el, ui, { x, y }) => {
   el.dataset.drag = 'true'
   el.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return
-    from = { px: event.clientX, py: event.clientY, x: x?.value, y: y?.value }
+    from = {
+      x: x && dragFrom(x.value, event.clientX),
+      y: y && dragFrom(y.value, -event.clientY)
+    }
     el.setPointerCapture(event.pointerId)
     moved.forEach((handle) => handle.begin())
     ui.touch((y ?? x).row.key)
@@ -2765,9 +3325,9 @@ const draggable = (el, ui, { x, y }) => {
   el.addEventListener('pointermove', (event) => {
     if (!from) return
     const box = el.getBoundingClientRect()
-    const fine = event.shiftKey || prefs.fine === 'Always'
-    x?.move(dragged(x.row, from.x, event.clientX - from.px, fine, box.width))
-    y?.move(dragged(y.row, from.y, from.py - event.clientY, fine, box.height))
+    const fine = isFine(event)
+    x?.move(from.x(x.row, event.clientX, fine, box.width))
+    y?.move(from.y(y.row, -event.clientY, fine, box.height))
   })
   const stop = () => {
     if (!from) return
@@ -2777,8 +3337,7 @@ const draggable = (el, ui, { x, y }) => {
   }
   el.addEventListener('pointerup', stop)
   el.addEventListener('pointercancel', stop)
-  el.addEventListener('dblclick', () =>
-    moved.forEach((handle) => handle.set(handle.row.default)))
+  el.addEventListener('dblclick', () => defaultAll(moved))
 }
 
 // A tool in the header: an icon in a round target, named for a reader.
@@ -2906,19 +3465,24 @@ export const header = (ui, opts = {}) => {
 
 // What a header with more than its window holds puts away, in order,
 // each staying away for every step after it (`kit.css` reads them
-// from `data-fold`). First the gaps close up. Then only what has
-// another home goes: density and the theme are both in Settings,
-// which stays. Last, undo and redo, which the keyboard still does.
+// from `data-fold`). First the gaps close up and the preset's name takes one
+// width, whatever it is. Then only what has another home goes: density
+// and the theme, both in Settings, which stays, and the arrows beside
+// the preset, whose list stays. Last, undo and redo, which the keyboard still does.
 // Nothing of the plugin's own, and nothing that is the only way to
 // something, is ever folded.
-const FOLDS = ['tight', 'density', 'theme', 'undo']
+const FOLDS = ['tight', 'density', 'theme', 'steps', 'undo']
 
 const folding = (bar) => {
   let busy = false
   const fold = (n) => {
     if (n) bar.dataset.fold = FOLDS.slice(0, n).join(' ')
     else delete bar.dataset.fold
-    return bar.scrollWidth <= bar.clientWidth + 1
+    // What gives way by being cut short does so last: until there is
+    // nothing left to fold, words cut short do not fit.
+    const cut = [...bar.querySelectorAll('.kit-eq-phase span')]
+      .some((el) => el.scrollWidth > el.clientWidth)
+    return !cut && bar.scrollWidth <= bar.clientWidth + 1
   }
   const fit = () => {
     if (busy || !bar.isConnected) return
@@ -3129,7 +3693,7 @@ const copyValue = (handle) => {
 // what was last copied here.
 const pasteValue = (handle) => {
   const take = (text) => {
-    const norm = text ? parseValue(handle.row, text) : null
+    const norm = text ? parseValue(handle.row, text, handle.value) : null
     if (norm !== null) handle.set(norm)
   }
   const read = navigator.clipboard?.readText?.()
@@ -3142,12 +3706,15 @@ const pasteValue = (handle) => {
 // `first` is the item it opens on, where one of them is the one
 // chosen now. A list longer than the window keeps inside it and
 // scrolls.
-const popup = (items, [x, y], first = 0) => {
+// `closed` is called as it goes, whichever way it went. More may be
+// put under what is there with `more`, below a line.
+const popup = (items, [x, y], first = 0, closed = () => {}) => {
   const app = document.getElementById('app')
   const close = () => {
     menu.remove()
     window.removeEventListener('pointerdown', away, true)
     window.removeEventListener('keydown', escape, true)
+    closed()
   }
   const away = (event) => { if (!menu.contains(event.target)) close() }
   const escape = (event) => {
@@ -3169,6 +3736,18 @@ const popup = (items, [x, y], first = 0) => {
   const mostTop = app.clientHeight - menu.offsetHeight - 8
   menu.style.left = `${Math.max(8, Math.min(left, mostLeft))}px`
   menu.style.top = `${Math.max(8, Math.min(top, mostTop))}px`
+  menu.more = (title, rows) => {
+    menu.append(h('div.kit-pop-line', { role: 'separator' }, title),
+      ...rows.map(({ name, can, on, run }) => h('button', {
+        type: 'button',
+        role: on ? 'menuitemcheckbox' : 'menuitem',
+        'aria-checked': on ? 'true' : null,
+        disabled: !can,
+        onclick: () => { run(); close() }
+      }, icon(on ? 'tick' : 'none'), h('span', {}, name))))
+    const room = app.clientHeight - menu.offsetHeight - 8
+    menu.style.top = `${Math.max(8, Math.min(top, room))}px`
+  }
   window.addEventListener('pointerdown', away, true)
   window.addEventListener('keydown', escape, true)
   const all = [...menu.querySelectorAll('button')]
@@ -3176,8 +3755,8 @@ const popup = (items, [x, y], first = 0) => {
   return menu
 }
 
-// What a right-click on a value offers.
-const valueMenu = (el, handle, out, ui, at) => {
+// What a right-click on a setting offers.
+const settingMenu = (handle, type, ui, at) => {
   const { row } = handle
   // Presets, controllers and links are for the host's settings.
   const hosts = handle.own ? null : ui
@@ -3185,8 +3764,23 @@ const valueMenu = (el, handle, out, ui, at) => {
   const learn = hosts?.store.get().learn
   const cc = learn?.map[row.id]
   const waiting = learn?.waiting === row.id
-  return popup([
-    ['Type a value', 'type', 'Enter', () => out.edit()],
+  // What the host has of its own for it comes a moment later, if it
+  // has any, and is let go of again with the menu.
+  let offered = false
+  const stop = hosts?.store.on((state, prev) => {
+    const told = state.hostMenu
+    if (told === prev.hostMenu || told.id !== row.id || !told.items.length) {
+      return
+    }
+    if (offered) return
+    offered = true
+    menu.more('From the host', told.items.map((one, nth) => ({
+      ...one,
+      run: () => { offered = false; post({ type: 'host-do', nth }) }
+    })))
+  })
+  const menu = popup([
+    type && ['Type a value', 'type', 'Enter', () => type()],
     [`Return to ${describe(row, row.default)}`, 'reset', 'Del',
       () => handle.set(row.default)],
     ['Copy', 'copy', 'Ctrl C', () => copyValue(handle)],
@@ -3199,7 +3793,12 @@ const valueMenu = (el, handle, out, ui, at) => {
     learn && cc != null && [`Forget controller ${cc}`, 'close', '',
       () => post({ type: 'forget', id: row.id })],
     hosts && linkItem(ui, row.title, [handle])
-  ], at)
+  ], at, 0, () => {
+    stop?.()
+    if (offered) post({ type: 'host-menu', id: null })
+  })
+  if (hosts) post({ type: 'host-menu', id: row.id })
+  return menu
 }
 
 // ---- presets: the plugin's own, and the person's, kept by the page
@@ -3215,6 +3814,21 @@ const makePresets = (store, session, plugin, factory) => {
     }
   }
   let own = read()
+  // Starred on the page itself, where the host keeps no files.
+  const starsKey = `presets-starred:${plugin}`
+  let ownStars = kept(starsKey) ?? []
+  const starred = () => (hosted() ? store.get().starred : ownStars)
+  const tagsKey = `presets-tags:${plugin}`
+  let ownTags = kept(tagsKey) ?? {}
+  const tags = () => (hosted() ? store.get().tags : ownTags)
+  // What was deleted or saved over, each as a way to have it back.
+  const backs = []
+  // The name last asked to be saved, until the host has answered with
+  // what it holds, and one that it then did not.
+  let saving = null
+  let unsaved = null
+  let view = 'All'
+  let wanted = []
   const hosted = () => store.get().files != null
   const mine = () => (hosted() ? store.get().files : own)
   // Told again as they now are, without waiting for the host to say.
@@ -3222,6 +3836,8 @@ const makePresets = (store, session, plugin, factory) => {
     type: 'presets', list, dir: store.get().filesDir
   })
   let at = 'Init'
+  // Whether the host has said which it opened with.
+  let named = false
   // What was loaded, for one that is on no list: one a song used.
   let loaded = null
   // For a plugin whose presets carry more than its settings (`holds`,
@@ -3232,7 +3848,7 @@ const makePresets = (store, session, plugin, factory) => {
   let mark = null
   const waiting = []
   let before = null
-  const keep = () => {
+  const keepOwn = () => {
     try { window.localStorage.setItem(key, JSON.stringify(own)) } catch {}
   }
   // Kept by key, so a preset outlives a setting added or moved.
@@ -3273,6 +3889,8 @@ const makePresets = (store, session, plugin, factory) => {
       ...holding(preset, { host: preset.id })
     }))
   ]
+  const differs = (preset) => placed(preset.values).some((v, i) =>
+    Math.abs(v - store.get().values[i]) > 1e-9 && !session.isLocked(i))
   let ask = null
   const go = (to) => presetMoves(store.get().values, to, session.locked)
     .forEach(([index, , after]) => session.put(index, after))
@@ -3290,6 +3908,12 @@ const makePresets = (store, session, plugin, factory) => {
     tell()
   }
   store.on((state, prev) => {
+    // An instance that is as the preset it was to open with has it.
+    if (state.opens && !named && at === 'Init') {
+      const preset = list().find(({ name }) => name === state.opens)
+      if (preset && !differs(preset)) at = preset.name
+    }
+    named = named || state.files != null
     // One whose file has gone since, or no longer has it: its settings.
     if (state.refused !== prev.refused && waiting.length) {
       settle(waiting.shift())
@@ -3302,11 +3926,45 @@ const makePresets = (store, session, plugin, factory) => {
       filed([...own, ...state.files.filter((f) =>
         !own.some((p) => p.name === f.name))])
       own = []
-      keep()
+      keepOwn()
     }
-    if (state.values !== prev.values || state.files !== prev.files) tell()
+    if (state.files !== prev.files && saving) {
+      // Kept is there, and as it was sent: one that could not be saved
+      // over is still what it was.
+      const held = state.files.find(({ name }) => name === saving.name)
+      const same = held && Object.entries(saving.values).every(
+        ([key, v]) => Math.abs((held.values[key] ?? 2) - v) < 1e-6)
+      if (!same) {
+        unsaved = saving.name
+        if (saving.over) backs.pop()
+      }
+      saving = null
+    }
+    if (state.values !== prev.values || state.files !== prev.files ||
+      state.starred !== prev.starred || state.tags !== prev.tags ||
+      state.opens !== prev.opens) tell()
   })
-  return {
+  // A person's own put to `now`, with what the host is asked to do.
+  const have = (now, asks) => {
+    unsaved = null
+    if (hosted()) {
+      asks.forEach(post)
+      filed(now)
+    } else {
+      own = now
+      keepOwn()
+    }
+    tell()
+  }
+  const removeAll = (names) => {
+    const out = mine().filter((p) => names.includes(p.name))
+    have(mine().filter((p) => !names.includes(p.name)),
+      out.map(({ name }) => ({ type: 'preset-delete', name })))
+    if (names.includes(at)) at = 'Init'
+    return () => have([...mine(), ...out],
+      out.map(({ name }) => ({ type: 'preset-back', name })))
+  }
+  const api = {
     on: (fn) => { listeners.add(fn); return () => listeners.delete(fn) },
     list,
     get name () { return at },
@@ -3315,9 +3973,7 @@ const makePresets = (store, session, plugin, factory) => {
       if (before) return false
       if (mark !== null && mark !== carried()) return true
       const preset = loaded ?? list().find((p) => p.name === at)
-      const now = store.get().values
-      return !preset || placed(preset.values).some((v, i) =>
-        Math.abs(v - now[i]) > 1e-9 && !session.isLocked(i))
+      return !preset || differs(preset)
     },
     // The plugin's page says what its presets carry stands at now, in
     // words that are the same whenever it is, and says so again by
@@ -3352,23 +4008,102 @@ const makePresets = (store, session, plugin, factory) => {
       if (preset.unknown?.length && ask) ask(preset, go)
       else go()
     },
+    // The next one, or the one before, of those the browser shows.
+    // One that has to ask first is passed over.
+    step: (by) => {
+      endPreview()
+      const all = presetsTagged(presetsIn(list(), view, starred()),
+        tags(), wanted)
+        .filter((p) => !p.unknown?.length)
+      const to = presetBy(all, at, by)
+      if (to) api.load(to)
+    },
+    get view () { return view },
+    set view (name) { view = name },
+    // What each is tagged with, and the tags the list is narrowed to.
+    get tags () { return tags() },
+    tagsOf: (name) => tags()[name] ?? [],
+    get wanted () { return wanted },
+    set wanted (now) { wanted = now },
+    tag: (name, now) => {
+      const { [name]: had, ...rest } = tags()
+      const all = now.length ? { ...rest, [name]: now } : rest
+      if (hosted()) {
+        post({ type: 'preset-tag', name, tags: now })
+        store.receive({
+          type: 'presets',
+          list: mine(),
+          dir: store.get().filesDir,
+          tags: all
+        })
+      } else {
+        ownTags = all
+        keep(tagsKey, all)
+        tell()
+      }
+    },
+    isStarred: (name) => starred().includes(name),
+    star: (name, on) => {
+      const now = [...starred().filter((one) => one !== name),
+        ...(on ? [name] : [])]
+      if (hosted()) {
+        post({ type: 'preset-star', name, on })
+        store.receive({
+          type: 'presets',
+          list: mine(),
+          dir: store.get().filesDir,
+          starred: now
+        })
+      } else {
+        ownStars = now
+        keep(starsKey, now)
+        tell()
+      }
+    },
+    // Which a new instance opens with, where the host keeps files.
+    // `Init` is how it is made, and chosen to have none.
+    get opens () { return hosted() ? store.get().opens ?? 'Init' : null },
+    open: (preset) => {
+      const name = preset.name === 'Init' ? null : preset.name
+      post({
+        type: 'preset-opens',
+        name,
+        ...(name && preset.by !== 'Mine'
+          ? { values: byKey(preset.values) }
+          : {})
+      })
+      store.receive({
+        type: 'presets',
+        list: mine(),
+        dir: store.get().filesDir,
+        opens: name
+      })
+    },
+    // The last deleted or saved over, in words, and back as it was.
+    get lost () { return backs.at(-1)?.said ?? null },
+    putBack: () => { backs.pop()?.back(); tell() },
+    // One that was to be saved and could not be.
+    get unsaved () { return unsaved },
     // Keeps what is set now under `name`; a factory name is left alone.
     save: (name) => {
       const taken = list().some((p) => p.name === name && p.by === 'Factory')
       const called = taken ? `${name} (mine)` : name
       const preset = { name: called, values: byKey(store.get().values) }
       const rest = mine().filter((p) => p.name !== called)
-      if (hosted()) {
-        post({ type: 'preset-save', ...preset })
-        filed([...rest, preset])
-      } else {
-        own = [...rest, preset]
-        keep()
+      const was = mine().find((p) => p.name === called)
+      if (was) {
+        backs.push({
+          said: `${called} was saved over`,
+          back: () => have(
+            [...mine().filter((p) => p.name !== called), was],
+            [{ type: 'preset-back', name: called, over: true }])
+        })
       }
       at = called
       loaded = null
       mark = carried?.() ?? null
-      tell()
+      have([...rest, preset], [{ type: 'preset-save', ...preset }])
+      if (hosted()) saving = { ...preset, over: Boolean(was) }
       return called
     },
     // One a song used, as a preset is loaded: named by where it was.
@@ -3392,35 +4127,13 @@ const makePresets = (store, session, plugin, factory) => {
     get twice () { return twiceOf(mine()) },
     // Takes several of a person's own out, and gives back a way to
     // have them again.
-    removeAll: (names) => {
-      const out = mine().filter((p) => names.includes(p.name))
-      const left = mine().filter((p) => !names.includes(p.name))
-      const have = (now, type, each) => {
-        if (hosted()) {
-          each.forEach(({ name }) => post({ type, name }))
-          filed(now)
-        } else {
-          own = now
-          keep()
-        }
-        tell()
-      }
-      have(left, 'preset-delete', out)
-      if (names.includes(at)) at = 'Init'
-      return () => have([...mine(), ...out], 'preset-back', out)
-    },
+    removeAll,
     remove: (name) => {
-      if (hosted()) {
-        post({ type: 'preset-delete', name })
-        filed(mine().filter((p) => p.name !== name))
-      } else {
-        own = own.filter((p) => p.name !== name)
-        keep()
-      }
-      if (at === name) at = 'Init'
+      backs.push({ said: `${name} is deleted`, back: removeAll([name]) })
       tell()
     }
   }
+  return api
 }
 
 // ---- linking: a setting that moves with the same one elsewhere
@@ -3470,56 +4183,102 @@ const linkItem = (ui, title, handles, back) => ui.store.get().links && [
   () => togglePanel('link', linkPanel(ui, title, handles, back))
 ]
 
+// The two kinds of link, and what each does.
+const LINK_WAYS = [
+  ['Same value', 'What is linked stands at one value'],
+  ['Same distance', 'Each keeps its own distance from the others']
+]
+
 // The sheet turned over to who these settings are linked with: every
 // other DAP instance there is, ticked if linked, and dimmed if it has
-// no such setting. `back`, if given, is where Done returns to.
+// no such setting. Which kind of link is chosen here, where one is
+// made, and choosing the other makes those there are that kind. `back`,
+// if given, is where Done returns to.
 const linkPanel = (ui, title, handles, back) => () => {
   const rows = handles.map((handle) => handle.row)
   const list = h('div.kit-links', { role: 'group', 'aria-label': 'Instances' })
   const count = h('span.kit-about')
-  const tie = (peer, can) => can.forEach((row) =>
-    post({ type: 'tie', id: row.id, peer: peer.uid }))
+  // Whether links keep the distance between their ends: as those there
+  // are do, else as was last chosen here.
+  let keeps = false
+  const linksNow = () => ui.store.get().links
+  // An instance from before such links cannot be in one.
+  const knows = (peer) => !keeps || peer.keeps
+  const tie = (peer, can) => knows(peer) && can.forEach((row) => post({
+    type: 'tie',
+    id: row.id,
+    peer: peer.uid,
+    ...(keeps && row.kind !== 'list' ? { keeps } : {})
+  }))
   const untie = (peer, can) => can.forEach((row) =>
     post({ type: 'untie', id: row.id, peer: peer.uid }))
   const all = pill('All', false, () => {
-    const links = ui.store.get().links
+    const links = linksNow()
     links.peers.forEach((peer) => tie(peer, linkState(links, rows, peer).can))
   }, '.kit-link-all')
   const none = pill('None', false, () => {
-    const links = ui.store.get().links
+    const links = linksNow()
     links.peers.forEach((peer) =>
       untie(peer, linkState(links, rows, peer).tied))
     rows.forEach((row) => post({ type: 'untie', id: row.id }))
   }, '.kit-link-none')
+  // Only the numbers are told: a choice is linked one way in both.
+  const choose = (to) => {
+    if (to === keeps) return
+    keeps = to
+    const links = linksNow()
+    links.peers.forEach((peer) => tie(peer, linkState(links, rows, peer).tied
+      .filter((row) => row.kind !== 'list')))
+    draw()
+  }
+  const ways = LINK_WAYS.map(([name], i) =>
+    pill(name, false, () => choose(i === 1)))
+  const way = h('span.kit-about', { role: 'status' })
+  // The kind of the links there are, once there are any.
+  const learnKind = () => {
+    const links = linksNow()
+    const held = rows.filter((row) => row.kind !== 'list' &&
+      linkedTo(links, [row]).length)
+    if (held.length) keeps = held.some((row) => links.keeps.includes(row.id))
+  }
   const draw = () => {
-    const links = ui.store.get().links
+    const links = linksNow()
     const peers = linkNames(links.peers)
-    const tied = peers.filter((peer) =>
-      linkState(links, rows, peer).state === 'all').length
+    const stands = peers.map((peer) => linkState(links, rows, peer))
+    const tied = stands.filter(({ state }) => state === 'all').length
+    ways.forEach((one, i) =>
+      one.setAttribute('aria-pressed', String(keeps === (i === 1))))
+    way.textContent = LINK_WAYS[Number(keeps)][1]
     count.textContent = !peers.length
       ? 'No other DAP instance is open'
       : tied ? `${tied} linked` : 'Not linked'
-    list.replaceChildren(...peers.map((peer) => {
-      const { can, state } = linkState(links, rows, peer)
+    list.replaceChildren(...peers.map((peer, i) => {
+      const { can, state } = stands[i]
+      const cannot = !can.length
+        ? `It has no ${title}.`
+        : knows(peer) || state !== 'off'
+          ? null
+          : 'It is from before links could keep a distance.'
       const button = h('button.kit-option.kit-peer', {
         type: 'button',
         role: 'checkbox',
         'aria-checked': state === 'all' ? 'true' : state === 'some'
           ? 'mixed' : 'false',
-        disabled: state === 'none',
+        disabled: Boolean(cannot),
         onclick: () => (state === 'all' ? untie(peer, can) : tie(peer, can))
       }, h('span.kit-check', {}, icon('chosen')), peer.label)
-      return state === 'none'
-        ? tipped(button, () => ({
-            title: peer.label, text: `It has no ${title}.`
-          }))
+      return cannot
+        ? tipped(button, () => ({ title: peer.label, text: cannot }))
         : button
     }))
   }
   const off = ui.store.on((state, prev) => {
     if (!list.isConnected) return off?.()
-    if (state.links !== prev.links) draw()
+    if (state.links === prev.links) return
+    learnKind()
+    draw()
   })
+  learnKind()
   draw()
   return [
     h('div.kit-panel-bar', {},
@@ -3529,6 +4288,10 @@ const linkPanel = (ui, title, handles, back) => () => {
       all,
       none,
       pill('Done', false, back ?? closePanel, '.kit-done')),
+    rows.every((row) => row.kind === 'list')
+      ? null
+      : h('div.kit-link-ways', { role: 'group', 'aria-label': 'Kind of link' },
+        h('span.kit-options', {}, ways), way),
     list
   ]
 }
@@ -3543,7 +4306,7 @@ const linkPanel = (ui, title, handles, back) => () => {
 // was, so the glass under it does not shift by a pixel and is there
 // unchanged when the panel is put back. Which panels a person keeps
 // wide is remembered; Settings, which is long, starts that way.
-const WIDE = { settings: true }
+const WIDE = { settings: true, 'follow-bands': true }
 
 // Lays the open panel over the whole editor, or puts it back.
 const widenPanel = (on) => {
@@ -3668,8 +4431,10 @@ const pill = (name, on, onclick, kind = '') => h(`button.kit-option${kind}`, {
 const presetBrowser = (ui) => () => {
   const { presets } = ui
   const params = ui.store.get().params
-  let filter = 'All'
+  let filter = presets.view
   let naming = false
+  // The one whose tags are being typed, by name.
+  let tagging = null
   let trying = null
   // In the songs: whether every plugin's are shown, and whether what
   // could go is.
@@ -3681,6 +4446,41 @@ const presetBrowser = (ui) => () => {
   })
   const bar = h('div.kit-panel-bar')
   const rows = h('div.kit-preset-list')
+  // Under its name: what it holds beside its settings, and its tags.
+  const under = ({ name, holds }) => {
+    const said = [holds, presets.tagsOf(name).join(', ')].filter(Boolean)
+    return said.length ? h('small', {}, said.join('. ')) : null
+  }
+  // Every tag of those in the view, for the line of them and to be
+  // written the same way twice.
+  const tagsAmong = (list) =>
+    [...new Set(list.flatMap(({ name }) => presets.tagsOf(name)))]
+      .sort((a, b) => a.localeCompare(b))
+  const tagLine = (preset) => {
+    const typed = h('input.kit-find', {
+      type: 'text',
+      value: presets.tagsOf(preset.name).join(', '),
+      placeholder: 'Tags, with commas between',
+      'aria-label': `Tags of ${preset.name}`
+    })
+    const done = (keep) => {
+      if (tagging !== preset.name) return
+      tagging = null
+      if (keep) {
+        presets.tag(preset.name,
+          tagsFrom(typed.value, tagsAmong(presets.list())))
+      }
+      draw()
+    }
+    typed.addEventListener('keydown', (event) => {
+      event.stopPropagation()
+      if (event.key === 'Enter') done(true)
+      if (event.key === 'Escape') done(false)
+    })
+    typed.addEventListener('blur', () => done(true))
+    return h('div.kit-preset-row.kit-preset-tagging', {},
+      h('span.kit-preset-name', {}, preset.name), typed)
+  }
   const row = (preset) => h('div.kit-preset-row', {
     'data-on': String(preset.name === presets.name)
   },
@@ -3700,8 +4500,30 @@ const presetBrowser = (ui) => () => {
     fingerprint(params, preset.values).map((value) =>
       h('i', { style: `--at: ${value}` }))),
   h('span.kit-preset-name', {}, preset.name,
-    preset.holds ? h('small', {}, preset.holds) : null),
+    under(preset)),
   h('span.kit-preset-by', {}, preset.by)),
+  h('button.kit-preset-star.kit-preset-tag', {
+    type: 'button',
+    'aria-label': `Tag ${preset.name}`,
+    title: 'Tag it',
+    onclick: () => { tagging = preset.name; draw() }
+  }, icon('tag')),
+  // One that holds more than settings is loaded by hand alone.
+  presets.opens === null || preset.by === 'Host' || preset.holds
+    ? null
+    : h('button.kit-preset-star.kit-preset-opens', {
+      type: 'button',
+      'aria-pressed': String(preset.name === presets.opens),
+      'aria-label': `Open new ones with ${preset.name}`,
+      title: 'What a new one opens with',
+      onclick: () => presets.open(preset)
+    }, icon('home')),
+  h('button.kit-preset-star', {
+    type: 'button',
+    'aria-pressed': String(presets.isStarred(preset.name)),
+    'aria-label': `Star ${preset.name}`,
+    onclick: () => presets.star(preset.name, !presets.isStarred(preset.name))
+  }, icon('star')),
   preset.by === 'Mine'
     ? h('button.kit-preset-drop', {
       type: 'button',
@@ -3728,13 +4550,24 @@ const presetBrowser = (ui) => () => {
   // The way to more room is put in the bar once it is made, and must
   // outlive the bar being drawn again.
   const widening = () => [...bar.querySelectorAll('.kit-widen')]
-  const showing = (name) => pill(name, filter === name, () => {
+  // The starred are shown by the star itself: the bar is full.
+  const show = (name) => {
     filter = name
+    // The arrows beside the name step through what is shown here.
+    if (name !== 'Songs') presets.view = name
     tidying = false
     presets.endPreview()
     if (name === 'Songs') post({ type: 'songs' })
     draw()
-  })
+  }
+  const showing = (name) => {
+    const [said, kind] = name === 'Starred'
+      ? [icon('star'), '.kit-starred']
+      : [name, '']
+    const button = pill(said, filter === name, () => show(name), kind)
+    button.setAttribute('aria-label', name)
+    return button
+  }
   const now = () => Date.now() / 1000
   const songs = () => ui.store.get().songs
   const takeOut = (ids) => {
@@ -3844,7 +4677,7 @@ const presetBrowser = (ui) => () => {
     if (inSongs) {
       bar.replaceChildren(
         find,
-        ...['All', 'Mine', 'Songs'].map(showing),
+        ...['All', 'Mine', 'Starred', 'Songs'].map(showing),
         h('span.kit-space'),
         ...(tidying && back ? [pill('Put back', false, back, '.kit-put-back')] : []),
         ...(tidying
@@ -3859,20 +4692,49 @@ const presetBrowser = (ui) => () => {
       rows.scrollTop = top
       return
     }
-    const shown = presets.list()
-      .filter((p) => filter === 'All' || p.by === 'Mine')
-      .filter((p) => p.name.toLowerCase().includes(typed))
+    const inView = presets.list()
+      .filter((p) => presetsIn([p], filter,
+        presets.isStarred(p.name) ? [p.name] : []).length)
+    // One no longer on anything here narrows to nothing: let it go.
+    const among = tagsAmong(inView)
+    presets.wanted = presets.wanted.filter((one) => among.includes(one))
+    const { wanted } = presets
+    const shown = presetsTagged(inView, presets.tags, wanted)
+      .filter(({ name }) => [name, ...presets.tagsOf(name)]
+        .some((words) => words.toLowerCase().includes(typed)))
     const entry = naming ? save() : null
     bar.replaceChildren(
       find,
-      ...(hosted ? ['All', 'Mine', 'Songs'] : ['All', 'Mine']).map(showing),
+      ...['All', 'Mine', 'Starred', ...(hosted ? ['Songs'] : [])].map(showing),
       h('span.kit-space'),
       entry ?? pill('Save as new', false, () => { naming = true; draw() },
         '.kit-save'),
       ...widening(),
       pill('Done', false, closePanel, '.kit-done'))
     entry?.focus()
-    rows.replaceChildren(...shown.map(row))
+    const said = presets.unsaved
+      ? `${presets.unsaved} could not be saved. Nothing in the folder changed`
+      : !shown.length && !typed && filter === 'Starred'
+          ? 'Nothing is starred yet. The star beside a preset puts it here'
+          : null
+    rows.replaceChildren(
+      ...(presets.lost
+        ? [h('p.kit-preset-lost', { role: 'status' }, presets.lost,
+            pill('Put back', false, presets.putBack, '.kit-put-back'))]
+        : []),
+      ...(said ? [h('p.kit-song-none', { role: 'status' }, said)] : []),
+      ...(among.length
+        ? [h('div.kit-tags', { role: 'group', 'aria-label': 'Tags' },
+            among.map((one) => pill(one, wanted.includes(one), () => {
+              presets.wanted = wanted.includes(one)
+                ? wanted.filter((other) => other !== one)
+                : [...wanted, one]
+              draw()
+            })))]
+        : []),
+      ...shown.map((p) => p.name === tagging ? tagLine(p) : row(p)))
+    rows.scrollTop = top
+    rows.querySelector('.kit-preset-tagging input')?.focus()
   }
   find.addEventListener('input', draw)
   find.addEventListener('keydown', (event) => {
@@ -3883,8 +4745,10 @@ const presetBrowser = (ui) => () => {
     presets.endPreview()
   })
   // Redrawn when the list or the one chosen changes, not as values move.
-  const listed = () => JSON.stringify([presets.name,
-    presets.list().map(({ name, holds }) => [name, holds])])
+  const listed = () => JSON.stringify([
+    presets.name, presets.lost, presets.unsaved, presets.opens,
+    presets.list().map(({ name, holds }) =>
+      [name, holds, presets.isStarred(name), presets.tagsOf(name)])])
   const stopSongs = ui.store.on((state, prev) => {
     if (state.songs !== prev.songs && filter === 'Songs') draw()
   })
@@ -3909,6 +4773,7 @@ const presetBrowser = (ui) => () => {
 
 // The name of what is loaded, beside the plugin's own: it opens the
 // browser, and wears a dot once the settings are no longer the preset's.
+// Beside it are the ways to the one before and the next.
 const presetPill = (ui) => {
   const name = h('span.kit-preset-at')
   const button = h('button.kit-preset', {
@@ -3924,7 +4789,15 @@ const presetPill = (ui) => {
   }
   ui.presets.on(show)
   show()
-  return button
+  const stepping = (glyph, label, by) => h('button.kit-preset-step', {
+    type: 'button', 'aria-label': label, onclick: () => ui.presets.step(by)
+  }, icon(glyph))
+  // Ahead of the name, so that a longer one never moves them from under
+  // the pointer.
+  return h('div.kit-preset-box', {},
+    stepping('prev', 'The preset before', -1),
+    stepping('next', 'The next preset', 1),
+    button)
 }
 
 // Quality (`docs/quality.md`): how many times the rate a plugin that
@@ -3956,19 +4829,33 @@ const qualityRows = (ui, kept) => {
   const choose = (handle) => [
     handle.row.title, QUALITY_NOTES[handle.row.key], handle.row.choices,
     handle.row.choices[handle.plain],
-    (pick) => handle.set(normOf(handle.row, handle.row.choices.indexOf(pick)))
+    (pick) => handle.set(normOf(handle.row, handle.row.choices.indexOf(pick))),
+    // The first of them says whose these are: the rows above are for
+    // every plugin, and these are this one's.
+    handle === handles[0] ? `${ui.name}, saved with the project` : null,
+    handle
   ]
-  // The first of them says whose these are: the rows above are for
-  // every plugin, and these are this one's.
-  const [first, ...rest] = handles.map(choose)
   return [
-    [...first, `${ui.name}, saved with the project`],
-    ...rest,
+    ...handles.map(choose),
     ['Keep as default', 'New and open instances',
       Object.values(reaches),
       kept.at === stands() ? reaches[kept.reach] : null,
       (pick) => keep(pick === reaches.all ? 'all' : 'plugin')]
   ]
+}
+
+// The controllers this instance follows, where it can hear any, each
+// with the way to let it go.
+const boundRows = (ui) => {
+  const { learn, params } = ui.store.get()
+  if (!learn) return []
+  const bound = params.filter((row) => learn.map[row.id] != null)
+  return bound.length
+    ? bound.map((row) => [row.title,
+        `Follows controller ${learn.map[row.id]}`, ['Forget'], null,
+        () => post({ type: 'forget', id: row.id })])
+    : [['None yet', 'Right-click any setting and choose Learn a controller',
+        [], null]]
 }
 
 // Settings: kept for every plugin of ours, not saved with a song,
@@ -3992,18 +4879,27 @@ const settingsPanel = (ui) => () => {
             title(currentDensity()),
             (pick) => setDensity(pick.toLowerCase())]]),
       ['Motion', 'Whether anything eases', PREFS.motion, prefs.motion,
-        (pick) => setPref('motion', pick)]
+        (pick) => setPref('motion', pick)],
+      // Only where there is an equaliser to draw it on.
+      ...(['eq', 'pre', 'post'].some((set) => ui.p[`${set}1_on`])
+        ? [['Before the equaliser', 'A dash where each pitch stood going in',
+            PREFS.before, prefs.before, (pick) => {
+              setPref('before', pick)
+              window.dispatchEvent(new Event('kit-touch'))
+            }]]
+        : [])
     ]],
     ['Feel', [
       ['Peak hold', 'How long a peak stays lit', PREFS.hold, prefs.hold,
         (pick) => setPref('hold', pick)],
       ['Meter fall', 'How fast a bar comes down', PREFS.fall, prefs.fall,
         (pick) => setPref('fall', pick)],
-      ['Fine drag', 'Hold Shift, or always', PREFS.fine, prefs.fine,
+      ['Fine moves', 'Hold Shift, or always', PREFS.fine, prefs.fine,
         (pick) => setPref('fine', pick)]
     ]],
     // Only where there is somewhere to keep them.
     ['Songs', ui.store.get().files ? songRows(ui) : []],
+    ['Controllers', boundRows(ui)],
     [ui.name, qualityRows(ui, kept)]
   ].filter(([, rows]) => rows.length)
   // Theme files that were left out, each with why, and where they go.
@@ -4027,14 +4923,20 @@ const settingsPanel = (ui) => () => {
         }
       }, name)))
     body.replaceChildren(...tabs()[at][1].flatMap(
-      ([name, note, options, now, pick, head]) => [
+      ([name, note, options, now, pick, head, handle]) => [
         head ? h('div.kit-prefs-head', {}, head) : null,
-        row(name, note, options, now, pick)
+        row(name, note, options, now, pick, handle)
       ].filter(Boolean)), ...left())
   }
-  const row = (name, note, options, now, pick) =>
+  const row = (name, note, options, now, pick, handle) =>
     h('div.kit-prefs-row', {
-      'data-setting': name.toLowerCase().replaceAll(' ', '-')
+      'data-setting': name.toLowerCase().replaceAll(' ', '-'),
+      // One that is a setting has a setting's menu.
+      oncontextmenu: (event) => {
+        if (!handle) return
+        event.preventDefault()
+        settingMenu(handle, null, ui, [event.clientX, event.clientY])
+      }
     },
     h('span.kit-prefs-name', {}, name, h('small', {}, note)),
     h('div.kit-options', { role: 'group', 'aria-label': name },
@@ -4043,11 +4945,26 @@ const settingsPanel = (ui) => () => {
         draw()
       }))))
   draw()
+  // So does one changed from its menu, by the host, or by an undo.
+  const stands = () => qualityRows(ui, kept).map((row) => row[3]).join()
+  let stood = stands()
+  const stop = ui.store.on(() => {
+    if (!body.isConnected) return stop()
+    if (stands() === stood) return
+    stood = stands()
+    draw()
+  })
   // A choice made in another editor shows here while this is open.
   const follow = () => (body.isConnected
     ? draw()
     : window.removeEventListener('kit-choices', follow))
   window.addEventListener('kit-choices', follow)
+  // So does a controller learned or let go.
+  const off = ui.store.on((state, prev) => {
+    if (state.learn === prev.learn) return
+    if (body.isConnected) draw()
+    else off?.()
+  })
   return [
     h('div.kit-panel-bar', {},
       h('b.kit-panel-title', {}, 'Settings'),
@@ -4078,9 +4995,20 @@ const power = (ui) => {
   return linkable(ui, button, 'Bypass', [handle])
 }
 
-// A tool or a button that stands for settings: a right-click links
-// them, and it says so while any of them is linked.
+// A tool or a button that stands for settings. One has the menu any
+// setting has; for several, a right-click links them. It says so while
+// any of them is linked.
 const linkable = (ui, button, title, handles) => {
+  const [one] = handles
+  if (handles.length === 1) {
+    button.addEventListener('contextmenu', (event) => {
+      if (event.defaultPrevented) return
+      event.preventDefault()
+      settingMenu(one, null, ui, [event.clientX, event.clientY])
+    })
+    marked(button, one, ui)
+    return button
+  }
   button.addEventListener('contextmenu', (event) => {
     event.preventDefault()
     const item = linkItem(ui, title, handles)
@@ -4107,11 +5035,11 @@ const matcher = (ui) => {
     button.setAttribute('aria-pressed', on)
     button.say(on
       ? 'Level matched to what comes in. Press to stop'
-      : 'Match the level going out to the level coming in')
+      : 'Match how loud it goes out to how loud it came in')
   }
   handle.on(show)
   show()
-  return hinted(button, ui, handle, false)
+  return hinted(linkable(ui, button, 'Match', [handle]), ui, handle, false)
 }
 
 // Help: while it is on, names are underlined and the foot of the
@@ -4187,11 +5115,12 @@ export const fader = (handle, opts = {}) => {
     'aria-orientation': 'vertical',
     'aria-label': handle.row.title
   }, h('div.kit-fader-line', {}, lit), cap)
-  const el = shell(handle, 'fader', opts, track,
+  const type = typeOver(cap, handle, () => show())
+  const el = shell(handle, 'fader', { ...opts, type }, track,
     h('span.kit-title', {}, opts.title ?? handle.row.short))
   const show = () => {
     track.style.setProperty('--at', handle.value)
-    cap.textContent = parts(handle.text)[0]
+    if (!cap.dataset.editing) cap.textContent = parts(handle.text)[0]
     track.setAttribute('aria-valuetext', handle.text)
   }
   handle.on(show)
@@ -4202,7 +5131,7 @@ export const fader = (handle, opts = {}) => {
     opts.meter.on(level)
     level()
   }
-  adjustable(track, handle, el, opts.ui, true)
+  adjustable(track, handle, el, opts.ui, { upright: true, type })
   return el
 }
 
@@ -4216,7 +5145,7 @@ export const fader = (handle, opts = {}) => {
 // The line and its thumb alone. `mark()` is the control that wears
 // the purple while it is moved, asked for when it is: it is made
 // after its track.
-const sliderTrack = (handle, mark, ui) => {
+const sliderTrack = (handle, mark, ui, type) => {
   const track = h('div.kit-slider-track', {
     tabindex: 0,
     role: 'slider',
@@ -4230,7 +5159,8 @@ const sliderTrack = (handle, mark, ui) => {
   }
   handle.on(show)
   show()
-  adjustable(track, handle, { get dataset () { return mark().dataset } }, ui)
+  adjustable(track, handle, { get dataset () { return mark().dataset } }, ui,
+    { type })
   return track
 }
 
@@ -4250,14 +5180,17 @@ export const slider = (handle, opts = {}) => {
 // value in words beside it; a choice of two or three is pills; a
 // longer one opens a list. For a drawer, where there are more settings
 // than a sheet of large numbers could hold.
-const rowControl = (handle, ui, el) => {
+const rowControl = (handle, ui, el, said) => {
   const { row } = handle
   if (row.kind !== 'list') {
-    const said = h('output.kit-row-value')
-    const show = () => { said.textContent = handle.text }
+    const show = () => {
+      if (!said.dataset.editing) said.textContent = handle.text
+    }
+    const type = typeOver(said, handle, show)
+    said.addEventListener('dblclick', () => type())
     handle.on(show)
     show()
-    return [sliderTrack(handle, el, ui), said]
+    return [sliderTrack(handle, el, ui, type), said]
   }
   const last = row.choices.length - 1
   const at = () => Math.round(handle.value * last)
@@ -4290,11 +5223,16 @@ const rowControl = (handle, ui, el) => {
 
 export const rows = (ui, handles) => h('div.kit-prefs.kit-rows', {},
   handles.map((handle) => {
+    const said = h('output.kit-row-value')
     const el = h('div.kit-prefs-row.kit-control', {
       'data-key': handle.row.key, 'data-id': handle.row.id
-    }, h('span.kit-prefs-name', {}, handle.row.title,
+    }, h('span.kit-prefs-name', {}, h('span.kit-row-name', {}, handle.row.title),
       handle.row.about ? h('small', {}, handle.row.about) : null),
-    ...rowControl(handle, ui, () => el))
+    ...rowControl(handle, ui, () => el, said))
+    const type = handle.row.kind === 'list'
+      ? undefined
+      : typeOver(said, handle, () => { said.textContent = handle.text })
+    settled(el, handle, ui, { type })
     return hinted(el, ui, handle)
   }))
 
@@ -4574,17 +5512,24 @@ export const linked = (a, b, opts = {}) => {
 export const mirrored = (a, b, opts = {}) =>
   linked(a, b, { ...opts, mirror: true })
 
-const readout = (handle, title) => {
+// One of two numbers over a control they share. `typed` has it typed
+// over, as any value is: by a double-click, or by `edit`.
+const readout = (handle, title, typed = false) => {
   const out = h('output.kit-value')
   const show = () => {
+    if (out.dataset.editing) return
     const [number, unit] = parts(handle.text)
     out.replaceChildren(h('span.kit-number', {}, number),
       unit ? h('span.kit-unit', {}, ` ${unit}`) : '')
   }
   handle.on(show)
   show()
-  return h('div.kit-side', { 'data-key': handle.row.key },
+  const el = h('div.kit-side', { 'data-key': handle.row.key },
     h('span.kit-title', {}, title ?? handle.row.short), out)
+  if (!typed) return el
+  const edit = typeOver(out, handle, show)
+  out.addEventListener('dblclick', () => edit())
+  return Object.assign(el, { edit })
 }
 
 // One line shared by two: what one gains the other gives up. The
@@ -4607,58 +5552,134 @@ export const opposed = (a, b, opts = {}) => {
   return el
 }
 
+// A handle kept between two places, which may move: one end of a span
+// stops at the other, however it is moved.
+const between = (handle, least, most) => {
+  const self = Object.assign(Object.create(handle), {
+    move: (value) => handle.move(clamp(value, least(), most())),
+    set: (value) => { self.begin(); self.move(value); self.end() }
+  })
+  return self
+}
+
 // Two ends of one thing: drag either end, or the stretch between to
-// move both.
+// move both. Each end is a control of its own to the keyboard, the
+// wheel and a screen reader, and its number is typed over like any
+// other. Neither end passes the other.
 export const span = (lo, hi, opts = {}) => {
+  const ends = [
+    ['lo', between(lo, () => 0, () => hi.value), opts.from ?? 'From'],
+    ['hi', between(hi, () => lo.value, () => 1), opts.to ?? 'To']
+  ].map(([name, handle, title]) => ({
+    name,
+    handle,
+    grip: h(`i.kit-span-${name}`, {
+      tabindex: 0,
+      role: 'slider',
+      'aria-orientation': 'horizontal',
+      'aria-label': `${title}: ${handle.row.title}`
+    }),
+    side: readout(handle, title, true)
+  }))
+  const [from, to] = ends
   const bar = h('div.kit-span', {
     role: 'group', 'aria-label': `${lo.row.title} to ${hi.row.title}`
-  }, h('i.kit-span-fill'), h('i.kit-span-lo'), h('i.kit-span-hi'))
-  const el = shell(lo, 'spanned', opts,
-    h('div.kit-sides', {},
-      readout(lo, opts.from ?? 'From'), readout(hi, opts.to ?? 'To')), bar)
+  }, h('i.kit-span-fill'), from.grip, to.grip)
+  const placeOf = (event) => {
+    const box = bar.getBoundingClientRect()
+    return (event.clientX - box.left) / box.width
+  }
+  // The end a place is nearer. Where the two are together it is the
+  // one with room to go that way.
+  const nearer = (at) => {
+    if (hi.value - lo.value < 1e-9) {
+      const up = lo.value <= 0 || (hi.value < 1 && at >= lo.value)
+      return up ? to : from
+    }
+    return at < (lo.value + hi.value) / 2 ? from : to
+  }
+  // Whose a press is: on an end or its number, that one; else the
+  // nearer.
+  const endOf = (event) => ends.find(({ grip, side }) =>
+    grip.contains(event.target) || side.contains(event.target)) ??
+    nearer(placeOf(event))
+  const menuOf = (event) => {
+    const { handle, side } = endOf(event)
+    return [handle, side.edit]
+  }
+  const el = shell(lo, 'spanned', { ...opts, which: menuOf },
+    h('div.kit-sides', {}, from.side, to.side), bar)
   const show = () => {
     bar.style.setProperty('--lo', lo.value)
     bar.style.setProperty('--hi', hi.value)
+    ends.forEach(({ handle, grip }, i) => {
+      const { row } = handle
+      grip.setAttribute('aria-valuetext', handle.text)
+      // How far it may go, which is as far as the other end.
+      grip.setAttribute('aria-valuemin', i ? lo.plain : row.lo)
+      grip.setAttribute('aria-valuemax', i ? row.hi : hi.plain)
+      grip.setAttribute('aria-valuenow', handle.plain)
+    })
   }
   lo.on(show)
   hi.on(show)
   show()
+  const hold = (key, end) => {
+    if (key) el.dataset.held = end?.name ?? 'both'
+    else delete el.dataset.held
+    opts.ui?.touch(key)
+  }
   let drag = null
   bar.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return
-    const box = bar.getBoundingClientRect()
-    const at = (event.clientX - box.left) / box.width
-    const near = (v) => Math.abs(at - v) * box.width < 14
+    const { width } = bar.getBoundingClientRect()
+    const at = placeOf(event)
+    const near = (v) => Math.abs(at - v) * width < 14
     const inside = at > lo.value && at < hi.value
-    const which = near(lo.value)
-      ? { handle: lo, most: () => hi.value, least: () => 0 }
-      : near(hi.value)
-        ? { handle: hi, most: () => 1, least: () => lo.value }
-        : inside
-          ? { handle: tied(lo, hi, TIES.linked), most: () => 1, least: () => 0 }
-          : null
-    if (!which) return
-    drag = { ...which, x: event.clientX, from: which.handle.value, box }
+    const end = near(lo.value) || near(hi.value) ? nearer(at) : null
+    if (!end && !inside) return
+    const handle = end?.handle ?? tied(lo, hi, TIES.linked)
+    drag = { end, handle, to: dragFrom(handle.value, event.clientX), width }
     bar.setPointerCapture(event.pointerId)
-    el.dataset.held = 'true'
-    opts.ui?.touch(lo.row.key)
-    drag.handle.begin()
+    hold(handle.row.key, end)
+    handle.begin()
   })
   bar.addEventListener('pointermove', (event) => {
     if (!drag) return
-    const to = dragged(drag.handle.row, drag.from, event.clientX - drag.x,
-      event.shiftKey, drag.box.width)
-    drag.handle.move(clamp(to, drag.least(), drag.most()))
+    const { handle, to, width } = drag
+    handle.move(to(handle.row, event.clientX, isFine(event), width))
   })
   const stop = () => {
     if (!drag) return
-    drag.handle.end()
+    const { end, handle } = drag
     drag = null
-    delete el.dataset.held
-    opts.ui?.touch(null)
+    handle.end()
+    hold(null)
+    // The keys go on from where the hand left it.
+    end?.grip.focus({ preventScroll: true })
   }
   bar.addEventListener('pointerup', stop)
   bar.addEventListener('pointercancel', stop)
+  bar.addEventListener('dblclick', (event) => {
+    const { handle } = endOf(event)
+    handle.set(handle.row.default)
+  })
+  el.addEventListener('wheel', (event) => {
+    event.preventDefault()
+    const by = notchOf(event)
+    if (!by || drag) return
+    const { handle } = endOf(event)
+    handle.turn(nudged(handle.row, handle.value, by, isFine(event)))
+  }, { passive: false })
+  ends.forEach(({ handle, grip, side }) =>
+    keyed(grip, handle, side.edit))
+  // The foot says of the end being looked at, not only of the first.
+  const say = (event) => {
+    const { row } = endOf(event).handle
+    opts.ui?.hint(row.title, row.about, row)
+  }
+  el.addEventListener('pointerover', say)
+  el.addEventListener('focusin', say)
   return el
 }
 
@@ -4838,20 +5859,33 @@ export const levels = (ui, opts = {}) => {
       : [from.output, from.input]
     other.move(countered(lead.row, other.row, fromLead, fromOther, lead.value))
   }
-  const once = (name, norm) => {
-    const from = { input: input.value, output: output.value }
-    const names = moving(name)
-    names.forEach((n) => sides[n].begin())
-    move(name, norm, from)
-    names.forEach((n) => sides[n].end())
+  // A ring as one handle on whatever it moves.
+  const turning = (name) => {
+    let from = null
+    let names = []
+    const self = {
+      begin: () => {
+        from = { input: input.value, output: output.value }
+        names = moving(name)
+        names.forEach((n) => sides[n].begin())
+      },
+      move: (norm) => move(name, norm, from),
+      end: () => names.forEach((n) => sides[n].end()),
+      set: (norm) => { self.begin(); self.move(norm); self.end() }
+    }
+    return self
   }
+  const whole = { input: turning('input'), output: turning('output') }
 
   let drag = null
   rings.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || event.target.closest('button, input')) return
     const name = linked() ? 'input' : under(event)
     drag = {
-      name, at: event.clientY, input: input.value, output: output.value
+      name,
+      to: dragFrom(sides[name].value, -event.clientY),
+      input: input.value,
+      output: output.value
     }
     shown = name
     rings.setPointerCapture(event.pointerId)
@@ -4861,10 +5895,9 @@ export const levels = (ui, opts = {}) => {
   })
   rings.addEventListener('pointermove', (event) => {
     if (!drag) return
-    const fine = event.shiftKey || prefs.fine === 'Always'
+    const fine = isFine(event)
     const { row } = sides[drag.name]
-    move(drag.name,
-      dragged(row, drag[drag.name], drag.at - event.clientY, fine), drag)
+    move(drag.name, drag.to(row, -event.clientY, fine), drag)
   })
   const stop = () => {
     if (!drag) return
@@ -4876,15 +5909,16 @@ export const levels = (ui, opts = {}) => {
   rings.addEventListener('pointercancel', stop)
   rings.addEventListener('dblclick', (event) => {
     if (event.target.closest('button, input, output')) return
-    moving(linked() ? 'input' : under(event))
-      .forEach((n) => sides[n].set(sides[n].row.default))
+    defaultAll(moving(linked() ? 'input' : under(event)).map((n) => sides[n]))
   })
   rings.addEventListener('wheel', (event) => {
     event.preventDefault()
     const name = linked() ? 'input' : under(event)
     const { row, value: from } = sides[name]
+    const by = notchOf(event)
+    if (!by || drag) return
     shown = name
-    once(name, nudged(row, from, event.deltaY < 0 ? 1 : -1, event.shiftKey))
+    ui.session.turn(whole[name], nudged(row, from, by, isFine(event)))
     show()
   }, { passive: false })
   Object.entries(sliders).forEach(([name, slider]) => {
@@ -4893,23 +5927,23 @@ export const levels = (ui, opts = {}) => {
       const { row, value: from } = sides[name]
       if (event.key === 'Enter') return texts[name].edit()
       if (event.key === 'Delete' || event.key === 'Backspace') {
-        return moving(name).forEach((n) => sides[n].set(sides[n].row.default))
+        return defaultAll(moving(name).map((n) => sides[n]))
       }
-      const by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }
-      if (!by[event.key]) return
+      const by = ARROWS[event.key]
+      if (!by) return
       event.preventDefault()
-      once(name, nudged(row, from, by[event.key], event.shiftKey))
+      whole[name].set(nudged(row, from, by, isFine(event)))
     })
   })
   // Each ring has the menu any value has: type, copy, lock, learn,
   // and linking it to other instances.
   rings.addEventListener('contextmenu', (event) => {
     event.preventDefault()
-    event.kitMenu = true
     const name = under(event)
     shown = name
     show()
-    valueMenu(el, sides[name], texts[name], ui, [event.clientX, event.clientY])
+    settingMenu(sides[name], texts[name].edit, ui,
+      [event.clientX, event.clientY])
   })
   ;[input, output, link].forEach((handle) => handle.on(show))
   show()
@@ -4991,12 +6025,7 @@ const bandMoves = (ui, bands) => {
 }
 
 // Sets the bands in one go: a split, a border taken away, One band.
-const bandsSet = (ui, bands) => {
-  const moves = bandMoves(ui, bands)
-  moves.forEach(([handle]) => handle.begin())
-  moves.forEach(([handle, norm]) => handle.move(norm))
-  moves.forEach(([handle]) => handle.end())
-}
+const bandsSet = (ui, bands) => moveAll(bandMoves(ui, bands))
 
 const hzText = (hz) => (hz < 1000
   ? `${Math.round(hz)} Hz`
@@ -5057,11 +6086,12 @@ const byBand = (ui, el) => {
 // on a border takes it away. The line across is the mix as the filter
 // makes it. What it costs in latency is said beside the name.
 const mixPanel = (ui) => () => {
-  const { cost, one, room } = mixStrip(ui)
+  const { cost, only, one, room } = mixStrip(ui, true)
   return [
     h('div.kit-panel-bar', {},
       h('b.kit-panel-title', {}, 'Mix'),
       cost,
+      only,
       one,
       pill('Done', false, closePanel, '.kit-done')),
     room
@@ -5070,8 +6100,57 @@ const mixPanel = (ui) => () => {
 
 // What the sheet is made of: the strip itself, what it costs, and the
 // pill that goes back to one band. The send has one of its own.
-const mixStrip = (ui) => {
+//
+// With `hears` a band can be listened to alone. It is what goes out
+// that is heard so, so it is for the plugin's own Mix.
+const mixStrip = (ui, hears = false) => {
   const strip = h('div.kit-bands')
+  // The band being listened to alone, or -1, as an equaliser has it:
+  // never a setting. It ends with the sheet.
+  let alone = -1
+  // Whether only what the plugin changes is heard: of that band, or of
+  // the whole sound with none.
+  let change = false
+  let saying = null
+  const listening = () => alone >= 0 || change
+  const say = () => post({
+    type: 'hear',
+    set: 'mix',
+    band: alone < 0 ? null : alone + 1,
+    ...(listening() ? { how: change ? 'change' : 'round' } : {})
+  })
+  const heard = (n, only) => {
+    if (n === alone && only === change) return
+    alone = n
+    change = only
+    clearInterval(saying)
+    say()
+    if (listening()) {
+      window.dispatchEvent(new CustomEvent('kit-hear', { detail: 'mix' }))
+      saying = setInterval(say, 1000)
+    }
+    if (strip.isConnected) draw()
+  }
+  const hear = (n) => heard(n, change)
+  // Another listening stops this one, without a word: the last asked
+  // for is what is heard.
+  const hushed = (event) => {
+    if (event.detail === 'mix' || !listening()) return
+    alone = -1
+    change = false
+    clearInterval(saying)
+    draw()
+  }
+  const shut = () => {
+    if (strip.isConnected) return
+    heard(-1, false)
+    window.removeEventListener('kit-hear', hushed)
+    window.removeEventListener('kit-panel', shut)
+  }
+  if (hears) {
+    window.addEventListener('kit-hear', hushed)
+    window.addEventListener('kit-panel', shut)
+  }
   const curve = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   curve.setAttribute('viewBox', '0 0 1000 100')
   curve.setAttribute('preserveAspectRatio', 'none')
@@ -5084,16 +6163,19 @@ const mixStrip = (ui) => {
     const bands = bandsNow(ui)
     bandsSet(ui, { count: 1, borders: [], mixes: [bands.mixes[0]] })
   }, '.kit-one-band')
+  const only = h('button.kit-option.kit-hear-change', { type: 'button' },
+    icon('ears'), 'Changes')
+  clickOrHold(only, () => change, (on) => heard(alone, on))
   let was = null
   let news = 0
   let held = null
 
-  const say = (title, text) => ui.hint(title, text)
+  const hint = (title, text) => ui.hint(title, text)
   const tell = (el, title, text) => {
-    el.addEventListener('pointerenter', () => say(title(), text))
-    el.addEventListener('focus', () => say(title(), text))
-    el.addEventListener('pointerleave', () => say())
-    el.addEventListener('blur', () => say())
+    el.addEventListener('pointerenter', () => hint(title(), text))
+    el.addEventListener('focus', () => hint(title(), text))
+    el.addEventListener('pointerleave', () => hint())
+    el.addEventListener('blur', () => hint())
   }
   // A drag on `el`: `start` gives what it began from, `move` is told
   // how far it has gone in the strip's own widths and heights.
@@ -5140,7 +6222,7 @@ const mixStrip = (ui) => {
   const splitAt = (hz) => {
     const next = bandSplit(bandsNow(ui), hz)
     if (next) bandsSet(ui, next)
-    else say('Mix by band', 'No room for another band there.')
+    else hint('Mix by band', 'No room for another band there.')
   }
 
   const band = (bands, k, edges) => {
@@ -5192,6 +6274,14 @@ const mixStrip = (ui) => {
       }
     })
     return el
+  }
+  const listener = (k) => {
+    const button = h('button.kit-band-hear', {
+      type: 'button', 'data-hear': k
+    }, icon('ears'))
+    clickOrHold(button, () => alone === k, (on) => hear(on ? k : -1))
+    tell(button, () => button.getAttribute('aria-label'), HEAR_HELP)
+    return button
   }
   const border = (bands, k) => {
     const el = h('div.kit-border', {
@@ -5274,9 +6364,25 @@ const mixStrip = (ui) => {
       strip.replaceChildren(
         curve,
         ...bands.mixes.map((_, k) => band(bands, k, edges)),
-        ...bands.borders.map((_, k) => border(bands, k)))
+        ...bands.borders.map((_, k) => border(bands, k)),
+        ...(hears && bands.count > 1
+          ? bands.mixes.map((_, k) => listener(k))
+          : []))
       if (focused) refocus(`[data-${focused[0]}="${focused[1]}"]`)
     }
+    // Bands cut or taken away: which was heard is no longer so.
+    if (alone >= bands.count || bands.count < 2) hear(-1)
+    strip.toggleAttribute('data-hearing', alone >= 0)
+    only.setAttribute('aria-pressed', String(change))
+    const wide = strip.clientWidth || 1
+    strip.querySelectorAll('.kit-band-hear').forEach((el, k) => {
+      el.style.left = `${(edges[k] + edges[k + 1]) * 50}%`
+      el.hidden = (edges[k + 1] - edges[k]) * wide < 28
+      el.setAttribute('aria-pressed', String(alone === k))
+      el.setAttribute('aria-label', `Listen to band ${k + 1} alone`)
+      strip.querySelector(`[data-band="${k}"]`)
+        .toggleAttribute('data-heard', alone === k)
+    })
     line.setAttribute('points', Array.from({ length: 251 }, (_, i) => {
       const mix = bandCurve(bands, bandHz(i / 250), ms || BAND_LATENCIES[0])
       return `${i * 4},${(1 - mix) * 100}`
@@ -5287,20 +6393,23 @@ const mixStrip = (ui) => {
     if (was !== null && was !== ms && ms && was) {
       news = Date.now() + 6000
       why.textContent = ms > was
-        ? `Bands this narrow or low need ${ms} ms. It was ${was}.`
-        : `Bands this wide need only ${ms} ms. It was ${was}.`
+        ? `It was ${was}, for wider bands`
+        : `It was ${was}, for narrower ones`
       setTimeout(() => { if (strip.isConnected) draw() }, 6100)
     } else if (Date.now() >= news) {
       why.textContent = ms
-        ? 'Bands add latency. For none, keep to one.'
-        : 'One band is the plain Mix. Double-click to cut it in two.'
+        ? 'None with one band'
+        : 'Double-click to cut it in two'
     }
     why.title = why.textContent
     was = ms
   }
+  tell(only, () => 'Hear only what it changes',
+    'What goes out less what came in, level and all. ' + HEAR_HELP)
   onBands(ui, strip, draw)
   draw()
   return {
+    only,
     cost: h('span.kit-bands-cost', { role: 'status' }, late, why),
     one,
     room: h('div.kit-bands-room', {},
@@ -5576,6 +6685,7 @@ const stereoNow = (ui) => {
     // As the plugin measured it from every sample, where it says; if
     // not, from what was sent, which is a glance at the last of it.
     alike: signal.alike ?? alikeOf(left, right),
+    leans: signal.leans ?? leansOf(left, right),
     mid: peakDb(signal.output),
     side: peakDb(signal.side ?? []),
     signal
@@ -5583,7 +6693,7 @@ const stereoNow = (ui) => {
 }
 
 // Readings that follow the sound, each eased: `on(fn)` calls `fn`
-// with `{ alike, mid, side, signal }`, or with null while nothing
+// with `{ alike, leans, mid, side, signal }`, or with null while nothing
 // plays, for as long as `el` is on the page.
 const stereoFeed = (ui, el, fn) => {
   let shown = null
@@ -5598,6 +6708,7 @@ const stereoFeed = (ui, el, fn) => {
     const measured = now?.signal.alike !== undefined
     shown = now && {
       alike: measured ? now.alike : ease('alike'),
+      leans: measured ? now.leans : ease('leans'),
       mid: ease('mid'),
       side: ease('side'),
       signal: now.signal
@@ -5610,15 +6721,26 @@ const stereoFeed = (ui, el, fn) => {
 // As the meters beside it write a level: a plain sign, one place.
 const signed = (v) => `${v < 0 ? '-' : '+'}${Math.abs(v).toFixed(1)}`
 
-// The line under the listen pills: where between opposite and the
-// same the two sides are now, its number, and before it the button
-// that opens the Stereo sheet. The line is only read; the button is
-// the way in.
+// How far the line of which way the sound leans runs either side, in
+// dB: past twelve a side is all but alone, and its number still tells.
+const LEANS_SHOWN = 12
+
+// The two lines under the listen pills, each with its number: where
+// between opposite and the same the two sides are now, and which of
+// them is the louder; and before them the button that opens the Stereo
+// sheet. The lines are only read; the button is the way in.
 const alike = (ui) => {
-  const dot = h('i.kit-alike-dot')
-  const said = h('output.kit-alike-said')
-  const line = h('div.kit-alike-line', { role: 'img' },
-    h('i.kit-alike-track'), h('i.kit-alike-middle'), dot)
+  const reading = (name, as) => {
+    const dot = h(`i.${as}-dot`)
+    const said = h(`output.${as}-said`)
+    const line = h(`div.${as}-line`, { role: 'img' },
+      h(`i.${as}-track`), h(`i.${as}-middle`), dot)
+    const row = h(`div.${as}-row`, {},
+      h(`span.${as}-name`, {}, name), line, said)
+    return { row, dot, said, line }
+  }
+  const { row, dot, said, line } = reading('Alike', 'kit-alike')
+  const leaning = reading('Leans', 'kit-leans')
   const button = h('button.kit-stereo-open', {
     type: 'button',
     'aria-haspopup': 'dialog',
@@ -5630,11 +6752,12 @@ const alike = (ui) => {
     tipped(button, (help) => ({
       title: 'Stereo',
       text: help
-        ? 'Left against right as a picture, the middle and the sides ' +
-          'as levels, and a guard that keeps bass off the sides.'
+        ? 'Left against right as a picture, which of them is louder, the ' +
+          'middle and the sides as levels, and a guard that keeps bass ' +
+          'off the sides.'
         : ''
     })),
-    h('span.kit-alike-name', {}, 'Alike'), line, said)
+    h('div.kit-alike-rows', {}, row, leaning.row))
   window.addEventListener('kit-panel', () => {
     if (!el.isConnected) return
     const open = document.querySelector('.kit-sheet')?.dataset.panel
@@ -5656,8 +6779,26 @@ const alike = (ui) => {
         'from minus one, opposite, to one, the same')
     if (at !== null && at < 0) el.dataset.under = 'true'
     else delete el.dataset.under
+    const leans = now?.leans ?? null
+    leaning.dot.hidden = leans === null
+    leaning.dot.style.setProperty('--at',
+      String(clamp((leans ?? 0) / LEANS_SHOWN / 2 + 0.5)))
+    leaning.said.textContent = leansSays(leans)
+    leaning.line.setAttribute('aria-label', leansAloud(leans))
   })
   return el
+}
+
+// Which way it leans, for a reader who cannot see the line.
+const leansAloud = (db) => {
+  if (db === null) return 'Which side is louder: nothing is playing'
+  if (leansBy(db) === '0.0') {
+    return 'The left and the right are as loud as each other'
+  }
+  const [one, other] = db < 0 ? ['left', 'right'] : ['right', 'left']
+  return Math.abs(db) >= LEANS_MOST
+    ? `Only the ${one} is playing`
+    : `The ${one} is ${leansBy(db)} dB louder than the ${other}`
 }
 
 // How many seconds into the sound a lot of it is: by the host's count
@@ -5710,7 +6851,8 @@ const stroke = (ctx, points, close = false) => {
 // diagonals. It remembers a second of sound, the older the fainter,
 // so where the sound has been is seen beside where it is. `view()`
 // says which way it is drawn: every sample a dot, or a fan of rays,
-// how far the sound reaches in each direction.
+// how far the sound reaches in each direction. A sample that clipped on
+// either side is red, and so is a ray with one along it.
 const stereoPicture = (ui, view) => {
   const canvas = h('canvas')
   const el = h('div.kit-stereo-picture', {
@@ -5741,6 +6883,7 @@ const stereoPicture = (ui, view) => {
     ctx.fillText('R', c + r / 2 + 6, c - r / 2 - 2)
     const newest = trail[trail.length - 1]
     if (!newest) return
+    const clipped = []
     ctx.fillStyle = ink('--ink')
     trail.forEach((moment) => {
       const { at, output, side } = moment
@@ -5751,10 +6894,21 @@ const stereoPicture = (ui, view) => {
       const every = Math.max(1, Math.ceil(output.length / (now ? 512 : 96)))
       ctx.globalAlpha = now ? 0.7 : 0.3 * trailInk(newest.at - at)
       output.forEach((m, i) => {
-        if (i % every) return
-        const [x, y] = [-(side[i] ?? 0) * gain, m * gain]
-        ctx.fillRect(c + x * r - 0.75, c - y * r - 0.75, 1.5, 1.5)
+        const s = side[i] ?? 0
+        const [x, y] = [c - s * gain * r, c - m * gain * r]
+        // One that clipped is never one of those passed over, and goes
+        // on last, where nothing covers it.
+        if (clippedAt(m, s)) clipped.push([x, y, now ? 1 : ctx.globalAlpha * 2])
+        else if (i % every === 0) ctx.fillRect(x - 0.75, y - 0.75, 1.5, 1.5)
       })
+    })
+    // Of very many, as many as still show where they are.
+    const some = Math.ceil(clipped.length / 400)
+    ctx.fillStyle = ink('--z-red')
+    clipped.forEach(([x, y, alpha], i) => {
+      if (i % some) return
+      ctx.globalAlpha = alpha
+      ctx.fillRect(x - 1.25, y - 1.25, 2.5, 2.5)
     })
     ctx.globalAlpha = 1
   }
@@ -5801,15 +6955,17 @@ const stereoPicture = (ui, view) => {
     // As with the dots it shows a shape and not a level: the longest
     // ray of the second gone is drawn most of the way to the edge.
     const by = Math.min(40, 0.85 / Math.max(...been, 1e-6))
-    const rays = (reach, alpha) => {
+    const marked = fanClips(newest.output, newest.side)
+    const rays = (reach, alpha, marks = []) => {
       ctx.globalAlpha = alpha
       reach.forEach((far, ray) => {
         if (!far) return
+        ctx.strokeStyle = ink(marks[ray] ? '--z-red' : '--ink')
         stroke(ctx, [[cx, cy], out(ray, Math.min(1, far * by), reach.length)])
       })
     }
     rays(been, 0.22)
-    rays(fans[fans.length - 1].reach, 0.8)
+    rays(fans[fans.length - 1].reach, 0.8, marked)
     ctx.globalAlpha = 1
   }
   const ask = drawn(el, canvas, (ctx, w, _high, ink) => {
@@ -5829,7 +6985,8 @@ const stereoPicture = (ui, view) => {
       gain = null
     }
     el.setAttribute('aria-label', now
-      ? `Left against right: ${signed(now.alike)} alike`
+      ? `Left against right: ${signed(now.alike)} alike. ` +
+        leansAloud(now.leans)
       : 'Left against right: nothing is playing')
     ask()
   })
@@ -6014,27 +7171,30 @@ const stereoSpread = (ui, guard) => {
 const stereoFigure = (name, key) => {
   const number = h('span.kit-number')
   const unit = h('span.kit-unit')
+  const title = h('span.kit-title', {}, name)
   const el = h('div.kit-control.kit-setting.kit-figure', { 'data-figure': key },
-    h('span.kit-title', {}, name), h('output.kit-value', {}, number, unit))
-  return [el, (text, units = '') => {
+    title, h('output.kit-value', {}, number, unit))
+  return [el, (text, units = '', more = '') => {
+    title.textContent = `${name}${more}`
     number.textContent = text
     unit.textContent = text && units ? ` ${units}` : ''
   }]
 }
 
 // The Stereo sheet: the picture of left against right, how alike the
-// two are, how loud the middle and the sides, the guard for bass on
-// the sides where the plugin has one (`kit::sides_from`), and Mono,
-// which is the listen pills' Mid by another name: the middle alone is
-// exactly what a mono speaker plays.
+// two are, which of them is the louder, how loud the middle and the
+// sides are, the guard for bass on the sides where the plugin has one
+// (`kit::sides_from`), and Mono, which is the listen pills' Mid by
+// another name: the middle alone is exactly what a mono speaker plays.
 const stereoPanel = (ui) => () => {
   const { listen: heard, sides_from: guard } = ui.p
   const figures = [
     stereoFigure('Alike', 'alike'),
+    stereoFigure('Leans', 'leans'),
     stereoFigure('Middle', 'mid'),
     stereoFigure('Sides', 'side')
   ]
-  const [[, saysAlike], [, saysMid], [, saysSide]] = figures
+  const [[, saysAlike], [, saysLeans], [, saysMid], [, saysSide]] = figures
   const mono = heard
     ? pill('Mono', false, () => {
       const last = heard.row.choices.length - 1
@@ -6078,7 +7238,7 @@ const stereoPanel = (ui) => () => {
               'has just been.'
       }))))),
     h('div.kit-stereo-read', {},
-      h('div.kit-values', { style: `--count: ${guard ? 4 : 3}` },
+      h('div.kit-values', { style: `--count: ${guard ? 5 : 4}` },
         figures.map(([el]) => el),
         guard ? value(guard, { ui }) : null),
       h('div.kit-stereo-more', {}, stereoTrace(ui)),
@@ -6089,6 +7249,11 @@ const stereoPanel = (ui) => () => {
   stereoFeed(ui, body, (now) => {
     if (!now) return figures.forEach(([, says]) => says(''))
     saysAlike(signed(now.alike))
+    // The side goes with the name: beside the number it would be more
+    // than the column is wide.
+    const by = leansBy(now.leans)
+    saysLeans(Math.abs(now.leans) >= LEANS_MOST ? `${by}+` : by, 'dB',
+      by === '0.0' ? '' : now.leans < 0 ? ' left' : ' right')
     level(saysMid, now.mid)
     level(saysSide, now.side)
   })
@@ -6152,6 +7317,17 @@ const hearPill = (ui, hear, name) => {
 // with how loud what is followed is at each drawn behind, and the two
 // edges of what the effect listens to. Either is dragged; outside
 // them the strip is dimmed, since the effect does not hear it.
+// The bands in front of what is followed (`kit::KEY_BANDS`), and what
+// they do together to the part the effect listens to. One on the left
+// or the right alone is not in it: the picture is of the middle.
+const KEY_EQ = 'key'
+const followBands = (ui) => Array.from({ length: eqCount(ui, KEY_EQ) },
+  (_, n) => eqRead(ui, KEY_EQ, n))
+const ofSides = (part) => part.row.choices[part.plain] === 'Sides'
+const followBandsDb = (ui, hz) => eqCurve(followBands(ui)
+  .filter(({ place }) => place === 0 ||
+    place === (ofSides(ui.p.key_of) ? 4 : 3)), hz)
+
 const followStrip = (ui, from, to) => {
   const canvas = h('canvas')
   const room = h('div.kit-strip-room', { role: 'img', 'data-drag': 'true' },
@@ -6165,8 +7341,10 @@ const followStrip = (ui, from, to) => {
       ['20 Hz', '200', '2 kHz', '20 kHz'].map((at) => h('span', {}, at))))
   let shown = null
   let held = null
+  const bandsOn = () => followBands(ui).some(({ on }) => on)
   const ask = drawn(el, canvas, (ctx, w, high, ink) => {
     const y = (v) => high - 2 - v * (high - 8)
+    const banded = bandsOn()
     const [lo, hi] = [spreadT(from.plain) * w, spreadT(to.plain) * w]
     ctx.lineWidth = 1
     ctx.strokeStyle = ink('--track')
@@ -6174,12 +7352,14 @@ const followStrip = (ui, from, to) => {
     // Each run of steps with sound in them is its own shape, drawn
     // twice: faint for all of it, and again at full strength only
     // between the edges.
-    const runs = (shown ?? []).reduce((all, v, i) => {
+    // Between them it is as the effect hears it, bands and all.
+    const runsOf = (up) => (shown ?? []).reduce((all, v, i) => {
       if (v === null) return [...all, []]
-      const point = [(i + 0.5) / shown.length * w, y(v)]
+      const across = (i + 0.5) / shown.length
+      const point = [across * w, y(clamp(v + up(across)))]
       return [...all.slice(0, -1), [...all[all.length - 1], point]]
     }, [[]]).filter((run) => run.length)
-    const shape = (fill, line) => runs.forEach((run) => {
+    const shape = (fill, line, up = () => 0) => runsOf(up).forEach((run) => {
       ctx.fillStyle = ctx.strokeStyle = ink('--ink')
       ctx.globalAlpha = fill
       ctx.beginPath()
@@ -6201,7 +7381,9 @@ const followStrip = (ui, from, to) => {
     ctx.beginPath()
     ctx.rect(lo, 0, hi - lo, high)
     ctx.clip()
-    shape(0.2, 1)
+    shape(0.2, 1, banded
+      ? (across) => followBandsDb(ui, spreadHz(across)) / FOLLOW_DB
+      : undefined)
     ctx.restore()
     // An edge that is off is not drawn: there is nothing at the end
     // of the strip to take hold of but the end itself.
@@ -6233,6 +7415,8 @@ const followStrip = (ui, from, to) => {
     says()
   })
   ;[from, to].forEach((edge) => edge.on(() => { says(); ask() }))
+  ui.p.key_of.on(ask)
+  eachKeyBand(ui, (handle) => handle.on(ask))
   const handles = { from, to }
   const move = (event) => {
     const box = room.getBoundingClientRect()
@@ -6263,8 +7447,10 @@ const followStrip = (ui, from, to) => {
   room.addEventListener('pointercancel', stop)
   // Twice on it puts both edges back at the ends.
   room.addEventListener('dblclick', () => {
-    from.set(normOf(from.row, FOLLOW_FROM))
-    to.set(normOf(to.row, FOLLOW_TO))
+    moveAll([
+      [from, normOf(from.row, FOLLOW_FROM)],
+      [to, normOf(to.row, FOLLOW_TO)]
+    ])
   })
   says()
   return el
@@ -6283,6 +7469,46 @@ const SOURCES = [
   ['Sent by a plugin', 'Worked by the sound another of our plugins ' +
     'sends. Nothing is routed in the host.']
 ]
+// The same sheet given to the bands: the kit's equaliser over what is
+// followed, made once and kept.
+const eachKeyBand = (ui, fn) => Object.entries(ui.p)
+  .filter(([name]) => /^key\d+_/.test(name)).forEach(([, one]) => fn(one))
+const bandsSay = (ui) => {
+  const on = followBands(ui).filter((band) => band.on).length
+  return on ? `${on} ${on === 1 ? 'band' : 'bands'}` : 'Bands'
+}
+const keyEqs = new WeakMap()
+const followBandsPanel = (ui, back) => () => {
+  if (!keyEqs.has(ui)) {
+    keyEqs.set(ui, equaliser(ui, {
+      set: KEY_EQ,
+      sound: (signal) => {
+        const before = signal?.followed
+        return before && {
+          before,
+          after: before.map((v, i) => (v === null
+            ? null
+            : v + followBandsDb(ui, spreadHz((i + 0.5) / before.length))))
+        }
+      },
+      label: 'Bands in front of what is followed: how loud it is at each ' +
+        'pitch, the curve over it, and a dot for each band. Drag a dot to ' +
+        'move its band, double-click the glass to add one there'
+    }))
+  }
+  const eq = keyEqs.get(ui)
+  return [
+    h('div.kit-panel-bar', {},
+      h('b.kit-panel-title', {}, 'Sidechain bands'),
+      h('span.kit-follow-said', {}, 'Only what is followed goes through them'),
+      h('span.kit-space'),
+      hearPill(ui, ui.p.key_hear, 'Hear it'),
+      pill('Back', false, back, '.kit-follow-back'),
+      pill('Done', false, closePanel, '.kit-done')),
+    h('div.kit-follow-bands', {}, eq.picture, eq.row, eq.values)
+  ]
+}
+
 const followPanel = (ui, { own = '' } = {}) => () => {
   const {
     key, key_sent: sent, key_of: part, key_from: from, key_to: to,
@@ -6304,6 +7530,19 @@ const followPanel = (ui, { own = '' } = {}) => () => {
   const said = h('span.kit-follow-said')
   const parts = choice(part, { ui })
   const ownNote = h('p.kit-follow-own', {}, own)
+  const again = () => togglePanel('follow', followPanel(ui, { own }))
+  const bands = eqCount(ui, KEY_EQ)
+    ? tipped(pill('Bands', false,
+        () => togglePanel('follow-bands', followBandsPanel(ui, again)),
+        '.kit-follow-to-bands'), (help) => ({
+        title: 'Bands in front of what is followed',
+        text: help
+          ? 'Steeper cuts, a dip or a lift at any pitch, each on both ' +
+            'sides, one of them, the middle or the sides. What you hear ' +
+            'is not filtered.'
+          : ''
+      }))
+    : null
   const of = h('div.kit-follow-of', {},
     h('span.kit-title', {}, 'Of it'), parts, ownNote)
   const show = () => {
@@ -6319,8 +7558,13 @@ const followPanel = (ui, { own = '' } = {}) => () => {
     const named = Boolean(own) && !keyed
     parts.hidden = named
     ownNote.hidden = !named
+    if (!bands) return
+    bands.textContent = bandsSay(ui)
+    bands.setAttribute('aria-pressed',
+      String(followBands(ui).some(({ on }) => on)))
   }
   ;[key, sent, from, to].forEach((handle) => handle?.on(show))
+  eachKeyBand(ui, (handle) => handle.on(show))
   onSends(ui, said, show)
   const body = h('div.kit-follow-sheet', {},
     h('div.kit-follow-row', {},
@@ -6332,6 +7576,8 @@ const followPanel = (ui, { own = '' } = {}) => () => {
           }))),
           sender)),
       of,
+      bands && h('div.kit-follow-of', {},
+        h('span.kit-title', {}, 'Through'), bands),
       h('div.kit-values.kit-follow-more', { style: '--count: 2' },
         value(from, { ui }), value(to, { ui }))),
     followStrip(ui, from, to))
@@ -6378,17 +7624,20 @@ export const follows = (ui, opts = {}) => {
     flip.setAttribute('aria-pressed', String(keyed))
     el.dataset.on = String(keyed)
     const set = followNarrowed(from.plain, to.plain) ||
-      part.value !== part.row.default || hear.value > 0.5
+      part.value !== part.row.default || hear.value > 0.5 ||
+      followBands(ui).some(({ on }) => on)
     el.toggleAttribute('data-set', set)
   }
   ;[key, part, from, to, hear].forEach((handle) => handle.on(show))
+  eachKeyBand(ui, (handle) => handle.on(show))
   show()
   window.addEventListener('kit-panel', () => {
     if (!el.isConnected) return
     const now = document.querySelector('.kit-sheet')?.dataset.panel
-    open.setAttribute('aria-pressed', String(now === 'follow'))
+    open.setAttribute('aria-pressed',
+      String(now === 'follow' || now === 'follow-bands'))
   })
-  return shell(key, 'flag', opts, el)
+  return shell(key, 'flag', { ...opts, ui }, el)
 }
 
 // ---- the tube and the transformer: a window each, the same in every
@@ -7024,6 +8273,43 @@ const hearBand = (set, n, how = 'round') => post({
   type: 'hear', set, band: n < 0 ? null : n + 1, ...(n < 0 ? {} : { how })
 })
 
+const HEAR_HELP = 'Click and it stays; hold and it lasts as long as it ' +
+  'is held. Press again, or Escape, to stop'
+const HEAR_HOLD_MS = 350
+
+// A click on the headphones stays; held, it lasts as long as it is
+// held. A pointer's press and release do it, so the click that follows
+// them is let pass; a click with no pointer behind it (a key, which
+// says so by counting no presses) turns it on or off.
+const clickOrHold = (button, isOn, turn) => {
+  let press = null
+  button.addEventListener('click', (event) => {
+    if (event.detail === 0) turn(!isOn())
+  })
+  button.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return
+    press = { was: isOn(), at: performance.now() }
+    if (!press.was) turn(true)
+  })
+  button.addEventListener('pointerup', () => {
+    if (!press) return
+    // It was on: this press turns it off. It was off: a click leaves
+    // it on, and a hold ends with the hold.
+    const held = performance.now() - press.at >= HEAR_HOLD_MS
+    if (press.was || held) turn(false)
+    press = null
+  })
+  button.addEventListener('pointercancel', () => {
+    if (press && !press.was) turn(false)
+    press = null
+  })
+}
+
+// How wide a column of the sound is with the gap beside it, in pixels:
+// narrow enough that two bass notes a few Hz apart are two.
+const COLUMN = 7
+const COLUMN_GAP = 2
+
 // How many of a plugin's settings are bands of the equaliser `set`.
 const eqCount = (ui, set) => Array.from({ length: 24 }, (_, n) => n)
   .filter((n) => ui.p[`${set}${n + 1}_on`]).length
@@ -7036,25 +8322,31 @@ const eqCount = (ui, set) => Array.from({ length: 24 }, (_, n) => n)
 // `foot`), and `phase`, the pill for the header, where the plugin has
 // the settings for it. `pick(n)` chooses a band and `picked()` says
 // which is chosen.
+// Band `n` of the equaliser `set` as its settings have it. The kit's
+// own, in front of what is followed, follows no level itself.
+const eqRead = (ui, set, n) => {
+  const at = (field) => ui.p[`${set}${n + 1}_${field}`]
+  const plain = (field) => at(field).plain
+  return {
+    on: plain('on') === 1,
+    shape: plain('shape'),
+    hz: plain('hz'),
+    gain: plain('gain'),
+    q: plain('q'),
+    slope: (plain('slope') + 1) * 6,
+    place: plain('place'),
+    follows: at('follows')?.plain === 1,
+    range: at('range')?.plain ?? 0,
+    bypass: at('bypass')?.plain === 1
+  }
+}
+
 export const equaliser = (ui, opts = {}) => {
   const set = opts.set ?? 'eq'
   const count = eqCount(ui, set)
   const at = (n, field) => ui.p[`${set}${n + 1}_${field}`]
-  const read = (n) => {
-    const plain = (field) => at(n, field).plain
-    return {
-      on: plain('on') === 1,
-      shape: plain('shape'),
-      hz: plain('hz'),
-      gain: plain('gain'),
-      q: plain('q'),
-      slope: (plain('slope') + 1) * 6,
-      place: plain('place'),
-      follows: plain('follows') === 1,
-      range: plain('range'),
-      bypass: at(n, 'bypass')?.plain === 1
-    }
-  }
+  const read = (n) => eqRead(ui, set, n)
+  const canMove = Boolean(at(0, 'follows'))
   const all = () => Array.from({ length: count }, (_, n) => read(n))
   let picked = eqOrder(all())[0] ?? -1
   let view = 'band'
@@ -7126,6 +8418,7 @@ export const equaliser = (ui, opts = {}) => {
       move: (value) => real().move(value),
       end: () => real().end(),
       set: (value) => real().set(value),
+      turn: (value) => real().turn(value),
       on: (fn) => {
         watchers.add(fn)
         return store.on((s, prev) => {
@@ -7153,7 +8446,8 @@ export const equaliser = (ui, opts = {}) => {
     const n = eqFree(all())
     if (n < 0) return
     putAll(n, {
-      ...eqNew(hz, db), q: 0.71, slope: 1, place: 0, follows: 0, on: 1,
+      ...eqNew(hz, db), q: 0.71, slope: 1, place: 0, on: 1,
+      ...(canMove ? { follows: 0 } : {}),
       ...(at(n, 'bypass') ? { bypass: 0 } : {})
     })
     pick(n)
@@ -7176,7 +8470,8 @@ export const equaliser = (ui, opts = {}) => {
   }
 
   // ---- the picture
-  const columns = []
+  // How tall each column stands, of what goes in and what comes out.
+  const columns = { before: [], after: [] }
   const heldBand = (touched) => {
     const found = touched?.match(new RegExp(`^${set}(\\d+)_`))
     return found ? Number(found[1]) - 1 : -1
@@ -7216,26 +8511,36 @@ export const equaliser = (ui, opts = {}) => {
     // what is written, the dots and the pill.
     const drawn = []
 
-    // The sound itself, as dim columns with gaps.
-    const heard = pen.signal?.output?.length
-      ? spectrum(pen.signal.output)
-      : null
-    const wide = 14
-    const n = Math.floor(width / wide)
+    // The sound itself, as dim columns with gaps: what comes out. How
+    // tall each stood going in is a dash across it, so all of what
+    // went in is a dashed line behind the curve. Over a column the
+    // bands took from, the dash stands clear with a paler column up to
+    // it; in one they added to, it is under the top.
+    const n = Math.floor(width / COLUMN)
+    const sound = opts.sound
+      ? opts.sound(pen.signal)
+      : pen.signal?.around?.[set]
+    const stand = (way) => {
+      columns[way] = eqColumns(sound?.[way], n).map((level, i) =>
+        Math.max(level, (columns[way][i] ?? 0) - 0.03))
+      return columns[way].map((level) => level * height * 0.8)
+    }
+    const [came, goes] = [stand('before'), stand('after')]
+    const bar = (i, from, to) => {
+      if (to - from >= 1) {
+        ctx.fillRect(i * COLUMN + 1, height - to, COLUMN - COLUMN_GAP,
+          to - from)
+      }
+    }
     ctx.fillStyle = pen.ink
-    ctx.globalAlpha = 0.14
-    Array.from({ length: n }, (_, i) => i).forEach((i) => {
-      const per = heard ? pen.signal.rate / (heard.length * 2) : 1
-      const [lo, hi] = [eqHz(i / n) / per, eqHz((i + 1) / n) / per]
-      const some = heard
-        ? heard.slice(Math.floor(lo),
-          Math.max(Math.floor(lo) + 1, Math.ceil(hi)))
-        : []
-      const level = some.length ? clamp((Math.max(...some) + 96) / 96) : 0
-      columns[i] = Math.max(level, (columns[i] ?? 0) - 0.03)
-      const tall = columns[i] * height * 0.8
-      if (tall > 1) ctx.fillRect(i * wide + 1, height - tall, wide - 5, tall)
-    })
+    ctx.globalAlpha = 0.16
+    goes.forEach((top, i) => bar(i, 0, top))
+    if (prefs.before === 'Shown') {
+      ctx.globalAlpha = 0.06
+      came.forEach((top, i) => bar(i, goes[i], top))
+      ctx.globalAlpha = 0.3
+      came.forEach((top, i) => { if (top > 2) bar(i, top - 1.5, top) })
+    }
     ctx.globalAlpha = 1
 
     // The lines: nothing, and a step either side; three pitches.
@@ -7441,8 +8746,9 @@ export const equaliser = (ui, opts = {}) => {
     ctx.fillText(said, left + 13, top + 16)
   }
   const pic = picture(ui, draw, {
-    label: opts.label ?? 'The equaliser: the sound as columns, the curve ' +
-      'over it, and a dot for each band. Drag a dot to move its band, ' +
+    label: opts.label ?? 'The equaliser: the sound coming out as columns, ' +
+      'a dash where each stood going in, the curve over them, and a dot ' +
+      'for each band. Drag a dot to move its band, ' +
       'double-click the glass to add one there'
   })
   pic.classList.add('kit-eq-picture')
@@ -7520,6 +8826,7 @@ export const equaliser = (ui, opts = {}) => {
       before: moving.map((handle) => handle.value)
     }
     pic.setPointerCapture(event.pointerId)
+    session.rest()
     moving.forEach((handle) => post({ type: 'begin', id: handle.row.id }))
     ui.touch(at(n, 'hz').row.key)
   })
@@ -7527,7 +8834,7 @@ export const equaliser = (ui, opts = {}) => {
     if (!drag) return
     const [[px, py]] = where(event)
     // Shift is a tenth of the speed; Ctrl keeps the pitch.
-    const by = event.shiftKey || prefs.fine === 'Always' ? 0.1 : 1
+    const by = isFine(event) ? 0.1 : 1
     const [hz, gain] = drag.handles
     const across = eqAcross(drag.band.hz) + (px - drag.px) / drag.width * by
     if (!event.ctrlKey && !event.metaKey) {
@@ -7566,8 +8873,10 @@ export const equaliser = (ui, opts = {}) => {
     if (n < 0) return
     event.preventDefault()
     const q = at(n, 'q')
-    q.set(normOf(q.row, clamp(q.plain * (event.deltaY < 0 ? 1.12 : 1 / 1.12),
-      0.1, 40)))
+    const by = notchOf(event)
+    if (by && !drag) {
+      q.turn(normOf(q.row, clamp(q.plain * 1.12 ** by, 0.1, 40)))
+    }
   }, { passive: false })
   pic.addEventListener('contextmenu', (event) => {
     const n = under(event)
@@ -7654,36 +8963,11 @@ export const equaliser = (ui, opts = {}) => {
   const remover = roundButton('bin', 'Take this band away', () => remove())
   const before = roundButton('prev', 'The band before', () => step(-1))
   const after = roundButton('next', 'The band after', () => step(1))
-  // A click on the headphones stays; held, it lasts as long as it
-  // is held. A pointer's press and release do it, so the click that
-  // follows them is let pass; a click with no pointer behind it (a
-  // key, which says so by counting no presses) turns it on or off.
-  const HOLD_MS = 350
-  let press = null
   const listener = roundButton('ears', 'Listen to this band alone',
-    (event) => {
-      if (event.detail === 0) hear(alone === picked ? -1 : picked)
-    },
-    'Click and it stays; hold and it lasts as long as it is held. ' +
-    'Press again, or Escape, to stop')
+    undefined, HEAR_HELP)
   listener.classList.add('kit-eq-hear')
-  listener.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || picked < 0) return
-    press = { was: alone === picked, at: performance.now() }
-    if (!press.was) hear(picked)
-  })
-  const release = () => {
-    if (!press) return
-    const held = performance.now() - press.at >= HOLD_MS
-    // It was on: this press turns it off. It was off: a click leaves
-    // it on, and a hold ends with the hold.
-    if (press.was || held) hear(-1)
-    press = null
-  }
-  listener.addEventListener('pointerup', release)
-  listener.addEventListener('pointercancel', () => {
-    if (press && !press.was) hear(-1)
-    press = null
+  clickOrHold(listener, () => alone === picked, (on) => {
+    if (picked >= 0) hear(on ? picked : -1)
   })
   // While listening, at the foot: which of the two is heard.
   const wayButton = (name, title) => h('button.kit-option', {
@@ -7711,7 +8995,6 @@ export const equaliser = (ui, opts = {}) => {
     ...(hasSwitches ? [listener, switcher] : []), partPill)
 
   // ---- the numbers: the band's own, and how it follows the level
-  const follows = chosen('follows')
   const made = {
     hz: value(chosen('hz'), { ui }),
     gain: value(chosen('gain'), { ui, bipolar: true }),
@@ -7728,7 +9011,7 @@ export const equaliser = (ui, opts = {}) => {
   }
   // Over or under the threshold sits among the numbers, written as
   // large as they are, so the foot has room for what it says.
-  const level = [
+  const level = !canMove ? [] : [
     ...['threshold', 'range', 'reach', 'attack', 'release'].map((field) =>
       value(chosen(field), { ui, bipolar: field === 'range' })),
     menu(chosen('below'), { ui, title: 'Moves when' })
@@ -7751,20 +9034,23 @@ export const equaliser = (ui, opts = {}) => {
   // all, shown with a band that listens to it.
   const keyFrom = opts.key ? senderPick(ui, 0, { routed: true, title: 'Key from' }) : null
   const footLevel = h('span.kit-eq-foot-level', {},
-    flag(chosen('relative'), { ui, title: 'Whole sound' }),
+    canMove ? flag(chosen('relative'), { ui, title: 'Whole sound' }) : null,
     linearFlag,
     opts.key ? flag(chosen('keyed'), { ui, title: 'Key' }) : null,
     keyFrom)
-  const follow = flag(follows, { ui, title: 'Follows level' })
+  const follow = canMove
+    ? flag(chosen('follows'), { ui, title: 'Follows level' })
+    : h('span')
   const foot = h('span.kit-eq-foot', {}, ways, footLevel, follow)
 
   const show = () => {
     const bands = all()
     const order = eqOrder(bands)
-    if (picked >= 0 && !bands[picked]?.on) picked = order[0] ?? -1
+    // Bands a preset or a host put where there were none are bands too.
+    if (!bands[picked]?.on) picked = order[0] ?? -1
     const none = picked < 0
     const band = none ? null : bands[picked]
-    const canFollow = !none && eqHasGain(band.shape)
+    const canFollow = canMove && !none && eqHasGain(band.shape)
     if (!canFollow || !band.follows) view = 'band'
     bandSaid.textContent = none
       ? 'No bands'
@@ -7825,7 +9111,7 @@ export const equaliser = (ui, opts = {}) => {
     show()
     // Set to follow the level, a band shows how.
     const band = picked >= 0 ? read(picked) : null
-    const i = picked >= 0 ? at(picked, 'follows').index : -1
+    const i = picked >= 0 ? at(picked, 'follows')?.index ?? -1 : -1
     if (band?.follows && prev.values[i] !== state.values[i] && was === 'band') {
       view = 'level'
       show()
@@ -7940,9 +9226,10 @@ export const eitherSide = (ui, opts = {}) => {
       set,
       key: opts.key,
       grow: true,
-      label: `The equaliser ${name.toLowerCase()}: ${what}. The sound as ` +
-        'columns, the curve over it, and a dot for each band. Drag a dot ' +
-        'to move its band, double-click the glass to add one there'
+      label: `The equaliser ${name.toLowerCase()}: ${what}. The sound ` +
+        'coming out of it as columns, a dash where each stood going in, ' +
+        'the curve over them, and a dot for each band. Drag a dot to move ' +
+        'its band, double-click the glass to add one there'
     })
     const button = h('button.kit-option.kit-eq-side', {
       type: 'button', onclick: () => show(open === set ? null : set)
@@ -7955,8 +9242,22 @@ export const eitherSide = (ui, opts = {}) => {
     type: 'button', onclick: () => show(null)
   }, 'Done')
   const note = h('span.kit-eq-bar-note')
+  // What goes either side of an equaliser is worked out only while it
+  // is open, so the host side is told which is. It may not be there to
+  // hear yet, so it is told again if the sound comes without it.
+  let asked = 0
+  const ask = () => {
+    asked = window.performance.now()
+    post({ type: 'around', set: open })
+  }
+  ui.store.on((state, prev) => {
+    if (!open || !state.signal || state.signal === prev.signal) return
+    if (state.signal.around?.[open]) return
+    if (window.performance.now() - asked > 1000) ask()
+  })
   const show = (set) => {
     open = set
+    ask()
     // What a builder gave back as several elements gives way whole.
     ;(opts.own ?? []).flat(Infinity).forEach((el) => {
       el.hidden = Boolean(set)

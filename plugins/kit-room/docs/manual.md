@@ -20,6 +20,10 @@ Under the line the sound is drawn dying away: bright at the bottom, where it has
 
 Drag a dot up or down to set that time. Double-click near a dot to put it back to its default.
 
+While there is a **Predelay** the room stands off the ground. The dashed line at the bottom is the sound going in, the room begins over it, and the empty gap between them is the wait, higher the longer it is. Drag anywhere under the room, up or down, to set it; a double-click there puts it back to none. The seconds up the side are counted from where the room begins.
+
+![A predelay of 70 ms: the room begins off the ground, over the sound going in](images/predelay.png)
+
 ![A long, dark room: the bass rings five seconds and the top half of one](images/dark.png)
 
 ### Setting things
@@ -28,11 +32,11 @@ The numbers are the controls. Drag a number, or the line under it, left and righ
 
 ![The 4 kHz time being dragged: its dot and its pitch turn purple](images/held.png)
 
-Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. The foot of the sheet says what the control under the pointer does.
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. A pitch can be a note, `A4`. Typing `x2`, `/2`, `++3` or `--3` works from what is there. The foot of the sheet says what the control under the pointer does.
 
 Right-click a number for its menu: type a value, return to the default, copy, paste, lock it so a preset leaves it alone, or learn a controller for it. With a number selected you can also start typing digits, and Delete puts it back to its default.
 
-At the far right of the top row is **On**, the plugin's bypass (**Bypass** in a host's list). Beside the name is the preset that is loaded. Press it to open the presets: point at one to hear it, press it to keep it, and **Save as new** keeps your own, as a file under `%APPDATA%\doesdev\Kit Room\Presets`. Kit Room comes with six: A hall, A small bright room, A plate, more or less, Long and dark, A stone church, and Only the top rings.
+At the far right of the top row is **On**, the plugin's bypass (**Bypass** in a host's list). Beside the name is the preset that is loaded. Press it to open the presets: point at one to hear it, press it to keep it, and **Save as new** keeps your own, as a file under `%APPDATA%\doesdev\Kit Room\Presets`. Kit Room comes with six: A hall, A small bright room, A plate, more or less, Long and dark, A stone church, and Only the top rings. Long and dark waits 25 ms before it begins and A stone church 45, as rooms their size do; the rest begin at once.
 
 At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z), and **A B** flips between two sets of settings. The stacked bars step through three densities, the split disc switches theme, the two sliders open the settings, and the question mark turns help on.
 
@@ -56,6 +60,8 @@ The room meets the time you ask at each of the five pitches. Two times far apart
 
 ### The room
 
+**Predelay**, from 0 to 250 ms, is how long after the sound the room begins. A short gap, 20 to 60 ms, lets a word or a hit be heard clear of its own room, which then sounds further behind it; past about 100 ms it is heard as an echo that turns into a room. It moves only the room: the sound itself, in the Mix, is never late, and the times still count from where the room begins. It can be moved while something plays, with no click and no slide in pitch. While Freeze is on nothing waits in it to come in afterwards. It opens at 0, where the room begins at once.
+
 **Size**, from 25 to 200%, is how big the room is. Bigger, and its echoes are further apart and slower to gather into a tail: the sound takes longer to arrive and longer to become smooth. Size does not change how long the room rings; the five times do that.
 
 **Wander**, from 0 to 100%, is how far some of the room's lines drift in length, slowly. It keeps a long tail from settling on any one pitch and ringing there. At 0% nothing moves, which is cleanest on a piano or anything else whose pitch must not waver. It opens at 50%.
@@ -72,7 +78,7 @@ Two equalisers stand either side of the room. **Before the room** shapes what go
 
 Press either name on the glass and that equaliser takes the picture and the sheet. Press it again, or **Done**, to go back to the room.
 
-The picture is the curve: pitch along the bottom, dB up the side, and a dot for each band. Behind it, as dim columns, is the sound coming out of the plugin. Double-click the glass to add a band where you click: at the very bottom it is a low cut, at the very top a high cut, and a bell anywhere between. Drag a dot to move its band's pitch and gain; hold Shift for a tenth of the speed and Ctrl to keep the pitch. The wheel over a dot is its width. Right-click a dot for its shape, or to take the band away. A double-click on a dot puts its gain back to nothing.
+The picture is the curve: pitch along the bottom, dB up the side, and a dot for each band. Behind it, as dim columns, is the sound coming out of this equaliser, and the dash across each column is how loud that pitch was going in: a dash standing clear over its column is what the bands took away, and one under the top is what they added. **Before the equaliser**, in Settings under Look, puts the dashes away. Double-click the glass to add a band where you click: at the very bottom it is a low cut, at the very top a high cut, and a bell anywhere between. Drag a dot to move its band's pitch and gain; hold Shift for a tenth of the speed and Ctrl to keep the pitch. The wheel over a dot is its width. Right-click a dot for its shape, or to take the band away. A double-click on a dot puts its gain back to nothing.
 
 On the sheet, the arrows step through the bands, lowest first, and the pill between them lists every band to choose from. The plus adds a band and the bin takes the chosen one away. Each equaliser has up to eight.
 
@@ -158,11 +164,15 @@ The two meters at the left of the glass are the level coming **In** and the leve
 
 The room is one stereo room: what goes in on the left is heard on both sides, as in a real one, and the two sides of its tail are unlike. Kit Room never splits the sound into middle and sides.
 
-Kit Room adds no latency unless Mix is set by band. It tells your host how long it rings, so a render does not cut the tail short. At sample rates over 64 kHz it runs the room at half or a quarter of your session's rate while playing, to save the processor, and at the session's own rate in a render to a file and with When playing at As rendered, where nothing over 24 kHz is left out.
+Kit Room adds no latency unless Mix is set by band. It tells your host how long it rings, Predelay included, so a render does not cut the tail short. At sample rates over 64 kHz it runs the room at half or a quarter of your session's rate while playing, to save the processor, and at the session's own rate in a render to a file and with When playing at As rendered, where nothing over 24 kHz is left out.
 
 ## Troubleshooting
 
 **The sound is all room.** Mix opens at 100%, for a send. On a track, bring it down.
+
+**The room smears the words.** Give it a Predelay of 20 to 60 ms, or bring the times down.
+
+**The room is heard as an echo.** Predelay is long. Bring it down under about 60 ms.
 
 **A long tail rings at one note.** Turn Wander up.
 
@@ -202,6 +212,6 @@ This all stays on your computer, in the folder `%APPDATA%\doesdev\Songs`. Kit Ro
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end. **Same value**, where the panel starts, keeps them at one value. **Same distance** lets each stand where it is and moves them together, and one that meets the end of its range goes back to its distance when there is room.
 
 Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project. Each instance is listed by the track it is on and then its plugin, as in "Drum Bus, Undertow". Where a host does not tell a plugin its track, or two would read alike, they are numbered in the order they were added.

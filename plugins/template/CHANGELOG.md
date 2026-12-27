@@ -4,6 +4,7 @@ The template does not ship, so nothing checks this. A plugin made from it starts
 
 ## 0.3.0 (2026-12-26)
 
+- Level matching goes by how loud the sound is to the ear, and leaves what rings on alone.
 - It is kept with each song. Whenever you save a project, how Template stands on each channel is kept by itself, under the song and the channel. In the presets, Songs finds it again from any other project, by any word of the song, the channel or a value: point at one to hear it, press it to load it, or Keep it among your own. Every plugin there reads out what the other DAP plugins on those channels were set to. On until you switch it off in Settings, under Songs, for Template or for every plugin.
 - Tidy, among the songs, lists what could go and why, takes it out in a press and puts it back in another.
 - Your presets, and what songs used, can also be in a VST3 host's own preset list: In the host, in Settings under Songs. Off until you ask. What you save with the host's own button is now among Template's presets.

@@ -333,6 +333,15 @@ impl ValveLoop {
 impl crate::Bend for ValveLoop {
     #[inline]
     fn retune(&mut self, rate: f32) {
+        // The time since the last crossing is counted in samples, and
+        // read against the key, so it is counted again in the new
+        // ones: from the crossing, `at` of the way into its sample, to
+        // the end of the step now done, half a sample past the last.
+        if let Some(at) = self.crossed {
+            let shorter = (rate / self.rate) as f64;
+            let gone = self.since + 1.5 - at;
+            self.since = gone * shorter - 1.5 + at;
+        }
         self.rate = rate;
         self.tune();
         self.tube.retune(rate);

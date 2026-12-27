@@ -7,6 +7,7 @@ use crate::{Factory, class_id};
 use kit::{Event as Midi, Plugin, Role, Spec};
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::sync::Arc;
 use vst3::Steinberg::Vst::ChannelContext::IInfoListenerTrait;
 use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
@@ -324,6 +325,34 @@ fn create<I: Interface>(factory: &ComPtr<IPluginFactory>, class: [u32; 4]) -> Co
     unknown.cast::<I>().expect("the interface")
 }
 
+// The far end of a connection, which keeps the scope it is offered.
+struct Ear(RefCell<Option<Arc<kit::Scope>>>);
+
+impl Class for Ear {
+    type Interfaces = (IConnectionPoint,);
+}
+
+impl IConnectionPointTrait for Ear {
+    unsafe fn connect(&self, _other: *mut IConnectionPoint) -> tresult {
+        kResultOk
+    }
+
+    unsafe fn disconnect(&self, _other: *mut IConnectionPoint) -> tresult {
+        kResultOk
+    }
+
+    unsafe fn notify(&self, message: *mut IMessage) -> tresult {
+        let taken = crate::connect::accept(message);
+        let rc = if taken.is_some() {
+            kResultOk
+        } else {
+            kResultFalse
+        };
+        *self.0.borrow_mut() = taken;
+        rc
+    }
+}
+
 // A channel's attributes as a host hands them over: its name, and
 // nothing else asked for.
 struct Channel(Vec<(IAttributeList_::AttrID, Vec<TChar>)>);
@@ -496,6 +525,27 @@ impl Host {
             promised,
             asked,
         }
+    }
+
+    /// Opens the editor in a hidden window, drags it to `drag` and
+    /// shuts it: the size it asked to be opened at.
+    #[cfg(windows)]
+    pub fn open_window(&self, drag: Option<(u32, u32)>) -> (u32, u32) {
+        let window = kit_webui::testing::HostWindow::open();
+        let mut asked: ViewRect = unsafe { std::mem::zeroed() };
+        unsafe {
+            let view = self.controller.createView(c"editor".as_ptr());
+            let view = ComPtr::from_raw(view).expect("an editor");
+            assert_eq!(view.getSize(&mut asked), kResultOk);
+            assert_eq!(view.attached(window.hwnd(), c"HWND".as_ptr()), kResultOk);
+            if let Some((w, h)) = drag {
+                let mut to = asked;
+                (to.right, to.bottom) = (w as i32, h as i32);
+                assert_eq!(view.onSize(&mut to), kResultOk);
+            }
+            assert_eq!(view.removed(), kResultOk);
+        }
+        (asked.right as u32, asked.bottom as u32)
     }
 
     /// Input channel `ch` for the next block.
@@ -709,11 +759,16 @@ impl Host {
             }
             start += n;
         }
+        self.set_up_again();
+        out
+    }
+
+    /// As a host does when a person changes the size of its blocks.
+    pub fn set_up_again(&mut self) {
         self.set_up(
             ProcessModes_::kRealtime as i32,
             SymbolicSampleSizes_::kSample32 as i32,
         );
-        out
     }
 
     // Stops, says how it will be run, and starts again.
@@ -736,6 +791,16 @@ impl Host {
     /// What the controller says the setting with `id` is, from 0 to 1.
     pub fn value(&self, id: u32) -> f64 {
         unsafe { self.controller.getParamNormalized(id) }
+    }
+
+    /// What the processor offers whoever the host connects it to, as
+    /// the editor has it.
+    pub fn scope(&self) -> Arc<kit::Scope> {
+        let ear = ComWrapper::new(Ear(RefCell::default()));
+        let end = ear.to_com_ptr::<IConnectionPoint>().expect("an end");
+        let from = self.component.cast::<IConnectionPoint>().expect("another");
+        assert_eq!(unsafe { from.connect(end.as_ptr()) }, kResultOk);
+        ear.0.take().expect("a scope")
     }
 
     /// The meters the last block reported, as (host id, value).

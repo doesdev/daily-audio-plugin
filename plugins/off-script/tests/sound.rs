@@ -119,10 +119,6 @@ fn peak(x: &[f32]) -> f32 {
     20.0 * x.iter().fold(1e-9f32, |m, s| m.max(s.abs())).log10()
 }
 
-fn rms(x: &[f32]) -> f32 {
-    (x.iter().map(|s| s * s).sum::<f32>() / x.len().max(1) as f32).sqrt()
-}
-
 fn near(got: f32, want: f32, within: f32, what: &str) {
     assert!((got - want).abs() < within, "{what}: {got} for {want}");
 }
@@ -347,23 +343,36 @@ fn dry_is_the_sound_itself() {
     assert!(peak(&out) < -120.0, "{}", peak(&out));
 }
 
-#[test]
-fn matched_it_goes_out_as_loud_as_it_came_in() {
-    // Noise with a burst in a new place every bar, each echoed.
+// Noise at `bed` with a burst in a new place every bar, each echoed:
+// how loud the last two bars go out, against how they came in.
+fn echoed_over(bed: f32, matched: f64, output: f64) -> f32 {
     let mut noise = signals::noise(5);
-    let mut input: Vec<f32> = (0..BAR * 8).map(|_| noise() * 0.01).collect();
+    let mut input: Vec<f32> = (0..BAR * 8).map(|_| noise() * bed).collect();
     for bar in 2..8 {
         hit(&mut input, bar * BAR + bar * BEAT / 3, -6.0);
     }
-    let last = |x: &[f32]| rms(&x[BAR * 6..BAR * 8]);
-    let of = |matched: f64, output: f64| {
-        let settings = [(MATCH, matched), (OUTPUT, output), (FEEDBACK, 80.0)];
-        let [out, _] = play_at(&mut with(&settings), [&input, &input], &[], song);
-        last(&out) / last(&input)
-    };
+    let last = |x: &[f32]| signals::loudness(RATE, [&x[BAR * 6..BAR * 8]; 2]);
+    let settings = [(MATCH, matched), (OUTPUT, output), (FEEDBACK, 80.0)];
+    let [out, _] = play_at(&mut with(&settings), [&input, &input], &[], song);
+    last(&out) / last(&input)
+}
+
+#[test]
+fn matched_it_goes_out_as_loud_as_it_came_in() {
+    // The bed goes on under the echoes, so there is something to match.
+    let of = |matched, output| echoed_over(0.1, matched, output);
     assert!(of(0.0, 0.0) > 1.2, "echoed, it is louder: {}", of(0.0, 0.0));
     assert!((of(1.0, 0.0) - 1.0).abs() < 0.1, "{}", of(1.0, 0.0));
     assert!((of(1.0, -6.0) - 0.501).abs() < 0.05, "Output is after it");
+}
+
+#[test]
+fn matched_an_echo_in_a_gap_is_not_turned_down() {
+    // Forty decibels under the bursts the bed is a gap, and what fills
+    // it is the effect.
+    let of = |matched| echoed_over(0.01, matched, 0.0);
+    let moved = 20.0 * (of(1.0) / of(0.0)).log10();
+    assert!(moved.abs() < 1.0, "matching moved it by {moved:.2} dB");
 }
 
 // The page works these out too: ui/test.js has the same numbers.

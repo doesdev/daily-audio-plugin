@@ -388,6 +388,7 @@ impl Plugin for Stillglow {
         let hearing = block.on(KEY_HEAR);
         // What is listened to and how still it must be are set and
         // left: once a block.
+        self.follow.shape(&block.followed_bands());
         self.follow.set(
             OF_MIDDLE + block.choice(KEY_OF),
             block.value(KEY_FROM),
@@ -487,8 +488,8 @@ impl Plugin for Stillglow {
                 // what the bands need.
                 *out = self.bands.next(ch, dry, bent);
                 let unpushed = dry / gain_in.max(1e-6);
-                came += unpushed * unpushed;
-                made += *out * *out;
+                came += self.matcher.came(ch, unpushed);
+                made += self.matcher.made(ch, *out);
             }
             // Matched to what came in, before it was pushed and
             // before the output trim, which is the person's own on

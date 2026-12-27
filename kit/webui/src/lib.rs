@@ -13,13 +13,17 @@ pub mod docs;
 #[cfg(windows)]
 mod drag;
 pub mod feed;
+mod fft;
+pub mod hosted;
 #[cfg(windows)]
 mod knock;
 pub mod listed;
 #[cfg(windows)]
 mod panel;
+pub mod pitches;
 pub mod presets;
 mod sixty_four;
+pub mod sizes;
 pub mod song;
 pub mod songs;
 pub mod spread;

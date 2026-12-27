@@ -14,7 +14,7 @@ Double-click the glass where you want a band. At the very bottom it is a low cut
 
 ### The picture
 
-Pitch runs along the bottom, from 20 Hz to 20 kHz, and dB up the side. The line is what every band does together. Behind it, as dim columns, is the sound coming out. Each band is a dot; the chosen one is larger, with a ring, and its own shape is drawn dotted.
+Pitch runs along the bottom, from 20 Hz to 20 kHz, and dB up the side. The line is what every band does together. Behind it, as dim columns, is the sound coming out, and the dash across each column is how loud that pitch was coming in: a dash standing clear over its column is what was taken away, and one under the top is what was added, by the bands and by Output, Balance and Match. **Before the equaliser**, in Settings under Look, puts the dashes away. Each band is a dot; the chosen one is larger, with a ring, and its own shape is drawn dotted.
 
 ![A band being dragged](images/held.png)
 
@@ -22,7 +22,7 @@ While a dot is held it turns purple with its shape filled in, and a pill over it
 
 ### The column beside the picture
 
-A band can work on the middle of the sound or on its sides, so the column shows the sound as those two halves. **Both**, **Mid** and **Side** choose what is heard. Alike says how alike the left and the right are. Each half has a bar, as long as that half is loud going out, with a tick where it came in. Under them are the levels in and out, and two small numbers to drag: Output and Balance.
+A band can work on the middle of the sound or on its sides, so the column shows the sound as those two halves. **Both**, **Mid** and **Side** choose what is heard. **Alike** says how alike the left and the right are, and **Leans** which of the two is louder and by how much. Each half has a bar, as long as that half is loud going out, with a tick where it came in. Under them are the levels in and out, and two small numbers to drag: Output and Balance.
 
 The arrow above the column puts it away, and the picture takes its width; the levels in and out stay as two thin bars. Press it again to bring the column back.
 
@@ -58,7 +58,7 @@ A click on the headphones stays; hold them and it lasts as long as they are held
 
 ![The list with a band off](images/bands-off.png)
 
-Drag a number to change it, hold Shift for fine, double-click it to type one, or double-click its line for the default. Ctrl+Z undoes and A and B hold two sets of settings to flip between.
+Drag a number to change it, hold Shift for fine, double-click it to type one, or double-click its line for the default. A pitch can be a note, `A4`. Typing `x2`, `/2`, `++3` or `--3` works from what is there. Ctrl+Z undoes and A and B hold two sets of settings to flip between.
 
 ![The light theme](images/light.png)
 
@@ -106,7 +106,7 @@ A band that follows the level can be linear too. Each says for itself: **Linear*
 
 **Listen** is what is heard: both halves, the middle alone or the sides alone. **Balance** weighs the middle against the sides: one way turns the sides down, the other the middle. Both come after the bands and after Match.
 
-**Output** is the level after everything else. **Match**, the two bars on the header, holds the level going out to the level coming in, so a curve is judged by its tone and not by being louder. **Bypass** is the power button.
+**Output** is the level after everything else. **Match**, the two bars on the header, holds how loud it goes out to how loud it came in, so a curve is judged by its tone and not by being louder. **Bypass** is the power button.
 
 The output never goes past 18 dB over full scale: bands stacked to lift far beyond sense stop there.
 
@@ -179,6 +179,6 @@ This all stays on your computer, in the folder `%APPDATA%\doesdev\Songs`. Kit EQ
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end. **Same value**, where the panel starts, keeps them at one value. **Same distance** lets each stand where it is and moves them together, and one that meets the end of its range goes back to its distance when there is room.
 
 Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project. Each instance is listed by the track it is on and then its plugin, as in "Drum Bus, Undertow". Where a host does not tell a plugin its track, or two would read alike, they are numbered in the order they were added.

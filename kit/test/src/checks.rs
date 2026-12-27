@@ -397,34 +397,19 @@ pub fn cost_of_playing_as_rendered<P: Plugin>(settings: &[(usize, f64)]) -> Vec<
     };
     let mut lines = Vec::new();
     for rate in [44_100.0f32, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
-        let audio = signals::sung(rate);
         for block in [64usize, 512] {
             for (as_played, name) in [(0.0, "Light"), (1.0, "As rendered")] {
                 let mut late = 0;
-                let cost = cost(
-                    rate,
-                    block,
-                    &audio,
-                    || {
-                        let mut runner =
-                            started::<P>(rate, block, false, ((played, as_played), (render, 0.0)));
-                        for &(index, value) in settings {
-                            runner.params[index] = Spec::of::<P>().params[index].normalized(value);
-                        }
-                        runner.settle();
-                        late = runner.latency();
-                        runner
-                    },
-                    |runner, chunk| {
-                        runner.run(
-                            chunk.len(),
-                            Transport::default(),
-                            |_, s, into| into.copy_from_slice(&chunk[s..s + into.len()]),
-                            |_, _, _| {},
-                            |_| {},
-                        );
-                    },
-                );
+                let cost = cost_of::<P>(rate, block, || {
+                    let mut runner =
+                        started::<P>(rate, block, false, ((played, as_played), (render, 0.0)));
+                    for &(index, value) in settings {
+                        runner.params[index] = Spec::of::<P>().params[index].normalized(value);
+                    }
+                    runner.settle();
+                    late = runner.latency();
+                    runner
+                });
                 lines.push(format!(
                     "{rate} Hz, blocks of {block}, {name}: {:.2}% of a core, worst block {:.1}%, {late} samples late",
                     cost.mean * 100.0,
@@ -543,6 +528,15 @@ pub fn hiss_under_a_low_note<P: Plugin>(rate: f32, rendering: bool) -> f64 {
 // What one instance costs while it sounds: an effect as it hears the
 // signal, an instrument as it is played the phrase.
 fn cost_of_the_sound<P: Plugin>(rate: f32, block: usize) -> budget::Cost {
+    cost_of(rate, block, || Runner::<P>::new(rate, block))
+}
+
+// The same of an instance as `make` sets it.
+fn cost_of<P: Plugin>(
+    rate: f32,
+    block: usize,
+    mut make: impl FnMut() -> Runner<P>,
+) -> budget::Cost {
     let audio = signals::sung(rate);
     let notes = notes::<P>(rate);
     // Where in the signal the instance being timed has got to.
@@ -553,7 +547,7 @@ fn cost_of_the_sound<P: Plugin>(rate: f32, block: usize) -> budget::Cost {
         &audio,
         || {
             at.set(0);
-            Runner::<P>::new(rate, block)
+            make()
         },
         |runner, chunk| {
             let start = at.get();
@@ -1280,7 +1274,8 @@ fn keyed<P: Plugin>(settings: &[(usize, f64)], key: [&[f32]; 2]) -> Vec<Vec<f32>
 /// A plugin with a sidechain plays what it follows when asked to
 /// (`kit::key_hear`), and what it plays is what `kit_dsp::Follow`
 /// makes of the sidechain with the same settings, sample for sample:
-/// the part chosen, between the two edges, on both sides. So what is
+/// the part chosen, through the bands in front of it, between the two
+/// edges, on both sides. So what is
 /// set by ear is what the effect is worked by, and no plugin has a
 /// filter of its own in the way.
 pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
@@ -1299,6 +1294,9 @@ pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
     let kit::Kind::List(choices) = Spec::of::<P>().params[of].kind else {
         panic!("`key_of` is a list");
     };
+    // The first of the bands the kit puts in front, on the sides.
+    let first = setting::<P>("key1_on").expect("the kit's own");
+    let band = |field: usize| first + field;
     for (choice, name) in choices.iter().enumerate() {
         let part = match *name {
             "Stereo" => kit_dsp::OF_STEREO,
@@ -1312,6 +1310,10 @@ pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
             (from, 300.0),
             (to, 3000.0),
             (hear, 1.0),
+            (band(0), 1.0),
+            (band(kit::EQ_HZ), 900.0),
+            (band(kit::EQ_GAIN), 9.0),
+            (band(kit::EQ_PLACE), 4.0),
         ];
         let out = keyed::<P>(&settings, [&routed[0], &routed[1]]);
         let edge = |index: usize, plain: f64| {
@@ -1320,6 +1322,14 @@ pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
         };
         let mut follow = kit_dsp::Follow::new(RATE);
         follow.set(part, edge(from, 300.0), edge(to, 3000.0));
+        follow.shape(&[kit_dsp::EqBand {
+            on: true,
+            hz: edge(band(kit::EQ_HZ), 900.0),
+            gain_db: 9.0,
+            q: edge(band(kit::EQ_Q), 0.71),
+            place: kit_dsp::EqPlace::Side,
+            ..Default::default()
+        }]);
         let want: Vec<kit_dsp::Followed> = (0..2 * n)
             .map(|i| follow.next(routed[0][i % n], routed[1][i % n]))
             .collect();
@@ -1505,6 +1515,60 @@ pub fn what_it_sends_is_what_it_makes<P: Plugin>() {
         assert_eq!(heard[of(ch)], out[of(ch)], "sending is heard");
         let off = worst(&sent[ch][from..], &out[of(ch)][from..]);
         assert!(off < 1e-6, "what is sent is {off} off what is made");
+    }
+}
+
+/// A plugin with the kit's equaliser has what goes into it and what
+/// comes out of it kept for the picture behind its curve, and they are
+/// what they are said to be: with every band off the two are the same
+/// sound, and with a bell turned up a note at its pitch comes out
+/// louder than it went in by as much. A plugin that has one either
+/// side of what it does and never says what goes round it
+/// (`Block::around`) fails here, as its picture would be empty.
+pub fn what_goes_either_side_of_an_equaliser_is_what_it_does<P: Plugin>() {
+    const BLOCK: usize = 256;
+    const LIFT: f64 = 9.0;
+    let spec = Spec::of::<P>();
+    let n = RATE as usize;
+    let turn = std::f32::consts::TAU * 1000.0 / RATE;
+    let note: Vec<f32> = (0..n).map(|i| (i as f32 * turn).sin() * 0.1).collect();
+    let input = [note.clone(), note];
+    let power = |sound: &[Vec<f32>; 2]| -> f32 { sound.iter().flatten().map(|x| x * x).sum() };
+    for set in kit::EqSet::ALL {
+        let row = |field: &str| {
+            let key = format!("{}1_{field}", set.name());
+            spec.params.iter().position(|p| p.key == key)
+        };
+        let (Some(on), Some(hz), Some(gain)) = (row("on"), row("hz"), row("gain")) else {
+            continue;
+        };
+        for lift in [None, Some(LIFT)] {
+            let settings = match lift {
+                None => vec![],
+                Some(db) => vec![(on, 1.0), (hz, 1000.0), (gain, db)],
+            };
+            let board = Arc::new(Board::own(1));
+            let (shared, mut runner) = seated::<P>(&board, &settings, BLOCK);
+            let mut out = [vec![0.0; n], vec![0.0; n]];
+            for start in (0..n / BLOCK * BLOCK).step_by(BLOCK) {
+                song(&mut runner, &input, start, BLOCK, &[], &mut out);
+            }
+            let (mut before, mut after) = Default::default();
+            let scope = shared.scope();
+            assert!(scope.heard_around(set, 8192, &mut before, &mut after));
+            let (came, went) = (power(&before), power(&after));
+            assert!(came > 1e-3, "{set:?}: nothing was said to go into it");
+            let db = 10.0 * (went / came).log10();
+            let want = lift.unwrap_or(0.0) as f32;
+            assert!(
+                (db - want).abs() < 0.1,
+                "{set:?}: {db:.2} dB louder coming out, not {want}"
+            );
+            if lift.is_none() {
+                let off = worst(&before[0], &after[0]).max(worst(&before[1], &after[1]));
+                assert!(off < 1e-5, "{set:?}: {off} between them with no band on");
+            }
+        }
     }
 }
 

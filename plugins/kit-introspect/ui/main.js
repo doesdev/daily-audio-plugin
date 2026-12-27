@@ -238,6 +238,17 @@ mount((ui) => {
   const again = starts('Test', () => tellSide({ do: 'test' }))
   const aloud = starts('Test out loud', () =>
     tellSide({ do: seen.test?.now ? 'stop' : 'aloud' }))
+  // Heard where it stands, for as long as this says so. Another picked,
+  // or this shut, and it is whole again.
+  let differs = false
+  const differ = h('button.kit-option.look-differs', {
+    type: 'button',
+    onclick: () => {
+      differs = !differs
+      tellSide({ differs })
+      refresh()
+    }
+  }, 'Hear what it changes')
   const hold = starts('Hold these lines', () =>
     tellSide({ do: seen.held?.held ? 'let-go' : 'hold' }))
 
@@ -295,6 +306,9 @@ mount((ui) => {
     from.style.visibility = ['tone', 'level'].includes(now) ? '' : 'hidden'
     again.hidden = ui.p.follow.value > 0.5 || !who?.silent
     aloud.hidden = !who?.aloud || who?.silent
+    differ.hidden = Boolean(who?.whole) || !seen.live
+    if (differ.hidden && differs) tellSide({ differs: (differs = false) })
+    differ.setAttribute('aria-pressed', String(differs))
     aloud.textContent = test?.now ? 'Stop the test' : 'Test out loud'
     hold.textContent = held?.held ? 'Let them go' : 'Hold these lines'
     ;[looks, chain, read, found, moves, fan, way, show]
@@ -311,13 +325,15 @@ mount((ui) => {
       seen.of = said.picked?.uid
       ;['live', 'test', 'moves', 'found'].forEach((kind) => delete seen[kind])
       place.was.reach = 0
+      differs = false
+      tellSide({ differs })
     }
     refresh()
   })
   ;[ui.p.view, ui.p.from, ui.p.halves, ui.p.follow].forEach((handle) =>
     handle.on(refresh))
   tellSide({ open: true })
-  window.setInterval(() => tellSide({}), 1000)
+  window.setInterval(() => tellSide({ differs }), 1000)
   window.requestAnimationFrame(refresh)
 
   return [
@@ -326,7 +342,7 @@ mount((ui) => {
         note: 'What a plugin or a chain does to the sound', extra: looks
       }),
       chain,
-      h('div.look-over', {}, caption, again, aloud, fan, way),
+      h('div.look-over', {}, caption, differ, again, aloud, fan, way),
       stage(
         h('div.look-seen', {}, glassPicture, moves, none),
         h('div.look-side', {}, read, recount, found))),

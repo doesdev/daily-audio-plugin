@@ -67,6 +67,27 @@ windows_link::link!("kernel32.dll" "system" fn GetModuleHandleExW(
     flags: u32, name: *const u16, module: *mut *mut c_void
 ) -> i32);
 
+windows_link::link!("user32.dll" "system" fn GetCursorPos(at: *mut Point) -> i32);
+windows_link::link!("user32.dll" "system" fn MonitorFromPoint(at: Point, or: u32) -> *mut c_void);
+windows_link::link!("user32.dll" "system" fn GetMonitorInfoW(monitor: *mut c_void, info: *mut MonitorInfo) -> i32);
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct MonitorInfo {
+    size: u32,
+    whole: [i32; 4],
+    work: [i32; 4],
+    flags: u32,
+}
+
+const NEAREST: u32 = 2;
 const WS_CHILD: u32 = 0x4000_0000;
 const WS_VISIBLE: u32 = 0x1000_0000;
 const WS_CLIPCHILDREN: u32 = 0x0200_0000;
@@ -171,6 +192,24 @@ pub fn create(parent: Hwnd, width: i32, height: i32, ms: u32, tick: Tick) -> Opt
 pub fn resize(hwnd: Hwnd, width: i32, height: i32) {
     let flags = SWP_NOZORDER | SWP_NOMOVE | SWP_NOACTIVATE;
     unsafe { SetWindowPos(hwnd, std::ptr::null_mut(), 0, 0, width, height, flags) };
+}
+
+/// The room on the screen the pointer is on, which is where a window
+/// about to open most likely will: less the taskbar, in real pixels.
+pub fn screen() -> Option<(u32, u32)> {
+    let mut at = Point { x: 0, y: 0 };
+    let mut info = MonitorInfo {
+        size: size_of::<MonitorInfo>() as u32,
+        ..MonitorInfo::default()
+    };
+    let told = unsafe {
+        // With no pointer to be had it is the first screen.
+        GetCursorPos(&mut at);
+        GetMonitorInfoW(MonitorFromPoint(at, NEAREST), &mut info) != 0
+    };
+    let [left, top, right, bottom] = info.work;
+    let room = |from: i32, to: i32| u32::try_from(to - from).ok().filter(|v| *v > 0);
+    told.then_some((room(left, right)?, room(top, bottom)?))
 }
 
 /// Gives keyboard focus to `hwnd`, a window of this thread.

@@ -19,6 +19,8 @@ pub const LEVEL: usize = 0;
 pub const INPUT: usize = 1;
 pub const MID: usize = 2;
 pub const SIDE: usize = 3;
+pub const MID_OUT: usize = 4;
+pub const SIDE_OUT: usize = 5;
 
 // How fast a moved setting is followed, in ms.
 const EASE_MS: f32 = 20.0;
@@ -59,7 +61,7 @@ impl Plugin for KitSides {
         kit::balance(1),
         kit::sides_from(2),
         kit::output_level(3),
-        // Ids 4 to 7 are the meters'.
+        // Ids 4 to 7, 9 and 10 are the meters'.
         kit::bypass(8),
     ];
 
@@ -68,11 +70,18 @@ impl Plugin for KitSides {
         meter(5, "input", "In"),
         meter(6, "mid", "Mid"),
         meter(7, "side", "Side"),
+        meter(9, "mid_out", "Mid out"),
+        meter(10, "side_out", "Side out"),
     ];
 
     const ASSETS: &'static [Asset] = &[
         ("/main.js", "text/javascript", include_str!("../ui/main.js")),
         ("/style.css", "text/css", include_str!("../ui/style.css")),
+        (
+            "/halves.js",
+            "text/javascript",
+            include_str!("../ui/halves.js"),
+        ),
     ];
 
     fn new() -> Self {
@@ -104,17 +113,22 @@ impl Plugin for KitSides {
         for ch in 0..block.inputs() {
             heard = heard.max(peak(block.input(ch)));
         }
+        // Each half's peak as it came in and as it goes out, for the
+        // picture: soft as far as the first, solid as far as the second.
         let (mut most_mid, mut most_side) = (0.0f32, 0.0f32);
+        let (mut mid_out, mut side_out) = (0.0f32, 0.0f32);
         for i in 0..block.frames() {
             let at = |ch: usize| block.input(ch).get(i).copied().unwrap_or(0.0);
             let (mid, side) = encode(at(0), at(1));
-            // What is metered is what came in: the picture is of the
-            // sound, and the settings are what is done to it.
             most_mid = most_mid.max(mid.abs());
             most_side = most_side.max(side.abs());
             let (mid, side) = self.halves.weigh(mid, side, balance, listen);
             let (left, right) = decode(mid, side);
             let output = self.output.next(output);
+            // What goes out is read once everything is done to it, the
+            // guard and the Output with the rest.
+            mid_out = mid_out.max((mid * output).abs());
+            side_out = side_out.max((side * output).abs());
             for (ch, value) in [left, right].iter().enumerate().take(block.outputs()) {
                 block.output(ch)[i] = value * output;
             }
@@ -127,6 +141,13 @@ impl Plugin for KitSides {
         block.meter(LEVEL, to_fraction(loudest));
         block.meter(MID, to_fraction(most_mid));
         block.meter(SIDE, to_fraction(most_side));
+        // Bypassed, what goes out is what came in: the kit fades to it
+        // after this, while the work above goes on unheard.
+        if block.on(BYPASS) {
+            (mid_out, side_out) = (most_mid, most_side);
+        }
+        block.meter(MID_OUT, to_fraction(mid_out));
+        block.meter(SIDE_OUT, to_fraction(side_out));
     }
 }
 

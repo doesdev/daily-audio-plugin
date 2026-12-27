@@ -7,7 +7,8 @@
 use crate::look::Looks;
 use crate::send::Sends;
 use crate::side::Reach;
-use crate::{Learn, Links};
+use crate::{EqSet, Learn, Links, Param, Spec};
+use std::cell::Cell;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -24,6 +25,54 @@ pub const SCOPE: usize = 2048;
 /// apart.
 pub const LONG: usize = 16_384;
 
+/// How many samples are read for the picture of what goes into an
+/// equaliser and what comes out, at `rate`: about a third of a second,
+/// which tells bass notes apart, as a power of two.
+pub fn long_for(rate: f32) -> usize {
+    let more = (rate.max(1.0) / 48_000.0).log2().round() as i32;
+    match more.clamp(-2, 2) {
+        more @ 0.. => LONG << more,
+        less => LONG >> -less,
+    }
+}
+
+// How many lengths `Around` is made in: `LONG`, twice it and four
+// times.
+const LENGTHS: usize = 3;
+
+/// The sound either side of one of a plugin's equalisers: what went in
+/// and what came out, a left and a right of each. Kept only for a
+/// plugin that has the kit's equaliser, and made when the rate is
+/// first known, as long as `long_for` says.
+pub struct Around {
+    // In left, in right, out left, out right.
+    sound: [Box<[AtomicU32]>; 4],
+}
+
+impl Around {
+    fn new(long: usize) -> Self {
+        let ring = || (0..long).map(|_| AtomicU32::new(0)).collect();
+        Self {
+            sound: std::array::from_fn(|_| ring()),
+        }
+    }
+
+    /// From the audio thread: the sample that is `at` in the count of
+    /// all there have been. Never allocates, locks or waits.
+    #[inline]
+    pub(crate) fn write(&self, at: u64, before: (f32, f32), after: (f32, f32)) {
+        for (ring, x) in self
+            .sound
+            .iter()
+            .zip([before.0, before.1, after.0, after.1])
+        {
+            // A power of two long, so this is the remainder.
+            let slot = at as usize & (ring.len() - 1);
+            ring[slot].store(x.to_bits(), Ordering::Relaxed);
+        }
+    }
+}
+
 // How long a hold on a control is believed with no word of its end.
 const HELD_SECONDS: f32 = 10.0;
 // How long the editor's wish to hear one band alone is believed with
@@ -34,6 +83,9 @@ const HEAR_SECONDS: f32 = 3.0;
 // `kit_dsp::Correlation` has them.
 const ALIKE_SECONDS: f64 = 0.3;
 const ALIKE_FLOOR: f64 = 1e-10;
+/// The furthest the sound is said to lean, in dB: by then the other
+/// side is as good as silent.
+pub const MOST_LEANS: f32 = 60.0;
 
 pub struct Scope {
     /// Which controller moves which setting. It is here because this
@@ -49,6 +101,9 @@ pub struct Scope {
     // The way to the plugin's own side off the audio thread, for a
     // plugin that has one: here for the reason `learn` is.
     side: OnceLock<Reach>,
+    // The loudest each level has been since an editor last read it, as
+    // bits, and nought for none: see `level`.
+    levels: OnceLock<Box<[AtomicU64]>>,
     input: Box<[AtomicU32]>,
     output: Box<[AtomicU32]>,
     /// Half the left going out less half the right: with `output`,
@@ -58,6 +113,15 @@ pub struct Scope {
     /// says (`Block::follow`), and whether it has said anything.
     followed: Box<[AtomicU32]>,
     follows: AtomicU32,
+    /// Which of the kit's equalisers the plugin has, and what goes
+    /// either side of each, once for every length that has been
+    /// wanted: a host may change its rate, and the audio thread is
+    /// then never handed one that is too short or being made.
+    equalised: OnceLock<[bool; 3]>,
+    around: [[OnceLock<Around>; LENGTHS]; 3],
+    /// Which of the two either side of what the plugin does the editor
+    /// has open: `watch_eq`.
+    watched: AtomicU32,
     written: AtomicU64,
     rate: AtomicU32,
     // For a plugin whose latency follows its settings
@@ -87,6 +151,72 @@ pub struct Scope {
     left: AtomicU64,
     right: AtomicU64,
     compared: AtomicU32,
+    // How many samples going out have ever clipped (`level::clips`),
+    // each side's counted.
+    clipped: AtomicU64,
+}
+
+/// What an editor shows of each setting and meter: as the host has it,
+/// but for a level, which is the loudest it has been since the editor
+/// last looked, or for a gain the least (`Param::dips`).
+pub struct Levels {
+    first: usize,
+    rows: &'static [Param],
+    // For each meter that is a level, how it last was.
+    last: Box<[Option<Cell<Last>>]>,
+    new: Cell<bool>,
+}
+
+#[derive(Clone, Copy)]
+struct Last {
+    told: f64,
+    shown: f64,
+}
+
+impl Levels {
+    pub fn new(spec: &Spec) -> Self {
+        let level = |row: &Param| {
+            row.is_level().then(|| {
+                Cell::new(Last {
+                    told: f64::NAN,
+                    shown: 0.0,
+                })
+            })
+        };
+        Self {
+            first: spec.params.len(),
+            rows: spec.meters,
+            last: spec.meters.iter().map(level).collect(),
+            new: Cell::new(true),
+        }
+    }
+
+    /// What to show at `index`, settings first and then meters, where
+    /// the host has `told`.
+    pub fn read(&self, index: usize, told: f64, scope: Option<&Scope>) -> f64 {
+        // What was before the editor opened is not news.
+        if self.new.take()
+            && let Some(scope) = scope
+        {
+            for k in 0..self.last.len() {
+                let _ = scope.kept(k);
+            }
+        }
+        let level = index.checked_sub(self.first);
+        let Some((k, last)) = level.and_then(|k| Some((k, self.last.get(k)?.as_ref()?))) else {
+            return told;
+        };
+        let was = last.get();
+        // With no block since, it stands, unless the host has news.
+        let kept = scope.map_or(0, |scope| scope.kept(k));
+        let now = match self.rows[k].from_kept(kept) {
+            Some(most) => most,
+            None if told != was.told => told,
+            None => was.shown,
+        };
+        last.set(Last { told, shown: now });
+        now
+    }
 }
 
 impl Default for Scope {
@@ -99,11 +229,15 @@ impl Default for Scope {
             sends: Sends::default(),
             looks: Looks::default(),
             side: OnceLock::new(),
+            levels: OnceLock::new(),
             input: ring(),
             output: long(),
             apart: long(),
             followed: long(),
             follows: AtomicU32::new(0),
+            equalised: OnceLock::new(),
+            around: Default::default(),
+            watched: AtomicU32::new(0),
             written: AtomicU64::new(0),
             rate: AtomicU32::new(0),
             wanted: AtomicU32::new(0),
@@ -119,11 +253,49 @@ impl Default for Scope {
             left: AtomicU64::new(0),
             right: AtomicU64::new(0),
             compared: AtomicU32::new(0),
+            clipped: AtomicU64::new(0),
         }
     }
 }
 
 impl Scope {
+    /// From the instance, once, before any sound: what it has.
+    pub(crate) fn know(&self, spec: &Spec) {
+        let none = spec.meters.iter().map(|_| AtomicU64::new(0)).collect();
+        let _ = self.levels.set(none);
+        let _ = self.equalised.set(EqSet::ALL.map(|set| {
+            let first = set.first_key();
+            spec.params.iter().any(|row| row.key == first)
+        }));
+        self.sends.know(spec);
+    }
+
+    /// From the audio thread, once a block: what the level at `index`
+    /// is, past 1 for one over full scale. The loudest since it was
+    /// last read is what is kept, so a clip a block long is not gone
+    /// before an editor has looked.
+    /// For a gain (`Param::dips`) it is the least that is kept.
+    pub fn level(&self, index: usize, row: &Param, told: f64) {
+        if let Some(slot) = self.levels.get().and_then(|all| all.get(index)) {
+            slot.fetch_max(row.kept(told), Ordering::Relaxed);
+        }
+    }
+
+    /// From an editor: what the level at `index` has kept since it was
+    /// last asked, for `Param::from_kept`, or nought if no block has
+    /// gone by. An editor that opens asks once first, for what was
+    /// before it is not news.
+    pub fn kept(&self, index: usize) -> u64 {
+        let slot = self.levels.get().and_then(|all| all.get(index));
+        slot.map_or(0, |slot| slot.swap(0, Ordering::Relaxed))
+    }
+
+    /// The same as a number, for a level that is not a gain.
+    pub fn loudest(&self, index: usize) -> Option<f64> {
+        let bits = self.kept(index);
+        (bits != 0).then(|| f64::from_bits(bits))
+    }
+
     /// From the instance, once, when its side is started.
     pub(crate) fn set_side(&self, reach: Reach) {
         let _ = self.side.set(reach);
@@ -135,8 +307,64 @@ impl Scope {
         self.side.get().cloned()
     }
 
+    /// From the instance, when its rate is known and before any sound
+    /// at it: never on the audio thread, since what is kept either side
+    /// of an equaliser is made here.
     pub fn set_rate(&self, rate: f32) {
         self.rate.store(rate.to_bits(), Ordering::Relaxed);
+        for set in EqSet::ALL.into_iter().filter(|set| self.has_eq(*set)) {
+            let _ = self.around[set as usize][length_at(rate)]
+                .get_or_init(|| Around::new(LONG << length_at(rate)));
+        }
+    }
+
+    /// Whether the plugin has the kit's equaliser `set`.
+    pub fn has_eq(&self, set: EqSet) -> bool {
+        self.equalised
+            .get()
+            .is_some_and(|has| has.get(set as usize) == Some(&true))
+    }
+
+    /// From the editor: the equaliser it has open, of the two a plugin
+    /// has either side of what it does, or `None` for neither. What
+    /// goes into one nobody looks at is not worked out.
+    pub fn watch_eq(&self, set: Option<EqSet>) {
+        let which = set.map_or(0, |set| 1 << set as u32);
+        self.watched.store(which, Ordering::Relaxed);
+    }
+
+    /// Whether the picture of the equaliser `set` is on the page: the
+    /// one a plugin is always is, and one of two while it is open.
+    pub fn watches_eq(&self, set: EqSet) -> bool {
+        let open = self.watched.load(Ordering::Relaxed) >> set as u32 & 1 == 1;
+        self.has_eq(set) && (open || set == EqSet::Main)
+    }
+
+    /// Where what goes either side of the equaliser `set` is written:
+    /// `None` for a plugin without it, or before the rate is known.
+    pub(crate) fn around(&self, set: EqSet) -> Option<&Around> {
+        self.around.get(set as usize)?[length_at(self.rate())].get()
+    }
+
+    /// The last `n` samples that went into the equaliser `set` and
+    /// that came out of it, oldest first, as `[left, right]` of each:
+    /// `false` for a plugin without it. The two are of one moment, a
+    /// late equaliser's too. Not for the audio thread.
+    pub fn heard_around(
+        &self,
+        set: EqSet,
+        n: usize,
+        before: &mut [Vec<f32>; 2],
+        after: &mut [Vec<f32>; 2],
+    ) -> bool {
+        let Some(around) = self.around(set) else {
+            return false;
+        };
+        let end = self.written();
+        for (ring, into) in around.sound.iter().zip(before.iter_mut().chain(after)) {
+            read(ring, end, n.min(ring.len()).min(end as usize), into);
+        }
+        true
     }
 
     /// The sample rate of what is kept, or 0 before audio has run.
@@ -337,6 +565,35 @@ impl Scope {
         })
     }
 
+    /// Which way the sound going out leans: how much louder the right
+    /// is than the left over the same third of a second, in dB, under
+    /// nought where the left is the louder. Silence leans neither way,
+    /// and one side alone as far as is told (`MOST_LEANS`). None until
+    /// something has been compared, as `alike`.
+    pub fn leans(&self) -> Option<f32> {
+        self.alike()?;
+        let power = |sum: &AtomicU64| {
+            let sum = f64::from_bits(sum.load(Ordering::Relaxed));
+            sum.max(ALIKE_FLOOR)
+        };
+        let db = 10.0 * (power(&self.right) / power(&self.left)).log10();
+        Some((db as f32).clamp(-MOST_LEANS, MOST_LEANS))
+    }
+
+    /// From the audio thread, once a block: how many samples of it
+    /// clipped. Never allocates, locks or waits.
+    pub fn clip(&self, samples: u64) {
+        if samples > 0 {
+            self.clipped.fetch_add(samples, Ordering::Relaxed);
+        }
+    }
+
+    /// How many samples going out have ever clipped. An editor takes it
+    /// from what it was when it opened.
+    pub fn clipped(&self) -> u64 {
+        self.clipped.load(Ordering::Relaxed)
+    }
+
     /// How many samples have ever been written: it moves while audio
     /// runs, so a reader can tell there is something new.
     pub fn written(&self) -> u64 {
@@ -375,6 +632,11 @@ impl Scope {
         read(&self.output, end, n, output);
         read(&self.apart, end, n, apart);
     }
+}
+
+// Which of the lengths of `Around` is long enough at `rate`.
+fn length_at(rate: f32) -> usize {
+    (long_for(rate) / LONG).max(1).trailing_zeros() as usize
 }
 
 // The `n` samples before `end` of a ring, whatever its length.
@@ -466,6 +728,21 @@ mod tests {
     }
 
     #[test]
+    fn what_is_read_for_a_picture_of_pitch_is_as_long_in_time_at_any_rate() {
+        for rate in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
+            let long = long_for(rate);
+            assert!(long.is_power_of_two());
+            let ms = long as f32 / rate * 1000.0;
+            assert!((340.0..375.0).contains(&ms), "{rate}: {ms} ms");
+            assert!(LONG << length_at(rate) >= long, "{rate}");
+        }
+        // And always something, whatever a host says its rate is.
+        assert_eq!(long_for(0.0), LONG / 4);
+        assert_eq!(long_for(1e9), LONG * 4);
+        assert_eq!(long_for(f32::NAN), LONG / 4);
+    }
+
+    #[test]
     fn how_alike_the_two_sides_are_is_measured_from_every_sample() {
         let tone = |hz: f32, i: usize| (std::f32::consts::TAU * hz * i as f32 / 48_000.0).sin();
         // What the left and the right are at each sample, and what
@@ -492,6 +769,33 @@ mod tests {
             }
             let got = scope.alike().expect("compared");
             assert!((got - want).abs() < 0.02, "{name}: {got}");
+        }
+    }
+
+    #[test]
+    fn which_side_is_louder_is_measured_from_every_sample() {
+        // The left's level and the right's, and how far that leans.
+        let cases = [
+            ("the same on both", 0.5, 0.5, 0.0),
+            ("the right twice as high", 0.25, 0.5, 6.02),
+            ("the left twice as high", 0.5, 0.25, -6.02),
+            ("the right alone", 0.0, 0.5, MOST_LEANS),
+            ("the left alone", 0.5, 0.0, -MOST_LEANS),
+            ("silence", 0.0, 0.0, 0.0),
+        ];
+        for (name, left, right, want) in cases {
+            let scope = Scope::default();
+            scope.set_rate(48_000.0);
+            assert_eq!(scope.leans(), None, "{name}");
+            // Two tones with nothing in common: it is of how loud each
+            // side is, not of what is on it.
+            scope.compare((0..48_000).map(|i| {
+                let l = left * (i as f32 * 0.05).sin();
+                let r = right * (i as f32 * 0.13).sin();
+                ((l + r) * 0.5, (l - r) * 0.5)
+            }));
+            let got = scope.leans().expect("compared");
+            assert!((got - want).abs() < 0.1, "{name}: {got}");
         }
     }
 
@@ -576,6 +880,73 @@ mod tests {
         scope.later(30);
         assert!(scope.restart_due());
         assert_eq!(told.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn a_level_is_shown_as_loud_as_it_has_been_since_the_last_look() {
+        const INFO: crate::Info = crate::Info {
+            name: "Linked",
+            vendor: "",
+            url: "",
+            description: "",
+            version: "",
+            clap_id: "",
+            vst3_processor: [0; 4],
+            vst3_controller: [0; 4],
+            role: crate::Role::Effect,
+            audio_in: 2,
+            audio_out: 2,
+            midi_in: false,
+            midi_out: false,
+            size: (1, 1),
+            min_size: (1, 1),
+        };
+        const METERS: &[Param] = &[
+            crate::meter(5, "level", "Level"),
+            crate::meter(6, "less", "Less").fraction(),
+            crate::meter(7, "taken", "Taken").dips(),
+        ];
+        let spec = Spec {
+            info: &INFO,
+            params: &[],
+            own: 0,
+            sender: false,
+            meters: METERS,
+            assets: &[],
+            themes: &[],
+            key_in: 0,
+            keys: 0,
+            category: crate::Category::Other,
+            reopened: |_, _| {},
+            try_out: |_, _| None,
+            carries: None,
+        };
+        let scope = Scope::default();
+        scope.know(&spec);
+        scope.level(0, &METERS[0], 1.2);
+        scope.level(2, &METERS[2], 0.1);
+        let levels = Levels::new(&spec);
+        let first = spec.params.len();
+        let look = |told: f64| levels.read(first, told, Some(&scope));
+
+        assert_eq!(look(0.5), 0.5, "what was before it opened is not news");
+        for told in [0.4, 1.05, 0.3] {
+            scope.level(0, &METERS[0], told);
+            scope.level(2, &METERS[2], told);
+        }
+        assert!((look(0.3) - 1.05).abs() < 1e-9);
+        // A gain is news when it falls: what was taken in one block
+        // of three is not lost to the two in which nothing was.
+        let gain = levels.read(first + 2, 0.4, Some(&scope));
+        assert!((gain - 0.3).abs() < 1e-9, "{gain}");
+        scope.level(0, &METERS[0], 0.3);
+        assert!((look(0.3) - 0.3).abs() < 1e-9);
+        // With no block since, it stands where it was.
+        assert!((look(0.3) - 0.3).abs() < 1e-9);
+        // What is no level, and a setting, are as the host has them.
+        assert_eq!(levels.read(first + 1, 0.7, Some(&scope)), 0.7);
+        // With no way to the processor, the host's word is all there is.
+        assert_eq!(levels.read(first, 0.6, None), 0.6);
     }
 
     #[test]

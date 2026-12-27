@@ -5,7 +5,7 @@
 //! the sounds the demos play.
 
 use hindsight::{BACK, EDGE, Hindsight, PER_KEY};
-use kit::level::fraction_to_db;
+use kit::level::says;
 use kit::{Plugin, Runner};
 use std::fmt::Write;
 
@@ -43,7 +43,7 @@ fn tells(late: usize, one: bool, until: f32, settings: &[(usize, f64)]) -> Strin
         runner.render(&input, BLOCK, BLOCK);
         if b + MOMENTS >= blocks {
             let m = runner.meters();
-            let text = |f: f64| format!("\"{:.0}\"", fraction_to_db(f));
+            let text = |f: f64| format!("\"{}\"", says(f));
             let levels: Vec<String> = m.iter().map(|v| format!("{v:.5}")).collect();
             let mut texts = vec![text(m[0]), text(m[1])];
             texts.resize(m.len(), "\"\"".to_string());

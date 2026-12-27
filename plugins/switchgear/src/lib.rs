@@ -316,6 +316,7 @@ impl Plugin for Switchgear {
         let matching = block.choice(MATCH) == 1;
         let keyed = block.on(KEY);
         // What the hits are heard in is set and left: once a block.
+        self.follow.shape(&block.followed_bands());
         self.follow.set(
             block.choice(KEY_OF),
             block.value(KEY_FROM),
@@ -415,8 +416,8 @@ impl Plugin for Switchgear {
                 // Matched to the sound as it came, before it was
                 // pushed in.
                 let unpushed = dry / gain_in.max(1e-6);
-                came += unpushed * unpushed;
-                made += outs[ch] * outs[ch];
+                came += self.matcher.came(ch, unpushed);
+                made += self.matcher.made(ch, outs[ch]);
             }
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top.

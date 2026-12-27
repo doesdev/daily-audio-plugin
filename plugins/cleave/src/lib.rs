@@ -379,6 +379,7 @@ impl Plugin for Cleave {
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
         self.halves.guard(block.value(GUARD));
+        self.follow.shape(&block.followed_bands());
         self.follow.set(
             OF_MIDDLE + block.choice(KEY_OF),
             block.value(KEY_FROM),
@@ -508,8 +509,8 @@ impl Plugin for Cleave {
                 let dry = waiting.read(late);
                 *out = self.bands.next(ch, dry, wets[ch]);
                 let unpushed = dry / gain_in.max(1e-6);
-                came += unpushed * unpushed;
-                made += *out * *out;
+                came += self.matcher.came(ch, unpushed);
+                made += self.matcher.made(ch, *out);
             }
             // Matched to what came in, before it was pushed and before
             // the output trim. What it is matched to waits as long as

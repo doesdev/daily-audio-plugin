@@ -42,7 +42,7 @@ interaction in the kit as well, one entry each in
 | | How |
 |---|---|
 | A picture | `picture(ui, draw)`: the glass to draw on, redrawn as settings and meters move or are taken hold of. What to draw is the plugin's job, and its main one. |
-| Precision | Drag a number, Shift to go a tenth as fast, wheel and arrow keys by a step, double-click its line for the default, double-click the number (or Enter) to type one: `8k`, `1.2k Hz`, `-6`, the name of a choice. While it is held, the ends of its range and its default are shown. |
+| Precision | Drag a number, Shift to go a tenth as fast, wheel and arrow keys by a step, double-click its line for the default, double-click the number (or Enter) to type one: `8k`, `1.2k Hz`, `-6`, a note for a pitch (`A4`), `x2` or `++3` for a multiple or a sum of what is there, the name of a choice. While it is held, the ends of its range and its default are shown. |
 | Compare and recover | Undo and redo (the buttons, Ctrl+Z, Ctrl+Shift+Z) and an A/B switch, in every header. Each step goes to the host as a proper gesture. |
 | Explains itself | The foot of the sheet says what the control under the pointer is and does, from the spec's `about`. Write an `about` for every setting. |
 | Fits the screen | The page is scaled by as much as the window allows and then laid out to fill it, whatever its shape: the glass and its picture take the room. Density (Roomy, Regular, Dense) trades the size of the numbers for room on the glass, and a plugin whose controls are too many for the roomier ones offers only those they fit in. |
@@ -132,10 +132,7 @@ which differ on the light sheet so they hold their contrast).
 - **On or off** (`toggle`): a switch, and beside it what it is and
   which it is, in words.
 - **A leaning between two things** (`slider`): a line and a round thumb, with a word at each end and no number. Used sparingly, for a setting that is felt and not read, where a number would only pretend to mean something. Anything whose number is worth reading stays a value.
-- **A level** (`meter`): the number is the meter, with six segments
-  under it breaking at -24, -12, -6, -3 and 0 dB. The top of the scale
-  is stretched so the last 12 dB get half the bar. The last segment is
-  the clip lamp and stays lit until clicked.
+- **A level** (`meter`): the number is the meter, with six segments under it breaking at -24, -12, -6, -3 and 0 dB. The top of the scale is stretched so the last 12 dB get half the bar. Over 0 dB the bar is full and the number says how far over, to a tenth. The last segment is the clip lamp and stays lit until clicked, or put out by a key. On the way out, how many samples have clipped is counted in red at the end of the name's line, and goes with the lamp.
 
 Anything pressed is at least 44 pixels (38 at Regular, 32 at Dense).
 

@@ -314,6 +314,7 @@ impl Plugin for Undertow {
             true => OF_MIDDLE + block.choice(KEY_OF),
             false => OF_MIDDLE,
         };
+        self.follow.shape(&block.followed_bands());
         self.follow
             .set(part, block.value(KEY_FROM), block.value(KEY_TO));
         let hearing = block.on(KEY_HEAR);
@@ -403,7 +404,9 @@ impl Plugin for Undertow {
             // and so does what the level is matched to.
             let carried = self.bands.next(0, carried, wet);
             let passed = self.bands.wait(0, passed);
-            let heard_now = self.bands.wait(1, left * left + right * right);
+            let heard_now = self
+                .bands
+                .wait(1, self.matcher.came(0, left) + self.matcher.came(1, right));
 
             self.lean = (self.lean - self.lean_fall).max(bias.abs() / REACH);
             swing = swing.max((carried * drive).abs() / REACH);
@@ -415,7 +418,7 @@ impl Plugin for Undertow {
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top.
             let (out_l, out_r) = kit_dsp::decode(mid, side);
-            let made = out_l * out_l + out_r * out_r;
+            let made = self.matcher.made(0, out_l) + self.matcher.made(1, out_r);
             let output = output * self.matcher.next(heard_now, made, matching);
             // Soloing and weighing the halves come last, after the
             // level is matched on the whole: a solo is for hearing, and

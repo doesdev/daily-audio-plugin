@@ -15,9 +15,17 @@
 //! A setting with group 0 is linked to nothing. Groups are saved with
 //! the project, so links come back with it, and a duplicated track is
 //! linked as the one it was copied from is.
+//!
+//! A link is one of two kinds, and which is in the group's own number
+//! (`keeps_distance`). In the plain kind every end stands at the same
+//! value. In the other each end stands its own distance from where the
+//! group stands, and what is told is where the group stands, never an
+//! end's own value. So an end that has met the end of its range knows
+//! still how far off it belongs, and goes back there when there is
+//! room.
 
 use crate::{BEGIN, END, SET, Shared};
-use crate::{Kind, Spec};
+use crate::{Kind, Param, Spec};
 use std::io::ErrorKind;
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::path::PathBuf;
@@ -30,6 +38,73 @@ pub const LINKABLE: usize = 512;
 /// The ports instances take, one each: so at most this many at once.
 pub const FIRST_PORT: u16 = 47_310;
 pub const PORTS: u16 = 64;
+
+/// Set in the number of a group whose ends keep their distance. Every
+/// number `fresh` makes is under it, so no link made before this kind
+/// was thought of is taken for one.
+pub const KEEPS: u64 = 1 << 52;
+/// Every group's number is under this, and so a float holds it whole.
+pub const GROUPS: u64 = 1 << 53;
+
+/// Whether a group's ends keep the distance between them.
+pub fn keeps_distance(group: u64) -> bool {
+    group & KEEPS != 0
+}
+
+/// How one setting is linked: what a project saves of it.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Tied {
+    /// The group it is in: 0 for none.
+    pub group: u64,
+    /// In a group that keeps its distance, how far this end stands
+    /// from where the group does (`apart`), and where that is, if it
+    /// has been said.
+    pub apart: f64,
+    pub stands: Option<f64>,
+}
+
+impl Tied {
+    pub fn to(group: u64) -> Self {
+        Self {
+            group,
+            ..Self::default()
+        }
+    }
+}
+
+// Whether a distance is a ratio: a pitch is as far from another
+// wherever the two are when it is so many times as high. Anything else
+// is so many of its own units off.
+fn by_ratio(param: &Param) -> bool {
+    matches!(param.kind, Kind::Range { unit: "Hz" | "kHz", lo, .. } if lo > 0.0)
+}
+
+// How far an end at `plain` is from a group that stands at `stands`:
+// in its own units, or octaves for a pitch.
+fn apart(param: &Param, plain: f64, stands: f64) -> f64 {
+    match by_ratio(param) {
+        // A peer whose range goes to nought may stand there.
+        true if stands > 0.0 && plain > 0.0 => (plain / stands).log2(),
+        true => 0.0,
+        false => plain - stands,
+    }
+}
+
+// Where the group stands if this end, so far apart, is at `plain`.
+fn stands(param: &Param, plain: f64, apart: f64) -> f64 {
+    match by_ratio(param) {
+        true => plain / apart.exp2(),
+        false => plain - apart,
+    }
+}
+
+// Where an end so far apart goes, as near as its range lets it.
+fn placed(param: &Param, stands: f64, apart: f64) -> f64 {
+    param.normalized(match by_ratio(param) {
+        true => stands * apart.exp2(),
+        false => stands + apart,
+    })
+}
 
 const MAGIC: &str = "DAP1";
 // How often each says it is here, and how long one unheard is kept.
@@ -67,6 +142,9 @@ pub struct Peer {
     /// were told.
     pub called: String,
     pub id: u64,
+    /// Whether it knows of links that keep their distance. One from
+    /// before them says nothing of it, and is not asked.
+    pub keeps: bool,
     /// Each setting it has, by key, and the group that is in.
     pub keys: Vec<(String, u64)>,
 }
@@ -80,11 +158,26 @@ pub enum Said {
         group: u64,
         key: String,
         plain: f64,
+        /// How many milliseconds ago it moved: nought as it happens,
+        /// and more when it is told again. An end moved since takes
+        /// no notice. One from before this was told does not read it.
+        ago: u64,
     },
-    /// Put your `key` in `group`.
+    /// A group whose ends keep their distance stands at `stands` now,
+    /// in the setting's own units. Not a `Set`: an instance from
+    /// before such links would take it for its own value and jump.
+    Stands {
+        group: u64,
+        key: String,
+        stands: f64,
+        ago: u64,
+    },
+    /// Put your `key` in `group`, which stands at `stands` if its ends
+    /// keep their distance: yours is the one there is as you join.
     Join {
         key: String,
         group: u64,
+        stands: Option<f64>,
     },
     /// Take your `key` out of whatever group it is in.
     Leave {
@@ -110,18 +203,33 @@ pub fn encode(said: &Said) -> String {
             // What was added since comes last: an instance from before
             // it was told reads the rest and stops.
             format!(
-                "{MAGIC}\there\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                "{MAGIC}\there\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                 peer.uid,
                 peer.port,
                 peer.name.replace(['\t', '\n'], " "),
                 keys.join(","),
                 peer.track.replace(['\t', '\n'], " "),
                 peer.called.replace(['\t', '\n'], " "),
-                peer.id
+                peer.id,
+                u8::from(peer.keeps)
             )
         }
-        Said::Set { group, key, plain } => format!("{MAGIC}\tset\t{group}\t{key}\t{plain}"),
-        Said::Join { key, group } => format!("{MAGIC}\tjoin\t{key}\t{group}"),
+        Said::Set {
+            group,
+            key,
+            plain,
+            ago,
+        } => format!("{MAGIC}\tset\t{group}\t{key}\t{plain}\t{ago}"),
+        Said::Stands {
+            group,
+            key,
+            stands,
+            ago,
+        } => format!("{MAGIC}\tstands\t{group}\t{key}\t{stands}\t{ago}"),
+        Said::Join { key, group, stands } => {
+            let stands = stands.map_or(String::new(), |at| format!("\t{at}"));
+            format!("{MAGIC}\tjoin\t{key}\t{group}{stands}")
+        }
         Said::Leave { key } => format!("{MAGIC}\tleave\t{key}"),
         Said::Take { plugin, key, plain } => {
             let plugin = plugin.replace(['\t', '\n'], " ");
@@ -155,15 +263,27 @@ pub fn decode(text: &str) -> Option<Said> {
             track: parts.next().unwrap_or("").to_string(),
             called: parts.next().unwrap_or("").to_string(),
             id: parts.next().and_then(|id| id.parse().ok()).unwrap_or(0),
+            keeps: parts.next() == Some("1"),
         }),
         "set" => Said::Set {
             group: parts.next()?.parse().ok()?,
             key: parts.next()?.to_string(),
             plain: parts.next()?.parse().ok().filter(|v: &f64| v.is_finite())?,
+            ago: parts.next().and_then(|ago| ago.parse().ok()).unwrap_or(0),
+        },
+        "stands" => Said::Stands {
+            group: parts.next()?.parse().ok()?,
+            key: parts.next()?.to_string(),
+            stands: parts.next()?.parse().ok().filter(|v: &f64| v.is_finite())?,
+            ago: parts.next().and_then(|ago| ago.parse().ok()).unwrap_or(0),
         },
         "join" => Said::Join {
             key: parts.next()?.to_string(),
             group: parts.next()?.parse().ok()?,
+            stands: match parts.next() {
+                Some(at) => Some(at.parse().ok().filter(|v: &f64| v.is_finite())?),
+                None => None,
+            },
         },
         "leave" => Said::Leave {
             key: parts.next()?.to_string(),
@@ -183,6 +303,11 @@ pub fn decode(text: &str) -> Option<Said> {
 /// setting is in, who else is here, and what the editor has asked for.
 pub struct Links {
     groups: Box<[AtomicU64]>,
+    // For one in a group that keeps its distance: how far it is apart,
+    // and where the group stands, not a number until it has been said.
+    // Both as the bits of a float.
+    apart: Box<[AtomicU64]>,
+    stands: Box<[AtomicU64]>,
     uid: AtomicU64,
     version: AtomicU64,
     peers: Mutex<Vec<Peer>>,
@@ -198,8 +323,11 @@ pub struct Links {
 
 impl Default for Links {
     fn default() -> Self {
+        let all = |bits: u64| (0..LINKABLE).map(|_| AtomicU64::new(bits)).collect();
         Self {
-            groups: (0..LINKABLE).map(|_| AtomicU64::new(0)).collect(),
+            groups: all(0),
+            apart: all(0),
+            stands: all(f64::NAN.to_bits()),
             uid: AtomicU64::new(0),
             version: AtomicU64::new(0),
             peers: Mutex::default(),
@@ -286,13 +414,43 @@ impl Links {
     pub fn group(&self, index: usize) -> u64 {
         self.groups
             .get(index)
-            .map_or(0, |g| g.load(Ordering::Relaxed))
+            .map_or(0, |g| g.load(Ordering::Acquire))
     }
 
+    /// Puts setting `index` in `group`, no distance from it.
     pub fn set_group(&self, index: usize, group: u64) {
-        if let Some(slot) = self.groups.get(index) {
-            slot.store(group, Ordering::Relaxed);
-            self.changed();
+        self.set_tied(index, Tied::to(group));
+    }
+
+    /// How setting `index` is linked, all of it.
+    pub fn tied(&self, index: usize) -> Tied {
+        let read = |of: &[AtomicU64]| {
+            of.get(index)
+                .map(|bits| f64::from_bits(bits.load(Ordering::Relaxed)))
+        };
+        Tied {
+            group: self.group(index),
+            apart: read(&self.apart).unwrap_or(0.0),
+            stands: read(&self.stands).filter(|at| at.is_finite()),
+        }
+    }
+
+    pub fn set_tied(&self, index: usize, tied: Tied) {
+        let Some(slot) = self.groups.get(index) else {
+            return;
+        };
+        // The group last: whoever sees it sees the rest as it is.
+        self.apart[index].store(tied.apart.to_bits(), Ordering::Relaxed);
+        self.set_stands(index, tied.stands.unwrap_or(f64::NAN));
+        slot.store(tied.group, Ordering::Release);
+        self.changed();
+    }
+
+    // Where the group stands has changed. An editor shows nothing of
+    // it, so its version is let be.
+    fn set_stands(&self, index: usize, stands: f64) {
+        if let Some(slot) = self.stands.get(index) {
+            slot.store(stands.to_bits(), Ordering::Relaxed);
         }
     }
 
@@ -322,17 +480,26 @@ impl Links {
     /// From the editor: link setting `index`, whose key is `key`, with
     /// the same setting of instance `peer`. This one's group is kept
     /// if it has one, so the peer joins whoever is already linked.
-    pub fn tie(&self, index: usize, key: &str, peer: u64) {
+    /// `keeps` is whether the two are to keep the distance between
+    /// them: if the group it has is of the other kind it begins a new
+    /// one, for whoever is tied to it next to join as well.
+    pub fn tie(&self, index: usize, key: &str, peer: u64, keeps: bool) {
         let group = match self.group(index) {
-            0 => fresh(self as *const Self as usize + index),
-            group => group,
+            group if group != 0 && keeps_distance(group) == keeps => group,
+            _ => {
+                let new = fresh(self as *const Self as usize + index);
+                let group = if keeps { new | KEEPS } else { new };
+                self.set_group(index, group);
+                group
+            }
         };
-        self.set_group(index, group);
         self.ask(
             peer,
             Said::Join {
                 key: key.to_string(),
                 group,
+                // Said when it is sent, as it stands then.
+                stands: None,
             },
         );
     }
@@ -430,6 +597,7 @@ impl Station {
             name: self.spec.info.name.to_string(),
             port: self.port,
             track: links.track(),
+            keeps: true,
             keys: self
                 .spec
                 .params
@@ -452,6 +620,60 @@ impl Station {
     // number in its own units, or a choice's place in its list.
     fn plain(&self, index: usize, norm: f64) -> f64 {
         self.spec.params[index].plain(norm)
+    }
+
+    // Where the group of setting `index` stands, this end being at
+    // `norm`. What was last said, if that is what put it there: at the
+    // end of its range, or rounded to a step, an end alone cannot tell.
+    fn stands(&self, links: &Links, index: usize, norm: f64) -> f64 {
+        let param = &self.spec.params[index];
+        let tied = links.tied(index);
+        tied.stands
+            .filter(|at| (placed(param, *at, tied.apart) - norm).abs() < 1e-9)
+            .unwrap_or_else(|| stands(param, self.plain(index, norm), tied.apart))
+    }
+
+    // What setting `index` at `norm` tells its group, moved so many
+    // milliseconds ago.
+    fn news(&self, links: &Links, index: usize, group: u64, norm: f64, ago: u64) -> Said {
+        let key = self.spec.params[index].key.to_string();
+        match keeps_distance(group) {
+            true => Said::Stands {
+                group,
+                key,
+                stands: self.stands(links, index, norm),
+                ago,
+            },
+            false => Said::Set {
+                group,
+                key,
+                plain: self.plain(index, norm),
+                ago,
+            },
+        }
+    }
+
+    // Puts setting `index` at `norm` as an editor would, if it is not
+    // there, and not as news of its own to tell.
+    fn put(&mut self, shared: &Shared, index: usize, norm: f64) {
+        if (norm - self.last[index]).abs() < 1e-9 {
+            return;
+        }
+        self.last[index] = norm;
+        shared.set(index, norm);
+        shared.edit(index, BEGIN | SET | END);
+    }
+
+    // Whether this end was moved here since a move told `ago`, and is
+    // still where that put it: a telling again that crossed with it on
+    // the way is old news, and would leave the two apart.
+    fn moved_since(&self, shared: &Shared, index: usize, ago: u64) -> bool {
+        self.moved[index].is_some_and(|(put, at)| {
+            at.elapsed() < Duration::from_millis(ago)
+                && shared
+                    .value(index)
+                    .is_some_and(|now| (now - put).abs() < 1e-9)
+        })
     }
 
     fn index_of(&self, key: &str) -> Option<usize> {
@@ -490,26 +712,75 @@ impl Station {
                 }
             }
             Said::Here(_) => {}
-            Said::Set { group, key, plain } => {
+            Said::Set {
+                group,
+                key,
+                plain,
+                ago,
+            } => {
                 let Some(index) = self.index_of(&key) else {
                     return;
                 };
-                if group == 0 || links.group(index) != group {
+                // An end's own value means nothing to a group that
+                // keeps its distance.
+                if group == 0 || links.group(index) != group || keeps_distance(group) {
+                    return;
+                }
+                if self.moved_since(shared, index, ago) {
                     return;
                 }
                 let norm = self.spec.params[index].normalized(plain);
-                if (norm - self.last[index]).abs() < 1e-9 {
+                self.put(shared, index, norm);
+            }
+            Said::Stands {
+                group,
+                key,
+                stands,
+                ago,
+            } => {
+                let Some(index) = self.index_of(&key) else {
+                    return;
+                };
+                if links.group(index) != group || !keeps_distance(group) {
                     return;
                 }
-                self.last[index] = norm;
-                shared.set(index, norm);
-                shared.edit(index, BEGIN | SET | END);
-            }
-            Said::Join { key, group } => {
-                if let Some(index) = self.index_of(&key) {
-                    links.set_group(index, group);
-                    self.announce(links);
+                if self.moved_since(shared, index, ago) {
+                    return;
                 }
+                links.set_stands(index, stands);
+                let apart = links.tied(index).apart;
+                let norm = placed(&self.spec.params[index], stands, apart);
+                self.put(shared, index, norm);
+            }
+            Said::Join { key, group, stands } => {
+                let Some(index) = self.index_of(&key) else {
+                    return;
+                };
+                let joins = links.group(index) != group;
+                let norm = shared.value(index).unwrap_or(0.0);
+                if joins {
+                    // Where it was put before it joined is no news to
+                    // the group: told, it would undo what another end
+                    // has been moved to since.
+                    self.last[index] = norm;
+                    self.moved[index] = None;
+                }
+                // Asked twice, it keeps the distance it joined with.
+                if !keeps_distance(group) {
+                    links.set_group(index, group);
+                } else if joins {
+                    let plain = self.plain(index, norm);
+                    let param = &self.spec.params[index];
+                    links.set_tied(
+                        index,
+                        Tied {
+                            group,
+                            apart: stands.map_or(0.0, |at| apart(param, plain, at)),
+                            stands,
+                        },
+                    );
+                }
+                self.announce(links);
             }
             Said::Look(uid) if uid == links.own() => shared.scope().looks.wanted(),
             Said::Look(_) => {}
@@ -529,12 +800,7 @@ impl Station {
                     return;
                 }
                 let norm = param.normalized(plain);
-                if (norm - self.last[index]).abs() < 1e-9 {
-                    return;
-                }
-                self.last[index] = norm;
-                shared.set(index, norm);
-                shared.edit(index, BEGIN | SET | END);
+                self.put(shared, index, norm);
             }
         }
     }
@@ -552,7 +818,10 @@ impl Station {
             if !moved || group == 0 {
                 continue;
             }
-            self.send_value(&peers, index, group, norm);
+            if keeps_distance(group) {
+                links.set_stands(index, self.stands(links, index, norm));
+            }
+            self.send_value(&peers, links, index, group, norm, 0);
             self.moved[index] = Some((norm, Instant::now()));
         }
     }
@@ -574,17 +843,22 @@ impl Station {
                 self.moved[index] = None;
                 continue;
             }
-            self.send_value(&peers, index, group, norm);
+            let ago = at.elapsed().as_millis() as u64;
+            self.send_value(&peers, links, index, group, norm, ago);
         }
     }
 
-    fn send_value(&self, peers: &[Peer], index: usize, group: u64, norm: f64) {
+    fn send_value(
+        &self,
+        peers: &[Peer],
+        links: &Links,
+        index: usize,
+        group: u64,
+        norm: f64,
+        ago: u64,
+    ) {
         let key = self.spec.params[index].key;
-        let said = Said::Set {
-            group,
-            key: key.to_string(),
-            plain: self.plain(index, norm),
-        };
+        let said = self.news(links, index, group, norm, ago);
         peers
             .iter()
             .filter(|p| p.keys.iter().any(|(k, g)| k == key && *g == group))
@@ -629,28 +903,31 @@ impl Station {
         let peers = links.peers();
         let now = Instant::now();
         for (uid, said) in fresh {
-            self.say(shared, &peers, uid, &said);
+            self.say(shared, links, &peers, uid, &said);
             self.asked.push((uid, said, now));
         }
         self.announce(links);
     }
 
-    fn say(&self, shared: &Shared, peers: &[Peer], uid: u64, said: &Said) {
+    fn say(&self, shared: &Shared, links: &Links, peers: &[Peer], uid: u64, said: &Said) {
         let Some(peer) = peers.iter().find(|p| p.uid == uid) else {
             return;
         };
-        self.send(peer.port, said);
-        let Said::Join { key, group } = said else {
-            return;
+        let Said::Join { key, group, .. } = said else {
+            return self.send(peer.port, said);
         };
         let value = self.index_of(key).and_then(|i| Some((i, shared.value(i)?)));
+        let stands = value
+            .filter(|_| keeps_distance(*group))
+            .map(|(index, norm)| self.stands(links, index, norm));
+        let join = Said::Join {
+            key: key.clone(),
+            group: *group,
+            stands,
+        };
+        self.send(peer.port, &join);
         if let Some((index, norm)) = value {
-            let now = Said::Set {
-                group: *group,
-                key: key.clone(),
-                plain: self.plain(index, norm),
-            };
-            self.send(peer.port, &now);
+            self.send(peer.port, &self.news(links, index, *group, norm, 0));
         }
     }
 
@@ -664,7 +941,7 @@ impl Station {
                 .map(|(_, group)| *group)
         };
         match said {
-            Said::Join { key, group } => group_of(key) == Some(*group),
+            Said::Join { key, group, .. } => group_of(key) == Some(*group),
             Said::Leave { key } => group_of(key).is_none_or(|group| group == 0),
             _ => true,
         }
@@ -678,7 +955,7 @@ impl Station {
         let peers = links.peers();
         self.asked.retain(|(_, _, at)| at.elapsed() < ASKED_FOR);
         for (uid, said, _) in &self.asked {
-            self.say(shared, &peers, *uid, said);
+            self.say(shared, links, &peers, *uid, said);
         }
     }
 
@@ -697,7 +974,7 @@ impl Station {
             .partition(|(uid, said, _)| Self::done(&peers, *uid, said));
         self.asked = waiting;
         for (uid, said, _) in done {
-            let Said::Join { key, group } = said else {
+            let Said::Join { key, group, .. } = said else {
                 continue;
             };
             let value = self
@@ -705,12 +982,7 @@ impl Station {
                 .and_then(|i| Some((i, shared.value(i)?)));
             let port = peers.iter().find(|p| p.uid == uid).map(|p| p.port);
             if let (Some((index, norm)), Some(port)) = (value, port) {
-                let now = Said::Set {
-                    group,
-                    key,
-                    plain: self.plain(index, norm),
-                };
-                self.send(port, &now);
+                self.send(port, &self.news(links, index, group, norm, 0));
             }
         }
     }
@@ -1021,6 +1293,7 @@ mod tests {
                 track: "Drum Bus".into(),
                 called: String::new(),
                 id: 0,
+                keeps: true,
                 keys: vec![("drive".into(), 0), ("bypass".into(), 901)],
             }),
             Said::Here(Peer {
@@ -1030,16 +1303,30 @@ mod tests {
                 track: String::new(),
                 called: String::new(),
                 id: 0,
+                keeps: false,
                 keys: vec![],
             }),
             Said::Set {
                 group: 901,
                 key: "drive".into(),
                 plain: -12.5,
+                ago: 0,
             },
             Said::Join {
                 key: "bypass".into(),
                 group: 4_503_599_627_370_495,
+                stands: None,
+            },
+            Said::Join {
+                key: "drive".into(),
+                group: 9 | KEEPS,
+                stands: Some(-3.5),
+            },
+            Said::Stands {
+                group: 9 | KEEPS,
+                key: "drive".into(),
+                stands: 28.0,
+                ago: 1010,
             },
             Said::Leave { key: "mix".into() },
         ];
@@ -1052,6 +1339,8 @@ mod tests {
             "DAP1",
             "DAP1\tset\t1\tdrive\tNaN",
             "DAP1\tset\tx\tdrive\t1",
+            "DAP1\tstands\t1\tdrive\tinf",
+            "DAP1\tjoin\tdrive\t1\tNaN",
             "DAP2\tleave\tmix",
             "DAP1\there\t1\t2\tName\tdrive",
         ] {
@@ -1068,6 +1357,7 @@ mod tests {
                 track: String::new(),
                 called: String::new(),
                 id: 0,
+                keeps: false,
                 keys: vec![("mix".into(), 0)],
             })
         );
@@ -1085,7 +1375,7 @@ mod tests {
         // that is linked. The one asked to join takes the other's
         // value at once.
         a.set(1, 1.0);
-        la.links.tie(1, "bypass", b_uid);
+        la.links.tie(1, "bypass", b_uid, false);
         assert!(until(|| lb.links.group(0) == la.links.group(1)));
         assert_ne!(la.links.group(1), 0);
         assert!(until(|| b.value(0) == Some(1.0)));
@@ -1141,7 +1431,7 @@ mod tests {
         let (la, lb) = (a.scope(), b.scope());
         let b_uid = lb.links.uid();
         assert!(until(|| la.links.peers().iter().any(|p| p.uid == b_uid)));
-        la.links.tie(0, "drive", b_uid);
+        la.links.tie(0, "drive", b_uid, false);
         assert!(until(|| lb.links.group(1) != 0));
 
         // 6 dB of 24 here is 6 dB of 12 there.
@@ -1150,6 +1440,334 @@ mod tests {
         // 18 dB is more than there is there.
         a.set(0, 0.75);
         assert!(until(|| b.value(1) == Some(1.0)));
+    }
+
+    // A setting's value in its own units, as near as a test needs.
+    fn at(shared: &Shared, params: &[Param], index: usize) -> f64 {
+        let plain = params[index].plain(shared.value(index).unwrap());
+        (plain * 1000.0).round() / 1000.0
+    }
+
+    fn put(shared: &Shared, params: &[Param], index: usize, plain: f64) {
+        shared.set(index, params[index].normalized(plain));
+    }
+
+    // Two that have heard of each other.
+    fn met(a: &Instance, b: &Instance) -> u64 {
+        let (la, lb) = (a.scope(), b.scope());
+        let (a_uid, b_uid) = (la.links.uid(), lb.links.uid());
+        assert!(until(|| la.links.peers().iter().any(|p| p.uid == b_uid)));
+        assert!(until(|| lb.links.peers().iter().any(|p| p.uid == a_uid)));
+        b_uid
+    }
+
+    #[test]
+    fn a_link_can_keep_the_distance_between_its_ends() {
+        let (a, b) = (instance(&WIDE), instance(&NARROW));
+        let (la, lb) = (a.scope(), b.scope());
+        let b_uid = met(&a, &b);
+        put(&a, &WIDE, 0, 10.0);
+        put(&b, &NARROW, 1, 4.0);
+        la.links.tie(0, "drive", b_uid, true);
+        assert!(until(|| lb.links.group(1) == la.links.group(0)));
+        assert!(keeps_distance(la.links.group(0)));
+        // Joining moves neither.
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!((at(&a, &WIDE, 0), at(&b, &NARROW, 1)), (10.0, 4.0));
+
+        // Either end takes the other with it, six apart.
+        put(&a, &WIDE, 0, 12.0);
+        assert!(until(|| at(&b, &NARROW, 1) == 6.0));
+        assert_eq!(b.take_edit(1), BEGIN | SET | END);
+        put(&b, &NARROW, 1, 3.0);
+        assert!(until(|| at(&a, &WIDE, 0) == 9.0));
+
+        // One more joins at a distance of its own.
+        let c = instance(&WIDE);
+        let c_uid = met(&b, &c);
+        put(&c, &WIDE, 0, 20.0);
+        lb.links.tie(1, "drive", c_uid, true);
+        assert!(until(|| c.scope().links.group(0) == la.links.group(0)));
+        put(&a, &WIDE, 0, 10.0);
+        assert!(until(|| at(&b, &NARROW, 1) == 4.0));
+        assert!(until(|| at(&c, &WIDE, 0) == 21.0));
+    }
+
+    #[test]
+    fn an_end_at_its_limit_goes_back_to_its_distance_and_so_does_one_saved_there() {
+        let (a, b) = (instance(&WIDE), instance(&NARROW));
+        let (la, lb) = (a.scope(), b.scope());
+        let b_uid = met(&a, &b);
+        put(&a, &WIDE, 0, 10.0);
+        put(&b, &NARROW, 1, 8.0);
+        la.links.tie(0, "drive", b_uid, true);
+        assert!(until(|| lb.links.group(1) == la.links.group(0)));
+
+        // Two under, as far as twelve and no further.
+        put(&a, &WIDE, 0, 22.0);
+        assert!(until(|| at(&b, &NARROW, 1) == 12.0));
+        assert!(until(|| lb.links.tied(1).stands == Some(22.0)));
+
+        // Saved while it is there and opened again: it moves no one.
+        let saved = crate::state::encode_linked(&spec(&NARROW), &b.values(), &[], &b.links());
+        drop(b);
+        let b = instance(&NARROW);
+        met(&a, &b);
+        b.set_all(&crate::state::decode(&spec(&NARROW), &saved).unwrap());
+        b.set_links(&crate::state::linked(&spec(&NARROW), &saved));
+        let group = la.links.group(0);
+        assert_eq!(b.scope().links.group(1), group);
+        let b_uid = b.scope().links.uid();
+        let known = || {
+            let peers = la.links.peers();
+            let peer = peers.into_iter().find(|p| p.uid == b_uid);
+            peer.is_some_and(|p| p.keys.contains(&("drive".into(), group)))
+        };
+        assert!(until(known));
+        assert_eq!((at(&a, &WIDE, 0), at(&b, &NARROW, 1)), (22.0, 12.0));
+
+        // One that joins from the end at its limit is told where the
+        // group stands, not where that end does.
+        let c = instance(&WIDE);
+        let c_uid = met(&b, &c);
+        put(&c, &WIDE, 0, 5.0);
+        b.scope().links.tie(1, "drive", c_uid, true);
+        assert!(until(|| c.scope().links.group(0) == group));
+
+        put(&a, &WIDE, 0, 23.0);
+        assert!(until(|| at(&c, &WIDE, 0) == 6.0));
+        assert_eq!(at(&b, &NARROW, 1), 12.0);
+        // And with room again, two under again.
+        put(&a, &WIDE, 0, 9.0);
+        assert!(until(|| at(&b, &NARROW, 1) == 7.0));
+        assert!(until(|| at(&c, &WIDE, 0) == 0.0));
+        put(&a, &WIDE, 0, 20.0);
+        assert!(until(|| at(&c, &WIDE, 0) == 3.0));
+    }
+
+    #[test]
+    fn a_distance_is_a_ratio_for_a_pitch_and_a_difference_for_the_rest() {
+        let tone = range(1, "tone", "Tone", "", (20.0, 20_000.0, 1000.0), "Hz").skew(3.0);
+        let guard = range(2, "guard", "Guard", "", (0.0, 300.0, 0.0), "Hz");
+        let drive = range(3, "drive", "Drive", "", (-12.0, 12.0, 0.0), "dB");
+        // (the setting, where it is, where the group stands, where the
+        // group goes, where that puts the setting)
+        let cases = [
+            (&tone, 200.0, 100.0, 1000.0, 2000.0),
+            (&tone, 50.0, 100.0, 1000.0, 500.0),
+            (&tone, 200.0, 100.0, 15_000.0, 20_000.0),
+            // A group taken under where a pitch can be.
+            (&tone, 200.0, 100.0, -5.0, 20.0),
+            (&guard, 120.0, 100.0, 50.0, 70.0),
+            (&drive, 3.0, -1.0, 2.0, 6.0),
+            (&drive, 3.0, -1.0, 11.0, 12.0),
+        ];
+        for (param, is, stood, goes, want) in cases {
+            let off = apart(param, is, stood);
+            let got = param.plain(placed(param, goes, off));
+            assert!((got - want).abs() < 1e-6, "{} {goes}: {got}", param.key);
+            assert!((stands(param, is, off) - stood).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn a_link_of_the_plain_kind_is_never_taken_for_one_that_keeps_its_distance() {
+        for salt in 0..2000 {
+            assert!(!keeps_distance(fresh(salt)));
+        }
+        const { assert!((GROUPS - 1) as f64 as u64 == GROUPS - 1) };
+        let links = Links::default();
+        links.tie(0, "drive", 1, false);
+        let plain = links.group(0);
+        assert!(plain != 0 && !keeps_distance(plain));
+        // Linked with one more, it is the same group; made the other
+        // kind, it is another, which the next joins too.
+        links.tie(0, "drive", 2, false);
+        assert_eq!(links.group(0), plain);
+        links.tie(0, "drive", 1, true);
+        let keeps = links.group(0);
+        assert!(keeps_distance(keeps) && keeps < GROUPS);
+        links.tie(0, "drive", 2, true);
+        assert_eq!(links.group(0), keeps);
+        links.untie(0, "drive", None);
+        assert_eq!(links.tied(0), Tied::default());
+    }
+
+    // Stands in for a peer: says what it is told to say to one
+    // instance, and hears all that one says to it.
+    struct Listener {
+        socket: UdpSocket,
+        port: u16,
+        theirs: u16,
+    }
+
+    impl Listener {
+        const UID: u64 = 77;
+
+        fn to(instance: &Instance) -> Self {
+            let (socket, port) = (FIRST_PORT..FIRST_PORT + PORTS)
+                .find_map(|port| Some((UdpSocket::bind(to(port)).ok()?, port)))
+                .expect("a port to listen on");
+            let wait = Some(Duration::from_millis(60));
+            socket.set_read_timeout(wait).unwrap();
+            let own = instance.scope().links.uid();
+            let mut new = Self {
+                socket,
+                port,
+                theirs: 0,
+            };
+            let from = Instant::now();
+            while new.theirs == 0 {
+                assert!(from.elapsed() < Duration::from_secs(10), "never met");
+                if let Some(Said::Here(peer)) = new.hears()
+                    && peer.uid == own
+                {
+                    new.theirs = peer.port;
+                }
+            }
+            new
+        }
+
+        fn hears(&self) -> Option<Said> {
+            let mut buf = vec![0u8; 32_768];
+            let (n, _) = self.socket.recv_from(&mut buf).ok()?;
+            decode(std::str::from_utf8(&buf[..n]).ok()?)
+        }
+
+        fn says(&self, said: &Said) {
+            let _ = self
+                .socket
+                .send_to(encode(said).as_bytes(), to(self.theirs));
+        }
+
+        // Has the instance know that its own Drive is in `group`.
+        fn is_in(&self, group: u64, instance: &Instance) {
+            let here = Said::Here(Peer {
+                uid: Self::UID,
+                name: "Listens".into(),
+                port: self.port,
+                track: String::new(),
+                called: String::new(),
+                id: 0,
+                keeps: true,
+                keys: vec![("drive".into(), group)],
+            });
+            assert!(until(|| {
+                self.says(&here);
+                let peers = instance.scope().links.peers();
+                let me = peers.into_iter().find(|p| p.uid == Self::UID);
+                me.is_some_and(|p| p.keys == [("drive".to_string(), group)])
+            }));
+        }
+
+        // What it is told of `group` next, as it stands: `None` if
+        // nothing is within `wait`.
+        fn told_of(&self, group: u64, wait: Duration) -> Option<f64> {
+            let from = Instant::now();
+            while from.elapsed() < wait {
+                match self.hears() {
+                    Some(Said::Set {
+                        group: g, plain, ..
+                    }) if g == group => return Some(plain),
+                    Some(Said::Stands {
+                        group: g, stands, ..
+                    }) if g == group => return Some(stands),
+                    _ => {}
+                }
+            }
+            None
+        }
+    }
+
+    const SOON: Duration = Duration::from_millis(60);
+    const LONG: Duration = Duration::from_secs(10);
+
+    #[test]
+    fn one_moved_the_moment_before_it_joins_does_not_tell_the_group_where_it_was() {
+        // Told late, or again a second on, it would put back whatever
+        // another end had been moved to since.
+        let joins = instance(&WIDE);
+        let peer = Listener::to(&joins);
+        for go in 1..=20u64 {
+            let group = if go % 2 == 0 { go } else { go | KEEPS };
+            peer.is_in(group, &joins);
+            put(&joins, &WIDE, 0, go as f64);
+            peer.says(&Said::Join {
+                key: "drive".into(),
+                group,
+                stands: keeps_distance(group).then_some(3.0),
+            });
+            assert!(until(|| joins.scope().links.group(0) == group));
+            assert_eq!(peer.told_of(group, SOON), None, "go {go}");
+            assert_eq!(at(&joins, &WIDE, 0), go as f64);
+        }
+        // What it is moved to from then on is told.
+        put(&joins, &WIDE, 0, 5.0);
+        let told = peer.told_of(joins.scope().links.group(0), LONG);
+        assert!(told.is_some_and(|plain| (plain - 5.0).abs() < 1e-9));
+    }
+
+    #[test]
+    fn a_move_told_again_does_not_put_back_an_end_that_has_moved_since() {
+        for group in [500, 500 | KEEPS] {
+            let own = instance(&WIDE);
+            let peer = Listener::to(&own);
+            peer.is_in(group, &own);
+            own.scope().links.set_group(0, group);
+            let again = |plain: f64, ago: u64| {
+                let key = "drive".to_string();
+                peer.says(&match keeps_distance(group) {
+                    true => Said::Stands {
+                        group,
+                        key,
+                        stands: plain,
+                        ago,
+                    },
+                    false => Said::Set {
+                        group,
+                        key,
+                        plain,
+                        ago,
+                    },
+                });
+            };
+            put(&own, &WIDE, 0, 9.0);
+            assert!(peer.told_of(group, LONG).is_some());
+            // It moved after that did, so the other is the one to follow.
+            for _ in 0..3 {
+                again(12.0, 60_000);
+                std::thread::sleep(SOON / 3);
+            }
+            assert_eq!(at(&own, &WIDE, 0), 9.0);
+            // Before that did: its first telling was lost on the way.
+            // Said until it is taken: one datagram can be lost here too.
+            let taken = |plain: f64, ago: u64| {
+                until(|| {
+                    again(plain, ago);
+                    at(&own, &WIDE, 0) == plain
+                })
+            };
+            assert!(taken(12.0, 20));
+            // And one that moved nothing itself follows either.
+            assert!(taken(7.0, 60_000));
+        }
+    }
+
+    #[test]
+    fn a_move_told_by_one_from_before_the_age_was_told_is_taken_as_it_happens() {
+        for (text, ago) in [
+            ("DAP1\tset\t5\tdrive\t3", 0),
+            ("DAP1\tset\t5\tdrive\t3\t1010", 1010),
+            ("DAP1\tset\t5\tdrive\t3\tsoon", 0),
+        ] {
+            let said = Said::Set {
+                group: 5,
+                key: "drive".into(),
+                plain: 3.0,
+                ago,
+            };
+            assert_eq!(decode(text), Some(said), "{text}");
+        }
     }
 
     #[test]
@@ -1185,7 +1803,7 @@ mod tests {
                     std::thread::yield_now();
                 }
             });
-            la.links.tie(0, "drive", b_uid);
+            la.links.tie(0, "drive", b_uid, false);
             let asked = Instant::now();
             while asked.elapsed() < Duration::from_micros(go * 4) {
                 std::hint::spin_loop();

@@ -4,7 +4,7 @@
 
 use fall_in::law::{BAR, DRUM, WIRE};
 use fall_in::{BODY, BRIGHT, FallIn, HOLD, PULL, SETTLE, STRAY};
-use kit::level::fraction_to_db;
+use kit::level::says;
 use kit::{Event, Plugin, Runner, Transport};
 use std::fmt::Write;
 
@@ -36,7 +36,7 @@ fn tell(key: u8, seconds: f64, settings: &[(usize, f64)]) -> String {
         .iter()
         .enumerate()
         .map(|(i, v)| match FallIn::METERS[i].key {
-            "level" | "mid" | "side" => format!("\"{:.0}\"", fraction_to_db(*v)),
+            "level" | "mid" | "side" => format!("\"{}\"", says(*v)),
             _ => "\"\"".to_string(),
         })
         .collect();

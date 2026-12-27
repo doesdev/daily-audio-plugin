@@ -22,7 +22,9 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { alikeOf, sidesOf } from '../kit/ui/kit.js'
+import {
+  alikeOf, clips, eqCurve, eqLive, eqMoved, leansOf, plainOf, sidesOf
+} from '../kit/ui/kit.js'
 import { withBrowser } from './lib/browser.js'
 import { ROOT, exampleOf, pluginDir } from './lib/plugins.js'
 
@@ -102,8 +104,10 @@ const STILL = `*, *::before, *::after {
 // with `text`.
 const standIn = (hello, theme) => `
 try { localStorage.setItem('kit-theme', ${JSON.stringify(theme)}) } catch {}
-// Each scene starts at the plugin's own density, whatever the last chose.
+// Each scene starts at the plugin's own density and with the shortest
+// past, whatever the last chose.
 try { localStorage.removeItem('kit-density') } catch {}
+try { localStorage.removeItem('kit-past') } catch {}
 window.posted = []
 window.find = (spec) => {
   if (typeof spec === 'string') return document.querySelector(spec)
@@ -150,6 +154,14 @@ const centre = (spec) => `(() => {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
 })()`
 
+const folded = (spec) => `(() => {
+  const el = window.find(${JSON.stringify(spec)})
+  if (!el?.closest('.kit-header[data-fold]')) return false
+  if (el.getClientRects().length) return false
+  el.click()
+  return true
+})()`
+
 const at = async (tab, spec) => {
   const point = await tab.evaluate(centre(spec))
   if (!point) throw fail('NOELEMENT', `nothing matches ${named(spec)}`)
@@ -182,6 +194,16 @@ export const sound = (mid, side, n = 1024, start = 0) => {
   }
 }
 
+// That sound with its right `db` louder than its left, or its left the
+// louder for a `db` under nought, and as loud together as it was.
+const leaning = (msg, db) => {
+  const [l, r] = [Math.pow(10, -db / 40), Math.pow(10, db / 40)]
+  const { left, right } = sidesOf(msg)
+  const mixed = (by) => left.map((v, i) =>
+    Math.round((v * l + by * right[i] * r) / 2))
+  return db ? { ...msg, output: mixed(1), side: mixed(-1) } : msg
+}
+
 // A run of that sound as a host sends it while it plays: a message
 // every thirtieth of a second, each the latest 2048 samples with how
 // much sound has gone by and how alike the plugin has measured the
@@ -208,17 +230,26 @@ const drum = Array.from({ length: 48 }, (_, k) => {
     hump(3200, 0.8, 0.2) + hump(9000, 0.5, 0.12)
   return Math.max(-120, Math.round(20 * Math.log10(level + 1e-6) - 8))
 })
+//
+// `more.leans` is how much louder the right is than the left, in dB:
+// the made sound leans neither way by itself.
 const TICK = 1600
 const HEARD = 14400
 export const soundRun = (mid, side, from = side, more = {}) => {
-  const { seconds = 0.4, guard = 0, followed = false } = more
+  const { seconds = 0.4, guard = 0, followed = false, leans = 0 } = more
   const count = Math.round(seconds * 30)
   const all = count * TICK + 2048
   const over = (i) => seconds > 5 && i > all * 0.7 && i < all * 0.77
   const swell = (i) => (over(i)
     ? mid * 4
     : from + (side - from) * Math.min(1, i / (all - 2048)))
-  const whole = sound(mid, swell, all, 0)
+  const whole = leaning(sound(mid, swell, all, 0), leans)
+  // How many samples have clipped by each of them, as the plugin counts.
+  const ends = sidesOf(whole)
+  const counts = [0]
+  ends.left.forEach((l, i) => counts.push(counts[i] +
+    clips(l / whole.scale) + clips(ends.right[i] / whole.scale)))
+  const clippedBy = (end) => counts[end]
   const spread = (end) => {
     const now = swell(end - 1)
     const share = now * now / (mid * mid + now * now || 1)
@@ -241,14 +272,17 @@ export const soundRun = (mid, side, from = side, more = {}) => {
     const sides = sidesOf({
       output: heard(whole.output), side: heard(whole.side)
     })
-    const alike = Math.round(alikeOf(sides.left, sides.right) * 1000) / 1000
+    const told = (of) =>
+      Math.round(of(sides.left, sides.right) * 1000) / 1000
     return {
       ...whole,
       input: cut(whole.input),
       output: cut(whole.output),
       side: cut(whole.side),
       at: end,
-      alike,
+      alike: told(alikeOf),
+      leans: told(leansOf),
+      clipped: clippedBy(end),
       ...(k % 3 === 2 || k === count - 1
         ? { spread: spread(end), ...(followed ? { followed: drum } : {}) }
         : {})
@@ -256,8 +290,61 @@ export const soundRun = (mid, side, from = side, more = {}) => {
   })
 }
 
+// How loud each step of pitch is going into an equaliser and coming
+// out, for a page with one: `state` is the page's own, and what comes
+// out is what went in with its bands' curve on it, which is what the
+// picture is there to show. A stand-in has no plugin to work the two
+// out from. What goes in is made up as a bass, its strings and the air
+// over them would be, each note as wide as the kit's picture tells one:
+// a few Hz at the bottom and wider from 200 Hz up.
+const NOTES = [
+  [41, -20], [49, -26], [82, -22], [98, -30], [147, -27], [196, -26],
+  [294, -29], [392, -28], [588, -33], [784, -32], [1176, -37], [2350, -41]
+]
+const PITCHES = Array.from({ length: 160 }, (_, i) =>
+  20 * Math.pow(1000, (i + 0.5) / 160))
+const goesIn = (hz) => {
+  const wide = 3.5 * Math.max(1, hz / 200)
+  const under = -43 - 5 * Math.abs(Math.log2(hz / 70)) ** 0.9 +
+    2.5 * Math.sin(hz ** 0.45 * 5) + 1.5 * Math.sin(hz ** 0.3 * 23)
+  return Math.max(under, ...NOTES.map(([at, db]) =>
+    db - 6 * ((hz - at) / wide) ** 2))
+}
+export const soundAround = ({ params, meters, values, levels }) => {
+  const plain = (key) => {
+    const i = params.findIndex((row) => row.key === key)
+    return i < 0 ? undefined : plainOf(params[i], values[i])
+  }
+  const bandsOf = (set) => Array.from({ length: 24 }, (_, n) =>
+    `${set}${n + 1}_`)
+    .filter((key) => plain(`${key}on`) !== undefined)
+    .map((key) => {
+      const follows = plain(`${key}follows`) === 1
+      const at = meters.findIndex((row) => row.key === `${key}moved`)
+      return {
+        on: plain(`${key}on`) === 1,
+        shape: plain(`${key}shape`),
+        hz: plain(`${key}hz`),
+        gain: plain(`${key}gain`) + (follows ? eqMoved(levels[at]) : 0),
+        q: plain(`${key}q`),
+        slope: (plain(`${key}slope`) + 1) * 6,
+        bypass: plain(`${key}bypass`) === 1
+      }
+    })
+  const tenths = (db) => Math.max(-1200, Math.round(db * 10))
+  const sets = ['eq', 'pre', 'post'].map((set) => [set, bandsOf(set)])
+    .filter(([, bands]) => bands.length)
+  return Object.fromEntries(sets.map(([set, bands]) => [set, [
+    PITCHES.map((hz) => tenths(goesIn(hz))),
+    PITCHES.map((hz) => tenths(goesIn(hz) + eqCurve(eqLive(bands), hz)))
+  ]]))
+}
+
 export const STEPS = {
   click: async (tab, [spec]) => {
+    // A tool the header has folded away is still what a scene asks for:
+    // what it does is in Settings too.
+    if (await tab.evaluate(folded(spec))) return
     const point = await at(tab, spec)
     await mouse(tab, 'mouseMoved', point, 'none')
     await mouse(tab, 'mousePressed', point)
@@ -308,6 +395,20 @@ export const STEPS = {
     await mouse(tab, 'mousePressed', point)
     await mouse(tab, 'mouseMoved', { x: point.x + dx, y: point.y + dy })
   },
+  // The pointer over a share of an element's box, for what is read by
+  // pointing. It is told and not moved: taking the shot moves the
+  // browser's own pointer, which would leave again.
+  pointAt: async (tab, [spec, [fx, fy]]) => {
+    await STEPS.away(tab)
+    await tab.evaluate(`(() => {
+      const r = window.find(${JSON.stringify(spec)}).getBoundingClientRect()
+      const [x, y] = [r.left + ${fx} * r.width, r.top + ${fy} * r.height]
+      return document.elementFromPoint(x, y).dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true, clientX: x, clientY: y
+        }))
+    })()`)
+  },
   // The same, and let go.
   clickAt: async (tab, [spec, [fx, fy]]) => {
     const box = await tab.evaluate(`(() => {
@@ -349,6 +450,20 @@ export const STEPS = {
   focus: (tab, [spec]) => tab.evaluate(
     `window.find(${JSON.stringify(spec)}).focus() ?? true`
   ),
+  // `count` notches of the wheel over an element: up for more than
+  // nought, with Shift held if asked.
+  wheel: async (tab, [spec, count, held = {}]) => {
+    const point = await at(tab, spec)
+    for (let i = 0; i < Math.abs(count); i++) {
+      await tab.send('Input.dispatchMouseEvent', {
+        type: 'mouseWheel',
+        ...point,
+        ...(held.shift
+          ? { deltaX: -120 * Math.sign(count), deltaY: 0, modifiers: 8 }
+          : { deltaX: 0, deltaY: -120 * Math.sign(count) })
+      })
+    }
+  },
   // A key by name; `ctrl` and `shift` held with it if asked.
   key: async (tab, [key, held = {}]) => {
     const modifiers = (held.ctrl ? 2 : 0) + (held.shift ? 8 : 0)
@@ -362,10 +477,16 @@ export const STEPS = {
   // The host playing a stereo sound, its middle `mid` loud and its
   // sides `side`, swelling from `from` if that is given; `more` is
   // how long and where the guard is (`soundRun`).
-  sound: (tab, [mid, side, from, more]) => tab.evaluate(
-    `${JSON.stringify(soundRun(mid, side, from ?? side, more))}.forEach((msg) =>
-      window.kit.receive(msg)) ?? true`
-  ),
+  sound: async (tab, [mid, side, from, more]) => {
+    const around = soundAround(await tab.evaluate(`(() => {
+      const { params, meters, values, levels } = window.kit.store.get()
+      return { params, meters, values, levels }
+    })()`))
+    const run = soundRun(mid, side, from ?? side, more)
+      .map((msg) => (Object.keys(around).length ? { ...msg, around } : msg))
+    return tab.evaluate(`${JSON.stringify(run)}.forEach((msg) =>
+      window.kit.receive(msg)) ?? true`)
+  },
   // A setting put at `plain`, in its own terms, where the page keeps
   // its settings: for one with no control on the page to slide.
   set: (tab, [key, plain]) => tab.evaluate(`(() => {
@@ -405,7 +526,10 @@ export const STEPS = {
   tell: (tab, [msg]) => tab.evaluate(
     `window.kit.receive(${JSON.stringify(msg)}) ?? true`
   ),
-  wait: (tab, [ms]) => new Promise((resolve) => setTimeout(resolve, ms))
+  // Many of them, one after the other.
+  told: (tab, [msgs]) => tab.evaluate(
+    `${JSON.stringify(msgs)}.forEach((msg) => window.kit.receive(msg)) ?? true`
+  )
 }
 
 // The box to capture: the union of what `crop` names, padded, inside

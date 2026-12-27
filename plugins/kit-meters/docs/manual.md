@@ -12,7 +12,7 @@ It is free, and it stays free.
 
 Put Kit Meters last on your mix bus, after everything else. Set **Target** to where you are aiming: -14 LUFS for most streaming, -23 for broadcast in Europe, -24 in America. Play the whole track from the start. When it ends, **Integrated** is the track's loudness, and the words beside it say how far over or under the target that is.
 
-Flip **Restart** before each pass, so the count begins where the track does.
+The count begins each time you press play, and stopping keeps what was read. To count from a place in the middle, flip **Restart** as it goes by.
 
 ### The picture
 
@@ -22,23 +22,25 @@ The dark glass is the meter. Three bars, each with its figure in LUFS:
 - **Short term** is the last three seconds: how loud this passage is.
 - **Integrated** is everything since the count began, with the quiet stretches left out so that a pause, or silence before the first note, does not pull the figure down. This is the one a target is met by, and it is drawn brightest.
 
+Momentary and Short term each have a white mark at the **highest** they have been since the count began, with its figure beside the name. A highest is only of a whole stretch, so the first comes after 400 thousandths of a second and the second after three seconds.
+
 The dashed line down all three is the Target. Beside Integrated the words say **on target** within half a unit, or how far **over** or **under**.
 
 ![Aiming for -18, and a little under](images/held.png)
 
-Under the bars, **Range** is how far the loudness moved between the quiet passages and the loud ones, in loudness units (LU): a few for a dense pop mix, ten or more for something with real quiet in it. **True peak** is the highest the wave has reached, including between the samples, where a converter will follow it even though no sample is there. Over -1 dB it says **too high**: that much room is what streaming services ask for, because their encoders overshoot.
+Under the bars, **Range** is how far the loudness moved between the quiet passages and the loud ones, in loudness units (LU): a few for a dense pop mix, ten or more for something with real quiet in it. **True peak** is the highest the wave has reached, including between the samples, where a converter will follow it even though no sample is there. Over -1 dB it says **too high**: that much room is what streaming services ask for, because their encoders overshoot. **PLR**, between the two, is the peak to loudness ratio: how far the true peak stands over Integrated, in LU. A loud, limited master may read 8 or less, and an open, dynamic one 14 or more.
 
 ![Too loud and too high](images/hot.png)
 
-Before any sound has come in, each says **Nothing yet**.
+Before any sound has come in, each says **Nothing yet**, and there is no highest.
 
 ![Before any sound](images/empty.png)
 
-On the left, **Peak** is the ordinary sample peak of what is coming in.
+On the left, **Peak** is the ordinary sample peak of what is coming in. If a sample goes over full scale the last segment under it lights, and how many have is counted in red beside the name. Both stay until you click there. That count is not part of the loudness count, so pressing play does not start it again.
 
 ### Setting things
 
-Drag the Target number, or the line under it, left and right, or drag the picture across. Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click the line to put it back to its default. Double-click the number to type one. Right-click it for its menu: type a value, return to the default, copy, paste, lock it so a preset leaves it alone, or learn a controller for it.
+Drag the Target number, or the line under it, left and right, or drag the picture across. Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click the line to put it back to its default. Double-click the number to type one. Typing `x2`, `/2`, `++3` or `--3` works from what is there. Right-click it for its menu: type a value, return to the default, copy, paste, lock it so a preset leaves it alone, or learn a controller for it.
 
 Beside the name is the preset that is loaded. Press it to open the presets, and **Save as new** keeps your own, as a file under `%APPDATA%\doesdev\Kit Meters\Presets`. Kit Meters comes with four targets: Streaming, Broadcast in Europe, Broadcast in America and Podcast.
 
@@ -52,19 +54,21 @@ At the top right, the arrows undo and redo, and **A B** flips between two sets o
 
 **Target**, from -36 to -6 LUFS in whole units, is the loudness you are aiming for. It changes nothing but where the line is drawn and what Integrated is told against. It opens at -14.
 
-**Restart** starts Integrated, Range and True peak again from now. It is a switch, and it is the flip that counts: on to off restarts just as off to on does. A host can automate it, so an automation point at the start of the track restarts the count every time you play from there. The count also starts again whenever the host resets the plugin.
+**Restart** counts again from now: Integrated, Range, True peak, PLR and both highest. It is a switch, and it is the flip that counts: on to off restarts just as off to on does. Starting to play counts again too, and stopping keeps what was read. A host can automate Restart, so a point at the start of a chorus counts the song from there.
 
 Kit Meters has no bypass, no Mix and no levels of its own: it changes nothing, so there is nothing to switch off, blend or trim. It adds no latency.
 
 ## How it measures
 
-To ITU-R BS.1770 and EBU R 128, the standards the figures are named in, for a left and a right. Integrated uses both of the standard's gates. Range is to EBU Tech 3342. True peak fills the wave in at four points to a sample. It is tested against the EBU's own test signals: a tone at -23 reads -23.0, quiet either side of a programme does not move its figure, and a wave whose top falls between samples is found. Not every one of the EBU's cases is tried, and it measures stereo only.
+To ITU-R BS.1770 and EBU R 128, the standards the figures are named in, for a left and a right. Integrated uses both of the standard's gates. Range is to EBU Tech 3342. True peak fills the wave in at four points to a sample. It is tested against the EBU's own test signals: a tone at -23 reads -23.0, quiet either side of a programme does not move its figure, and a wave whose top falls between samples is found. A tone as long as the window is the highest wherever it starts, for Momentary and for Short term. Every one of the EBU's cases that can be made is tried; the four that are recorded programmes and the one in five channels are not, and it measures stereo only.
 
 ## Troubleshooting
 
-**Integrated does not match another meter.** Check that both began at the same moment: flip Restart and play from the same place. Two meters started a few seconds apart on a track with a quiet intro will differ.
+**Integrated does not match another meter.** Check that both began at the same moment: stop, and play from the same place with the other meter restarted. Two meters started a few seconds apart on a track with a quiet intro will differ.
 
 **Integrated barely moves.** That is what it is for: it is the average of everything so far. Watch Short term for the passage and Momentary for the moment.
+
+**The count does not start again when I play.** The host does not tell plugins when it plays. Flip Restart instead.
 
 **It says Nothing yet while sound plays.** Nothing is reaching it: check it is on the track you are listening to. Sound under -70 LUFS counts as nothing.
 
@@ -98,6 +102,6 @@ This all stays on your computer, in the folder `%APPDATA%\doesdev\Songs`. Kit Me
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end. **Same value**, where the panel starts, keeps them at one value. **Same distance** lets each stand where it is and moves them together, and one that meets the end of its range goes back to its distance when there is room.
 
 Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project. Each instance is listed by the track it is on and then its plugin, as in "Drum Bus, Undertow". Where a host does not tell a plugin its track, or two would read alike, they are numbered in the order they were added.

@@ -1,8 +1,16 @@
-/* Kit Room's own look, over the kit's. Nine settings sit in one row
+/* Kit Room's own look, over the kit's. Ten settings sit in one row
    rather than the kit's four: the five times in order of pitch, then
-   the room's size and wander, then the way out. The gap between them
-   is narrower than the kit's. */
+   how long the room waits, its size and its wander, then the way out.
+   The gap between them is narrower than the kit's, and each column is
+   as wide as what it has to say: "250 ms" and "-24.0 dB" are longer
+   than any time. */
 .room-values {
-  grid-template-columns: repeat(9, minmax(0, 1fr));
-  column-gap: 8px;
+  grid-template-columns:
+    repeat(5, minmax(0, 0.95fr)) minmax(0, 1.2fr)
+    repeat(3, minmax(0, 1fr)) minmax(0, 1.3fr);
+  column-gap: 6px;
 }
+
+/* Where the numbers are largest, ten in a row would each be fitted by a
+   different amount. A little smaller, and the times are all one size. */
+:root[data-density='roomy'] .room-values { --num: 38px; }

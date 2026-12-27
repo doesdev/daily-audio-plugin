@@ -355,6 +355,7 @@ impl Plugin for Ballast {
             })
         });
         // What is followed is set and left: once a block.
+        self.follow.shape(&block.followed_bands());
         self.follow.set(
             block.choice(KEY_OF),
             block.value(KEY_FROM),
@@ -416,8 +417,8 @@ impl Plugin for Ballast {
                 // Matched to the sound as it came, before it was
                 // pushed in.
                 let unpushed = dry / gain_in.max(1e-6);
-                came += unpushed * unpushed;
-                made += *out * *out;
+                came += self.matcher.came(ch, unpushed);
+                made += self.matcher.made(ch, *out);
             }
             let gain = self.matcher.next(came, made, matching) * output;
             // Hearing what is followed is for setting it by ear: it

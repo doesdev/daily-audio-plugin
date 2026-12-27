@@ -202,7 +202,10 @@ fn matched_it_goes_out_as_loud_as_it_came_in_however_hard_it_is_pushed() {
     let input: Vec<f32> = (0..RATE as usize * 3)
         .map(|i| 0.25 * (i as f32 * 0.03).sin())
         .collect();
-    let last = |x: &[f32]| rms(&x[x.len() - RATE as usize..]);
+    let last = |x: &[f32]| {
+        let x = &x[x.len() - RATE as usize..];
+        signals::loudness(RATE, [x, x])
+    };
     let came = last(&input);
     for push in [0.0, 12.0, 24.0] {
         let settings = [

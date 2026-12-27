@@ -1,12 +1,13 @@
 //! The one trait a plugin implements, and the spec the format crates
 //! and the editor read from it.
 
-use crate::Param;
+use crate::eq::{self, KEY_IDS, KEY_ROWS};
 use crate::keep::{Built, Parts};
 use crate::look::TryOut;
 use crate::runner::Block;
 use crate::send;
 use crate::side::{Common, Side};
+use crate::{KEY_FROM, Param};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
@@ -331,10 +332,13 @@ pub struct Adopted {
 #[derive(Debug, Clone, Copy)]
 pub struct Spec {
     pub info: &'static Info,
-    /// The plugin's own settings, and after them the kit's: what it
-    /// sends, and where its sidechains come from (`send`).
+    /// The plugin's own settings, and after them the kit's: the bands
+    /// in front of what it follows (`KEY_BANDS`), if it can narrow
+    /// that, then what it sends, and where its sidechains come from
+    /// (`send`).
     pub params: &'static [Param],
-    /// How many of them are the plugin's own.
+    /// How many of them are its sound: the plugin's own, and the
+    /// bands. The rest are how it sits in a project.
     pub own: usize,
     /// Whether it is a sender and nothing else.
     pub sender: bool,
@@ -368,19 +372,46 @@ const fn keys_of<P: Plugin>() -> u32 {
     }
 }
 
+// Whether two keys are one: `==` is not for constants.
+const fn same(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    let mut k = 0;
+    while k < a.len() && k < b.len() && a[k] == b[k] {
+        k += 1;
+    }
+    k == a.len() && k == b.len()
+}
+
+/// How many settings the bands in front of what `P` follows are: none
+/// for one that cannot narrow what it follows.
+pub(crate) const fn key_rows<P: Plugin>() -> usize {
+    let mut k = 0;
+    while k < P::PARAMS.len() {
+        if same(P::PARAMS[k].key, KEY_FROM) {
+            return KEY_ROWS;
+        }
+        k += 1;
+    }
+    0
+}
+
 // A plugin's settings with the kit's own after them. They are laid in
 // `LONG` rows, as a constant's length cannot be worked out from `P`.
 struct Rows<P, const LONG: usize>(std::marker::PhantomData<P>);
 
 impl<P: Plugin, const LONG: usize> Rows<P, LONG> {
-    const COUNT: usize = P::PARAMS.len() + send::SEND_ROWS + keys_of::<P>() as usize;
+    const OWN: usize = P::PARAMS.len() + key_rows::<P>();
+    const COUNT: usize = Self::OWN + send::SEND_ROWS + keys_of::<P>() as usize;
     const ALL: [Param; LONG] = {
         let mut all = [send::row(0, false); LONG];
         let mut k = 0;
         while k < Self::COUNT && k < LONG {
-            all[k] = match k < P::PARAMS.len() {
-                true => P::PARAMS[k],
-                false => send::row(k - P::PARAMS.len(), P::SENDER),
+            all[k] = if k < P::PARAMS.len() {
+                P::PARAMS[k]
+            } else if k < Self::OWN {
+                eq::key_row(k - P::PARAMS.len())
+            } else {
+                send::row(k - Self::OWN, P::SENDER)
             };
             k += 1;
         }
@@ -409,7 +440,7 @@ impl Spec {
         Self {
             info: P::INFO,
             params: rows::<P>(),
-            own: P::PARAMS.len(),
+            own: Rows::<P, 64>::OWN,
             sender: P::SENDER,
             meters: P::METERS,
             assets: P::ASSETS,
@@ -505,8 +536,10 @@ impl Spec {
                 ));
             }
         }
+        let bands = |p: &Param| p.id & !0xff == KEY_IDS && p.group == "Followed";
         let own = self.params.iter().take(self.own).chain(self.meters);
-        for p in own.filter(|p| p.id & !0xff == send::SEND_IDS) {
+        let kits = |p: &&Param| [send::SEND_IDS, KEY_IDS].contains(&(p.id & !0xff));
+        for p in own.filter(|p| !bands(p)).filter(kits) {
             out.push(format!("{}: id {} is one of the kit's", p.key, p.id));
         }
         for p in self.params.iter().filter(|p| p.read_only()) {

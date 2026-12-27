@@ -100,7 +100,7 @@ impl Core {
         self.shared.scope().links.set_track(&name.to_string_lossy());
     }
 
-    fn host_extension<T>(&self, id: &CStr) -> Option<(&clap_host, &T)> {
+    pub fn host_extension<T>(&self, id: &CStr) -> Option<(&clap_host, &T)> {
         let host = unsafe { self.host.as_ref() }?;
         let get = host.get_extension?;
         let ext = unsafe { get(host, id.as_ptr()) } as *const T;
@@ -142,8 +142,12 @@ pub fn create<P: Plugin>(
 ) -> *const clap_plugin {
     let spec = Spec::of::<P>();
     let shared = Arc::new(Shared::new(&spec));
-    // A new instance starts from whatever a person has kept as
-    // their default, and can keep one in the same place.
+    // A new instance opens with the preset a person has chosen for
+    // it, and whatever they have kept as a default for one setting
+    // holds over that. It can keep one in the same place.
+    if let Some(dir) = kit_webui::presets::dir(&spec) {
+        kit_webui::presets::start(&spec, &dir, &shared);
+    }
     let defaults = kit::defaults::dir();
     if let Some(dir) = &defaults {
         kit::defaults::apply(dir, &shared, &spec);

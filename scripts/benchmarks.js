@@ -191,7 +191,7 @@ const RUST = [
   'kit/core/src/send.rs', 'kit/webui/src/bridge.rs',
   'kit/store/tests/store.rs', 'kit/store-client/tests/front.rs',
   'setup/src/install.rs', 'kit/webui/src/choices.rs',
-  'kit/webui/src/themes.rs',
+  'kit/webui/src/themes.rs', 'kit/webui/src/pitches.rs',
   'kit/clap/src/transport.rs', 'kit/vst3/src/transport.rs',
   'kit/test/tests/keeps.rs', 'kit/core/src/keep.rs', 'kit/core/src/side.rs',
   'kit/test/tests/several.rs',
@@ -202,7 +202,7 @@ const RUST = [
   'kit/vst3/tests/host.rs', 'kit/clap/tests/host.rs',
   'kit/dsp/src/level_match.rs', 'kit/dsp/src/mid_side.rs',
   'kit/dsp/src/tube.rs', 'kit/dsp/src/transformer.rs',
-  'kit/dsp/src/coupling.rs',
+  'kit/dsp/src/coupling.rs', 'kit/dsp/src/alone.rs',
   'kit/core/src/link.rs', 'kit/core/src/denormal.rs',
   'kit/test/tests/teeth.rs', 'kit/test/tests/again.rs', 'kit/test/src/lib.rs',
   'kit/core/src/look.rs', 'kit/probe/src/against.rs',
@@ -223,7 +223,9 @@ const RUST = [
   'kit/dsp/src/band_ride.rs', 'kit/dsp/src/follower.rs',
   'kit/dsp/src/dither.rs', 'kit/dsp/src/frames.rs', 'kit/dsp/src/partials.rs',
   'kit/dsp/src/habit.rs', 'kit/core/src/round.rs',
-  'kit/clap/src/gui.rs', 'kit/webui/src/drag.rs'
+  'kit/clap/src/menu.rs', 'kit/vst3/src/menu.rs', 'kit/webui/src/hosted.rs',
+  'kit/clap/src/gui.rs', 'kit/webui/src/drag.rs', 'kit/webui/src/sizes.rs',
+  'kit/clap/tests/sized.rs', 'kit/vst3/tests/sized.rs'
 ]
 
 export const allProblems = () => {

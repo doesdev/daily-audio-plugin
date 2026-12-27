@@ -2,7 +2,7 @@
 //! nothing: a deliberately bad plugin for each, and a good one that
 //! passes them all.
 
-use kit::{Block, Info, Param, Plugin, Role, range};
+use kit::{Block, Info, Param, Plugin, Role, meter, range};
 use kit_test::checks;
 
 #[global_allocator]
@@ -757,7 +757,8 @@ fn when_playing_that_the_host_never_hears_of_is_caught() {
 
 // A sidechain with the kit's settings for it. `F` 1 follows what they
 // say through `kit_dsp::Follow`, as every plugin should; 0 has the
-// settings and follows the whole sidechain whatever they are set to.
+// settings and follows the whole sidechain whatever they are set to; 2
+// follows all but the bands the kit puts in front.
 struct Keyed<const F: u8> {
     follow: kit_dsp::Follow,
 }
@@ -785,8 +786,11 @@ impl<const F: u8> Plugin for Keyed<F> {
     }
 
     fn process(&mut self, block: &mut Block) {
+        if F == 1 {
+            self.follow.shape(&block.followed_bands());
+        }
         match F {
-            1 => self
+            1 | 2 => self
                 .follow
                 .set(block.choice(1), block.value(2), block.value(3)),
             _ => self
@@ -833,13 +837,19 @@ fn hearing_something_other_than_what_is_followed_is_caught() {
     checks::hearing_what_is_followed_plays_it::<Keyed<0>>();
 }
 
+#[test]
+#[should_panic(expected = "off what is followed")]
+fn a_sidechain_that_leaves_out_its_bands_is_caught() {
+    checks::hearing_what_is_followed_plays_it::<Keyed<2>>();
+}
+
 // A sidechain with a switch of its own and none of the kit's settings
 // for what it follows.
 struct Unfiltered;
 
 impl Plugin for Unfiltered {
     const CATEGORY: kit::Category = kit::Category::Tools;
-    const INFO: &'static Info = &info("dev.kit.unfiltered", 312);
+    const INFO: &'static Info = &info("dev.kit.unfiltered", 313);
     const PARAMS: &'static [Param] = &[kit::key(1)];
     const KEY_IN: u32 = 2;
 
@@ -873,6 +883,7 @@ impl<const OVER: bool> Plugin for Levelled<OVER> {
     const CATEGORY: kit::Category = kit::Category::Tools;
     const INFO: &'static Info = &info("dev.kit.levelled", 300 + OVER as u32);
     const PARAMS: &'static [Param] = &[kit::input_level(0), kit::output_level(1)];
+    const METERS: &'static [Param] = &[meter(2, "level", "Out")];
 
     fn new() -> Self {
         Self
@@ -883,13 +894,29 @@ impl<const OVER: bool> Plugin for Levelled<OVER> {
     fn process(&mut self, block: &mut Block) {
         let asked = kit::level::db_to_gain(block.value(0) + block.value(1));
         let gain = asked * if OVER { 40.0 } else { 1.0 };
+        let mut loudest = 0.0f32;
         for ch in 0..block.outputs() {
             let (input, output) = block.io(ch);
             output
                 .iter_mut()
                 .zip(input)
                 .for_each(|(o, i)| *o = i * gain);
+            loudest = loudest.max(kit::level::peak(output));
         }
+        block.meter(0, kit::level::to_fraction(loudest));
+    }
+}
+
+#[test]
+fn a_picture_of_a_sound_over_full_scale_says_how_far_over_as_the_editor_does() {
+    // Full scale, turned up by nothing, by 6 dB and down by 6.
+    for (output, said) in [(0.0, "\"0\""), (6.0, "\"+6.0\""), (-6.0, "\"-6\"")] {
+        let told =
+            kit_test::scenes::tells::<Levelled<false>>(48_000.0, &[1.0; 48_000], &[(1, output)]);
+        assert!(
+            told.ends_with(&format!("[{said}]}}]")),
+            "{output} dB: {told}"
+        );
     }
 }
 
@@ -936,4 +963,61 @@ impl Plugin for Shout {
 #[should_panic(expected = "everything up")]
 fn a_setting_of_its_own_that_shouts_is_still_caught() {
     checks::output_is_finite::<Shout>();
+}
+
+// An equaliser before what a plugin does, of one band, whose picture
+// is told what goes round it: rightly, not at all, or with what comes
+// out as what went in.
+struct Beside<const F: u8>(kit_dsp::Eq);
+
+const TOLD: u8 = 0;
+const UNTOLD: u8 = 1;
+const TOLD_WRONG: u8 = 2;
+
+impl<const F: u8> Plugin for Beside<F> {
+    const CATEGORY: kit::Category = kit::Category::Eq;
+    const INFO: &'static Info = &info("dev.kit.beside", 310 + F as u32);
+    const PARAMS: &'static [Param] =
+        &kit::eq_bands::<{ kit::EQ_BAND_SETTINGS }>(kit::EqSet::Before, 0);
+
+    fn new() -> Self {
+        Self(kit_dsp::Eq::new(48_000.0))
+    }
+
+    fn prepare(&mut self, rate: f32, _max_block: usize) {
+        self.0 = kit_dsp::Eq::new(rate);
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        self.0
+            .set(0, &kit_dsp::EqBand::read(|i| block.value(i), 0, 0.0));
+        for i in 0..block.frames() {
+            let before = (block.input(0)[i], block.input(1)[i]);
+            let after = self.0.next(before.0, before.1);
+            match F {
+                TOLD => block.around(kit::EqSet::Before, i, before, after),
+                TOLD_WRONG => block.around(kit::EqSet::Before, i, after, after),
+                _ => {}
+            }
+            block.output(0)[i] = after.0;
+            block.output(1)[i] = after.1;
+        }
+    }
+}
+
+#[test]
+fn an_equaliser_whose_picture_is_told_what_goes_round_it_passes() {
+    checks::what_goes_either_side_of_an_equaliser_is_what_it_does::<Beside<TOLD>>();
+}
+
+#[test]
+#[should_panic(expected = "nothing was said to go into it")]
+fn an_equaliser_whose_picture_is_told_nothing_is_caught() {
+    checks::what_goes_either_side_of_an_equaliser_is_what_it_does::<Beside<UNTOLD>>();
+}
+
+#[test]
+#[should_panic(expected = "louder coming out, not 9")]
+fn an_equaliser_whose_picture_is_told_the_wrong_sound_is_caught() {
+    checks::what_goes_either_side_of_an_equaliser_is_what_it_does::<Beside<TOLD_WRONG>>();
 }

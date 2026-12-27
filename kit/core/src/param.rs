@@ -2,7 +2,7 @@
 //! meter it can only read. Hosts and the editor deal in normalized
 //! values, 0 to 1; `plain` is the value in the setting's own terms.
 
-use crate::level::fraction_to_db;
+use crate::{level, typed};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -19,7 +19,9 @@ pub enum Kind {
         unit: &'static str,
         skew: f64,
     },
-    /// A meter: a level along `level::to_fraction`. Read-only.
+    /// A meter: a level along `level::to_fraction`. Read-only. An
+    /// editor is told it past 1 where the sound is past full scale; a
+    /// host, to which it is a parameter, never is.
     Level,
     /// A meter: any fraction the plugin reports. Read-only.
     Fraction,
@@ -44,6 +46,9 @@ pub struct Param {
     /// For a range: what it is called at its lowest value, where that
     /// is not a number but the thing being off. Empty for none.
     pub floor: &'static str,
+    /// For a level meter: whether it is a gain, which is news when it
+    /// falls (`Param::dips`).
+    pub dips: bool,
 }
 
 const OFF_ON: [&str; 2] = ["Off", "On"];
@@ -75,6 +80,7 @@ pub const fn range(
         kind,
         default,
         floor: "",
+        dips: false,
     }
 }
 
@@ -97,6 +103,7 @@ pub const fn list(
         kind: Kind::List(choices),
         default: default as f64,
         floor: "",
+        dips: false,
     }
 }
 
@@ -124,8 +131,8 @@ pub const fn bypass(id: u32) -> Param {
 /// came in.
 pub const MIX: &str = "mix";
 
-/// The key of the setting that holds the level going out to the level
-/// coming in.
+/// The key of the setting that holds how loud the sound goes out to how
+/// loud it came in.
 pub const MATCH: &str = "match";
 
 /// How much of what goes out is the effect, 0 to 100%: every effect
@@ -203,13 +210,13 @@ pub const fn band_mix(id: u32, n: usize) -> Param {
 }
 
 /// Level matching, Off or On: every effect it makes sense for has one,
-/// with this key. On, the level going out is held to the level coming
+/// with this key. On, how loud it goes out is held to how loud it came
 /// in, so a change is judged by its tone. `kit_dsp::Match` does the
 /// work in the plugin's `process`, before its output trim; the header
 /// shows it beside the bypass.
 pub const fn level_match(id: u32) -> Param {
     toggle(id, MATCH, "Match", "Output", false).about(
-        "Holds the level going out to the level coming in, so a change is heard as tone, not as louder",
+        "Holds how loud it goes out to how loud it came in, so a change is heard as tone, not as louder",
     )
 }
 
@@ -869,6 +876,7 @@ pub const fn meter(id: u32, key: &'static str, title: &'static str) -> Param {
         kind: Kind::Level,
         default: 0.0,
         floor: "",
+        dips: false,
     }
 }
 
@@ -981,6 +989,28 @@ impl Param {
         }
     }
 
+    /// For a level meter that tells a gain, such as what a ceiling
+    /// takes off: of several readings between two looks it is the least
+    /// that is shown, where any other level shows the loudest. Without
+    /// it an editor would be told the moment in which least was taken.
+    pub const fn dips(mut self) -> Self {
+        self.dips = true;
+        self
+    }
+
+    /// A reading of a level as it is kept until somebody looks: of
+    /// several, the one to show is the largest of these. Never nought,
+    /// which is for nothing told.
+    pub fn kept(&self, told: f64) -> u64 {
+        let bits = told.max(0.0).to_bits() | 1;
+        if self.dips { !bits } else { bits }
+    }
+
+    /// The reading `kept` made, or `None` where there was none.
+    pub fn from_kept(&self, bits: u64) -> Option<f64> {
+        (bits != 0).then(|| f64::from_bits(if self.dips { !bits } else { bits }))
+    }
+
     /// Whether this is the plugin's own bypass.
     pub fn is_bypass(&self) -> bool {
         self.key == BYPASS && self.is_list()
@@ -988,6 +1018,11 @@ impl Param {
 
     pub fn is_list(&self) -> bool {
         matches!(self.kind, Kind::List(_))
+    }
+
+    /// Whether it is a meter of how loud something is.
+    pub fn is_level(&self) -> bool {
+        matches!(self.kind, Kind::Level)
     }
 
     pub fn read_only(&self) -> bool {
@@ -1034,6 +1069,18 @@ impl Param {
         self.normalized(self.default)
     }
 
+    /// A meter's reading as far as it is told: a level past full scale
+    /// by how far, anything else from 0 to 1.
+    pub fn told(&self, reading: f64) -> f64 {
+        reading.clamp(
+            0.0,
+            match self.kind {
+                Kind::Level => level::MOST_TOLD,
+                _ => 1.0,
+            },
+        )
+    }
+
     pub fn display(&self, norm: f64) -> String {
         match self.kind {
             Kind::List(names) => names[self.index(norm).min(names.len() - 1)].to_string(),
@@ -1047,12 +1094,15 @@ impl Param {
                 format!("{:.*} {unit}", decimals, self.plain(norm))
             }
             Kind::Level if norm <= 0.0 => "silent".to_string(),
-            Kind::Level => format!("{:.0} dB", fraction_to_db(norm)),
+            Kind::Level => format!("{} dB", level::says(norm)),
             Kind::Fraction => format!("{:.0}%", norm.clamp(0.0, 1.0) * 100.0),
         }
     }
 
-    /// The normalized value for text a person typed, or `None`.
+    /// The normalized value for text a person typed, or `None`: a
+    /// number with its unit or without, `8k`, `0.2 s` for a setting in
+    /// milliseconds, a note for one in hertz (`typed`), or a choice by
+    /// name. A number out of range is refused, for the host to say so.
     pub fn parse(&self, text: &str) -> Option<f64> {
         let text = text.trim();
 
@@ -1066,12 +1116,7 @@ impl Param {
             {
                 Some(0.0)
             }
-            Kind::Range { lo, hi, unit, .. } => text
-                .strip_suffix(unit)
-                .unwrap_or(text)
-                .trim()
-                .parse::<f64>()
-                .ok()
+            Kind::Range { lo, hi, unit, .. } => typed::number(text, unit, (lo, hi))
                 .filter(|v| (lo..=hi).contains(v))
                 .map(|v| self.normalized(v)),
             Kind::Level | Kind::Fraction => None,
@@ -1082,6 +1127,7 @@ impl Param {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::level::MOST_TOLD;
 
     const CUTOFF: Param = range(
         0,
@@ -1333,6 +1379,34 @@ mod tests {
     }
 
     #[test]
+    fn what_a_person_types_comes_to_what_the_page_makes_of_it() {
+        let table = include_str!("../tests/typed.txt");
+        let lines = table.lines().filter(|l| !l.starts_with('#'));
+        let mut read = 0;
+        for line in lines {
+            let mut cells = line.split('|');
+            let row = cells.next().unwrap();
+            let (text, want) = (cells.next().unwrap(), cells.next().unwrap().trim());
+            let mut row = row.split(' ');
+            let mut bound = || row.next().unwrap().parse::<f64>().unwrap();
+            let (lo, hi) = (bound(), bound());
+            let unit: &'static str = row.next().unwrap().to_string().leak();
+            let param = range(1, "x", "X", "", (lo, hi, lo), unit);
+            let got = param.parse(text).map(|norm| param.plain(norm));
+            match want {
+                "-" => assert_eq!(got, None, "{line}"),
+                want => {
+                    let want: f64 = want.parse().unwrap();
+                    let near = got.is_some_and(|v| (v - want).abs() < 1e-3);
+                    assert!(near, "{line}: {got:?}");
+                }
+            }
+            read += 1;
+        }
+        assert!(read > 40, "{read} lines");
+    }
+
+    #[test]
     fn a_mix_by_band_is_twelve_settings_with_keys_of_their_own() {
         let all: Vec<Param> = std::iter::once(band_count(30))
             .chain((1..=5).map(|n| band_border(30 + n as u32, n)))
@@ -1372,7 +1446,42 @@ mod tests {
         assert!(level.read_only() && !MIX.read_only());
         assert_eq!(level.display(0.0), "silent");
         assert_eq!(level.display(0.5), "-30 dB");
+        assert_eq!(level.display(1.0), "0 dB");
+        assert_eq!(level.display(1.0 + 3.2 / 60.0), "+3.2 dB");
         assert_eq!(level.fraction().display(0.5), "50%");
         assert_eq!(level.parse("-30 dB"), None);
+    }
+
+    #[test]
+    fn of_several_readings_a_level_keeps_the_loudest_and_a_gain_the_least() {
+        let readings = [0.9, 0.4, 1.1, 0.7];
+        let shown = |row: Param| {
+            let most = readings.iter().map(|&told| row.kept(told)).max();
+            row.from_kept(most.expect("some")).expect("one was told")
+        };
+        let level = meter(9, "out", "Output");
+        assert!((shown(level) - 1.1).abs() < 1e-9);
+        assert!((shown(level.dips()) - 0.4).abs() < 1e-9);
+        for row in [level, level.dips()] {
+            assert_eq!(row.from_kept(0), None, "nothing told is nothing");
+            assert!(row.from_kept(row.kept(0.0)).expect("told") < 1e-9);
+        }
+    }
+
+    #[test]
+    fn a_level_is_told_past_full_scale_and_a_share_is_not() {
+        let level = meter(9, "out", "Output");
+        let cases = [
+            (level, 1.2, 1.2),
+            (level, 9.0, MOST_TOLD),
+            (level, -1.0, 0.0),
+        ];
+
+        for (p, reading, want) in cases {
+            assert_eq!(p.told(reading), want, "{reading}");
+        }
+        assert_eq!(level.fraction().told(1.2), 1.0);
+        // What a host is given of it is a parameter, from 0 to 1.
+        assert_eq!((level.plain(1.2), level.normalized(1.2)), (1.0, 1.0));
     }
 }

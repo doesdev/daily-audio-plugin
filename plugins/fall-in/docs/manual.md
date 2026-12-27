@@ -52,7 +52,7 @@ The numbers are the controls. Drag a number, or the line under it, left and righ
 
 You can also drag on the glass itself: across for Settle, up for Pull.
 
-Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. **Balance** and **Output** rest in the middle of their ranges, so their lines fill from their defaults.
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. A pitch can be a note, `A4`. Typing `x2`, `/2`, `++3` or `--3` works from what is there. **Balance** and **Output** rest in the middle of their ranges, so their lines fill from their defaults.
 
 The settings are on three tabs, **Pull**, **Ring** and **Level**; each tab's small bars show its settings even while another is open. The foot of the sheet says what the control under the pointer does.
 
@@ -140,7 +140,7 @@ The meters beside them are the peak levels of the **Mid** and the **Side**.
 
 ### Stereo
 
-Under the Listen buttons a line shows how alike the left and the right are, from -1 to +1, with the number beside it, measured over the last third of a second. It is only read. The round button before it opens the Stereo sheet, which draws left against right and has the levels of the middle and the sides.
+Under the Listen buttons a line shows how alike the left and the right are, from -1 to +1, with the number beside it, measured over the last third of a second. It is only read. The round button before it opens the Stereo sheet, which draws left against right and has the levels of the middle and the sides. Under it **Leans** says which side is louder and by how much, over the same third of a second: L 2.0 is the left by 2 dB. The ends of its line are 12 dB, and the number goes on past them.
 
 **Sides from** keeps bass in the middle. Below the frequency you set, up to 300 Hz, the sides are taken away and the middle is left at its full level. At its lowest it reads Off and does nothing at all.
 
@@ -184,4 +184,4 @@ This all stays on your computer, in the folder `%APPDATA%\doesdev\Songs`. Fall I
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. From then on, moving the setting in any of them moves it in all, in its own units. Links are saved with your project.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. From then on, moving the setting in any of them moves it in all, in its own units. Links are saved with your project. **Same value**, where the panel starts, keeps them at one value. **Same distance** lets each stand where it is and moves them together, and one that meets the end of its range goes back to its distance when there is room.

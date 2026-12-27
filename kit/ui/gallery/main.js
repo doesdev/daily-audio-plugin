@@ -10,6 +10,9 @@ import {
   span, pairs, pad, notice, menu, toggle, column, listen, flag, levelled,
   follows, equaliser, eitherSide, attach, sweep
 } from './kit/kit.js'
+import {
+  dbOf, footWords, levelLane, limitPicture, takenHang, wordsAt
+} from './kit/limit.js'
 
 const page = new URLSearchParams(window.location.search).get('page') ?? 'main'
 
@@ -37,6 +40,48 @@ const curve = (ui) => (pen) => {
     else ctx.moveTo(t * width, y)
   })
   ctx.stroke()
+}
+
+// A ceiling at -6 dB: what comes to it, what goes on, and what is taken.
+const HELD_DB = -6
+const limited = (ui) => {
+  const took = (at) => at(ui.m.input) > 0 && at(ui.m.level) > 0
+    ? dbOf(at(ui.m.input)) - dbOf(at(ui.m.level))
+    : 0
+  const draw = (pen) => {
+    const { width, height } = pen
+    const came = pen.past(ui.m.input)
+    const went = pen.past(ui.m.level)
+    const playing = came.some((level) => level > 0)
+    const base = height - 88
+    const line = base + 12
+    pen.ctx.textBaseline = 'alphabetic'
+    wordsAt(pen, 'Ceiling', 0, 12, { weight: 500, color: pen.ink })
+    wordsAt(pen, `${HELD_DB.toFixed(1)} dB`, width, 12, { right: true })
+    levelLane(pen, { left: 0, right: width, top: 20, bottom: base }, {
+      name: 'Ceiling',
+      came: playing ? came : [],
+      went: playing ? went : [],
+      took: pen.past(took),
+      mark: HELD_DB
+    })
+    const after = wordsAt(pen, 'Taken', 0, line + 12,
+      { weight: 500, color: pen.ink })
+    if (playing) pen.mostAt(after + 10, line + 12)
+    takenHang(pen, {
+      left: 0, right: width, top: line + 18, bottom: line + 58
+    }, playing ? pen.past((at) => 1 - took(at) / 60, { least: true }) : [], {
+      name: 'Taken', came, went
+    })
+    footWords(pen, playing
+      ? 'Dim: as it comes in. Solid: as it goes on. Dashed: the ceiling.'
+      : 'Play something: what the ceiling takes is drawn here.')
+  }
+  return limitPicture(ui, draw, {
+    label: 'What comes to the ceiling and what goes on. Drag for Drive',
+    taken: took,
+    drag: { y: ui.p.drive }
+  })
 }
 
 const pick = (ui, keys) => keys.split(' ').map((key) => ui.p[key])
@@ -76,6 +121,16 @@ const PAGES = {
         value(ui.p.mix, { ui }),
         value(ui.p.output, { ui, bipolar: true })),
       foot(ui, choice(ui.p.shape, { ui })))
+  ],
+  limit: (ui) => [
+    glass(
+      header(ui, { note: 'A limiter\'s picture' }),
+      stage(
+        readouts(meter(ui.m.input, { title: 'In' }), meter(ui.m.level)),
+        limited(ui))),
+    sheet(
+      values(value(ui.p.drive, { ui }), value(ui.p.output, { ui })),
+      foot(ui))
   ],
   levels: (ui) => [
     glass(

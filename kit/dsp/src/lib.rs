@@ -16,6 +16,7 @@
 #![allow(unknown_lints)]
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
+mod alone;
 mod band_ride;
 mod bands;
 mod ceiling;
@@ -30,6 +31,7 @@ mod frames;
 mod habit;
 mod held;
 mod inductor;
+mod lag;
 mod least;
 mod level_match;
 mod loudness;
@@ -53,6 +55,7 @@ mod tube;
 mod valve_loop;
 mod wait;
 
+pub use alone::{Alone, Part};
 pub use band_ride::{BandRide, RIDE_BANDS, RideShape};
 pub use bands::{
     BandMix, Bands, Fft, LANES, LATENCIES_MS, LOWEST_HZ, MOST_BANDS, NARROWEST_HZ, WAITS,
@@ -75,14 +78,15 @@ pub use inductor::{
     COIL_FLOOR, CoilBand, CoilKind, CoilShape, Coils, Inductor, MOST_Q, Winding, coil_fill,
     coil_push,
 };
+pub(crate) use lag::{Breaks, Lag};
 pub use least::{Depth, LeastChange, TONE};
 pub use level_match::Match;
 pub use loudness::{Loudness, SILENT};
 pub use mid_side::{BOTH, MID, MidSide, SIDE, SideCut, decode, encode, leak_db, mid_side_gains};
-pub use oversample::{Bend, FLOOR, Halved, MOST, Need, Oversampled, Twice, dot};
+pub use oversample::{Bend, FLOOR, Halved, MOST, Need, Oversampled, Reach, Twice, dot};
 pub use partials::{PartialShape, find_partials};
 pub use pitch::{Pitch, PitchRead};
-pub use reverb::{Decay, Point, Reverb, Room};
+pub use reverb::{Decay, PREDELAY_MS, Point, Predelay, Reverb, Room};
 pub use shift::{SHIFT, Shift};
 pub use smooth::Smooth;
 pub use stillness::{REST_HELD, REST_KEEP, REST_MOVING, STILL_SURE, Stillness};

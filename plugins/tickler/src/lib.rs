@@ -394,8 +394,8 @@ impl Plugin for Tickler {
                 // Matched to the sound as it came, before it was
                 // pushed in.
                 let unpushed = dry / gain_in.max(1e-6);
-                into_match += unpushed * unpushed;
-                made += *out * *out;
+                into_match += self.matcher.came(ch, unpushed);
+                made += self.matcher.made(ch, *out);
             }
             // The two sides' capacitors, joined by Tie.
             if tie > 0.0 {

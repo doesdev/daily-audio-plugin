@@ -1,6 +1,7 @@
 //! Settings and meters as every thread may read them: the host's
 //! automation, the editor and the audio thread meet here, with no lock.
 
+use crate::link::Tied;
 use crate::{Scope, Spec};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
@@ -21,7 +22,7 @@ pub struct Shared {
 impl Shared {
     pub fn new(spec: &Spec) -> Self {
         let scope = Arc::<Scope>::default();
-        scope.sends.know(spec);
+        scope.know(spec);
         Self {
             values: spec
                 .defaults()
@@ -102,17 +103,17 @@ impl Shared {
         }
     }
 
-    /// The group each setting is linked in, for saving.
-    pub fn links(&self) -> Vec<u64> {
+    /// How each setting is linked, for saving.
+    pub fn links(&self) -> Vec<Tied> {
         (0..self.values.len())
-            .map(|i| self.scope.links.group(i))
+            .map(|i| self.scope.links.tied(i))
             .collect()
     }
 
     /// Puts back what was saved.
-    pub fn set_links(&self, groups: &[u64]) {
-        for (index, &group) in groups.iter().enumerate() {
-            self.scope.links.set_group(index, group);
+    pub fn set_links(&self, ties: &[Tied]) {
+        for (index, &tie) in ties.iter().enumerate() {
+            self.scope.links.set_tied(index, tie);
         }
     }
 

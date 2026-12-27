@@ -42,7 +42,7 @@ The numbers are the controls. Drag a number, or the line under it, left and righ
 
 You can also drag on the glass itself: across for Leak, up for Regeneration.
 
-Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. **Balance** and **Output** rest in the middle of their ranges, so their lines fill from their defaults.
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. A pitch can be a note, `A4`. Typing `x2`, `/2`, `++3` or `--3` works from what is there. **Balance** and **Output** rest in the middle of their ranges, so their lines fill from their defaults.
 
 The settings are on three tabs, **Quench**, **Playing** and **Sides**; each tab's small bars show its settings even while another is open. The foot of the sheet says what the control under the pointer does.
 
@@ -122,7 +122,7 @@ Each note is kept in tune as it plays: a tank this loosely tuned is pulled flat 
 
 ### Stereo
 
-Under the Listen buttons a line shows how alike the left and the right are, from -1 to +1, with the number beside it, measured over the last third of a second. At +1 both sides carry the same sound; near 0 they have little in common; below 0 they work against each other, and the dot and the number turn red. It is only read.
+Under the Listen buttons a line shows how alike the left and the right are, from -1 to +1, with the number beside it, measured over the last third of a second. At +1 both sides carry the same sound; near 0 they have little in common; below 0 they work against each other, and the dot and the number turn red. It is only read. Under it **Leans** says which side is louder and by how much, over the same third of a second: L 2.0 is the left by 2 dB. The ends of its line are 12 dB, and the number goes on past them.
 
 The round button before the line opens the Stereo sheet. Its picture draws left against right, turned so that a sound in the middle stands upright and a sound on the sides alone lies flat. Beside it are **Alike**, the peak levels of the **Middle** and the **Sides**, and **Mono**, which plays the middle alone.
 
@@ -204,4 +204,4 @@ This all stays on your computer, in the folder `%APPDATA%\doesdev\Songs`. Quench
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. From then on, moving the setting in any of them moves it in all, in its own units. Links are saved with your project.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. From then on, moving the setting in any of them moves it in all, in its own units. Links are saved with your project. **Same value**, where the panel starts, keeps them at one value. **Same distance** lets each stand where it is and moves them together, and one that meets the end of its range goes back to its distance when there is room.

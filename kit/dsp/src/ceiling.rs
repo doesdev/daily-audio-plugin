@@ -31,7 +31,9 @@
 //! own short reading (`Loudness::true_peak`) is taken beside it, since
 //! a filter that short reads sound near the top higher than it is (a
 //! sweep to the top of the rate 0.08 dB over), and a ceiling a meter
-//! shows passed is passed for whoever reads it. The same keeps
+//! shows passed is passed for whoever reads it. So is the reading of
+//! the filter the standard itself prints, which is higher still: 0.21
+//! dB on a held tone, 0.27 on noise. The top taken off also keeps
 //! anything the moving gain adds from folding: it has 4% of the band
 //! to spread into. The delay is the two filters' and the lookahead,
 //! told by `delay`.
@@ -289,8 +291,10 @@ pub struct Ceiling {
     // top's filter; the last point of the stretch before; and the
     // highest of the stretch before, of both sides.
     read: Vec<f32>,
-    // The standard meter's points past the first, and their taps.
-    standard: Vec<[f32; STANDARD_TAPS]>,
+    // The short readings a meter takes: this kit's own past its first
+    // point, and the four the standard prints. Each is as good as two,
+    // itself and the one that reads the same taps backwards.
+    short: Vec<Short>,
     reads: [Kept; 2],
     last_point: [f32; 2],
     last_stretch: f32,
@@ -343,7 +347,7 @@ impl Ceiling {
             ],
             folded: vec![0.0; design.top_half],
             read: read_taps(design),
-            standard: standard_fills(rate).into_iter().skip(1).collect(),
+            short: short_readings(rate),
             reads: [Kept::new(design.read_taps), Kept::new(design.read_taps)],
             last_point: [0.0; 2],
             last_stretch: 0.0,
@@ -532,12 +536,10 @@ impl Ceiling {
             points[POINTS / 2] = dot(taps.next().unwrap_or(&[]), same);
             let after = recent[half];
             stretch = stretch.max(highest(&points, self.last_point[side], after));
-            // And as the standard meter reads the same stretch.
-            let from = half - STANDARD_TAPS / 2;
-            let near = &recent[from..from + STANDARD_TAPS];
-            for taps in &self.standard {
-                let v: f32 = taps.iter().zip(near).map(|(t, x)| t * x).sum();
-                stretch = stretch.max(v.abs());
+            // And as the standard's meters read the same stretch.
+            let from = half - SHORT_HALF;
+            for short in &self.short {
+                stretch = stretch.max(short.highest(&same[from..], &differ[from..]));
             }
             self.last_point[side] = points[POINTS - 1];
             now[side] = points[0];
@@ -546,6 +548,85 @@ impl Ceiling {
         self.last_stretch = stretch;
         (now, either)
     }
+}
+
+// The filter the standard prints for its meter (ITU-R BS.1770-5, annex
+// 2), four points to a sample, newest sample's tap first. The other
+// two points are these two read backwards.
+const PRINTED: [[f32; STANDARD_TAPS]; 2] = [
+    [
+        0.001_708_984_4,
+        0.010_986_328,
+        -0.019_653_32,
+        0.033_203_125,
+        -0.059_448_242,
+        0.137_329_1,
+        0.972_167_97,
+        -0.102_294_92,
+        0.047_607_42,
+        -0.026_611_328,
+        0.014_892_578,
+        -0.008_300_781,
+    ],
+    [
+        -0.029_174_805,
+        0.029_296_875,
+        -0.051_757_813,
+        0.089_111_33,
+        -0.166_503_9,
+        0.465_087_9,
+        0.779_785_16,
+        -0.200_317_38,
+        0.101_562_5,
+        -0.058_227_54,
+        0.033_081_055,
+        -0.018_920_898,
+    ],
+];
+
+const SHORT_HALF: usize = STANDARD_TAPS / 2;
+
+// A short reading's taps, as what they have the same at both ends of
+// the window and what they have opposite.
+#[derive(Clone, Copy)]
+struct Short {
+    even: [f32; SHORT_HALF],
+    odd: [f32; SHORT_HALF],
+}
+
+impl Short {
+    fn new(taps: &[f32; STANDARD_TAPS]) -> Self {
+        let end = |q: usize| taps[STANDARD_TAPS - 1 - q];
+        Self {
+            even: std::array::from_fn(|q| 0.5 * (taps[q] + end(q))),
+            odd: std::array::from_fn(|q| 0.5 * (taps[q] - end(q))),
+        }
+    }
+
+    // The higher of the reading and the one with its taps backwards:
+    // one is the two sums added, the other the one less the other.
+    #[inline]
+    fn highest(&self, same: &[f32], differ: &[f32]) -> f32 {
+        let (mut even, mut odd) = (0.0f32, 0.0f32);
+        for q in 0..SHORT_HALF {
+            even += self.even[q] * same[q];
+            odd += self.odd[q] * differ[q];
+        }
+        even.abs() + odd.abs()
+    }
+}
+
+// Our own points as far as the middle, since those past it are the same
+// ones backwards, and the two that are printed.
+fn short_readings(rate: f32) -> Vec<Short> {
+    let own = standard_fills(rate);
+    let middle = own.len() / 2;
+    own[1..]
+        .iter()
+        .take(middle)
+        .chain(&PRINTED)
+        .map(Short::new)
+        .collect()
 }
 
 // The highest of a stretch from a sample to the next: the highest of
@@ -856,6 +937,73 @@ mod tests {
                     standard.true_peak()
                 );
                 assert_eq!(ceiling.clamped(), 0, "{name} at {rate} Hz");
+            }
+        }
+    }
+
+    // The highest the standard's own printed filter reads a wave.
+    fn as_printed(x: &[f32]) -> f64 {
+        let back = PRINTED.map(|mut taps| {
+            taps.reverse();
+            taps
+        });
+        let taps = [PRINTED[0], PRINTED[1], back[0], back[1]];
+        x.windows(STANDARD_TAPS)
+            .flat_map(|near| {
+                taps.iter().map(move |taps| {
+                    let v: f64 = taps
+                        .iter()
+                        .zip(near)
+                        .map(|(t, x)| *t as f64 * *x as f64)
+                        .sum();
+                    v.abs()
+                })
+            })
+            .fold(0.0, f64::max)
+    }
+
+    // A meter built to the letter of the standard uses the filter it
+    // prints, which reads tones near the top, and noise, higher than
+    // they are. Whoever is judged by one is over if it says so.
+    #[test]
+    fn nothing_passes_the_ceiling_on_a_meter_built_on_the_standards_printed_filter() {
+        for rate in RATES {
+            let n = LONG / 2;
+            let mut rng = noise(5);
+            let mut sounds = defeating(rate);
+            sounds.push(("white noise", (0..n).map(|_| 4.0 * rng()).collect()));
+            for hz in [997.0, 4_800.0, 8_000.0, 12_010.0, 14_400.0, 18_010.0] {
+                let turn = TAU * hz / rate as f64;
+                sounds.push((
+                    "a tone",
+                    (0..n)
+                        .map(|i| 2.0 * (turn * i as f64 + 0.3).sin())
+                        .collect(),
+                ));
+            }
+            let quick = Release {
+                fast_ms: 5.0,
+                slow_ms: 60.0,
+                after_ms: 40.0,
+            };
+            for (name, x) in &sounds {
+                for finest in [false, true] {
+                    for release in [None, Some(quick)] {
+                        let mut ceiling = match finest {
+                            true => Ceiling::finest(rate, 3.0, true),
+                            false => Ceiling::new(rate, 3.0, true),
+                        };
+                        ceiling.set_ceiling(10f32.powf(-1.0 / 20.0));
+                        ceiling.set_release(release);
+                        let out = through(&mut ceiling, x);
+                        let left: Vec<f32> = out.iter().map(|&(l, _)| l).collect();
+                        let read = db(as_printed(&left));
+                        assert!(
+                            read <= -1.0,
+                            "{name} at {rate} Hz, finest {finest}, {release:?}: {read:.4} dB"
+                        );
+                    }
+                }
             }
         }
     }

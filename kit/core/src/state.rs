@@ -11,7 +11,13 @@
 //!
 //! A setting linked to other instances has a third: its id with
 //! `LINKED` set, and its group as the value. Groups are kept under
-//! 2^52 so a float carries them whole.
+//! 2^53 so a float carries them whole. One from 2^52 on keeps the
+//! distance between its ends (`link::keeps_distance`), and its setting
+//! has two pairs more: its id with `APART` set and how far it stands
+//! from its group, and with `STANDS` set and where the group stands. A
+//! build from before those links takes neither a group that large nor
+//! an id it does not know, so there the setting opens where it was and
+//! linked to nothing.
 //!
 //! After the pairs come the parts a plugin keeps beyond its settings
 //! (`Keep`), if it has any: `PART`, the length of what follows, then
@@ -28,6 +34,7 @@
 //! are taken, a part that is cut short or whose sum is wrong is left
 //! out, and every other part still loads.
 
+use crate::link::{self, Tied};
 use crate::{Adopted, Keep, Parts, Shared, Spec};
 
 const MAGIC: &[u8; 4] = b"KIT1";
@@ -40,6 +47,14 @@ pub const LEARNT: u32 = 0x4C00_0000;
 /// Set in the id of a pair that holds a setting's link group. It
 /// shares no bit with `LEARNT`, and no setting's own id may have it.
 pub const LINKED: u32 = 0x3100_0000;
+
+/// Set in the ids of the two pairs that hold how far a setting stands
+/// from its group and where that group stands. Neither has a bit of
+/// `LEARNT` or every bit of `LINKED`, by which older builds look, and
+/// no setting's own id may have them.
+pub const APART: u32 = 0x0200_0000;
+pub const STANDS: u32 = 0x2200_0000;
+const TOP: u32 = 0xFF00_0000;
 
 /// The fourth byte of every row of parts: no bit of `LEARNT`, and not
 /// every bit of `LINKED`.
@@ -66,10 +81,10 @@ pub fn encode_whole(
     spec: &Spec,
     values: &[f64],
     ccs: &[Option<u8>],
-    groups: &[u64],
+    ties: &[Tied],
     parts: &Parts,
 ) -> Vec<u8> {
-    let mut out = encode_linked(spec, values, ccs, groups);
+    let mut out = encode_linked(spec, values, ccs, ties);
     if parts.is_empty() {
         // A plugin that keeps nothing saves what it always saved.
         return out;
@@ -182,7 +197,7 @@ pub type Adopt = fn(&[u8]) -> Option<Adopted>;
 pub struct Loaded {
     pub values: Vec<f64>,
     pub learnt: Vec<Option<u8>>,
-    pub links: Vec<u64>,
+    pub links: Vec<Tied>,
     pub parts: Parts,
     /// What the kit keeps of sending and taking (`send::Sends::save`).
     pub sends: Option<Vec<u8>>,
@@ -221,7 +236,7 @@ pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
     Some(Loaded {
         values,
         learnt,
-        links: vec![0; spec.params.len()],
+        links: vec![Tied::default(); spec.params.len()],
         parts: old.parts,
         sends: None,
     })
@@ -280,28 +295,34 @@ pub fn encode(spec: &Spec, values: &[f64]) -> Vec<u8> {
     encode_learnt(spec, values, &[])
 }
 
-/// As `encode_learnt`, with the group each setting is linked in.
-pub fn encode_linked(spec: &Spec, values: &[f64], ccs: &[Option<u8>], groups: &[u64]) -> Vec<u8> {
+/// As `encode_learnt`, with how each setting is linked.
+pub fn encode_linked(spec: &Spec, values: &[f64], ccs: &[Option<u8>], ties: &[Tied]) -> Vec<u8> {
     let mut out = encode_learnt(spec, values, ccs);
-    let linked = spec
-        .params
-        .iter()
-        .zip(groups)
-        .filter(|(_, group)| **group != 0);
     let mut count = u32::from_le_bytes([out[4], out[5], out[6], out[7]]);
-    for (p, group) in linked {
-        out.extend_from_slice(&(p.id | LINKED).to_le_bytes());
-        out.extend_from_slice(&(*group as f64).to_le_bytes());
+    let mut pair = |id: u32, value: f64| {
+        out.extend_from_slice(&id.to_le_bytes());
+        out.extend_from_slice(&value.to_le_bytes());
         count += 1;
+    };
+    let linked = spec.params.iter().zip(ties).filter(|(_, t)| t.group != 0);
+    for (p, tie) in linked {
+        pair(p.id | LINKED, tie.group as f64);
+        if !link::keeps_distance(tie.group) {
+            continue;
+        }
+        pair(p.id | APART, tie.apart);
+        if let Some(stands) = tie.stands {
+            pair(p.id | STANDS, stands);
+        }
     }
     out[4..8].copy_from_slice(&count.to_le_bytes());
     out
 }
 
-/// The group each setting was linked in when `bytes` was saved: 0,
-/// for a state that is not one or says nothing of it.
-pub fn linked(spec: &Spec, bytes: &[u8]) -> Vec<u64> {
-    let mut groups = vec![0; spec.params.len()];
+/// How each setting was linked when `bytes` was saved: to nothing, for
+/// a state that is not one or says nothing of it.
+pub fn linked(spec: &Spec, bytes: &[u8]) -> Vec<Tied> {
+    let mut ties = vec![Tied::default(); spec.params.len()];
     let pairs = bytes
         .strip_prefix(MAGIC)
         .and_then(|rest| rest.get(4..))
@@ -310,16 +331,28 @@ pub fn linked(spec: &Spec, bytes: &[u8]) -> Vec<u64> {
         let id = u32::from_le_bytes([pair[0], pair[1], pair[2], pair[3]]);
         let mut value = [0; 8];
         value.copy_from_slice(&pair[4..]);
-        let group = f64::from_le_bytes(value);
-        let index = Some(id)
-            .filter(|id| id & LINKED == LINKED && id & LEARNT == 0)
-            .and_then(|id| spec.setting_of(id & !LINKED));
-        let whole = (1.0..4_503_599_627_370_496.0).contains(&group) && group.fract() == 0.0;
-        if let Some(index) = index.filter(|_| whole) {
-            groups[index] = group as u64;
+        let value = f64::from_le_bytes(value);
+        let what = match id {
+            id if id & LINKED == LINKED && id & LEARNT == 0 => LINKED,
+            id => [APART, STANDS]
+                .into_iter()
+                .find(|what| id & TOP == *what)
+                .unwrap_or(0),
+        };
+        let Some(index) = spec.setting_of(id & !what).filter(|_| what != 0) else {
+            continue;
+        };
+        let tie = &mut ties[index];
+        match what {
+            LINKED if (1.0..link::GROUPS as f64).contains(&value) && value.fract() == 0.0 => {
+                tie.group = value as u64;
+            }
+            APART if value.is_finite() => tie.apart = value,
+            STANDS if value.is_finite() => tie.stands = Some(value),
+            _ => {}
         }
     }
-    groups
+    ties
 }
 
 /// As `encode`, with the controller each setting has learned.
@@ -522,8 +555,8 @@ mod tests {
     fn link_groups_are_saved_beside_the_settings_and_harm_nothing_else() {
         let spec = spec(&[MIX, MODE]);
         let values = spec.defaults();
-        let mut groups = vec![0; spec.params.len()];
-        groups[0] = 4_503_599_627_370_495;
+        let mut groups = vec![Tied::default(); spec.params.len()];
+        groups[0] = Tied::to(4_503_599_627_370_495);
         let ccs = vec![Some(7); spec.params.len()];
         let saved = encode_linked(&spec, &values, &ccs, &groups);
 
@@ -533,8 +566,51 @@ mod tests {
         assert_eq!(learnt(&spec, &saved), ccs);
         // A state from before linking says nothing of it.
         let old = encode_learnt(&spec, &values, &ccs);
-        assert!(linked(&spec, &old).iter().all(|g| *g == 0));
-        assert!(linked(&spec, b"junk").iter().all(|g| *g == 0));
+        assert!(linked(&spec, &old).iter().all(|t| t.group == 0));
+        assert!(linked(&spec, b"junk").iter().all(|t| t.group == 0));
+    }
+
+    #[test]
+    fn a_link_that_keeps_its_distance_is_saved_and_an_older_build_opens_it_unlinked() {
+        let spec = spec(&[MIX, MODE, TONE]);
+        let values = [0.8, 1.0, 0.1];
+        let apart = Tied {
+            group: 9 | link::KEEPS,
+            apart: -6.25,
+            stands: Some(22.0),
+        };
+        let bare = Tied {
+            stands: None,
+            ..apart
+        };
+        for tie in [apart, bare] {
+            let ties = [Tied::to(7), Tied::default(), tie];
+            let saved = encode_whole(&spec, &values, &[Some(74)], &ties, &kept());
+            assert_eq!(linked(&spec, &saved), ties);
+            assert_eq!(decode(&spec, &saved), Some(values.to_vec()));
+            assert_eq!(learnt(&spec, &saved), [Some(74), None, None]);
+            assert_eq!(parts(&saved), kept());
+
+            // What an older build looks for, by the bits it looks by: a
+            // group under 2^52. It finds the plain link and no other.
+            let older: Vec<(u32, f64)> = saved[8..]
+                .as_chunks::<PAIR>()
+                .0
+                .iter()
+                .map(|pair| {
+                    let id = u32::from_le_bytes(pair[..4].try_into().unwrap());
+                    (id, f64::from_le_bytes(pair[4..].try_into().unwrap()))
+                })
+                .filter(|(id, _)| id & LINKED == LINKED && id & LEARNT == 0)
+                .filter(|(_, group)| (1.0..4_503_599_627_370_496.0).contains(group))
+                .collect();
+            assert_eq!(older, [(MIX.id | LINKED, 7.0)]);
+            // And it takes neither of the others for a controller.
+            assert!([APART, STANDS].iter().all(|bits| bits & LEARNT == 0));
+        }
+        // A link of the plain kind saves what it always did: one pair.
+        let plain = encode_linked(&spec, &values, &[], &[Tied::to(7)]);
+        assert_eq!(plain.len(), 8 + 4 * PAIR);
     }
 
     // Bytes that look like nothing in particular, the same each run.
@@ -562,7 +638,7 @@ mod tests {
             spec,
             &[0.8, 1.0, 0.1],
             &[Some(74), None, Some(0)],
-            &[0, 9, 0],
+            &[Tied::default(), Tied::to(9), Tied::default()],
             parts,
         )
     }
@@ -574,14 +650,14 @@ mod tests {
         assert_eq!(parts(&bytes), kept());
         assert_eq!(decode(&spec, &bytes), Some(vec![0.8, 1.0, 0.1]));
         assert_eq!(learnt(&spec, &bytes), [Some(74), None, Some(0)]);
-        assert_eq!(linked(&spec, &bytes), [0, 9, 0]);
+        assert_eq!(linked(&spec, &bytes)[1], Tied::to(9));
         // A plugin that keeps nothing saves, to the byte, what it
         // saved before there were parts.
         let plain = encode_linked(
             &spec,
             &[0.8, 1.0, 0.1],
             &[Some(74), None, Some(0)],
-            &[0, 9, 0],
+            &[Tied::default(), Tied::to(9), Tied::default()],
         );
         assert_eq!(whole(&spec, &Parts::new()), plain);
         assert!(parts(&plain).is_empty());

@@ -9,6 +9,8 @@
 mod gui;
 pub mod held;
 mod instance;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod menu;
 mod params;
 mod place;
 mod ports;

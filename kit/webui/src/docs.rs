@@ -23,7 +23,11 @@ fn pick(spec: &Spec, key: &str, value: &Value) -> Result<(usize, f64), String> {
             let plain = other
                 .as_f64()
                 .ok_or_else(|| format!("{key}: not a value"))?;
-            p.normalized(plain)
+            // A level may be over full scale in a picture, as in life.
+            match p.read_only() {
+                true => p.told(plain),
+                false => p.normalized(plain),
+            }
         }
     };
     Ok((index, norm))
@@ -146,12 +150,14 @@ mod tests {
         let scenes = json!([
             { "name": "long", "values": { "time": 400, "mode": "Clean", "out": 0.5 } },
             { "name": "plain" },
+            { "name": "over", "values": { "out": 1.05 } },
         ]);
         let out = dump(&SPEC, &scenes).expect("dump");
 
         assert_eq!(out["hello"]["texts"], json!(["120 ms", "Tape"]));
         assert_eq!(out["scenes"]["long"]["texts"], json!(["400 ms", "Clean"]));
         assert_eq!(out["scenes"]["long"]["levelTexts"], json!(["-30 dB"]));
+        assert_eq!(out["scenes"]["over"]["levelTexts"], json!(["+3.0 dB"]));
         assert_eq!(out["scenes"]["plain"]["texts"], json!(["120 ms", "Tape"]));
         assert_eq!(out["size"], json!([640, 360]));
     }

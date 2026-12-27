@@ -138,8 +138,8 @@ pub fn ring_of(rate: f32) -> usize {
 /// plugin holds, so what the oversampler copies about (and builds on
 /// the audio thread when the rate changes) is small. The oversampler
 /// runs two of a rider at once while it changes rate, each at its own
-/// rate, so each needs a ring of its own: every retune is a new one of
-/// them, and it takes the ring the last one did not.
+/// rate, so each needs a ring of its own: the copy that takes over is
+/// told that it is one, and takes the ring the other is not using.
 #[derive(Debug, Clone, Copy)]
 pub struct Rider {
     // The plain rate, and how many times that this one runs at.
@@ -192,7 +192,16 @@ impl Rider {
 impl Bend for Rider {
     fn retune(&mut self, rate: f32) {
         self.times = rate / self.rate;
+    }
+
+    fn copied(&mut self) {
         self.slot = 1 - self.slot;
+    }
+
+    // Its ring is not in it, so the one it changes to starts with
+    // another sound: as far back as it ever reads has to go in first.
+    fn takes_in(&self) -> usize {
+        2 * self.rest as usize + 4
     }
 }
 
@@ -505,6 +514,7 @@ impl Plugin for ConeRider {
         self.halves.guard(block.value(GUARD));
         let keyed = block.on(KEY);
         // What pushes the cone is set and left: once a block.
+        self.follow.shape(&block.followed_bands());
         self.follow.set(
             OF_MIDDLE + block.choice(KEY_OF),
             block.value(KEY_FROM),
@@ -531,7 +541,8 @@ impl Plugin for ConeRider {
         for i in 0..block.frames() {
             // What came in, before Input: matching holds the level
             // going out to this, so Input then only pushes the cone.
-            let came = sample(block, 0, i).powi(2) + sample(block, 1, i).powi(2);
+            let came = self.matcher.came(0, sample(block, 0, i))
+                + self.matcher.came(1, sample(block, 1, i));
             let output = self.output.next(output);
             let (gain_in, throw) = (self.gain_in.next(gain_in), self.throw.next(throw));
             let ride_mid = self.ride_mid.next(ride_mid);
@@ -596,7 +607,7 @@ impl Plugin for ConeRider {
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top.
             let (out_l, out_r) = kit_dsp::decode(mid, side);
-            let made = out_l * out_l + out_r * out_r;
+            let made = self.matcher.made(0, out_l) + self.matcher.made(1, out_r);
             let output = output * self.matcher.next(came, made, matching);
             // Soloing and weighing the halves come last.
             let (mid, side) = self.halves.weigh(mid, side, balance, listen);

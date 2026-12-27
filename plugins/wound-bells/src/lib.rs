@@ -31,6 +31,7 @@ pub const OUTPUT: usize = 8;
 pub const BYPASS: usize = 9;
 pub const OVERSAMPLING: usize = 10;
 pub const RENDER: usize = 11;
+pub const PLAYED: usize = 12;
 // Indexes into METERS: the level, how full the core is, then each
 // voice's bend off its key, how loud it rings, how many coils are
 // ringing, and each voice's key.
@@ -362,10 +363,10 @@ struct Settings {
 pub struct WoundBells {
     rate: f32,
     rendering: bool,
-    // Whether When rendering stood at Best when the plugin was last
-    // started: a render then takes the oversampler's steeper filters,
-    // and at As playing what was heard.
-    render_best: bool,
+    // Where When rendering and When playing stood when the plugin was
+    // last started: what the filters were made for.
+    render: usize,
+    played: usize,
     bank: Oversampled<Bank>,
     // The rate Auto runs at, and the settings it was worked out from.
     auto: usize,
@@ -625,6 +626,8 @@ impl Plugin for WoundBells {
         kit::bypass(9),
         kit::oversampling(10),
         kit::render_quality(11),
+        // 12 to 38 are the meters'.
+        kit::play_best(39),
     ];
 
     const METERS: &'static [Param] = &[
@@ -671,7 +674,8 @@ impl Plugin for WoundBells {
         let mut me = Self {
             rate: 48_000.0,
             rendering: false,
-            render_best: true,
+            render: 0,
+            played: 0,
             bank: Oversampled::new(48_000.0, false, Bank::new(48_000.0)),
             auto: 0,
             auto_for: None,
@@ -688,21 +692,22 @@ impl Plugin for WoundBells {
         self.rendering = on;
     }
 
-    // The steeper filters are later, so where When rendering stands
-    // decides how late a render is.
+    // The steeper filters are later, so where When rendering and When
+    // playing stand decides how late it is.
     fn settle(&mut self, settings: &[f64]) {
-        self.render_best = Self::latency_key(settings) == 1;
+        let at = |index: usize| Self::PARAMS[index].plain(settings[index]).round() as usize;
+        (self.render, self.played) = (at(RENDER), at(PLAYED));
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
-        let render = Self::PARAMS[RENDER].plain(settings[RENDER]);
-        (render.round() as usize == 0) as u32
+        let at = |index: usize| Self::PARAMS[index].plain(settings[index]).round() as u32;
+        (at(RENDER) == 0) as u32 + 2 * at(PLAYED)
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        let steep = self.rendering && self.render_best;
+        let steep = kit::takes_best(self.render, self.rendering, self.played);
         self.bank = Oversampled::new(rate, steep, Bank::new(rate));
         self.auto_for = None;
         self.voices = [Voice::default(); VOICES];
@@ -731,11 +736,12 @@ impl Plugin for WoundBells {
     fn process(&mut self, block: &mut Block) {
         let s = Self::settings(block);
         let output = db_to_gain(block.value(OUTPUT));
-        let quality = quality(
-            block.choice(OVERSAMPLING),
-            block.choice(RENDER),
-            self.rendering,
-        );
+        let (render, played) = (block.choice(RENDER), block.choice(PLAYED));
+        // Played As rendered it is a render at Best, heard.
+        let quality = match kit::takes_best(render, self.rendering, played) {
+            true => quality(0, 0, true),
+            false => quality(block.choice(OVERSAMPLING), render, self.rendering),
+        };
         // Everything a sounding note is tuned by is set once a block.
         for v in 0..VOICES {
             if self.voices[v].sounding {
@@ -744,7 +750,7 @@ impl Plugin for WoundBells {
         }
         let auto = self.auto_rate(&s);
         // A render at Best works every partial out to the end of its
-        // ring; playing lets go of one rung down under hearing.
+        // ring; Light lets go of one rung down under hearing.
         let whole = quality.best;
         self.bank.each(|bank| bank.whole = whole);
         let log2 = match quality.rate {

@@ -3,7 +3,10 @@
 //! What it shows is `kit_dsp::Loudness`: how loud the sound is to an
 //! ear (momentary, short term and integrated, in LUFS), how far that
 //! moves (the range) and how high the wave really reaches (the true
-//! peak). Free, like the kit's other pieces given away on their own.
+//! peak). Beside those it keeps the highest momentary and short term,
+//! and says how far the peak stands over the loudness (PLR). All that
+//! is counted is counted from when the song starts. Free, like the
+//! kit's other pieces given away on their own.
 
 use kit::level::{peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Role, meter, range, toggle};
@@ -20,6 +23,9 @@ pub const SHORT: usize = 3;
 pub const INTEGRATED: usize = 4;
 pub const RANGE: usize = 5;
 pub const TRUE_PEAK: usize = 6;
+pub const TOP_MOMENTARY: usize = 7;
+pub const TOP_SHORT: usize = 8;
+pub const PLR: usize = 9;
 
 /// The loudness meters run from this to `LOUDEST`, in LUFS.
 pub const QUIETEST: f32 = -70.0;
@@ -29,6 +35,11 @@ pub const WIDEST: f32 = 30.0;
 /// The true peak meter runs from this to `HIGHEST`, in dB.
 pub const LOWEST: f32 = -60.0;
 pub const HIGHEST: f32 = 6.0;
+/// The meter of the true peak less the integrated loudness runs from
+/// this to `MOST`, in loudness units. Under nought is a wave squarer
+/// than any music.
+pub const LEAST: f32 = -10.0;
+pub const MOST: f32 = 50.0;
 
 /// A reading as the share of the way from `from` to `to` it is, which
 /// is how a meter is sent to the editor. Nothing at all is nought.
@@ -41,6 +52,9 @@ pub fn share(reading: f32, from: f32, to: f32) -> f64 {
 
 pub struct KitMeters {
     loudness: Loudness,
+    // Whether the host was playing at the last block and where Restart
+    // stood, so that a start of play, or a flip, starts the count again.
+    playing: bool,
     restart: bool,
 }
 
@@ -74,10 +88,10 @@ impl Plugin for KitMeters {
             .decimals(0)
             .about("The loudness you are aiming for: a line on the meters, and what Integrated is told against"),
         toggle(1, "restart", "Restart", "Meter", false)
-            .about("Flip it, either way, to start Integrated, Range and True peak again from now"),
+            .about("Flip it, either way, to count again from now. Starting to play counts again too"),
     ];
 
-    // Ids 2 to 8 are the meters'.
+    // Ids 2 to 11 are the meters'.
     const METERS: &'static [Param] = &[
         meter(2, "level", "Out"),
         meter(3, "input", "In"),
@@ -86,16 +100,21 @@ impl Plugin for KitMeters {
         meter(6, "integrated", "Integrated").fraction(),
         meter(7, "range", "Range").fraction(),
         meter(8, "true_peak", "True peak").fraction(),
+        meter(9, "top_momentary", "Highest momentary").fraction(),
+        meter(10, "top_short", "Highest short term").fraction(),
+        meter(11, "plr", "PLR").fraction(),
     ];
 
     const ASSETS: &'static [Asset] = &[
         ("/main.js", "text/javascript", include_str!("../ui/main.js")),
         ("/style.css", "text/css", include_str!("../ui/style.css")),
+        ("/told.js", "text/javascript", include_str!("../ui/told.js")),
     ];
 
     fn new() -> Self {
         Self {
             loudness: Loudness::new(48_000.0),
+            playing: false,
             restart: false,
         }
     }
@@ -104,18 +123,20 @@ impl Plugin for KitMeters {
         self.loudness = Loudness::new(rate);
     }
 
-    // A reset is the host stopping and starting: the count starts again.
+    // What was read is kept: a host may reset a plugin as it stops, and
+    // that is when the count is read. If the song then plays, or plays
+    // on, the count starts again there, though no block said it stopped.
     fn reset(&mut self) {
-        self.loudness.reset();
+        self.playing = false;
     }
 
     fn process(&mut self, block: &mut Block) {
-        // Restart flipped, either way, starts the count again.
-        let restart = block.on(RESTART);
-        if restart != self.restart {
-            self.restart = restart;
+        // The count starts again when play starts, or Restart is flipped.
+        let (playing, restart) = (block.transport.playing, block.on(RESTART));
+        if (playing && !self.playing) || restart != self.restart {
             self.loudness.reset();
         }
+        (self.playing, self.restart) = (playing, restart);
         let mut heard = 0.0f32;
         for ch in 0..block.inputs() {
             heard = heard.max(peak(block.input(ch)));
@@ -132,11 +153,15 @@ impl Plugin for KitMeters {
         block.meter(INPUT, to_fraction(heard));
         block.meter(LEVEL, to_fraction(heard));
         let loud = |reading: f32| share(reading, QUIETEST, LOUDEST);
-        block.meter(MOMENTARY, loud(self.loudness.momentary()));
-        block.meter(SHORT, loud(self.loudness.short_term()));
-        block.meter(INTEGRATED, loud(self.loudness.integrated()));
-        block.meter(RANGE, share(self.loudness.range(), 0.0, WIDEST));
-        block.meter(TRUE_PEAK, share(self.loudness.true_peak(), LOWEST, HIGHEST));
+        let of = &self.loudness;
+        block.meter(MOMENTARY, loud(of.momentary()));
+        block.meter(SHORT, loud(of.short_term()));
+        block.meter(INTEGRATED, loud(of.integrated()));
+        block.meter(RANGE, share(of.range(), 0.0, WIDEST));
+        block.meter(TRUE_PEAK, share(of.true_peak(), LOWEST, HIGHEST));
+        block.meter(TOP_MOMENTARY, loud(of.highest_momentary()));
+        block.meter(TOP_SHORT, loud(of.highest_short_term()));
+        block.meter(PLR, share(of.plr(), LEAST, MOST));
     }
 }
 

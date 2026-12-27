@@ -2,8 +2,8 @@
 //! puts a sound in a room does it with `kit_dsp::Reverb`; this is
 //! that room with nothing in front of it and nothing after, so it can
 //! be had on its own, and free. Its settings are the room's own: how
-//! big it is, how long it rings at each of five pitches, how far its
-//! lines wander, and a freeze. And since a room is judged as much by
+//! big it is, how long it rings at each of five pitches, how long it
+//! waits before it begins, how far its lines wander, and a freeze. And since a room is judged as much by
 //! what is let into it and what is let out, the kit's equaliser
 //! stands either side of it: eight bands before the room and eight
 //! after, each the whole of `kit_dsp::Eq` but linear phase.
@@ -34,6 +34,8 @@ pub const BANDS: usize = 12;
 pub const RENDER: usize = 296;
 // When playing: Light, or As rendered, the render's full path played.
 pub const PLAYED: usize = 297;
+// How long the room waits before it begins, in ms.
+pub const PREDELAY: usize = 298;
 /// How many bands each equaliser has.
 pub const EQ_EACH: usize = 8;
 /// The first setting of the equaliser before the room, and of the
@@ -107,9 +109,9 @@ const OWN: [Param; 24] = [
 const EQ_SETTINGS: usize = EQ_EACH * EQ_BAND_SETTINGS;
 // The equaliser before the room has ids from 100 and the one after
 // from 300, twenty a band.
-// And last, what a render gets and what playing gets, each after every
-// setting that shipped before it, so none of theirs moves.
-static ALL: [Param; 24 + 2 * EQ_SETTINGS + 2] = joined(
+// And last, what a render gets, what playing gets and the predelay, each
+// after every setting that shipped before it, so none of theirs moves.
+static ALL: [Param; 24 + 2 * EQ_SETTINGS + 3] = joined(
     joined::<24, { 2 * EQ_SETTINGS }, { 24 + 2 * EQ_SETTINGS }>(
         OWN,
         joined::<EQ_SETTINGS, EQ_SETTINGS, { 2 * EQ_SETTINGS }>(
@@ -117,7 +119,15 @@ static ALL: [Param; 24 + 2 * EQ_SETTINGS + 2] = joined(
             kit::eq_bands(EqSet::After, 300),
         ),
     ),
-    [kit::render_best(27), kit::play_best(28)],
+    [
+        kit::render_best(27),
+        kit::play_best(28),
+        range(29, "predelay", "Predelay", "Room", (0.0, 250.0, 0.0), "ms")
+            .skew(2.0)
+            .step(1.0)
+            .decimals(0)
+            .about("How long after the sound the room begins: a gap that keeps a voice or a hit clear of its own room"),
+    ],
 );
 
 const LEVELS: [Param; 3] = [
@@ -162,7 +172,8 @@ pub struct KitRoom {
     band_start: BandMix,
     matcher: Match,
     output: Smooth,
-    // The longest the room rings as it was last settled, for the host.
+    // The longest the room rings as it was last settled, and the
+    // predelay before it, for the host.
     tail_secs: f32,
     tail: f32,
 }
@@ -198,6 +209,7 @@ impl Plugin for KitRoom {
     const ASSETS: &'static [Asset] = &[
         ("/main.js", "text/javascript", include_str!("../ui/main.js")),
         ("/style.css", "text/css", include_str!("../ui/style.css")),
+        ("/room.js", "text/javascript", include_str!("../ui/room.js")),
     ];
 
     fn new() -> Self {
@@ -225,7 +237,8 @@ impl Plugin for KitRoom {
         self.bands.delay() as u32
     }
 
-    // Long enough for the longest-ringing pitch to fall 60 dB.
+    // Long enough for the longest-ringing pitch to fall 60 dB, after
+    // the predelay.
     fn tail(&self) -> u32 {
         (self.tail_secs * self.rate) as u32
     }
@@ -237,7 +250,8 @@ impl Plugin for KitRoom {
         self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]).round() as usize;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
-        self.tail_secs = (0..TIMES).map(|k| at(DECAY + k)).fold(0.0, f32::max);
+        let longest = (0..TIMES).map(|k| at(DECAY + k)).fold(0.0, f32::max);
+        self.tail_secs = longest + at(PREDELAY) * 0.001;
         self.start = [PRE, POST].map(|first| bands(at, first));
     }
 
@@ -303,6 +317,8 @@ impl Plugin for KitRoom {
             self.reverb.set(&room);
             self.set = Some(room);
         }
+        // Apart from the room, since moving it works out no filters.
+        self.reverb.set_predelay(block.value(PREDELAY));
 
         // The equalisers are set once a block too: a band that has not
         // moved costs a comparison.
@@ -328,9 +344,12 @@ impl Plugin for KitRoom {
             // Only what goes into the room is equalised before it,
             // and only what comes out of it after: the sound itself,
             // in the Mix, is as it came.
-            let (left, right) = self.before.next(ins[0], ins[1]);
-            let (left, right) = self.reverb.next(left, right);
-            let (left, right) = self.after.next(left, right);
+            let sent = self.before.next(ins[0], ins[1]);
+            let rung = self.reverb.next(sent.0, sent.1);
+            let (left, right) = self.after.next(rung.0, rung.1);
+            // For the picture behind each one's curve.
+            block.around(EqSet::Before, i, (ins[0], ins[1]), sent);
+            block.around(EqSet::After, i, rung, (left, right));
             rings = rings.max(left.abs()).max(right.abs());
             let wet = [left, right];
             let mut outs = [0.0f32; 2];
@@ -339,8 +358,8 @@ impl Plugin for KitRoom {
                 // The Mix, plain or by band: by band it is late by
                 // what the bands need.
                 outs[ch] = self.bands.next(ch, ins[ch], wet[ch]);
-                came += ins[ch] * ins[ch];
-                made += outs[ch] * outs[ch];
+                came += self.matcher.came(ch, ins[ch]);
+                made += self.matcher.made(ch, outs[ch]);
             }
             // Matched to what came in before the output trim, which
             // is the person's own on top. What it is matched to waits

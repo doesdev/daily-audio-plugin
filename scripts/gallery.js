@@ -89,7 +89,7 @@ export const PARAMS = [
   list(73, 'key_hear', 'Hear followed', ['Off', 'On'],
     'Plays what the effect follows, in place of what it makes'),
   list(17, 'match', 'Match', ['Off', 'On'],
-    'Holds the level going out to the level coming in'),
+    'Holds how loud it goes out to how loud it came in'),
   range(18, 'balance', 'Balance', [-100, 100, 0], '%',
     'Toward the middle or the sides: the other is turned down'),
   list(19, 'listen', 'Listen', ['Both', 'Mid', 'Side'],
@@ -230,6 +230,10 @@ export const EQ_PARAMS = [
   // Before and After have them.
   ...eqRows(600, 2, 'pre'),
   ...eqRows(700, 2, 'post'),
+  // The kit's own in front of what is followed, which follows no
+  // level itself (`kit::KEY_BANDS`).
+  ...eqRows(1000, 6, 'key').filter(({ key }) =>
+    /_(on|shape|hz|gain|q|slope|place)$/.test(key)),
   { ...list(400, 'eq_phase', 'Phase', ['As filters', 'Linear'],
     'As filters there is no latency. Linear, every pitch is equally late ' +
     'and the curve is exactly as drawn to the top'), default: 1 },
@@ -386,7 +390,10 @@ export const withGallery = async (fn) => {
   const site = mkdtempSync(join(tmpdir(), 'kit-gallery-'))
   try {
     mkdirSync(join(site, 'kit'))
-    ;['kit.js', 'kit.css', 'look.css', 'fonts.css'].forEach((file) =>
+    const files = [
+      'kit.js', 'limit.js', 'kit.css', 'look.css', 'fonts.css'
+    ]
+    files.forEach((file) =>
       cpSync(join(UI, file), join(site, 'kit', file)))
     cpSync(join(UI, 'index.html'), join(site, 'index.html'))
     cpSync(join(UI, 'gallery', 'main.js'), join(site, 'main.js'))
@@ -406,9 +413,26 @@ export const openGallery = (browser, site, scene) => {
   return openScene(browser, `${url}?page=${scene.page ?? 'main'}`, scene, size)
 }
 
+// Ten seconds of a loud drum into a limiter, as a host says them, a
+// reading every 47 ms: what comes in on the input's meter and what goes
+// on, held at -6 dB, on the level's.
+export const LIMITED = [['told', Array.from({ length: 214 }, (_, i) => {
+  const hit = 0.98 - (i % 11) * 0.028 - (i % 44 > 32 ? 0.05 : 0)
+  const levels = [Math.min(hit, 0.9), hit]
+  const levelTexts = levels.map((level) => `${Math.round(level * 60 - 60)} dB`)
+  return { type: 'meters', at: i * 47, levels, levelTexts }
+})]]
+
 const DRIVE = '[data-key="drive"]'
 // The equaliser's page is laid out larger, as its boards are.
 const EQ_SIZE = [960, 640]
+
+const KEY_BANDED = [
+  ['set', 'key1_shape', 3], ['set', 'key1_hz', 90], ['set', 'key1_slope', 15],
+  ['set', 'key1_on', 1],
+  ['set', 'key2_hz', 2600], ['set', 'key2_gain', 9], ['set', 'key2_q', 1.4],
+  ['set', 'key2_on', 1]
+]
 
 export const SCENES = [
   { name: 'main' },
@@ -491,7 +515,15 @@ export const SCENES = [
     page: 'sides',
     steps: [
       ['click', { sel: '.kit-eq-side', text: 'After the room' }],
-      ['clickAt', '.kit-eq-picture:not([hidden])', [0.5, 0.3]],
+      // A band that adds and one that takes, so the sound going in is
+      // seen under the one coming out and over it.
+      ['set', 'post1_on', 1],
+      ['set', 'post1_hz', 160],
+      ['set', 'post1_gain', 9],
+      ['set', 'post2_on', 1],
+      ['set', 'post2_hz', 2500],
+      ['set', 'post2_gain', -9],
+      ['sound', 0.3, 0.13],
       ['away']
     ]
   },
@@ -546,6 +578,36 @@ export const SCENES = [
   },
   { name: 'settings', steps: [['click', '.kit-settings'], ['away']] },
   {
+    name: 'presets-starred',
+    steps: [
+      ['tell', {
+        ...FILES,
+        list: ['Night drive', 'Old one'].map((name, at) =>
+          ({ name, values: { drive: 0.3 + 0.4 * at, tone: 0.6 } })),
+        starred: ['Warm tape', 'Night drive'],
+        tags: { 'Warm tape': ['drums', 'dark'], 'Night drive': ['bass'] },
+        opens: 'Broken radio'
+      }],
+      ['click', '.kit-preset'],
+      ['click', '.kit-preset-drop[aria-label*="Old one"]'],
+      // Back to the top, which reaching the last of them scrolled off.
+      ['wheel', '.kit-preset-list', 3],
+      ['away']
+    ]
+  },
+  {
+    name: 'presets-tagging',
+    steps: [
+      ['tell', {
+        ...FILES,
+        list: [{ name: 'Night drive', values: { drive: 0.3, tone: 0.6 } }],
+        tags: { 'Warm tape': ['drums', 'dark'], 'Night drive': ['bass'] }
+      }],
+      ['click', '.kit-preset'],
+      ['click', '[aria-label="Tag Warm tape"]']
+    ]
+  },
+  {
     name: 'presets-wide',
     steps: [['click', '.kit-preset'], ['click', '.kit-widen'], ['away']]
   },
@@ -560,6 +622,45 @@ export const SCENES = [
     ]
   },
   { name: 'menu', steps: [['menu', `${DRIVE} .kit-scrub`]] },
+  {
+    name: 'menu-hosted',
+    steps: [
+      ['menu', `${DRIVE} .kit-scrub`],
+      ['tell', {
+        type: 'host-menu',
+        id: 0,
+        items: [
+          { name: 'Show the automation of Drive', can: true, on: false },
+          { name: 'Quick control: slot 1', can: true, on: true },
+          { name: 'Remove from quick controls', can: false, on: false }
+        ]
+      }]
+    ]
+  },
+  // What a setting says of itself: a list bound to a controller, a
+  // number waiting for one, and the header's own two.
+  {
+    name: 'bound',
+    steps: [['tell', {
+      type: 'learn', waiting: 0, map: { 4: 21, 5: 20, 17: 22 }
+    }]]
+  },
+  {
+    name: 'bound-levels',
+    page: 'levels',
+    steps: [['tell', {
+      type: 'learn', waiting: null, map: { 4: 21, 19: 2, 42: 3, 43: 9, 3: 8 }
+    }]]
+  },
+  {
+    name: 'controllers',
+    steps: [
+      ['tell', { type: 'learn', waiting: null, map: { 4: 21, 5: 20 } }],
+      ['click', '.kit-settings'],
+      ['click', { sel: '.kit-drawer-tab', text: 'Controllers' }],
+      ['away']
+    ]
+  },
   {
     name: 'help',
     steps: [['click', '.kit-help'], ['hover', `${DRIVE} .kit-scrub`]]
@@ -616,6 +717,15 @@ export const SCENES = [
     ]
   },
   {
+    name: 'mix-heard',
+    steps: [
+      ['click', '.kit-bands-open'],
+      ['bands', [120, 800, 5000], [20, 100, 60, 0]],
+      ['click', '[data-hear="1"]'],
+      ['away']
+    ]
+  },
+  {
     name: 'mix-banded',
     steps: [
       ['click', '.kit-bands-open'],
@@ -643,6 +753,17 @@ export const SCENES = [
     steps: [['sound', 0.1, 0.3], ['away']]
   },
   {
+    // Leaning left, with some samples over full scale: counted beside
+    // the lamp and red in the picture, among the dots where they were.
+    name: 'stereo-clipped',
+    page: 'tone',
+    steps: [
+      ['click', '.kit-stereo-open'],
+      ['sound', 1.25, 0.35, 0.05, { leans: -2.4 }],
+      ['away']
+    ]
+  },
+  {
     name: 'stereo',
     page: 'tone',
     steps: [
@@ -664,7 +785,7 @@ export const SCENES = [
       ['click', '.kit-stereo-open'],
       ['widen'],
       ['slide', '[data-key="sides_from"] .kit-scrub', 49],
-      ['sound', 0.3, 0.13, 0.02, { seconds: 10, guard: 160 }],
+      ['sound', 0.3, 0.13, 0.02, { seconds: 10, guard: 160, leans: 1.2 }],
       ['away']
     ]
   },
@@ -677,7 +798,7 @@ export const SCENES = [
       ['widen'],
       ['click', '.kit-stereo-views .kit-option:last-child'],
       ['slide', '[data-key="sides_from"] .kit-scrub', 49],
-      ['sound', 0.3, 0.13, 0.02, { seconds: 10, guard: 160 }],
+      ['sound', 0.3, 0.13, 0.02, { seconds: 10, guard: 160, leans: 1.2 }],
       ['away']
     ]
   },
@@ -705,6 +826,31 @@ export const SCENES = [
       ['set', 'key_of', 1],
       ['set', 'key_from', 40],
       ['set', 'key_to', 300],
+      ['sound', 0.3, 0.13, 0.13, { followed: true }],
+      ['away']
+    ]
+  },
+  {
+    // The same with a steep cut and a lift in front of it.
+    name: 'sidechain-sheet-banded',
+    page: 'tone',
+    steps: [
+      ['click', '.kit-follow-switch'],
+      ['click', '.kit-follow-open'],
+      ...KEY_BANDED,
+      ['sound', 0.3, 0.13, 0.13, { followed: true }],
+      ['away']
+    ]
+  },
+  {
+    // Those bands, over the whole window.
+    name: 'sidechain-bands',
+    page: 'tone',
+    steps: [
+      ['click', '.kit-follow-switch'],
+      ['click', '.kit-follow-open'],
+      ...KEY_BANDED,
+      ['click', '.kit-follow-to-bands'],
       ['sound', 0.3, 0.13, 0.13, { followed: true }],
       ['away']
     ]
@@ -770,31 +916,48 @@ export const SCENES = [
         type: 'links',
         me: '9',
         groups: { 0: '700' },
+        keeps: [0],
         peers: [
           {
             uid: '1',
             name: 'Undertow',
             track: 'Drum Bus',
+            keeps: true,
             keys: { drive: '700', bypass: '0' }
           },
           {
             uid: '2',
             name: 'Undertow',
             track: 'Bass',
+            keeps: true,
             keys: { drive: '0', bypass: '0' }
           },
           {
             uid: '3',
             name: 'Aftersound',
             track: 'Keys',
+            keeps: true,
             keys: { bypass: '0', mix: '0' }
           },
-          { uid: '4', name: 'Gallery', keys: { drive: '700' } }
+          { uid: '4', name: 'Gallery', keeps: true, keys: { drive: '700' } },
+          { uid: '5', name: 'Older', keys: { drive: '0' } }
         ]
       }],
       ['menu', '[data-key="drive"] .kit-scrub'],
       ['click', { sel: '.kit-pop button', text: 'Link Drive with other instances' }],
       ['away']
+    ]
+  },
+  // A limiter's picture: as it opens, ten seconds long, and read at a
+  // moment by pointing at it.
+  { name: 'limit', page: 'limit', steps: LIMITED },
+  {
+    name: 'limit-read',
+    page: 'limit',
+    steps: [
+      ...LIMITED,
+      ['click', { sel: '.kit-limit-lengths button', text: '10 s' }],
+      ['pointAt', '.kit-limit', [0.62, 0.4]]
     ]
   },
   { name: 'lists', page: 'lists', steps: [['click', '.kit-chooser']] },
@@ -811,6 +974,17 @@ export const SCENES = [
     name: 'pairs-held',
     page: 'pairs',
     steps: [['press', '[data-key="mid"] .kit-oppose', 30]]
+  },
+  // One end of a span typed over, with the keyboard on it.
+  {
+    name: 'span-typed',
+    page: 'pairs',
+    steps: [
+      ['focus', '.kit-span-hi'],
+      ['key', '1'],
+      ['type', 'A5'],
+      ['away']
+    ]
   }
 ]
 

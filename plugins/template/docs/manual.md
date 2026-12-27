@@ -10,7 +10,7 @@ Put Template on a track as an insert. At its defaults it adds a gentle soft driv
 
 ### The picture
 
-The dark glass shows what Template is doing to the sound: dashed going in, solid coming out. While sound is running it is the sound itself, held still so you can read its shape; with nothing playing it is one cycle of a wave, to show the bend by. Under the name it says which bend is on. At the foot of the glass, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it. Behind the wave, faint columns show the level that went out over the last four seconds, the newest at the right.
+The dark glass shows what Template is doing to the sound: dashed going in, solid coming out. While sound is running it is the sound itself, held still so you can read its shape; with nothing playing it is one cycle of a wave, to show the bend by. Under the name it says which bend is on. At the foot of the glass, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it. Beside **Out** is how many samples have clipped, and the same click puts that back. Behind the wave, faint columns show the level that went out over the last four seconds, the newest at the right.
 
 The wave is also a control: drag it up to drive harder and down to ease off, and double-click it to put Drive back.
 
@@ -22,7 +22,7 @@ The numbers are the controls. Drag a number, or the line under it, left and righ
 
 ![Drive being dragged](images/held.png)
 
-Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one: `8k` and `8000 Hz` both work for Tone. **Output** rests in the middle of its range, so its line fills from its default, not from the left.
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one: `8k` and `8000 Hz` both work for Tone. A pitch can be a note, `A4`. Typing `x2`, `/2`, `++3` or `--3` works from what is there. **Output** rests in the middle of its range, so its line fills from its default, not from the left.
 
 ![Output being dragged, in the dark theme](images/held-dark.png)
 
@@ -88,11 +88,11 @@ In a host's automation list these are **Bands**, the count of bands; **Border 1*
 
 **Output** sets the level after everything else, from -24 to +12 dB. Driving a signal makes it louder, so expect to turn this down as Drive goes up.
 
-**In** and **Out** on the glass show the peak level before and after. If the level going out reaches full scale, the last segment lights and stays lit until you click it: bring Output down.
+**In** and **Out** on the glass show the peak level before and after. If the level going out goes over full scale, the last segment lights and stays lit until you click it, and beside **Out** is how many samples have clipped, put back by the same click: bring Output down.
 
 **Bypass** passes the sound through unchanged. It is the On button at the top right, and your host's own bypass for the plugin: the two are the same setting. Going in and out takes a hundredth of a second, so it can be automated without a click.
 
-**Match** holds the level going out to the level coming in, so that when you change a setting you hear what it does to the tone and are not fooled by it simply being louder. It is the button with two bars beside On. It works on the level before Output, so Output is still yours to set on top, and it moves slowly, over a few tenths of a second, so it never pumps. It reaches at most 24 dB either way.
+**Match** holds how loud it goes out to how loud it came in, so that when you change a setting you hear what it does to the tone and are not fooled by it simply being louder. It is the button with two bars beside On. It works on the level before Output, so Output is still yours to set on top, and it moves slowly, over a few tenths of a second, so it never pumps. It reaches at most 24 dB either way.
 
 ## Troubleshooting
 
@@ -130,6 +130,6 @@ This all stays on your computer, in the folder `%APPDATA%\doesdev\Songs`. Templa
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end. **Same value**, where the panel starts, keeps them at one value. **Same distance** lets each stand where it is and moves them together, and one that meets the end of its range goes back to its distance when there is room.
 
 Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project. Each instance is listed by the track it is on and then its plugin, as in "Drum Bus, Undertow". Where a host does not tell a plugin its track, or two would read alike, they are numbered in the order they were added.

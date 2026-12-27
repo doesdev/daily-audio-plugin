@@ -9,10 +9,11 @@ import { join } from 'node:path'
 import {
   DENSITIES, EMPTY, HOLD_MS, NO_HISTORY, clamp, countered, densitiesFor,
   densityFor, describe,
-  differences, dragged, fitScale, fitted, held, nextDensity, normOf, nudged,
+  differences, dragFrom, dragged, fitScale, fitted, held, nextDensity, normOf, nudged,
   otherTheme, parseValue, parts, plainOf, recorded, redone, reduce, snap,
   ringArc, ringTurn, spectrum, steady, themeFor, undone, zoneFills, zoneOf,
-  alikeOf, eased, peakDb, sidesOf, STEREO_FADES, stereoTrail, trailInk,
+  alikeOf, clippedSays, clippedSince, clips, fanClips, leansOf, leansSays,
+  eased, peakDb, sidesOf, STEREO_FADES, stereoTrail, trailInk,
   sweep, heardSince, foldsFor,
   ALIKE_REMEMBERS, alikeTrace, fanOf, guardAt, spreadHz, spreadT,
   bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept,
@@ -21,7 +22,7 @@ import {
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
   eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
-  eqLinearSays, eqDot, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
+  eqLinearSays, eqDot, eqColumns, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
   choicesFor, themesFrom, lookFor, leftFrom
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
@@ -213,6 +214,70 @@ test('a typed value is read the way a person writes one', (assert) => {
   cases.forEach(([row, text, want]) => assert.is(plain(row, text), want))
 })
 
+// The host is held to the same lines (kit/core/src/typed.rs).
+test('what is typed comes to what the host makes of it', (assert) => {
+  const table = readFileSync(
+    new URL('../core/tests/typed.txt', import.meta.url), 'utf8')
+  const lines = table.split(/\r?\n/)
+    .filter((line) => line && !line.startsWith('#'))
+  assert.true(lines.length > 40)
+  lines.forEach((line) => {
+    const [of, text, want] = line.split('|')
+    const [lo, hi, unit] = of.split(' ')
+    const row = { ...range, lo: Number(lo), hi: Number(hi), unit }
+    const norm = parseValue(row, text)
+    if (want.trim() === '-') return assert.is(norm, null, line)
+    assert.true(norm !== null, line)
+    assert.true(Math.abs(plainOf(row, norm) - Number(want)) < 1e-3, line)
+  })
+})
+
+test('a multiple or a sum is of what is there, and one sign is the value\'s own', (assert) => {
+  const db = { ...range, lo: -24, hi: 24, unit: 'dB' }
+  const ratio = { ...range, lo: 1, hi: 20, unit: 'x' }
+  const cases = [
+    [hz, 1000, 'x2', 2000],
+    [hz, 1000, '2x', 2000],
+    [hz, 1000, '*1.5', 1500],
+    [hz, 1000, '\u00d7 2', 2000],
+    [hz, 1000, '/2', 500],
+    [hz, 1000, '/0', null],
+    [hz, 1000, '++1k', 2000],
+    [hz, 1000, '--200 Hz', 800],
+    // Out of range it stops at the end, as a number typed does.
+    [hz, 1000, 'x100', 16000],
+    [db, 6, '++3', 9],
+    [db, 6, '--3', 3],
+    [db, -6, 'x2', -12],
+    // One sign is part of the number, whatever was there.
+    [db, 6, '-3', -3],
+    [db, 6, '+3', 3],
+    [range, 100, '-3', 0],
+    // Typed on to a number, a sign adds to it.
+    [db, 0, '6 dB+3', 9],
+    [db, 0, '-6-3', -9],
+    [db, 0, '6.0 dB / 2', 3],
+    [hz, 1000, 'A4 x2', 880],
+    // A setting counted in times has 2x as its own value.
+    [ratio, 4, '2x', 2],
+    [ratio, 4, 'x2', 8],
+    [db, 6, '++', null],
+    [db, 6, 'x', null],
+    [db, 6, '++3++3', null],
+    [db, 6, '++loud', null]
+  ]
+  cases.forEach(([row, now, text, want]) => {
+    const norm = parseValue(row, text, normOf(row, now))
+    const got = norm === null
+      ? null
+      : Math.round(plainOf(row, norm) * 100) / 100
+    assert.is(got, want, `${text} at ${now}`)
+  })
+  // With nothing there to be a multiple of, it is nonsense.
+  assert.is(parseValue(hz, 'x2'), null)
+  assert.is(parseValue({ ...hz, floor: 'Off' }, 'off'), 0)
+})
+
 test('the theme is the one chosen before, else the system\'s', (assert) => {
   assert.is(themeFor('light', false), 'light')
   assert.is(themeFor('dark', true), 'dark')
@@ -231,6 +296,39 @@ test('the page scales whole to its window, in proportion', (assert) => {
   assert.is(fitScale([1440, 400], base), 1)
   assert.is(fitScale([1080, 900], base), 1.5)
   assert.is(fitScale([100, 100], base), 0.5)
+})
+
+test('Shift pressed or let go part way through a drag moves nothing', (assert) => {
+  const range = { steps: 0 }
+  const cases = [
+    // [from, where the pointer goes: [at, fine]..., what each gives]
+    ['pressed', [[80, false], [80, true], [96, true]], [1, 1, 1]],
+    ['pressed lower down', [[40, false], [40, true], [56, true], [40, true]],
+      [0.75, 0.75, 0.76, 0.75]],
+    ['let go', [[80, true], [80, false], [88, false]], [0.55, 0.55, 0.6]],
+    ['both, and back to the start', [[40, false], [40, true], [40, false],
+      [0, false]], [0.75, 0.75, 0.75, 0.5]]
+  ]
+
+  cases.forEach(([name, moves, wanted]) => {
+    const drag = dragFrom(0.5, 0)
+    const got = moves.map(([at, fine]) => drag(range, at, fine))
+    assert.deepEqual(got.map((v) => Number(v.toFixed(6))), wanted, name)
+  })
+})
+
+test('gestures that were under way together are one step to undo', (assert) => {
+  const [a, b, c] = [0, 1, 2].map((index) => ({ index, before: 0, after: 1 }))
+  const both = recorded(recorded(NO_HISTORY, a), b, true)
+  const [back, change] = undone(both)
+
+  assert.is(both.past.length, 1)
+  assert.deepEqual(change.batch, [a, b])
+  assert.deepEqual(redone(back)[1].batch, [a, b])
+  assert.deepEqual(recorded(both, c, true).past, [{ batch: [a, b, c] }])
+  // Nothing there to join, and nothing to add.
+  assert.deepEqual(recorded(NO_HISTORY, a, true).past, [a])
+  assert.is(recorded(both, { index: 3, before: 1, after: 1 }, true), both)
 })
 
 test('history steps back through gestures and forward again', (assert) => {
@@ -301,6 +399,16 @@ test('the store folds what the host says', (assert) => {
   assert.deepEqual(moved.texts, ['200 ms', 'Hard'])
   assert.deepEqual(told.texts, ['200 ms', 'Fold'])
   assert.deepEqual(metered.levelTexts, ['-30 dB'])
+  assert.deepEqual([metered.levels, metered.peaks], [[0.5], [0.5]])
+  // A level over full scale is full to whatever draws it, and how far
+  // over it is stands beside that for what says a number.
+  const over = { levels: [1.2], levelTexts: ['+12.0 dB'] }
+  const states = [
+    reduce(ready, { type: 'meters', ...over }),
+    reduce(EMPTY, { ...hello, ...over })
+  ]
+  states.forEach(({ levels, peaks }) =>
+    assert.deepEqual([levels, peaks], [[1], [1.2]]))
   assert.is(reduce(ready, { type: 'unheard-of' }), ready)
 })
 
@@ -544,13 +652,13 @@ test('the foot of the sheet says what the pointer is over', async (assert) => {
 })
 
 test('a clip lights a lamp that stays lit until clicked', async (assert) => {
-  const hot = { type: 'meters', levels: [1, 0.5], levelTexts: ['0 dB', '-30 dB'] }
+  const hot = { type: 'meters', levels: [1.02, 0.5], levelTexts: ['+1.2 dB', '-30 dB'] }
   const calm = { type: 'meters', levels: [0.5, 0.5], levelTexts: ['-30 dB', '-30 dB'] }
   const clipped = `document.querySelector('[data-key="level"]').dataset.clipped ?? null`
   await onPage([['tell', hot], ['tell', calm]], async (tab) => {
     assert.is(await tab.evaluate(clipped), 'true')
     // The number is the peak that is held, not the reading after it.
-    assert.is(await text(tab, '[data-key="level"] .kit-value'), '0 dB')
+    assert.is(await text(tab, '[data-key="level"] .kit-value'), '+1.2 dB')
     assert.is(await tab.evaluate(
       `document.querySelector('[data-key="input"]').dataset.clipped ?? null`
     ), null)
@@ -985,6 +1093,65 @@ test('alike runs from the same on both sides to opposite', (assert) => {
   assert.is(alikeOf([], []), 0)
 })
 
+test('which way a sound leans is told by its louder side and how much', (assert) => {
+  const tone = Array.from({ length: 2048 }, (_, i) => Math.sin(i * 0.2))
+  const by = (gain) => tone.map((v) => v * gain)
+  const cases = [
+    // left, right, said
+    [0.5, 0.5, '0.0'],
+    [0.25, 0.5, 'R 6.0'],
+    [0.5, 0.25, 'L 6.0'],
+    [0.5, 0.05, 'L 20'],
+    [0, 0.5, 'R only'],
+    [0.5, 0, 'L only'],
+    [0, 0, '0.0']
+  ]
+  cases.forEach(([left, right, want]) =>
+    assert.is(leansSays(leansOf(by(left), by(right))), want))
+  assert.is(leansSays(null), '')
+  // Too little to be a tenth of anything leans neither way.
+  assert.is(leansSays(-0.04), '0.0')
+})
+
+test('a level has clipped over full scale and not at it', (assert) => {
+  // A ceiling at 0 dB holds to full scale itself, which is no clip.
+  assert.false(clips(1 - 0.01 / 60))
+  assert.false(clips(1))
+  assert.true(clips(1 + 0.01 / 60))
+  assert.true(clips(1.1))
+})
+
+test('what has clipped is counted from where it was last put back', (assert) => {
+  const heard = (state, clipped) => reduce(state, {
+    type: 'signal', rate: 48000, scale: 1, input: [0], output: [0], clipped
+  })
+  const one = heard(EMPTY, 12)
+  assert.is(clippedSince(EMPTY), 0)
+  assert.is(clippedSince(one), 12)
+  const back = reduce(one, { type: 'unclip' })
+  assert.is(clippedSince(back), 0)
+  assert.is(clippedSince(heard(back, 15)), 3)
+  // A count that has gone back is another run of sound.
+  assert.is(clippedSince(heard(back, 2)), 2)
+  // One who says nothing of it has clipped nothing.
+  assert.is(clippedSince(heard(EMPTY, undefined)), 0)
+})
+
+test('a count of clipped samples is said in few letters however long it is', (assert) => {
+  const cases = [
+    [0, ''], [1, '1 clipped'], [9999, '9999 clipped'],
+    [10000, '10k clipped'], [345678, '345k clipped'],
+    [2345678, '2.3M clipped'], [123456789, '123M clipped']
+  ]
+  cases.forEach(([count, want]) => assert.is(clippedSays(count), want))
+})
+
+test('a ray of the fan is marked where a sample along it clipped', (assert) => {
+  // The left alone over full scale, and the middle at it.
+  const rays = fanClips([0.55, 1], [0.55, 0], 5)
+  assert.deepEqual(rays, [false, true, false, false, false])
+})
+
 test('how alike the plugin measured the sides to be comes with the sound', (assert) => {
   const msg = {
     type: 'signal', rate: 48000, scale: 16384, input: [0], output: [8192], side: [0]
@@ -995,6 +1162,7 @@ test('how alike the plugin measured the sides to be comes with the sound', (asse
   // Said: kept as it came, with how much sound has gone by.
   const told = reduce(EMPTY, { ...msg, alike: -0.25, at: 96000 })
   assert.is(told.signal.alike, -0.25)
+  assert.is(reduce(EMPTY, { ...msg, leans: 1.5 }).signal.leans, 1.5)
   assert.is(told.signal.at, 96000)
 })
 
@@ -1311,6 +1479,55 @@ test('what is followed comes with the sound and stands until it comes again', (a
   assert.deepEqual(told.signal.followed, [-6, null, -40])
   const next = reduce(told, signal)
   assert.is(next.signal.followed, told.signal.followed)
+})
+
+test('what goes into an equaliser and what comes out come with the sound, in dB', (assert) => {
+  const signal = {
+    type: 'signal', rate: 48000, scale: 16384, input: [0], output: [0]
+  }
+  assert.false('around' in reduce(EMPTY, signal).signal)
+  const told = reduce(EMPTY, {
+    ...signal, around: { pre: [[-65, -1200], [0, -1199]] }
+  })
+  // In tenths, and a step with nothing in it is nothing, not a level.
+  assert.deepEqual(told.signal.around,
+    { pre: { before: [-6.5, null], after: [0, -119.9] } })
+  // It comes with every sound while it is wanted, so what was said
+  // last does not stand: an equaliser put away is told of no more.
+  assert.false('around' in reduce(told, signal).signal)
+})
+
+test('a column of the sound is as tall as the loudest pitch in it', (assert) => {
+  const near = (got, want) => assert.true(got.length === want.length &&
+    got.every((v, i) => Math.abs(v - want[i]) < 1e-9), `${got}, not ${want}`)
+  // Full scale is the top, 96 dB under it the foot, and nothing past
+  // either.
+  near(eqColumns([0, -48, -96, null, -120, 6], 6), [1, 0.5, 0, 0, 0, 1])
+  // Two or more steps to a column, whole or not: every step is in one.
+  near(eqColumns([-96, -48, -24, -72], 2), [0.5, 0.75])
+  const one = (at) => Array.from({ length: 160 }, (_, i) => (i === at ? 0 : null))
+  for (const count of [43, 100, 159]) {
+    Array.from({ length: 160 }, (_, i) => i).forEach((i) => assert.is(
+      eqColumns(one(i), count).filter((v) => v === 1).length, 1,
+      `step ${i} in ${count} columns`))
+  }
+  // More columns than steps: between two, it is between the two.
+  near(eqColumns([-96, 0], 4), [0, 0.25, 0.75, 1])
+  // Nothing sent yet, and no room for a column.
+  near(eqColumns(undefined, 3), [0, 0, 0])
+  assert.deepEqual(eqColumns([0], 0), [])
+})
+
+test('two bass notes ten Hz apart are two columns on a picture of any size we ship', (assert) => {
+  // As the host works 40 and 50 Hz out at 44.1 kHz, from 38 Hz up.
+  const read = [-8.5, -6, -6, -8.2, -15.8, -11.6, -6.1, -6]
+  const levels = Array.from({ length: 160 }, (_, i) => read[i - 14] ?? -60)
+  for (const width of [560, 640, 872, 1400]) {
+    const columns = eqColumns(levels, Math.floor(width / 7))
+    const tall = columns.map((v, i) => (v > 0.93 ? i : -1)).filter((i) => i >= 0)
+    const [first, last] = [tall[0], tall[tall.length - 1]]
+    assert.true(columns.slice(first, last).some((v) => v < 0.9), `${width}`)
+  }
 })
 
 // The same numbers as kit_dsp::Stillness's tests.

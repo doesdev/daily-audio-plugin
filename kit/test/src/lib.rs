@@ -160,6 +160,11 @@ macro_rules! suite {
         }
 
         #[test]
+        fn what_goes_either_side_of_an_equaliser_is_what_it_does() {
+            $crate::checks::what_goes_either_side_of_an_equaliser_is_what_it_does::<$plugin>();
+        }
+
+        #[test]
         fn looked_at_it_is_what_it_was() {
             $crate::checks::looked_at_it_is_what_it_was::<$plugin>();
         }

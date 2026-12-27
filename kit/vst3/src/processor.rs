@@ -50,8 +50,10 @@ pub struct Processor<P: Plugin> {
     arrangement: [AtomicU64; 2],
     // And the sidechain's, for a plugin that has one.
     key: [AtomicU64; MOST_KEYS],
-    // Meter values last reported to the host.
+    // Meter values last reported to the host, and the loudest each
+    // level has been since.
     reported: Box<[AtomicU64]>,
+    loudest: Box<[AtomicU64]>,
     // Samples between tellings of the meters, and since the last.
     meter_every: AtomicU32,
     meter_since: AtomicU32,
@@ -234,8 +236,12 @@ impl<P: Plugin> Processor<P> {
     pub fn new() -> Self {
         let spec = Spec::of::<P>();
         let shared = Arc::new(Shared::new(&spec));
-        // A new instance starts from whatever a person has kept as
-        // their default, and can keep one in the same place.
+        // A new instance opens with the preset a person has chosen for
+        // it, and whatever they have kept as a default for one setting
+        // holds over that. It can keep one in the same place.
+        if let Some(dir) = kit_webui::presets::dir(&spec) {
+            kit_webui::presets::start(&spec, &dir, &shared);
+        }
         let defaults = kit::defaults::dir();
         if let Some(dir) = &defaults {
             kit::defaults::apply(dir, &shared, &spec);
@@ -269,6 +275,7 @@ impl<P: Plugin> Processor<P> {
             ],
             key: std::array::from_fn(|_| AtomicU64::new(speakers(spec.key_in))),
             reported: spec.meters.iter().map(|_| AtomicU64::new(0)).collect(),
+            loudest: spec.meters.iter().map(|_| AtomicU64::new(0)).collect(),
             meter_every: AtomicU32::new(1600),
             // Due at once: the first block tells where the meters are.
             meter_since: AtomicU32::new(u32::MAX / 2),
@@ -394,6 +401,9 @@ impl<P: Plugin> Processor<P> {
             }
         }
 
+        for ((slot, row), told) in self.loudest.iter().zip(self.spec.meters).zip(meters) {
+            slot.fetch_max(row.kept(*told), Ordering::Relaxed);
+        }
         // The meters, no oftener than an editor can show: the time is
         // counted in samples, so the size of the host's buffer has no
         // say in it. Once due they stay due until one has moved.
@@ -405,9 +415,18 @@ impl<P: Plugin> Processor<P> {
         if since < self.meter_every.load(Ordering::Relaxed) {
             return;
         }
-        for ((slot, row), &value) in self.reported.iter().zip(self.spec.meters).zip(meters) {
+        let rows = self.reported.iter().zip(self.spec.meters).zip(meters);
+        for (i, ((slot, row), &told)) in rows.enumerate() {
+            // A parameter stops at 1: how far past it a level is goes
+            // to the editor beside the host (`Scope::level`). A level is
+            // the loudest since the last telling, or for a gain the
+            // least, and anything else as it now is.
+            let kept = self.loudest[i].swap(0, Ordering::Relaxed);
+            let most = row.from_kept(kept).unwrap_or(told);
+            let value = if row.is_level() { most } else { told }.clamp(0.0, 1.0);
             let last = f64::from_bits(slot.load(Ordering::Relaxed));
-            if (value - last).abs() < METER_STEP {
+            let fills = value >= 1.0 && last < 1.0;
+            if (value - last).abs() < METER_STEP && !fills {
                 continue;
             }
 

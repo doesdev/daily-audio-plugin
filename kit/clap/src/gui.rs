@@ -6,6 +6,7 @@ use crate::instance::Core;
 use clap_sys::ext::gui::*;
 use clap_sys::plugin::clap_plugin;
 use kit::{BEGIN, END, SET};
+use kit_webui::sizes::Size;
 use kit_webui::{Action, OnAction, Panel, Values};
 use std::cell::Cell;
 use std::ffi::{CStr, c_char, c_void};
@@ -13,9 +14,7 @@ use std::rc::Rc;
 
 pub struct Gui {
     panel: Option<Panel>,
-    // In physical pixels: the spec's logical size times the scale.
-    size: (u32, u32),
-    scale: f64,
+    size: Size,
 }
 
 impl Gui {
@@ -90,8 +89,7 @@ unsafe extern "C" fn create(
 
     *core.gui.borrow_mut() = Some(Gui {
         panel: None,
-        size: kit::opens_at(core.spec.info.size),
-        scale: 1.0,
+        size: Size::open(core.spec.info),
     });
     true
 }
@@ -114,9 +112,7 @@ unsafe extern "C" fn set_scale(plugin: *const clap_plugin, scale: f64) -> bool {
     let Some(gui) = gui.as_mut() else {
         return false;
     };
-    let grow = |v: u32| (v as f64 / gui.scale * scale).round() as u32;
-    gui.size = (grow(gui.size.0), grow(gui.size.1));
-    gui.scale = scale;
+    gui.size.scaled(scale);
     true
 }
 
@@ -137,7 +133,7 @@ unsafe extern "C" fn get_size(
         return false;
     };
 
-    (*width, *height) = gui.size;
+    (*width, *height) = gui.size.now();
     true
 }
 
@@ -176,10 +172,11 @@ unsafe extern "C" fn adjust_size(
         return false;
     };
 
-    let scale = core.gui.borrow().as_ref().map_or(1.0, |g| g.scale);
-    let (min_w, min_h) = core.spec.info.min_size;
-    *width = (*width).max((min_w as f64 * scale) as u32);
-    *height = (*height).max((min_h as f64 * scale) as u32);
+    let gui = core.gui.borrow();
+    let least = gui.as_ref().map(|gui| gui.size.least());
+    let (min_w, min_h) = least.unwrap_or(core.spec.info.min_size);
+    *width = (*width).max(min_w);
+    *height = (*height).max(min_h);
     true
 }
 
@@ -192,9 +189,9 @@ unsafe extern "C" fn set_size(plugin: *const clap_plugin, width: u32, height: u3
         return false;
     };
 
-    gui.size = (width, height);
+    let keep = gui.size.resized((width, height));
     if let Some(panel) = gui.panel.as_ref() {
-        panel.resize((width as i32, height as i32));
+        panel.resize((width, height), keep);
     }
     true
 }
@@ -222,20 +219,24 @@ unsafe extern "C" fn set_parent(plugin: *const clap_plugin, window: *const clap_
         .into();
     let shown = values.clone();
     let shared = core.shared.clone();
+    let levels = kit::Levels::new(&core.spec);
     let pull = Box::new(move || {
+        let scope = shared.scope();
         for (i, cell) in shown.iter().enumerate() {
-            cell.set(match i < count {
+            let now = match i < count {
                 true => shared.value(i).unwrap_or(0.0),
                 false => shared.meter(i - count),
-            });
+            };
+            cell.set(levels.read(i, now, Some(&scope)));
         }
     });
-    let size = (gui.size.0 as i32, gui.size.1 as i32);
+    gui.size.shown();
+    let (width, height) = gui.size.now();
     gui.panel = Panel::open(
         core.spec,
         core.adopt,
         parent,
-        size,
+        (width as i32, height as i32),
         values,
         gestures(core),
         pull,
@@ -246,6 +247,7 @@ unsafe extern "C" fn set_parent(plugin: *const clap_plugin, window: *const clap_
         panel.feed(kit_webui::feed::live(core.spec, scope.clone()));
         panel.side(scope.clone());
         panel.hear(kit_webui::feed::learner(core.spec, scope));
+        panel.host_menu(Box::new(crate::menu::Menu::of(core)));
     }
     gui.panel.is_some()
 }

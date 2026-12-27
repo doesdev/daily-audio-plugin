@@ -308,7 +308,7 @@ fn matched_it_goes_out_as_loud_as_it_came_in() {
         }
         click(&mut input, at, k);
     }
-    let last = |x: &[f32]| rms(&x[x.len() - 2 * SR..]);
+    let last = |x: &[f32]| kit_test::signals::loudness(RATE, [&x[x.len() - 2 * SR..]; 2]);
     let settings = plain(&[(DEPTH, 3.0), (REPEATS, 8.0), (FIRST, 6.0)]);
     let loose = last(&settled(&mut with(&settings), &input)[0]);
     let matched = [settings.as_slice(), &[(MATCH, 1.0)]].concat();

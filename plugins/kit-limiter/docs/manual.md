@@ -14,12 +14,16 @@ Kit Limiter makes a mix louder by riding it in three bands. It cuts the sound at
 
 ### The picture
 
-The glass has a lane for each band, four seconds across with now at the right, and the ceiling under them.
+The glass has a lane for each band, with now at the right, and the ceiling under them.
 
 - The dim column is the band as it came in, after the drive. The solid one in front of it is the band as it went on. What shows of the dim one is what was taken.
 - The dashed line is the band's mark: the ceiling, less the band's push.
 - Over each lane, on the left, is where the band reaches and how hard it is pushed. On the right is where it now sits in the balance against where it came in, over the last few seconds.
-- Under the lanes, what **Catch** took after the bands hangs from the ceiling's line, 6 dB to its foot. With Catch off the line is dashed, and what goes on over the ceiling stands on it in yellow, with how far over the highest is.
+- Under the lanes, what **Catch** took after the bands hangs from the ceiling's line, 6 dB to its foot. The thin line across it is the most it has taken since you opened the editor, which is also in words beside **Ceiling**: "1.9 dB off at most". Press the words to start again, or tab to them and press Enter or Space. With Catch off the line is dashed, and what goes on over the ceiling stands on it in yellow, with how far over the highest is.
+
+**4 s**, **10 s** and **30 s** at the foot of the glass are how long the picture is. In the longer two each column is the most of a few readings, so nothing brief is lost. The choice changes nothing in the sound and is kept for every plugin of ours with this picture.
+
+Point at the picture to read a moment of it: it stands still, a line marks the place, and the foot of the glass says how far back it is, how loud the band was as it came in and as it went on, and what was taken. Over the ceiling it is what came into Kit Limiter, what went out and what was caught, or with Catch off how far over it was. Take the pointer off it and it goes on from now. From the keyboard, tab to the picture and use the left and right arrows, with Shift for ten at a time, and up and down for the lane; Escape goes back to now.
 
 While you hold **Ride**, what it takes turns purple. A push or the ceiling turns the marks purple, and **Hold** the words on the balance. Drag the picture up or down for Ride.
 
@@ -29,7 +33,7 @@ While you hold **Ride**, what it takes turns purple. A push or the ceiling turns
 
 ### Setting things
 
-Drag a number up or down to change it; hold Shift for fine moves; double-click it to type a value, or its line to go back to the default. While you hold a setting its range and default are shown under it, and the foot of the sheet says what the one under the pointer does. Beside the name is the preset that is loaded: press it for the others and to save your own. The arrows undo and redo, and **A B** flips between two sets of settings.
+Drag a number up or down to change it; hold Shift for fine moves; double-click it to type a value, or its line to go back to the default. Typing `x2`, `/2`, `++3` or `--3` works from what is there. While you hold a setting its range and default are shown under it, and the foot of the sheet says what the one under the pointer does. Beside the name is the preset that is loaded: press it for the others and to save your own. The arrows undo and redo, and **A B** flips between two sets of settings.
 
 ## The settings
 
@@ -71,7 +75,7 @@ In a host's list the Mix by band is **Bands**, the count; **Border 1**, **Border
 
 **Input**, **Ceiling** and **Link levels** are the knob on the glass. The inner ring is Input, how hard the sound is driven into the bands, from -24 to +24 dB. The outer ring is Ceiling, from -24 to 0 dB: what each band's mark is set against, and what Catch holds. **Link levels** is the round button at its foot: on, turning one up brings the other down by as much. The link is the editor's: automation of Input moves Input alone.
 
-**Match** holds the level going out to the level coming in, so you hear what the limiting does and not its being louder. It only ever turns the sound down.
+**Match** holds how loud it goes out to how loud it came in, so you hear what the limiting does and not its being louder. It only ever turns the sound down.
 
 **Bypass** passes the sound through unchanged, as late as Kit Limiter is. It is the On button at the top right, and your host's own bypass.
 
@@ -122,7 +126,7 @@ This all stays on your computer, in the folder `%APPDATA%\doesdev\Songs`. Kit Li
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 3 dB is 3 dB everywhere, and a value past another's range stops at its end.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 3 dB is 3 dB everywhere, and a value past another's range stops at its end. **Same value**, where the panel starts, keeps them at one value. **Same distance** lets each stand where it is and moves them together, and one that meets the end of its range goes back to its distance when there is room.
 
 Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project.
 

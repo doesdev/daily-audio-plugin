@@ -20,7 +20,7 @@ With no sound playing, the glass draws the same for a phrase made up to show wha
 
 ![Settle long and Let go slow: the room takes three seconds to grow](images/settle.png)
 
-At the left of the glass, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it.
+At the left of the glass, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it. Beside **Out** is how many samples have clipped, and the same click puts that back.
 
 The glass is also a control: drag it across for Settle and up for Held. Double-click it to put both back.
 
@@ -34,7 +34,7 @@ The numbers are the controls. Drag a number, or the line under it, left and righ
 
 ![Steady being dragged, in the light theme: the band round the held note](images/steady.png)
 
-Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. The foot of the sheet says what the control under the pointer does.
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. A pitch can be a note, `A4`. Typing `x2`, `/2`, `++3` or `--3` works from what is there. The foot of the sheet says what the control under the pointer does.
 
 Right-click a number for its menu: type a value, return to the default, copy, paste, lock it so a preset leaves it alone, or learn a controller for it. With a number selected you can also start typing digits, and Delete puts it back to its default.
 
@@ -95,6 +95,7 @@ The round button set inside the Sidechain switch opens the Sidechain sheet, whic
 - **Follows** chooses what is listened to: Input, Sidechain or Sent.
 - **Of it** (a host lists it as **Part followed**) is which half of that sound is listened to: its **Middle** or its **Sides**.
 - The strip runs from 20 Hz to 20 kHz, with how loud what is followed is at each pitch drawn behind it. Drag in from either end to set **Followed from** and **Followed to**: outside them less is heard the further out, by 24 dB an octave. Narrowing it is a way to listen to one part of a sound: a lead over a bass, say. Double-click the strip to put both back.
+- **Bands** opens six bands of an equaliser that what is followed goes through first, for more than two edges can do: a cut as steep as 96 dB an octave, or a lift or a dip at any pitch, each on both sides, the left, the right, the middle or the sides. Press the plus or double-click the glass to add one, and drag its dot. Behind the curve is what is followed, before the bands and after. The sound itself does not go through them. In a host's list they are **Followed, band 1**, **Followed, band 1 shape**, **Followed, band 1 frequency**, **Followed, band 1 gain**, **Followed, band 1 width**, **Followed, band 1 slope**, **Followed, band 1 part**, **Followed, band 2**, **Followed, band 2 shape**, **Followed, band 2 frequency**, **Followed, band 2 gain**, **Followed, band 2 width**, **Followed, band 2 slope**, **Followed, band 2 part**, **Followed, band 3**, **Followed, band 3 shape**, **Followed, band 3 frequency**, **Followed, band 3 gain**, **Followed, band 3 width**, **Followed, band 3 slope**, **Followed, band 3 part**, **Followed, band 4**, **Followed, band 4 shape**, **Followed, band 4 frequency**, **Followed, band 4 gain**, **Followed, band 4 width**, **Followed, band 4 slope**, **Followed, band 4 part**, **Followed, band 5**, **Followed, band 5 shape**, **Followed, band 5 frequency**, **Followed, band 5 gain**, **Followed, band 5 width**, **Followed, band 5 slope**, **Followed, band 5 part**, **Followed, band 6**, **Followed, band 6 shape**, **Followed, band 6 frequency**, **Followed, band 6 gain**, **Followed, band 6 width**, **Followed, band 6 slope**, **Followed, band 6 part**.
 - **Hear it** (**Hear followed** in a host) plays what is listened to in place of what Stillroom makes, for setting the rest by ear.
 
 None of this filters the sound that goes into the room.
@@ -109,7 +110,7 @@ Two equalisers stand either side of the room. **Before the room** shapes what go
 
 Press either name on the glass and that equaliser takes the picture and the sheet. Press it again, or **Done**, to go back to the room.
 
-The picture is the curve: pitch along the bottom, dB up the side, and a dot for each band. Behind it, as dim columns, is the sound coming out of the plugin. Double-click the glass to add a band where you click: at the very bottom it is a low cut, at the very top a high cut, and a bell anywhere between. Drag a dot to move its band's pitch and gain; hold Shift for a tenth of the speed and Ctrl to keep the pitch. The wheel over a dot is its width. Right-click a dot for its shape, or to take the band away. A double-click on a dot puts its gain back to nothing.
+The picture is the curve: pitch along the bottom, dB up the side, and a dot for each band. Behind it, as dim columns, is the sound coming out of this equaliser, and the dash across each column is how loud that pitch was going in: a dash standing clear over its column is what the bands took away, and one under the top is what they added. **Before the equaliser**, in Settings under Look, puts the dashes away. Double-click the glass to add a band where you click: at the very bottom it is a low cut, at the very top a high cut, and a bell anywhere between. Drag a dot to move its band's pitch and gain; hold Shift for a tenth of the speed and Ctrl to keep the pitch. The wheel over a dot is its width. Right-click a dot for its shape, or to take the band away. A double-click on a dot puts its gain back to nothing.
 
 On the sheet, the arrows step through the bands, lowest first, and the pill between them lists every band to choose from. The plus adds a band and the bin takes the chosen one away. Each equaliser has up to eight.
 
@@ -179,7 +180,7 @@ In a host's automation list these are **Bands**, the count of bands; **Border 1*
 
 **Bypass** passes the sound through unchanged. It is the On button at the top right and your host's own bypass for the plugin.
 
-**Match** holds the level going out to the level coming in, so a longer room is heard as longer and not simply as louder. It works before Output, and moves over a few tenths of a second, so it never pumps.
+**Match** holds how loud it goes out to how loud it came in, so a longer room is heard as longer and not simply as louder. It works before Output, and moves over a few tenths of a second, so it never pumps.
 
 A longer room carries more of the sound, so with nothing done a held note's minute-long room would be nearly 20 dB louder than a run's short one. Stillroom turns down what goes into a long room so that only about 4 dB of that is heard, from the shortest room to the longest: a held note blooms a little louder as well as longer.
 
@@ -231,4 +232,4 @@ This all stays on your computer, in the folder `%APPDATA%\doesdev\Songs`. Stillr
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**, and tick the ones to link.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**, and tick the ones to link. **Same value**, where the panel starts, keeps them at one value. **Same distance** lets each stand where it is and moves them together, and one that meets the end of its range goes back to its distance when there is room.

@@ -198,8 +198,8 @@ impl Plugin for Template {
                 // and filters the other, and is late by what its
                 // bands need.
                 *mixed = self.bands.next(ch, dry, wet);
-                heard_now += dry * dry;
-                made += *mixed * *mixed;
+                heard_now += self.matcher.came(ch, dry);
+                made += self.matcher.made(ch, *mixed);
             }
             // What it is matched to waits as long as the Mix is late.
             let heard_now = self.bands.wait(0, heard_now);

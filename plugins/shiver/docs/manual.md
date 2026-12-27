@@ -28,7 +28,7 @@ The numbers are the controls. Drag a number, or the line under it, left and righ
 
 ![Ring being dragged: the ring lasts longer](images/held.png)
 
-Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one: `1.2k` for Pitch is 1200 Hz. The foot of the sheet says what the control under the pointer does.
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one: `1.2k` for Pitch is 1200 Hz. A pitch can be a note, `A4`. Typing `x2`, `/2`, `++3` or `--3` works from what is there. The foot of the sheet says what the control under the pointer does.
 
 Right-click a number for its menu: type a value, return to the default, copy, paste, lock it so a preset leaves it alone, or learn a controller for it. With a number selected you can also start typing digits, and Delete puts it back to its default.
 
@@ -75,6 +75,7 @@ The round button set inside the Sidechain switch opens the Sidechain sheet, whic
 - **Follows** chooses what is listened to: Input, Sidechain or Sent.
 - **Of it** (a host lists it as **Part followed**) is which part of that sound is listened to: all of it in **Stereo**, each side following its own, or its **Middle** or its **Sides** alone.
 - The strip runs from 20 Hz to 20 kHz, with how loud what is followed is at each pitch drawn behind it. Drag in from either end to set **Followed from** and **Followed to**: outside them the effect hears less the further out, by 24 dB an octave, and that part of the strip is dimmed. Double-click the strip to put both back. Given the whole window (the button by Done) the two are also numbers to type.
+- **Bands** opens six bands of an equaliser that what is followed goes through first, for more than two edges can do: a cut as steep as 96 dB an octave, or a lift or a dip at any pitch, each on both sides, the left, the right, the middle or the sides. Press the plus or double-click the glass to add one, and drag its dot. Behind the curve is what is followed, before the bands and after. The sound itself does not go through them. In a host's list they are **Followed, band 1**, **Followed, band 1 shape**, **Followed, band 1 frequency**, **Followed, band 1 gain**, **Followed, band 1 width**, **Followed, band 1 slope**, **Followed, band 1 part**, **Followed, band 2**, **Followed, band 2 shape**, **Followed, band 2 frequency**, **Followed, band 2 gain**, **Followed, band 2 width**, **Followed, band 2 slope**, **Followed, band 2 part**, **Followed, band 3**, **Followed, band 3 shape**, **Followed, band 3 frequency**, **Followed, band 3 gain**, **Followed, band 3 width**, **Followed, band 3 slope**, **Followed, band 3 part**, **Followed, band 4**, **Followed, band 4 shape**, **Followed, band 4 frequency**, **Followed, band 4 gain**, **Followed, band 4 width**, **Followed, band 4 slope**, **Followed, band 4 part**, **Followed, band 5**, **Followed, band 5 shape**, **Followed, band 5 frequency**, **Followed, band 5 gain**, **Followed, band 5 width**, **Followed, band 5 slope**, **Followed, band 5 part**, **Followed, band 6**, **Followed, band 6 shape**, **Followed, band 6 frequency**, **Followed, band 6 gain**, **Followed, band 6 width**, **Followed, band 6 slope**, **Followed, band 6 part**.
 - **Hear it** (**Hear followed** in a host) plays what is followed in place of what Shiver makes, for setting the rest by ear. Click it to leave it on, or hold it for a quick listen.
 
 None of this filters the sound itself or makes it late: it changes only what the effect follows. With Input chosen the same goes for the loudspeaker's own sound on its way back to the wire.
@@ -129,7 +130,7 @@ In a host's automation list these are **Bands**, the count of bands; **Border 1*
 
 **Bypass** passes the sound through unchanged. It is the On button at the top right and your host's own bypass for the plugin.
 
-**Match** holds the level going out to the level coming in, so you hear what the wire does to the tone and are not fooled by its being louder. It works before Output and moves over a few tenths of a second, so it never pumps. A howl with nothing coming in is not matched: there is nothing to match it to.
+**Match** holds how loud it goes out to how loud it came in, so you hear what the wire does to the tone and are not fooled by its being louder. It works before Output and moves over a few tenths of a second, so it never pumps. A howl with nothing coming in is not matched: there is nothing to match it to.
 
 ### Quality
 
@@ -185,4 +186,4 @@ This all stays on your computer, in the folder `%APPDATA%\doesdev\Songs`. Shiver
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**, and tick the ones to link. The tube window's settings link with the same settings in any other DAP plugin with a valve.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**, and tick the ones to link. The tube window's settings link with the same settings in any other DAP plugin with a valve. **Same value**, where the panel starts, keeps them at one value. **Same distance** lets each stand where it is and moves them together, and one that meets the end of its range goes back to its distance when there is room.

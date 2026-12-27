@@ -326,9 +326,12 @@ impl Plugin for KitEq {
             // equaliser is late, before the output trim, which is
             // the person's own on top.
             let slot = &mut self.came[self.at];
-            let came = std::mem::replace(slot, ins[0] * ins[0] + ins[1] * ins[1]);
+            let came = std::mem::replace(
+                slot,
+                self.matcher.came(0, ins[0]) + self.matcher.came(1, ins[1]),
+            );
             self.at = (self.at + 1) % self.came.len();
-            let made = left * left + right * right;
+            let made = self.matcher.made(0, left) + self.matcher.made(1, right);
             let gain = self.output.next(output) * self.matcher.next(came, made, matching);
             // The two halves weighed and soloed last, after Match,
             // which is matching the bands and not this. With nothing

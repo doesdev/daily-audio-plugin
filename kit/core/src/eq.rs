@@ -42,6 +42,36 @@ pub enum EqSet {
     Before,
     /// One after it: keys `post1_hz` and on.
     After,
+    /// The kit's own, in front of what a plugin follows: keys
+    /// `key1_hz` and on (`KEY_BANDS`).
+    Key,
+}
+
+impl EqSet {
+    /// Those a plugin has of its own, and a picture is kept for. What
+    /// is followed has its own picture (`Block::follow`).
+    pub const ALL: [EqSet; 3] = [EqSet::Main, EqSet::Before, EqSet::After];
+
+    /// How the keys of its settings begin, which is also what the page
+    /// calls it.
+    pub const fn name(self) -> &'static str {
+        match self {
+            EqSet::Main => "eq",
+            EqSet::Before => "pre",
+            EqSet::After => "post",
+            EqSet::Key => "key",
+        }
+    }
+
+    // The key a plugin that has it is sure to have.
+    pub(crate) const fn first_key(self) -> &'static str {
+        match self {
+            EqSet::Main => "eq1_on",
+            EqSet::Before => "pre1_on",
+            EqSet::After => "post1_on",
+            EqSet::Key => "key1_on",
+        }
+    }
 }
 
 type Names = (
@@ -110,6 +140,7 @@ macro_rules! all_bands {
 const MAIN: [Names; EQ_BANDS] = all_bands!("eq", "Band ");
 const BEFORE: [Names; EQ_BANDS] = all_bands!("pre", "Before, band ");
 const AFTER: [Names; EQ_BANDS] = all_bands!("post", "After, band ");
+const KEY: [Names; EQ_BANDS] = all_bands!("key", "Followed, band ");
 
 const MOVED: [[&str; EQ_BANDS]; 3] = [
     [
@@ -253,6 +284,15 @@ const fn names(set: EqSet, n: usize) -> &'static Names {
         EqSet::Main => &MAIN[n - 1],
         EqSet::Before => &BEFORE[n - 1],
         EqSet::After => &AFTER[n - 1],
+        EqSet::Key => &KEY[n - 1],
+    }
+}
+
+// The kit's own set has no meters and is never linear.
+const fn of_a_plugin(set: EqSet) -> usize {
+    match set {
+        EqSet::Key => panic!("not a plugin's own equaliser"),
+        _ => set as usize,
     }
 }
 
@@ -261,6 +301,7 @@ const fn group(set: EqSet) -> &'static str {
         EqSet::Main => "Equaliser",
         EqSet::Before => "Equaliser before",
         EqSet::After => "Equaliser after",
+        EqSet::Key => "Followed",
     }
 }
 
@@ -368,11 +409,35 @@ pub const fn eq_bands<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
     out
 }
 
+/// How many bands the kit puts in front of what a plugin follows, for
+/// one that can narrow it (`KEY_FROM`).
+pub const KEY_BANDS: usize = 6;
+/// How many settings each is: the first of a band's, down to the part
+/// it works on. None of them follows a level: what they shape is
+/// itself what is followed.
+pub const KEY_BAND_SETTINGS: usize = EQ_PLACE + 1;
+/// How many settings that is in all.
+pub const KEY_ROWS: usize = KEY_BANDS * KEY_BAND_SETTINGS;
+/// The first of their ids: the kit's, which no plugin may use.
+pub const KEY_IDS: u32 = 0x0054_0000;
+
+/// The setting `k` places into them.
+pub(crate) const fn key_row(k: usize) -> Param {
+    let (n, field) = (k / KEY_BAND_SETTINGS + 1, k % KEY_BAND_SETTINGS);
+    let row = eq_band(EqSet::Key, KEY_IDS, n, field);
+    match field {
+        EQ_PLACE => row.about(
+            "The part of what is followed the band works on. The sound itself is not filtered",
+        ),
+        _ => row,
+    }
+}
+
 /// How far band `n` (from 1) has moved from where it was set, for a
 /// band that follows the level: a meter, half way when it has not
 /// moved, the whole of `EQ_MOVED_DB` either way at its ends.
 pub const fn eq_moved(set: EqSet, id: u32, n: usize) -> Param {
-    meter(id, MOVED[set as usize][n - 1], "Moved").fraction()
+    meter(id, MOVED[of_a_plugin(set)][n - 1], "Moved").fraction()
 }
 
 macro_rules! linear_names {
@@ -409,7 +474,7 @@ const LINEAR: [[(&str, &str); EQ_BANDS]; 3] = [
 /// band's own, for a plugin whose equaliser can be linear. What it
 /// says goes in `kit_dsp::EqDynamic::linear`.
 pub const fn eq_linear(set: EqSet, id: u32, n: usize) -> Param {
-    let (key, title) = LINEAR[set as usize][n - 1];
+    let (key, title) = LINEAR[of_a_plugin(set)][n - 1];
     toggle(id, key, title, group(set), false)
         .short("Linear")
         .about("In linear phase, this band is linear too as it follows the level, for about what all the bands that stay as set cost together")

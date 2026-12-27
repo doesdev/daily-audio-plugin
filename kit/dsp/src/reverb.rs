@@ -23,6 +23,9 @@
 //! its own pace, which keeps any one pitch from standing out in a
 //! long tail. Frozen, the loop loses nothing and takes nothing in.
 //!
+//! Before both, a predelay (`Reverb::set_predelay`) holds the sound
+//! back for as long as it is asked to, none unless it is.
+//!
 //! What comes out is the room alone, with nothing of the sound that
 //! went in: the plugin mixes the two. The filters' memory is in
 //! doubles (`docs/quality.md`, "Doubles"). Nothing allocates after
@@ -49,6 +52,8 @@ const SCATTER_SECS: f32 = 0.08;
 const LOOP_SECS: (f32, f32) = (0.058, 0.120);
 /// The smallest and largest room.
 pub const SIZE: (f32, f32) = (0.25, 2.0);
+/// The longest predelay, in milliseconds.
+pub const PREDELAY_MS: f32 = 250.0;
 /// How many pitches the decay is set at unless a plugin says
 /// otherwise, and which: two octaves apart from the bottom of the
 /// bass to the top of hearing.
@@ -756,7 +761,136 @@ struct Step {
     turned: [f32; N],
 }
 
+// How long a moved predelay takes to get where it was sent. Short
+// enough to be there as a hand stops, long enough that the fade
+// between the two places is heard as neither a click nor a flutter.
+const MOVE_MS: f32 = 30.0;
+
+/// What holds the sound back before the room (`Reverb::set_predelay`),
+/// for a plugin with something of its own between the two. Moved, it
+/// makes neither a click nor a bend of pitch, and it is exact to the
+/// sample.
+//
+// Both sides side by side,
+// at the host's own rate, so that a predelay is a whole number of the
+// host's samples whatever rate the room runs at.
+//
+// Moved, it is read at the place it was and at the place it is sent,
+// and fades from the one to the other. A read that slid from one to
+// the other would bend the pitch of all that was in it on the way,
+// and one that jumped would click. Sent somewhere else before it is
+// there, it finishes the fade it is in and then goes to wherever it
+// was sent last.
+pub struct Predelay {
+    line: Vec<[f32; 2]>,
+    // How many samples there is room for, less one.
+    mask: usize,
+    at: usize,
+    // How many samples have been written since a reset: anything
+    // older reads as nought (see `Bank`).
+    fresh: usize,
+    rate: f32,
+    // In samples: where it is read, where it is fading to, and where
+    // it was last asked to be.
+    from: usize,
+    to: usize,
+    asked: usize,
+    // How far the fade has come, 0 to 1, and how much of it a sample is.
+    along: f32,
+    pace: f32,
+}
+
+impl Predelay {
+    pub fn new(rate: f32) -> Self {
+        let room = (samples(PREDELAY_MS, rate) + 1).next_power_of_two();
+        Self {
+            line: vec![[0.0; 2]; room],
+            mask: room - 1,
+            at: 0,
+            fresh: 0,
+            rate,
+            from: 0,
+            to: 0,
+            asked: 0,
+            along: 0.0,
+            pace: 1000.0 / (MOVE_MS * rate),
+        }
+    }
+
+    /// For how long, in milliseconds, up to `PREDELAY_MS`.
+    pub fn ask(&mut self, ms: f32) {
+        let ms = match ms.is_nan() {
+            true => 0.0,
+            false => ms.clamp(0.0, PREDELAY_MS),
+        };
+        self.asked = samples(ms, self.rate);
+        // With nothing in it yet there is nothing to fade from.
+        if self.fresh == 0 {
+            self.land();
+        }
+    }
+
+    // At once where it was last asked to be.
+    fn land(&mut self) {
+        (self.from, self.to, self.along) = (self.asked, self.asked, 0.0);
+    }
+
+    pub fn reset(&mut self) {
+        self.fresh = 0;
+        self.land();
+    }
+
+    #[inline]
+    fn tap(&self, back: usize) -> [f32; 2] {
+        match back < self.fresh {
+            true => self.line[self.at.wrapping_sub(back) & self.mask],
+            false => [0.0; 2],
+        }
+    }
+
+    /// A sample in and the one from a predelay ago out. `shut` is a
+    /// frozen room: what comes in then is not kept, or the last of it
+    /// would come out into the room once that is let go.
+    #[inline]
+    pub fn next(&mut self, left: f32, right: f32, shut: bool) -> (f32, f32) {
+        self.at = (self.at + 1) & self.mask;
+        self.line[self.at] = match shut {
+            true => [0.0; 2],
+            false => [left, right],
+        };
+        self.fresh = (self.fresh + 1).min(self.mask + 1);
+        if self.from == self.to {
+            if self.asked == self.to {
+                // With no predelay the sound goes on as it came,
+                // frozen or not: the room itself shuts it out.
+                if self.to == 0 {
+                    return (left, right);
+                }
+                let [left, right] = self.tap(self.to);
+                return (left, right);
+            }
+            (self.to, self.along) = (self.asked, 0.0);
+        }
+        self.along += self.pace;
+        let new = self.tap(self.to);
+        if self.along >= 1.0 {
+            self.from = self.to;
+            return (new[0], new[1]);
+        }
+        let share = self.along * self.along * (3.0 - 2.0 * self.along);
+        let old = self.tap(self.from);
+        let [left, right] = std::array::from_fn(|ch| old[ch] + (new[ch] - old[ch]) * share);
+        (left, right)
+    }
+}
+
+// The nearest whole number of samples to `ms` at `rate`.
+fn samples(ms: f32, rate: f32) -> usize {
+    (ms as f64 * 0.001 * rate as f64).round() as usize
+}
+
 pub struct Reverb {
+    predelay: Predelay,
     // The rate the room itself runs at: the host's, or a half or a
     // quarter of it (`HIGHEST_OWN_RATE`).
     rate: f32,
@@ -843,6 +977,7 @@ impl Reverb {
             LOOP_SECS.0 * (LOOP_SECS.1 / LOOP_SECS.0).powf(along.clamp(0.0, 1.0))
         });
         let mut reverb = Self {
+            predelay: Predelay::new(host_rate),
             rate,
             halvings,
             taps: std::array::from_fn(|stage| design(stage, PLAYING_DB)),
@@ -868,9 +1003,11 @@ impl Reverb {
         reverb
     }
 
-    /// Silence, with every length where it is wanted. Quick: what is
+    /// Silence, with every length and the predelay where they are
+    /// wanted. Quick: what is
     /// in the lines is marked as gone, not cleared.
     pub fn reset(&mut self) {
+        self.predelay.reset();
         self.turn = std::array::from_fn(|i| i as f32 / WANDERERS as f32);
         self.passed = [0.0; WANDERERS];
         self.down = [[Half::new(); MOST_HALVINGS]; 2];
@@ -929,10 +1066,28 @@ impl Reverb {
         self.lines.want.map(|line| line + scatter)
     }
 
+    /// How long the room waits before it begins, in milliseconds, 0 to
+    /// `PREDELAY_MS`: the nearest whole sample at the host's rate. At
+    /// nought the room is as it is with none, to the last bit. It may
+    /// be moved as often as once a block, whatever is sounding: it
+    /// fades to the new place, with no click and no bend of pitch.
+    /// Apart from `Room` because moving it costs nothing, where
+    /// setting a room works out its filters.
+    pub fn set_predelay(&mut self, ms: f32) {
+        self.predelay.ask(ms);
+    }
+
     /// One sample of the sound in; one of the room out, and nothing
     /// of the sound itself.
     #[inline]
     pub fn next(&mut self, left: f32, right: f32) -> (f32, f32) {
+        let (left, right) = self.predelay.next(left, right, self.frozen);
+        self.begun(left, right)
+    }
+
+    // The room from where the sound reaches it, after the predelay.
+    #[inline]
+    fn begun(&mut self, left: f32, right: f32) -> (f32, f32) {
         if self.halvings == 0 {
             return self.room(left, right);
         }
@@ -2171,6 +2326,274 @@ mod tests {
             // And never louder than a room can be: what goes in is
             // spread over the lines, and no line gains.
             assert!(loudest < 32.0, "{rate} Hz: as loud as {loudest}");
+        }
+    }
+
+    // Every rate a host is likely to run at, played and rendered: at
+    // the room's own rate, a half of it and a quarter.
+    fn rooms() -> impl Iterator<Item = (String, f32, fn(f32) -> Reverb)> {
+        [44_100.0, 48_000.0, 88_200.0, 96_000.0, 176_400.0, 192_000.0]
+            .into_iter()
+            .flat_map(|rate| {
+                [
+                    ("playing", Reverb::new as fn(f32) -> Reverb),
+                    ("rendering", Reverb::whole),
+                ]
+                .map(|(how, made)| (format!("{rate} {how}"), rate, made))
+            })
+    }
+
+    fn bits((left, right): (f32, f32)) -> (u32, u32) {
+        (left.to_bits(), right.to_bits())
+    }
+
+    #[test]
+    fn with_no_predelay_the_room_is_the_room_to_the_last_bit() {
+        // `begun` is the room with no predelay before it at all. Set,
+        // moved, frozen, let go and reset, the room through a predelay
+        // of nought gives the very same bits.
+        for (name, rate, made) in rooms() {
+            let (mut whole, mut bare) = (made(rate), made(rate));
+            whole.set_predelay(0.0);
+            let mut scatter = Scatter(5);
+            let second = rate as usize;
+            for i in 0..second {
+                if i % 512 == 0 {
+                    let share = i as f32 / rate;
+                    let room = Room {
+                        size: if share > 0.3 { 1.5 } else { 0.7 },
+                        frozen: (0.5..0.7).contains(&share),
+                        ..Room::default()
+                    };
+                    whole.set(&room);
+                    bare.set(&room);
+                    whole.set_predelay(0.0);
+                }
+                if i == second * 9 / 10 {
+                    whole.reset();
+                    bare.reset();
+                }
+                let (x, y) = (scatter.next() - 0.5, scatter.next() - 0.5);
+                let (a, b) = (whole.next(x, y), bare.begun(x, y));
+                assert_eq!(bits(a), bits(b), "{name}: sample {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_predelay_holds_the_room_back_by_what_it_says_to_the_sample() {
+        // The room as it would be had the sound come that much later,
+        // to the last bit, at every rate: the nearest whole sample of
+        // the host's, whatever rate the room runs at inside.
+        for (name, rate, made) in rooms() {
+            for ms in [0.02, 1.0, 20.0, 123.4, PREDELAY_MS] {
+                let late = (ms as f64 * 0.001 * rate as f64).round() as usize;
+                let (mut set, mut bare) = (made(rate), made(rate));
+                set.set_predelay(ms);
+                let mut scatter = Scatter(9);
+                let sound: Vec<(f32, f32)> = (0..rate as usize / 2)
+                    .map(|_| (scatter.next() - 0.5, scatter.next() - 0.5))
+                    .collect();
+                for (i, (x, y)) in sound.iter().enumerate() {
+                    let (l, r) = match i < late {
+                        true => (0.0, 0.0),
+                        false => sound[i - late],
+                    };
+                    let (a, b) = (set.next(*x, *y), bare.begun(l, r));
+                    assert_eq!(bits(a), bits(b), "{name}, {ms} ms: sample {i}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_predelay_out_of_range_or_not_a_number_is_brought_within_it() {
+        for (asked, held) in [
+            (-5.0, 0.0),
+            (1e9, PREDELAY_MS),
+            (f32::INFINITY, PREDELAY_MS),
+            (f32::NAN, 0.0),
+        ] {
+            let (mut out, mut within) = (Reverb::new(RATE), Reverb::new(RATE));
+            out.set_predelay(asked);
+            within.set_predelay(held);
+            let mut heard = 0.0f32;
+            for i in 0..(RATE * 0.6) as usize {
+                let x = if i == 0 { 1.0 } else { 0.0 };
+                let (a, b) = (out.next(x, x), within.next(x, x));
+                assert_eq!(bits(a), bits(b), "{asked}: sample {i}");
+                if i == (RATE * 0.25) as usize {
+                    assert_eq!(heard > 0.0, held == 0.0, "{asked}: {heard} by 250 ms");
+                }
+                heard = heard.max(a.0.abs());
+            }
+        }
+    }
+
+    // How far over 5 kHz a room answers a low note while its predelay
+    // is moved by `at`, block by block, as a share of the note: a
+    // click is as loud up there as anywhere, and the note is not
+    // there at all. The first half second is the note coming in, which
+    // is left out.
+    fn clicks(rate: f32, made: fn(f32) -> Reverb, at: impl Fn(f32) -> f32) -> f32 {
+        let mut reverb = made(rate);
+        reverb.set(&Room {
+            wander: 0.0,
+            ..Room::default()
+        });
+        reverb.set_predelay(at(0.0));
+        let mut highs = [crate::Svf::new(rate); 6];
+        highs.iter_mut().for_each(|f| f.set(5_000.0, 0.707));
+        let (mut most, mut note) = (0.0f32, 0.0f32);
+        for i in 0..(rate * 2.0) as usize {
+            let t = i as f32 / rate;
+            if i % 64 == 0 {
+                reverb.set_predelay(at(t));
+            }
+            // Eased in, so that its start is no click either.
+            let x = (t * 4.0).min(1.0).powi(2)
+                * (std::f64::consts::TAU * 233.0 * i as f64 / rate as f64).sin() as f32;
+            let (l, _) = reverb.next(x, x);
+            let high = highs.iter_mut().fold(l, |x, f| f.next(x).high);
+            if t > 0.8 {
+                most = most.max(high.abs());
+                note = note.max(l.abs());
+            }
+        }
+        20.0 * (most / note).log10()
+    }
+
+    #[test]
+    fn a_predelay_moved_while_a_note_sounds_does_not_click() {
+        type Moves = (&'static str, fn(f32) -> f32);
+        let moves: [Moves; 5] = [
+            ("up", |t| if t < 1.0 { 0.0 } else { 137.0 }),
+            ("down", |t| if t < 1.0 { 137.0 } else { 0.0 }),
+            ("a hair", |t| if t < 1.0 { 20.0 } else { 21.3 }),
+            // Dragged, and thrown about faster than it can follow.
+            ("dragged", |t| 250.0 * (t - 0.9).clamp(0.0, 1.0)),
+            ("thrown", |t| ((t * 97.0) as usize * 89 % 251) as f32),
+        ];
+        for (name, rate, made) in rooms() {
+            let still = clicks(rate, made, |_| 60.0);
+            for (how, at) in moves {
+                let heard = clicks(rate, made, at);
+                assert!(
+                    heard < -100.0,
+                    "{name}, {how}: {heard} dB over 5 kHz, {still} still"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_predelay_moved_while_a_note_sounds_does_not_bend_its_pitch() {
+        // From 20 ms to 180, of a note that comes round every 4 ms: it
+        // is the same sample of the note at both, so a move that goes
+        // from one straight to the other cannot be told from none. One
+        // that slides there reads the note faster or slower on the
+        // way, and is far off.
+        for (name, rate, made) in rooms() {
+            let (mut moved, mut left) = (made(rate), made(rate));
+            moved.set_predelay(20.0);
+            left.set_predelay(20.0);
+            let mut worst = 0.0f32;
+            for i in 0..rate as usize {
+                if i == rate as usize / 2 {
+                    moved.set_predelay(180.0);
+                }
+                let turn = 250.0 * i as f64 / rate as f64;
+                let x = (std::f64::consts::TAU * turn.fract()).sin() as f32;
+                let (a, b) = (moved.next(x, x), left.next(x, x));
+                worst = worst.max((a.0 - b.0).abs()).max((a.1 - b.1).abs());
+            }
+            assert!(worst < 2e-3, "{name}: off by up to {worst}");
+        }
+    }
+
+    #[test]
+    fn a_moved_predelay_settles_exactly_where_it_was_sent() {
+        // However it was thrown about, a tenth of a second after it is
+        // let go it is what it says, to the sample.
+        let mut reverb = Reverb::new(RATE);
+        let late = (RATE * 0.05) as usize;
+        for i in 0..(RATE * 0.5) as usize {
+            if i % 64 == 0 {
+                reverb.set_predelay((i % 241) as f32);
+            }
+            reverb.next(0.0, 0.0);
+        }
+        reverb.set_predelay(50.0);
+        let mut bare = Reverb::new(RATE);
+        (0..(RATE * 0.5) as usize).for_each(|_| {
+            bare.begun(0.0, 0.0);
+        });
+        let click = (RATE * 0.1) as usize;
+        let mut heard = false;
+        for i in 0..(RATE * 0.6) as usize {
+            let at = |when: usize| if i == when { 1.0 } else { 0.0 };
+            let (x, y) = (at(click), at(click + late));
+            let (a, b) = (reverb.next(x, x), bare.begun(y, y));
+            assert_eq!(bits(a), bits(b), "sample {i}");
+            heard |= a.0 != 0.0;
+        }
+        assert!(heard);
+    }
+
+    #[test]
+    fn frozen_nothing_that_was_played_waits_in_the_predelay_to_come_in_later() {
+        // Loud while the room is frozen, then let go in silence: with
+        // 200 ms of predelay the last of it would come in then.
+        for (name, rate, made) in rooms() {
+            let ring = |loud: f32| {
+                let mut reverb = made(rate);
+                reverb.set_predelay(200.0);
+                let mut scatter = Scatter(13);
+                (0..rate as usize)
+                    .map(|i| {
+                        let t = i as f32 / rate;
+                        if i % 480 == 0 {
+                            reverb.set(&Room {
+                                frozen: (0.4..0.8).contains(&t),
+                                ..Room::default()
+                            });
+                        }
+                        let x = scatter.next() - 0.5;
+                        let x = match t {
+                            t if t < 0.3 => x,
+                            t if (0.5..0.7).contains(&t) => x * loud,
+                            _ => 0.0,
+                        };
+                        bits(reverb.next(x, -x))
+                    })
+                    .collect::<Vec<_>>()
+            };
+            assert!(ring(0.0) == ring(4.0), "{name}: what was played came in");
+        }
+    }
+
+    #[test]
+    fn a_reset_empties_the_predelay_and_leaves_it_where_it_was_set() {
+        for (name, rate, made) in rooms() {
+            let (mut used, mut fresh) = (made(rate), made(rate));
+            let mut scatter = Scatter(17);
+            used.set_predelay(10.0);
+            for _ in 0..rate as usize / 2 {
+                used.next(scatter.next() - 0.5, scatter.next() - 0.5);
+            }
+            // Moved, and reset before the move is made.
+            used.set_predelay(200.0);
+            used.reset();
+            fresh.set_predelay(200.0);
+            let mut heard = false;
+            for i in 0..rate as usize / 2 {
+                let x = if i == 100 { 1.0 } else { 0.0 };
+                let (a, b) = (used.next(x, x), fresh.next(x, x));
+                assert_eq!(bits(a), bits(b), "{name}: sample {i}");
+                assert!(i > rate as usize / 5 || a == (0.0, 0.0), "{name}: {i}");
+                heard |= a.0 != 0.0;
+            }
+            assert!(heard, "{name}: nothing came");
         }
     }
 }

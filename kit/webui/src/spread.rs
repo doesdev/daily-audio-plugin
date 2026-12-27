@@ -9,6 +9,7 @@
 //! sound all in the middle is nought, one side alone is a half, and
 //! the same sound upside down on one side is all.
 
+use crate::fft::Fft;
 use kit::LONG;
 
 /// How many steps of pitch, each the same ratio wide: sixteen to a
@@ -27,9 +28,7 @@ pub const SILENT: i32 = -120;
 
 pub struct Spread {
     window: Vec<f32>,
-    // One turn of the circle in `LONG` steps, for the transform.
-    cos: Vec<f32>,
-    sin: Vec<f32>,
+    fft: Fft,
     re: Vec<f32>,
     im: Vec<f32>,
     mid: Vec<f64>,
@@ -44,8 +43,7 @@ impl Default for Spread {
             window: (0..LONG)
                 .map(|k| (0.5 - 0.5 * turn(k).cos()) as f32)
                 .collect(),
-            cos: (0..LONG / 2).map(|k| turn(k).cos() as f32).collect(),
-            sin: (0..LONG / 2).map(|k| turn(k).sin() as f32).collect(),
+            fft: Fft::new(LONG),
             re: vec![0.0; LONG],
             im: vec![0.0; LONG],
             mid: vec![0.0; LONG / 2],
@@ -126,26 +124,11 @@ impl Spread {
 
     // The windowed transform of `sound` into `re` and `im`.
     fn power(&mut self, sound: &[f32]) {
-        let bits = LONG.trailing_zeros();
         for (k, (x, w)) in sound.iter().zip(&self.window).enumerate() {
-            self.re[k.reverse_bits() >> (usize::BITS - bits)] = x * w;
+            self.re[self.fft.place(k)] = x * w;
         }
         self.im.fill(0.0);
-        let mut half = 1;
-        while half < LONG {
-            let stride = LONG / (2 * half);
-            for start in (0..LONG).step_by(2 * half) {
-                for k in 0..half {
-                    let (cos, sin) = (self.cos[k * stride], -self.sin[k * stride]);
-                    let (a, b) = (start + k, start + k + half);
-                    let x = self.re[b] * cos - self.im[b] * sin;
-                    let y = self.re[b] * sin + self.im[b] * cos;
-                    (self.re[b], self.im[b]) = (self.re[a] - x, self.im[a] - y);
-                    (self.re[a], self.im[a]) = (self.re[a] + x, self.im[a] + y);
-                }
-            }
-            half *= 2;
-        }
+        self.fft.run(&mut self.re, &mut self.im);
     }
 }
 

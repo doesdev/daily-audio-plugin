@@ -13,7 +13,11 @@ Kit Ceiling is a level nothing goes past, between the samples either. That is al
 
 ### The picture
 
-The glass is the last four seconds, newest at the right. The dim columns are the peaks as they come to the ceiling, after the drive, and the solid ones in front of them the same peaks as they go on. The dashed line is the ceiling. Under them **Taken** hangs from its line by as much as each moment went on lower than it came, down to 9 dB, with how much that is now, and at the right the highest true peak since play started. Over it all is where the ceiling is, what it holds by, and how it is held, playing and in a file.
+The glass is the last few seconds, newest at the right. The dim columns are the peaks as they come to the ceiling, after the drive, and the solid ones in front of them the same peaks as they go on. The dashed line is the ceiling. Under them **Taken** hangs from its line by as much as each moment went on lower than it came, down to 9 dB, with how much that is now, and at the right the highest true peak since play started. The thin line across it is the most that was taken since you opened the editor, which is also in words beside **Taken**: "1.1 dB at most". Press the words to start again, or tab to them and press Enter or Space. Over it all is where the ceiling is, what it holds by, and how it is held, playing and in a file.
+
+**4 s**, **10 s** and **30 s** at the foot of the glass are how long the picture is. In the longer two each column is the most of a few readings, so nothing brief is lost. The choice changes nothing in the sound and is kept for every plugin of ours with this picture.
+
+Point at the picture to read a moment of it: it stands still, a line marks the place, and the foot of the glass says how far back it is, how high the peak was as it came and as it went on, and what was taken. Take the pointer off it and it goes on from now. From the keyboard, tab to the picture and use the left and right arrows, with Shift for ten at a time, and up and down for the lane; Escape goes back to now.
 
 Drag the picture up or down to move the ceiling.
 
@@ -23,7 +27,7 @@ Drag the picture up or down to move the ceiling.
 
 ### Setting things
 
-Drag a number up or down to change it; hold Shift for fine moves; double-click it to type a value, or its line to go back to the default. While you hold a setting its range and default are shown under it, and the foot of the sheet says what the one under the pointer does. Beside the name is the preset that is loaded: press it for the others and to save your own. The arrows undo and redo, and **A B** flips between two sets of settings.
+Drag a number up or down to change it; hold Shift for fine moves; double-click it to type a value, or its line to go back to the default. Typing `x2`, `/2`, `++3` or `--3` works from what is there. While you hold a setting its range and default are shown under it, and the foot of the sheet says what the one under the pointer does. Beside the name is the preset that is loaded: press it for the others and to save your own. The arrows undo and redo, and **A B** flips between two sets of settings.
 
 ## The settings
 
@@ -64,7 +68,7 @@ Between Fair, Fine and Pristine you can change as it plays. Going to or from Lig
 
 **Input** and **Link levels** are the knob on the glass. The inner ring is Input, how hard the sound is driven into the ceiling, from -24 to +24 dB. **Link levels** is the round button at its foot: on, turning one ring up brings the other down by as much. The link is the editor's: automation of Input from your host moves Input alone.
 
-**Match** holds the level going out to the level coming in, so more drive is heard for what it does and not for being louder. It only ever turns the sound down, so the ceiling holds.
+**Match** holds how loud it goes out to how loud it came in, so more drive is heard for what it does and not for being louder. It only ever turns the sound down, so the ceiling holds.
 
 **Bypass** passes the sound through unchanged, as late as Kit Ceiling is. It is the On button at the top right, and your host's own bypass.
 
@@ -80,7 +84,7 @@ At its defaults Kit Ceiling is 7.7 ms late at 48 kHz: 3 ms of looking ahead, and
 
 **With Kit Limiter before it.** Set Kit Limiter's **Catch** to Off and the two ceilings to the same level: its bands bring the mix up, and this holds it. The two and Kit Dither in a row at Brimful's settings do what Brimful does.
 
-**A meter shows it over.** Check that nothing follows Kit Ceiling and that Hear is on Out. A meter whose filters are short can read a little high: one built on the figures printed in the standard read up to 0.3 dB over in our tests, on bare tones and on noise driven hard, and 0.04 dB over on a mix made for testing. A meter that reads 32 points between samples finds nothing over. If a delivery is judged by such a meter, set the ceiling 0.3 dB lower.
+**A meter shows it over.** Check that nothing follows Kit Ceiling and that Hear is on Out. A meter that reads 32 points between samples finds nothing over, and nor does one built on the figures printed in the standard, which reads a little high: the ceiling is held to that reading too.
 
 ## Sending
 
@@ -110,7 +114,7 @@ This all stays on your computer, in the folder `%APPDATA%\doesdev\Songs`. Kit Ce
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 3 dB is 3 dB everywhere, and a value past another's range stops at its end.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 3 dB is 3 dB everywhere, and a value past another's range stops at its end. **Same value**, where the panel starts, keeps them at one value. **Same distance** lets each stand where it is and moves them together, and one that meets the end of its range goes back to its distance when there is room.
 
 Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project.
 

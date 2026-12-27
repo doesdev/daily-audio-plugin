@@ -7,14 +7,15 @@ import test from 'mvt'
 import {
   EMPTY, ICONS, NO_HISTORY, TIES, fallFor, fallen, fingerprint, helpFor, holdFor,
   ironCurve, linkNames, linkState, linkedTo, prefsFor, textFit, tubeCurve,
-  ago, presetMoves, presetValues, recorded, redone, reduce, songsBy, tagFor,
+  ago, presetBy, presetMoves, presetValues, presetsIn, presetsTagged,
+  recorded, redone, reduce, songsBy, tagFor, tagsFrom,
   takenSays, tidyOf, twiceOf, undone
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
 import {
-  FILES, PARAMS, SCENES, SENDS, SONGS, TAKEN, openGallery, withGallery
+  FILES, LIMITED, PARAMS, SCENES, SENDS, SONGS, TAKEN, openGallery, withGallery
 } from '../../scripts/gallery.js'
-import { STEPS, crowded, sound, soundRun } from '../../scripts/shots.js'
+import { STEPS, crowded, sound } from '../../scripts/shots.js'
 
 // One browser for the whole file, a fresh context in it for each test.
 const { withBrowser, close } = keptBrowser()
@@ -69,7 +70,13 @@ test('a pair moves together, apart, or one against the other', (assert) => {
 
 test('preferences fall back to their defaults, one by one', (assert) => {
   assert.deepEqual(prefsFor(null),
-    { hold: '2 s', motion: 'Full', fine: 'With Shift', fall: 'Medium' })
+    {
+      hold: '2 s',
+      motion: 'Full',
+      fine: 'With Shift',
+      fall: 'Medium',
+      before: 'Shown'
+    })
   assert.is(fallFor('Fast'), 40 / 60)
   assert.is(fallFor('Medium'), 20 / 60)
   assert.is(fallFor(undefined), 20 / 60)
@@ -278,6 +285,29 @@ test('input and output are one knob, linked until parted', async (assert) => {
   })
 })
 
+test('a row of a plugin\'s quality has the menu every setting has', async (assert) => {
+  const row = '[data-setting="oversampling"]'
+  const item = (name) => ({ sel: '.kit-pop button', text: name })
+  const pressed = `document.querySelector(
+    '${row} .kit-option[aria-pressed="true"]').textContent`
+  const own = ['click', { sel: '.kit-drawer-tab', text: 'Gallery' }]
+  await onGallery('main', [['click', '.kit-settings'], own], async (tab) => {
+    await click(tab, { sel: `${row} .kit-option`, text: '4x' })
+    assert.is(await tab.evaluate(pressed), '4x')
+
+    // The row shows what its menu did.
+    await STEPS.menu(tab, [row])
+    await click(tab, item('Return to Auto'))
+    assert.is(await tab.evaluate(pressed), 'Auto')
+    assert.deepEqual((await posted(tab)).filter(({ type }) =>
+      type === 'host-menu'), [{ type: 'host-menu', id: 40 }])
+
+    // What is no setting of the host's has none.
+    await STEPS.menu(tab, ['[data-setting="keep-as-default"]'])
+    assert.false(await has(tab, '.kit-pop'))
+  })
+})
+
 test('quality is the plugin\'s own, and can be kept as the default', async (assert) => {
   const pick = (row, name) => ({
     sel: `[data-setting="${row}"] .kit-option`, text: name
@@ -382,6 +412,62 @@ test('a panel widens over it all and moves nothing under it', async (assert) => 
   })
 })
 
+test('a band of the Mix is heard alone by a click or a hold, until the sheet shuts', async (assert) => {
+  const steps = [['click', '.kit-bands-open'],
+    ['bands', [120, 800, 5000], [20, 100, 60, 0]]]
+  const heard = (tab) => tab.evaluate(`[...document.querySelectorAll(
+    '.kit-band-hear[aria-pressed="true"]')].map((el) => el.dataset.hear).join()`)
+  const last = async (tab) => (await posted(tab)).filter(({ type }) =>
+    type === 'hear').at(-1)
+  const [on, off] = [
+    (band) => ({ type: 'hear', set: 'mix', band, how: 'round' }),
+    { type: 'hear', set: 'mix', band: null }
+  ]
+  await onGallery('main', steps, async (tab) => {
+    const settings = await tab.evaluate('window.kit.store.get().values.join()')
+    await click(tab, '[data-hear="1"]')
+    assert.is(await heard(tab), '1')
+    assert.deepEqual(await last(tab), on(2))
+    // Another takes its place, and a press on that one stops it.
+    await click(tab, '[data-hear="2"]')
+    assert.is(await heard(tab), '2')
+    assert.deepEqual(await last(tab), on(3))
+    await click(tab, '[data-hear="2"]')
+    assert.is(await heard(tab), '')
+    assert.deepEqual(await last(tab), off)
+
+    // Held, it lasts as long as it is held.
+    await STEPS.press(tab, ['[data-hear="0"]', 0])
+    assert.is(await heard(tab), '0')
+    await tab.evaluate('new Promise((resolve) => setTimeout(resolve, 450))')
+    await tab.evaluate(`document.querySelector('[data-hear="0"]')
+      .dispatchEvent(new PointerEvent('pointerup', { bubbles: true })) ?? true`)
+    assert.is(await heard(tab), '')
+
+    // Only what is changed, of the whole and then of a band.
+    await click(tab, '.kit-hear-change')
+    assert.deepEqual(await last(tab),
+      { type: 'hear', set: 'mix', band: null, how: 'change' })
+    await click(tab, '[data-hear="1"]')
+    assert.deepEqual(await last(tab), { ...on(2), how: 'change' })
+    await click(tab, '.kit-hear-change')
+    assert.deepEqual(await last(tab), on(2))
+    await click(tab, '[data-hear="1"]')
+    assert.deepEqual(await last(tab), off)
+
+    // It is no setting, and it ends with the sheet.
+    assert.is(await tab.evaluate('window.kit.store.get().values.join()'), settings)
+    await tab.evaluate(`document.querySelector('[data-hear="3"]').click() ?? true`)
+    assert.deepEqual(await last(tab), on(4))
+    await tab.evaluate(`document.querySelector('.kit-done').click() ?? true`)
+    await tab.evaluate('new Promise((resolve) => setTimeout(resolve, 200))')
+    assert.deepEqual(await last(tab), off)
+  })
+  // With one band there is nothing to hear alone.
+  await onGallery('main', [['click', '.kit-bands-open']], async (tab) =>
+    assert.false(await has(tab, '.kit-band-hear')))
+})
+
 test('the Mix can be set band by band from the button beside it', async (assert) => {
   const plain = (key) => `(() => {
     const { params, values } = window.kit.store.get()
@@ -457,7 +543,7 @@ test('the Mix can be set band by band from the button beside it', async (assert)
     const low = await at('border_1')(tab)
     assert.true(low < 100 && low >= 25, `${low}`)
     assert.is(await late(tab), low * 2 >= 100 ? '20 ms latency' : '40 ms latency')
-    assert.true((await text(tab, '.kit-bands-why')).includes('It was 5.'))
+    assert.is(await text(tab, '.kit-bands-why'), 'It was 5, for wider bands')
 
     // With the keyboard: a band is cut with Enter, a border moved a
     // semitone a press and taken away with Delete.
@@ -579,6 +665,132 @@ test('the number is the plugin\'s own measure where it sends one', async (assert
     await STEPS.tell(tab, [{ ...msg, at: 6400, alike: 0.62 }])
     assert.is(await tab.evaluate(said), '+0.6')
     assert.false(await has(tab, '.kit-alike[data-under]'))
+  })
+})
+
+test('which side is louder is on the glass under how alike they are', async (assert) => {
+  const said = 'document.querySelector(".kit-leans-said").textContent'
+  const dot = 'document.querySelector(".kit-leans-dot")'
+  const at = `Number(${dot}.style.getPropertyValue('--at'))`
+  const named = `document.querySelector('.kit-leans-line')
+    .getAttribute('aria-label')`
+  await onGallery('tone', [], async (tab) => {
+    const tall = 'document.querySelector(".kit-alike").offsetHeight'
+    const before = await tab.evaluate(tall)
+    assert.is(await tab.evaluate(said), '')
+    assert.true(await tab.evaluate(`${dot}.hidden`))
+    assert.is(await tab.evaluate(named),
+      'Which side is louder: nothing is playing')
+    const cases = [
+      // leans, said, where along the line, and to a screen reader
+      [0, '0.0', 0.5, 'The left and the right are as loud as each other'],
+      [3, 'R 3.0', 0.625, 'The right is 3.0 dB louder than the left'],
+      [-6, 'L 6.0', 0.25, 'The left is 6.0 dB louder than the right'],
+      // The line ends at twelve; the number goes on.
+      [-24, 'L 24', 0, 'The left is 24 dB louder than the right'],
+      [60, 'R only', 1, 'Only the right is playing']
+    ]
+    for (const [leans, want, along, aloud] of cases) {
+      await STEPS.tell(tab, [{ ...sound(0.3, 0.13), at: 4800, alike: 0.5, leans }])
+      assert.is(await tab.evaluate(said), want)
+      assert.is(await tab.evaluate(at), along)
+      assert.is(await tab.evaluate(named), aloud)
+    }
+    // It is never news, and nothing grew for it.
+    assert.is(await tab.evaluate(tall), before)
+    const row = `(() => {
+      const r = document.querySelector('.kit-leans-said')
+      return r.scrollWidth <= r.clientWidth + 1
+    })()`
+    assert.true(await tab.evaluate(row), 'its number fits')
+    // The sheet says it too.
+    await click(tab, '.kit-stereo-open')
+    await STEPS.tell(tab, [{ ...sound(0.3, 0.13), at: 6400, alike: 0.5, leans: -1.25 }])
+    const figure = '[data-figure="leans"]'
+    assert.is(await text(tab, `${figure} .kit-title`), 'Leans left')
+    assert.is(await text(tab, `${figure} .kit-value`), '1.3 dB')
+  })
+})
+
+test('clipped samples are counted beside the lamp, and one press puts both back', async (assert) => {
+  const level = '[data-key="level"]'
+  const lit = `document.querySelector('${level}').dataset.clipped ?? null`
+  const count = () => `document.querySelector('${level} .kit-clipped').textContent`
+  const other = `document.querySelector('[data-key="input"] .kit-clipped')`
+  const lamp = `document.querySelector('${level} .kit-zone-lamp')
+    .getAttribute('aria-label')`
+  const msg = { ...sound(0.3, 0.13), at: 4800, alike: 0.5, leans: 0 }
+  const box = `(() => {
+    const r = document.querySelector('${level}').getBoundingClientRect()
+    return [r.left, r.top, r.width, r.height]
+  })()`
+  await onGallery('tone', [], async (tab) => {
+    const before = await tab.evaluate(box)
+    await STEPS.tell(tab, [{ ...msg, clipped: 0 }])
+    assert.is(await tab.evaluate(count()), '')
+    assert.is(await tab.evaluate(lit), null)
+    // The count lights the lamp by itself: no reading of the level need
+    // have shown the clip.
+    await STEPS.tell(tab, [{ ...msg, at: 6400, clipped: 12 }])
+    assert.is(await tab.evaluate(count()), '12 clipped')
+    assert.is(await tab.evaluate(lit), 'true')
+    assert.true((await tab.evaluate(lamp))
+      .endsWith('clipped, 12 samples. Put the lamp out'))
+    assert.deepEqual(await tab.evaluate(box), before, 'nothing moved')
+    // It is of what goes out, so no other level has one.
+    assert.is(await tab.evaluate(other), null)
+    // Both stay until they are put back, and go together.
+    await STEPS.tell(tab, [{ ...msg, at: 8000, clipped: 12 }])
+    assert.is(await tab.evaluate(count()), '12 clipped')
+    await click(tab, `${level} .kit-clipped`)
+    assert.is(await tab.evaluate(count()), '')
+    assert.is(await tab.evaluate(lit), null)
+    // Then counted from there.
+    await STEPS.tell(tab, [{ ...msg, at: 9600, clipped: 15 }])
+    assert.is(await tab.evaluate(count()), '3 clipped')
+    // The longest it gets fits beside the name.
+    await STEPS.tell(tab, [{ ...msg, at: 11200, clipped: 123456789 }])
+    assert.true(await tab.evaluate(`(() => {
+      const name = document.querySelector('${level} .kit-title')
+      const words = document.createRange()
+      words.selectNodeContents(name)
+      return words.getBoundingClientRect().right + 4 <
+        document.querySelector('${level} .kit-clipped')
+          .getBoundingClientRect().left
+    })()`))
+  })
+})
+
+test('clipped samples are red in the picture of left against right, drawn either way', async (assert) => {
+  const frames = `new Promise((r) => requestAnimationFrame(() =>
+    requestAnimationFrame(() => r(true))))`
+  const red = `(() => {
+    const c = document.querySelector('.kit-stereo-picture canvas')
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+    let n = 0
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] > 100 && d[i] > d[i + 1] + 60) n += 1
+    }
+    return n
+  })()`
+  await onGallery('tone', [['click', '.kit-stereo-open'], ['widen']], async (tab) => {
+    const quiet = sound(0.3, 0.13)
+    // Three samples of the thousand on the left at full scale.
+    const loud = {
+      ...quiet,
+      output: quiet.output.map((v, i) => (i % 400 === 1 ? 9000 : v)),
+      side: quiet.side.map((v, i) => (i % 400 === 1 ? 9000 : v))
+    }
+    for (const view of ['Dots', 'Fan']) {
+      await click(tab, { sel: '.kit-stereo-views .kit-option', text: view })
+      await STEPS.tell(tab, [{ ...quiet, at: 480000 }])
+      await tab.evaluate(frames)
+      assert.is(await tab.evaluate(red), 0, view)
+      await STEPS.tell(tab, [{ ...loud, at: 960000 }])
+      await tab.evaluate(frames)
+      assert.true(await tab.evaluate(red) > 5, view)
+      await STEPS.tell(tab, [{ ...quiet, at: 1440000 }])
+    }
   })
 })
 
@@ -863,7 +1075,13 @@ test('settings are chosen in the drawer and kept for every editor', async (asser
     assert.is(await tab.evaluate(root('theme')), 'light')
     assert.is(await tab.evaluate(root('motion')), 'still')
     assert.deepEqual(await tab.evaluate('JSON.parse(localStorage.getItem("kit-prefs"))'),
-      { hold: 'Until pressed', motion: 'Still', fine: 'With Shift', fall: 'Medium' })
+      {
+        hold: 'Until pressed',
+        motion: 'Still',
+        fine: 'With Shift',
+        fall: 'Medium',
+        before: 'Shown'
+      })
     assert.deepEqual(await tab.evaluate(spills), [])
 
     await click(tab, pick('theme', 'Auto'))
@@ -1022,6 +1240,146 @@ test('a span moves by either end, or whole by its middle', async (assert) => {
   })
 })
 
+test('each end of a span is typed, moved by the keys and put back, and says which it is', async (assert) => {
+  const [lo, hi] = ['.kit-span-lo', '.kit-span-hi']
+  const plain = `[8, 9].map((i) => {
+    const { params, values } = window.kit.store.get()
+    const { lo, hi } = params[i]
+    return Math.round(lo + values[i] * (hi - lo))
+  })`
+  const says = (sel) => tabOf.evaluate(`['role', 'aria-label', 'aria-valuetext',
+    'aria-valuemin', 'aria-valuemax', 'aria-valuenow'].map((name) =>
+    document.querySelector('${sel}').getAttribute(name))`)
+  let tabOf = null
+  await onGallery('pairs', [], async (tab) => {
+    tabOf = tab
+    assert.deepEqual(await says(lo),
+      ['slider', 'From: Low', '220 Hz', '20', '1220', '220'])
+    assert.deepEqual(await says(hi),
+      ['slider', 'To: High', '1220 Hz', '220', '2020', '1220'])
+
+    // The keys: one step of the range, one gesture, that end alone.
+    await STEPS.focus(tab, [lo])
+    await STEPS.key(tab, ['ArrowRight'])
+    assert.deepEqual(await tab.evaluate(plain), [260, 1220])
+    assert.is(types(await posted(tab)), 'begin set end')
+    assert.is((await posted(tab))[0].id, 8)
+    await STEPS.focus(tab, [hi])
+    await STEPS.key(tab, ['ArrowDown', { shift: true }])
+    assert.deepEqual(await tab.evaluate(plain), [260, 1216])
+    // The foot of the sheet speaks of the end that has the keyboard.
+    assert.contains(await text(tab, '.kit-foot'), 'Where the band ends')
+
+    // A digit starts a value, as on any number, and Enter does.
+    await STEPS.key(tab, ['9'])
+    assert.true(await has(tab, `${key('high')} .kit-entry`))
+    await STEPS.type(tab, ['A5', 'Enter'])
+    assert.deepEqual(await tab.evaluate(plain), [260, 880])
+    await STEPS.dblclick(tab, [`${key('low')} .kit-side .kit-value`])
+    await STEPS.type(tab, ['x2', 'Enter'])
+    assert.deepEqual(await tab.evaluate(plain), [520, 880])
+
+    // Neither passes the other, however it is moved.
+    await STEPS.focus(tab, [lo])
+    await STEPS.key(tab, ['Enter'])
+    await STEPS.type(tab, ['1.5k', 'Enter'])
+    assert.deepEqual(await tab.evaluate(plain), [880, 880])
+    await STEPS.focus(tab, [lo])
+    await STEPS.key(tab, ['Delete'])
+    assert.deepEqual(await tab.evaluate(plain), [220, 880])
+    await STEPS.dblclick(tab, [hi])
+    assert.deepEqual(await tab.evaluate(plain), [220, 1220])
+    // The wheel takes the end it is over, by its number or its line.
+    await STEPS.wheel(tab, [`${key('low')} .kit-side .kit-value`, 2])
+    await STEPS.wheel(tab, [hi, -1])
+    assert.deepEqual(await tab.evaluate(plain), [300, 1180])
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a span\'s ends come apart again from either end of its line, and a menu is of the end it is on', async (assert) => {
+  const values = '[8, 9].map((i) => window.kit.store.get().values[i])'
+  await onGallery('pairs', [['set', 'low', 20], ['set', 'high', 20]], async (tab) => {
+    // Together at the bottom, only the upper one has anywhere to go.
+    await STEPS.slide(tab, ['.kit-span-hi', 60])
+    const [low, high] = await tab.evaluate(values)
+    assert.is(low, 0)
+    assert.true(high > 0.05)
+    await STEPS.set(tab, ['high', 2020])
+    await STEPS.set(tab, ['low', 2020])
+    await STEPS.slide(tab, ['.kit-span-lo', -60])
+    const [from, to] = await tab.evaluate(values)
+    assert.is(to, 1)
+    assert.true(from < 0.95)
+
+    await STEPS.menu(tab, ['.kit-span-hi'])
+    await click(tab, { sel: '.kit-pop button', text: 'Type a value' })
+    assert.true(await has(tab, `${key('high')} .kit-entry`))
+    await STEPS.type(tab, ['2000', 'Enter'])
+    assert.true((await tab.evaluate(values))[1] < 1)
+  })
+})
+
+test('a run of the wheel is one gesture and one step to undo, and a rest ends it', async (assert) => {
+  const value = 'window.kit.store.get().values[0]'
+  const drive = `${key('drive')} .kit-scrub`
+  const near = (a, b) => Math.abs(a - b) < 1e-9
+  await onGallery('main', [], async (tab) => {
+    const start = await tab.evaluate(value)
+    await STEPS.wheel(tab, [drive, 3])
+    await STEPS.wait(tab, [700])
+    assert.is(types(await posted(tab)), 'begin set set set end')
+    assert.true(near(await tab.evaluate(value), start + 0.06))
+    // Another run is another step.
+    await STEPS.wheel(tab, [drive, -1])
+    await STEPS.wait(tab, [700])
+    await STEPS.key(tab, ['z', { ctrl: true }])
+    assert.true(near(await tab.evaluate(value), start + 0.06))
+    await STEPS.key(tab, ['z', { ctrl: true }])
+    assert.true(near(await tab.evaluate(value), start))
+
+    // Undone in the middle of one, all of it so far goes back, and the
+    // host is not left with it held.
+    await STEPS.wheel(tab, [drive, 2])
+    await STEPS.key(tab, ['z', { ctrl: true }])
+    assert.true(near(await tab.evaluate(value), start))
+    const sent = await posted(tab)
+    const count = (type) => sent.filter((m) => m.type === type).length
+    assert.is(count('begin'), count('end'))
+
+    // Another control ends it at once.
+    const from = sent.length
+    await STEPS.wheel(tab, [drive, 1])
+    await STEPS.wheel(tab, [`${key('mix')} .kit-scrub`, -1])
+    await STEPS.wait(tab, [700])
+    const both = (await posted(tab)).slice(from)
+    assert.is(types(both), 'begin set end begin set end')
+  })
+})
+
+test('Shift is fine on the wheel too, the way it is turned, and so is always fine', async (assert) => {
+  const value = 'window.kit.store.get().values[0]'
+  const drive = `${key('drive')} .kit-scrub`
+  await onGallery('main', [], async (tab) => {
+    const start = await tab.evaluate(value)
+    const moved = async () => (await tab.evaluate(value)) - start
+    await STEPS.wheel(tab, [drive, 2, { shift: true }])
+    assert.true(Math.abs(await moved() - 0.004) < 1e-9)
+    await STEPS.wheel(tab, [drive, -2, { shift: true }])
+    assert.true(Math.abs(await moved()) < 1e-9)
+
+    await click(tab, '.kit-settings')
+    await click(tab, { sel: '.kit-drawer [role="tab"]', text: 'Feel' })
+    await click(tab, { sel: '.kit-prefs button', text: 'Always' })
+    await click(tab, '.kit-drawer .kit-done')
+    await STEPS.wheel(tab, [drive, 1])
+    assert.true(Math.abs(await moved() - 0.002) < 1e-9)
+    await STEPS.focus(tab, [drive])
+    await STEPS.key(tab, ['ArrowUp'])
+    assert.true(Math.abs(await moved() - 0.004) < 1e-9)
+  })
+})
+
 test('the pad moves two settings with one point', async (assert) => {
   await onGallery('pairs', [], async (tab) => {
     await click(tab, '.kit-pad-dot')
@@ -1131,6 +1489,248 @@ test('where the host keeps presets as files, the page asks it to', async (assert
     await click(tab, '.kit-preset-drop')
     const dropped = (await posted(tab)).at(-1)
     assert.is(dropped.type, 'preset-delete')
+  })
+})
+
+test('tags are read from what was typed, and narrow a list together', (assert) => {
+  const known = ['Drums', 'Dark']
+  const typed = [
+    ['', []], [' , ,', []], ['slow', ['slow']],
+    ['drums, new  one ,DRUMS', ['Drums', 'new one']],
+    ['x'.repeat(40), ['x'.repeat(24)]],
+    ['a,b,c,d,e,f,g,h,i,j', [...'abcdefgh']]
+  ]
+  typed.forEach(([words, want]) =>
+    assert.deepEqual(tagsFrom(words, known), want))
+
+  const list = ['One', 'Two', 'Three'].map((name) => ({ name }))
+  const tags = { One: ['a', 'b'], Two: ['b'] }
+  const cases = [
+    [[], 'One Two Three'], [['b'], 'One Two'], [['a', 'b'], 'One'], [['c'], '']
+  ]
+  cases.forEach(([wanted, want]) => assert.is(
+    presetsTagged(list, tags, wanted).map(({ name }) => name).join(' '), want))
+})
+
+test('a view of the presets, and stepping on through it', (assert) => {
+  const list = [
+    { name: 'Init', by: 'Factory' }, { name: 'Warm', by: 'Factory' },
+    { name: 'One', by: 'Mine' }, { name: 'Two', by: 'Mine' }
+  ]
+  const views = [
+    ['All', 'Init Warm One Two'], ['Mine', 'One Two'], ['Starred', 'Warm Two']
+  ]
+  const steps = [
+    ['Init', 1, 'Warm'], ['Two', 1, 'Init'], ['Init', -1, 'Two'],
+    // From one that is on no list: a song's, or one deleted.
+    ['Gone', 1, 'Init'], ['Gone', -1, 'Two']
+  ]
+
+  views.forEach(([view, want]) => assert.is(
+    presetsIn(list, view, ['Two', 'Warm']).map(({ name }) => name).join(' '),
+    want))
+  steps.forEach(([name, by, want]) =>
+    assert.is(presetBy(list, name, by).name, want))
+  assert.is(presetBy([], 'Init', 1), undefined)
+})
+
+const BESIDE = ['.kit-preset-step:nth-child(1)', '.kit-preset-step:nth-child(2)']
+const LEFT = (sel) =>
+  `document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect().left`
+const NAMES = `[...document.querySelectorAll('.kit-preset-name')]
+  .map((el) => el.firstChild.textContent)`
+
+test('the arrows beside the preset load the one before and the next', async (assert) => {
+  const [before, after] = BESIDE
+  await onGallery('main', [['click', '.kit-preset']], async (tab) => {
+    const names = await tab.evaluate(NAMES)
+    await click(tab, '.kit-done')
+    await click(tab, after)
+    assert.is(await text(tab, '.kit-preset-at'), names[1])
+    const there = await tab.evaluate(LEFT(after))
+    // It is a preset loaded: one step to undo.
+    assert.false(await tab.evaluate('document.querySelector(".kit-undo").disabled'))
+    await click(tab, after)
+    assert.is(await tab.evaluate(LEFT(after)), there)
+    await click(tab, before)
+    await click(tab, before)
+    await click(tab, before)
+    assert.is(await text(tab, '.kit-preset-at'), names.filter((name) =>
+      name !== 'From the future').at(-1))
+  })
+})
+
+test('any preset can be the one a new instance opens with', async (assert) => {
+  const opens = (name) =>
+    `[aria-label="Open new ones with ${name}"]`
+  const lit = `[...document.querySelectorAll('.kit-preset-opens')]
+    .filter((el) => el.ariaPressed === 'true').map((el) => el.ariaLabel)`
+  const mine = { ...FILES, list: [{ name: 'Mine', values: { drive: 1 } }] }
+
+  await onGallery('main', [['click', '.kit-preset']], async (tab) => {
+    // With nowhere to keep it, it is not offered.
+    assert.false(await has(tab, '.kit-preset-opens'))
+    await STEPS.tell(tab, [mine])
+    assert.deepEqual(await tab.evaluate(lit), ['Open new ones with Init'])
+
+    // One of a person's is named, for its file to be read; one of the
+    // plugin's own goes with its settings, which only the page has.
+    await click(tab, opens('Mine'))
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'preset-opens', name: 'Mine' })
+    assert.deepEqual(await tab.evaluate(lit), ['Open new ones with Mine'])
+    await click(tab, opens('Warm tape'))
+    const sent = (await posted(tab)).at(-1)
+    assert.is(sent.name, 'Warm tape')
+    assert.true(Object.keys(sent.values).includes('drive'))
+    await click(tab, opens('Init'))
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'preset-opens', name: null })
+    assert.deepEqual(await tab.evaluate(lit), ['Open new ones with Init'])
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+
+  // An instance that opened with one says its name, and one that was
+  // since changed, or is another project's, does not.
+  const values = `Object.fromEntries(window.kit.store.get().params
+    .map((row, i) => [row.key, window.kit.store.get().values[i]]))`
+  await onGallery('main', [], async (tab) => {
+    const now = await tab.evaluate(values)
+    const other = { name: 'Other', values: { ...now, drive: 0.123 } }
+    const list = [{ name: 'As it is', values: now }, other]
+    await STEPS.tell(tab, [{ ...FILES, list, opens: 'Other' }])
+    assert.is(await text(tab, '.kit-preset-at'), 'Init')
+  })
+  await onGallery('main', [], async (tab) => {
+    const list = [{ name: 'As it is', values: await tab.evaluate(values) }]
+    await STEPS.tell(tab, [{ ...FILES, list, opens: 'As it is' }])
+    assert.is(await text(tab, '.kit-preset-at'), 'As it is')
+  })
+})
+
+test('starred presets are a view of their own, which the arrows keep to', async (assert) => {
+  const told = { ...FILES, starred: ['Warm tape'] }
+  await onGallery('main', [['tell', told], ['click', '.kit-preset']], async (tab) => {
+    await click(tab, '.kit-starred')
+    assert.deepEqual(await tab.evaluate(NAMES), ['Warm tape'])
+    await click(tab, { sel: '.kit-panel-bar .kit-option', text: 'All' })
+    await tab.evaluate(`document.querySelector(
+      '.kit-preset-star[aria-label="Star Broken radio"]').click() ?? true`)
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'preset-star', name: 'Broken radio', on: true })
+    await click(tab, '.kit-starred')
+    assert.is((await tab.evaluate(NAMES)).length, 2)
+
+    await click(tab, '.kit-done')
+    const seen = []
+    for (const step of [1, 1, 1]) {
+      await click(tab, BESIDE[step])
+      seen.push(await text(tab, '.kit-preset-at'))
+    }
+    assert.is(new Set(seen).size, 2)
+    assert.is(seen[0], seen[2])
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a preset is tagged, and the list and the arrows are narrowed by a tag', async (assert) => {
+  const told = { ...FILES, tags: { 'Warm tape': ['Drums', 'dark'] } }
+  const pills = `[...document.querySelectorAll('.kit-tags .kit-option')]
+    .map((el) => el.textContent)`
+  const field = '.kit-preset-tagging input'
+  const tag = (name) => `[aria-label="Tag ${name}"]`
+  const type = (words) => `(() => {
+    document.querySelector('${field}').value = ${JSON.stringify(words)}
+    return true
+  })()`
+  await onGallery('main', [['click', '.kit-preset']], async (tab) => {
+    // Nothing tagged, no line of tags; tagged on the page itself where
+    // the host keeps no files.
+    assert.false(await has(tab, '.kit-tags'))
+    await click(tab, tag('Warm tape'))
+    await tab.evaluate(type('slow'))
+    await STEPS.key(tab, ['Enter'])
+    assert.deepEqual(await tab.evaluate(pills), ['slow'])
+
+    await STEPS.tell(tab, [told])
+    assert.deepEqual(await tab.evaluate(pills), ['dark', 'Drums'])
+    // One already used is written as it was, and one twice is one.
+    await click(tab, tag('Broken radio'))
+    await tab.evaluate(type('drums, loud , LOUD,'))
+    await STEPS.key(tab, ['Enter'])
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'preset-tag', name: 'Broken radio', tags: ['Drums', 'loud'] })
+    assert.is(await text(tab, `.kit-preset-row:has(${tag('Broken radio')}) small`),
+      'Drums, loud')
+
+    // Escape leaves them as they were.
+    const sent = (await posted(tab)).length
+    await click(tab, tag('Broken radio'))
+    await tab.evaluate(type('else'))
+    await STEPS.key(tab, ['Escape'])
+    assert.is((await posted(tab)).length, sent)
+    assert.true(await has(tab, '.kit-preset-list'))
+
+    // Each tag chosen narrows further, and what is left is stepped to.
+    await click(tab, { sel: '.kit-tags .kit-option', text: 'Drums' })
+    assert.is((await tab.evaluate(NAMES)).length, 2)
+    await click(tab, { sel: '.kit-tags .kit-option', text: 'dark' })
+    assert.deepEqual(await tab.evaluate(NAMES), ['Warm tape'])
+    assert.deepEqual(await tab.evaluate(spills), [])
+    await click(tab, '.kit-done')
+    await click(tab, BESIDE[1])
+    assert.is(await text(tab, '.kit-preset-at'), 'Warm tape')
+    await click(tab, BESIDE[1])
+    assert.is(await text(tab, '.kit-preset-at'), 'Warm tape')
+  })
+})
+
+test('a preset deleted or saved over is put back in a press', async (assert) => {
+  const list = [{ name: 'From disk', values: { drive: 0.75 } }]
+  const drive = `window.kit.store.get().files
+    .find(({ name }) => name === 'From disk')?.values.drive`
+  const steps = [['tell', { type: 'presets', list, dir: 'C:/Presets' }],
+    ['click', '.kit-preset']]
+  await onGallery('main', steps, async (tab) => {
+    assert.false(await has(tab, '.kit-put-back'))
+    await click(tab, '.kit-preset-drop')
+    assert.is(await tab.evaluate(drive), undefined)
+    await click(tab, '.kit-put-back')
+    assert.is(await tab.evaluate(drive), 0.75)
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'preset-back', name: 'From disk' })
+    assert.false(await has(tab, '.kit-put-back'))
+
+    await click(tab, '.kit-save')
+    await tab.send('Input.insertText', { text: 'From disk' })
+    await STEPS.key(tab, ['Enter'])
+    assert.is(await tab.evaluate(drive), PARAMS[0].default)
+    await click(tab, '.kit-put-back')
+    assert.is(await tab.evaluate(drive), 0.75)
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'preset-back', name: 'From disk', over: true })
+  })
+})
+
+test('a preset that could not be saved is said to be, and is not listed', async (assert) => {
+  const told = { type: 'presets', list: [], dir: 'C:/Presets' }
+  const steps = [['tell', told], ['click', '.kit-preset'], ['click', '.kit-save']]
+  await onGallery('main', steps, async (tab) => {
+    await tab.send('Input.insertText', { text: 'Lost' })
+    await STEPS.key(tab, ['Enter'])
+    assert.true((await tab.evaluate(NAMES)).includes('Lost'))
+    // The disk was full: the host answers with what there is.
+    await STEPS.tell(tab, [told])
+    assert.false((await tab.evaluate(NAMES)).includes('Lost'))
+    assert.is(await text(tab, '.kit-song-none'),
+      'Lost could not be saved. Nothing in the folder changed')
+    // One that is kept says nothing.
+    await click(tab, '.kit-save')
+    await tab.send('Input.insertText', { text: 'Kept' })
+    await STEPS.key(tab, ['Enter'])
+    const { values } = (await posted(tab)).at(-1)
+    await STEPS.tell(tab, [{ ...told, list: [{ name: 'Kept', values }] }])
+    assert.false(await has(tab, '.kit-song-none'))
   })
 })
 
@@ -1480,11 +2080,164 @@ test('a setting learns a controller from its menu, and says so', async (assert) 
   })
 })
 
+test('what the host offers for a setting is in its menu, and is done by it', async (assert) => {
+  const DRIVE = `${key('drive')} .kit-scrub`
+  const item = (name) => ({ sel: '.kit-pop button', text: name })
+  const ours = (all) => all.filter(({ type }) => /^host-/.test(type))
+  const told = (id, names) => ['tell', {
+    type: 'host-menu',
+    id,
+    items: names.map((name, at) => ({ name, can: at !== 1, on: at === 2 }))
+  }]
+  const NAMES = ['Show the lane', 'Remove', 'Slot 1']
+  await onGallery('main', [['menu', DRIVE]], async (tab) => {
+    const line = '.kit-pop-line'
+    assert.deepEqual(ours(await posted(tab)), [{ type: 'host-menu', id: 0 }])
+    // A host with nothing to offer leaves the menu as it is, and so
+    // does an answer about another setting.
+    await STEPS.tell(tab, told(0, []).slice(1))
+    await STEPS.tell(tab, told(1, NAMES).slice(1))
+    assert.false(await has(tab, line))
+
+    await STEPS.tell(tab, told(0, NAMES).slice(1))
+    assert.is(await text(tab, line), 'From the host')
+    assert.deepEqual(await tab.evaluate(`[...document.querySelectorAll(
+      '.kit-pop-line ~ button')].map((el) => [el.textContent, el.disabled,
+        el.ariaChecked])`),
+    [['Show the lane', false, null], ['Remove', true, null],
+      ['Slot 1', false, 'true']])
+    await click(tab, item('Slot 1'))
+    assert.deepEqual(ours(await posted(tab)).at(-1), { type: 'host-do', nth: 2 })
+    assert.false(await has(tab, '.kit-pop'))
+
+    // Put away with nothing chosen, the host has its menu back.
+    await STEPS.menu(tab, [DRIVE])
+    await STEPS.tell(tab, told(0, NAMES).slice(1))
+    await STEPS.key(tab, ['Escape'])
+    assert.deepEqual(ours(await posted(tab)).at(-1),
+      { type: 'host-menu', id: null })
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('whatever shows a setting, a right-click opens the one menu', async (assert) => {
+  const items = `[...document.querySelectorAll('.kit-pop')].map((el) =>
+    [...el.querySelectorAll('button span')].map((one) => one.textContent))`
+  const pages = [
+    ['main', []], ['pairs', []], ['tone', []],
+    ['product', [['click', { sel: '.kit-starts', text: 'More' }]]]
+  ]
+  await Promise.all(pages.map(([page, steps]) =>
+    onGallery(page, steps, async (tab) => {
+      await STEPS.tell(tab, [{ type: 'learn', waiting: null, map: {} }])
+      const shown = await tab.evaluate(`[
+        ...[...document.querySelectorAll(
+          '.kit-control[data-key]:not(.kit-meter)')]
+          .filter((el) => el.getClientRects().length)
+          .map((el) => '.kit-control[data-key="' + el.dataset.key + '"]'),
+        ...['.kit-power', '.kit-match']
+          .filter((name) => document.querySelector(name))
+      ]`)
+      assert.true(shown.length > 2, page)
+      for (const sel of shown) {
+        await tab.evaluate(`(() => {
+          const el = document.querySelector('${sel}')
+          const at = el.getBoundingClientRect()
+          const [clientX, clientY] =
+            [at.left + at.width / 2, at.top + at.height / 2]
+          const hit = document.elementFromPoint(clientX, clientY)
+          ;(el.contains(hit) ? hit : el).dispatchEvent(
+            new MouseEvent('contextmenu', {
+              bubbles: true, cancelable: true, clientX, clientY
+            }))
+          return true
+        })()`)
+        const menus = await tab.evaluate(items)
+        if (menus.length !== 1) {
+          throw new Error(`${page} ${sel}: ${menus.length} menus`)
+        }
+        if (!menus[0].includes('Learn a controller')) {
+          throw new Error(`${page} ${sel}: ${menus[0].join(', ')}`)
+        }
+        const [first, ...rest] = menus[0]
+          .filter((name) => name !== 'Type a value')
+        assert.is(first.slice(0, 10), 'Return to ')
+        assert.deepEqual(rest.slice(0, 4), ['Copy', 'Paste',
+          'Lock against presets', 'Learn a controller'])
+        await STEPS.key(tab, ['Escape'])
+      }
+    })))
+})
+
+test('a switch learns a controller, and Settings lists what is bound', async (assert) => {
+  const told = (waiting, map) => [{ type: 'learn', waiting, map }]
+  await onGallery('main', [], async (tab) => {
+    const [bypass, match] = await tab.evaluate(`['bypass', 'match'].map((key) =>
+      window.kit.store.get().params.find((row) => row.key === key).id)`)
+    await STEPS.tell(tab, told(null, {}))
+    await STEPS.menu(tab, ['.kit-power'])
+    await click(tab, { sel: '.kit-pop button', text: 'Learn a controller' })
+    assert.deepEqual((await posted(tab)).at(-1), { type: 'learn', id: bypass })
+    await STEPS.tell(tab, told(bypass, {}))
+    assert.true(await has(tab, '.kit-power[data-learning]'))
+
+    await STEPS.tell(tab, told(null, { [bypass]: 20, [match]: 21 }))
+    assert.false(await has(tab, '.kit-power[data-learning]'))
+    assert.is(await tab.evaluate(`document.querySelector('.kit-power')
+      .getAttribute('aria-description')`), '(CC 20)')
+    await click(tab, '.kit-settings')
+    await click(tab, { sel: '.kit-drawer-tab', text: 'Controllers' })
+    const rows = `[...document.querySelectorAll('.kit-prefs .kit-prefs-name')]
+      .map((el) => el.innerText.replace(/\\s+/g, ' '))`
+    assert.deepEqual(await tab.evaluate(rows), [
+      'Bypass Follows controller 20',
+      'Match Follows controller 21'
+    ])
+    await click(tab, { sel: '.kit-prefs button', text: 'Forget' })
+    assert.deepEqual((await posted(tab)).at(-1), { type: 'forget', id: bypass })
+    // The list follows the host as it answers.
+    await STEPS.tell(tab, told(null, {}))
+    assert.is(await text(tab, '.kit-prefs-name small'),
+      'Right-click any setting and choose Learn a controller')
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a row of a drawer and a fader are typed as a value is', async (assert) => {
+  const at = (id) => `(() => {
+    const { params, texts } = window.kit.store.get()
+    return texts[params.findIndex((row) => row.id === ${id})]
+  })()`
+  const pages = [
+    ['product', [['click', { sel: '.kit-starts', text: 'More' }]],
+      '.kit-rows', '[role="slider"]'],
+    ['pairs', [], '#app', '.kit-fader-track']
+  ]
+  for (const [page, steps, within, line] of pages) {
+    await onGallery(page, steps, async (tab) => {
+      const id = await tab.evaluate(`Number(document.querySelector(
+        '${within} ${line}').closest('[data-id]').dataset.id)`)
+      const on = `${within} [data-id="${id}"] ${line}`
+      const before = await tab.evaluate(at(id))
+      await STEPS.focus(tab, [on])
+      await STEPS.key(tab, ['Enter'])
+      await STEPS.type(tab, ['0', 'Enter'])
+      const typed = await tab.evaluate(at(id))
+      assert.not(typed, before)
+      assert.is(parseFloat(typed), 0)
+      assert.false(await has(tab, '.kit-entry'))
+      // What was typed in it moved nothing by itself.
+      const sent = await posted(tab)
+      assert.is(types(sent), 'begin set end', page)
+    })
+  }
+})
+
 test('level matching is one press in the header, and says which way it is', async (assert) => {
   const label = 'document.querySelector(".kit-match").ariaLabel'
   await onGallery('main', [], async (tab) => {
     assert.is(await tab.evaluate(label),
-      'Match the level going out to the level coming in')
+      'Match how loud it goes out to how loud it came in')
     await click(tab, '.kit-match')
     const sent = await posted(tab)
 
@@ -1628,6 +2381,72 @@ test('a meter holds its number and lets its bar fall at a pace', async (assert) 
     assert.true(Math.abs(await tab.evaluate(fill(0)) - 0.5) < 0.01)
     // The hold has run out too, and the number says where it is now.
     assert.is(await text(tab, '[data-key="level"] .kit-value'), '-42 dB')
+  })
+})
+
+test('a peak over full scale says how far over, with the bar as full as at it', async (
+  assert
+) => {
+  const reading = (level, said) => [{
+    type: 'meters', levels: [level, 0.5], levelTexts: [said, '-30 dB']
+  }]
+  const fills = `[...document.querySelectorAll(
+    '[data-key="level"] .kit-segment')].map((el) =>
+    Number(getComputedStyle(el).getPropertyValue('--fill')))`
+  const number = '[data-key="level"] .kit-value'
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  await onGallery('main', [], async (tab) => {
+    await STEPS.tell(tab, reading(1.5, '+30.0 dB'))
+    assert.is(await text(tab, number), '+30.0 dB')
+    assert.deepEqual(await tab.evaluate(fills), [1, 1, 1, 1, 1, 1])
+    // A lesser peak while the first is held is not the one to turn
+    // down by, though both fill the bar.
+    await STEPS.tell(tab, reading(1.01, '+0.6 dB'))
+    assert.is(await text(tab, number), '+30.0 dB')
+
+    // The bar falls from full, not from where the peak was: 20 dB a
+    // second from 30 over would leave the red full for a second more.
+    await STEPS.tell(tab, reading(0.3, '-42 dB'))
+    await wait(700)
+    const [, , , , red, lamp] = await tab.evaluate(fills)
+    assert.deepEqual([red, lamp], [0, 0])
+    assert.is(await text(tab, number), '+30.0 dB')
+  })
+})
+
+test('the clip lamp is put out by a key, and says by name whether it clipped', async (
+  assert
+) => {
+  const reading = (level, said) => [{
+    type: 'meters', levels: [level, 0.5], levelTexts: [said, '-30 dB']
+  }]
+  const el = '[data-key="level"]'
+  const lamp = `document.querySelector('${el} .kit-zone-lamp')`
+  const clipped = `document.querySelector('${el}').dataset.clipped ?? null`
+  await onGallery('main', [], async (tab) => {
+    const named = () => tab.evaluate(`${lamp}.getAttribute('aria-label')`)
+    assert.is(await named(), 'Level has not clipped')
+    assert.is(await tab.evaluate(`${lamp}.tabIndex`), 0)
+    // A meter's own parts are not read out, so the lamp is not one.
+    assert.is(await tab.evaluate(`${lamp}.closest('[role="meter"]')`), null)
+    assert.is(await tab.evaluate(`document.querySelector(
+      '${el} [role="meter"]').getAttribute('aria-label')`), 'Level')
+
+    for (const key of ['Enter', ' ']) {
+      await STEPS.tell(tab, reading(1.1, '+6.0 dB'))
+      await STEPS.tell(tab, reading(0.5, '-30 dB'))
+      assert.is(await tab.evaluate(clipped), 'true')
+      assert.is(await named(), 'Level clipped. Put the lamp out')
+      assert.is(await tab.evaluate(`document.querySelector(
+        '${el} [role="meter"]').getAttribute('aria-valuetext')`), '+6.0 dB')
+
+      await tab.evaluate(`${lamp}.focus() ?? true`)
+      await STEPS.key(tab, [key])
+      assert.is(await tab.evaluate(clipped), null, key)
+      assert.is(await text(tab, `${el} .kit-value`), '-30 dB')
+      assert.is(await named(), 'Level has not clipped')
+      assert.true(await tab.evaluate(`document.activeElement === ${lamp}`))
+    }
   })
 })
 
@@ -1890,6 +2709,47 @@ test('the Sidechain switch has the way into its sheet set inside it', async (ass
   })
 })
 
+test('bands go in front of what is followed, from the Sidechain sheet', async (assert) => {
+  const on = `window.kit.store.get().params.filter((row, i) =>
+    /^key\\d_on$/.test(row.key) && window.kit.store.get().values[i] > 0.5)
+    .map(({ key }) => key)`
+  const pill = '.kit-follow-to-bands'
+  await onGallery('tone', [['click', '.kit-follow-open']], async (tab) => {
+    assert.is(await text(tab, pill), 'Bands')
+    await click(tab, pill)
+    assert.is(await tab.evaluate(panelOpen), 'follow-bands')
+    assert.is(await attr(tab, '.kit-follow-open', 'aria-pressed'), 'true')
+
+    // One is added, a bell with its three numbers; nothing of a band
+    // that follows a level is offered.
+    await click(tab, '.kit-follow-bands [aria-label="Add a band"]')
+    assert.deepEqual(await tab.evaluate(on), ['key1_on'])
+    assert.is(await tab.evaluate(
+      `document.querySelectorAll('.kit-follow-bands .kit-number').length`), 3)
+    assert.is((await tab.evaluate(`document.querySelector('.kit-follow-bands')
+      .innerText`)).includes('Follows level'), false)
+    assert.deepEqual(await tab.evaluate(spills), [])
+
+    // Back on the sheet it says so, and shut, the way in is marked.
+    await click(tab, '.kit-follow-back')
+    assert.is(await tab.evaluate(panelOpen), 'follow')
+    assert.is(await text(tab, pill), '1 band')
+    assert.is(await attr(tab, pill, 'aria-pressed'), 'true')
+    await click(tab, '.kit-panel .kit-done')
+    assert.true(await has(tab, '.kit-follow[data-set]'))
+
+    // Opened again it is the same equaliser, and one taken away is one
+    // step to undo.
+    await click(tab, '.kit-follow-open')
+    await click(tab, pill)
+    await click(tab, '.kit-follow-bands [aria-label="Take this band away"]')
+    assert.deepEqual(await tab.evaluate(on), [])
+    await click(tab, '.kit-panel .kit-done')
+    await click(tab, '.kit-undo')
+    assert.deepEqual(await tab.evaluate(on), ['key1_on'])
+  })
+})
+
 test('either edge of what is followed is dragged on its strip', async (assert) => {
   const frames = `new Promise((r) => requestAnimationFrame(() =>
     requestAnimationFrame(() => r(true))))`
@@ -2005,6 +2865,16 @@ test('the Sidechain sheet fits as it sits, and given the whole window shows its 
     assert.true(await tab.evaluate(shown(`.kit-follow-sheet ${key('key_from')}`)))
     assert.true(await tab.evaluate(shown(`.kit-follow-sheet ${key('key_to')}`)))
     assert.deepEqual(await tab.evaluate(spills), [])
+    // Every name is read whole: none is wider than its own place.
+    assert.deepEqual(await tab.evaluate(`
+      [...document.querySelectorAll('.kit-follow-more .kit-title')]
+        .filter((el) => {
+          const words = document.createRange()
+          words.selectNodeContents(el)
+          const place = el.closest('.kit-value-of, .kit-control')
+            .getBoundingClientRect()
+          return words.getBoundingClientRect().right > place.right + 1
+        }).map((el) => el.textContent)`), [])
   })
 })
 
@@ -2334,6 +3204,63 @@ test('any control links to other instances from its menu, and says while it is',
   })
 })
 
+test('a link that keeps the distance is chosen where links are made, and said', async (assert) => {
+  const told = structuredClone(LINKS)
+  told.peers.forEach((peer, i) => { peer.keeps = i !== 1 })
+  told.peers.push({ uid: '4', name: 'Undertow', keeps: true, keys: { drive: '0' } })
+  const pressed = `[...document.querySelectorAll('.kit-link-ways button')]
+    .map((el) => el.getAttribute('aria-pressed')).join(' ')`
+  const boxes = `[...document.querySelectorAll('.kit-peer')].map((el) =>
+    [el.getAttribute('aria-checked'), el.disabled].join(' '))`
+  const link = async (tab, title, on) => {
+    await STEPS.menu(tab, [on])
+    await click(tab, {
+      sel: '.kit-pop button', text: `Link ${title} with other instances`
+    })
+  }
+  await onGallery('tone', [['tell', told]], async (tab) => {
+    await link(tab, 'Drive', `${key('drive')} .kit-scrub`)
+    // As it always was until the other is chosen.
+    assert.is(await tab.evaluate(pressed), 'true false')
+    assert.is(await text(tab, '.kit-link-ways .kit-about'),
+      'What is linked stands at one value')
+
+    // Choosing the other makes the link there is that kind, and dims
+    // an instance that is from before it.
+    await click(tab, { sel: '.kit-link-ways button', text: 'Same distance' })
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'tie', id: 0, peer: '1', keeps: true })
+    assert.is(await tab.evaluate(pressed), 'false true')
+    assert.deepEqual(await tab.evaluate(boxes),
+      ['true false', 'false true', 'false true', 'false false'])
+    await click(tab, { sel: '.kit-peer', text: 'Undertow 3' })
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'tie', id: 0, peer: '4', keeps: true })
+    await click(tab, '.kit-link-all')
+    assert.deepEqual((await posted(tab)).slice(-2).map((m) => m.peer), ['1', '4'])
+
+    // Opened again, it shows the kind the link is.
+    const kept = structuredClone(told)
+    kept.groups = { 0: '4503599627370505' }
+    kept.keeps = [0]
+    kept.peers[0].keys.drive = '4503599627370505'
+    await STEPS.tell(tab, [kept])
+    await click(tab, '.kit-done')
+    await link(tab, 'Drive', `${key('drive')} .kit-scrub`)
+    assert.is(await tab.evaluate(pressed), 'false true')
+    assert.is(await text(tab, '.kit-panel-bar .kit-about'), '1 linked')
+    await click(tab, { sel: '.kit-link-ways button', text: 'Same value' })
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'tie', id: 0, peer: '1' })
+    assert.deepEqual(await tab.evaluate(spills), [])
+
+    // A choice has no distance, so it is not asked of bypass.
+    await click(tab, '.kit-done')
+    await link(tab, 'Bypass', '.kit-power')
+    assert.false(await has(tab, '.kit-link-ways'))
+  })
+})
+
 test('bypass and a whole window link as one, and the window says who with', async (assert) => {
   const told = structuredClone(LINKS)
   told.groups = { 20: '5', 21: '5' }
@@ -2348,13 +3275,13 @@ test('bypass and a whole window link as one, and the window says who with', asyn
       { type: 'tie', id: 5, peer: '3' })
     await click(tab, '.kit-done')
 
-    // A choice has no menu but this one, and one right-click is
-    // one menu.
+    // A choice has the menu every setting has, less typing, and one
+    // right-click is one menu.
     await STEPS.menu(tab, [`${key('listen')} .kit-option`])
-    await tab.evaluate('new Promise((r) => setTimeout(() => r(true), 30))')
     assert.deepEqual(await tab.evaluate(`[...document.querySelectorAll(
       '.kit-pop button span')].map((el) => el.textContent)`),
-    ['Link Listen with other instances'])
+    ['Return to Both', 'Copy', 'Paste', 'Lock against presets',
+      'Link Listen with other instances'])
     await STEPS.key(tab, ['Escape'])
 
     // The Tube button links every setting of the window the other
@@ -2917,6 +3844,127 @@ test('two equalisers either side open in the page\'s place and are put away', as
   })
 })
 
+// The sound as the host sends it either side of the equaliser `set`:
+// as loud all the way across going in, and coming out 24 dB louder in
+// the lower half of the picture and 24 quieter in the upper.
+const lifted = (set) => ({
+  type: 'signal',
+  rate: 48000,
+  scale: 16384,
+  input: [0],
+  output: [0],
+  around: {
+    [set]: [
+      Array.from({ length: 160 }, () => -480),
+      Array.from({ length: 160 }, (_, i) => (i < 80 ? -240 : -720))
+    ]
+  }
+})
+// How strongly the open equaliser's picture is drawn, 0 to 255, in the
+// middle of a column `across` it (0 to 1), at each of `ups`, shares of
+// its height.
+const inkAt = (tab, across, ups) => tab.evaluate(`(() => {
+  const c = document.querySelector('${EQ_GLASS}:not([hidden]) canvas')
+  const [w, h] = [c.clientWidth, c.clientHeight]
+  const by = c.width / w
+  const x = Math.floor(${across} * w / 7) * 7 + 3.5
+  return ${JSON.stringify(ups)}.map((up) => c.getContext('2d').getImageData(
+    Math.round(x * by), Math.round((1 - up) * h * by), 1, 1).data[3])
+})()`)
+const settle = (tab) => tab.evaluate(`new Promise((resolve) =>
+  requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`)
+const hearIt = async (tab, msg) => {
+  await tab.evaluate(`window.kit.receive(${JSON.stringify(msg)}) ?? true`)
+  await settle(tab)
+}
+
+test('what went into an equaliser is a dash over or under the top of what comes out', async (assert) => {
+  await onGallery('sides', [], async (tab) => {
+    await click(tab, { sel: '.kit-eq-side', text: 'After the room' })
+    await hearIt(tab, lifted('post'))
+    // Going in, every column stands at two fifths of the height; the
+    // bands made the lower ones three fifths and the upper ones one.
+    const at = 0.398
+    const [body, dash, added, over] = await inkAt(tab, 0.3,
+      [0.3, at, 0.55, 0.65])
+    assert.true(body > 30 && Math.abs(body - added) < 3, `${body} ${added}`)
+    assert.true(dash > body + 40, `the dash is ${dash} on ${body}`)
+    assert.is(over, 0)
+    const [stands, taken, mark, clear] = await inkAt(tab, 0.7,
+      [0.1, 0.3, at, 0.45])
+    assert.true(Math.abs(stands - body) < 3, 'the column is as it is anywhere')
+    assert.true(taken > 5 && taken < body / 2, `what was taken is ${taken}`)
+    assert.true(mark > taken + 40)
+    assert.is(clear, 0)
+
+    // The one before the room has its own, and nothing of this one's.
+    await click(tab, { sel: '.kit-eq-side', text: 'Before the room' })
+    await settle(tab)
+    assert.deepEqual(await inkAt(tab, 0.3, [0.1, at]), [0, 0])
+  })
+})
+
+test('what went into an equaliser can be put away, for every editor', async (assert) => {
+  const pick = (text) => ({
+    sel: '[data-setting="before-the-equaliser"] .kit-option', text
+  })
+  await onGallery('sides', [], async (tab) => {
+    await click(tab, { sel: '.kit-eq-side', text: 'After the room' })
+    await hearIt(tab, lifted('post'))
+    const across = 0.7
+    const drawn = await inkAt(tab, across, [0.1, 0.3])
+    assert.true(drawn[1] > 5)
+    await click(tab, '.kit-settings')
+    await click(tab, pick('Away'))
+    await STEPS.key(tab, ['Escape'])
+    await settle(tab)
+    // What comes out stays as it was.
+    assert.deepEqual(await inkAt(tab, across, [0.1, 0.3]), [drawn[0], 0])
+    assert.is(await tab.evaluate(
+      'JSON.parse(localStorage.getItem("kit-prefs")).before'), 'Away')
+    // Kept as a choice of looking, and no setting moved.
+    const sent = await posted(tab)
+    assert.deepEqual(sent.filter((m) => m.type === 'choice'),
+      [{ type: 'choice', key: 'before', value: 'Away' }])
+    assert.false(sent.some((m) => m.type === 'set'))
+    // Another editor bringing it back brings it back here.
+    await hearIt(tab, { type: 'choices', values: { before: 'Shown' } })
+    assert.deepEqual(await inkAt(tab, across, [0.1, 0.3]), drawn)
+  })
+})
+
+test('a plugin is asked for the sound round an equaliser only while it is open', async (assert) => {
+  const asked = async (tab) => (await posted(tab))
+    .filter((m) => m.type === 'around').map((m) => m.set)
+  await onGallery('sides', [], async (tab) => {
+    // An editor opened again has neither open, whatever the last had.
+    assert.deepEqual(await asked(tab), [null])
+    await click(tab, { sel: '.kit-eq-side', text: 'After the room' })
+    await click(tab, { sel: '.kit-eq-side', text: 'Before the room' })
+    await hearIt(tab, lifted('pre'))
+    await new Promise((resolve) => setTimeout(resolve, 1100))
+    await hearIt(tab, lifted('pre'))
+    assert.deepEqual(await asked(tab), [null, 'post', 'pre'])
+    // Sound that comes without it was sent by one that did not hear.
+    const { around, ...bare } = lifted('pre')
+    await hearIt(tab, bare)
+    await hearIt(tab, bare)
+    assert.deepEqual(await asked(tab), [null, 'post', 'pre', 'pre'])
+    await click(tab, '.kit-eq-done')
+    assert.deepEqual((await asked(tab)).slice(4), [null])
+  })
+})
+
+test('bands put where there were none are shown', async (assert) => {
+  await onGallery('sides', [], async (tab) => {
+    await click(tab, { sel: '.kit-eq-side', text: 'After the room' })
+    const said = '.kit-eq-row:not([hidden]) .kit-eq-select'
+    assert.is(await text(tab, said), 'No bands')
+    await STEPS.set(tab, ['post1_on', 1])
+    assert.is(await text(tab, said), 'Band 1 of 1')
+  })
+})
+
 // What a theme may set beyond our two (docs/themes.md). The jobs are
 // read off the page as it draws them.
 const CHOSEN = '.kit-option[aria-pressed="true"]'
@@ -3464,6 +4512,104 @@ test('what is no setting of the host\'s is worked and undone as one is', async (
   })
 })
 
+const SETTINGS = 'window.kit.store.get().values.slice()'
+const middle = (sel, across = 0.5, up = 0.5) => `(() => {
+  const r = document.querySelector('${sel}').getBoundingClientRect()
+  return { x: r.left + r.width * ${across}, y: r.bottom - r.height * ${up} }
+})()`
+const SHIFT = 8
+const pointer = (tab, type, point, modifiers = 0) =>
+  tab.send('Input.dispatchMouseEvent', {
+    type,
+    ...point,
+    button: 'left',
+    buttons: type === 'mouseReleased' ? 0 : 1,
+    clickCount: 1,
+    modifiers
+  })
+
+test('Shift in the middle of a drag slows it and moves nothing', async (assert) => {
+  const cases = [
+    ['main', '[data-key="drive"] .kit-scrub', 40, 0],
+    ['pairs', '.kit-span', 20, 0],
+    ['levels', '.kit-rings', 0, 30]
+  ]
+  for (const [page, sel, across, up] of cases) {
+    await onGallery(page, [], async (tab) => {
+      const at = await tab.evaluate(middle(sel))
+      const moved = (by) => ({ x: at.x + across + by, y: at.y - up - by })
+      const first = await tab.evaluate(SETTINGS)
+      await pointer(tab, 'mousePressed', at)
+      await pointer(tab, 'mouseMoved', moved(0))
+      const before = await tab.evaluate(SETTINGS)
+      await pointer(tab, 'mouseMoved', moved(1), SHIFT)
+      const after = await tab.evaluate(SETTINGS)
+      await pointer(tab, 'mouseReleased', moved(1), SHIFT)
+      const most = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])))
+      assert.true(most(first, before) > 0.05, `${sel} did not move`)
+      assert.true(most(before, after) < 0.01,
+        `${sel} jumped by ${most(before, after)}`)
+    })
+  }
+})
+
+test('a drag that moves two settings is one step to undo', async (assert) => {
+  const undos = async (tab, first) => {
+    const past = []
+    while (await tab.evaluate('window.kit.session.canUndo')) {
+      await click(tab, '.kit-undo')
+      past.push(await tab.evaluate(SETTINGS))
+    }
+    assert.is(past.length, 1)
+    assert.deepEqual(past[0], first)
+  }
+  await onGallery('pairs', [], async (tab) => {
+    const sel = '.kit-pad'
+    const first = await tab.evaluate(SETTINGS)
+    await pointer(tab, 'mousePressed', await tab.evaluate(middle(sel, 0.3, 0.3)))
+    await pointer(tab, 'mouseMoved', await tab.evaluate(middle(sel, 0.8, 0.9)))
+    await pointer(tab, 'mouseReleased', await tab.evaluate(middle(sel, 0.8, 0.9)))
+    const moved = await tab.evaluate(SETTINGS)
+    assert.is(moved.filter((v, i) => v !== first[i]).length, 2)
+    await undos(tab, first)
+    await click(tab, '.kit-redo')
+    assert.deepEqual(await tab.evaluate(SETTINGS), moved)
+  })
+})
+
+test('A and B each undo only what was done to them', async (assert) => {
+  await onGallery('main', [], async (tab) => {
+    const type = async (key, text) => {
+      await STEPS.dblclick(tab, [`[data-key="${key}"] .kit-value`])
+      await STEPS.type(tab, [text, 'Enter'])
+    }
+    const settings = () => tab.evaluate(SETTINGS)
+    const flip = () => tab.evaluate('window.kit.session.flip() ?? true')
+    const can = () => tab.evaluate('window.kit.session.canUndo')
+
+    const first = await settings()
+    await type('drive', '6')
+    const a = await settings()
+    // B starts as a copy of A, and what made it can be taken back there.
+    await flip()
+    assert.true(await can())
+    await type('drive', '30')
+    const b = await settings()
+    await flip()
+    assert.deepEqual(await settings(), a)
+    await click(tab, '.kit-undo')
+    assert.deepEqual(await settings(), first)
+    assert.false(await can())
+    await click(tab, '.kit-redo')
+    assert.deepEqual(await settings(), a)
+    // B is as it was left, and goes back to where it began.
+    await flip()
+    assert.deepEqual(await settings(), b)
+    await click(tab, '.kit-undo')
+    assert.deepEqual(await settings(), a)
+  })
+})
+
 test('a list of a product with nothing in it says so', async (assert) => {
   await onGallery('product', [], async (tab) => {
     const made = await tab.evaluate(`import('./kit/kit.js').then((kit) => {
@@ -3721,6 +4867,12 @@ test('a live picture has each reading with the time it was heard', async (
     assert.true(Math.abs(next.at - first.at - 0.25) < 0.08,
       `${next.at - first.at}`)
     assert.true(await tab.evaluate('window.now') > next.at)
+
+    // One over full scale is drawn as full.
+    await tab.evaluate(say(1.2))
+    await tab.evaluate(wait(100))
+    const last = (await tab.evaluate('window.heard')).at(-1)
+    assert.is(last.value, 1)
   })
 })
 
@@ -3779,6 +4931,17 @@ test('a page a product brings asks the editor to scale it to its window', async 
   })
 })
 
+test('a header folds before what a plugin says in it is cut short', async (assert) => {
+  await onGallery('eq', [], async (tab) => {
+    const said = `(() => {
+      const el = document.querySelector('.kit-eq-phase span')
+      return [el.textContent, el.scrollWidth <= el.clientWidth]
+    })()`
+    assert.deepEqual(await tab.evaluate(said), ['Linear, 85 ms', true])
+    assert.true(await has(tab, '.kit-settings'))
+  })
+})
+
 test('a header with more than its window holds folds away what Settings has',
   async (assert) => {
     const header = 'document.querySelector(".kit-header")'
@@ -3802,14 +4965,276 @@ test('a header with more than its window holds folds away what Settings has',
 
 test('a header with room for its tools hides none of them', async (assert) => {
   await onGallery('main', [], async (tab) => {
-    assert.is(await tab.evaluate(`[...document.querySelectorAll('.kit-tool')]
-      .filter((el) => !el.getClientRects().length).length`), 0)
-    // And nothing in it lies over anything else.
-    assert.deepEqual(await tab.evaluate(`(() => {
+    const hidden = `[...document.querySelectorAll('.kit-header button')]
+      .filter((el) => !el.getClientRects().length)
+      .map((el) => el.className.split(' ').at(-1)).sort().join(' ')`
+    const over = `(() => {
       const boxes = [...document.querySelector('.kit-header').children]
         .map((el) => el.getBoundingClientRect())
       return boxes.slice(1).filter((box, i) => box.left < boxes[i].right).length
-    })()`), 0)
+    })()`
+    // With every tool there is, at the size a plugin starts at: what is
+    // in Settings as well makes room for the arrows beside the preset.
+    assert.is(await tab.evaluate(hidden), 'kit-density kit-theme')
+    assert.is(await tab.evaluate(over), 0)
+
+    await tab.send('Emulation.setDeviceMetricsOverride', {
+      width: 940, height: 536, deviceScaleFactor: 2, mobile: false
+    })
+    await tab.evaluate('new Promise((resolve) => setTimeout(resolve, 200))')
+    assert.is(await tab.evaluate(hidden), '')
+    // And nothing in it lies over anything else.
+    assert.is(await tab.evaluate(over), 0)
   })
 })
 
+
+// ---- a limiter's picture (limit.js)
+
+const LIMIT_AT = {
+  length: '.kit-limit-lengths button',
+  most: '.kit-limit-most',
+  moment: '.kit-limit-moment'
+}
+// A reading of the gallery's limiter, `at` ms in: what came to it and
+// what went on, as the host sends them.
+const limited = (at, came, went) => [{
+  type: 'meters', at, levels: [went, came], levelTexts: ['', '']
+}]
+const momentRead = (tab) => tab.evaluate(
+  `document.querySelector('${LIMIT_AT.moment}').getAttribute('aria-valuetext')`)
+const lengthNow = (tab) => tab.evaluate(
+  `[...document.querySelectorAll('${LIMIT_AT.length}')]
+    .filter((el) => el.ariaPressed === 'true').map((el) => el.textContent)
+    .join(' ')`)
+const drawn = (tab) => tab.evaluate(`new Promise((r) =>
+  requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`)
+// The pointer itself, over a share of the picture.
+const overPicture = async (tab, fx, fy) => {
+  const point = await tab.evaluate(`(() => {
+    const r = document.querySelector('.kit-limit').getBoundingClientRect()
+    return { x: r.left + ${fx} * r.width, y: r.top + ${fy} * r.height }
+  })()`)
+  await tab.send('Input.dispatchMouseEvent',
+    { type: 'mouseMoved', ...point, button: 'none', buttons: 0 })
+  await drawn(tab)
+}
+
+test('how long the picture is is chosen by a click or a key, kept, and said to the host', async (
+  assert
+) => {
+  await onGallery('limit', LIMITED, async (tab) => {
+    assert.is(await lengthNow(tab), '4 s')
+    await click(tab, { sel: LIMIT_AT.length, text: '30 s' })
+    assert.is(await lengthNow(tab), '30 s')
+    assert.is(await tab.evaluate('localStorage.getItem("kit-past")'), '30 s')
+    for (const [key, text] of [['Enter', '10 s'], [' ', '4 s']]) {
+      await tab.evaluate(`window.find({
+        sel: '${LIMIT_AT.length}', text: '${text}' }).focus() ?? true`)
+      await STEPS.key(tab, [key])
+      assert.is(await lengthNow(tab), text)
+    }
+    // No setting is moved by it: all the host hears is the choice.
+    assert.deepEqual(await posted(tab), ['30 s', '10 s', '4 s'].map((value) =>
+      ({ type: 'choice', key: 'past', value })))
+
+    // Chosen in another editor, it is followed and not said back.
+    await STEPS.tell(tab, [{ type: 'choices', values: { past: '10 s' } }])
+    assert.is(await lengthNow(tab), '10 s')
+    assert.is((await posted(tab)).filter(({ key }) => key === 'past').length, 3)
+  })
+})
+
+test('a longer picture holds what a shorter one has let go of', async (
+  assert
+) => {
+  await onGallery('limit', [], async (tab) => {
+    // One loud moment, then twenty seconds a good deal quieter.
+    await STEPS.tell(tab, limited(0, 0.95, 0.9))
+    await STEPS.told(tab, [Array.from({ length: 426 }, (_, i) =>
+      limited(47 * (i + 1), 0.5 + (i % 2) / 100, 0.5)[0])])
+    const oldest = async (length) => {
+      await click(tab, { sel: LIMIT_AT.length, text: length })
+      await tab.evaluate(
+        `document.querySelector('${LIMIT_AT.moment}').focus() ?? true`)
+      await STEPS.key(tab, ['Home'])
+      await drawn(tab)
+      return momentRead(tab)
+    }
+    assert.is(await oldest('4 s'),
+      'Ceiling, 4.0 s back, in -29.4 dB, out -30.0 dB, 0.6 dB taken')
+    assert.is(await oldest('30 s'), 'Ceiling, 29.8 s back, nothing heard')
+    // By the clock the loud one is 20 seconds back, though there were
+    // only 427 readings, which would be 14 at thirty a second.
+    const back = async (steps) => {
+      for (let i = 0; i < steps; i++) await STEPS.key(tab, ['ArrowRight'])
+      await drawn(tab)
+      return momentRead(tab)
+    }
+    const heard = await back(49)
+    assert.is(heard, 'Ceiling, 20.0 s back, in -3.0 dB, out -6.0 dB, 3.0 dB taken')
+  })
+})
+
+test('the most that was taken is kept until it is pressed, by pointer or by key', async (
+  assert
+) => {
+  const words = (tab) => text(tab, LIMIT_AT.most)
+  await onGallery('limit', [], async (tab) => {
+    assert.true(await tab.evaluate(
+      `document.querySelector('${LIMIT_AT.most}').hidden`))
+    await STEPS.tell(tab, limited(0, 0.95, 0.9))
+    // Long after it has gone from any picture.
+    await STEPS.tell(tab, limited(60000, 0.6, 0.58))
+    await drawn(tab)
+    assert.is(await words(tab), '3.0 dB at most')
+
+    for (const [i, start] of [
+      () => click(tab, LIMIT_AT.most),
+      ...['Enter', ' '].map((key) => async () => {
+        await tab.evaluate(
+          `document.querySelector('${LIMIT_AT.most}').focus() ?? true`)
+        await STEPS.key(tab, [key])
+      })
+    ].entries()) {
+      await start()
+      assert.is(await words(tab), '0.0 dB at most')
+      await STEPS.tell(tab, limited(60100 + i * 100, 0.7, 0.68 - i / 100))
+      assert.is(await words(tab), `${(1.2 + i * 0.6).toFixed(1)} dB at most`)
+    }
+    assert.is(await tab.evaluate(
+      `document.querySelector('${LIMIT_AT.most}').ariaLabel`),
+    'The most taken: 2.4 dB. Start again')
+    // It moved no setting and began no drag of the picture's.
+    assert.deepEqual(await posted(tab), [])
+  })
+})
+
+test('pointing at the picture reads that moment, and it stands still for it', async (
+  assert
+) => {
+  await onGallery('limit', LIMITED, async (tab) => {
+    assert.is(await momentRead(tab), 'now')
+    await overPicture(tab, 0.5, 0.4)
+    const said = await momentRead(tab)
+    assert.true(/^Ceiling, 2\.0 s back, in -\d+\.\d dB, out -\d+\.\d dB, /
+      .test(said), said)
+
+    // The sound goes on under it: what is read does not.
+    await STEPS.tell(tab, limited(214 * 47, 0.99, 0.5))
+    await STEPS.tell(tab, limited(214 * 47 + 900, 0.98, 0.5))
+    await drawn(tab)
+    assert.is(await momentRead(tab), said)
+    // Nor is the most that was taken missed meanwhile.
+    assert.is(await text(tab, LIMIT_AT.most), '29.4 dB at most')
+
+    await overPicture(tab, 0.5, 0.85)
+    assert.true((await momentRead(tab)).startsWith('Taken, 2.0 s back, in'))
+    await STEPS.away(tab)
+    await drawn(tab)
+    assert.is(await momentRead(tab), 'now')
+    await overPicture(tab, 0.999, 0.4)
+    assert.is(await momentRead(tab),
+      'Ceiling, 0.0 s back, in -1.2 dB, out -30.0 dB, 28.8 dB taken')
+  })
+})
+
+test('the arrow keys read what the pointer can, and Escape goes back to now', async (
+  assert
+) => {
+  await onGallery('limit', LIMITED, async (tab) => {
+    await tab.evaluate(
+      `document.querySelector('${LIMIT_AT.moment}').focus() ?? true`)
+    // Having the keyboard is not reading: the picture goes on.
+    assert.is(await momentRead(tab), 'now')
+    const cases = [
+      ['ArrowLeft', {}, 'Ceiling, 0.0 s back'],
+      ['ArrowLeft', { shift: true }, 'Ceiling, 0.3 s back'],
+      ['ArrowDown', {}, 'Taken, 0.3 s back'],
+      ['ArrowDown', {}, 'Taken, 0.3 s back'],
+      ['ArrowRight', {}, 'Taken, 0.3 s back'],
+      ['Home', {}, 'Taken, 4.0 s back'],
+      ['ArrowUp', {}, 'Ceiling, 4.0 s back'],
+      ['End', {}, 'Ceiling, 0.0 s back']
+    ]
+    for (const [key, held, starts] of cases) {
+      await STEPS.key(tab, [key, held])
+      await drawn(tab)
+      const said = await momentRead(tab)
+      assert.true(said.startsWith(starts), `${key}: ${said}`)
+    }
+    await STEPS.key(tab, ['Escape'])
+    await drawn(tab)
+    assert.is(await momentRead(tab), 'now')
+    assert.deepEqual(await posted(tab), [])
+    // The next one is the host's.
+    await STEPS.key(tab, ['Escape'])
+    assert.is(types(await posted(tab)), 'blur')
+  })
+})
+
+test('dragging the picture still moves its setting, with nothing read meanwhile', async (
+  assert
+) => {
+  await onGallery('limit', LIMITED, async (tab) => {
+    await overPicture(tab, 0.5, 0.4)
+    assert.not(await momentRead(tab), 'now')
+    await STEPS.drag(tab, ['.kit-limit', 20])
+    await drawn(tab)
+    assert.is(await momentRead(tab), 'now')
+    const sent = await posted(tab)
+    assert.is(sent[0].type, 'begin')
+    assert.is(sent.at(-1).type, 'end')
+  })
+})
+
+test('nothing on a limiter\'s picture moves as it is pointed at or read', async (
+  assert
+) => {
+  const boxes = `['.kit-limit', '${LIMIT_AT.most}', '.kit-limit-lengths',
+    '.kit-sheet', '.kit-foot'].map((sel) => {
+    const r = document.querySelector(sel).getBoundingClientRect()
+    return [sel, r.left, r.top, sel === '${LIMIT_AT.most}' ? 0 : r.width]
+      .join(' ')
+  }).join('; ')`
+  await onGallery('limit', LIMITED, async (tab) => {
+    const before = await tab.evaluate(boxes)
+    for (const [fx, fy] of [[0.5, 0.4], [0.2, 0.85], [0.1, 0.7]]) {
+      await overPicture(tab, fx, fy)
+      assert.is(await tab.evaluate(boxes), before, `${fx} ${fy}`)
+    }
+    for (const length of ['30 s', '10 s']) {
+      await click(tab, { sel: LIMIT_AT.length, text: length })
+      await drawn(tab)
+      assert.is(await tab.evaluate(boxes), before, length)
+    }
+  })
+})
+
+test('while the sound rests the picture holds it, and while it was stopped there is nothing', async (
+  assert
+) => {
+  const gone = (seconds) => [{
+    type: 'signal',
+    rate: 48000,
+    scale: 16384,
+    input: [0],
+    output: [0],
+    at: seconds * 48000
+  }]
+  const cases = [
+    // How much sound went by in two seconds, and what is one back.
+    [2, 'Ceiling, 1.0 s back, in -6.0 dB, out -6.0 dB, nothing taken'],
+    [0, 'Ceiling, 1.0 s back, nothing heard']
+  ]
+  for (const [ran, said] of cases) {
+    await onGallery('limit', [], async (tab) => {
+      await STEPS.tell(tab, gone(5))
+      await STEPS.tell(tab, limited(0, 0.9, 0.9))
+      await STEPS.tell(tab, gone(5 + ran))
+      await STEPS.tell(tab, limited(2000, 0.8, 0.8))
+      await overPicture(tab, 1 - 30.5 / 120, 0.4)
+      assert.is(await momentRead(tab), said)
+    })
+  }
+})

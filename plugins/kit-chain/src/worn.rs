@@ -191,8 +191,9 @@ impl Plays for Worn {
             let wet = if out { dry } else { made };
             let mixed = [0, 1].map(|ch| self.bands.next(ch, dry[ch], wet[ch]));
             let dry = [0, 1].map(|ch| self.bands.wait(ch, dry[ch]));
-            let power = |s: [f32; 2]| s[0] * s[0] + s[1] * s[1];
-            let gain = self.matcher.next(power(dry), power(mixed), wear.matched);
+            let came = self.matcher.came(0, dry[0]) + self.matcher.came(1, dry[1]);
+            let went = self.matcher.made(0, mixed[0]) + self.matcher.made(1, mixed[1]);
+            let gain = self.matcher.next(came, went, wear.matched);
             last = gain;
             let gain = gain * self.trim.next(trim);
             let on = self.on.next(if out { 0.0 } else { on });

@@ -6,6 +6,7 @@ use crate::controller::{Handler, Values};
 use kit::Spec;
 use kit::state::Adopt;
 use kit_webui::feed::ScopeLink;
+use kit_webui::sizes::Size;
 use kit_webui::{Action, OnAction, Panel};
 use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, c_void};
@@ -23,9 +24,7 @@ pub struct Editor {
     panel: RefCell<Option<Panel>>,
     // Where the sound will be, once the processor has offered it.
     scope: RefCell<Option<ScopeLink>>,
-    // In physical pixels: the spec's logical size times the scale.
-    size: Cell<(i32, i32)>,
-    scale: Cell<f32>,
+    size: RefCell<Size>,
     frame: RefCell<Option<ComPtr<IPlugFrame>>>,
     // This view's own interface pointer, for `resizeView`. Not counted:
     // the object owns itself.
@@ -93,7 +92,6 @@ impl Editor {
         values: Values,
         handler: Handler,
     ) -> Option<(ComWrapper<Self>, ComPtr<IPlugView>)> {
-        let (w, h) = kit::opens_at(spec.info.size);
         let editor = ComWrapper::new(Self {
             spec,
             adopt,
@@ -101,8 +99,7 @@ impl Editor {
             handler,
             panel: RefCell::new(None),
             scope: RefCell::new(None),
-            size: Cell::new((w as i32, h as i32)),
-            scale: Cell::new(1.0),
+            size: RefCell::new(Size::open(spec.info)),
             frame: RefCell::new(None),
             me: Cell::new(std::ptr::null_mut()),
         });
@@ -115,14 +112,31 @@ impl Editor {
     fn open(&self, parent: *mut c_void) -> Option<()> {
         let link = self.scope.borrow().clone().unwrap_or_default();
         let on_action = gestures(self.spec, self.values.clone(), self.handler.clone(), link);
+        self.size.borrow_mut().shown();
+        let (width, height) = self.size.borrow().now();
+        // The host's values, but for a level, which is the loudest since
+        // it was last looked at and may be over full scale. Kept apart
+        // from the host's own, which stop at 1.
+        let shown: Values = self.values.iter().cloned().collect();
+        let pull = {
+            let (values, shown) = (self.values.clone(), shown.clone());
+            let link = self.scope.borrow().clone().unwrap_or_default();
+            let levels = kit::Levels::new(&self.spec);
+            Box::new(move || {
+                let scope = link.borrow();
+                for (i, (cell, value)) in shown.iter().zip(values.iter()).enumerate() {
+                    cell.set(levels.read(i, value.get(), scope.as_deref()));
+                }
+            })
+        };
         let panel = Panel::open(
             self.spec,
             self.adopt,
             parent,
-            self.size.get(),
-            self.values.clone(),
+            (width as i32, height as i32),
+            shown,
             on_action,
-            Box::new(|| {}),
+            pull,
         )?;
         // The sound itself, from the processor once the host has
         // connected it; until then the feed has nothing to say.
@@ -140,6 +154,12 @@ impl Editor {
             panel.hear(kit_webui::feed::learner(self.spec, scope));
         }
 
+        panel.host_menu(Box::new(crate::menu::Menu::new(
+            self.spec,
+            self.handler.clone(),
+            self.me.get(),
+        )));
+
         *self.panel.borrow_mut() = Some(panel);
         Some(())
     }
@@ -155,6 +175,15 @@ impl Editor {
             .borrow()
             .as_ref()
             .is_some_and(|panel| panel.eval(js, done))
+    }
+}
+
+fn rect((width, height): (u32, u32)) -> ViewRect {
+    ViewRect {
+        left: 0,
+        top: 0,
+        right: width as i32,
+        bottom: height as i32,
     }
 }
 
@@ -205,13 +234,7 @@ impl IPlugViewTrait for Editor {
             return kInvalidArgument;
         };
 
-        let (w, h) = self.size.get();
-        *size = ViewRect {
-            left: 0,
-            top: 0,
-            right: w,
-            bottom: h,
-        };
+        *size = rect(self.size.borrow().now());
         kResultOk
     }
 
@@ -220,10 +243,11 @@ impl IPlugViewTrait for Editor {
             return kInvalidArgument;
         };
 
-        self.size
-            .set((size.right - size.left, size.bottom - size.top));
+        let length = |from: i32, to: i32| (to - from).max(0) as u32;
+        let now = (length(size.left, size.right), length(size.top, size.bottom));
+        let keep = self.size.borrow_mut().resized(now);
         if let Some(panel) = self.panel.borrow().as_ref() {
-            panel.resize(self.size.get());
+            panel.resize(now, keep);
         }
         kResultOk
     }
@@ -246,12 +270,9 @@ impl IPlugViewTrait for Editor {
             return kInvalidArgument;
         };
 
-        let scale = self.scale.get();
-        let (min_w, min_h) = self.spec.info.min_size;
-        let min_w = (min_w as f32 * scale) as i32;
-        let min_h = (min_h as f32 * scale) as i32;
-        rect.right = rect.right.max(rect.left + min_w);
-        rect.bottom = rect.bottom.max(rect.top + min_h);
+        let (min_w, min_h) = self.size.borrow().least();
+        rect.right = rect.right.max(rect.left + min_w as i32);
+        rect.bottom = rect.bottom.max(rect.top + min_h as i32);
         kResultTrue
     }
 }
@@ -267,16 +288,7 @@ impl IPlugViewContentScaleSupportTrait for Editor {
             return kInvalidArgument;
         }
 
-        let (w, h) = self.size.get();
-        let old = self.scale.replace(factor);
-        let resize = |v: i32| (v as f32 / old * factor).round() as i32;
-        let mut rect = ViewRect {
-            left: 0,
-            top: 0,
-            right: resize(w),
-            bottom: resize(h),
-        };
-        self.size.set((rect.right, rect.bottom));
+        let mut rect = rect(self.size.borrow_mut().scaled(factor as f64));
 
         let open = self.panel.borrow().is_some();
         let frame = self.frame.borrow();
@@ -418,6 +430,9 @@ mod tests {
         let parent = HostWindow::open();
         let (values, edits, handler) = fresh();
         let (editor, view) = Editor::wrap(SPEC, |_| None, values.clone(), handler).expect("editor");
+        // As the processor offers it, before the window is opened.
+        let scope = kit::Shared::new(&SPEC).scope();
+        *editor.scope.borrow_mut() = Some(Rc::new(RefCell::new(Some(scope.clone()))));
 
         assert_eq!(
             unsafe { view.attached(parent.hwnd(), c"HWND".as_ptr()) },
@@ -441,6 +456,13 @@ mod tests {
         wait_for(&editor, GAIN_TEXT, "\"1.50\"");
         values[1].set(0.5);
         wait_for(&editor, LEVEL_TEXT, "\"-30 dB\"");
+
+        // The host carries that a level is full, and how far over it
+        // is comes from the processor. The host's own value stays 1.
+        scope.level(0, &SPEC.meters[0], 1.0 + 3.2 / 60.0);
+        values[1].set(1.0);
+        wait_for(&editor, LEVEL_TEXT, "\"+3.2 dB\"");
+        assert_eq!(values[1].get(), 1.0);
 
         // Nothing the page sends may move a meter or an unknown id.
         let bad = format!(
