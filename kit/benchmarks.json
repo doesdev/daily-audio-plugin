@@ -1601,11 +1601,10 @@
           "source": "https://www.voxengo.com/product/span/"
         }
       ],
-      "ours": "kit_dsp::Loudness measures a left and a right to ITU-R BS.1770: K weighting brought to any sample rate, momentary (400 ms), short term (3 s) and integrated loudness with both gates, loudness range to EBU Tech 3342 and true peak by filling the wave in four to one. It keeps the highest momentary and the highest short term, looked for every hundredth of a second, and says how far the true peak stands over the integrated loudness (PLR); all of them start again with the integrated figure. It reads the EBU's own test signals right: Tech 3341 cases 1 to 5 and 9 to 14 within a tenth of a unit, the true peaks of cases 15 to 23 within their tolerance, and Tech 3342 cases 1 to 4 within one unit. Kit Meters shows all of it, and Brimful all but the two highest. Nothing allocates after it is made.",
-      "verdict": "under",
-      "gap": "Stereo only: no 5.1 with its surround weights. The integrated figure and the range are counted in bins a tenth of a unit wide, which the EBU's tolerances allow and an exact count would better. The loudness is not drawn over the whole of a song, nor how it is spread, where Youlean has both. The true peak's filter is as long as the one the standard prints, twelve taps for each of four points, with numbers of its own: on held tones it reads within 0.07 dB where the printed one reads up to 0.22 high, so a meter built on the printed one can differ from ours by that. Of the EBU's twenty-three and six cases five are not tried: case 6, in five channels, and the four that are recorded programmes (7 and 8, and 5 and 6 of Tech 3342).",
-      "next": "The EBU's four recorded programmes, tried by hand from its own files; then the loudness over a whole song in Kit Meters, then 5.1 when a plugin wants it.",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::Loudness measures a left and a right, or five channels with the weights the standard gives those behind, to ITU-R BS.1770: K weighting brought to any sample rate, momentary (400 ms), short term (3 s) and integrated loudness with both gates, loudness range to EBU Tech 3342 and true peak by filling the wave in four to one. It keeps the highest momentary and the highest short term, looked for every hundredth of a second, and says how far the true peak stands over the integrated loudness (PLR); all of them start again with the integrated figure. It reads the EBU's own test signals right: Tech 3341 cases 1 to 6 and 9 to 14 within a tenth of a unit, the true peaks of cases 15 to 23 within their tolerance, and Tech 3342 cases 1 to 4 within one unit. It says how often each loudness was heard (spread), and kit_dsp::Course keeps how the loudness went over the whole of a song of any length in a fixed size, with nothing short lost. Kit Meters shows all of it for a left and a right, the song and its spread drawn beside the Target, kept whole with its editor shut and there after the song has ended. Brimful shows all but the two highest and the song. Nothing allocates after it is made. Said plainly: no plugin of ours takes 5.1 in yet, so the five channel meter is a piece for one that does and has been tried on test signals alone. The integrated figure and the range are gated in bins a tenth of a unit wide, which the EBU's tolerances allow. The true peak's filter is as long as the one the standard prints, twelve taps for each of four points, with numbers of its own: on held tones it reads within 0.07 dB where the printed one reads up to 0.22 high, so a meter built on the printed one can differ from ours by that. Of the EBU's twenty-three and six cases the four that are recorded programmes are not tried (7 and 8, and 5 and 6 of Tech 3342).",
+      "verdict": "meets",
+      "next": "The EBU's four recorded programmes, tried by hand from its own files. A plugin that takes 5.1 in, which would use the five channel meter.",
+      "looked": "2026-12-27",
       "proof": [
         "a_tone_on_both_sides_reads_its_own_level",
         "quiet_stretches_are_gated_out_of_the_integrated_figure",
@@ -1619,7 +1618,11 @@
         "plr_is_how_far_the_true_peak_stands_over_the_integrated_loudness",
         "silence_is_silent_and_a_reset_forgets",
         "one_side_alone_reads_three_under_both",
-        "deep_bass_counts_for_less_and_the_top_for_more"
+        "deep_bass_counts_for_less_and_the_top_for_more",
+        "five_channels_are_weighed_as_the_standard_says",
+        "how_often_each_loudness_was_heard_is_what_the_range_is_read_from",
+        "a_song_of_any_length_is_there_whole",
+        "a_silence_in_a_stretch_is_seen_and_a_reset_forgets"
       ]
     },
     {

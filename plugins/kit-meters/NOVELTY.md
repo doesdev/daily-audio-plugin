@@ -6,7 +6,7 @@ Nothing, and it is not meant to be. Kit Meters is a piece of the kit given away 
 
 ## Nearest existing things
 
-- [Youlean Loudness Meter 2](https://youlean.co/youlean-loudness-meter/): free with a paid upgrade, and what a free loudness meter is judged by. Momentary, short term, integrated, range, PLR and true peak, a loudness history graph, a distribution graph, streaming presets, mono, stereo and 5.1. It does far more than Kit Meters: above all its history graph, which shows where in a track the loudness went.
+- [Youlean Loudness Meter 2](https://youlean.co/youlean-loudness-meter/): free with a paid upgrade, and what a free loudness meter is judged by. Momentary, short term, integrated, range, PLR and true peak, a loudness history graph, a distribution graph, streaming presets, mono, stereo and 5.1. It does more than Kit Meters: 5.1, a preset for every service, and settings for what its graphs show.
 - [Voxengo SPAN](https://www.voxengo.com/product/span/): free. A spectrum analyser first, with EBU R128 and K-system levels, true peak and correlation.
 - TBProAudio dpMeter and mvMeter, ToneBoosters EBU Loudness: free meters to the same standard.
 - iZotope Insight 2: paid, a whole suite.
@@ -17,13 +17,13 @@ Round-ups of free metering plugins (MusicRadar, Hip Hop Makers, Dubspot's databa
 
 ## What would change this
 
-Nothing would make it new. It is worth having only if it is right and easy to read; it is tested against twenty-four of the EBU's twenty-nine cases (not the one in five channels, nor the four recorded programmes) and no person has yet held it against Youlean's on a real mix. If the two disagree by more than a tenth on an ordinary track, this one is wrong until shown otherwise.
+Nothing would make it new. It is worth having only if it is right and easy to read; it is tested against twenty-five of the EBU's twenty-nine cases (not the four recorded programmes) and no person has yet held it against Youlean's on a real mix. If the two disagree by more than a tenth on an ordinary track, this one is wrong until shown otherwise.
 
 ## Against the best of its kind
 
 Against Youlean Loudness Meter 2 and SPAN, by `docs/design.md`'s seven:
 
-- The picture: under. Three bars and a target line answer "am I on target" at a glance, and say so in words. But there is no history of loudness over the track, which is what Youlean is opened for, and no spectrum.
+- The picture: meets. Three bars and a target line answer "am I on target" at a glance, and say so in words. Under them is the whole song with what is over the target brightest, and how often each loudness was heard. No spectrum, which SPAN is: that is Kit Introspect's.
 - Precision: the target is a kit value; the readings are to a tenth.
 - Compare and recover: undo, redo and A/B from the kit, for the one setting there is.
 - Explaining itself: the manual says what each figure means; the face names them in full.
