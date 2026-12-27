@@ -19,6 +19,7 @@
 mod alone;
 mod band_ride;
 mod bands;
+mod body;
 mod ceiling;
 mod correlation;
 mod coupling;
@@ -60,6 +61,7 @@ pub use band_ride::{BandRide, RIDE_BANDS, RideShape};
 pub use bands::{
     BandMix, Bands, Fft, LANES, LATENCIES_MS, LOWEST_HZ, MOST_BANDS, NARROWEST_HZ, WAITS,
 };
+pub use body::{BODY_MODES, Body, Mode};
 pub use ceiling::{CEILING_MARGIN_DB, Ceiling, Release};
 pub use correlation::Correlation;
 pub use coupling::Coupling;

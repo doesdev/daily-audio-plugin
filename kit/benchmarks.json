@@ -3025,6 +3025,49 @@
         "what_it_saves_is_a_preset_and_another_plugins_is_refused",
         "a_block_allocates_nothing"
       ]
+    },
+    {
+      "id": "bring-a-sound-in",
+      "what": "Bringing a sound of one's own into an instrument",
+      "covers": [
+        "soundOf",
+        "soundPick",
+        "soundCard"
+      ],
+      "leaders": [
+        {
+          "who": "Ableton Simpler",
+          "does": "A sample is dropped on the device, or changed for another by the Hot-Swap button, which opens the browser at the folder it came from; its waveform is shown, with where it starts and ends to drag",
+          "source": "https://www.ableton.com/en/manual/live-instrument-reference/"
+        },
+        {
+          "who": "Xfer Serum 2",
+          "does": "A sample oscillator takes a sample dropped on its display; its slices are found or placed by hand, and set points and crossfades are drawn on it",
+          "source": "https://static.xferrecords.com/Serum%202%20What's%20New.pdf"
+        },
+        {
+          "who": "Krate Audio Innexus",
+          "does": "A file dropped anywhere on the plugin's window is taken apart into its pitch, its partials and its noise, and played from them",
+          "source": "https://rolandzwaga.github.io/krate-audio/innexus/manual.html"
+        }
+      ],
+      "ours": "A file let go of anywhere on the editor, or chosen from a dialog, is read (WAV, AIFF, FLAC, MP3, Ogg, M4A), taken from where it starts, and played: the settings that make it heard move with it, and the two are one step to undo. A and B each have their own. The drawer draws the sound and every mode found in it, says its note, and has six sounds the instrument has already. It is kept whole in the project and in a preset, so neither ever asks where a file went. What is no sound, is silent or is too short is said in words and leaves what was there.",
+      "verdict": "under",
+      "gap": "It takes the first second and a half: which part of a longer file is not chosen, as it is by dragging the ends on Simpler. The next file in a folder is not a press away.",
+      "next": "The sound in the drawer drawn from the whole file, with the part that is taken to drag along it.",
+      "looked": "2026-12-27",
+      "proof": [
+        "a file let go of anywhere on the editor is read and handed to the side",
+        "a sound brought in is one step to undo, with what it moves",
+        "A and B each have a sound of their own",
+        "one the kit has is a press away and says which it is",
+        "what is no sound is said in words, for nothing",
+        "a preset of the plugin's own brings its sound, as one step",
+        "an AIFF is read, either way round, and one packed is left",
+        "a_file_let_go_of_on_an_editor_is_kept_with_the_project",
+        "a_preset_hands_the_page_the_sound_to_put_and_puts_nothing_itself",
+        "a_sound_is_kept_and_read_again_as_it_was"
+      ]
     }
   ]
 }

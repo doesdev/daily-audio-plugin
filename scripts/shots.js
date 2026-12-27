@@ -355,6 +355,14 @@ export const soundAround = ({ params, meters, values, levels }) => {
 }
 
 export const STEPS = {
+  // A file held over the middle of the window and not let go of.
+  holdFile: (tab) => tab.evaluate(`(() => {
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(new File([], 'a.wav'))
+    document.elementFromPoint(innerWidth / 2, innerHeight / 2)
+      .dispatchEvent(new DragEvent('dragenter',
+        { bubbles: true, dataTransfer }))
+  })()`),
   click: async (tab, [spec]) => {
     // A tool the header has folded away is still what a scene asks for:
     // what it does is in Settings too.

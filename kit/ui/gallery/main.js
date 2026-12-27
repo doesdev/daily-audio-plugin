@@ -13,8 +13,14 @@ import {
 import {
   dbOf, footWords, levelLane, limitPicture, takenHang, wordsAt
 } from './kit/limit.js'
+import { soundOf, soundPick } from './kit/sound.js'
 
 const page = new URLSearchParams(window.location.search).get('page') ?? 'main'
+
+// One of a plugin's own that brings a sound with it.
+const GLASSY = {
+  name: 'Of glass', values: { drive: 6 }, holds: 'Glass', brings: 'glass'
+}
 
 const PRESETS = [
   { name: 'Warm tape', values: { drive: 18, tone: 3200, mix: 80 } },
@@ -122,6 +128,17 @@ const PAGES = {
         value(ui.p.output, { ui, bipolar: true })),
       foot(ui, choice(ui.p.shape, { ui })))
   ],
+  sound: (ui) => {
+    window.sound = soundOf(ui, {
+      takes: () => ui.p.shape.plain ? [] : [[ui.p.shape, 1]]
+    })
+    return [
+      glass(header(ui), stage(picture(ui, curve(ui)))),
+      sheet(
+        values(value(ui.p.drive, { ui }), value(ui.p.tone, { ui })),
+        foot(ui, choice(ui.p.shape, { ui }), soundPick(ui, window.sound)))
+    ]
+  },
   limit: (ui) => [
     glass(
       header(ui, { note: 'A limiter\'s picture' }),
@@ -409,6 +426,7 @@ const own = () => {
 if (page === 'own') own()
 else {
   mount(PAGES[page] ?? PAGES.main, {
-    presets: PRESETS, densities: CLOSE[page]
+    presets: page === 'sound' ? [...PRESETS, GLASSY] : PRESETS,
+    densities: CLOSE[page]
   })
 }

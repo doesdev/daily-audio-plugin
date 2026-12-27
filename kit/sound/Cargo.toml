@@ -1,0 +1,18 @@
+[package]
+name = "kit-sound"
+version = "0.1.0"
+description = "A sound brought into an instrument: taken in from its page, taken apart, kept with the project and its presets"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[example]]
+name = "kit-sound-card"
+path = "examples/card.rs"
+
+[dependencies]
+kit = { workspace = true }
+kit-dsp = { workspace = true }
+kit-probe = { workspace = true }
+serde_json = "1"

@@ -162,10 +162,10 @@ struct StgMedium {
 }
 
 /// The shell's data object for one file, released when dropped.
-struct DataObject(*mut c_void);
+pub(crate) struct DataObject(*mut c_void);
 
 impl DataObject {
-    fn of(path: &Path) -> Result<Self, String> {
+    pub(crate) fn of(path: &Path) -> Result<Self, String> {
         let item = Item::parse(path)?;
         let last = item.last();
         let mut out = std::ptr::null_mut();
@@ -183,6 +183,10 @@ impl DataObject {
             return Err(failed("Making the drag", hr));
         }
         Ok(Self(out))
+    }
+
+    pub(crate) fn raw(&self) -> *mut c_void {
+        self.0
     }
 
     fn vtbl(&self) -> &DataVtbl {

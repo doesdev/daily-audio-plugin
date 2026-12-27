@@ -2999,8 +2999,19 @@ export const mount = (build, opts = {}) => {
   window.addEventListener('contextmenu', (event) => {
     if (!event.target.closest?.('input, textarea')) event.preventDefault()
   })
+  leaveFiles()
   post({ type: 'ready' })
   return store
+}
+
+// A webview opens a file that is let go of on it, in place of the
+// page. Here nothing does, unless a part of the page takes files.
+const leaveFiles = () => {
+  window.addEventListener('dragover', (event) => {
+    event.preventDefault()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'none'
+  }, true)
+  window.addEventListener('drop', (event) => event.preventDefault(), true)
 }
 
 // A product that brings a page of its own (its markup, its styles and
@@ -3031,6 +3042,7 @@ export const attach = (opts = {}) => {
     return opts.hear?.(msg)
   }
   window.kit = { receive, tellSide, onSide }
+  leaveFiles()
   post({ type: 'ready' })
   if (opts.size) fitWindow(opts.size)
   // The theme, for a page that offers it as a control of its own in
@@ -4684,6 +4696,7 @@ const makePresets = (store, session, plugin, factory) => {
   // had when one was last loaded or saved, and those asked for that
   // its side has not answered yet, in order.
   let carried = null
+  let bringer = null
   let mark = null
   const waiting = []
   let before = null
@@ -4720,7 +4733,8 @@ const makePresets = (store, session, plugin, factory) => {
       name: preset.name,
       by: 'Factory',
       values: presetValues(params(), preset.values),
-      unknown: unknown(preset.values)
+      unknown: unknown(preset.values),
+      ...(preset.brings ? { holds: preset.holds, brings: preset.brings } : {})
     })),
     ...mine().map((preset) => ({
       name: preset.name,
@@ -4842,6 +4856,11 @@ const makePresets = (store, session, plugin, factory) => {
     // `moved` when that has changed.
     carries: (now) => { carried = now },
     moved: tell,
+    // One of the plugin's own presets may bring something too: it says
+    // what in `brings`, plain data, and in `holds` in words for the
+    // list. `fn(brings)` gives what putting it changes, each as
+    // `session.record` is given one.
+    brings: (fn) => { bringer = fn },
     // What the last preset asked for carries is ready: `change` is as
     // `session.record` is given one, and `put` is not called yet.
     given: (change) => {
@@ -4863,6 +4882,7 @@ const makePresets = (store, session, plugin, factory) => {
     load: (preset) => {
       endPreview()
       const go = () => {
+        if (preset.brings) return settle(preset, bringer?.(preset.brings))
         if (!preset.holds || !carried) return settle(preset)
         waiting.push(preset)
         post({ type: 'preset-give', from: preset.from })

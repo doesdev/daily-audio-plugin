@@ -222,6 +222,8 @@ const RUST = [
   'kit/vst3/src/connect.rs', 'kit/vst3/src/editor.rs',
   'kit/core/src/learn.rs', 'kit/core/src/state.rs',
   'kit/vst3/tests/host.rs', 'kit/clap/tests/host.rs',
+  'kit/dsp/src/body.rs', 'kit/sound/src/sound.rs', 'kit/sound/tests/side.rs',
+  'kit/webui/tests/dropped.rs',
   'kit/dsp/src/level_match.rs', 'kit/dsp/src/mid_side.rs',
   'kit/dsp/src/tube.rs', 'kit/dsp/src/transformer.rs',
   'kit/dsp/src/coupling.rs', 'kit/dsp/src/alone.rs',
@@ -254,7 +256,8 @@ const RUST = [
 export const allProblems = () => {
   const register = JSON.parse(read('kit/benchmarks.json'))
   const tests = [
-    ...['kit/ui/test.js', 'kit/ui/limit.test.js', 'kit/ui/gallery.test.js',
+    ...['kit/ui/test.js', 'kit/ui/limit.test.js', 'kit/ui/sound.test.js',
+      'kit/ui/gallery.test.js',
       'scripts/benchmarks.test.js']
       .flatMap((file) => testNames(read(file))),
     ...RUST.flatMap((file) => rustTestNames(read(file)))
@@ -269,7 +272,8 @@ export const allProblems = () => {
   return {
     register,
     problems: [
-      ...registerProblems(register, ['kit/ui/kit.js', 'kit/ui/limit.js']
+      ...registerProblems(register, ['kit/ui/kit.js', 'kit/ui/limit.js',
+        'kit/ui/sound.js']
         .flatMap((file) => builders(read(file))), tests),
       ...sheets
     ]

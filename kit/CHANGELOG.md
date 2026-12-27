@@ -4,6 +4,10 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- An instrument can be given a sound of your own: let go of a file anywhere on its editor, or choose one. It is kept whole in the project and in a preset, undone in one step, and A and B each have their own. `kit-sound` is the side, the keeping and six sounds the kit has already; `sound.js` is the page's half, with `soundOf(ui)` and `soundPick(ui, sound)`. Drip Feed and Fall In are the first to take one.
+- `kit_dsp::Body` finds what a sound is made of: up to 24 modes, each with a pitch, a loudness and a ring, and the hit that is left once they are out.
+- A plugin's own preset may bring something besides settings: `brings` on the preset, and `ui.presets.brings(fn)` for what putting it changes.
+- A file let go of by accident on an editor that takes none does nothing. The webview would have opened it in place of the editor.
 - A limiter's picture goes further back: All shows everything since you opened it, and the wheel goes closer to the moment you point at, down to a thirtieth of a second, or out to two minutes.
 - An editor opens on what was heard in the two minutes before you opened it, and no longer on an empty picture.
 - Settings has which levels a limiter's picture draws: in and out, one of them, or only what was taken.

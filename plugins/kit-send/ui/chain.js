@@ -248,7 +248,9 @@ export const chainTask = () => {
     body.querySelector('input')?.focus()
   })
 
-  body.addEventListener('dragover', (event) => event.preventDefault())
+  body.addEventListener('dragover', (event) => {
+    event.dataTransfer.dropEffect = 'copy'
+  })
   body.addEventListener('drop', (event) => {
     event.preventDefault()
     take(event.dataTransfer?.files[0])
