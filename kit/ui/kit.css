@@ -2516,6 +2516,16 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 
 .kit-figure .kit-value { font-variant-numeric: tabular-nums; }
 
+/* The guard has its line and its slope under its number, so with it
+   the names are what is lined up, and the numbers with them. */
+.kit-stereo .kit-values:has(.kit-stereo-guard) { align-items: start; }
+
+.kit-steep.kit-option {
+  height: 26px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
 /* ---- the sidechain: its switch with the way into its sheet set
    inside it, and the sheet (`follows`) */
 

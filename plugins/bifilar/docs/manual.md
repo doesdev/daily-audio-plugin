@@ -72,7 +72,7 @@ Coil, at the foot, opens the core by itself: Drive, Size and Iron, the same thre
 
 ### Listening, levels and quality
 
-**Listen**, the three pills over the knob, plays both halves, the middle alone or the sides alone. The Stereo sheet, from the header, has **Sides from**: below that pitch the sides are taken away, to keep bass in the middle.
+**Listen**, the three pills over the knob, plays both halves, the middle alone or the sides alone. The Stereo sheet, from the header, has **Sides from**: below that pitch the sides are taken away, to keep bass in the middle. **Steep**, under it, has them fall away twice as fast.
 
 Under the pills **Alike** says how alike the left and the right are, from -1 to +1, over the last third of a second. Below 0 they work against each other, and it turns red: on a single speaker some of the sound will vanish. **Leans** says which side is louder and by how much: L 2.0 is the left by 2 dB. Both only read the sound.
 

@@ -42,6 +42,7 @@ pub const KEY_OF: usize = 35;
 pub const KEY_FROM: usize = 36;
 pub const KEY_TO: usize = 37;
 pub const KEY_HEAR: usize = 38;
+pub const SLOPE: usize = 39;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -161,9 +162,9 @@ pub struct Ironside {
     // The Mix, plain or by band, and what it was last settled to.
     bands: Bands,
     band_start: BandMix,
-    // The corner of the guard for bass on the sides, where a render at
+    // The corner and the slope of the guard for bass on the sides, where a render at
     // its best does it with no turn of phase; nought where not.
-    guard_start: f32,
+    guard_start: (f32, bool),
     output: Smooth,
     gain_in: Smooth,
     matcher: Match,
@@ -269,6 +270,7 @@ impl Plugin for Ironside {
         kit::key_from(39),
         kit::key_to(40),
         kit::key_hear(41),
+        kit::sides_slope(42),
     ];
 
     // A sidechain: another track's bass can fill the core.
@@ -291,7 +293,7 @@ impl Plugin for Ironside {
             rate,
             bands: Bands::new(48_000.0, 0),
             band_start: BandMix::plain(1.0),
-            guard_start: 0.0,
+            guard_start: (0.0, false),
             output: Smooth::new(1.0, EASE_MS, rate),
             gain_in: Smooth::new(1.0, EASE_MS, rate),
             matcher: Match::new(rate),
@@ -327,7 +329,10 @@ impl Plugin for Ironside {
         // decided here, from the settings the render starts with.
         let choice = |i: usize| Self::PARAMS[i].plain(settings[i]).round() as usize;
         let best = quality(choice(OVERSAMPLING), choice(RENDER), self.rendering).best;
-        self.guard_start = if best { at(GUARD) } else { 0.0 };
+        self.guard_start = match best {
+            true => (at(GUARD), choice(SLOPE) > 0),
+            false => (0.0, false),
+        };
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
@@ -345,7 +350,8 @@ impl Plugin for Ironside {
         self.matcher = Match::new(rate);
         self.follow = Follow::new(rate);
         self.halves = MidSide::new(rate);
-        self.halves.straighten(self.guard_start);
+        let (guard, steep) = self.guard_start;
+        self.halves.straighten(guard, steep);
         self.heard = Oversampled::new(rate, self.rendering, Transformer::new(rate));
         self.core = Transformer::new(rate);
         self.choke = Oversampled::new(rate, self.rendering, Choke::new(rate));
@@ -383,7 +389,7 @@ impl Plugin for Ironside {
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
         // The guard for bass on the sides is set and left: once a block.
-        self.halves.guard(block.value(GUARD));
+        self.halves.guard(block.value(GUARD), block.on(SLOPE));
         let keyed = block.on(KEY);
         // What fills the core is set and left: once a block.
         self.follow.shape(&block.followed_bands());

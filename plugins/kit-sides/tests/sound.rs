@@ -3,7 +3,9 @@
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Param, Plugin, Runner};
-use kit_sides::{BALANCE, BYPASS, GUARD, KitSides, LISTEN, MID, MID_OUT, OUTPUT, SIDE, SIDE_OUT};
+use kit_sides::{
+    BALANCE, BYPASS, GUARD, KitSides, LISTEN, MID, MID_OUT, OUTPUT, SIDE, SIDE_OUT, SLOPE,
+};
 use kit_test::signals;
 
 const RATE: f32 = 48_000.0;
@@ -137,6 +139,37 @@ fn sides_from_keeps_the_bass_in_the_middle_and_leaves_the_rest() {
         (high_side / high_mid - 1.0).abs() < 0.01,
         "2 kHz: {high_mid} and {high_side}"
     );
+}
+
+#[test]
+fn the_steeper_slope_takes_more_of_the_bass_and_less_of_what_is_over_it() {
+    // A tone on the left alone, an octave under Sides from, two under
+    // it and an octave over: how far down the sides are, in dB, at 12
+    // and at 24 dB an octave. The middle is whole at either.
+    let cases = [
+        (60.0, -13.98, -24.61),
+        (30.0, -24.61, -48.23),
+        (240.0, -1.94, -0.53),
+    ];
+    for (hz, gentle, steep) in cases {
+        let left = signals::sine(RATE, 2.0, hz, 0.5);
+        let silent = vec![0.0; left.len()];
+        for (slope, want) in [(0.0, gentle), (1.0, steep)] {
+            let set = [(GUARD, 120.0), (SLOPE, slope)];
+            let (l, r) = settled(&mut with(&set), &left, &silent);
+            let pairs = || l[48_000..].iter().zip(&r[48_000..]);
+            let mid = rms(&pairs().map(|(l, r)| (l + r) * 0.5).collect::<Vec<_>>());
+            let side = rms(&pairs().map(|(l, r)| (l - r) * 0.5).collect::<Vec<_>>());
+            let whole = rms(&left[48_000..]) * 0.5;
+            let db = |level: f32| 20.0 * (level / whole).log10();
+            assert!(
+                (db(side) - want).abs() < 0.1,
+                "{hz} Hz, {slope}: {}",
+                db(side)
+            );
+            assert!(db(mid).abs() < 0.05, "{hz} Hz, {slope}: {}", db(mid));
+        }
+    }
 }
 
 #[test]

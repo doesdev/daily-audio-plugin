@@ -930,13 +930,17 @@ pub fn rendering_at_its_best_the_guard_turns_no_phase<P: Plugin>() {
     };
     let levels = ["output", "gain_in"].into_iter().filter_map(setting::<P>);
     let rest: Vec<usize> = std::iter::once(mix).chain(levels).collect();
-    let render = |hz: f64| {
+    let slope = setting::<P>(kit::SIDES_SLOPE);
+    let render = |hz: f64, steep: f64| {
         let mut runner = Runner::<P>::new(RATE, 256);
         runner.set_rendering(true);
         for &index in &rest {
             runner.params[index] = Spec::of::<P>().params[index].normalized(0.0);
         }
         runner.params[guard] = Spec::of::<P>().params[guard].normalized(hz);
+        if let Some(slope) = slope {
+            runner.params[slope] = steep;
+        }
         runner.settle();
         let input = wide(RATE);
         let n = input[0].len();
@@ -944,28 +948,32 @@ pub fn rendering_at_its_best_the_guard_turns_no_phase<P: Plugin>() {
         let out = runner.render(&input, n, 256);
         (runner.latency() as usize, input, out)
     };
-    let (unguarded, _, _) = render(0.0);
-    let (late, input, out) = render(200.0);
-    assert!(
-        late > unguarded,
-        "a guard with no turn of phase has latency, and none is told: {late} for {unguarded}"
-    );
-    let n = input[0].len();
-    let mid = |x: &[Vec<f32>], i: usize| (x[0][i] + x[1][i]) * 0.5;
-    let off = (late..n).fold(0.0f32, |off, i| {
-        off.max((mid(&out, i) - mid(&input, i - late)).abs())
-    });
-    assert!(
-        off < 1e-5,
-        "rendering at its best the middle is turned: off by {off}"
-    );
-    // And the guard is still a guard: the sides have lost level.
-    let side = |x: &[Vec<f32>], i: usize| (x[0][i] - x[1][i]) * 0.5;
-    let power = |x: &[Vec<f32>], from: usize| (from..n).map(|i| side(x, i).powi(2)).sum::<f32>();
-    assert!(
-        power(&out, late) < power(&input, late),
-        "the guard took nothing from the sides"
-    );
+    let (unguarded, _, _) = render(0.0, 0.0);
+    // The guard is as straight at the one slope as at the other.
+    for steep in [0.0, 1.0] {
+        let (late, input, out) = render(200.0, steep);
+        assert!(
+            late > unguarded,
+            "a guard with no turn of phase has latency, and none is told: {late} for {unguarded}"
+        );
+        let n = input[0].len();
+        let mid = |x: &[Vec<f32>], i: usize| (x[0][i] + x[1][i]) * 0.5;
+        let off = (late..n).fold(0.0f32, |off, i| {
+            off.max((mid(&out, i) - mid(&input, i - late)).abs())
+        });
+        assert!(
+            off < 1e-5,
+            "rendering at its best the middle is turned: off by {off}"
+        );
+        // And the guard is still a guard: the sides have lost level.
+        let side = |x: &[Vec<f32>], i: usize| (x[0][i] - x[1][i]) * 0.5;
+        let power =
+            |x: &[Vec<f32>], from: usize| (from..n).map(|i| side(x, i).powi(2)).sum::<f32>();
+        assert!(
+            power(&out, late) < power(&input, late),
+            "the guard took nothing from the sides"
+        );
+    }
 }
 
 // What the plugin says puts the stage after its Mix at rest
@@ -1776,6 +1784,71 @@ pub fn the_guard_keeps_the_bass_in_the_middle<P: Plugin>() {
         "{}",
         said("the top of the middle", got, high)
     );
+}
+
+/// A plugin with that guard has both its slopes (`kit::sides_slope`)
+/// and each falls as fast as it says: an octave under the corner the
+/// sides are 14 dB down at the first and 24.6 at the second, the middle
+/// is as loud as it went in, and the two halves are turned alike, so
+/// nothing leaks from one side to the other but by level. Which slope
+/// it starts at is the first: a song from before there were two sounds
+/// as it did. The plugin's own work is taken out with Mix at nought; an
+/// instrument, which has none, is held to having the setting.
+pub fn the_guard_falls_as_fast_as_it_says<P: Plugin>() {
+    let Some(guard) = setting::<P>(kit::SIDES_FROM) else {
+        return;
+    };
+    let slope = setting::<P>(kit::SIDES_SLOPE)
+        .expect("it has the guard for bass on the sides and not how fast it falls");
+    let params = Spec::of::<P>().params;
+    assert_eq!(params[slope].default, 0.0, "the slope starts at another");
+    let Some(mix) = setting::<P>("mix") else {
+        return;
+    };
+    if P::INFO.audio_in < 2 || P::INFO.audio_out < 2 {
+        return;
+    }
+    let levels = ["output", "gain_in"].into_iter().filter_map(setting::<P>);
+    let rest: Vec<usize> = std::iter::once(mix).chain(levels).collect();
+    let n = RATE as usize;
+    let turn = |i: usize| std::f64::consts::TAU * 100.0 * i as f64 / RATE as f64;
+    let input = vec![
+        (0..n).map(|i| 0.4 * turn(i).sin() as f32).collect(),
+        vec![0.0; n],
+    ];
+    for (at, want) in [(0.0, -13.98), (1.0, -24.61)] {
+        let mut runner = Runner::<P>::new(RATE, 256);
+        for &index in &rest {
+            runner.params[index] = params[index].normalized(0.0);
+        }
+        runner.params[guard] = params[guard].normalized(200.0);
+        runner.params[slope] = params[slope].normalized(at);
+        runner.render(&input, n, 256);
+        let out = runner.render(&input, n, 256);
+        // Each half as a point on a circle: how loud, and how turned.
+        let point = |sign: f32| {
+            let (re, im) = (n / 2..n).fold((0.0f64, 0.0f64), |(re, im), i| {
+                let half = ((out[0][i] + sign * out[1][i]) * 0.5) as f64;
+                let (sin, cos) = turn(i).sin_cos();
+                (re + half * sin, im + half * cos)
+            });
+            let level = re.hypot(im) / (n / 4) as f64 / 0.2;
+            (20.0 * level.log10(), im.atan2(re).to_degrees())
+        };
+        let (mid, mid_turn) = point(1.0);
+        let (side, side_turn) = point(-1.0);
+        let said = params[slope].display(params[slope].normalized(at));
+        assert!(
+            (side - want).abs() < 0.3,
+            "at {said} an octave under the guard the sides are at {side:.1} dB, for {want}"
+        );
+        assert!(mid.abs() < 0.1, "at {said} the middle is at {mid:.2} dB");
+        let apart = (mid_turn - side_turn + 540.0).rem_euclid(360.0) - 180.0;
+        assert!(
+            apart.abs() < 1.0,
+            "at {said} the halves are turned {apart:.1} degrees apart"
+        );
+    }
 }
 
 /// Loaded through each format's own front door, it describes itself as

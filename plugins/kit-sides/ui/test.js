@@ -47,7 +47,8 @@ test('a bar is purple while what shapes it is held', (assert) => {
     ['balance', true, true],
     ['listen', true, true],
     ['output', true, true],
-    ['sides_from', false, true]
+    ['sides_from', false, true],
+    ['sides_slope', false, true]
   ]
   cases.forEach(([key, mid, side]) =>
     assert.deepEqual(heldBy(key), { mid, side }, String(key)))

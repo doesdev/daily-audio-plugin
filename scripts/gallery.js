@@ -107,6 +107,8 @@ range(20, 'tube_bias', 'Bias', [-100, 100, 0], '%',
       'Below this the sides are taken away', { step: 5, steps: 60 }),
     floor: 'Off'
   },
+  list(91, 'sides_slope', 'Sides slope', ['12 dB/oct', '24 dB/oct'],
+    'How fast the sides fall away below Sides from'),
   // A mix by band: the count, five borders and six mixes, as
   // kit::band_count and the eleven after it have them.
   range(50, 'bands', 'Bands', [1, 6, 1], '', 'How many bands the Mix is set by',

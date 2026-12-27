@@ -7049,7 +7049,7 @@ const stereoTrace = (ui) => {
 // plugin has the guard for bass on the sides, its corner is a line on
 // this, and dragging anywhere along the strip puts it there: the bass
 // on the sides is seen where it is, and the guard is put under it.
-const stereoSpread = (ui, guard) => {
+const stereoSpread = (ui, guard, slope) => {
   const canvas = h('canvas')
   const room = h('div.kit-strip-room', { role: 'img' }, canvas)
   const el = h('div.kit-stereo-strip.kit-stereo-spread', {},
@@ -7118,7 +7118,10 @@ const stereoSpread = (ui, guard) => {
       : `How much of the sound is on the sides at each pitch. Below 110 hertz, ` +
         `at most ${Math.round(bass * 100)} percent.` +
         (guard
-          ? ` Sides from: ${guard.text || describe(guard.row, guard.value)}.`
+          ? ` Sides from: ${guard.text || describe(guard.row, guard.value)}` +
+            (slope && guard.plain > 0
+              ? `, ${slope.row.choices[slope.plain]}.`
+              : '.')
           : ''))
   }
   let last = null
@@ -7136,6 +7139,7 @@ const stereoSpread = (ui, guard) => {
   })
   if (guard) {
     guard.on(() => { says(); ask() })
+    slope?.on(says)
     room.dataset.drag = 'true'
     const to = (event) => {
       const box = room.getBoundingClientRect()
@@ -7181,13 +7185,33 @@ const stereoFigure = (name, key) => {
   }]
 }
 
+// The guard for bass on the sides as a value, with a pill under it for
+// the steeper of its two slopes (`kit::sides_slope`).
+const guardValue = (ui, guard, slope) => {
+  const at = value(guard, { ui })
+  if (!slope) return at
+  const steep = pill('Steep', false,
+    () => slope.set(slope.value > 0.5 ? 0 : 1), '.kit-steep')
+  const show = () =>
+    steep.setAttribute('aria-pressed', String(slope.value > 0.5))
+  slope.on(show)
+  show()
+  return h('div.kit-stereo-guard', {}, at, tipped(steep, (help) => ({
+    title: 'Steep',
+    text: help
+      ? 'The sides fall away below Sides from twice as fast: 24 dB an ' +
+        'octave in place of 12.'
+      : ''
+  })))
+}
+
 // The Stereo sheet: the picture of left against right, how alike the
 // two are, which of them is the louder, how loud the middle and the
 // sides are, the guard for bass on the sides where the plugin has one
 // (`kit::sides_from`), and Mono, which is the listen pills' Mid by
 // another name: the middle alone is exactly what a mono speaker plays.
 const stereoPanel = (ui) => () => {
-  const { listen: heard, sides_from: guard } = ui.p
+  const { listen: heard, sides_from: guard, sides_slope: slope } = ui.p
   const figures = [
     stereoFigure('Alike', 'alike'),
     stereoFigure('Leans', 'leans'),
@@ -7240,9 +7264,9 @@ const stereoPanel = (ui) => () => {
     h('div.kit-stereo-read', {},
       h('div.kit-values', { style: `--count: ${guard ? 5 : 4}` },
         figures.map(([el]) => el),
-        guard ? value(guard, { ui }) : null),
+        guard ? guardValue(ui, guard, slope) : null),
       h('div.kit-stereo-more', {}, stereoTrace(ui)),
-      h('div.kit-stereo-more', {}, stereoSpread(ui, guard))))
+      h('div.kit-stereo-more', {}, stereoSpread(ui, guard, slope))))
   const level = (says, db) => (db === null
     ? says('silent')
     : says(db.toFixed(0), 'dB'))

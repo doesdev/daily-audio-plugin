@@ -14,6 +14,7 @@ pub const BALANCE: usize = 1;
 pub const GUARD: usize = 2;
 pub const OUTPUT: usize = 3;
 pub const BYPASS: usize = 4;
+pub const SLOPE: usize = 5;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const INPUT: usize = 1;
@@ -63,6 +64,7 @@ impl Plugin for KitSides {
         kit::output_level(3),
         // Ids 4 to 7, 9 and 10 are the meters'.
         kit::bypass(8),
+        kit::sides_slope(11),
     ];
 
     const METERS: &'static [Param] = &[
@@ -107,7 +109,7 @@ impl Plugin for KitSides {
         let listen = block.choice(LISTEN);
         let output = db_to_gain(block.value(OUTPUT));
         // The guard for bass on the sides is set and left: once a block.
-        self.halves.guard(block.value(GUARD));
+        self.halves.guard(block.value(GUARD), block.on(SLOPE));
 
         let mut heard = 0.0f32;
         for ch in 0..block.inputs() {

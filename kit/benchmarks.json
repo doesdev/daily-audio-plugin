@@ -929,7 +929,6 @@
         "a_steel_core_folds_little_at_four_times_the_rate",
         "a_coil_on_steel_folds_little_at_eight_times_the_rate",
         "at_sixteen_times_a_coil_on_steel_sounds_as_it_did",
-        "a_hard_note_on_steel_folds_nothing_heard_at_the_rate_auto_picks",
         "at_sixteen_times_a_steel_core_sounds_as_it_did",
         "nickel_is_given_the_rate_its_curve_wants_and_no_more"
       ]
@@ -1228,10 +1227,10 @@
           "source": "https://www.toneprojects.com/basslane-pro.html"
         }
       ],
-      "ours": "Sides from, in the Stereo sheet of every plugin with the listen pills: below the corner, up to 300 Hz, the sides fall at 12 dB an octave and the middle keeps its whole level and is given the same turn of phase, so above the corner the two halves differ in nothing and nothing leaks between left and right. Off at its lowest, and then the very samples pass. In a render at its best it is done with no turn of phase at all, the same gain and the middle untouched, at the price of latency told to the host.",
+      "ours": "Sides from, in the Stereo sheet of every plugin with the listen pills: below the corner, up to 300 Hz, the sides fall at 12 dB an octave, or at 24 with Steep under it pressed, and the middle keeps its whole level and is given the same turn of phase, so above the corner the two halves differ in nothing and nothing leaks between left and right. Off at its lowest, and then the very samples pass. In a render at its best it is done with no turn of phase at all, the same gain and the middle untouched, at the price of latency told to the host.",
       "verdict": "under",
-      "gap": "One gentle slope: at half the corner the sides are 14 dB down, where the leaders cut as steeply as is asked. The middle's bass is not made up for what the sides lose.",
-      "next": "A second slope of 24 dB an octave with the middle turned to match, then a makeup.",
+      "gap": "Two slopes, 12 and 24 dB an octave, where Pro-Q cuts as steeply as is asked. The bass the sides lose is not made up in the middle, as Midside and Basslane Pro do, and what is taken off cannot be heard alone.",
+      "next": "A makeup for what the middle does not get, and a way to hear what is taken.",
       "looked": "2026-12-26",
       "proof": [
         "a_guard_that_guards_nothing_is_caught",
@@ -1239,7 +1238,11 @@
         "how alike the sides are is on the glass, and its button opens Stereo",
         "straightened_the_guard_takes_the_same_from_the_sides_and_turns_nothing",
         "a_render_at_its_best_that_turns_the_middle_is_caught",
-        "the_sides_lose_their_low_end_and_the_picture_does_not_turn"
+        "the_sides_lose_their_low_end_and_the_picture_does_not_turn",
+        "the_steeper_guard_falls_24_db_an_octave_and_the_picture_does_not_turn",
+        "changing_the_slope_while_it_plays_makes_no_step",
+        "a_steeper_slope_that_is_no_steeper_is_caught",
+        "a_steeper_slope_that_turns_one_half_alone_is_caught"
       ]
     },
     {

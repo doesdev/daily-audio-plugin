@@ -634,6 +634,17 @@ test('how alike the sides are is on the glass, and its button opens Stereo', asy
     // The guard is a value like any other, and says Off at its lowest.
     assert.is(await text(tab, '[data-key="sides_from"] .kit-number'), 'Off')
 
+    // How fast it falls is one press, and says which it is at.
+    const steep = () => tab.evaluate(`(() => {
+      const el = document.querySelector('.kit-stereo .kit-steep')
+      return [el.textContent, el.getAttribute('aria-pressed')]
+    })()`)
+    assert.deepEqual(await steep(), ['Steep', 'false'])
+    await click(tab, '.kit-steep')
+    assert.deepEqual(await steep(), ['Steep', 'true'])
+    await click(tab, '.kit-steep')
+    assert.deepEqual(await steep(), ['Steep', 'false'])
+
     // Mono is the listen pills' Mid by another name, both ways.
     const heard = `[...document.querySelectorAll('.kit-listen .kit-option')]
       .find((el) => el.getAttribute('aria-pressed') === 'true').textContent`
@@ -988,6 +999,10 @@ test('the guard is put where the bass on the sides is seen to be', async (assert
     await press(tab, 'mouseReleased', at(120), 0)
     assert.is(await tab.evaluate(guard), '120')
     assert.true((await tab.evaluate(label)).includes('Sides from: 120 Hz'))
+
+    // How fast it falls is told with it.
+    await click(tab, '.kit-steep')
+    assert.true((await tab.evaluate(label)).includes('120 Hz, 24 dB/oct'))
   })
 })
 

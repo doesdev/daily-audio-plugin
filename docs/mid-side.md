@@ -29,7 +29,7 @@ The level figures are Michael Gerzon's (Studio Sound, July 1986). Two things fol
 
 **A setting arrives.** `kit_dsp::Smooth` eases a gain to where it was put and then is exactly there. Before, a float's last step left a gain put back to one a hair under it for good, which between two halves is a leak of about -100 dB with every setting at rest.
 
-**A filter on one half is matched on the other.** `kit_dsp::SideCut` takes the low end off the sides and gives the middle the same turn of phase with all of its level, so the two differ in level alone. It is for a corner that is set and left. Every plugin with Sides from uses it.
+**A filter on one half is matched on the other.** `kit_dsp::SideCut` takes the low end off the sides and gives the middle the same turn of phase with all of its level, so the two differ in level alone. It falls at 12 dB an octave, or at 24 with the middle turned as far again to match. It is for a corner that is set and left. Every plugin with Sides from uses it.
 
 **Hearing and weighing.** `kit_dsp::MidSide` is the one solo and the one balance. The balance only ever turns a half down, so it is a width control and not a level one, and at its middle both gains are exactly one.
 
@@ -95,11 +95,15 @@ The pitches are worked out off the audio thread (`kit_webui::spread`), some ten 
 
 **Sides from** (`kit::sides_from`) is the guard for bass on the sides, and `MidSide::weigh` does it with `SideCut`, last of all, before the balance and the solo. Off, the very samples pass, so the null at no mix holds. On, the middle is turned in phase with the sides, so the null at no mix does not hold and is not claimed: the suite checks instead that the bass has left the sides and that the middle and the top are as loud as they went in (`the_guard_keeps_the_bass_in_the_middle`).
 
+**Steep** (`kit::sides_slope`), a pill under it, is a second slope of 24 dB an octave. The sides go through two second order stages in place of two first order ones, a Linkwitz-Riley of the next order up, and the middle through the one all-pass whose turn is what those two add up to: half a turn at the corner where the gentle slope's is a quarter. So the halves are as alike as before, to under half a degree at any pitch, and differ in level alone. An octave under the corner the sides are 24.6 dB down where they were 14, two under it 48 where they were 24.6, and an octave over it they have lost 0.5 dB where they had lost 1.9. It starts at the gentle slope, which is what every song made before it has. Changed while it plays, both slopes run until the new one has heard enough to be right and then one is faded to the other in 20 ms; at any other time only one is worked out. The suite holds every plugin with the guard to both (`the_guard_falls_as_fast_as_it_says`).
+
+It is a list of two for good. A list is kept in a song, and automated, as how far along it is, so a third slope would move what the second means.
+
 ## The guard in a render at its best
 
-Playing, the guard gives the middle the sides' turn of phase so the two stay in step. That turn is all it costs, and a render at its best (`docs/quality.md`) does not pay it: there the guard is a filter with no turn of phase at all (`MidSide::straighten`). The sides lose exactly what `SideCut` takes from them, the same gain at every frequency, and the middle is not touched: it waits, and that is all.
+Playing, the guard gives the middle the sides' turn of phase so the two stay in step. That turn is all it costs, and a render at its best (`docs/quality.md`) does not pay it: there the guard is a filter with no turn of phase at all (`MidSide::straighten`). The sides lose exactly what the guard takes from them when playing, at either slope, the same gain at every frequency, and the middle is not touched: it waits, and that is all.
 
-It costs latency, 5 to 40 ms by how low the corner is, which the plugin tells the host for the render. So it is decided when the render starts, from the settings as they stand: a guard that is on then is straight for the whole render, and follows its corner if that is moved. A guard that is off when the render starts and automated on part way through is done the playing way, since by then the host has been told a latency. Five plugins have it: Undertow, Ironside, Cone Rider, Cleave and Bifilar. The suite holds them to it (`rendering_at_its_best_the_guard_turns_no_phase`).
+It costs latency, 5 to 40 ms by how low the corner is and how steep the slope, which the plugin tells the host for the render. So it is decided when the render starts, from the settings as they stand: a guard that is on then is straight for the whole render, and follows its corner if that is moved. A guard that is off when the render starts and automated on part way through is done the playing way, since by then the host has been told a latency. Five plugins have it: Undertow, Ironside, Cone Rider, Cleave and Bifilar. The suite holds them to it (`rendering_at_its_best_the_guard_turns_no_phase`). 40 ms is not quite long enough for the steep slope under 30 Hz: at 20 Hz it leaves 5 dB more on the sides at 10 Hz than playing does.
 
 ## What is not done yet
 

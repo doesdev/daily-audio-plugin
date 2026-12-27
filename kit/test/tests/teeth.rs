@@ -559,6 +559,61 @@ fn a_guard_that_guards_nothing_is_caught() {
     checks::the_guard_keeps_the_bass_in_the_middle::<Unguarded>();
 }
 
+#[test]
+#[should_panic(expected = "not how fast it falls")]
+fn a_guard_with_no_choice_of_slope_is_caught() {
+    checks::the_guard_falls_as_fast_as_it_says::<Unguarded>();
+}
+
+// Has the guard and says it has two slopes: 0 has the first at both, 1
+// takes the second from the sides and leaves the middle unturned.
+struct Sloped<const F: u8>(kit_dsp::MidSide, kit_dsp::MidSide);
+
+impl<const F: u8> Plugin for Sloped<F> {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.sloped", 342);
+    const PARAMS: &'static [Param] = &[kit::mix(1), kit::sides_from(2), kit::sides_slope(3)];
+
+    fn new() -> Self {
+        Self(
+            kit_dsp::MidSide::new(48_000.0),
+            kit_dsp::MidSide::new(48_000.0),
+        )
+    }
+
+    fn prepare(&mut self, rate: f32, _max_block: usize) {
+        (self.0, self.1) = (kit_dsp::MidSide::new(rate), kit_dsp::MidSide::new(rate));
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        let (hz, steep) = (block.value(1), block.on(2));
+        self.0.guard(hz, false);
+        self.1.guard(hz, true);
+        for i in 0..block.frames() {
+            let (mid, side) = kit_dsp::encode(block.input(0)[i], block.input(1)[i]);
+            let gentle = self.0.weigh(mid, side, 0.0, 0);
+            let twice = self.1.weigh(mid, side, 0.0, 0);
+            let (mid, side) = match (steep, F) {
+                (true, 1) => (gentle.0, twice.1),
+                _ => gentle,
+            };
+            (block.output(0)[i], block.output(1)[i]) = kit_dsp::decode(mid, side);
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "at 24 dB/oct an octave under the guard")]
+fn a_steeper_slope_that_is_no_steeper_is_caught() {
+    checks::the_guard_falls_as_fast_as_it_says::<Sloped<0>>();
+}
+
+#[test]
+#[should_panic(expected = "degrees apart")]
+fn a_steeper_slope_that_turns_one_half_alone_is_caught() {
+    checks::the_guard_falls_as_fast_as_it_says::<Sloped<1>>();
+}
+
 // Offers a Mix by band and has only the plain Mix: half as loud wet,
 // whatever the bands say.
 struct Unbanded;
