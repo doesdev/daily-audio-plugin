@@ -4598,6 +4598,17 @@ test('a page a product brings asks the editor to scale it to its window', async 
   })
 })
 
+test('a header folds before what a plugin says in it is cut short', async (assert) => {
+  await onGallery('eq', [], async (tab) => {
+    const said = `(() => {
+      const el = document.querySelector('.kit-eq-phase span')
+      return [el.textContent, el.scrollWidth <= el.clientWidth]
+    })()`
+    assert.deepEqual(await tab.evaluate(said), ['Linear, 85 ms', true])
+    assert.true(await has(tab, '.kit-settings'))
+  })
+})
+
 test('a header with more than its window holds folds away what Settings has',
   async (assert) => {
     const header = 'document.querySelector(".kit-header")'

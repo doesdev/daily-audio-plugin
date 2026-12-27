@@ -3243,7 +3243,11 @@ const folding = (bar) => {
   const fold = (n) => {
     if (n) bar.dataset.fold = FOLDS.slice(0, n).join(' ')
     else delete bar.dataset.fold
-    return bar.scrollWidth <= bar.clientWidth + 1
+    // What gives way by being cut short does so last: until there is
+    // nothing left to fold, words cut short do not fit.
+    const cut = [...bar.querySelectorAll('.kit-eq-phase span')]
+      .some((el) => el.scrollWidth > el.clientWidth)
+    return !cut && bar.scrollWidth <= bar.clientWidth + 1
   }
   const fit = () => {
     if (busy || !bar.isConnected) return
