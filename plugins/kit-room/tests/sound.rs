@@ -2,9 +2,9 @@
 //! else. Written before the code that keeps each promise.
 
 use kit::{Param, Plugin, Runner};
-use kit_dsp::{Decay, Point, Reverb, Room};
+use kit_dsp::{Decay, Plan, Point, Reverb, Room, Shape, Style};
 use kit_room::{BACK, DISTANCE, DUCK, GATE, PITCH, PLAYED, PREDELAY, RENDER, WIDE};
-use kit_room::{DECAY, FREEZE, KitRoom, MIX, OUTPUT, SIZE, WANDER};
+use kit_room::{DECAY, FREEZE, KitRoom, MIX, OUTPUT, SHAPE, SIZE, STYLE, WALLS, WANDER};
 use kit_test::signals;
 
 const RATE: f32 = 48_000.0;
@@ -610,4 +610,88 @@ fn the_figures_the_picture_is_held_to_are_what_the_room_does() {
         }
     }
     assert!(worst < 0.01, "off by {worst}. What it does now:\n{print}");
+}
+
+// The plans the page draws, as the room has them: a shape, a size and a
+// distance, and after the bar where the left of the sound stands, where
+// it is heard, and the corners.
+#[test]
+fn the_plans_the_page_draws_are_the_room_s_own() {
+    let mut now = String::new();
+    for shape in Shape::ALL {
+        for (size, distance) in [(1.0, 1.0), (0.25, 0.0), (2.0, 0.5), (0.7, 0.25)] {
+            let plan = Plan::of(shape, size, distance);
+            now += &format!("{shape:?} {size} {distance} |");
+            for [x, y] in [plan.from, plan.to].iter().chain(plan.corners()) {
+                now += &format!(" {x:.3}:{y:.3}");
+            }
+            now += "\n";
+        }
+    }
+    let kept: Vec<&str> = include_str!("plans.txt")
+        .lines()
+        .filter(|row| !row.starts_with('#'))
+        .collect();
+    let now: Vec<&str> = now.lines().collect();
+    assert_eq!(kept, now, "what they are now:\n{}", now.join("\n"));
+}
+
+// ---- what it is made of, and its walls
+
+#[test]
+fn every_style_and_shape_is_the_kit_s_sample_for_sample() {
+    let input = signals::sung(RATE);
+    let host = |index: usize, plain: f64| {
+        let p = &KitRoom::PARAMS[index];
+        p.plain(p.normalized(plain)) as f32
+    };
+    for (style, shape, walls_db) in [
+        (1, 0usize, 0.0f32),
+        (2, 0, 0.0),
+        (3, 0, 0.0),
+        (0, 1, 0.0),
+        (1, 4, 6.0),
+        (2, 5, -12.0),
+    ] {
+        let settings = [
+            times([3.1, 2.6, 1.9, 1.2, 0.6]),
+            vec![
+                (DISTANCE, 40.0),
+                (MIX, 100.0),
+                (STYLE, style as f64),
+                (SHAPE, shape as f64),
+                (WALLS, walls_db as f64),
+            ],
+        ]
+        .concat();
+        let (left, _) = rung(&mut with(&settings), &input, 0.5);
+        let mut reverb = Reverb::new(RATE);
+        reverb.set(&Room {
+            decay: [3.1, 2.6, 1.9, 1.2, 0.6].into(),
+            // As it comes back from a host, which keeps it as 0 to 1.
+            distance: host(DISTANCE, 40.0) / 100.0,
+            style: Style::ALL[style],
+            shape: shape.checked_sub(1).map(|k| Shape::ALL[k]),
+            walls: 10f32.powf(host(WALLS, walls_db as f64) / 20.0),
+            ..Room::default()
+        });
+        reverb.reset();
+        (0..LEAD).for_each(|_| {
+            reverb.next(0.0, 0.0);
+        });
+        let padded = input.iter().copied().chain(vec![0.0; RATE as usize / 2]);
+        let worst = padded
+            .zip(&left)
+            .map(|(x, got)| (reverb.next(x, x).0 - got).abs())
+            .fold(0.0f32, f32::max);
+        assert!(worst < 1e-5, "{style} {shape}: off by up to {worst}");
+    }
+}
+
+#[test]
+fn it_opens_clean_and_with_no_walls_so_a_saved_project_sounds_as_it_did() {
+    let plain = |i: usize| KitRoom::PARAMS[i].default;
+    assert_eq!((plain(STYLE), plain(SHAPE), plain(WALLS)), (0.0, 0.0, 0.0));
+    assert_eq!(KitRoom::PARAMS[STYLE].choices().len(), Style::ALL.len());
+    assert_eq!(KitRoom::PARAMS[SHAPE].choices().len(), Shape::ALL.len() + 1);
 }

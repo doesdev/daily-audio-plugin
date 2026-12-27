@@ -4,11 +4,14 @@
 
 - The five times can stand at any pitch: drag a dot across as well as up and down, or type its pitch under Pitch. They keep a third of an octave apart.
 - Each of the five can reach as far as you like, from a narrow dip or ring at one pitch to a broad one: turn the wheel over its dot, or set it under Width. On Auto it runs straight to the ones beside it, as before.
-- Distance, under Space: near, the sound's first echoes are clear and the room after them low; at 100% it is the room alone, as before.
+- Style, under Room: Clean, as before; Plate, a sheet of steel that is dense at once; Seventies, an early digital box, dark and grainy; and Eighties, a later one that is wide and turns slowly. Each rings for the times you set.
+- Your room can have walls: pick a Shape under Place (Box, Long, Fan, Round or Passage) and its first reflections come as they would in a room of that shape and size, as loud as you like. The glass shows the room from above while Place is open, and the sound and the walls can be dragged.
+- Distance, under Place: near, the sound's first echoes are clear and the room after them low; at 100% it is the room alone, as before.
 - Duck, under Ducking, turns the room down while the sound is there and lets it back up in the gaps. Gate shuts it a set time after the sound stops. Both follow the sound itself, so a quiet take is treated as a loud one is.
 - The room rings nearer to its line between the dots, within about a twentieth, which an ear can hardly tell. A song you saved will ring a very little differently between them.
-- The settings stand under five tabs, with Mix and Output always beside them, and the picture's line is what the room really does.
-- Three more presets: A hall behind the voice, A big room that stops dead, and Close, in a small room.
+- The settings stand under six tabs, with Mix and Output always beside them, and the picture's line is what the room really does.
+- Fixed: once Size had been moved, the room cost up to three times what it should to run, until the plugin was started again.
+- Eleven more presets, plates, old boxes and rooms with walls among them.
 
 ## 0.8.0 (2026-12-27)
 

@@ -134,3 +134,120 @@ export const heldAt = ({ left, right, bottom }, points, x, y) => y > bottom
 export const pitchSaid = (hz) => hz < 1000
   ? `${Math.round(hz)} Hz`
   : `${Number((hz / 1000).toFixed(hz < 10000 ? 1 : 0))} kHz`
+
+// The highest pitch there is in a room of each style.
+const TOPS = { Seventies: 10000, Eighties: 15000 }
+export const topOf = (style) => TOPS[style] ?? HZ[1]
+
+// ---- the floor plan
+
+// The plans a room can have, in metres at a size of one: how long, and
+// half of how wide at the end the sound is at and at the other. They
+// are the kit's own (`kit_dsp::Plan`), and `tests/plans.txt` holds both
+// to one another. The round one is a ring of walls.
+const PLANS = {
+  Box: { long: 18, half: [7, 7] },
+  Long: { long: 30, half: [5.5, 5.5] },
+  Fan: { long: 22, half: [4.5, 12] },
+  Round: { long: 18 },
+  Passage: { long: 32, half: [1.5, 1.5] }
+}
+export const SHAPES = Object.keys(PLANS)
+const RING = 10
+
+const cornersOf = ({ long, half }) => half
+  ? [[half[0], 0], [half[1], long], [-half[1], long], [-half[0], 0]]
+  : Array.from({ length: RING }, (_, k) => {
+    const turn = 2 * Math.PI * (k + 0.5) / RING
+    return [long / 2 * Math.sin(turn), long / 2 * (1 - Math.cos(turn))]
+  })
+
+const wallsOf = (corners) =>
+  corners.map((corner, k) => [corner, corners[(k + 1) % corners.length]])
+
+// Where everything stands: across from the middle, and along from the
+// wall behind the sound. `from` is the left of the sound, the right is
+// as far the other way, and `to` is where it is heard.
+export const planOf = (shape, size, distance) => {
+  const corners = cornersOf(PLANS[shape]).map(([x, y]) => [x * size, y * size])
+  const long = PLANS[shape].long * size
+  const to = 0.75 * long
+  const apart = long * (0.08 + 0.54 * distance)
+  const along = to - apart
+  const halves = wallsOf(corners).flatMap(([[ax, ay], [bx, by]]) => {
+    const share = (along - ay) / (by - ay)
+    return share >= 0 && share <= 1 ? [Math.abs(ax + (bx - ax) * share)] : []
+  })
+  const across = Math.min(0.35 * apart, 0.6 * Math.min(...halves))
+  return { corners, long, size, from: [-across, along], to: [0, to] }
+}
+
+// The way from each side of the sound to where it is heard by each wall
+// that sends it there: where it meets the wall, and how long the way
+// is. The wall is a mirror, and the way is straight to the sound in it.
+export const bouncesOf = ({ corners, from, to }) =>
+  [from, [-from[0], from[1]]].flatMap((one) =>
+    wallsOf(corners).flatMap((wall) => {
+      const [[ax, ay], [bx, by]] = wall
+      const [dx, dy] = [bx - ax, by - ay]
+      const off = 2 * ((one[0] - ax) * dy - (one[1] - ay) * dx) /
+        (dx * dx + dy * dy)
+      const image = [one[0] - off * dy, one[1] + off * dx]
+      const [ux, uy] = [image[0] - to[0], image[1] - to[1]]
+      const cross = ux * dy - uy * dx
+      if (Math.abs(cross) < 1e-9) return []
+      const along = ((ax - to[0]) * dy - (ay - to[1]) * dx) / cross
+      const on = ((ax - to[0]) * uy - (ay - to[1]) * ux) / cross
+      if (along <= 0 || along > 1 || on < 0 || on > 1) return []
+      const hit = [to[0] + ux * along, to[1] + uy * along]
+      return [{ from: one, hit, wall, way: Math.hypot(ux, uy) }]
+    }))
+
+// The largest a room gets.
+const LARGEST = 2
+
+// Where a plan is drawn: on its side, the sound at the left, in the
+// middle of the picture. The largest of a shape fills it, and a smaller
+// is as much smaller as the root of its size, so that the smallest is
+// still large enough to take hold of.
+export const floorOf = (width, height, { corners, long, size }) => {
+  const [left, right, top, bottom] = [14, width - 14, 14, height - 30]
+  const wide = Math.max(...corners.map(([x]) => x)) * 2
+  const scale = Math.min((right - left) / long, (bottom - top) / wide) *
+    Math.sqrt(size / LARGEST)
+  const middle = [(left + right) / 2, (top + bottom) / 2]
+  return {
+    left,
+    right,
+    top,
+    bottom,
+    scale,
+    middle,
+    at: ([across, along]) =>
+      [middle[0] + (along - long / 2) * scale, middle[1] + across * scale]
+  }
+}
+
+const apartOf = ([ax, ay], [bx, by]) => Math.hypot(ax - bx, ay - by)
+
+// The size a room comes to where a wall of it is dragged from one place
+// to another, by how much further that is from its middle.
+export const sizeFrom = ({ middle }, size, from, to) => {
+  const least = 12
+  const by = Math.max(least, apartOf(to, middle)) /
+    Math.max(least, apartOf(from, middle))
+  return size * by * by
+}
+
+// What a press on the plan takes hold of: the sound, or else the walls.
+export const takenAt = (floor, { corners, from }, x, y) => {
+  const sound = Math.min(...[from, [-from[0], from[1]]].map((one) =>
+    apartOf(floor.at(one), [x, y])))
+  const wall = Math.min(...wallsOf(corners.map(floor.at)).map(([a, b]) => {
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]]
+    const share = clamp(((x - a[0]) * dx + (y - a[1]) * dy) /
+      (dx * dx + dy * dy), 0, 1)
+    return apartOf([a[0] + share * dx, a[1] + share * dy], [x, y])
+  }))
+  return sound <= wall ? 'distance' : 'size'
+}

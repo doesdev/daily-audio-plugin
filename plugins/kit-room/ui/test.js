@@ -5,8 +5,9 @@
 import { readFileSync } from 'node:fs'
 import test from 'mvt'
 import {
-  APART, POINTS, acrossOf, frameOf, heldAt, nearest, pitchAt, pitchSaid,
-  placed, roomFor, secondsAt
+  APART, POINTS, SHAPES, acrossOf, bouncesOf, floorOf, frameOf, heldAt,
+  nearest, pitchAt, pitchSaid, placed, planOf, roomFor, secondsAt, sizeFrom,
+  takenAt, topOf
 } from './room.js'
 
 const [WIDE, HIGH] = [500, 220]
@@ -117,4 +118,96 @@ test('the line drawn is the time the room really takes', (assert) => {
     })
   })
   assert.is(POINTS.length, 5)
+})
+
+const PLANS = readFileSync(
+  new URL('../tests/plans.txt', import.meta.url), 'utf8')
+  .split('\n').filter((row) => row && !row.startsWith('#'))
+  .map((row) => {
+    const [asked, does] = row.split('|').map((part) => part.trim().split(' '))
+    const [shape, size, distance] = asked
+    return {
+      asked: [shape, Number(size), Number(distance)],
+      at: does.map((one) => one.split(':').map(Number))
+    }
+  })
+const near = (a, b, by) => a.every((x, i) => Math.abs(x - b[i]) < by)
+
+test('the plan drawn is the one the room has', (assert) => {
+  assert.is(PLANS.length, 20)
+  PLANS.forEach(({ asked, at }) => {
+    const { from, to, corners } = planOf(...asked)
+    const mine = [from, to, ...corners]
+    assert.is(mine.length, at.length)
+    mine.forEach((one, i) =>
+      assert.true(near(one, at[i], 0.002), `${asked} ${i}: ${one} ${at[i]}`))
+  })
+  assert.deepEqual(SHAPES, ['Box', 'Long', 'Fan', 'Round', 'Passage'])
+})
+
+test('a wall sends the sound on at the angle it came', (assert) => {
+  PLANS.forEach(({ asked }) => {
+    const plan = planOf(...asked)
+    const bounces = bouncesOf(plan)
+    assert.true(bounces.length >= 4, `${asked}: ${bounces.length}`)
+    bounces.forEach(({ from, hit, wall: [a, b], way }) => {
+      const long = Math.hypot(b[0] - a[0], b[1] - a[1])
+      const along = [(b[0] - a[0]) / long, (b[1] - a[1]) / long]
+      const slant = ([x, y]) => {
+        const [dx, dy] = [x - hit[0], y - hit[1]]
+        return (dx * along[0] + dy * along[1]) / Math.hypot(dx, dy)
+      }
+      assert.true(Math.abs(slant(from) + slant(plan.to)) < 1e-6)
+      const there = Math.hypot(hit[0] - from[0], hit[1] - from[1]) +
+        Math.hypot(hit[0] - plan.to[0], hit[1] - plan.to[1])
+      assert.true(Math.abs(there - way) < 1e-6)
+    })
+  })
+})
+
+test('any plan is inside the picture, and larger the larger it is', (assert) => {
+  SHAPES.forEach((shape) => {
+    const wides = [0.25, 0.5, 1, 2].map((size) => {
+      const plan = planOf(shape, size, 0.5)
+      const floor = floorOf(WIDE, HIGH, plan)
+      const at = plan.corners.map(floor.at)
+      at.forEach(([x, y]) => {
+        assert.true(x >= floor.left - 0.01 && x <= floor.right + 0.01)
+        assert.true(y >= floor.top - 0.01 && y <= floor.bottom + 0.01)
+      })
+      return Math.max(...at.map(([x]) => x)) - Math.min(...at.map(([x]) => x))
+    })
+    assert.true(wides.every((wide, i) => !i || wide > 1.3 * wides[i - 1]))
+  })
+})
+
+test('a wall dragged makes a room of the size it is dragged to', (assert) => {
+  SHAPES.forEach((shape) => [[0.5, 1], [1, 0.4], [1.2, 2]].forEach(
+    ([first, then]) => {
+      const wall = (size) => {
+        const plan = planOf(shape, size, 0.5)
+        return floorOf(WIDE, HIGH, plan).at([0, plan.long])
+      }
+      const floor = floorOf(WIDE, HIGH, planOf(shape, first, 0.5))
+      const size = sizeFrom(floor, first, wall(first), wall(then))
+      assert.true(Math.abs(size - then) < 1e-6, `${shape}: ${size} for ${then}`)
+    }))
+})
+
+test('a press takes the sound where it stands and a wall where one is', (assert) => {
+  SHAPES.forEach((shape) => {
+    const plan = planOf(shape, 1, 0.7)
+    const floor = floorOf(WIDE, HIGH, plan)
+    const take = (place) => takenAt(floor, plan, ...floor.at(place))
+
+    assert.is(take(plan.from), 'distance')
+    assert.is(take([-plan.from[0], plan.from[1]]), 'distance')
+    assert.is(take([0, plan.long]), 'size')
+    assert.is(take([0, 0]), 'size')
+  })
+})
+
+test('what a style leaves out is known by its name', (assert) => {
+  assert.deepEqual(['Clean', 'Plate', 'Seventies', 'Eighties'].map(topOf),
+    [20000, 20000, 10000, 15000])
 })

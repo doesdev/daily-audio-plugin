@@ -13,10 +13,11 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{
     Asset, Block, EQ_BAND_SETTINGS, EQ_MOVED_DB, EqSet, Info, Param, Plugin, Role, eq_moves,
-    joined, meter, range, toggle,
+    joined, list, meter, range, toggle,
 };
 use kit_dsp::{
-    BandMix, Bands, Decay, Eq, EqBand, MakeWay, Match, Point, Reverb, Room, Smooth, Way,
+    BandMix, Bands, Decay, Eq, EqBand, MakeWay, Match, Point, Reverb, Room, Shape, Smooth, Style,
+    Way,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -48,6 +49,11 @@ pub const GATE: usize = 302;
 /// each of them reaches.
 pub const PITCH: usize = 303;
 pub const WIDE: usize = 308;
+// What the room is made of, the plan its first reflections come from,
+// None or one of `Shape::ALL`, and how loud they are.
+pub const STYLE: usize = 313;
+pub const SHAPE: usize = 314;
+pub const WALLS: usize = 315;
 /// How many bands each equaliser has.
 pub const EQ_EACH: usize = 8;
 /// The first setting of the equaliser before the room, and of the
@@ -144,7 +150,7 @@ const EQ_SETTINGS: usize = EQ_EACH * EQ_BAND_SETTINGS;
 // from 300, twenty a band.
 // And last, what a render gets, what playing gets and the predelay, each
 // after every setting that shipped before it, so none of theirs moves.
-static ALL: [Param; 24 + 2 * EQ_SETTINGS + 17] = joined(
+static ALL: [Param; 24 + 2 * EQ_SETTINGS + 20] = joined(
     joined::<24, { 2 * EQ_SETTINGS }, { 24 + 2 * EQ_SETTINGS }>(
         OWN,
         joined::<EQ_SETTINGS, EQ_SETTINGS, { 2 * EQ_SETTINGS }>(
@@ -188,6 +194,14 @@ static ALL: [Param; 24 + 2 * EQ_SETTINGS + 17] = joined(
         width(41, "wide_3", "Middle width"),
         width(42, "wide_4", "High mid width"),
         width(43, "wide_5", "Top width"),
+        list(44, "style", "Style", "Room", &["Clean", "Plate", "Seventies", "Eighties"], 0)
+            .about("What it is made of. Plate is a sheet of steel, dense at once. Seventies is an early digital box, dark and grainy. Eighties is a later one, wide and slowly turning. Each rings for the times you set"),
+        list(45, "shape", "Shape", "Place", &["None", "Box", "Long", "Fan", "Round", "Passage"], 0)
+            .about("The plan of the room its first reflections come from: how soon each wall answers, and from which side. None has no walls"),
+        range(46, "walls", "Walls", "Place", (-24.0, 12.0, 0.0), "dB")
+            .step(0.5)
+            .decimals(1)
+            .about("How loud those first reflections are. At 0 dB they are as loud against the sound as they would be there"),
     ],
 );
 
@@ -390,7 +404,12 @@ impl Plugin for KitRoom {
             wander: block.value(WANDER) / 100.0,
             distance: block.value(DISTANCE) / 100.0,
             frozen: block.on(FREEZE),
-            ..Room::default()
+            style: Style::ALL[block.choice(STYLE).min(Style::ALL.len() - 1)],
+            shape: match block.choice(SHAPE) {
+                0 => None,
+                n => Shape::ALL.get(n - 1).copied(),
+            },
+            walls: db_to_gain(block.value(WALLS)),
         };
         if self.set != Some(room) {
             self.reverb.set(&room);
