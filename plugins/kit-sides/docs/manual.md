@@ -50,7 +50,7 @@ Drag the window's corner to make the whole editor bigger or smaller. Every setti
 
 **Listen** is which half is heard: **Both**, **Mid** or **Side**. Mid plays what the two sides share, out of both speakers. Side plays what differs, the same out of each speaker but turned over in one, which is what a side is. It is for listening and finding out; put it back to Both before you bounce.
 
-Under the pills is a line, **Alike**, that shows how alike the left and the right are at this moment: at the right end they are the same, a sound in the middle; in the centre they have nothing to do with each other; at the left end they are opposite, and would cancel if the mix were played in mono.
+Under the pills is a line, **Alike**, that shows how alike the left and the right are at this moment: at the right end they are the same, a sound in the middle; in the centre they have nothing to do with each other; at the left end they are opposite, and would cancel if the mix were played in mono. The line under it, **Leans**, says which side is louder and by how much, over the last third of a second: L 2.0 is the left by 2 dB. Its ends are 12 dB, and the number goes on past them.
 
 ### Balance
 
@@ -66,7 +66,7 @@ It is done so that the picture does not turn: taking the bass off the sides with
 
 ### The Stereo sheet
 
-The round button beside Alike opens the **Stereo** sheet, as every Daily Audio Plugin with a Listen has it. It draws the sound as a cloud of dots: upright for a sound in the middle, spread sideways for a wide one. Beside it are Alike as a number, the levels of the middle and the sides, and Sides from. **Mono** there is Balance at -100%.
+The round button beside Alike opens the **Stereo** sheet, as every Daily Audio Plugin with a Listen has it. It draws the sound as a cloud of dots: upright for a sound in the middle, spread sideways for a wide one. A sample that clipped is drawn in red. Beside it are Alike and Leans as numbers, the levels of the middle and the sides, and Sides from. **Mono** there is Balance at -100%.
 
 ![The Stereo sheet](images/stereo.png)
 

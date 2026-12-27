@@ -7,7 +7,8 @@
 // that in words. Under the ceiling, how loud what goes out is: now as a
 // thin line and over three seconds as a solid one, across the same
 // length, with the target dashed, and in words the integrated loudness
-// against the target, its range and the true peak. Taking hold of Ride
+// against the target, its range, the true peak and how far that stands
+// over the loudness (PLR). Taking hold of Ride
 // turns what it takes off purple; a push or the ceiling turns the marks
 // purple; Hold turns the words on the balance purple; the target turns
 // its line and its words purple, and dither the ceiling's words. The
@@ -23,6 +24,7 @@ import {
   DEPTHS, RIDDEN, fontOf, footWords, heldNow, heldWays, laneRead, limitPicture,
   rideLane, takenHang, tookOf, waySaidAt, wordsAt
 } from './kit/limit.js'
+import { ceilingSaid, loudSaid, readingOf } from './told.js'
 
 // What each way past Light costs to play, as so many times Light, at
 // 48 kHz (`docs/performance.md`).
@@ -36,49 +38,6 @@ const PEAK_SPAN = [-60, 6]
 // over it, in loudness units: a master is mostly over its target.
 const UNDER_LU = 4
 const OVER_LU = 8
-
-// A share of a span back as its reading; nought is nothing at all.
-export const readingOf = (share, [from, to]) =>
-  share > 0 ? from + share * (to - from) : null
-
-// A target as it is set: whole, or to the half.
-const aim = (target) =>
-  Number.isInteger(target) ? `${target}` : target.toFixed(1)
-
-// The integrated loudness against the target, in words.
-export const against = (integrated, target) => {
-  const off = integrated - target
-  if (Math.abs(off) < 0.05) return `on ${aim(target)}`
-  return `${Math.abs(off).toFixed(1)} ${off > 0 ? 'over' : 'under'} ` +
-    aim(target)
-}
-
-// The loudness lane's words on the right, longest first: a reader
-// takes the longest that fits.
-export const loudSaid = ({ integrated, range, peak }, target) => {
-  if (integrated === null) return ['Nothing counted yet']
-  const said = `${integrated.toFixed(1)} integrated, ` +
-    `${against(integrated, target)}, range ${(range ?? 0).toFixed(1)} LU`
-  return peak === null
-    ? [said, `${integrated.toFixed(1)} integrated`]
-    : [`${said}, true peak ${peak.toFixed(1)}`, said,
-        `${integrated.toFixed(1)} integrated`]
-}
-
-// The words on the ceiling before how it is held, longest first: what
-// it takes now, where it is, what it holds by and the word length. The
-// first that leaves room is the one said, and room is counted as if it
-// always took something, so they do not change as it does.
-export const ceilingSaid = ({ now, db, truePeak, bits }) => {
-  const taking = now === null ? '' : `${now.toFixed(1)} dB off now; `
-  const at = `${db.toFixed(1)} dB`
-  const by = `${at}, ${truePeak ? 'true peak' : 'by the sample'}`
-  return [
-    ...(bits ? [`${taking}${by}, dithered to ${bits}`] : []),
-    ...(bits ? [`${taking}${by}, ${bits}`] : []),
-    `${taking}${by}`, `${taking}${at}`, at
-  ].map((words) => `${words}; `)
-}
 
 // What the ceiling took, hanging from its line.
 const strip = (ui, pen, box, playing) => {
@@ -120,7 +79,7 @@ const strip = (ui, pen, box, playing) => {
 // How loud what goes out is: now, thin, and over three seconds,
 // solid, across the same length as the bands, with the target
 // dashed; in words, the short term on the left and the integrated
-// against the target, the range and the true peak on the right.
+// against the target, the range, the true peak and PLR on the right.
 const loudLane = (ui, pen, box) => {
   const { ctx } = pen
   const aiming = pen.touched === 'target'

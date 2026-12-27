@@ -24,7 +24,7 @@ Over it, in ink, is the sound's own flux walked along the loop: one and a half s
 
 On the right is the grit lately: how loud the sound came in, dashed, and the grit it made, in columns, up to **Now**.
 
-At the left of the glass, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it.
+At the left of the glass, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it. Beside **Out** is how many samples have clipped, and the same click puts that back.
 
 The glass is also a control: drag it across for Pinning and up for Crackle. Double-click it to put both back.
 

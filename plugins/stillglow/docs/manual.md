@@ -28,7 +28,7 @@ With no sound playing, the glass draws a phrase made up to show the settings: a 
 
 The harmonics are worked out from the valve's curve as the tube window sets it, for a tone as loud as what is coming in. They leave out what moves with time (Bloom, Sag, Glow and Feedback), so they are a guide to which harmonics come, not a measurement.
 
-Beside the picture, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it.
+Beside the picture, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it. Beside **Out** is how many samples have clipped, and the same click puts that back.
 
 The glass is also a control: drag it across for Lean and up for Held. Double-click it to put both back.
 

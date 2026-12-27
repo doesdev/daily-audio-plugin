@@ -36,7 +36,7 @@ Before any sound has come in, each says **Nothing yet**, and there is no highest
 
 ![Before any sound](images/empty.png)
 
-On the left, **Peak** is the ordinary sample peak of what is coming in.
+On the left, **Peak** is the ordinary sample peak of what is coming in. If a sample reaches full scale the last segment under it lights, and how many have is counted in red beside the name. Both stay until you click there. That count is not part of the loudness count, so pressing play does not start it again.
 
 ### Setting things
 
@@ -60,7 +60,7 @@ Kit Meters has no bypass, no Mix and no levels of its own: it changes nothing, s
 
 ## How it measures
 
-To ITU-R BS.1770 and EBU R 128, the standards the figures are named in, for a left and a right. Integrated uses both of the standard's gates. Range is to EBU Tech 3342. True peak fills the wave in at four points to a sample. It is tested against the EBU's own test signals: a tone at -23 reads -23.0, quiet either side of a programme does not move its figure, and a wave whose top falls between samples is found. Not every one of the EBU's cases is tried, and it measures stereo only.
+To ITU-R BS.1770 and EBU R 128, the standards the figures are named in, for a left and a right. Integrated uses both of the standard's gates. Range is to EBU Tech 3342. True peak fills the wave in at four points to a sample. It is tested against the EBU's own test signals: a tone at -23 reads -23.0, quiet either side of a programme does not move its figure, and a wave whose top falls between samples is found. A tone as long as the window is the highest wherever it starts, for Momentary and for Short term. Every one of the EBU's cases that can be made is tried; the four that are recorded programmes and the one in five channels are not, and it measures stereo only.
 
 ## Troubleshooting
 

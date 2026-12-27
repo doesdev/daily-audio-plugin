@@ -93,7 +93,7 @@ A row is never longer than six seconds. A longer one, say eight half notes at a 
 
 **Output** sets the level after everything else, from -24 to +12 dB.
 
-**In** and **Out** on the glass show the peak level before and after. If the level going out reaches full scale, the last segment lights and stays lit until you click it: bring Fall or Output down.
+**In** and **Out** on the glass show the peak level before and after. If the level going out reaches full scale, the last segment lights and stays lit until you click it, and beside **Out** is how many samples have clipped, put back by the same click: bring Fall or Output down.
 
 **Bypass** passes the sound through unchanged. It is the On button at the top right, and your host's own bypass for the plugin: the two are the same setting.
 

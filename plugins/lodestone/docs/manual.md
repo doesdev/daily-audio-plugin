@@ -22,7 +22,7 @@ On the right is the memory over time, up for a core leaning up and down for one 
 
 ![Leaning down, after a hit the other way, on a steel core](images/down.png)
 
-At the left of the glass, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it.
+At the left of the glass, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it. Beside **Out** is how many samples have clipped, and the same click puts that back.
 
 The glass is also a control: drag it across for Wipe and up for Memory. Double-click it to put both back.
 

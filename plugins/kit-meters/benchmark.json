@@ -20,7 +20,7 @@
     },
     "precision": {
       "verdict": "meets",
-      "note": "The target is a kit value; readings are to a tenth of a unit, held to nine of the EBU's test cases."
+      "note": "The target is a kit value; readings are to a tenth of a unit, held to twenty-four of the EBU's twenty-nine test cases."
     },
     "compare": {
       "verdict": "meets",

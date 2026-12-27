@@ -34,7 +34,7 @@ With no sound playing yet, the glass draws a semitone of an organ softly, as it 
 
 ![No sound yet, in the light theme](images/resting-light.png)
 
-Beside the picture, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it.
+Beside the picture, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it. Beside **Out** is how many samples have clipped, and the same click puts that back.
 
 The glass is also a control: drag it up for Rough and across for To. Double-click it to put both back.
 

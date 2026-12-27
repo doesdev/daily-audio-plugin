@@ -10,7 +10,7 @@ Put Template on a track as an insert. At its defaults it adds a gentle soft driv
 
 ### The picture
 
-The dark glass shows what Template is doing to the sound: dashed going in, solid coming out. While sound is running it is the sound itself, held still so you can read its shape; with nothing playing it is one cycle of a wave, to show the bend by. Under the name it says which bend is on. At the foot of the glass, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it. Behind the wave, faint columns show the level that went out over the last four seconds, the newest at the right.
+The dark glass shows what Template is doing to the sound: dashed going in, solid coming out. While sound is running it is the sound itself, held still so you can read its shape; with nothing playing it is one cycle of a wave, to show the bend by. Under the name it says which bend is on. At the foot of the glass, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it. Beside **Out** is how many samples have clipped, and the same click puts that back. Behind the wave, faint columns show the level that went out over the last four seconds, the newest at the right.
 
 The wave is also a control: drag it up to drive harder and down to ease off, and double-click it to put Drive back.
 
@@ -88,7 +88,7 @@ In a host's automation list these are **Bands**, the count of bands; **Border 1*
 
 **Output** sets the level after everything else, from -24 to +12 dB. Driving a signal makes it louder, so expect to turn this down as Drive goes up.
 
-**In** and **Out** on the glass show the peak level before and after. If the level going out reaches full scale, the last segment lights and stays lit until you click it: bring Output down.
+**In** and **Out** on the glass show the peak level before and after. If the level going out reaches full scale, the last segment lights and stays lit until you click it, and beside **Out** is how many samples have clipped, put back by the same click: bring Output down.
 
 **Bypass** passes the sound through unchanged. It is the On button at the top right, and your host's own bypass for the plugin: the two are the same setting. Going in and out takes a hundredth of a second, so it can be automated without a click.
 

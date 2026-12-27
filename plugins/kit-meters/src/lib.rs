@@ -10,7 +10,7 @@
 
 use kit::level::{peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Role, meter, range, toggle};
-use kit_dsp::{Loudness, SILENT};
+use kit_dsp::Loudness;
 
 // Indexes into PARAMS, for `Block`.
 pub const TARGET: usize = 0;
@@ -50,65 +50,8 @@ pub fn share(reading: f32, from: f32, to: f32) -> f64 {
     }
 }
 
-/// How many of the tenths of a second a loudness is told by make a
-/// momentary, and how many a short term.
-const MOMENT: usize = 4;
-const STRETCH: usize = 30;
-
-/// The count: the loudness and the highest it has been, which start
-/// again together.
-struct Count {
-    loudness: Loudness,
-    // Samples to a tenth of a second, as `Loudness` has them, how far
-    // into this one, and how many have gone by.
-    step: usize,
-    into: usize,
-    steps: usize,
-    momentary: f32,
-    short: f32,
-}
-
-impl Count {
-    fn new(rate: f32) -> Self {
-        Self {
-            loudness: Loudness::new(rate),
-            step: ((rate / 10.0).round() as usize).max(1),
-            into: 0,
-            steps: 0,
-            momentary: SILENT,
-            short: SILENT,
-        }
-    }
-
-    fn restart(&mut self) {
-        self.loudness.reset();
-        (self.into, self.steps) = (0, 0);
-        (self.momentary, self.short) = (SILENT, SILENT);
-    }
-
-    #[inline]
-    fn next(&mut self, left: f32, right: f32) {
-        self.loudness.next(left, right);
-        self.into += 1;
-        if self.into < self.step {
-            return;
-        }
-        // The two move only here, so they are looked at only here, and
-        // a long block passes none over. One is a highest only once it
-        // is of a whole stretch: until then it is told of what there
-        // has been, and the first hit of a song would stand for good.
-        (self.into, self.steps) = (0, self.steps + 1);
-        if self.steps >= MOMENT {
-            self.momentary = self.momentary.max(self.loudness.momentary());
-        }
-        if self.steps >= STRETCH {
-            self.short = self.short.max(self.loudness.short_term());
-        }
-    }
-}
-
 pub struct KitMeters {
-    count: Count,
+    loudness: Loudness,
     // Whether the host was playing at the last block and where Restart
     // stood, so that a start of play, or a flip, starts the count again.
     playing: bool,
@@ -170,14 +113,14 @@ impl Plugin for KitMeters {
 
     fn new() -> Self {
         Self {
-            count: Count::new(48_000.0),
+            loudness: Loudness::new(48_000.0),
             playing: false,
             restart: false,
         }
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
-        self.count = Count::new(rate);
+        self.loudness = Loudness::new(rate);
     }
 
     // What was read is kept: a host may reset a plugin as it stops, and
@@ -191,7 +134,7 @@ impl Plugin for KitMeters {
         // The count starts again when play starts, or Restart is flipped.
         let (playing, restart) = (block.transport.playing, block.on(RESTART));
         if (playing && !self.playing) || restart != self.restart {
-            self.count.restart();
+            self.loudness.reset();
         }
         (self.playing, self.restart) = (playing, restart);
         let mut heard = 0.0f32;
@@ -201,7 +144,7 @@ impl Plugin for KitMeters {
         for i in 0..block.frames() {
             let at = |ch: usize| block.input(ch).get(i).copied().unwrap_or(0.0);
             let (left, right) = (at(0), at(1));
-            self.count.next(left, right);
+            self.loudness.next(left, right);
             // The sound goes out as it came in: a meter changes nothing.
             for (ch, value) in [left, right].iter().enumerate().take(block.outputs()) {
                 block.output(ch)[i] = *value;
@@ -210,16 +153,15 @@ impl Plugin for KitMeters {
         block.meter(INPUT, to_fraction(heard));
         block.meter(LEVEL, to_fraction(heard));
         let loud = |reading: f32| share(reading, QUIETEST, LOUDEST);
-        let of = &self.count.loudness;
-        let (integrated, peak) = (of.integrated(), of.true_peak());
+        let of = &self.loudness;
         block.meter(MOMENTARY, loud(of.momentary()));
         block.meter(SHORT, loud(of.short_term()));
-        block.meter(INTEGRATED, loud(integrated));
+        block.meter(INTEGRATED, loud(of.integrated()));
         block.meter(RANGE, share(of.range(), 0.0, WIDEST));
-        block.meter(TRUE_PEAK, share(peak, LOWEST, HIGHEST));
-        block.meter(TOP_MOMENTARY, loud(self.count.momentary));
-        block.meter(TOP_SHORT, loud(self.count.short));
-        block.meter(PLR, share(peak - integrated, LEAST, MOST));
+        block.meter(TRUE_PEAK, share(of.true_peak(), LOWEST, HIGHEST));
+        block.meter(TOP_MOMENTARY, loud(of.highest_momentary()));
+        block.meter(TOP_SHORT, loud(of.highest_short_term()));
+        block.meter(PLR, share(of.plr(), LEAST, MOST));
     }
 }
 
