@@ -473,6 +473,7 @@ impl Plugin for Stillroom {
         let keyed = block.on(KEY);
         let hearing = block.on(KEY_HEAR);
         // What is listened to is set and left: once a block.
+        self.follow.shape(&block.followed_bands());
         self.follow.set(
             OF_MIDDLE + block.choice(KEY_OF),
             block.value(KEY_FROM),

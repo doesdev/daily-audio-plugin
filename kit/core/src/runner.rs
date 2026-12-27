@@ -3,11 +3,13 @@
 //! so a plugin's input and output never alias, and it cuts a block
 //! longer than the host promised into pieces that fit.
 
+use crate::eq::{KEY_BAND_SETTINGS, KEY_BANDS};
 use crate::keep::{Keep, Made};
+use crate::plugin::key_rows;
 use crate::send::{self, Post};
 use crate::side::Back;
 use crate::{BANDS, EqSet, Param, Plugin, Scope, Spec};
-use kit_dsp::{Alone, BandMix, Part};
+use kit_dsp::{Alone, BandMix, EqBand, Part};
 use std::any::Any;
 use std::sync::Arc;
 
@@ -99,6 +101,9 @@ pub struct Block<'a> {
     told: &'static [Param],
     followed: &'a mut [f32],
     hearing: u32,
+    // Where the bands in front of what is followed start, if it has
+    // them.
+    bands: Option<usize>,
     kept: Option<&'a (dyn Any + Send + Sync)>,
     kept_is_new: bool,
     back: Option<&'a Back>,
@@ -180,6 +185,20 @@ impl Block<'_> {
     /// `kit_dsp::Eq::hear_how`.
     pub fn hearing_change(&self) -> bool {
         self.hearing & HEARS_CHANGE != 0
+    }
+
+    /// The bands the person has put in front of what the plugin
+    /// follows, for `kit_dsp::Follow::shape`. They are the kit's own
+    /// settings, there for any plugin with `kit::key_from`.
+    pub fn followed_bands(&self) -> [EqBand; KEY_BANDS] {
+        std::array::from_fn(|n| {
+            let first = self.bands.map(|bands| bands + n * KEY_BAND_SETTINGS);
+            let at = |k: usize| match (first, k < KEY_BAND_SETTINGS) {
+                (Some(first), true) => self.value(first + k),
+                _ => 0.0,
+            };
+            EqBand::read(at, 0, 0.0)
+        })
     }
 
     /// For a plugin with a sidechain: sample `i` of the one sound it
@@ -803,6 +822,7 @@ impl<P: Plugin> Runner<P> {
                 (Some(scope), false) => scope.hearing(),
                 _ => 0,
             },
+            bands: (key_rows::<P>() > 0).then_some(P::PARAMS.len()),
             kept: self.kept.as_deref().map(Made::what),
             kept_is_new: self.kept_is_new,
             back: self.back.as_deref(),

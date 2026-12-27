@@ -230,6 +230,10 @@ export const EQ_PARAMS = [
   // Before and After have them.
   ...eqRows(600, 2, 'pre'),
   ...eqRows(700, 2, 'post'),
+  // The kit's own in front of what is followed, which follows no
+  // level itself (`kit::KEY_BANDS`).
+  ...eqRows(1000, 6, 'key').filter(({ key }) =>
+    /_(on|shape|hz|gain|q|slope|place)$/.test(key)),
   { ...list(400, 'eq_phase', 'Phase', ['As filters', 'Linear'],
     'As filters there is no latency. Linear, every pitch is equally late ' +
     'and the curve is exactly as drawn to the top'), default: 1 },
@@ -409,6 +413,13 @@ export const openGallery = (browser, site, scene) => {
 const DRIVE = '[data-key="drive"]'
 // The equaliser's page is laid out larger, as its boards are.
 const EQ_SIZE = [960, 640]
+
+const KEY_BANDED = [
+  ['set', 'key1_shape', 3], ['set', 'key1_hz', 90], ['set', 'key1_slope', 15],
+  ['set', 'key1_on', 1],
+  ['set', 'key2_hz', 2600], ['set', 'key2_gain', 9], ['set', 'key2_q', 1.4],
+  ['set', 'key2_on', 1]
+]
 
 export const SCENES = [
   { name: 'main' },
@@ -781,6 +792,31 @@ export const SCENES = [
       ['set', 'key_of', 1],
       ['set', 'key_from', 40],
       ['set', 'key_to', 300],
+      ['sound', 0.3, 0.13, 0.13, { followed: true }],
+      ['away']
+    ]
+  },
+  {
+    // The same with a steep cut and a lift in front of it.
+    name: 'sidechain-sheet-banded',
+    page: 'tone',
+    steps: [
+      ['click', '.kit-follow-switch'],
+      ['click', '.kit-follow-open'],
+      ...KEY_BANDED,
+      ['sound', 0.3, 0.13, 0.13, { followed: true }],
+      ['away']
+    ]
+  },
+  {
+    // Those bands, over the whole window.
+    name: 'sidechain-bands',
+    page: 'tone',
+    steps: [
+      ['click', '.kit-follow-switch'],
+      ['click', '.kit-follow-open'],
+      ...KEY_BANDED,
+      ['click', '.kit-follow-to-bands'],
       ['sound', 0.3, 0.13, 0.13, { followed: true }],
       ['away']
     ]

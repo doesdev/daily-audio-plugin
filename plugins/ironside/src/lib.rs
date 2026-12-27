@@ -386,6 +386,7 @@ impl Plugin for Ironside {
         self.halves.guard(block.value(GUARD));
         let keyed = block.on(KEY);
         // What fills the core is set and left: once a block.
+        self.follow.shape(&block.followed_bands());
         self.follow.set(
             OF_MIDDLE + block.choice(KEY_OF),
             block.value(KEY_FROM),

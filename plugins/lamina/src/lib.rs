@@ -534,6 +534,7 @@ impl Plugin for Lamina {
         let keyed = block.on(KEY);
         let alone = block.on(ALONE);
         // What plays the iron is set and left: once a block.
+        self.follow.shape(&block.followed_bands());
         self.follow.set(
             block.choice(KEY_OF),
             block.value(KEY_FROM),

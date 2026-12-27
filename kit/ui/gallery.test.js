@@ -2431,6 +2431,47 @@ test('the Sidechain switch has the way into its sheet set inside it', async (ass
   })
 })
 
+test('bands go in front of what is followed, from the Sidechain sheet', async (assert) => {
+  const on = `window.kit.store.get().params.filter((row, i) =>
+    /^key\\d_on$/.test(row.key) && window.kit.store.get().values[i] > 0.5)
+    .map(({ key }) => key)`
+  const pill = '.kit-follow-to-bands'
+  await onGallery('tone', [['click', '.kit-follow-open']], async (tab) => {
+    assert.is(await text(tab, pill), 'Bands')
+    await click(tab, pill)
+    assert.is(await tab.evaluate(panelOpen), 'follow-bands')
+    assert.is(await attr(tab, '.kit-follow-open', 'aria-pressed'), 'true')
+
+    // One is added, a bell with its three numbers; nothing of a band
+    // that follows a level is offered.
+    await click(tab, '.kit-follow-bands [aria-label="Add a band"]')
+    assert.deepEqual(await tab.evaluate(on), ['key1_on'])
+    assert.is(await tab.evaluate(
+      `document.querySelectorAll('.kit-follow-bands .kit-number').length`), 3)
+    assert.is((await tab.evaluate(`document.querySelector('.kit-follow-bands')
+      .innerText`)).includes('Follows level'), false)
+    assert.deepEqual(await tab.evaluate(spills), [])
+
+    // Back on the sheet it says so, and shut, the way in is marked.
+    await click(tab, '.kit-follow-back')
+    assert.is(await tab.evaluate(panelOpen), 'follow')
+    assert.is(await text(tab, pill), '1 band')
+    assert.is(await attr(tab, pill, 'aria-pressed'), 'true')
+    await click(tab, '.kit-panel .kit-done')
+    assert.true(await has(tab, '.kit-follow[data-set]'))
+
+    // Opened again it is the same equaliser, and one taken away is one
+    // step to undo.
+    await click(tab, '.kit-follow-open')
+    await click(tab, pill)
+    await click(tab, '.kit-follow-bands [aria-label="Take this band away"]')
+    assert.deepEqual(await tab.evaluate(on), [])
+    await click(tab, '.kit-panel .kit-done')
+    await click(tab, '.kit-undo')
+    assert.deepEqual(await tab.evaluate(on), ['key1_on'])
+  })
+})
+
 test('either edge of what is followed is dragged on its strip', async (assert) => {
   const frames = `new Promise((r) => requestAnimationFrame(() =>
     requestAnimationFrame(() => r(true))))`

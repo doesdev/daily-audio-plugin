@@ -286,6 +286,7 @@ impl Plugin for ForceOfHabit {
         let matching = block.choice(MATCH) == 1;
         let keyed = block.on(KEY);
         let hearing = block.on(KEY_HEAR);
+        self.follow.shape(&block.followed_bands());
         self.follow.set(
             block.choice(KEY_OF),
             block.value(KEY_FROM),

@@ -9,6 +9,10 @@
 //! the effect hears, so it adds no delay to anything, and a step in
 //! an edge is a step in what is followed and not in what is heard.
 //!
+//! In front of all of it a person may put bands of the kit's own
+//! equaliser, each on the whole pair or a part of it: steeper cuts, a
+//! dip where a cymbal is, a lift where a kick is.
+//!
 //! Each edge is 24 dB an octave, two of `Svf` in a row with the
 //! resonances Butterworth gives them, so the edge is flat up to its
 //! corner and 3 dB down at it. Their memory is in doubles
@@ -16,7 +20,7 @@
 //! not there at all: at rest what comes out is what went in, to the
 //! bit.
 
-use crate::Svf;
+use crate::{Eq, EqBand, Svf};
 
 /// All of what is followed: each side hears its own.
 pub const OF_STEREO: usize = 0;
@@ -44,7 +48,7 @@ pub struct Followed {
     /// For an effect that follows one sound: the middle of the pair,
     /// or with the sides chosen, the sides.
     pub one: f32,
-    /// `one` before the edges, for a picture of what there is to
+    /// `one` before the edges and the bands, for a picture of what there is to
     /// choose from.
     pub raw: f32,
 }
@@ -83,12 +87,21 @@ impl Edges {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+// How long bands may still be on their way out once all are off, in
+// seconds: the equaliser eases a move in 20 ms.
+const LEAVING: f32 = 0.1;
+
 pub struct Follow {
     of: usize,
     cut_low: bool,
     cut_high: bool,
     edges: [Edges; 2],
+    bands: Eq,
+    // Samples the bands are still wanted for: for good while one is on.
+    shaped: Option<u32>,
+    leaving: u32,
+    // Whether anything has gone through since it was set back.
+    begun: bool,
 }
 
 impl Follow {
@@ -98,11 +111,55 @@ impl Follow {
             cut_low: false,
             cut_high: false,
             edges: [Edges::new(rate); 2],
+            bands: Eq::new(rate),
+            shaped: Some(0),
+            leaving: (rate * LEAVING) as u32,
+            begun: false,
         }
     }
 
     pub fn reset(&mut self) {
         self.edges.iter_mut().for_each(Edges::reset);
+        self.bands.reset();
+        self.begun = false;
+    }
+
+    /// The bands in front of what is followed. Once a block, with all
+    /// of them each time (`kit::Block::followed_bands`). With none on
+    /// there is nothing there, and it costs nothing.
+    pub fn shape(&mut self, bands: &[EqBand]) {
+        for (n, band) in bands.iter().enumerate() {
+            self.bands.set(n, band);
+        }
+        let on = bands.iter().any(|band| band.on);
+        self.shaped = match (on, self.shaped) {
+            (true, _) => None,
+            (false, None) if self.begun => Some(self.leaving),
+            (false, None) => Some(0),
+            (false, left) => left,
+        };
+        // Nothing has been heard yet, so there is nothing to ease from.
+        if on && !self.begun {
+            self.bands.settle();
+        }
+    }
+
+    // The pair through the bands, if there are any.
+    #[inline]
+    fn shaped(&mut self, left: f32, right: f32) -> (f32, f32) {
+        self.begun = true;
+        match &mut self.shaped {
+            Some(0) => return (left, right),
+            Some(more) => {
+                *more -= 1;
+                if *more == 0 {
+                    self.bands.reset();
+                    return (left, right);
+                }
+            }
+            None => {}
+        }
+        self.bands.next(left, right)
     }
 
     /// Which part is followed (`OF_STEREO`, `OF_MIDDLE`, `OF_SIDES`)
@@ -142,7 +199,10 @@ impl Follow {
     #[inline]
     pub fn next(&mut self, left: f32, right: f32) -> Followed {
         let (low, high) = (self.cut_low, self.cut_high);
-        let (mid, side) = ((left + right) * 0.5, (left - right) * 0.5);
+        let halves = |l: f32, r: f32| ((l + r) * 0.5, (l - r) * 0.5);
+        let (raw_mid, raw_side) = halves(left, right);
+        let (left, right) = self.shaped(left, right);
+        let (mid, side) = halves(left, right);
         match self.of {
             OF_STEREO => {
                 let left = self.edges[0].next(left, low, high);
@@ -151,7 +211,7 @@ impl Follow {
                     left,
                     right,
                     one: (left + right) * 0.5,
-                    raw: mid,
+                    raw: raw_mid,
                 }
             }
             OF_MIDDLE => {
@@ -160,7 +220,7 @@ impl Follow {
                     left: one,
                     right: one,
                     one,
-                    raw: mid,
+                    raw: raw_mid,
                 }
             }
             _ => {
@@ -169,7 +229,7 @@ impl Follow {
                     left: one,
                     right: -one,
                     one,
-                    raw: side,
+                    raw: raw_side,
                 }
             }
         }
@@ -179,6 +239,7 @@ impl Follow {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{EqPlace as Place, EqShape as Shape};
     use std::f32::consts::TAU;
 
     const RATE: f32 = 48_000.0;
@@ -221,6 +282,92 @@ mod tests {
             );
             assert_eq!(heard.one, (l + r) * 0.5);
         }
+    }
+
+    fn band(shape: Shape, hz: f32, gain_db: f32) -> EqBand {
+        EqBand {
+            on: true,
+            shape,
+            hz,
+            gain_db,
+            ..EqBand::default()
+        }
+    }
+
+    // How loud a note comes out with `bands` in front, in dB against
+    // how it went in, all of it in the middle or all on the sides.
+    fn shaped(bands: &[EqBand], of: usize, hz: f32) -> f32 {
+        let mut follow = Follow::new(RATE);
+        follow.set(of, FOLLOW_FROM, FOLLOW_TO);
+        let up = if of == OF_SIDES { -1.0 } else { 1.0 };
+        let power = (0..48_000)
+            .map(|i| {
+                if i % 256 == 0 {
+                    follow.shape(bands);
+                }
+                // In doubles: in singles the note's own turns are out
+                // by enough to be heard over what a steep cut leaves.
+                let turns = f64::from(hz) * i as f64 / f64::from(RATE);
+                let x = (std::f64::consts::TAU * turns.fract()).sin() as f32;
+                (i, follow.next(x, x * up))
+            })
+            .filter(|(i, _)| *i > 24_000)
+            .fold(0.0f64, |a, (_, heard)| a + f64::from(heard.one).powi(2));
+        // A note as loud as it went in has half its peak squared.
+        10.0 * (power / 12_000.0).log10() as f32
+    }
+
+    #[test]
+    fn bands_in_front_shape_what_is_followed_and_each_its_own_part() {
+        let cut = EqBand {
+            slope: 96,
+            ..band(Shape::LowCut, 400.0, 0.0)
+        };
+        let lift = band(Shape::Bell, 3000.0, 9.0);
+        let sides = EqBand {
+            place: Place::Side,
+            ..band(Shape::Bell, 3000.0, -12.0)
+        };
+        let cases = [
+            // Four times as steep as an edge.
+            (OF_MIDDLE, 200.0, -96.3, 1.5),
+            (OF_MIDDLE, 3000.0, 9.0, 0.1),
+            (OF_SIDES, 3000.0, -3.0, 0.1),
+            // What a bell this wide still lifts two octaves up.
+            (OF_MIDDLE, 12_000.0, 1.25, 0.1),
+        ];
+        for (of, hz, want, off) in cases {
+            let heard = shaped(&[cut, lift, sides], of, hz);
+            assert!((heard - want).abs() < off, "{of} at {hz} Hz: {heard}");
+        }
+    }
+
+    #[test]
+    fn bands_taken_away_leave_what_went_in_to_the_bit_and_no_step() {
+        let mut follow = Follow::new(RATE);
+        follow.set(OF_STEREO, FOLLOW_FROM, FOLLOW_TO);
+        let on = band(Shape::Bell, 200.0, 12.0);
+        let off = EqBand { on: false, ..on };
+        let (mut last, mut step) = (0.0f32, 0.0f32);
+        for i in 0..48_000 {
+            if i % 256 == 0 {
+                follow.shape(&[if (9_600..24_000).contains(&i) {
+                    on
+                } else {
+                    off
+                }]);
+            }
+            let x = 0.1 * (TAU * 200.0 * i as f32 / RATE).sin();
+            let heard = follow.next(x, x);
+            assert_eq!(heard.raw, x, "what there is to choose from is whole");
+            if !(9_600..30_000).contains(&i) {
+                assert_eq!(heard.left.to_bits(), x.to_bits(), "sample {i}");
+            }
+            step = step.max((heard.left - last).abs());
+            last = heard.left;
+        }
+        // At four times the level its own steps are 0.0105 at most.
+        assert!(step < 0.0125, "{step}");
     }
 
     #[test]

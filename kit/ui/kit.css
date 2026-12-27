@@ -2576,6 +2576,33 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 .kit-follow-strip .kit-strip-room { height: 44px; }
 .kit-sheet[data-wide] .kit-follow-strip .kit-strip-room { height: 150px; }
 
+/* The bands in front of it, over the whole window: the kit's glass on
+   the sheet, with their row and numbers under it. */
+.kit-follow-bands {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  --num: 30px;
+}
+.kit-follow-bands .kit-eq-picture {
+  flex: 1 1 0;
+  min-height: 120px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--glass);
+}
+.kit-follow-bands .kit-values { flex: none; }
+/* A choice stands on the numbers' line, and is ruled where they are. */
+.kit-follow-bands .kit-chooser {
+  align-items: flex-end;
+  min-height: calc(var(--target) + 9px);
+  padding-bottom: 14px;
+  font-size: calc(var(--num) * 0.86);
+  line-height: 1;
+}
+
 /* Whose sound a sidechain takes: a choice on the sheet, so in the
    sheet's ink and not the header's. */
 .kit-sender-pick {

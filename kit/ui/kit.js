@@ -1255,7 +1255,8 @@ export const followSays = (from, to) => {
 
 // How high on the strip a level stands, from 72 dB under full scale
 // at the foot to full scale at the top.
-export const followHeight = (db) => clamp((db + 72) / 72)
+const FOLLOW_DB = 72
+export const followHeight = (db) => clamp((db + FOLLOW_DB) / FOLLOW_DB)
 
 export const EMPTY = {
   ready: false,
@@ -3842,7 +3843,7 @@ const linkPanel = (ui, title, handles, back) => () => {
 // was, so the glass under it does not shift by a pixel and is there
 // unchanged when the panel is put back. Which panels a person keeps
 // wide is remembered; Settings, which is long, starts that way.
-const WIDE = { settings: true }
+const WIDE = { settings: true, 'follow-bands': true }
 
 // Lays the open panel over the whole editor, or puts it back.
 const widenPanel = (on) => {
@@ -6700,6 +6701,17 @@ const hearPill = (ui, hear, name) => {
 // with how loud what is followed is at each drawn behind, and the two
 // edges of what the effect listens to. Either is dragged; outside
 // them the strip is dimmed, since the effect does not hear it.
+// The bands in front of what is followed (`kit::KEY_BANDS`), and what
+// they do together to the part the effect listens to. One on the left
+// or the right alone is not in it: the picture is of the middle.
+const KEY_EQ = 'key'
+const followBands = (ui) => Array.from({ length: eqCount(ui, KEY_EQ) },
+  (_, n) => eqRead(ui, KEY_EQ, n))
+const ofSides = (part) => part.row.choices[part.plain] === 'Sides'
+const followBandsDb = (ui, hz) => eqCurve(followBands(ui)
+  .filter(({ place }) => place === 0 ||
+    place === (ofSides(ui.p.key_of) ? 4 : 3)), hz)
+
 const followStrip = (ui, from, to) => {
   const canvas = h('canvas')
   const room = h('div.kit-strip-room', { role: 'img', 'data-drag': 'true' },
@@ -6713,8 +6725,10 @@ const followStrip = (ui, from, to) => {
       ['20 Hz', '200', '2 kHz', '20 kHz'].map((at) => h('span', {}, at))))
   let shown = null
   let held = null
+  const bandsOn = () => followBands(ui).some(({ on }) => on)
   const ask = drawn(el, canvas, (ctx, w, high, ink) => {
     const y = (v) => high - 2 - v * (high - 8)
+    const banded = bandsOn()
     const [lo, hi] = [spreadT(from.plain) * w, spreadT(to.plain) * w]
     ctx.lineWidth = 1
     ctx.strokeStyle = ink('--track')
@@ -6722,12 +6736,14 @@ const followStrip = (ui, from, to) => {
     // Each run of steps with sound in them is its own shape, drawn
     // twice: faint for all of it, and again at full strength only
     // between the edges.
-    const runs = (shown ?? []).reduce((all, v, i) => {
+    // Between them it is as the effect hears it, bands and all.
+    const runsOf = (up) => (shown ?? []).reduce((all, v, i) => {
       if (v === null) return [...all, []]
-      const point = [(i + 0.5) / shown.length * w, y(v)]
+      const across = (i + 0.5) / shown.length
+      const point = [across * w, y(clamp(v + up(across)))]
       return [...all.slice(0, -1), [...all[all.length - 1], point]]
     }, [[]]).filter((run) => run.length)
-    const shape = (fill, line) => runs.forEach((run) => {
+    const shape = (fill, line, up = () => 0) => runsOf(up).forEach((run) => {
       ctx.fillStyle = ctx.strokeStyle = ink('--ink')
       ctx.globalAlpha = fill
       ctx.beginPath()
@@ -6749,7 +6765,9 @@ const followStrip = (ui, from, to) => {
     ctx.beginPath()
     ctx.rect(lo, 0, hi - lo, high)
     ctx.clip()
-    shape(0.2, 1)
+    shape(0.2, 1, banded
+      ? (across) => followBandsDb(ui, spreadHz(across)) / FOLLOW_DB
+      : undefined)
     ctx.restore()
     // An edge that is off is not drawn: there is nothing at the end
     // of the strip to take hold of but the end itself.
@@ -6781,6 +6799,8 @@ const followStrip = (ui, from, to) => {
     says()
   })
   ;[from, to].forEach((edge) => edge.on(() => { says(); ask() }))
+  ui.p.key_of.on(ask)
+  eachKeyBand(ui, (handle) => handle.on(ask))
   const handles = { from, to }
   const move = (event) => {
     const box = room.getBoundingClientRect()
@@ -6833,6 +6853,46 @@ const SOURCES = [
   ['Sent by a plugin', 'Worked by the sound another of our plugins ' +
     'sends. Nothing is routed in the host.']
 ]
+// The same sheet given to the bands: the kit's equaliser over what is
+// followed, made once and kept.
+const eachKeyBand = (ui, fn) => Object.entries(ui.p)
+  .filter(([name]) => /^key\d+_/.test(name)).forEach(([, one]) => fn(one))
+const bandsSay = (ui) => {
+  const on = followBands(ui).filter((band) => band.on).length
+  return on ? `${on} ${on === 1 ? 'band' : 'bands'}` : 'Bands'
+}
+const keyEqs = new WeakMap()
+const followBandsPanel = (ui, back) => () => {
+  if (!keyEqs.has(ui)) {
+    keyEqs.set(ui, equaliser(ui, {
+      set: KEY_EQ,
+      sound: (signal) => {
+        const before = signal?.followed
+        return before && {
+          before,
+          after: before.map((v, i) => (v === null
+            ? null
+            : v + followBandsDb(ui, spreadHz((i + 0.5) / before.length))))
+        }
+      },
+      label: 'Bands in front of what is followed: how loud it is at each ' +
+        'pitch, the curve over it, and a dot for each band. Drag a dot to ' +
+        'move its band, double-click the glass to add one there'
+    }))
+  }
+  const eq = keyEqs.get(ui)
+  return [
+    h('div.kit-panel-bar', {},
+      h('b.kit-panel-title', {}, 'Sidechain bands'),
+      h('span.kit-follow-said', {}, 'Only what is followed goes through them'),
+      h('span.kit-space'),
+      hearPill(ui, ui.p.key_hear, 'Hear it'),
+      pill('Back', false, back, '.kit-follow-back'),
+      pill('Done', false, closePanel, '.kit-done')),
+    h('div.kit-follow-bands', {}, eq.picture, eq.row, eq.values)
+  ]
+}
+
 const followPanel = (ui, { own = '' } = {}) => () => {
   const {
     key, key_sent: sent, key_of: part, key_from: from, key_to: to,
@@ -6854,6 +6914,19 @@ const followPanel = (ui, { own = '' } = {}) => () => {
   const said = h('span.kit-follow-said')
   const parts = choice(part, { ui })
   const ownNote = h('p.kit-follow-own', {}, own)
+  const again = () => togglePanel('follow', followPanel(ui, { own }))
+  const bands = eqCount(ui, KEY_EQ)
+    ? tipped(pill('Bands', false,
+        () => togglePanel('follow-bands', followBandsPanel(ui, again)),
+        '.kit-follow-to-bands'), (help) => ({
+        title: 'Bands in front of what is followed',
+        text: help
+          ? 'Steeper cuts, a dip or a lift at any pitch, each on both ' +
+            'sides, one of them, the middle or the sides. What you hear ' +
+            'is not filtered.'
+          : ''
+      }))
+    : null
   const of = h('div.kit-follow-of', {},
     h('span.kit-title', {}, 'Of it'), parts, ownNote)
   const show = () => {
@@ -6869,8 +6942,13 @@ const followPanel = (ui, { own = '' } = {}) => () => {
     const named = Boolean(own) && !keyed
     parts.hidden = named
     ownNote.hidden = !named
+    if (!bands) return
+    bands.textContent = bandsSay(ui)
+    bands.setAttribute('aria-pressed',
+      String(followBands(ui).some(({ on }) => on)))
   }
   ;[key, sent, from, to].forEach((handle) => handle?.on(show))
+  eachKeyBand(ui, (handle) => handle.on(show))
   onSends(ui, said, show)
   const body = h('div.kit-follow-sheet', {},
     h('div.kit-follow-row', {},
@@ -6882,6 +6960,8 @@ const followPanel = (ui, { own = '' } = {}) => () => {
           }))),
           sender)),
       of,
+      bands && h('div.kit-follow-of', {},
+        h('span.kit-title', {}, 'Through'), bands),
       h('div.kit-values.kit-follow-more', { style: '--count: 2' },
         value(from, { ui }), value(to, { ui }))),
     followStrip(ui, from, to))
@@ -6928,15 +7008,18 @@ export const follows = (ui, opts = {}) => {
     flip.setAttribute('aria-pressed', String(keyed))
     el.dataset.on = String(keyed)
     const set = followNarrowed(from.plain, to.plain) ||
-      part.value !== part.row.default || hear.value > 0.5
+      part.value !== part.row.default || hear.value > 0.5 ||
+      followBands(ui).some(({ on }) => on)
     el.toggleAttribute('data-set', set)
   }
   ;[key, part, from, to, hear].forEach((handle) => handle.on(show))
+  eachKeyBand(ui, (handle) => handle.on(show))
   show()
   window.addEventListener('kit-panel', () => {
     if (!el.isConnected) return
     const now = document.querySelector('.kit-sheet')?.dataset.panel
-    open.setAttribute('aria-pressed', String(now === 'follow'))
+    open.setAttribute('aria-pressed',
+      String(now === 'follow' || now === 'follow-bands'))
   })
   return shell(key, 'flag', { ...opts, ui }, el)
 }
@@ -7618,25 +7701,31 @@ const eqCount = (ui, set) => Array.from({ length: 24 }, (_, n) => n)
 // `foot`), and `phase`, the pill for the header, where the plugin has
 // the settings for it. `pick(n)` chooses a band and `picked()` says
 // which is chosen.
+// Band `n` of the equaliser `set` as its settings have it. The kit's
+// own, in front of what is followed, follows no level itself.
+const eqRead = (ui, set, n) => {
+  const at = (field) => ui.p[`${set}${n + 1}_${field}`]
+  const plain = (field) => at(field).plain
+  return {
+    on: plain('on') === 1,
+    shape: plain('shape'),
+    hz: plain('hz'),
+    gain: plain('gain'),
+    q: plain('q'),
+    slope: (plain('slope') + 1) * 6,
+    place: plain('place'),
+    follows: at('follows')?.plain === 1,
+    range: at('range')?.plain ?? 0,
+    bypass: at('bypass')?.plain === 1
+  }
+}
+
 export const equaliser = (ui, opts = {}) => {
   const set = opts.set ?? 'eq'
   const count = eqCount(ui, set)
   const at = (n, field) => ui.p[`${set}${n + 1}_${field}`]
-  const read = (n) => {
-    const plain = (field) => at(n, field).plain
-    return {
-      on: plain('on') === 1,
-      shape: plain('shape'),
-      hz: plain('hz'),
-      gain: plain('gain'),
-      q: plain('q'),
-      slope: (plain('slope') + 1) * 6,
-      place: plain('place'),
-      follows: plain('follows') === 1,
-      range: plain('range'),
-      bypass: at(n, 'bypass')?.plain === 1
-    }
-  }
+  const read = (n) => eqRead(ui, set, n)
+  const canMove = Boolean(at(0, 'follows'))
   const all = () => Array.from({ length: count }, (_, n) => read(n))
   let picked = eqOrder(all())[0] ?? -1
   let view = 'band'
@@ -7735,7 +7824,8 @@ export const equaliser = (ui, opts = {}) => {
     const n = eqFree(all())
     if (n < 0) return
     putAll(n, {
-      ...eqNew(hz, db), q: 0.71, slope: 1, place: 0, follows: 0, on: 1,
+      ...eqNew(hz, db), q: 0.71, slope: 1, place: 0, on: 1,
+      ...(canMove ? { follows: 0 } : {}),
       ...(at(n, 'bypass') ? { bypass: 0 } : {})
     })
     pick(n)
@@ -8268,7 +8358,6 @@ export const equaliser = (ui, opts = {}) => {
     ...(hasSwitches ? [listener, switcher] : []), partPill)
 
   // ---- the numbers: the band's own, and how it follows the level
-  const follows = chosen('follows')
   const made = {
     hz: value(chosen('hz'), { ui }),
     gain: value(chosen('gain'), { ui, bipolar: true }),
@@ -8285,7 +8374,7 @@ export const equaliser = (ui, opts = {}) => {
   }
   // Over or under the threshold sits among the numbers, written as
   // large as they are, so the foot has room for what it says.
-  const level = [
+  const level = !canMove ? [] : [
     ...['threshold', 'range', 'reach', 'attack', 'release'].map((field) =>
       value(chosen(field), { ui, bipolar: field === 'range' })),
     menu(chosen('below'), { ui, title: 'Moves when' })
@@ -8308,11 +8397,13 @@ export const equaliser = (ui, opts = {}) => {
   // all, shown with a band that listens to it.
   const keyFrom = opts.key ? senderPick(ui, 0, { routed: true, title: 'Key from' }) : null
   const footLevel = h('span.kit-eq-foot-level', {},
-    flag(chosen('relative'), { ui, title: 'Whole sound' }),
+    canMove ? flag(chosen('relative'), { ui, title: 'Whole sound' }) : null,
     linearFlag,
     opts.key ? flag(chosen('keyed'), { ui, title: 'Key' }) : null,
     keyFrom)
-  const follow = flag(follows, { ui, title: 'Follows level' })
+  const follow = canMove
+    ? flag(chosen('follows'), { ui, title: 'Follows level' })
+    : h('span')
   const foot = h('span.kit-eq-foot', {}, ways, footLevel, follow)
 
   const show = () => {
@@ -8321,7 +8412,7 @@ export const equaliser = (ui, opts = {}) => {
     if (picked >= 0 && !bands[picked]?.on) picked = order[0] ?? -1
     const none = picked < 0
     const band = none ? null : bands[picked]
-    const canFollow = !none && eqHasGain(band.shape)
+    const canFollow = canMove && !none && eqHasGain(band.shape)
     if (!canFollow || !band.follows) view = 'band'
     bandSaid.textContent = none
       ? 'No bands'
@@ -8382,7 +8473,7 @@ export const equaliser = (ui, opts = {}) => {
     show()
     // Set to follow the level, a band shows how.
     const band = picked >= 0 ? read(picked) : null
-    const i = picked >= 0 ? at(picked, 'follows').index : -1
+    const i = picked >= 0 ? at(picked, 'follows')?.index ?? -1 : -1
     if (band?.follows && prev.values[i] !== state.values[i] && was === 'band') {
       view = 'level'
       show()

@@ -388,6 +388,7 @@ impl Plugin for Stillglow {
         let hearing = block.on(KEY_HEAR);
         // What is listened to and how still it must be are set and
         // left: once a block.
+        self.follow.shape(&block.followed_bands());
         self.follow.set(
             OF_MIDDLE + block.choice(KEY_OF),
             block.value(KEY_FROM),

@@ -1280,7 +1280,8 @@ fn keyed<P: Plugin>(settings: &[(usize, f64)], key: [&[f32]; 2]) -> Vec<Vec<f32>
 /// A plugin with a sidechain plays what it follows when asked to
 /// (`kit::key_hear`), and what it plays is what `kit_dsp::Follow`
 /// makes of the sidechain with the same settings, sample for sample:
-/// the part chosen, between the two edges, on both sides. So what is
+/// the part chosen, through the bands in front of it, between the two
+/// edges, on both sides. So what is
 /// set by ear is what the effect is worked by, and no plugin has a
 /// filter of its own in the way.
 pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
@@ -1299,6 +1300,9 @@ pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
     let kit::Kind::List(choices) = Spec::of::<P>().params[of].kind else {
         panic!("`key_of` is a list");
     };
+    // The first of the bands the kit puts in front, on the sides.
+    let first = setting::<P>("key1_on").expect("the kit's own");
+    let band = |field: usize| first + field;
     for (choice, name) in choices.iter().enumerate() {
         let part = match *name {
             "Stereo" => kit_dsp::OF_STEREO,
@@ -1312,6 +1316,10 @@ pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
             (from, 300.0),
             (to, 3000.0),
             (hear, 1.0),
+            (band(0), 1.0),
+            (band(kit::EQ_HZ), 900.0),
+            (band(kit::EQ_GAIN), 9.0),
+            (band(kit::EQ_PLACE), 4.0),
         ];
         let out = keyed::<P>(&settings, [&routed[0], &routed[1]]);
         let edge = |index: usize, plain: f64| {
@@ -1320,6 +1328,14 @@ pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
         };
         let mut follow = kit_dsp::Follow::new(RATE);
         follow.set(part, edge(from, 300.0), edge(to, 3000.0));
+        follow.shape(&[kit_dsp::EqBand {
+            on: true,
+            hz: edge(band(kit::EQ_HZ), 900.0),
+            gain_db: 9.0,
+            q: edge(band(kit::EQ_Q), 0.71),
+            place: kit_dsp::EqPlace::Side,
+            ..Default::default()
+        }]);
         let want: Vec<kit_dsp::Followed> = (0..2 * n)
             .map(|i| follow.next(routed[0][i % n], routed[1][i % n]))
             .collect();

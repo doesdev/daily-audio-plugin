@@ -304,6 +304,7 @@ impl Plugin for Roundabout {
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
         self.halves.guard(block.value(GUARD));
+        self.follow.shape(&block.followed_bands());
         self.follow.set(
             OF_MIDDLE + block.choice(KEY_OF),
             block.value(KEY_FROM),

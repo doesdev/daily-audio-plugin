@@ -418,6 +418,7 @@ impl Plugin for Lodestone {
         let matching = block.choice(MATCH) == 1;
         let keyed = block.on(KEY);
         // What the hits are heard in is set and left: once a block.
+        self.follow.shape(&block.followed_bands());
         self.follow.set(
             block.choice(KEY_OF),
             block.value(KEY_FROM),

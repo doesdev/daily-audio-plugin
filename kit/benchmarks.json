@@ -765,21 +765,25 @@
           "source": "https://www.kvraudio.com/product/impress3-by-tbproaudio"
         }
       ],
-      "ours": "kit_dsp::Follow takes the pair an effect follows and gives back the part it is to listen to: all of it, its middle or its sides, between a low edge and a high one of 24 dB an octave each, their memory in doubles, and nothing of it touches the sound or adds delay. Four shared settings go with kit::key (key_of or key_half, key_from, key_to, key_hear). follows() draws the Sidechain switch with a round button set inside it that opens the Sidechain sheet and is filled while what is followed has been narrowed: Input or Sidechain, the part, and a strip from 20 Hz to 20 kHz with how loud what is followed is at each pitch drawn behind and the two edges dragged on it, what they come to said in words in the bar. Hear plays what is followed by a click or for as long as it is held, from the sheet and from a pill among the listen pills on the glass. The suite holds every plugin with a sidechain to it: what Hear plays is what Follow makes of the sidechain, sample for sample, and a note outside the edges or in the half not chosen moves nothing.",
+      "ours": "kit_dsp::Follow takes the pair an effect follows and gives back the part it is to listen to: all of it, its middle or its sides, between a low edge and a high one of 24 dB an octave each, their memory in doubles, and nothing of it touches the sound or adds delay. Four shared settings go with kit::key (key_of or key_half, key_from, key_to, key_hear). follows() draws the Sidechain switch with a round button set inside it that opens the Sidechain sheet and is filled while what is followed has been narrowed: Input or Sidechain, the part, and a strip from 20 Hz to 20 kHz with how loud what is followed is at each pitch drawn behind and the two edges dragged on it, what they come to said in words in the bar. In front of that stand six bands of the kit's own equaliser (EqSet::Key, Follow::shape): any of its shapes, cuts to 96 dB an octave, each on both sides, the left, the right, the middle or the sides. They are laid for every plugin with a sidechain with nothing written but one call, go with its presets, and with none of them on what is followed is what it was to the bit. Bands, in the sheet, opens them over the whole window on the equaliser's own glass, and the strip then draws what is followed as the effect hears it, over what came in. Hear plays what is followed by a click or for as long as it is held, from the sheet and from a pill among the listen pills on the glass. The suite holds every plugin with a sidechain to it: what Hear plays is what Follow makes of the sidechain, sample for sample, and a note outside the edges or in the half not chosen moves nothing.",
       "verdict": "under",
-      "gap": "Two edges at one slope and nothing between them, where Pro-C 3 has six bands of any shape, cuts to 96 dB an octave and each band on the mid or the side, and Impress3 follows the left or the right alone. The part is chosen for the whole of what is followed, not edge by edge.",
-      "next": "The kit's own equaliser in front of what is followed, which gives slopes, bands between and a half for each at once.",
+      "gap": "Pro-C 3 has a brick wall where our steepest cut is 96 dB an octave, and Impress3 goes to 192. Neither the left nor the right can be followed alone as the part, only a band be on one of them. The bands have no way to be heard one at a time: Hear plays all of what is followed. The strip's picture is of the middle, or of the sides where those are followed, so a band on the left or the right alone is not drawn in it.",
+      "next": "A cut as steep as a wall, and the left and the right among the parts that can be followed.",
       "looked": "2026-12-26",
       "proof": [
         "each_edge_falls_24_db_an_octave_and_is_flat_up_to_its_corner",
         "at_rest_what_is_followed_is_what_went_in_to_the_bit",
+        "bands_in_front_shape_what_is_followed_and_each_its_own_part",
+        "bands_taken_away_leave_what_went_in_to_the_bit_and_no_step",
         "a_low_edge_at_a_high_rate_adds_no_hiss_to_what_is_followed",
         "a_sidechain_whose_edges_do_nothing_is_caught",
         "hearing_something_other_than_what_is_followed_is_caught",
+        "a_sidechain_that_leaves_out_its_bands_is_caught",
         "a_note_is_as_loud_as_it_is_in_its_own_step_and_silent_elsewhere",
         "the Sidechain switch has the way into its sheet set inside it",
         "either edge of what is followed is dragged on its strip",
-        "what is followed is heard while its pill is held, or until it is pressed again"
+        "what is followed is heard while its pill is held, or until it is pressed again",
+        "bands go in front of what is followed, from the Sidechain sheet"
       ]
     },
     {

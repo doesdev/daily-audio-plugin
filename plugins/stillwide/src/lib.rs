@@ -383,6 +383,7 @@ impl Plugin for Stillwide {
         // What is listened to, and the guard, are set and left: once
         // a block.
         self.halves.guard(block.value(GUARD));
+        self.follow.shape(&block.followed_bands());
         self.follow.set(
             OF_MIDDLE + block.choice(KEY_OF),
             block.value(KEY_FROM),

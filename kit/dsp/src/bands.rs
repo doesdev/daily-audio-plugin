@@ -181,7 +181,11 @@ impl BandMix {
         (kept.count > 1 && (1..=kept.count).contains(&n)).then(|| {
             [
                 if n > 1 { kept.borders[n - 2] } else { 0.0 },
-                if n < kept.count { kept.borders[n - 1] } else { f32::INFINITY },
+                if n < kept.count {
+                    kept.borders[n - 1]
+                } else {
+                    f32::INFINITY
+                },
             ]
         })
     }

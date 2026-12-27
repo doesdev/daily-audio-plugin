@@ -757,7 +757,8 @@ fn when_playing_that_the_host_never_hears_of_is_caught() {
 
 // A sidechain with the kit's settings for it. `F` 1 follows what they
 // say through `kit_dsp::Follow`, as every plugin should; 0 has the
-// settings and follows the whole sidechain whatever they are set to.
+// settings and follows the whole sidechain whatever they are set to; 2
+// follows all but the bands the kit puts in front.
 struct Keyed<const F: u8> {
     follow: kit_dsp::Follow,
 }
@@ -785,8 +786,11 @@ impl<const F: u8> Plugin for Keyed<F> {
     }
 
     fn process(&mut self, block: &mut Block) {
+        if F == 1 {
+            self.follow.shape(&block.followed_bands());
+        }
         match F {
-            1 => self
+            1 | 2 => self
                 .follow
                 .set(block.choice(1), block.value(2), block.value(3)),
             _ => self
@@ -833,13 +837,19 @@ fn hearing_something_other_than_what_is_followed_is_caught() {
     checks::hearing_what_is_followed_plays_it::<Keyed<0>>();
 }
 
+#[test]
+#[should_panic(expected = "off what is followed")]
+fn a_sidechain_that_leaves_out_its_bands_is_caught() {
+    checks::hearing_what_is_followed_plays_it::<Keyed<2>>();
+}
+
 // A sidechain with a switch of its own and none of the kit's settings
 // for what it follows.
 struct Unfiltered;
 
 impl Plugin for Unfiltered {
     const CATEGORY: kit::Category = kit::Category::Tools;
-    const INFO: &'static Info = &info("dev.kit.unfiltered", 312);
+    const INFO: &'static Info = &info("dev.kit.unfiltered", 313);
     const PARAMS: &'static [Param] = &[kit::key(1)];
     const KEY_IN: u32 = 2;
 

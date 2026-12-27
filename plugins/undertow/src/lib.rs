@@ -314,6 +314,7 @@ impl Plugin for Undertow {
             true => OF_MIDDLE + block.choice(KEY_OF),
             false => OF_MIDDLE,
         };
+        self.follow.shape(&block.followed_bands());
         self.follow
             .set(part, block.value(KEY_FROM), block.value(KEY_TO));
         let hearing = block.on(KEY_HEAR);
