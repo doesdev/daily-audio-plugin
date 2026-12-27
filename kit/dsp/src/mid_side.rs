@@ -4,7 +4,8 @@
 //! why each of these is the way it is; every plugin that works on the
 //! two apart uses these and nothing of its own.
 
-use crate::{Bands, LATENCIES_MS, Smooth};
+use crate::{Bands, LATENCIES_MS, Smooth, Tap};
+use std::sync::Arc;
 
 /// The middle and the sides of a left and a right. Halves, so neither
 /// is ever louder than the louder side, and so a sound in the middle
@@ -487,6 +488,10 @@ pub struct MidSide {
     rate: f32,
     // Whether anything has been weighed since it was set back.
     begun: bool,
+    // Where an editor sees what goes into the guard, while one is open.
+    seen: Option<Arc<Tap>>,
+    // Whether the guard is on, made up for or not.
+    guards: bool,
 }
 
 impl MidSide {
@@ -499,6 +504,8 @@ impl MidSide {
             straight: None,
             rate,
             begun: false,
+            seen: None,
+            guards: false,
         }
     }
 
@@ -544,6 +551,7 @@ impl MidSide {
     /// block: it is a corner that is set and left. The slope can be
     /// changed while it plays: one is faded to the other.
     pub fn guard(&mut self, hz: f32, slope: usize) {
+        self.guards = hz > 0.0;
         self.made.set(hz, slope, self.begun);
         if let Some((bands, was)) = &mut self.straight {
             // Moved while rendering, the straight guard follows, as
@@ -568,6 +576,20 @@ impl MidSide {
         (self.made.much, self.made.alone) = (amount.max(0.0), alone);
     }
 
+    /// Where what would go out with no guard is written, for an editor
+    /// to draw beside what does (`Block::guarded`): both halves as they
+    /// come in, weighed as they are weighed after it. Once a block.
+    /// Nothing is written with the guard off, there being no difference.
+    pub fn watch(&mut self, tap: Option<&Arc<Tap>>) {
+        let same = match (&self.seen, tap) {
+            (Some(was), Some(tap)) => Arc::ptr_eq(was, tap),
+            (was, tap) => was.is_none() && tap.is_none(),
+        };
+        if !same {
+            self.seen = tap.cloned();
+        }
+    }
+
     /// Forgets the sound the guard has heard.
     pub fn reset(&mut self) {
         self.begun = false;
@@ -584,6 +606,7 @@ impl MidSide {
     pub fn weigh(&mut self, mid: f32, side: f32, balance: f32, listen: usize) -> (f32, f32) {
         self.begun = true;
         let makes = self.made.whole.hz > 0.0;
+        let came = (mid, side);
         let (mid, side) = match &mut self.straight {
             // What is under the corner is taken from the sides, and
             // the middle waits as long.
@@ -610,6 +633,11 @@ impl MidSide {
             false => (balance, listen),
         };
         let (mid_gain, side_gain) = self.next(balance, listen);
+        if self.guards
+            && let Some(seen) = &self.seen
+        {
+            seen.write(came.0 * mid_gain, came.1 * side_gain);
+        }
         (mid * mid_gain, side * side_gain)
     }
 
@@ -624,6 +652,42 @@ impl MidSide {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_goes_into_the_guard_is_seen_as_it_would_have_gone_out() {
+        // A note under the guard on both halves: what is seen has all of
+        // it, weighed as what goes out is, and what goes out does not.
+        let tap = Arc::new(Tap::new(4_800));
+        let low = |i: usize| (std::f32::consts::TAU * 50.0 * i as f32 / 48_000.0).sin();
+        let loud = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+        for (balance, on_sides) in [(0.0, 1.0), (1.0, mid_side_gains(1.0, BOTH).1)] {
+            let mut halves = MidSide::new(48_000.0);
+            halves.watch(Some(&tap));
+            halves.guard(400.0, STEEP);
+            let mut out = Vec::new();
+            for i in 0..48_000 {
+                out.push(halves.weigh(0.0, 0.5 * low(i), balance, BOTH).1);
+            }
+            let (mut mid, mut side) = (Vec::new(), Vec::new());
+            tap.read(&mut mid, &mut side);
+            let whole = 0.5 * on_sides / 2f32.sqrt();
+            let seen = loud(&side) / whole;
+            assert!((seen - 1.0).abs() < 0.01, "{seen} seen at {balance}");
+            assert_eq!(loud(&mid), 0.0, "at {balance}");
+            let left = loud(&out[43_200..]) / whole;
+            assert!(left < 0.02, "{left} of it went out at {balance}");
+        }
+        // Nothing is written with the guard off, or with nobody looking.
+        let before = tap.written();
+        let mut halves = MidSide::new(48_000.0);
+        halves.watch(Some(&tap));
+        halves.guard(0.0, STEEP);
+        halves.weigh(0.1, 0.1, 0.0, BOTH);
+        halves.guard(400.0, STEEP);
+        halves.watch(None);
+        halves.weigh(0.1, 0.1, 0.0, BOTH);
+        assert_eq!(tap.written(), before);
+    }
 
     #[test]
     fn apart_and_back_together_is_the_sound_it_was() {

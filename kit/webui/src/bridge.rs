@@ -448,6 +448,17 @@ pub fn sends(told: &kit::send::Told, rate: f32) -> String {
 /// is shorter to write than a fraction, and fine enough to draw.
 pub const SIGNAL_SCALE: f32 = 16384.0;
 
+/// How many samples have clipped: coming in and going out since the
+/// editor opened, and going out before it did. With it how loud the two
+/// are on average (`Scope::averages`).
+#[derive(Clone, Copy, Default)]
+pub struct Clips {
+    pub means: [f32; 2],
+    pub came: u64,
+    pub went: u64,
+    pub shut: u64,
+}
+
 /// The sound itself: the latest samples that came in and went out,
 /// oldest first, at `rate`, each mixed to one channel, and `side`,
 /// half of what the left going out has that the right has not: the
@@ -457,11 +468,12 @@ pub const SIGNAL_SCALE: f32 = 16384.0;
 /// alike the left and the right are as the plugin measured it from
 /// every sample (`Scope::alike`), where it has two channels out, with
 /// how far the sound leans to the right, in dB (`Scope::leans`), and
-/// `clipped` how many samples have clipped since the editor opened.
+/// `clipped` how many samples have clipped (`Clips`).
 /// `spread`, when it is given, how much of each step of pitch is on
 /// the sides (`spread::Spread`), and with it, for each of its wider
 /// bands, how alike the two sides are and how far they lean
-/// (`Spread::bands`). `followed`, when it is given, is how
+/// (`Spread::bands`), and `before`, where there is a guard for bass on
+/// the sides at work, how much was on them going into it. `followed`, when it is given, is how
 /// loud what a plugin with a sidechain follows is at each of the
 /// same steps, in dB (`Spread::levels`).
 #[allow(clippy::too_many_arguments)]
@@ -472,8 +484,8 @@ pub fn signal(
     output: &[f32],
     apart: &[f32],
     alike: Option<[f32; 2]>,
-    clipped: u64,
-    spread: Option<(&[i32], &[Band])>,
+    clipped: Clips,
+    spread: Option<(&[i32], &[Band], Option<&[i32]>)>,
     followed: Option<&[i32]>,
     around: &[(&str, [Vec<i32>; 2])],
 ) -> String {
@@ -491,7 +503,10 @@ pub fn signal(
         "input": whole(input),
         "output": whole(output),
         "side": whole(apart),
-        "clipped": clipped,
+        "clipped": clipped.went,
+        "clippedIn": clipped.came,
+        "clippedShut": clipped.shut,
+        "means": clipped.means.map(|db| (db as f64 * 10.0).round() / 10.0),
     });
     // To a thousandth: finer than either is read.
     let fine = |both: [f32; 2]| both.map(|v| (v as f64 * 1000.0).round() / 1000.0);
@@ -499,8 +514,9 @@ pub fn signal(
         let [alike, leans] = fine(both);
         (told["alike"], told["leans"]) = (json!(alike), json!(leans));
     }
-    if let Some((spread, bands)) = spread {
+    if let Some((spread, bands, before)) = spread {
         told["spread"] = json!(spread);
+        told["before"] = json!(before);
         told["bands"] = bands.iter().map(|band| json!(band.map(fine))).collect();
     }
     if let Some(followed) = followed {

@@ -669,6 +669,12 @@ fn a_guard_whose_taking_cannot_be_heard_is_caught() {
     checks::the_guard_gives_back_what_it_takes::<Made<2>>();
 }
 
+#[test]
+#[should_panic(expected = "what goes into the guard is not seen")]
+fn a_guard_that_cannot_be_looked_into_is_caught() {
+    checks::what_the_guard_takes_can_be_seen::<Made<2>>();
+}
+
 // Offers a Mix by band and has only the plain Mix: half as loud wet,
 // whatever the bands say.
 struct Unbanded;

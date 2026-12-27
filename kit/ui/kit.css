@@ -457,6 +457,19 @@ button { cursor: pointer; }
   background: var(--z);
 }
 
+/* Where the average is: a notch of the ground with a line of ink in it,
+   seen on the lit part and past it. */
+.kit-segment { position: relative; }
+.kit-segment[data-mean]::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: clamp(0px, calc(var(--mean) * 100% - 2.5px), calc(100% - 5px));
+  width: 5px;
+  background: linear-gradient(90deg, var(--glass) 1.5px, var(--z-ink) 1.5px 3.5px, var(--glass) 3.5px);
+}
+
 /* The top of the scale is stretched: the last 12 dB get half the bar. */
 .kit-zone-ink { flex: 30 1 0; --z: var(--z-ink); }
 .kit-zone-green { flex: 14 1 0; --z: var(--z-green); }
@@ -2814,23 +2827,72 @@ div.kit-others {
 .kit-stereo-spread .kit-strip-room { height: 72px; }
 .kit-strip-room[data-drag] { cursor: ew-resize; touch-action: none; }
 
-/* How alike and which is louder, a fifth of the strip each and set
-   apart by a line where their borders are. */
+/* How alike and which is louder, each under its own part of the strip,
+   with a line that is dragged where two of them part. */
+.kit-spread-by { position: relative; }
 .kit-spread-bands {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  height: 18px;
+  height: 32px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 .kit-spread-bands > span {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto auto;
   justify-content: center;
-  align-items: center;
-  gap: 7px;
+  align-content: center;
+  gap: 1px 7px;
+  line-height: 15px;
   white-space: nowrap;
 }
-.kit-spread-bands > span + span { border-left: 1px solid var(--track); }
+/* The furthest each went, under where it is. */
+.kit-spread-bands small { font-size: 11px; opacity: 0.75; }
+.kit-spread-border {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 15px;
+  margin-left: -7.5px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.kit-spread-border::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--soft);
+}
+.kit-spread-border:hover::before, .kit-spread-border:focus-visible::before { width: 2px; background: var(--ink); }
+.kit-spread-border[data-held]::before { width: 2px; background: var(--touch); }
+/* Where it is, over the line of pitches while it is held. */
+.kit-spread-border > span {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--touch);
+  background: var(--sheet);
+  visibility: hidden;
+}
+.kit-spread-border[data-held] > span { visibility: visible; }
+
+/* What the dashes are, once a guard has something before it: by then it
+   has been found. */
+.kit-spread-before, .kit-stereo-spread[data-before] .kit-spread-drag { display: none; }
+.kit-stereo-spread[data-before] .kit-spread-before { display: inline; }
+.kit-spread-before i {
+  display: inline-block;
+  width: 14px;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-top: 1.5px dashed var(--soft);
+}
 .kit-band-alike[data-under] { color: var(--z-red); }
 .kit-band-leans { color: var(--soft); }
 
@@ -2844,7 +2906,7 @@ div.kit-others {
 /* All of that is for the sheet given the whole window. As it sits,
    the sheet is the picture and its figures and nothing is squeezed
    in beside them. */
-.kit-sheet:not([data-wide]) .kit-stereo-more { display: none; }
+.kit-sheet:not([data-wide]) .kit-stereo-more.kit-stereo-more { display: none; }
 
 .kit-sheet[data-wide] .kit-stereo { gap: 30px; }
 
@@ -2877,6 +2939,12 @@ div.kit-others {
 .kit-sheet[data-wide] .kit-stereo-read { gap: 13px; }
 .kit-sheet[data-wide] .kit-stereo-read .kit-values { --num: 22px; }
 .kit-sheet[data-wide] .kit-stereo-trace .kit-strip-room { height: 48px; }
+.kit-sheet[data-wide] .kit-stereo-guard { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 0.8fr) minmax(0, 0.8fr); }
+.kit-stereo-traces {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
 
 /* ---- the sidechain: its switch with the way into its sheet set
    inside it, and the sheet (`follows`) */

@@ -361,7 +361,8 @@ export const rideLane = (ui, pen, band, box, playing) => {
 // `taken` is the meter's columns, `span` how many dB the box is tall.
 // The most a `limitPicture` has kept is a thin line across it, at its
 // foot where it is more than fits. With a `name` it can be read at a
-// moment, `came` and `went` being the levels to say with it.
+// moment, `came` and `went` being the levels to say with it. Put away in
+// Settings the line and the reading stay, and nothing hangs.
 export const takenHang = (pen, box, taken, opts) => {
   const { held, span = TAKEN_DB, name, came = [], went = [] } = opts
   const { ctx } = pen
@@ -378,6 +379,7 @@ export const takenHang = (pen, box, taken, opts) => {
   ctx.moveTo(box.left, box.top)
   ctx.lineTo(box.right, box.top)
   ctx.stroke()
+  if (pen.taken === false) return
   const step = (box.right - box.left) / columnsIn(pen)
   const wide = Math.max(1.5, step * 0.66)
   ctx.fillStyle = pen.ink
@@ -540,7 +542,9 @@ const momentLine = (pen, lanes, back) => {
 // to that moment, down to a second, or further from it, up to two
 // minutes, and with Shift along. The arrow keys and plus and minus do
 // the same from the keyboard. `pen.shown` is which of the levels are
-// drawn, as was chosen in Settings.
+// drawn, as was chosen in Settings, and `pen.taken` and `pen.loud`
+// whether what hangs from the ceiling is, and the loudness of a picture
+// that has it (`opts.loud`), whose room the rest takes when it is away.
 export const limitPicture = (ui, draw, opts) => {
   // The moment being read: the past as it stood when it was first
   // pointed at, how many columns back, and which lane, by where the
@@ -548,6 +552,7 @@ export const limitPicture = (ui, draw, opts) => {
   let read = null
   let lanes = []
   ui.shown.used = true
+  ui.shown.hasLoud = Boolean(opts.loud)
   ui.past.scored((levels) => opts.taken((meter) => levels[meter.index] ?? 0))
   const most = mostKept(ui, opts.taken, () => pic.refresh())
   const lengths = lengthPick(ui)
@@ -585,6 +590,8 @@ export const limitPicture = (ui, draw, opts) => {
       columns: shape.columns,
       zoom: parseFloat(ui.zoom.now()),
       shown: ui.shown.now(),
+      taken: ui.shown.taken(),
+      loud: ui.shown.loud(),
       lanes,
       most: most.now(),
       footRoom: pen.width - lengths.offsetWidth - 14,

@@ -4,6 +4,16 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- **Drop a theme's file on any editor** and it is kept with your own and put on.
+- **The Stereo sheet remembers further:** a faint line stays round all the sound has done since you opened it, and given the whole window each of its five bands says the furthest it went in the last ten seconds under where it is now. Settings chooses how far back **Alike** and **Leans** look, from a tenth of a second to three.
+- **The In and Out meters show the average as well as the peak:** a small mark in each bar is how loud it is over a third of a second, so how far the peaks stand over it is seen.
+- **A picture of a limiter can be simpler:** Settings puts away what hangs from the ceiling, and in Brimful the loudness too, whose room the bands take.
+- **With help on, going from a small thing to what it sits in says what that is.** Before, nothing was said until the pointer had left both.
+- **A linked setting moved alone the moment after it was moved keeps the right distance.** On a busy computer it could measure it from where it had been before.
+- The Stereo sheet, given the whole window, shows how much bass was on the sides before **Sides from** as well as after it, so what the guard takes is seen. A plugin with the guard gives `MidSide::watch` its `Block::guarded`, and the suite holds it to that.
+- The five bands under it part where you drag them, and stay there for every editor. Which side was the louder is drawn over the last ten seconds beside how alike they were.
+- The input's meter counts clipped samples as the output's does, each put back by itself, and the help on the output's lamp says how many had clipped before the window opened.
+- Pictures of an editor no longer remember a sheet laid over the whole window from the picture before, which had every second one of them shut it again.
 - `kit_dsp::Habit` says how early or late each hit of a round came, against where that hit usually lands (`hits`), to a millisecond. Force of Habit draws it under every hit.
 - With help on, every button says what it does: the presets and their stars and tags, a Mix by bands, links, a list of a product's own, and the pills of Kit Chain, Kit Introspect and Kit Send that said nothing. No editor's pictures are taken any more while one of its buttons is without its words. `starts` takes them last, `picker` and a list as `about`, a pill of `ownOptions` fourth, and `helped` gives them to anything else.
 - See and set every DAP plugin that is open from any one of them: Every instance, in the header, lists them in the order of your tracks, each with its bypass, its level and its main settings. Type a few letters to find one, and choose it to have all of its settings in front of you. Undo takes back what you moved.

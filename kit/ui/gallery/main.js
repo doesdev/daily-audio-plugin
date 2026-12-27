@@ -51,7 +51,8 @@ const curve = (ui) => (pen) => {
 
 // A ceiling at -6 dB: what comes to it, what goes on, and what is taken.
 const HELD_DB = -6
-const limited = (ui) => {
+// With `loud` there is a lane under it for how loud that is.
+const limited = (ui, loud = false) => {
   const took = (at) => at(ui.m.input) > 0 && at(ui.m.level) > 0
     ? dbOf(at(ui.m.input)) - dbOf(at(ui.m.level))
     : 0
@@ -60,7 +61,8 @@ const limited = (ui) => {
     const came = pen.past(ui.m.input)
     const went = pen.past(ui.m.level)
     const playing = came.some((level) => level > 0)
-    const base = height - 88
+    const lane = loud && pen.loud ? 40 : 0
+    const base = height - 88 - lane
     const line = base + 12
     pen.ctx.textBaseline = 'alphabetic'
     wordsAt(pen, 'Ceiling', 0, 12, { weight: 500, color: pen.ink })
@@ -80,12 +82,17 @@ const limited = (ui) => {
     }, playing ? pen.past((at) => 1 - took(at) / 60, { least: true }) : [], {
       name: 'Taken', came, went
     })
+    if (lane) {
+      wordsAt(pen, 'Loudness', 0, line + 58 + 16,
+        { weight: 500, color: pen.ink })
+    }
     footWords(pen, playing
       ? 'Dim: as it comes in. Solid: as it goes on. Dashed: the ceiling.'
       : 'Play something: what the ceiling takes is drawn here.')
   }
   return limitPicture(ui, draw, {
     label: 'What comes to the ceiling and what goes on. Drag for Drive',
+    loud,
     taken: took,
     drag: { y: ui.p.drive }
   })
@@ -135,6 +142,16 @@ const PAGES = {
       stage(
         readouts(meter(ui.m.input, { title: 'In' }), meter(ui.m.level)),
         limited(ui))),
+    sheet(
+      values(value(ui.p.drive, { ui }), value(ui.p.output, { ui })),
+      foot(ui))
+  ],
+  'limit-loud': (ui) => [
+    glass(
+      header(ui, { note: 'A limiter\'s picture' }),
+      stage(
+        readouts(meter(ui.m.input, { title: 'In' }), meter(ui.m.level)),
+        limited(ui, true))),
     sheet(
       values(value(ui.p.drive, { ui }), value(ui.p.output, { ui })),
       foot(ui))

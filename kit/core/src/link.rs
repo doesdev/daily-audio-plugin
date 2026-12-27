@@ -715,6 +715,16 @@ impl Links {
         if group == 0 || !linkable(&param.kind) || param.is_list() {
             return;
         }
+        // Where it stands is as it is now, though the link's own thread
+        // has not come round to its last move yet; but at a limit it
+        // stands where the group does, which is further than it can go.
+        if keeps_distance(group) {
+            let tied = self.tied(index);
+            let there = tied.stands.map(|at| placed(param, at, tied.apart));
+            if there.is_none_or(|there| (there - norm).abs() > 1e-6) {
+                self.set_stands(index, stands(param, param.plain(norm), tied.apart));
+            }
+        }
         // Before the group changes: what is moved from here on is no
         // news to it.
         self.alone[index].store(ALONE, Ordering::Release);
@@ -1969,6 +1979,37 @@ pub(crate) mod tests {
         put(&a, &WIDE, 0, 10.0);
         assert!(until(|| at(&b, &NARROW, 1) == 4.0));
         assert!(until(|| at(&c, &WIDE, 0) == 21.0));
+    }
+
+    #[test]
+    fn one_taken_alone_starts_from_where_it_is_though_no_thread_has_seen_it() {
+        let param = &WIDE[0];
+        let (low, high) = (param.plain(0.0), param.plain(1.0));
+        let group = KEEPS | 5;
+        // Where the group was last known to stand, how far from it this
+        // end is, where it is now, and where the group stands then.
+        let cases = [
+            (None, 2.0, low + 10.0, low + 8.0),
+            (Some(low + 1.0), 2.0, low + 10.0, low + 8.0),
+            (Some(low + 8.0), 2.0, low + 10.0, low + 8.0),
+            // At its limit the group is still where it was.
+            (Some(high), 3.0, high, high),
+        ];
+        for (stands, apart, now, want) in cases {
+            let scope = crate::scope::Scope::default();
+            scope.links.set_tied(
+                0,
+                Tied {
+                    group,
+                    apart,
+                    stands,
+                },
+            );
+            scope.links.go_alone(0, param, param.normalized(now));
+            let got = scope.links.tied(0).stands.unwrap();
+            assert!((got - want).abs() < 1e-3, "{got} from {stands:?}");
+            assert!(scope.links.is_alone(0));
+        }
     }
 
     #[test]

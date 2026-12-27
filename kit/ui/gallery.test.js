@@ -807,7 +807,8 @@ test('clipped samples are counted beside the lamp, and one press puts both back'
   const level = '[data-key="level"]'
   const lit = `document.querySelector('${level}').dataset.clipped ?? null`
   const count = () => `document.querySelector('${level} .kit-clipped').textContent`
-  const other = `document.querySelector('[data-key="input"] .kit-clipped')`
+  const other = `document.querySelector('[data-key="input"] .kit-clipped')
+    .textContent`
   const lamp = `document.querySelector('${level} .kit-zone-lamp')
     .getAttribute('aria-label')`
   const msg = { ...sound(0.3, 0.13), at: 4800, alike: 0.5, leans: 0 }
@@ -828,14 +829,20 @@ test('clipped samples are counted beside the lamp, and one press puts both back'
     assert.true((await tab.evaluate(lamp))
       .endsWith('clipped, 12 samples. Put the lamp out'))
     assert.deepEqual(await tab.evaluate(box), before, 'nothing moved')
-    // It is of what goes out, so no other level has one.
-    assert.is(await tab.evaluate(other), null)
+    // What comes in has one of its own, and nothing there clipped.
+    assert.is(await tab.evaluate(other), '')
     // Both stay until they are put back, and go together.
     await STEPS.tell(tab, [{ ...msg, at: 8000, clipped: 12 }])
     assert.is(await tab.evaluate(count()), '12 clipped')
     await click(tab, `${level} .kit-clipped`)
     assert.is(await tab.evaluate(count()), '')
     assert.is(await tab.evaluate(lit), null)
+    // One clipped on its way in is put back by itself.
+    await STEPS.tell(tab, [{ ...msg, at: 8800, clipped: 13, clippedIn: 4 }])
+    assert.is(await tab.evaluate(other), '4 clipped')
+    await click(tab, '[data-key="input"] .kit-clipped')
+    assert.is(await tab.evaluate(other), '')
+    assert.is(await tab.evaluate(count()), '1 clipped')
     // Then counted from there.
     await STEPS.tell(tab, [{ ...msg, at: 9600, clipped: 15 }])
     assert.is(await tab.evaluate(count()), '3 clipped')
@@ -1034,8 +1041,12 @@ test('the number over ten seconds keeps a moment under nought in sight', async (
 
 test('each band says how alike the sides are and which is louder', async (assert) => {
   const cells = `[...document.querySelectorAll('.kit-spread-bands > span')]
-    .map((el) => [...el.children].map((part) => part.textContent).join(' '))`
-  const under = `[...document.querySelectorAll('.kit-band-alike')]
+    .map((el) => [...el.querySelectorAll('span')]
+      .map((part) => part.textContent).join(' '))`
+  const most = `[...document.querySelectorAll('.kit-spread-bands > span')]
+    .map((el) => [...el.querySelectorAll('small')]
+      .map((part) => part.textContent).join(' '))`
+  const under = `[...document.querySelectorAll('span.kit-band-alike')]
     .map((el) => el.hasAttribute('data-under'))`
   const labels = `[...document.querySelectorAll('.kit-spread-bands > span')]
     .map((el) => el.getAttribute('aria-label'))`
@@ -1065,7 +1076,280 @@ test('each band says how alike the sides are and which is louder', async (assert
     assert.true(said[2].startsWith('320 hertz to 1.3 kilohertz: -0.3 alike. '),
       said[2])
     assert.is(said[4], '5 to 20 kilohertz: silent')
+    // Where each has been stays under it for ten seconds of sound.
+    const calm = [[1, 0], [0.42, -1.5], [0.5, 0], [0.9, 0], null]
+    await STEPS.tell(tab, [{ ...told, at: 48000 * 5, bands: calm }])
+    assert.deepEqual(await tab.evaluate(most),
+      ['+1.0 0.0', '+0.4 L 1.5', '-0.3 R 2.3', '+0.0 L only', ' '])
+    await STEPS.tell(tab, [{ ...told, at: 48000 * 11, bands: calm }])
+    assert.deepEqual(await tab.evaluate(most),
+      ['+1.0 0.0', '+0.4 L 1.5', '+0.5 0.0', '+0.9 0.0', ' '])
     assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a theme let go of on an editor is kept and put on, or said not to be one', async (assert) => {
+  const night = {
+    name: 'Night', base: 'dark', colours: { accent: '#ff8800' }
+  }
+  const drop = (what) => `(() => {
+    const data = new DataTransfer()
+    data.items.add(new File([${JSON.stringify(JSON.stringify(what))}], 'one.json'))
+    document.querySelector('.kit-glass').dispatchEvent(new DragEvent('drop',
+      { dataTransfer: data, bubbles: true, cancelable: true }))
+    return new Promise((resolve) => setTimeout(() => resolve(true), 60))
+  })()`
+  const saves = "window.posted.filter(({ type }) => type === 'theme-save')"
+  const hint = "document.querySelector('.kit-foot').textContent"
+  await onGallery('main', [], async (tab) => {
+    await tab.evaluate(drop(night))
+    assert.deepEqual(await tab.evaluate(saves),
+      [{ type: 'theme-save', theme: night, over: null }])
+    // The host has the say: refused, it says why, and nothing changes.
+    await STEPS.tell(tab, [{
+      type: 'theme-tried', why: 'another theme here is already called Night'
+    }])
+    assert.true((await tab.evaluate(hint))
+      .includes('another theme here is already called Night.'))
+    // Kept, it is what the editor wears.
+    await tab.evaluate(drop({ ...night, name: 'Dusk' }))
+    await STEPS.tell(tab, [{ type: 'theme-tried', saved: 'Dusk' }])
+    assert.deepEqual((await posted(tab)).filter(({ key }) => key === 'theme'),
+      [{ type: 'choice', key: 'theme', value: 'Dusk' }])
+    // A preset is not taken for one.
+    await tab.evaluate(drop({ name: 'Warm', values: {} }))
+    assert.is((await tab.evaluate(saves)).length, 2)
+  })
+})
+
+test('how far back the stereo readings look is chosen in Settings and told to the plugin', async (assert) => {
+  const told = "window.posted.filter(({ type }) => type === 'look-back')"
+  await onGallery('tone', [], async (tab) => {
+    await tab.evaluate('new Promise((r) => setTimeout(() => r(true), 100))')
+    // As it comes there is nothing to say.
+    assert.deepEqual(await tab.evaluate(told), [])
+    await click(tab, '.kit-settings')
+    await click(tab, {
+      sel: '[data-setting="stereo-readings"] .kit-option', text: '3 s'
+    })
+    assert.deepEqual(await tab.evaluate(told),
+      [{ type: 'look-back', seconds: 3 }])
+    // Chosen in another editor, this one's plugin is told as well.
+    await STEPS.tell(tab, [{ type: 'choices', values: { back: '0.1 s' } }])
+    assert.deepEqual((await tab.evaluate(told)).at(-1),
+      { type: 'look-back', seconds: 0.1 })
+  })
+})
+
+test('a faint line is round all the sound has done since the sheet was opened', async (assert) => {
+  // How much is drawn far out to either side, where only the sides
+  // alone reach.
+  const out = `(() => {
+    const canvas = document.querySelector('.kit-stereo-picture canvas')
+    const { width, height } = canvas
+    const { data } = canvas.getContext('2d').getImageData(0, 0, width, height)
+    let n = 0
+    for (let y = Math.round(height * 0.43); y < height * 0.48; y++) {
+      for (let x = 0; x < width * 0.35; x++) n += data[(y * width + x) * 4 + 3] > 60
+    }
+    return n
+  })()`
+  const wait = 'new Promise((r) => setTimeout(() => r(true), 120))'
+  const wave = Array.from({ length: 512 }, (_, i) =>
+    Math.round(300 * Math.sin(i / 9)))
+  const flat = wave.map(() => 0)
+  const msg = (at, output, side) => ({
+    ...sound(0.3, 0.13), at, scale: 1000, input: output, output, side, alike: 0, leans: 0
+  })
+  await onGallery('tone', [['click', '.kit-stereo-open']], async (tab) => {
+    await STEPS.tell(tab, [msg(4800, wave, flat)])
+    await tab.evaluate(wait)
+    const before = await tab.evaluate(out)
+    await STEPS.tell(tab, [msg(9600, flat, wave)])
+    // Long after, the sides themselves are gone from the picture.
+    await STEPS.tell(tab, [msg(48000 * 20, wave, flat)])
+    await tab.evaluate(wait)
+    const after = await tab.evaluate(out)
+    assert.true(after > before + 20, `${before}, then ${after}`)
+  })
+})
+
+test('the average stands in the bar as a mark, and what clipped with no window open is told', async (assert) => {
+  const marked = (key) => `(() => {
+    const all = [...document.querySelectorAll(
+      '[data-key="${key}"] .kit-segment')]
+    const i = all.findIndex((el) => el.hasAttribute('data-mean'))
+    return i < 0 ? null : [i, Number(all[i].style.getPropertyValue('--mean'))]
+  })()`
+  const msg = { ...sound(0.3, 0.13), at: 4800, alike: 0.5, leans: 0 }
+  await onGallery('tone', [], async (tab) => {
+    assert.is(await tab.evaluate(marked('level')), null)
+    await STEPS.tell(tab, [{ ...msg, means: [-42, -18], clipped: 0, clippedShut: 12 }])
+    assert.deepEqual(await tab.evaluate(marked('input')), [0, 0.5])
+    assert.deepEqual(await tab.evaluate(marked('level')), [1, 0.5])
+    // Clips from before are not news: no lamp and no count, but told
+    // to who asks.
+    assert.is(await tab.evaluate(`document.querySelector(
+      '[data-key="level"]').dataset.clipped ?? null`), null)
+    await click(tab, '.kit-tool.kit-help')
+    await STEPS.hover(tab, ['[data-key="level"] .kit-zone-lamp'])
+    await tab.evaluate('new Promise((r) => setTimeout(() => r(true), 400))')
+    const tip = await text(tab, '.kit-tip span')
+    assert.true(tip.includes(
+      'Before this window opened, 12 samples had clipped.'), tip)
+    // The bar's own help says what the mark is.
+    await STEPS.hover(tab, ['[data-key="level"] .kit-zone-green'])
+    await tab.evaluate('new Promise((r) => setTimeout(() => r(true), 400))')
+    const bar = await text(tab, '.kit-tip span')
+    assert.true(bar.includes('average over a third of a second'), bar)
+    // Silent, there is no mark.
+    await STEPS.tell(tab, [{ ...msg, at: 9600, means: [-120, -120] }])
+    assert.is(await tab.evaluate(marked('level')), null)
+  })
+})
+
+test('where two bands part is dragged, told to the plugin and kept', async (assert) => {
+  const widths = `(() => {
+    const all = [...document.querySelectorAll('.kit-spread-bands > span')]
+      .map((el) => el.getBoundingClientRect().width)
+    const sum = all.reduce((a, b) => a + b)
+    return all.map((w) => Math.round(w / sum * 100))
+  })()`
+  const grip = (k) => `document.querySelectorAll('.kit-spread-border')[${k}]`
+  const at = (k) => `(() => {
+    const el = ${grip(k)}
+    const box = el.getBoundingClientRect()
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2,
+      w: el.parentNode.getBoundingClientRect().width }
+  })()`
+  const said = (k) => `${grip(k)}.getAttribute('aria-valuetext')`
+  const kept = "localStorage.getItem('kit-stereo-borders')"
+  const press = (tab, type, x, y, buttons = 1) =>
+    tab.send('Input.dispatchMouseEvent', {
+      type, x, y, button: 'left', buttons, clickCount: 1
+    })
+  const steps = [['click', '.kit-stereo-open'], ['widen']]
+  const borders = async (tab) => (await posted(tab))
+    .filter(({ type }) => type === 'borders').at(-1)?.hz
+  await onGallery('tone', steps, async (tab) => {
+    assert.deepEqual(await tab.evaluate(widths), [20, 20, 20, 20, 20])
+    // As they come there is nothing to tell.
+    assert.is(await borders(tab), undefined)
+    const { x, y, w } = await tab.evaluate(at(1))
+    await press(tab, 'mousePressed', x, y)
+    await press(tab, 'mouseMoved', x + w * 0.1, y)
+    const wider = await tab.evaluate(widths)
+    assert.true(Math.abs(wider[1] - 30) <= 1 && Math.abs(wider[2] - 10) <= 1,
+      JSON.stringify(wider))
+    // It stops an octave from the next, however far it is dragged.
+    await press(tab, 'mouseMoved', x + w * 0.6, y)
+    await press(tab, 'mouseReleased', x + w * 0.6, y, 0)
+    assert.is((await borders(tab))[1], 631)
+    assert.deepEqual(JSON.parse(await tab.evaluate(kept)), await borders(tab))
+    // By the keys, a semitone and an octave.
+    await tab.evaluate(`${grip(1)}.focus()`)
+    await STEPS.key(tab, ['ArrowLeft'])
+    assert.is((await borders(tab))[1], 596)
+    assert.is(await tab.evaluate(said(1)), await tab.evaluate(
+      `${grip(1)}.textContent`))
+    // The bands are named by where they part now.
+    const label = await tab.evaluate(`document.querySelector(
+      '.kit-spread-bands > span:nth-child(2)').getAttribute('aria-label')`)
+    assert.is(label, '80 to 600 hertz: silent')
+    assert.deepEqual(await tab.evaluate(spills), [])
+    // The sheet shut and opened again, they are where they were left.
+    await click(tab, '.kit-done')
+    await click(tab, '.kit-stereo-open')
+    assert.is(await tab.evaluate(`${grip(1)}.getAttribute('aria-valuenow')`),
+      '596')
+    // Double-clicked, all four are back.
+    await tab.evaluate(`${grip(1)}.dispatchEvent(
+      new MouseEvent('dblclick', { bubbles: true })) ?? true`)
+    assert.deepEqual(await tab.evaluate(widths), [20, 20, 20, 20, 20])
+    assert.is(await tab.evaluate(kept), null)
+    assert.is(Math.round((await borders(tab))[1]), 317)
+  })
+})
+
+test('which side was louder over ten seconds is drawn, the left over the middle', async (assert) => {
+  const frames = `new Promise((r) => requestAnimationFrame(() =>
+    requestAnimationFrame(() => r(true))))`
+  // How much is drawn in the upper and the lower half, past the letters.
+  const drawn = `(() => {
+    const c = document.querySelector('.kit-leans-trace canvas')
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+    const lit = (from, to) => {
+      let n = 0
+      for (let y = Math.round(c.height * from); y < c.height * to; y += 1) {
+        for (let x = 40; x < c.width; x += 1) {
+          if (d[(y * c.width + x) * 4 + 3] > 60) n += 1
+        }
+      }
+      return n
+    }
+    return { left: lit(0, 0.44), right: lit(0.56, 1),
+      label: c.parentNode.getAttribute('aria-label') }
+  })()`
+  const steps = [['click', '.kit-stereo-open'], ['widen']]
+  for (const [leans, one, other] of [[-6, 'left', 'right'], [6, 'right', 'left']]) {
+    await onGallery('tone', steps, async (tab) => {
+      for (const k of [1, 2, 3, 4]) {
+        await STEPS.tell(tab, [
+          { ...sound(0.3, 0.13), at: k * 48000, alike: 0.5, leans }
+        ])
+      }
+      await tab.evaluate(frames)
+      const seen = await tab.evaluate(drawn)
+      assert.true(seen[one] > 100 && seen[other] === 0, JSON.stringify(seen))
+      const by = `${leans < 0 ? 'L' : 'R'} 6.0`
+      assert.true(seen.label.endsWith(`from ${by} to ${by} dB`), seen.label)
+    })
+  }
+})
+
+test('what the guard takes is seen: the sides before it, dashed over what is left', async (assert) => {
+  const frames = `new Promise((r) => requestAnimationFrame(() =>
+    requestAnimationFrame(() => r(true))))`
+  const label = `document.querySelector(
+    '.kit-stereo-spread .kit-strip-room').getAttribute('aria-label')`
+  // How much is drawn high up in the bass, left of the guard.
+  const high = `(() => {
+    const c = document.querySelector('.kit-stereo-spread canvas')
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+    let n = 0
+    for (let y = Math.round(c.height * 0.15); y < c.height * 0.5; y += 1) {
+      for (let x = 0; x < c.width * 0.2; x += 1) {
+        if (d[(y * c.width + x) * 4 + 3] > 60) n += 1
+      }
+    }
+    return n
+  })()`
+  const told = (more) => ({
+    ...sound(0.3, 0.13),
+    alike: 0.5,
+    leans: 0,
+    spread: Array.from({ length: 48 }, (_, k) => (k < 15 ? 20 : 200)),
+    bands: [null, null, null, null, null],
+    ...more
+  })
+  const steps = [['click', '.kit-stereo-open'], ['widen'],
+    ['slide', '[data-key="sides_from"] .kit-scrub', 49]]
+  await onGallery('tone', steps, async (tab) => {
+    await STEPS.tell(tab, [told({ at: 4800, before: null })])
+    await tab.evaluate(frames)
+    assert.is(await tab.evaluate(high), 0)
+    assert.true((await tab.evaluate(label)).includes('at most 2 percent. '))
+    assert.false(await has(tab, '.kit-stereo-spread[data-before]'))
+    await STEPS.tell(tab, [told({ at: 9600, before: Array(48).fill(700) })])
+    await tab.evaluate(frames)
+    assert.true(await tab.evaluate(high) > 30)
+    assert.true((await tab.evaluate(label))
+      .includes('at most 2 percent, and 70 before the guard. '))
+    assert.true(await has(tab, '.kit-stereo-spread[data-before]'))
+    // Off, it goes again.
+    await STEPS.tell(tab, [told({ at: 14400, before: null })])
+    await tab.evaluate(frames)
+    assert.is(await tab.evaluate(high), 0)
   })
 })
 
@@ -7139,6 +7423,60 @@ test('which levels a limiter\'s picture is of is chosen in Settings', async (
     })
     assert.deepEqual((await posted(tab)).filter(({ key }) => key === 'shown'),
       [{ type: 'choice', key: 'shown', value: 'Out' }])
+  })
+})
+
+test('what was taken, and the loudness, can each be put away in Settings', async (
+  assert
+) => {
+  // How much is drawn under the ceiling's line, where what was taken
+  // hangs, and how high the line is: the lowest row that is all ink. The
+  // most that was taken is a fainter one.
+  const seen = (tab) => tab.evaluate(`(() => {
+    const canvas = document.querySelector('.kit-limit canvas')
+    const { width, height } = canvas
+    const { data } = canvas.getContext('2d').getImageData(0, 0, width, height)
+    const row = (y) => {
+      let n = 0
+      for (let x = 0; x < width; x++) n += data[(y * width + x) * 4] > 200
+      return n
+    }
+    const rows = Array.from({ length: height }, (_, y) => row(y))
+    const line = rows.findLastIndex((n) => n > width * 0.95)
+    return [line, rows.slice(line + 2, line + 24).reduce((a, b) => a + b, 0)]
+  })()`)
+  await onGallery('limit', [], async (tab) => {
+    await STEPS.told(tab, [Array.from({ length: 90 }, (_, i) =>
+      limited(47 * i, 0.95, 0.85)[0])])
+    await drawn(tab)
+    const [line, hung] = await seen(tab)
+    assert.true(hung > 200, `${hung}`)
+    await click(tab, '.kit-settings')
+    // A picture without the loudness has no say of it.
+    assert.false(await has(tab, '[data-setting="loudness"]'))
+    await click(tab, {
+      sel: '[data-setting="what-was-taken"] .kit-option', text: 'Away'
+    })
+    assert.deepEqual((await posted(tab)).filter(({ key }) => key === 'taken'),
+      [{ type: 'choice', key: 'taken', value: 'Away' }])
+    await drawn(tab)
+    const [still, left] = await seen(tab)
+    assert.is(still, line)
+    assert.true(left < hung / 10, `${left} of ${hung}`)
+  })
+  // One with it gives its room to the rest.
+  await onGallery('limit-loud', [], async (tab) => {
+    await STEPS.told(tab, [Array.from({ length: 90 }, (_, i) =>
+      limited(47 * i, 0.95, 0.85)[0])])
+    await drawn(tab)
+    const [line] = await seen(tab)
+    await click(tab, '.kit-settings')
+    await click(tab, {
+      sel: '[data-setting="loudness"] .kit-option', text: 'Away'
+    })
+    await drawn(tab)
+    const [lower] = await seen(tab)
+    assert.true(lower > line + 20, `${line} to ${lower}`)
   })
 })
 

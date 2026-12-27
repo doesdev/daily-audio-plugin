@@ -353,18 +353,23 @@
       "leaders": [
         {
           "who": "FabFilter Pro-Q 4",
-          "does": "An output level meter that warns of clipping",
+          "does": "An output level meter that warns of clipping. Its page says nothing of how many samples clipped, of how far over, or of what clipped while its window was closed, and tells of no meter of what comes in",
           "source": "https://www.fabfilter.com/help/pro-q/using/output"
         },
         {
           "who": "Ableton Live",
-          "does": "Mixer meters with a decibel scale and peak level indicators that are put back by a click",
+          "does": "Mixer meters with a decibel scale that show peak and average level together, and peak level indicators that are put back by a click",
           "source": "https://www.ableton.com/en/live-manual/12/mixing/"
+        },
+        {
+          "who": "TDR VOS SlickEQ",
+          "does": "An overload light that stays lit until it is put out, and the highest peak so far",
+          "source": "https://docs.tokyodawn.net/slickeq-manual/"
         }
       ],
-      "ours": "The number is the peak, and over full scale it says how far over, to a tenth of a dB. Six segments break at -24, -12, -6, -3 and 0 dB with the top of the scale stretched; colour by zone; a clip lamp that stays lit until clicked, or put out by Enter or Space, and that tells a screen reader whether it clipped; the hold is the person's to choose. The bar rises at once and falls at a steady pace the person chooses, and the number is the held peak, so a level that jumps every reading can still be read. The lamp remembers a clip; the number's colour says only where the level is now. What is read is the loudest since the last reading, so a clip a block long is told whatever the buffer (tested from 16 samples to 1,024).",
-      "verdict": "meets",
-      "looked": "2026-12-26",
+      "ours": "The number is the peak, and over full scale it says how far over, to a tenth of a dB. Six segments break at -24, -12, -6, -3 and 0 dB with the top of the scale stretched; colour by zone; a clip lamp that stays lit until clicked, or put out by Enter or Space, and that tells a screen reader whether it clipped; the hold is the person's to choose. The bar rises at once and falls at a steady pace the person chooses, and the number is the held peak, so a level that jumps every reading can still be read. The lamp remembers a clip; the number's colour says only where the level is now. What is read is the loudest since the last reading, so a clip a block long is told whatever the buffer (tested from 16 samples to 1,024). The average over a third of a second stands in the same bar as a mark, coming in and going out, so how far the peaks stand over it is seen, as Live has it.",
+      "verdict": "exceeds",
+      "looked": "2026-12-27",
       "proof": [
         "a level fills six segments, breaking at -24, -12, -6, -3 and 0 dB",
         "a level is named for the segment it has reached",
@@ -378,7 +383,20 @@
         "a peak over full scale says how far over, with the bar as full as at it",
         "the clip lamp is put out by a key, and says by name whether it clipped",
         "a_level_is_shown_as_loud_as_it_has_been_since_the_last_look",
-        "a_clip_a_block_long_is_told_to_the_host_and_the_editor_whatever_the_buffer"
+        "a_clip_a_block_long_is_told_to_the_host_and_the_editor_whatever_the_buffer",
+        "how_loud_it_is_on_average_is_measured_both_ways_from_every_sample",
+        "the average stands in the bar as a mark, and what clipped with no window open is told",
+        "a mark stands in the segment its level is in, and nowhere for silence"
+      ],
+      "past": [
+        {
+          "what": "How many samples clipped is counted, for what comes in and for what goes out each by itself. All three light a lamp, and none says how many",
+          "proof": "clipped samples are counted beside the lamp, and one press puts both back"
+        },
+        {
+          "what": "What clipped while no window was open is told by the lamp when one is. None of the three says what became of a clip nobody was looking at",
+          "proof": "the average stands in the bar as a mark, and what clipped with no window open is told"
+        }
       ]
     },
     {
@@ -1049,9 +1067,14 @@
       "covers": [],
       "leaders": [
         {
-          "who": "oeksound Soothe 2",
-          "does": "A different oversampling rate for real-time work and for offline rendering, as its users describe it",
+          "who": "oeksound soothe2",
+          "does": "Its oversampling and its resolution can each be set apart for a render, which takes them when the host says it is rendering; as it comes a render is what is heard",
           "source": "https://oeksound.com/manuals/soothe2/"
+        },
+        {
+          "who": "oeksound soothe3",
+          "does": "A switch to render always at its finest, for every instance of it",
+          "source": "https://oeksound.com/manuals/soothe3/"
         },
         {
           "who": "Voxengo",
@@ -1059,9 +1082,9 @@
           "source": "https://www.kvraudio.com/forum/viewtopic.php?p=8398813"
         }
       ],
-      "ours": "The owner's standing rule: a plugin that makes anything cheaper while playing, at any cost to the sound, ships a When rendering setting that starts at Best and takes the full path in a render, and says why not where it makes nothing cheaper (benchmark.json, tools.render; the check fails otherwise). The setting is the oversampling plugins' own choice of Best or As playing, so the Settings panel shows it with them and a default kept for one reaches the other. Not only oversampling, as the leaders' is: a room runs at the host's own rate, the transient split works whole where playing halves it, and a ceiling keeps the design of the plain rates. Not verified in a real host's render.",
+      "ours": "The owner's standing rule: a plugin that makes anything cheaper while playing, at any cost to the sound, ships a When rendering setting that starts at Best and takes the full path in a render, and says why not where it makes nothing cheaper (benchmark.json, tools.render; the check fails otherwise). The setting is the oversampling plugins' own choice of Best or As playing, so the Settings panel shows it with them and a default kept for one reaches the other. Not only oversampling: a room runs at the host's own rate, the transient split works whole where playing halves it, and a ceiling keeps the design of the plain rates. Not verified in a real host's render.",
       "verdict": "meets",
-      "looked": "2026-12-26",
+      "looked": "2026-12-27",
       "proof": [
         "a_render_at_best_takes_the_full_path_and_as_playing_takes_what_is_heard",
         "a_render_kept_with_more_choices_than_this_has_lands_on_the_nearest",
@@ -1262,7 +1285,11 @@
     {
       "id": "stereo-meter",
       "what": "Seeing the stereo picture: how alike the two sides are, and left against right",
-      "covers": [],
+      "covers": [
+        "bordersFrom",
+        "borderAt",
+        "bandSaid"
+      ],
       "leaders": [
         {
           "who": "iZotope Ozone Imager",
@@ -1276,15 +1303,13 @@
         },
         {
           "who": "Tone Projects Basslane Pro",
-          "does": "Balance and correlation in five bands with borders that move",
-          "source": "https://www.toneprojects.com/basslane-pro.html"
+          "does": "Balance and correlation in five bands with borders that move, each showing its peak and its average, fed by what is monitored, so the sound before the processing can be read in place of the sound after it",
+          "source": "https://www.toneprojects.com/download/Tone_Projects_Basslane_Pro_Manual.pdf"
         }
       ],
-      "ours": "On the glass of every plugin with the listen pills, a line from -1 to +1 with its number that turns red under nought, and under it a line that leans to the louder side, 12 dB to each end, with the side and by how many dB; a button before them opens the Stereo sheet with a picture of left against right that remembers a second of sound, both numbers, the peaks of the middle and the sides, and Mono. Samples that clipped are red in the picture, and how many have since the editor opened is counted beside the output meter of every plugin, put back by a press with the lamp. Given the whole window the sheet adds a second way to draw the picture (a fan of rays for dots), the number traced over the last ten seconds with its time under nought filled in red, and how much of each pitch is on the sides from 20 Hz to 20 kHz, with the guard for bass on the sides as a line on it that is dragged to where the bass is seen. Under that strip, in five bands with borders near 80, 320, 1,260 and 5,020 Hz, is how alike the sides are, red under nought, and which is louder and by how many dB. The two numbers are measured in the plugin from every sample over a third of a second, and the pitches from the last third of a second it kept. Each drawing is read to a screen reader in words.",
-      "verdict": "under",
-      "gap": "The borders of the five bands do not move, where Basslane Pro's do, and which side is louder is not drawn over time. Clipped samples are counted on the way out only, and only while the editor is open. The sides by pitch is of what goes out, so under the guard it shows what is left and not what was taken.",
-      "next": "The sides by pitch before the guard as well as after it, so what the guard takes is seen.",
-      "looked": "2026-12-26",
+      "ours": "On the glass of every plugin with the listen pills, a line from -1 to +1 with its number that turns red under nought, and under it a line that leans to the louder side, 12 dB to each end, with the side and by how many dB; a button before them opens the Stereo sheet with a picture of left against right that remembers a second of sound, both numbers, the peaks of the middle and the sides, and Mono. Samples that clipped are red in the picture, and how many have since the editor opened is counted beside the output meter of every plugin and beside the input's, each put back by a press with its lamp; the lamp's help says how many of what went out had clipped before that. Given the whole window the sheet adds a second way to draw the picture (a fan of rays for dots), the number traced over the last ten seconds with its time under nought filled in red, and beside it which side was the louder over the same ten, and how much of each pitch is on the sides from 20 Hz to 20 kHz, with the guard for bass on the sides as a line on it that is dragged to where the bass is seen, and, while it is at work, how much was there before it, dashed over what is left, so what it takes is seen as it takes it: both are measured, the one where the sound goes into the guard. Under that strip, in five bands with borders near 80, 320, 1,260 and 5,020 Hz until they are dragged elsewhere, no nearer each other than an octave and kept for every editor, is how alike the sides are, red under nought, and which is louder and by how many dB. The two numbers are measured in the plugin from every sample over a third of a second, and the pitches from the last third of a second it kept. Each drawing is read to a screen reader in words. Under what each band says now is the furthest it went in the last ten seconds, the least alike its sides were and the most either was the louder by, as Basslane Pro marks its peaks. How far back the two numbers look is a setting, from a tenth of a second to three. A faint line stays round all the sound has done since the sheet was opened, as Insight keeps a faint record. It is of two channels, as every plugin of ours is: Insight has a picture for surround as well, which there is nothing here to feed.",
+      "verdict": "exceeds",
+      "looked": "2026-12-27",
       "proof": [
         "how_alike_the_two_sides_are_is_measured_from_every_sample",
         "how_alike_looks_back_a_third_of_a_second",
@@ -1301,7 +1326,32 @@
         "the guard is put where the bass on the sides is seen to be",
         "which side is louder is on the glass under how alike they are",
         "clipped samples are counted beside the lamp, and one press puts both back",
-        "clipped samples are red in the picture of left against right, drawn either way"
+        "clipped samples are red in the picture of left against right, drawn either way",
+        "what_goes_into_the_guard_is_seen_as_it_would_have_gone_out",
+        "what_was_on_the_sides_before_the_guard_is_told_while_it_works",
+        "what_the_guard_takes_can_be_seen",
+        "the_bands_part_where_they_are_told_to_and_nowhere_senseless",
+        "where two bands part is dragged, told to the plugin and kept",
+        "which side was louder over ten seconds is drawn, the left over the middle",
+        "what the guard takes is seen: the sides before it, dashed over what is left",
+        "the bands of the Stereo sheet part where they were left, or as they come",
+        "a border of the Stereo sheet stops an octave from the next",
+        "a band is said in words to two figures",
+        "how_far_back_the_readings_look_is_a_persons_to_say",
+        "how far back the stereo readings look is chosen in Settings and told to the plugin",
+        "a faint line is round all the sound has done since the sheet was opened",
+        "the line round all the sound has done holds every bit of it",
+        "the furthest a band went is its least alike and its most to one side"
+      ],
+      "past": [
+        {
+          "what": "What is on the sides at each pitch is drawn before the guard and after it at once, so what it takes is seen as it takes it. Basslane Pro reads the one in place of the other, and neither of the others changes the sound it draws",
+          "proof": "what the guard takes is seen: the sides before it, dashed over what is left"
+        },
+        {
+          "what": "Which side was the louder is drawn over the last ten seconds. All three show the balance now, or how alike the sides were over time, and none the balance over time",
+          "proof": "which side was louder over ten seconds is drawn, the left over the middle"
+        }
       ]
     },
     {
@@ -2296,8 +2346,8 @@
           "source": "https://dmgaudio.com/dl/DMGAudio_Limitless_Manual.pdf"
         }
       ],
-      "ours": "kit/ui/limit.js, which Brimful, Kit Limiter and Kit Ceiling are drawn with. limitPicture is the glass: 4, 10 or 30 seconds of it, or all there has been, closer together each time it fills, as chosen by a click or a key, by the clock and not by how many readings came, kept for every editor as the theme and the density are. The most that was taken is a thin line across what hangs from the ceiling and words beside its name, kept however long ago it was until it is pressed, by a click, Enter or Space. Pointed at, the picture stands still and the line at its foot says that moment in the lane under the pointer: how long back, the level in, the level out and what was taken, or how loud it was; the arrow keys read the same, and a screen reader is told it. One word on the glass looks at the levels closer, at twice and four times, kept for every editor too. levelLane draws any level as it came and as it went on about a mark, takenHang what was taken, hanging from a line at a scale of its own, and rideLane a ridden band with where it reaches, how hard it is pushed and, in words, where it now sits in the balance against where it came in, which neither leader tells. heldWays is two lines of four notches, how the ceiling is held playing and in a file, with a link between them that makes a file what is heard to the last bit, what each way costs that plugin under it, its one lever, and yellow words when a file will not be what is heard; waySaidAt says the same on the glass. While it stands the wheel, or plus and minus, goes closer to the moment that is pointed at, down to a second a thirtieth at a time, or further from it, up to two minutes, and with Shift along. An editor opens on what was heard in the two minutes before it, which the plugin keeps while it is shut (kit::past), a render left out; neither leader's manual says theirs does, and Pro-L 2's longest picture starts when its window is opened. Settings says which levels are drawn in every such picture: both, the one that came in, the one that went on, or only what was taken; what hangs from the ceiling and the loudness stay, where Pro-L 2 can put each away. The length, the most taken, the reading, the words and the choices are tested; what the drawing looks like is looked at in screenshots, in both themes, and not held by a test.",
-      "verdict": "meets",
+      "ours": "kit/ui/limit.js, which Brimful, Kit Limiter and Kit Ceiling are drawn with. limitPicture is the glass: 4, 10 or 30 seconds of it, or all there has been, closer together each time it fills, as chosen by a click or a key, by the clock and not by how many readings came, kept for every editor as the theme and the density are. The most that was taken is a thin line across what hangs from the ceiling and words beside its name, kept however long ago it was until it is pressed, by a click, Enter or Space. Pointed at, the picture stands still and the line at its foot says that moment in the lane under the pointer: how long back, the level in, the level out and what was taken, or how loud it was; the arrow keys read the same, and a screen reader is told it. One word on the glass looks at the levels closer, at twice and four times, kept for every editor too. levelLane draws any level as it came and as it went on about a mark, takenHang what was taken, hanging from a line at a scale of its own, and rideLane a ridden band with where it reaches, how hard it is pushed and, in words, where it now sits in the balance against where it came in, which neither leader tells. heldWays is two lines of four notches, how the ceiling is held playing and in a file, with a link between them that makes a file what is heard to the last bit, what each way costs that plugin under it, its one lever, and yellow words when a file will not be what is heard; waySaidAt says the same on the glass. While it stands the wheel, or plus and minus, goes closer to the moment that is pointed at, down to a second a thirtieth at a time, or further from it, up to two minutes, and with Shift along. An editor opens on what was heard in the two minutes before it, which the plugin keeps while it is shut (kit::past), a render left out; neither leader's manual says theirs does, and Pro-L 2's longest picture starts when its window is opened. Settings says which levels are drawn in every such picture: both, the one that came in, the one that went on, or only what was taken; what hangs from the ceiling and the loudness can each be put away as well, as Pro-L 2 has it, and the loudness gives its room to the bands. The length, the most taken, the reading, the words and the choices are tested; what the drawing looks like is looked at in screenshots, in both themes, and not held by a test.",
+      "verdict": "exceeds",
       "looked": "2026-12-27",
       "proof": [
         "a file that follows is held as what is played",
@@ -2333,7 +2383,22 @@
         "past its edge the picture goes along, as far as there is any",
         "a_slot_is_kept_thirty_times_a_second_whatever_the_block",
         "what_the_meters_were_is_kept_for_an_editor_and_a_render_is_not",
-        "a_page_is_told_what_the_meters_were_before_it_and_when"
+        "a_page_is_told_what_the_meters_were_before_it_and_when",
+        "what was taken, and the loudness, can each be put away in Settings"
+      ],
+      "past": [
+        {
+          "what": "It opens on what was heard while its window was shut, two minutes of it. Pro-L 2 draws from when it is opened, and neither manual says its picture goes back further",
+          "proof": "an editor opens on what was heard while it was shut"
+        },
+        {
+          "what": "Each band says in words where it now sits in the balance against where it came in. Limitless shades what each band takes, and neither says what that did to the balance",
+          "proof": "a band says where it now sits in the balance"
+        },
+        {
+          "what": "It says when the file will not be what is heard, and one press makes it so",
+          "proof": "it is news only where the file is not what is heard"
+        }
       ]
     },
     {
@@ -2508,7 +2573,7 @@
       "leaders": [
         {
           "who": "FabFilter (Pro-Q and the rest of the line)",
-          "does": "Interface settings such as size are kept in a preference file, not in a preset or a project: a new instance in any host starts from them. Instances already open are left as they are",
+          "does": "The size and scaling chosen in one are remembered and are where a new instance starts. Its page says nothing of those already open",
           "source": "https://www.fabfilter.com/help/pro-q/using/fullscreenandresize"
         },
         {
@@ -2519,7 +2584,7 @@
       ],
       "ours": "The page says each choice as it is made and the host side keeps it in one small file of plain words on the machine, each under its own name; an editor is told what the file holds when it opens and within a quarter of a second of another editor, in this host or any other, changing one, and follows without saying it back. A person can read the file and change it by hand, and an open editor follows that too. It is written whole beside and then named, so a reader never finds half of one, and held while it is changed, so two editors that choose in the same instant both have their say; a file that is not ours to read holds nothing and the next choice mends it. The page keeps its own copy as before, so nothing flickers and a plugin with nowhere to keep a file behaves as it did. The first editor to open brings what the person had chosen. The size a window was left at is among them (fits-the-window), and a theme can be one plugin's alone (theme-jobs). None of the file's work is on the host's thread or the audio's: it is an editor's own thread, and the songs' thread as a project is saved (docs/decisions/0015). What joins the thread, the file and the page has been run in the test hosts and in a WebView2, not yet by a person with two real hosts open.",
       "verdict": "meets",
-      "looked": "2026-12-26",
+      "looked": "2026-12-27",
       "proof": [
         "a_choice_made_in_one_editor_reaches_the_others_and_is_not_said_back",
         "an_editor_that_opens_is_told_what_is_kept_even_when_that_is_nothing",
@@ -2535,22 +2600,24 @@
     {
       "id": "theme-jobs",
       "what": "A look a person or a product can change: colours and glow are named jobs a theme sets, and a person's own themes are plain files they can write, share and choose",
-      "covers": [],
+      "covers": [
+        "themeIn"
+      ],
       "leaders": [
         {
           "who": "Vital Audio (the Vital synthesiser)",
-          "does": "A skin is a JSON file of hex colours that people write, share and load from the synth's Advanced panel, with an editor for it built in; hundreds are passed round its forum",
+          "does": "A skin is a JSON file of hex colours that people write, share and put in a folder of the synth's, with colours picked in the synth too; hundreds are passed round its forum",
           "source": "https://forum.vital.audio/t/how-to-make-your-own-skin-in-vital-a-free-skin/5602"
         },
         {
           "who": "Surge XT",
-          "does": "A skin is dropped on the window to install it; the menu reloads it, opens its folder and opens an inspector; there is a public library",
+          "does": "A skin is dropped on the window to install it; the menu reloads the one worn, looks through its folder again, opens the folder and opens an inspector; there is a public library",
           "source": "https://surge-synth-team.org/surge-xt/manual/main-menu/"
         }
       ],
-      "ours": "Every colour the kit's page draws with has a name, none is written where it is used, and what is chosen, what warns and what glows are jobs of their own. In our two themes chosen is ink and glow is nothing, so every picture of the kit is as it was to the pixel. A person's own theme is a JSON file of hex colours by job in a folder on their machine, with a base of ours for whatever it does not name; it is offered in Settings beside ours, for every plugin or for the one that is open alone, holds in every host, and one added or mended while an editor is open is taken within a couple of seconds. The folder is read with care: only plain colours reach the page (checked on both sides), a theme whose ink could not be read on its sheet or its glass is refused with how far apart they are, and files are held to a size and a number. What is written on the chosen colour is worked out, not asked for (docs/themes.md). A product may ship themes as its own (Plugin::THEMES), checked the same way and first in the list; it opens in the first of them until a person chooses. A theme is made on the page too: every job with its colour, picked or typed, drawn on the editor beside it at once, told in words when it could not be read, and kept as a file (Make a theme, in Settings). A button opens the folder. A level's zones stay the same in every theme, since they mean something, and the job called live has nothing that draws it yet.",
-      "verdict": "meets",
-      "looked": "2026-12-26",
+      "ours": "Every colour the kit's page draws with has a name, none is written where it is used, and what is chosen, what warns and what glows are jobs of their own. In our two themes chosen is ink and glow is nothing, so every picture of the kit is as it was to the pixel. A person's own theme is a JSON file of hex colours by job in a folder on their machine, with a base of ours for whatever it does not name; it is offered in Settings beside ours, for every plugin or for the one that is open alone, holds in every host, and one added or mended while an editor is open is taken within a couple of seconds. The folder is read with care: only plain colours reach the page (checked on both sides), a theme whose ink could not be read on its sheet or its glass is refused with how far apart they are, and files are held to a size and a number. What is written on the chosen colour is worked out, not asked for (docs/themes.md). A product may ship themes as its own (Plugin::THEMES), checked the same way and first in the list; it opens in the first of them until a person chooses. A theme is made on the page too: every job with its colour, picked or typed, drawn on the editor beside it at once, told in words when it could not be read, and kept as a file (Make a theme, in Settings). A button opens the folder. A level's zones stay the same in every theme, since they mean something, and the job called live has nothing that draws it yet. A theme's file let go of anywhere on an editor is kept and put on, as Surge takes a skin. Theirs can move and redraw every control where ours are colours and glow alone, and each has a library people have filled, which ours has not.",
+      "verdict": "exceeds",
+      "looked": "2026-12-27",
       "proof": [
         "in our own themes what is chosen is ink and nothing glows",
         "a theme sets what is chosen and its glow, and ink stays ink",
@@ -2574,7 +2641,23 @@
         "a_page_may_ask_for_the_themes_folder_and_names_no_other",
         "a theme is made on the page, seen as it is, and kept",
         "a_theme_being_made_is_shown_as_it_would_be_or_says_why_not",
-        "a_theme_made_on_the_page_is_kept_as_a_file_and_can_be_changed"
+        "a_theme_made_on_the_page_is_kept_as_a_file_and_can_be_changed",
+        "a theme let go of on an editor is kept and put on, or said not to be one",
+        "a theme is told from a preset by what its file says"
+      ],
+      "past": [
+        {
+          "what": "One whose words could not be read on its own ground is refused, with how far apart the two are. Neither says it looks",
+          "proof": "a_theme_whose_words_could_not_be_read_is_refused_with_how_far_apart_they_are"
+        },
+        {
+          "what": "A theme added or mended in the folder is worn by every open editor within a couple of seconds. Surge has a command to reload the one worn and another to look through the folder again",
+          "proof": "an_editor_is_told_the_themes_in_the_folder_beside_and_again_when_they_change"
+        },
+        {
+          "what": "One theme is worn by every plugin of ours, or one by a single plugin while the rest keep theirs. Each of theirs is one instrument, and neither has a line of others to dress",
+          "proof": "a plugin can have a theme of its own, and the others keep theirs"
+        }
       ]
     },
     {

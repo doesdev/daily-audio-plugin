@@ -15,7 +15,7 @@ import {
   alikeOf, clippedSays, clippedSince, clips, fanClips, leansOf, leansSays,
   eased, peakDb, sidesOf, STEREO_FADES, stereoTrail, trailInk,
   sweep, makeReadings, heardTo, foldsFor, packed, unpacked,
-  ALIKE_REMEMBERS, alikeTrace, fanOf, guardAt, spreadHz, spreadT,
+  themeIn, furthest, furthestBands, roundOf, zoneAt, ALIKE_REMEMBERS, alikeTrace, bandSaid, borderAt, bordersFrom, fanOf, guardAt, spreadHz, spreadT,
   bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept,
   bandsMean, FOLLOW_FROM, FOLLOW_TO, followEdgeAt, followEdges, followHeight,
   followNarrowed, followSays, followSnap, stillness,
@@ -1143,6 +1143,66 @@ test('what has clipped is counted from where it was last put back', (assert) => 
   assert.is(clippedSince(heard(back, 2)), 2)
   // One who says nothing of it has clipped nothing.
   assert.is(clippedSince(heard(EMPTY, undefined)), 0)
+  // What comes in is counted and put back apart from what goes out.
+  const both = reduce(EMPTY, {
+    type: 'signal', rate: 1, scale: 1, input: [], output: [], clipped: 4, clippedIn: 9
+  })
+  const put = reduce(both, { type: 'unclip', key: 'input' })
+  assert.deepEqual([clippedSince(both, 'input'), clippedSince(put, 'input'),
+    clippedSince(put)], [9, 0, 4])
+})
+
+test('the line round all the sound has done holds every bit of it', (assert) => {
+  // The middle alone, then one side alone: from a line up and down to
+  // the whole of the diamond.
+  const up = furthest(null, [0, 0, 1, 0, 0], 0.8)
+  assert.deepEqual(up, [0, 0, 0.8, 0, 0])
+  const both = furthest(up, [4, 0, 0, 0, 1], 0.5)
+  assert.deepEqual(both, [1, 0, 0.8, 0, 0.5])
+  const line = roundOf(both)
+  assert.is(line.length, 4)
+  const has = (x, y) => line.some(([a, b]) =>
+    Math.abs(a - x) < 1e-9 && Math.abs(b - y) < 1e-9)
+  ;[[0, 0.8], [0, -0.8], [1, 0], [-1, 0]].forEach(([x, y]) =>
+    assert.true(has(x, y), `${x}, ${y}`))
+})
+
+test('a theme is told from a preset by what its file says', (assert) => {
+  const theme = { name: 'Night', base: 'dark', colours: {} }
+  const cases = [
+    [JSON.stringify(theme), theme],
+    ['{"name":"Night","values":{}}', null],
+    ['{"colours":{}}', null], ['[1]', null], ['not one', null], [null, null]
+  ]
+  cases.forEach(([text, want]) => assert.deepEqual(themeIn(text), want))
+})
+
+test('the furthest a band went is its least alike and its most to one side', (assert) => {
+  const past = [
+    { at: 0, bands: [[1, 0], [0.5, -3], null, null, [0.2, 1]] },
+    { at: 1, bands: [[0.9, 0.2], [-0.4, 2], [0.1, -60], null, null] },
+    { at: 2, bands: null }
+  ]
+  assert.deepEqual(furthestBands(past),
+    [[0.9, 0.2], [-0.4, -3], [0.1, -60], null, [0.2, 1]])
+  assert.deepEqual(furthestBands([]), [null, null, null, null, null])
+})
+
+test('a mark stands in the segment its level is in, and nowhere for silence', (assert) => {
+  const at = (db) => zoneAt((db + 60) / 60)
+  const cases = [
+    [-42, [0, 0.5]], [-18, [1, 0.5]], [-9, [2, 0.5]], [-1.5, [4, 0.5]],
+    [-60, null], [-80, null]
+  ]
+  cases.forEach(([db, want]) => {
+    const got = at(db)
+    if (!want) return assert.is(got, null, `${db} dB`)
+    assert.is(got[0], want[0], `${db} dB`)
+    assert.true(Math.abs(got[1] - want[1]) < 1e-3, `${db} dB: ${got[1]}`)
+  })
+  // Over the top it is at the end of the last, and never in the lamp.
+  assert.is(zoneAt(1.2)[0], 4)
+  assert.is(zoneAt(null), null)
 })
 
 test('a count of clipped samples is said in few letters however long it is', (assert) => {
@@ -1248,6 +1308,47 @@ test('the number is remembered for ten seconds of sound', (assert) => {
   assert.deepEqual(alikeTrace(two, 0.2, 1), [{ at: 0.2, alike: 1 }])
   // Nothing measured is nothing kept.
   assert.is(alikeTrace(two, 2, null), two)
+  // Which way it leaned is kept with it, where that is said.
+  assert.deepEqual(alikeTrace([], 1, 0.5, -3),
+    [{ at: 1, alike: 0.5, leans: -3 }])
+})
+
+test('the bands of the Stereo sheet part where they were left, or as they come', (assert) => {
+  const come = bordersFrom(null)
+  assert.deepEqual(come.map(Math.round), [80, 317, 1262, 5024])
+  const cases = [
+    ['[60,200,2000,8000]', [60, 200, 2000, 8000]],
+    // Too few, out of order, too near, or no list at all.
+    ['[60,200,2000]', come],
+    ['[200,60,2000,8000]', come],
+    ['[60,80,2000,8000]', come],
+    ['{"a":1}', come],
+    ['not kept by us', come]
+  ]
+  cases.forEach(([kept, want]) =>
+    assert.deepEqual(bordersFrom(kept), want, kept))
+})
+
+test('a border of the Stereo sheet stops an octave from the next', (assert) => {
+  const from = [100, 400, 2000, 8000]
+  const cases = [
+    [1, spreadT(500), [100, 500, 2000, 8000]],
+    [1, spreadT(90), [100, 200, 2000, 8000]],
+    [1, spreadT(9000), [100, 1000, 2000, 8000]],
+    [0, -1, [40, 400, 2000, 8000]],
+    [3, 2, [100, 400, 2000, 10000]]
+  ]
+  cases.forEach(([k, t, want]) =>
+    assert.deepEqual(borderAt(from, k, t), want, `${k} to ${t}`))
+})
+
+test('a band is said in words to two figures', (assert) => {
+  const cases = [
+    [20, 79.6, '20 to 80 hertz'],
+    [317, 1262, '320 hertz to 1.3 kilohertz'],
+    [5024, 20000, '5 to 20 kilohertz']
+  ]
+  cases.forEach(([lo, hi, want]) => assert.is(bandSaid(lo, hi), want))
 })
 
 test('a fan is how far the sound reaches each way', (assert) => {

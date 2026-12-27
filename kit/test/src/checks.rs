@@ -2123,6 +2123,51 @@ pub fn the_guard_gives_back_what_it_takes<P: Plugin>() {
     );
 }
 
+/// A plugin with that guard lets an editor see what goes into it
+/// (`Block::guarded`), so that what it takes can be drawn: a bass on the
+/// left alone is half on the sides there, whatever is left of it going
+/// out. With the guard off, and in a render, nothing is kept.
+pub fn what_the_guard_takes_can_be_seen<P: Plugin>() {
+    let Some(guard) = setting::<P>(kit::SIDES_FROM) else {
+        return;
+    };
+    if P::INFO.audio_in < 2 || P::INFO.audio_out < 2 {
+        return;
+    }
+    let params = Spec::of::<P>().params;
+    let n = RATE as usize;
+    let low = |i: usize| 0.4 * (std::f32::consts::TAU * 40.0 * i as f32 / RATE).sin();
+    let input = [(0..n).map(low).collect::<Vec<f32>>(), vec![0.0; n]];
+    let seen = |hz: f64| {
+        let mut runner = Runner::<P>::new(RATE, 256);
+        let scope = std::sync::Arc::new(kit::Scope::default());
+        runner.watch(scope.clone());
+        for index in ["mix", "output", "gain_in"]
+            .into_iter()
+            .filter_map(setting::<P>)
+        {
+            runner.params[index] = params[index].normalized(0.0);
+        }
+        runner.params[guard] = params[guard].normalized(hz);
+        runner.render(&input, n, 256);
+        let (mut mid, mut side) = (Vec::new(), Vec::new());
+        scope.guarded.read(&mut mid, &mut side);
+        let power = |x: &[f32]| x.iter().map(|v| (*v as f64).powi(2)).sum::<f64>();
+        (scope.guarded.written(), power(&mid), power(&side))
+    };
+    let (written, mid, side) = seen(200.0);
+    assert!(
+        written >= n as u64 / 2,
+        "what goes into the guard is not seen: MidSide::watch is given nothing"
+    );
+    let share = side / (mid + side).max(1e-12);
+    assert!(
+        (share - 0.5).abs() < 0.05,
+        "a bass on the left is seen going into the guard with {share:.2} of it on the sides"
+    );
+    assert_eq!(seen(0.0).0, 0, "something is kept with the guard off");
+}
+
 /// Loaded through each format's own front door, it describes itself as
 /// its spec does and its state survives a save and a load; and what
 /// comes out of each is what comes out of the plugin itself.

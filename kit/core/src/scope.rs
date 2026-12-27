@@ -10,6 +10,7 @@ use crate::send::Sends;
 use crate::side::Reach;
 use crate::song::Song;
 use crate::{EqSet, Learn, Links, Param, Spec};
+use kit_dsp::Tap;
 use std::cell::Cell;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -162,6 +163,20 @@ pub struct Scope {
     // How many samples going out have ever clipped (`level::clips`),
     // each side's counted.
     clipped: AtomicU64,
+    // And how many coming in.
+    clipped_in: AtomicU64,
+    // How loud what comes in and what goes out are on average: the mean
+    // square of all their channels over the same third of a second.
+    means: [AtomicU64; 2],
+    /// The middle and the sides as they go into the guard for bass on
+    /// the sides, from a plugin that has one (`Block::guarded`).
+    pub guarded: Arc<Tap>,
+    // Where the bands the two sides are told apart in part, in hertz as
+    // bits, nought for where the kit has them: `part`.
+    borders: [AtomicU32; 4],
+    // How far back `alike` and `leans` look, in seconds as bits, where
+    // an editor says; nought for as they come.
+    looks_back: AtomicU32,
 }
 
 /// What the editor's page would have the next one know: the steps it
@@ -291,6 +306,11 @@ impl Default for Scope {
             right: AtomicU64::new(0),
             compared: AtomicU32::new(0),
             clipped: AtomicU64::new(0),
+            clipped_in: AtomicU64::new(0),
+            means: Default::default(),
+            guarded: Arc::new(Tap::new(LONG)),
+            borders: Default::default(),
+            looks_back: AtomicU32::new(0),
         }
     }
 }
@@ -578,7 +598,11 @@ impl Scope {
     /// from every sample, so it is a measurement and not a glance at
     /// the last few. Never allocates, locks or waits.
     pub fn compare(&self, frames: impl Iterator<Item = (f32, f32)>) {
-        let take = 1.0 - (-1.0 / (ALIKE_SECONDS * self.rate().max(1.0) as f64)).exp();
+        let seconds = match f32::from_bits(self.looks_back.load(Ordering::Relaxed)) {
+            set if set > 0.0 => set as f64,
+            _ => ALIKE_SECONDS,
+        };
+        let take = 1.0 - (-1.0 / (seconds * self.rate().max(1.0) as f64)).exp();
         let read = |sum: &AtomicU64| f64::from_bits(sum.load(Ordering::Relaxed));
         let (mut both, mut left, mut right) =
             (read(&self.both), read(&self.left), read(&self.right));
@@ -592,6 +616,15 @@ impl Scope {
         self.left.store(left.to_bits(), Ordering::Relaxed);
         self.right.store(right.to_bits(), Ordering::Relaxed);
         self.compared.store(1, Ordering::Release);
+    }
+
+    /// How far back `alike` and `leans` look from now on, as an editor
+    /// was told: from a twentieth of a second to ten. Anything else is
+    /// not heeded.
+    pub fn look_back(&self, seconds: f32) {
+        if (0.05..=10.0).contains(&seconds) {
+            self.looks_back.store(seconds.to_bits(), Ordering::Relaxed);
+        }
     }
 
     /// How alike the left and the right going out are, from minus
@@ -626,12 +659,65 @@ impl Scope {
         Some((db as f32).clamp(-MOST_LEANS, MOST_LEANS))
     }
 
-    /// From the audio thread, once a block: how many samples of it
-    /// clipped. Never allocates, locks or waits.
-    pub fn clip(&self, samples: u64) {
-        if samples > 0 {
-            self.clipped.fetch_add(samples, Ordering::Relaxed);
+    /// From the audio thread, once a block: how many samples of what
+    /// came in clipped, and how many of what goes out. Never allocates,
+    /// locks or waits.
+    pub fn clip(&self, came: u64, went: u64) {
+        for (count, more) in [(&self.clipped_in, came), (&self.clipped, went)] {
+            if more > 0 {
+                count.fetch_add(more, Ordering::Relaxed);
+            }
         }
+    }
+
+    /// From the audio thread, once a block: each frame's mean square,
+    /// of what came in and of what goes out, for how loud they are on
+    /// average. Never allocates, locks or waits.
+    pub fn average(&self, frames: impl Iterator<Item = [f32; 2]>) {
+        let take = 1.0 - (-1.0 / (ALIKE_SECONDS * self.rate().max(1.0) as f64)).exp();
+        let mut sums = [0, 1].map(|k| f64::from_bits(self.means[k].load(Ordering::Relaxed)));
+        for frame in frames {
+            for (sum, now) in sums.iter_mut().zip(frame) {
+                *sum += (now as f64 - *sum) * take;
+            }
+        }
+        for (kept, sum) in self.means.iter().zip(sums) {
+            kept.store(sum.to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    /// How loud what comes in and what goes out are on average over the
+    /// last third of a second, in dB under full scale, as a square wave
+    /// at it is nought. No less than -120.
+    pub fn averages(&self) -> [f32; 2] {
+        [0, 1].map(|k| {
+            let mean = f64::from_bits(self.means[k].load(Ordering::Relaxed));
+            (10.0 * mean.max(1e-12).log10()) as f32
+        })
+    }
+
+    /// How many samples coming in have ever clipped, as `clipped`.
+    pub fn clipped_in(&self) -> u64 {
+        self.clipped_in.load(Ordering::Relaxed)
+    }
+
+    /// From the editor: where the five bands it tells the two sides
+    /// apart in part, in hertz. Taken only if they rise and are in what
+    /// is heard; how it is looked at, and no setting.
+    pub fn part(&self, borders: [f32; 4]) {
+        let rises = borders.windows(2).all(|pair| pair[0] < pair[1]);
+        if rises && borders.iter().all(|hz| (20.0..=20_000.0).contains(hz)) {
+            for (kept, hz) in self.borders.iter().zip(borders) {
+                kept.store(hz.to_bits(), Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// Where they part, or `None` for where the kit has them.
+    pub fn parted(&self) -> Option<[f32; 4]> {
+        let at = |k: usize| f32::from_bits(self.borders[k].load(Ordering::Relaxed));
+        let borders = [0, 1, 2, 3].map(at);
+        borders.iter().all(|hz| *hz > 0.0).then_some(borders)
     }
 
     /// How many samples going out have ever clipped. An editor takes it
@@ -703,6 +789,23 @@ mod tests {
         let (mut input, mut output) = (Vec::new(), Vec::new());
         scope.latest(n, &mut input, &mut output);
         (input, output)
+    }
+
+    #[test]
+    fn the_bands_part_where_they_are_told_to_and_nowhere_senseless() {
+        let scope = Scope::default();
+        assert_eq!(scope.parted(), None);
+        for odd in [
+            [100.0, 90.0, 1000.0, 2000.0],
+            [10.0, 90.0, 1000.0, 2000.0],
+            [100.0, 200.0, 1000.0, f32::NAN],
+            [100.0, 200.0, 1000.0, 30_000.0],
+        ] {
+            scope.part(odd);
+            assert_eq!(scope.parted(), None, "{odd:?}");
+        }
+        scope.part([60.0, 200.0, 2_000.0, 8_000.0]);
+        assert_eq!(scope.parted(), Some([60.0, 200.0, 2_000.0, 8_000.0]));
     }
 
     #[test]
@@ -859,6 +962,31 @@ mod tests {
         assert!(scope.alike().unwrap() > 0.5, "{:?}", scope.alike());
         scope.compare((0..12_000).map(|i| (0.0, tone(i))));
         assert!(scope.alike().unwrap() < -0.2, "{:?}", scope.alike());
+    }
+
+    #[test]
+    fn how_far_back_the_readings_look_is_a_persons_to_say() {
+        // The same on both, then a quarter of a second upside down on
+        // one: soon believed, or hardly noticed.
+        let after = |seconds: Option<f32>| {
+            let scope = Scope::default();
+            scope.set_rate(48_000.0);
+            if let Some(seconds) = seconds {
+                scope.look_back(seconds);
+            }
+            let tone = |i: usize| (i as f32 * 0.05).sin();
+            scope.compare((0..960_000).map(|i| (tone(i), 0.0)));
+            scope.compare((0..12_000).map(|i| (0.0, tone(i))));
+            scope.alike().unwrap()
+        };
+        assert!(after(Some(0.1)) < -0.7);
+        assert!(after(Some(3.0)) > 0.8);
+        // As it comes is a third of a second, and what makes no sense
+        // leaves it so.
+        assert!((after(Some(0.3)) - after(None)).abs() < 1e-3);
+        for senseless in [0.0, -1.0, 60.0, f32::NAN] {
+            assert_eq!(after(Some(senseless)), after(None));
+        }
     }
 
     #[test]

@@ -10,7 +10,9 @@ use crate::plugin::key_rows;
 use crate::send::{self, Post};
 use crate::side::Back;
 use crate::{Around, BANDS, EqSet, KEY_HEAR, Less, Param, Plugin, Scope, Spec, Wants};
-use kit_dsp::{Alone, BandMix, EQ_WALL, EqBand, EqShape, FollowBands, OF_LEFT, OF_RIGHT, Part};
+use kit_dsp::{
+    Alone, BandMix, EQ_WALL, EqBand, EqShape, FollowBands, OF_LEFT, OF_RIGHT, Part, Tap,
+};
 use std::any::Any;
 use std::sync::Arc;
 
@@ -191,6 +193,7 @@ pub struct Block<'a> {
     around: [Option<&'a Around>; 2],
     written: u64,
     hearing: u32,
+    guarded: Option<&'a Arc<Tap>>,
     // Where the bands in front of what is followed start, if it has
     // them.
     bands: Option<usize>,
@@ -279,6 +282,13 @@ impl Block<'_> {
     /// Never a setting (`Scope::hear`).
     pub fn hearing_guard(&self) -> bool {
         (self.hearing >> 8) & 0xff == HEARS_GUARD
+    }
+
+    /// Where an editor sees the two halves as they go into the guard for
+    /// bass on the sides, for `kit_dsp::MidSide::watch`: nothing in a
+    /// render, which nobody is looking at.
+    pub fn guarded(&self) -> Option<&Arc<Tap>> {
+        self.guarded
     }
 
     /// Whether what the editor wants heard is not the sound round
@@ -870,8 +880,16 @@ impl<P: Plugin> Runner<P> {
             }
             scope.push(mixed(&self.ins, k), mixed(&self.outs, k), apart(k))
         });
-        let clipped = |buf: &Vec<f32>| buf[..n].iter().filter(|x| level::clips(**x)).count();
-        scope.clip(self.outs.iter().map(clipped).sum::<usize>() as u64);
+        let clipped = |bufs: &[Vec<f32>]| {
+            let of = |buf: &Vec<f32>| buf[..n].iter().filter(|x| level::clips(**x)).count();
+            bufs.iter().map(of).sum::<usize>() as u64
+        };
+        scope.clip(clipped(&self.ins), clipped(&self.outs));
+        let square = |bufs: &[Vec<f32>], k: usize| {
+            let sum: f32 = bufs.iter().map(|buf| buf[k] * buf[k]).sum();
+            sum / bufs.len().max(1) as f32
+        };
+        scope.average((0..n).map(|k| [square(&self.ins, k), square(&self.outs, k)]));
         if self.outs.len() == 2 {
             scope.compare((0..n).map(|k| (mixed(&self.outs, k), apart(k))));
         }
@@ -1101,6 +1119,10 @@ impl<P: Plugin> Runner<P> {
             written: self.scope.as_ref().map_or(0, |scope| scope.written()),
             // A render to a file is the whole sound, whatever an
             // editor left open is listening to.
+            guarded: match (&self.scope, self.rendering) {
+                (Some(scope), false) => Some(&scope.guarded),
+                _ => None,
+            },
             hearing: match (&self.scope, self.rendering) {
                 (Some(scope), false) => scope.hearing(),
                 _ => 0,
@@ -2164,9 +2186,34 @@ mod tests {
             assert_eq!(scope.clipped(), 0);
             runner.render(&[left.clone(), right.clone()], 1000, block);
             assert_eq!(scope.clipped(), 4, "in blocks of {block}");
+            // One of them was over as it came in.
+            assert_eq!(scope.clipped_in(), 1, "in blocks of {block}");
             // And on from there.
             runner.render(&[left.clone(), right.clone()], 1000, block);
             assert_eq!(scope.clipped(), 8, "in blocks of {block}");
+            assert_eq!(scope.clipped_in(), 2, "in blocks of {block}");
+        }
+    }
+
+    #[test]
+    fn how_loud_it_is_on_average_is_measured_both_ways_from_every_sample() {
+        // A tone at half of full scale is 9 dB under a square wave at
+        // it, and one side alone 3 less. `Double` puts 6 on.
+        let tone: Vec<f32> = (0..96_000).map(|i| 0.5 * (i as f32 * 0.05).sin()).collect();
+        let quiet = vec![0.0; 96_000];
+        for (right, want) in [(&tone, -9.03), (&quiet, -12.04)] {
+            for block in [16, 64] {
+                let scope = Arc::new(Scope::default());
+                let mut runner = Runner::<Double>::new(48_000.0, 64);
+                runner.watch(scope.clone());
+                runner.render(&[tone.clone(), right.clone()], 96_000, block);
+                let [came, went] = scope.averages();
+                assert!((came - want).abs() < 0.1, "{came} coming in");
+                assert!((went - want - 6.02).abs() < 0.1, "{went} going out");
+                // And silence is as far down as is told.
+                runner.render(&[quiet.clone(), quiet.clone()], 96_000, block);
+                assert!(scope.averages().iter().all(|db| *db < -30.0));
+            }
         }
     }
 

@@ -468,6 +468,15 @@ export const zoneFills = (level) => {
   })
 }
 
+// Where along them a level stands: which one, and how far through it, or
+// null at the foot, where a mark would say nothing.
+export const zoneAt = (level) => {
+  if (level === null || level <= 0) return null
+  const fills = zoneFills(Math.min(level, 1 - 1e-6))
+  const i = fills.findLastIndex((fill) => fill > 0)
+  return [i, fills[i]]
+}
+
 // The name of the segment a level has reached.
 export const zoneOf = (level) => {
   const db = clamp(level) * 60 - 60
@@ -893,6 +902,12 @@ export const PREFS = {
   // Which of the levels in it are drawn: both, one of them, or what
   // was taken from the one to make the other.
   shown: ['In and out', 'In', 'Out', 'Taken'],
+  // Whether what hangs from its ceiling is, and where it has one, the
+  // loudness under it: away, the rest has its room.
+  taken: ['Shown', 'Away'],
+  loud: ['Shown', 'Away'],
+  // How far back the two stereo readings look.
+  back: ['0.1 s', '0.3 s', '1 s', '3 s'],
   // What the room of a full screen goes to.
   screen: ['Picture', 'Everything']
 }
@@ -905,6 +920,9 @@ export const PREF_DEFAULTS = {
   before: 'Shown',
   zoom: '1x',
   shown: 'In and out',
+  taken: 'Shown',
+  loud: 'Shown',
+  back: '0.3 s',
   screen: 'Picture'
 }
 
@@ -1331,21 +1349,58 @@ export const ALIKE_REMEMBERS = 10
 // The trace with the newest reading added, `at` seconds into the
 // sound, and what is older than it remembers let go. A time that has
 // gone back is another run of sound; nothing measured adds nothing.
-export const alikeTrace = (trace, at, alike) => {
+export const alikeTrace = (trace, at, alike, leans) => {
   if (alike === null || alike === undefined) return trace
   const last = trace[trace.length - 1]
   const before = last && at < last.at ? [] : trace
   return [
     ...before.filter((moment) => at - moment.at < ALIKE_REMEMBERS),
-    { at, alike }
+    { at, alike, ...(leans === undefined ? {} : { leans }) }
   ]
 }
+
+// The furthest each band went over the same ten seconds: the least alike
+// its sides were, and the most either was the louder by. `past` is
+// `{ at, bands }`, and a band that said nothing throughout is null.
+export const furthestBands = (past) => [0, 1, 2, 3, 4].map((i) => {
+  const said = past.map(({ bands }) => bands?.[i]).filter(Boolean)
+  return said.length
+    ? [Math.min(...said.map(([alike]) => alike)),
+        said.map(([, leans]) => leans)
+          .reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a))]
+    : null
+})
 
 // The other way to draw left against right: how far the sound reaches
 // in each of `rays` directions, from hard left through straight up,
 // the middle, to hard right. A sample and its opposite lie on one
 // line through the middle, so they are one direction. It is read at a
 // glance and it loses the shape, which is what the dots are for.
+// A record of the furthest it has reached that way in all, kept as the
+// picture was drawn at the time: `by` is how much it was drawn up by.
+export const furthest = (record, reach, by) =>
+  reach.map((far, ray) => Math.max(record?.[ray] ?? 0, Math.min(1, far * by)))
+// The line drawn round all of that, as across and up: nothing the sound
+// did lies outside it, and one stray sample is a corner and no spike.
+export const roundOf = (record) => {
+  const half = record.map((far, ray) => {
+    const a = (ray / (record.length - 1) - 0.5) * Math.PI
+    return [Math.sin(a) * far, Math.cos(a) * far]
+  })
+  const points = [...half, ...half.map(([x, y]) => [-x, -y])]
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  // Turns right, or not at all, at the last but one: it is inside.
+  const inside = ([a, b], [c, d], [e, f]) =>
+    (c - a) * (f - b) - (d - b) * (e - a) <= 1e-12
+  const side = (all) => all.reduce((line, point) => {
+    const kept = [...line]
+    while (kept.length > 1 && inside(kept.at(-2), kept.at(-1), point)) {
+      kept.pop()
+    }
+    return [...kept, point]
+  }, []).slice(0, -1)
+  return [...side(points), ...side([...points].reverse())]
+}
 export const fanOf = (output, side, rays = 61) => {
   const reach = new Array(rays).fill(0)
   output.forEach((m, i) => {
@@ -1852,6 +1907,8 @@ export const EMPTY = {
   // How many samples had clipped when the count was last put back: the
   // host counts them all from when the editor opened.
   clippedFrom: 0,
+  // The same of what comes in.
+  clippedInFrom: 0,
   // MIDI learn, where the host side has it: { waiting, map }, the id
   // of the setting waiting for a controller and each setting's
   // controller by its id. Null until the host says.
@@ -1885,9 +1942,21 @@ const aroundOf = (told) => Object.fromEntries(Object.entries(told)
   }))
 
 // How many samples of what goes out have clipped since the count was
-// last put back.
-export const clippedSince = ({ signal, clippedFrom }) =>
-  (signal?.clipped ?? 0) - clippedFrom
+// last put back, or of what comes in, by the key of its meter: what is
+// counted, and where it was put back.
+const CLIPS = {
+  level: ['clipped', 'clippedFrom'],
+  input: ['clippedIn', 'clippedInFrom']
+}
+// How loud that is on average, in dB, or null where nothing says.
+const meanOf = (state, key) => {
+  const at = ['input', 'level'].indexOf(key)
+  return state.signal?.means?.[at] ?? null
+}
+export const clippedSince = (state, key = 'level') => {
+  const [count, from] = CLIPS[key]
+  return (state.signal?.[count] ?? 0) - state[from]
+}
 
 // A count of them, in few letters however long it is.
 export const clippedSays = (count) => {
@@ -1911,10 +1980,12 @@ export const reduce = (state, msg) => {
   if (msg.type === 'signal') {
     const real = (samples) => samples.map((v) => v / msg.scale)
     const clipped = msg.clipped ?? 0
+    const came = msg.clippedIn ?? 0
     return {
       ...state,
       // A count that has gone back is another run of sound.
       clippedFrom: clipped < state.clippedFrom ? 0 : state.clippedFrom,
+      clippedInFrom: came < state.clippedInFrom ? 0 : state.clippedInFrom,
       signal: {
         rate: msg.rate,
         input: real(msg.input),
@@ -1926,12 +1997,24 @@ export const reduce = (state, msg) => {
         // Which way they lean, and how many samples have clipped.
         ...(msg.leans === undefined ? {} : { leans: msg.leans }),
         ...(msg.clipped === undefined ? {} : { clipped }),
+        ...(msg.clippedIn === undefined ? {} : { clippedIn: came }),
+        // How loud the two are on average, coming in and going out, in dB.
+        ...(msg.means ? { means: msg.means } : {}),
+        // How many had before the editor opened.
+        ...(msg.clippedShut ? { clippedShut: msg.clippedShut } : {}),
         ...(msg.at === undefined ? {} : { at: msg.at }),
         // How much of each step of pitch is on the sides, which comes
         // with some of the sound and stands until it comes again.
         ...(msg.spread
           ? { spread: msg.spread.map((v) => (v < 0 ? null : v / 1000)) }
           : state.signal?.spread ? { spread: state.signal.spread } : {}),
+        // And how much was before the guard for bass on the sides, while
+        // that is at work.
+        ...(msg.spread
+          ? msg.before
+            ? { before: msg.before.map((v) => (v < 0 ? null : v / 1000)) }
+            : {}
+          : state.signal?.before ? { before: state.signal.before } : {}),
         // And with it how alike the two sides are in each of five bands
         // and which is the louder: [alike, leans], or null for silence.
         ...(msg.bands
@@ -1949,7 +2032,8 @@ export const reduce = (state, msg) => {
     }
   }
   if (msg.type === 'unclip') {
-    return { ...state, clippedFrom: state.signal?.clipped ?? 0 }
+    const [count, from] = CLIPS[msg.key ?? 'level']
+    return { ...state, [from]: state.signal?.[count] ?? 0 }
   }
   if (msg.type === 'learn') {
     return {
@@ -2424,18 +2508,38 @@ const meterHandle = (store, index) => ({
     return says[meters[index]?.key] ?? null
   },
   get text () { return this.named ?? store.get().levelTexts[index] ?? '' },
-  // For the level of what goes out, which is what is counted: how many
-  // samples have clipped since that was put back. Null for any other.
+  // For the levels of what goes out and of what comes in, which are
+  // counted: how many samples have clipped since that was put back. Null
+  // for any other.
   get clipped () {
-    const { meters } = store.get()
-    return meters[index]?.key === 'level' ? clippedSince(store.get()) : null
+    const { key } = store.get().meters[index] ?? {}
+    return CLIPS[key] ? clippedSince(store.get(), key) : null
   },
-  putBack: () => store.receive({ type: 'unclip' }),
+  // How many of what goes out had before the editor opened.
+  get clippedShut () {
+    const { meters, signal } = store.get()
+    return meters[index]?.key === 'level' ? signal?.clippedShut ?? 0 : 0
+  },
+  // How loud it is on average over a third of a second, on the scale of
+  // `value`; null where nothing says.
+  get mean () {
+    const { key } = store.get().meters[index] ?? {}
+    const db = meanOf(store.get(), key)
+    return db === null ? null : clamp((db + 60) / 60)
+  },
+  putBack: () => {
+    const { key } = store.get().meters[index]
+    store.receive({ type: 'unclip', key })
+  },
   on: (fn) => store.on((s, prev) => {
     const key = s.meters[index]?.key
     const renamed = s.says[key] !== prev.says[key]
-    const counted = key === 'level' && clippedSince(s) !== clippedSince(prev)
-    if (s.peaks[index] !== prev.peaks[index] || renamed || counted) fn()
+    const counted = CLIPS[key] &&
+      clippedSince(s, key) !== clippedSince(prev, key)
+    const evened = meanOf(s, key) !== meanOf(prev, key)
+    if (s.peaks[index] !== prev.peaks[index] || renamed || counted || evened) {
+      fn()
+    }
   })
 })
 
@@ -2552,6 +2656,7 @@ const holdPrefs = (next) => {
   prefs = prefsFor(next)
   try { window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)) } catch {}
   applyPrefs()
+  window.dispatchEvent(new Event('kit-prefs'))
 }
 
 const setPref = (key, choice) => {
@@ -2983,6 +3088,8 @@ export const mount = (build, opts = {}) => {
       shown: {
         all: PREFS.shown,
         now: () => prefs.shown,
+        taken: () => prefs.taken === 'Shown',
+        loud: () => prefs.loud === 'Shown',
         pick: (shown) => setPref('shown', shown)
       },
       zoom: {
@@ -3292,6 +3399,14 @@ const showTip = (anchor, said) => {
 // Gives `el` a tooltip: `say(help)` is `{ title, text }`, or nothing
 // for none; `help` is whether help is on. A press puts it away.
 const tips = new WeakMap()
+const tipOpens = new WeakMap()
+// The nearest thing round `el` that has a tooltip.
+const tipRound = (el) => {
+  for (let at = el.parentElement; at; at = at.parentElement) {
+    if (tips.has(at)) return at
+  }
+  return null
+}
 const tipped = (el, say) => {
   tips.set(el, say)
   const open = () => {
@@ -3302,12 +3417,19 @@ const tipped = (el, say) => {
       if (said) showTip(el, said)
     }, help ? 120 : 450)
   }
+  tipOpens.set(el, open)
   el.addEventListener('pointerenter', open)
   el.addEventListener('focusin', () => {
     if (el.matches(':focus-visible')) open()
   })
   ;['pointerleave', 'pointerdown', 'focusout'].forEach((name) =>
     el.addEventListener(name, hideTip))
+  // Off one thing and still on the one it stands in, which the pointer
+  // never left and so does not enter again.
+  el.addEventListener('pointerleave', ({ relatedTarget }) => {
+    const round = tipRound(el)
+    if (round?.contains(relatedTarget)) tipOpens.get(round)()
+  })
   return el
 }
 
@@ -3757,8 +3879,10 @@ export const toggle = (handle, opts = {}) => {
 // lit until clicked, or put out by a key. The number takes its
 // segment's colour from yellow up, and keeps it for as long as a peak
 // is held; over full scale it says how far over. The level of what goes
-// out also says how many samples have clipped, beside its name, and the
-// press that puts the lamp out puts the count back with it.
+// out, and that of what comes in, also say how many samples have clipped,
+// beside the name, and the press that puts the lamp out puts the count
+// back with it. In the bars of those two a mark stands where the average
+// over a third of a second is, so how far the peaks stand over it is seen.
 const samplesSaid = (count) =>
   (count ? `, ${count} ${count === 1 ? 'sample' : 'samples'}` : '')
 export const meter = (handle, opts = {}) => {
@@ -3773,8 +3897,12 @@ export const meter = (handle, opts = {}) => {
     : h(`i.kit-segment.kit-zone-${name}`)))
   const counted = handle.clipped === null ? '' : h('span.kit-clipped')
   const lamp = segments.at(-1)
-  helped(lamp, 'Clipped', 'Lit once this has gone over the top, and it stays ' +
-    'lit until you press it.')
+  helped(lamp, 'Clipped', () =>
+    'Lit once this has gone over the top, and it stays lit until you ' +
+    'press it.' + (handle.clippedShut
+      ? ` Before this window opened${samplesSaid(handle.clippedShut)} ` +
+        'had clipped.'
+      : ''))
   lamp.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
@@ -3794,7 +3922,14 @@ export const meter = (handle, opts = {}) => {
   h('span.kit-title', {}, opts.title ?? handle.row.short),
   counted,
   out,
-  h('div.kit-segments', {}, segments))
+  handle.mean === undefined
+    ? h('div.kit-segments', {}, segments)
+    : helped(h('div.kit-segments', {}, segments), title, () =>
+      'The bar is the peak, and the number the highest of it lately.' +
+      (handle.mean === null
+        ? ''
+        : ' The mark in the bar is the average over a third of a second: ' +
+          'the further the bar runs past it, the more it moves.')))
   let hold = { level: 0, at: 0 }
   let said = handle.text
   let named = handle.named !== null
@@ -3804,9 +3939,16 @@ export const meter = (handle, opts = {}) => {
   let shown = 0
   let last = 0
   let falling = null
-  const bar = () => zoneFills(shown).forEach((fill, i) => {
-    segments[i].style.setProperty('--fill', String(Number(fill.toFixed(3))))
-  })
+  const bar = () => {
+    zoneFills(shown).forEach((fill, i) => {
+      segments[i].style.setProperty('--fill', String(Number(fill.toFixed(3))))
+    })
+    const [on, by] = zoneAt(handle.mean) ?? []
+    segments.forEach((segment, i) => {
+      segment.toggleAttribute('data-mean', i === on)
+      if (i === on) segment.style.setProperty('--mean', by.toFixed(3))
+    })
+  }
   const fall = (now) => {
     falling = null
     const seconds = last ? (now - last) / 1000 : 0
@@ -6375,8 +6517,36 @@ const pastePreset = async (ui) => {
   takePreset(ui, text || clip)
 }
 
+// What a theme's file says, or null for one of anything else.
+export const themeIn = (text) => {
+  try {
+    const theme = JSON.parse(text)
+    const has = theme?.colours && typeof theme.colours === 'object' &&
+      typeof theme.name === 'string'
+    return has ? theme : null
+  } catch { return null }
+}
+
+// One let go of on the editor is kept with a person's own and put on, or
+// the host says why it is not one. It goes over nothing: one of its name
+// there already is said.
+const takeTheme = (ui, theme) => {
+  if (document.querySelector('.kit-theme-keep')) {
+    return ui.hint('Not taken', 'Keep or cancel the theme being made first.')
+  }
+  making.hear = (msg) => {
+    making.hear = () => {}
+    if (!msg.saved) return ui.hint('Not taken', stopped(msg.why ?? ''))
+    setTheme(msg.saved)
+    window.dispatchEvent(new Event('kit-choices'))
+    ui.hint(msg.saved, 'Added to your themes, for every plugin of ours.')
+  }
+  post({ type: 'theme-save', theme, over: null })
+}
+
 // A preset's file let go of anywhere on the editor is loaded and not
-// saved. No file is ever opened in the page's place.
+// saved, and a theme's is kept and put on. No file is ever opened in the
+// page's place.
 const takesFiles = (ui) => {
   const files = (event) => event.dataTransfer?.types.includes('Files')
   window.addEventListener('dragover', (event) => {
@@ -6388,8 +6558,11 @@ const takesFiles = (ui) => {
     if (!files(event)) return
     event.preventDefault()
     const [file] = event.dataTransfer.files
-    // A preset is a few thousand letters. What is far longer is not one.
-    takePreset(ui, file && file.size < 1e6 ? await file.text() : null)
+    // Either is a few thousand letters. What is far longer is neither.
+    const text = file && file.size < 1e6 ? await file.text() : null
+    const theme = themeIn(text)
+    if (theme) takeTheme(ui, theme)
+    else takePreset(ui, text)
   })
 }
 
@@ -6742,6 +6915,10 @@ const settingsPanel = (ui) => () => {
           ]),
       ['Motion', 'Whether anything eases', PREFS.motion, prefs.motion,
         (pick) => setPref('motion', pick)],
+      ...(ui.stereo.read
+        ? [['Stereo readings', 'How far back Alike and Leans look',
+            PREFS.back, prefs.back, (pick) => setPref('back', pick)]]
+        : []),
       // Only where there is an equaliser to draw it on.
       ...(['eq', 'pre', 'post'].some((set) => ui.p[`${set}1_on`])
         ? [['Before the equaliser', 'A dash where each pitch stood going in',
@@ -6754,6 +6931,18 @@ const settingsPanel = (ui) => () => {
         ? [['Levels drawn', 'What a picture of a limiter is of', PREFS.shown,
             prefs.shown, (pick) => {
               setPref('shown', pick)
+              window.dispatchEvent(new Event('kit-touch'))
+            }],
+          ['What was taken', 'What hangs from the ceiling there',
+            PREFS.taken, prefs.taken, (pick) => {
+              setPref('taken', pick)
+              window.dispatchEvent(new Event('kit-touch'))
+            }]]
+        : []),
+      ...(ui.shown.hasLoud
+        ? [['Loudness', 'The lane for it under the ceiling', PREFS.loud,
+            prefs.loud, (pick) => {
+              setPref('loud', pick)
               window.dispatchEvent(new Event('kit-touch'))
             }]]
         : [])
@@ -9177,12 +9366,24 @@ const alike = (ui) => {
     const open = document.querySelector('.kit-sheet')?.dataset.panel
     button.setAttribute('aria-pressed', String(open === 'stereo'))
   })
+  // The plugin's side does the sum, so it is told how far back to look:
+  // as it comes, there is nothing to say.
+  ui.stereo.read = true
+  let back = PREF_DEFAULTS.back
+  const tellBack = () => {
+    if (!el.isConnected || prefs.back === back) return
+    back = prefs.back
+    post({ type: 'look-back', seconds: parseFloat(back) })
+  }
+  window.addEventListener('kit-prefs', tellBack)
+  requestAnimationFrame(tellBack)
   stereoFeed(ui, el, (now) => {
     const at = now?.alike ?? null
     if (now) {
       const { stereo } = ui
       stereo.at = soundAt(now.signal, stereo.at)
-      stereo.trace = alikeTrace(stereo.trace, stereo.at, now.alike)
+      stereo.trace = alikeTrace(
+        stereo.trace, stereo.at, now.alike, now.leans)
     }
     dot.hidden = at === null
     dot.style.setProperty('--at', String(((at ?? 0) + 1) / 2))
@@ -9274,6 +9475,17 @@ const stereoPicture = (ui, view) => {
   }, canvas)
   let trail = []
   let gain = null
+  // The furthest it has reached each way since the sheet was opened, as
+  // a faint line round all of it.
+  let ever = null
+  const round = (ctx, ink, x, y, r) => {
+    ctx.strokeStyle = ink('--ink')
+    ctx.lineWidth = 1
+    ctx.lineJoin = 'round'
+    ctx.globalAlpha = 0.35
+    stroke(ctx, roundOf(ever).map(([a, up]) => [x + a * r, y - up * r]), true)
+    ctx.globalAlpha = 1
+  }
   // Up is the middle and across the sides, the left to the left: full
   // scale on one side alone reaches the edge. It shows a shape, not a
   // level, which the figures beside it give: the loudest point is
@@ -9297,6 +9509,7 @@ const stereoPicture = (ui, view) => {
     ctx.fillText('R', c + r / 2 + 6, c - r / 2 - 2)
     const newest = trail[trail.length - 1]
     if (!newest) return
+    if (ever) round(ctx, ink, c, c, r)
     const clipped = []
     ctx.fillStyle = ink('--ink')
     trail.forEach((moment) => {
@@ -9378,6 +9591,14 @@ const stereoPicture = (ui, view) => {
         stroke(ctx, [[cx, cy], out(ray, Math.min(1, far * by), reach.length)])
       })
     }
+    if (ever) {
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(0, 0, size, cy)
+      ctx.clip()
+      round(ctx, ink, cx, cy, r)
+      ctx.restore()
+    }
     rays(been, 0.22)
     rays(fans[fans.length - 1].reach, 0.8, marked)
     ctx.globalAlpha = 1
@@ -9394,7 +9615,13 @@ const stereoPicture = (ui, view) => {
       // remembers is not redrawn at a new size every time.
       const far = newest.output.reduce((top, m, i) =>
         Math.max(top, Math.abs(m) + Math.abs(newest.side[i] ?? 0)), 0)
-      gain = eased(gain, Math.min(40, 0.85 / Math.max(far, 1e-6)), 0.25)
+      const fits = Math.min(40, 0.85 / Math.max(far, 1e-6))
+      gain = eased(gain, fits, 0.25)
+      // By what fits it and not what it is eased to, so it never lies
+      // outside the picture's edge.
+      if (far > 0) {
+        ever = furthest(ever, fanOf(newest.output, newest.side), fits)
+      }
     } else {
       gain = null
     }
@@ -9404,6 +9631,9 @@ const stereoPicture = (ui, view) => {
       : 'Left against right: nothing is playing')
     ask()
   })
+  helped(el, 'Left against right', 'Straight up is the middle, across is ' +
+    'the sides alone, and the dashed lines are the left and the right. The ' +
+    'faint line is round all the sound has done since you opened this.')
   return [el, ask]
 }
 
@@ -9458,6 +9688,49 @@ const stereoTrace = (ui) => {
   return el
 }
 
+// Which side has been the louder over the same ten seconds: the line on
+// the glass turned upright, the left over the middle and the right under
+// it, twelve dB to each edge.
+const leansTrace = (ui) => {
+  const canvas = h('canvas')
+  const el = h('div.kit-stereo-strip.kit-stereo-trace.kit-leans-trace', {},
+    h('div.kit-strip-name', {},
+      h('span', {}, 'Leans, the last ten seconds'), h('span', {}, 'now')),
+    h('div.kit-strip-room', { role: 'img' }, canvas))
+  const room = el.lastChild
+  const seen = () => ui.stereo.trace
+    .filter(({ leans }) => leans !== undefined && leans !== null)
+  const ask = drawn(el, canvas, (ctx, w, high, ink) => {
+    const y = (db) =>
+      high / 2 + clamp(db / LEANS_SHOWN, -1, 1) * (high / 2 - 3)
+    ctx.lineWidth = 1
+    ctx.strokeStyle = ink('--track')
+    stroke(ctx, [[0, y(0)], [w, y(0)]])
+    ctx.fillStyle = ink('--soft')
+    ctx.font = '10px ' + ink('--font')
+    ctx.fillText('L', 0, 10)
+    ctx.fillText('R', 0, high - 3)
+    const trace = seen()
+    const newest = trace[trace.length - 1]
+    if (!newest) return
+    ctx.strokeStyle = ink('--ink')
+    ctx.lineWidth = 1.5
+    ctx.lineJoin = 'round'
+    stroke(ctx, trace.map(({ at, leans }) =>
+      [w - (newest.at - at) / ALIKE_REMEMBERS * w, y(leans)]))
+  })
+  ui.store.on((state, prev) => {
+    if (state.signal === prev.signal || !el.isConnected) return
+    const all = seen().map(({ leans }) => leans)
+    room.setAttribute('aria-label', all.length
+      ? 'Which side has been the louder over the last ten seconds: from ' +
+        `${leansSays(Math.min(...all))} to ${leansSays(Math.max(...all))} dB`
+      : 'Which side has been the louder: nothing has played')
+    ask()
+  })
+  return el
+}
+
 // How much of the sound is on the sides at each pitch, from 20 Hz to
 // 20 kHz: nothing at the bottom, all of it at the top. Where the
 // plugin has the guard for bass on the sides, its corner is a line on
@@ -9465,45 +9738,165 @@ const stereoTrace = (ui) => {
 // on the sides is seen where it is, and the guard is put under it.
 // Under it, in five bands of the same pitches (`spread::WIDE`), is how
 // alike the two sides are and which of them is the louder.
-const SPREAD_BANDS = ['20 to 80 hertz', '80 to 320 hertz',
-  '320 hertz to 1.3 kilohertz', '1.3 to 5 kilohertz', '5 to 20 kilohertz']
+//
+// Where the five part is a person's to move. It is how the sound is
+// looked at and no setting of it, so it is kept as the density is, for
+// every editor, and told to the plugin's side, which does the sum.
+const BORDERS = [1, 2, 3, 4].map((k) => 1000 ** (k / 5) * 20)
+const BORDERS_KEY = 'kit-stereo-borders'
+// The least of the strip a band has, so that what it says fits in it: an
+// octave.
+const NARROWEST = Math.log(2) / Math.log(1000)
+export const bordersFrom = (text) => {
+  try {
+    const kept = JSON.parse(text)
+    const edges = [20, ...kept, 20000].map(spreadT)
+    const fits = kept.length === 4 && edges.every((t, k) =>
+      !k || t - edges[k - 1] >= NARROWEST - 1e-6)
+    return fits ? kept : BORDERS
+  } catch { return BORDERS }
+}
+// One of them put at `t` along the strip, and no nearer the next than a
+// band is wide.
+export const borderAt = (borders, k, t) => {
+  const edges = [20, ...borders, 20000].map(spreadT)
+  const at = clamp(t, edges[k] + NARROWEST, edges[k + 2] - NARROWEST)
+  return borders.map((hz, i) => (i === k ? Math.round(spreadHz(at)) : hz))
+}
+// A band in words, to two figures.
+export const bandSaid = (lo, hi) => {
+  const [a, b] = [lo, hi].map((hz) => Number(hz.toPrecision(2)))
+  const unit = (hz) => (hz < 1000 ? 'hertz' : 'kilohertz')
+  const n = (hz) => (hz < 1000 ? hz : hz / 1000)
+  return unit(a) === unit(b)
+    ? `${n(a)} to ${n(b)} ${unit(b)}`
+    : `${n(a)} ${unit(a)} to ${n(b)} ${unit(b)}`
+}
 const spreadBands = (ui, el) => {
-  const cells = SPREAD_BANDS.map((band) => [
-    h('span.kit-band-alike'), h('span.kit-band-leans')])
+  let borders = bordersFrom(readKept(BORDERS_KEY))
+  const named = (i) =>
+    bandSaid(borders[i - 1] ?? 20, borders[i] ?? 20000)
+  const cells = [0, 1, 2, 3, 4].map(() => [
+    h('span.kit-band-alike'), h('span.kit-band-leans'),
+    h('small.kit-band-alike'), h('small.kit-band-leans')])
   const row = h('div.kit-spread-bands', { role: 'list' },
     cells.map((both) => h('span', { role: 'listitem' }, both)))
-  let eases = SPREAD_BANDS.map(() => null)
+  let eases = cells.map(() => null)
   let last
-  const show = (bands) => {
+  // What they said over the last ten seconds of sound.
+  let past = []
+  const show = (bands, signal) => {
+    if (bands && signal) {
+      const at = soundAt(signal, past[past.length - 1]?.at ?? null)
+      if (at < past[past.length - 1]?.at) past = []
+      past = [...past.filter((was) => at - was.at < ALIKE_REMEMBERS),
+        { at, bands }]
+    }
+    const most = furthestBands(past)
+    const under = (el) => el.toggleAttribute('data-under',
+      el.textContent.startsWith('-') && el.textContent !== '-0.0')
     // Eased as the strip is, and a band gone silent says nothing.
-    eases = SPREAD_BANDS.map((_, i) => bands?.[i]
+    eases = cells.map((_, i) => bands?.[i]
       ? bands[i].map((v, k) => eased(eases[i]?.[k] ?? null, v, 0.4))
       : null)
-    cells.forEach(([alike, leans], i) => {
+    cells.forEach(([alike, leans, least, furthest], i) => {
       const [far, by] = eases[i] ?? [null, null]
+      const [low, wide] = most[i] ?? [null, null]
       alike.textContent = far === null ? '' : signed(far)
-      alike.toggleAttribute('data-under', alike.textContent.startsWith('-') &&
-        alike.textContent !== '-0.0')
       leans.textContent = leansSays(by)
+      least.textContent = low === null ? '' : signed(low)
+      furthest.textContent = leansSays(wide)
+      under(alike)
+      under(least)
       alike.parentNode.setAttribute('aria-label', far === null
-        ? `${SPREAD_BANDS[i]}: silent`
-        : `${SPREAD_BANDS[i]}: ${signed(far)} alike. ${leansAloud(by)}`)
+        ? `${named(i)}: silent`
+        : `${named(i)}: ${signed(far)} alike. ${leansAloud(by)}. ` +
+          `Over ten seconds, ${signed(low)} at the least`)
     })
   }
   ui.store.on((state) => {
     const bands = state.signal?.bands ?? null
     if (bands === last || !el.isConnected) return
     last = bands
-    show(bands)
+    show(bands, state.signal)
   })
-  show(null)
-  return tipped(row, (help) => ({
+  const grips = borders.map((_, k) => {
+    const grip = h('div.kit-spread-border', {
+      tabindex: 0,
+      role: 'slider',
+      'aria-label': `Border ${k + 1} of the bands`,
+      'aria-valuemin': 20,
+      'aria-valuemax': 20000
+    }, h('span'))
+    const to = (t) => put(borderAt(borders, k, t))
+    let held = null
+    grip.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return
+      grip.setPointerCapture(event.pointerId)
+      // From where on it was taken hold of, so it does not jump.
+      held = event.clientX - grip.getBoundingClientRect().left -
+        grip.getBoundingClientRect().width / 2
+      grip.dataset.held = 'true'
+    })
+    grip.addEventListener('pointermove', (event) => {
+      if (held === null) return
+      const box = row.getBoundingClientRect()
+      to((event.clientX - held - box.left) / box.width)
+    })
+    ;['pointerup', 'pointercancel'].forEach((name) =>
+      grip.addEventListener(name, () => {
+        held = null
+        delete grip.dataset.held
+      }))
+    grip.addEventListener('dblclick', () => put(BORDERS))
+    grip.addEventListener('keydown', (event) => {
+      const by = {
+        ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1
+      }[event.key]
+      if (!by) return
+      event.preventDefault()
+      // A semitone a press, an octave with Shift, as the Mix's borders.
+      to(spreadT(borders[k] * 2 ** (by * (event.shiftKey ? 1 : 1 / 12))))
+    })
+    return tipped(grip, (help) => ({
+      title: `Border, ${hzText(borders[k])}`,
+      text: help
+        ? 'Drag it, or use the arrow keys, to move where two bands part. ' +
+          'Double-click to put all four back. Every editor has them where ' +
+          'you leave them, and nothing you hear changes.'
+        : ''
+    }))
+  })
+  const lay = () => {
+    const edges = [20, ...borders, 20000].map(spreadT)
+    row.style.gridTemplateColumns = edges.slice(1)
+      .map((t, k) => `minmax(0, ${(t - edges[k]).toFixed(4)}fr)`).join(' ')
+    grips.forEach((grip, k) => {
+      grip.style.left = `${edges[k + 1] * 100}%`
+      grip.firstChild.textContent = hzText(borders[k])
+      grip.setAttribute('aria-valuenow', Math.round(borders[k]))
+      grip.setAttribute('aria-valuetext', hzText(borders[k]))
+    })
+    if (borders !== BORDERS || moved) post({ type: 'borders', hz: borders })
+    show(last)
+  }
+  let moved = false
+  const put = (next) => {
+    moved = true
+    borders = next
+    writeKept(BORDERS_KEY, next === BORDERS ? null : JSON.stringify(next))
+    lay()
+  }
+  lay()
+  return h('div.kit-spread-by', {}, tipped(row, (help) => ({
     title: 'Alike and leans, by band',
     text: help
       ? 'How alike the two sides are in each band, from +1 for the same ' +
-        'to -1 for upside down, and which is louder by how many dB.'
+        'to -1 for upside down, and which is louder by how many dB. ' +
+        'Under them, the furthest each went in the last ten seconds. ' +
+        'Drag a line between two of them to move where they part.'
       : ''
-  }))
+  })), grips)
 }
 const stereoSpread = (ui, guard, slope) => {
   const canvas = h('canvas')
@@ -9511,12 +9904,18 @@ const stereoSpread = (ui, guard, slope) => {
   const el = h('div.kit-stereo-strip.kit-stereo-spread', {},
     h('div.kit-strip-name', {},
       h('span', {}, 'On the sides, by pitch; alike and leans, by band'),
-      guard ? h('span', {}, 'Drag for Sides from') : null),
+      guard
+        ? h('span', {},
+          h('span.kit-spread-drag', {}, 'Drag for Sides from'),
+          h('span.kit-spread-before', {}, h('i'), 'Before the guard'))
+        : null),
     room,
     h('div.kit-strip-ends', { 'aria-hidden': 'true' },
       ['20 Hz', '200', '2 kHz', '20 kHz'].map((at) => h('span', {}, at))))
   el.append(spreadBands(ui, el))
   let shown = null
+  // The same as it goes into the guard, while that is at work.
+  let before = null
   let from = null
   let held = false
   const ask = drawn(el, canvas, (ctx, w, high, ink) => {
@@ -9526,12 +9925,20 @@ const stereoSpread = (ui, guard, slope) => {
     stroke(ctx, [[0, high - 1], [w, high - 1]])
     // Each run of steps with sound in them is its own shape: nothing
     // is drawn across a gap where there is none.
-    const runs = (shown ?? []).reduce((all, v, i) => {
+    const runsOf = (shares) => (shares ?? []).reduce((all, v, i) => {
       if (v === null) return [...all, []]
-      const point = [(i + 0.5) / shown.length * w, y(v)]
+      const point = [(i + 0.5) / shares.length * w, y(v)]
       return [...all.slice(0, -1), [...all[all.length - 1], point]]
     }, [[]]).filter((run) => run.length)
-    runs.forEach((run) => {
+    // What was there before the guard, dashed and behind: between the
+    // two lines is what it takes.
+    ctx.strokeStyle = ink('--soft')
+    ctx.lineWidth = 1.5
+    ctx.setLineDash([3, 3])
+    runsOf(before).filter((run) => run.length > 1)
+      .forEach((run) => stroke(ctx, run))
+    ctx.setLineDash([])
+    runsOf(shown).forEach((run) => {
       ctx.fillStyle = ink('--ink')
       ctx.globalAlpha = 0.18
       ctx.beginPath()
@@ -9569,11 +9976,15 @@ const stereoSpread = (ui, guard, slope) => {
     const has = (shown ?? []).some((v) => v !== null)
     const low = (shown ?? []).slice(0, 12).filter((v) => v !== null)
     const bass = low.length ? Math.max(...low) : 0
+    const was = (before ?? []).slice(0, 12).filter((v) => v !== null)
     room.setAttribute('aria-label', !has
       ? 'How much of the sound is on the sides at each pitch: ' +
         'nothing has played long enough to say'
       : `How much of the sound is on the sides at each pitch. Below 110 hertz, ` +
-        `at most ${Math.round(bass * 100)} percent.` +
+        `at most ${Math.round(bass * 100)} percent` +
+        (was.length
+          ? `, and ${Math.round(Math.max(...was) * 100)} before the guard.`
+          : '.') +
         (guard
           ? ` Sides from: ${guard.text || describe(guard.row, guard.value)}` +
             (slope && guard.plain > 0
@@ -9591,6 +10002,10 @@ const stereoSpread = (ui, guard, slope) => {
     // nothing at once.
     shown = spread && spread.map((v, i) =>
       (v === null ? null : eased(shown?.[i] ?? null, v, 0.4)))
+    const came = state.signal?.before ?? null
+    before = came && came.map((v, i) =>
+      (v === null ? null : eased(before?.[i] ?? null, v, 0.4)))
+    el.toggleAttribute('data-before', Boolean(before))
     says()
     ask()
   })
@@ -9755,7 +10170,8 @@ const stereoPanel = (ui) => () => {
     h('div.kit-stereo-read', {},
       h('div.kit-values', {}, figures.map(([el]) => el)),
       guard ? guardRow(ui, guard, slope, makeup) : null,
-      h('div.kit-stereo-more', {}, stereoTrace(ui)),
+      h('div.kit-stereo-more.kit-stereo-traces', {},
+        stereoTrace(ui), leansTrace(ui)),
       h('div.kit-stereo-more', {}, stereoSpread(ui, guard, slope))))
   const level = (says, db) => (db === null
     ? says('silent')

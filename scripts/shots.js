@@ -25,7 +25,7 @@ import { pathToFileURL } from 'node:url'
 import {
   alikeOf, clips, eqCurve, eqLive, eqMoved, leansOf, plainOf, sidesOf
 } from '../kit/ui/kit.js'
-import { withBrowser } from './lib/browser.js'
+import { eachAlone } from './lib/browser.js'
 import { ROOT, exampleOf, pluginDir } from './lib/plugins.js'
 
 const PAD = 8
@@ -250,14 +250,14 @@ export const soundRun = (mid, side, from = side, more = {}) => {
   ends.left.forEach((l, i) => counts.push(counts[i] +
     clips(l / whole.scale) + clips(ends.right[i] / whole.scale)))
   const clippedBy = (end) => counts[end]
-  const spread = (end) => {
+  const spread = (end, cut = guard) => {
     const now = swell(end - 1)
     const share = now * now / (mid * mid + now * now || 1)
     return Array.from({ length: 48 }, (_, k) => {
       const hz = 20 * Math.pow(1000, (k + 0.5) / 48)
       const bass = 0.3 * Math.exp(-Math.pow(Math.log(hz / 70) / 0.45, 2))
       const shaped = share * (0.6 + 0.8 * k / 48) + bass
-      return Math.round(1000 * Math.min(1, hz < guard ? 0.02 : shaped))
+      return Math.round(1000 * Math.min(1, hz < cut ? 0.02 : shaped))
     })
   }
   // How alike the two are in each of the five bands and which way they
@@ -297,8 +297,23 @@ export const soundRun = (mid, side, from = side, more = {}) => {
       alike: told(alikeOf),
       leans: told(leansOf),
       clipped: clippedBy(end),
+      // How loud each is on average, in dB, as the plugin measures it.
+      means: [
+        [heard(whole.input), []], [heard(whole.output), heard(whole.side)]
+      ].map(([both, apart]) => {
+        const power = both.reduce((sum, v, i) =>
+          sum + v * v + (apart[i] ?? 0) ** 2, 0) / (both.length || 1)
+        const db = 10 * Math.log10(Math.max(power / whole.scale ** 2, 1e-12))
+        return Math.round(db * 10) / 10
+      }),
       ...(k % 3 === 2 || k === count - 1
-        ? { spread: spread(end), bands: bands(end), ...(followed ? { followed: drum } : {}) }
+        ? {
+            spread: spread(end),
+            // What was there before the guard, while there is one.
+            ...(guard ? { before: spread(end, 0) } : {}),
+            bands: bands(end),
+            ...(followed ? { followed: drum } : {})
+          }
         : {})
     }
   })
@@ -686,17 +701,13 @@ export const takeShots = async (plugin, names = [], out = null) => {
   mkdirSync(images, { recursive: true })
 
   return withSite(plugin, chosen, ({ site, dumped }) =>
-    withBrowser(async (browser) => {
-      const taken = []
-      for (const scene of chosen) {
-        const url = writeScene(
-          site, scene.name, dumped.scenes[scene.name], scene.theme
-        )
-        const png = await shoot(browser, url, scene, dumped.size)
-        writeFileSync(join(images, `${scene.name}.png`), png)
-        taken.push(scene.name)
-      }
-      return taken
+    eachAlone(chosen, async (browser, scene) => {
+      const url = writeScene(
+        site, scene.name, dumped.scenes[scene.name], scene.theme
+      )
+      const png = await shoot(browser, url, scene, dumped.size)
+      writeFileSync(join(images, `${scene.name}.png`), png)
+      return scene.name
     }))
 }
 

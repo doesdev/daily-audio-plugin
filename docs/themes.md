@@ -25,7 +25,7 @@ In our own two themes chosen is ink and glow is nothing: purple stays what is be
 
 ## A theme is a file
 
-A person's own themes are plain JSON files in a `themes` folder beside the choices file: `%LOCALAPPDATA%\doesdev\themes` on Windows. The folder is not made until it is wanted: Open the folder, in Settings under Look, makes it and shows it.
+A person's own themes are plain JSON files in a `themes` folder beside the choices file: `%LOCALAPPDATA%\doesdev\themes` on Windows. The folder is not made until it is wanted: Open the folder, in Settings under Look, makes it and shows it. A theme's file let go of anywhere on an editor is put in the folder and worn, or the editor says why it is not one; it goes over no other (`takeTheme`).
 
 ```json
 {

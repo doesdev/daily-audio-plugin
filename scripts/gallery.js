@@ -10,7 +10,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { withBrowser } from './lib/browser.js'
+import { eachAlone } from './lib/browser.js'
 import { ROOT } from './lib/plugins.js'
 import { crowded, openScene, unhelped, writeScene } from './shots.js'
 
@@ -1346,39 +1346,36 @@ export const SCENES = [
 const THEMES = ['light', 'dark']
 
 // Every scene in both themes, or only those named.
-export const takeGallery = (out, only = []) => withGallery((site) =>
-  withBrowser(async (browser) => {
-    mkdirSync(out, { recursive: true })
-    const taken = []
-    const wanted = SCENES.filter(({ name }) =>
-      !only.length || only.includes(name))
-    for (const scene of wanted) {
-      for (const theme of THEMES) {
-        const name = `${scene.name}-${theme}`
-        const tab = await openGallery(browser, site, { ...scene, name, theme })
-        try {
-          await tab.evaluate('document.fonts.ready.then(() => true)')
-          if (tab.errors.length) throw new Error(`${name}: ${tab.errors[0]}`)
-          const tight = await tab.evaluate(crowded)
-          if (tight.length) {
-            throw new Error(`${name}: the glass has no room for ${tight[0]}`)
-          }
-          const mute = await tab.evaluate(unhelped)
-          if (mute.length) {
-            throw new Error(`${name}: help says nothing of ${mute[0]}`)
-          }
-          const { data } = await tab.send('Page.captureScreenshot', {
-            format: 'png'
-          })
-          writeFileSync(join(out, `${name}.png`), Buffer.from(data, 'base64'))
-          taken.push(name)
-        } finally {
-          await tab.close()
-        }
+export const takeGallery = (out, only = []) => {
+  mkdirSync(out, { recursive: true })
+  const wanted = SCENES
+    .filter(({ name }) => !only.length || only.includes(name))
+    .flatMap((scene) => THEMES.map((theme) =>
+      ({ ...scene, name: `${scene.name}-${theme}`, theme })))
+  return withGallery((site) => eachAlone(wanted, async (browser, scene) => {
+    const { name } = scene
+    const tab = await openGallery(browser, site, scene)
+    try {
+      await tab.evaluate('document.fonts.ready.then(() => true)')
+      if (tab.errors.length) throw new Error(`${name}: ${tab.errors[0]}`)
+      const tight = await tab.evaluate(crowded)
+      if (tight.length) {
+        throw new Error(`${name}: the glass has no room for ${tight[0]}`)
       }
+      const mute = await tab.evaluate(unhelped)
+      if (mute.length) {
+        throw new Error(`${name}: help says nothing of ${mute[0]}`)
+      }
+      const { data } = await tab.send('Page.captureScreenshot', {
+        format: 'png'
+      })
+      writeFileSync(join(out, `${name}.png`), Buffer.from(data, 'base64'))
+      return name
+    } finally {
+      await tab.close()
     }
-    return taken
   }))
+}
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const out = process.env.GALLERY_OUT ?? join(ROOT, 'docs', 'images', 'kit')

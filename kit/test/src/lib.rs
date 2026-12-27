@@ -199,6 +199,11 @@ macro_rules! suite {
             $crate::checks::the_guard_gives_back_what_it_takes::<$plugin>();
         }
 
+        #[test]
+        fn what_the_guard_takes_can_be_seen() {
+            $crate::checks::what_the_guard_takes_can_be_seen::<$plugin>();
+        }
+
         // Not a check: prints how loud the hiss is under a low note,
         // for `docs/quality.md`. It renders at the highest rates there
         // are, which is slow, and CI runs everything ignored for the
