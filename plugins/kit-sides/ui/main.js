@@ -37,12 +37,12 @@ const draw = (ui) => (pen) => {
     ctx.fillStyle = pen.line
     ctx.fillRect(left, y, span, tall)
     ctx.fillStyle = pen.soft
-    ctx.fillRect(left, y, span * came, tall)
+    ctx.fillRect(left, y, span * Math.min(came, 1), tall)
     ctx.fillStyle = held[half] ? pen.accent : pen.ink
-    ctx.fillRect(left, y, span * goes, tall)
+    ctx.fillRect(left, y, span * Math.min(goes, 1), tall)
     // Turned up, the solid bar covers the soft one: a notch says where
     // the soft one ends.
-    if (came > 0 && span * (goes - came) > 3) {
+    if (came > 0 && span * (Math.min(goes, 1) - came) > 3) {
       ctx.fillStyle = pen.line
       ctx.fillRect(left + span * came - 1, y, 2, tall)
     }
@@ -56,8 +56,8 @@ const draw = (ui) => (pen) => {
       ctx.fillText(out, right - ctx.measureText(out).width, y - 7)
     }
   }
-  bar('Middle', 'mid', ui.m.mid.value, ui.m.mid_out.value, 24)
-  bar('Sides', 'side', ui.m.side.value, ui.m.side_out.value, 70)
+  bar('Middle', 'mid', ui.m.mid.peak, ui.m.mid_out.peak, 24)
+  bar('Sides', 'side', ui.m.side.peak, ui.m.side_out.peak, 70)
   ctx.fillStyle = pen.soft
   ctx.font = `12px ${font}`
   ctx.fillText('-60', left, 100)

@@ -5,7 +5,7 @@
 //! phrase.
 
 use kindling::{Kindling, SUPPLY, TOUCH, WARM};
-use kit::level::fraction_to_db;
+use kit::level::says;
 use kit::{Event, Plugin, Runner};
 use std::fmt::Write;
 
@@ -70,7 +70,7 @@ fn tells(notes: &[Note], until: f32, settings: &[(usize, f64)]) -> String {
         if b + MOMENTS >= blocks {
             let m = runner.meters();
             let levels: Vec<String> = m.iter().map(|v| format!("{v:.4}")).collect();
-            let mut texts = vec![format!("\"{:.0}\"", fraction_to_db(m[0]))];
+            let mut texts = vec![format!("\"{}\"", says(m[0]))];
             texts.extend((1..m.len()).map(|_| "\"\"".to_string()));
             said.push(format!(
                 "[\"tell\",{{\"type\":\"meters\",\"levels\":[{}],\"levelTexts\":[{}]}}]",

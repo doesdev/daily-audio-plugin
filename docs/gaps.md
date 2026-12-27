@@ -16,7 +16,7 @@ Closed the same day: the window's size, one menu on every setting, stepping thro
 
 Closed the same day: the kit's equaliser in front of what a sidechain plugin follows, a limiter's picture with a time to choose, the most taken held and any moment read, and what went into an equaliser drawn behind what came out.
 
-1. Oversampling with next to no delay for playing, and Best to be heard while playing (`oversampling`, `played-as-rendered`).
+1. Oversampling with next to no delay for playing, and Best to be heard while playing (`oversampling`, `played-as-rendered`). What it would take away is 39 samples, 0.8 ms at 48 kHz, and it asks for the dry sound to be bent in time with the wet in every plugin that has a Mix, so it is worth less than its place here until somebody plays through one live.
 2. VST3 plugins held by Kit Chain (`held`), the largest here. First, five CLAPs by other makers tried in it, which is hours.
 
 ## Only a person or a real host can settle

@@ -34,6 +34,9 @@ test('it says how loud a half goes out, or that it is not heard', (assert) => {
   cases.forEach(([came, goes, want]) =>
     assert.is(outSaid(came, goes), want))
   assert.is(said(0.55), '-27 dB')
+  // Over full scale it says by how much, to a tenth.
+  assert.is(said(1), '0 dB')
+  assert.is(said(1 + 3.2 / 60), '+3.2 dB')
   assert.is(said(0), 'silent')
 })
 

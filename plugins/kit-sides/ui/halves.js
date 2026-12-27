@@ -7,9 +7,13 @@ const FLOOR = -60
 // A meter's 0 to 1 as dB, the way the kit's meters run: -60 to 0.
 export const dbOf = (fraction) => FLOOR * (1 - fraction)
 
-export const said = (fraction) => fraction <= 0
-  ? 'silent'
-  : `${Math.round(dbOf(fraction))} dB`
+export const said = (fraction) => {
+  if (fraction <= 0) return 'silent'
+  const db = dbOf(fraction)
+  // Over full scale it is how far over that matters, as the kit's own
+  // meters say it.
+  return db >= 0.05 ? `+${db.toFixed(1)} dB` : `${Math.round(db) || 0} dB`
+}
 
 // How loud a half goes out, in words, or that it is not heard. Of a
 // half that did not come in there is nothing to say.
