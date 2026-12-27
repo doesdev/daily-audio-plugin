@@ -26,6 +26,7 @@ pub mod level;
 pub mod link;
 pub mod look;
 mod param;
+pub mod past;
 mod plugin;
 pub mod round;
 mod runner;

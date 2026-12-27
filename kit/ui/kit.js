@@ -492,8 +492,12 @@ export const TRAIL = 120
 // a second instead, filled by when the host says each reading was.
 const PAST_RATE = 30
 
-// How long a picture of the past may be, as it is chosen.
+// How long a picture of the past may be, as it is chosen: so many
+// seconds, or everything since the editor opened and the two minutes
+// before.
 export const PASTS = ['4 s', '10 s', '30 s']
+export const ALL_PAST = 'All'
+export const LENGTHS = [...PASTS, ALL_PAST]
 
 // A picture is so many columns, each of so many whole slots, so that
 // one that slides is never divided anew and nothing in it shimmers.
@@ -505,8 +509,86 @@ const PAST_SHAPES = {
 export const pastShape = (choice) =>
   PAST_SHAPES[choice] ?? PAST_SHAPES[PASTS[0]]
 
+// The shapes a picture that stands still is looked through, from the
+// closest: a second of it, slot by slot, to all that is kept so.
+export const CLOSER = [
+  { seconds: 1, per: 1, columns: 30 },
+  ...PASTS.map(pastShape),
+  { seconds: 120, per: 24, columns: 150 }
+]
+
 // The longest, and a column more, so its oldest is whole.
-const PAST_MOST = 30 * PAST_RATE + 6
+const PAST_MOST = 120 * PAST_RATE + 24
+
+// Everything there has been, in no more columns than a picture has:
+// each is so many slots, `per`, and when there is no more room every
+// two become one and the next are twice as long. A column keeps the
+// highest and the least of each meter in it, and its levels as they
+// stood in the slot that scored most (`score`), for what is worked out
+// from several at once. It is null where the sound had stopped, however
+// long for: this is a picture of the sound.
+export const WHOLE = 200
+const eachOf = (pick, a, b) => a.map((v, i) => pick(v, b[i]))
+const joined = (a, b) => (a && b
+  ? {
+      hi: eachOf(Math.max, a.hi, b.hi),
+      lo: eachOf(Math.min, a.lo, b.lo),
+      ...(b.score > a.score
+        ? { at: b.at, score: b.score }
+        : { at: a.at, score: a.score })
+    }
+  : a ?? b)
+export const makeWhole = (most = WHOLE) => {
+  let columns = []
+  let per = 1
+  let part = null
+  let slots = 0
+  let score = () => 0
+  const put = (column) => {
+    columns = [...columns, column]
+    // One short of full, so the one being filled has a place.
+    if (columns.length < most) return
+    columns = Array.from({ length: Math.ceil(columns.length / 2) },
+      (_, i) => joined(columns[2 * i], columns[2 * i + 1] ?? null))
+    per *= 2
+  }
+  const end = () => {
+    if (part) put(part)
+    ;[part, slots] = [null, 0]
+  }
+  const hear = (levels, count = 1) => {
+    if (levels === null) {
+      end()
+      if (columns.at(-1)) put(null)
+      return
+    }
+    const one = { hi: levels, lo: levels, at: levels, score: score(levels) }
+    for (let i = 0; i < count; i++) {
+      part = joined(part, one)
+      slots += 1
+      if (slots >= per) end()
+    }
+  }
+  return {
+    hear,
+    scored: (by) => { score = by },
+    clear: () => { [columns, per, part, slots] = [[], 1, null, 0] },
+    // With the column that is being filled, so the newest is there.
+    all: () => ({
+      columns: part ? [...columns, part] : columns, per
+    })
+  }
+}
+
+// The past as a picture draws all of it: a value a column, oldest
+// first. `read` makes one of a slot's levels; with `alone` it is of
+// one meter and `pick` has the highest or the least of it.
+export const wholeOf = ({ columns }, read, pick = Math.max, alone = true) =>
+  columns.map((column) => {
+    if (!column) return null
+    if (!alone) return read(column.at)
+    return read(pick === Math.min ? column.lo : column.hi)
+  })
 
 // What the meters were, slot by slot, oldest first, and how many slots
 // there have ever been. `hear` takes the levels, when they were read in
@@ -516,6 +598,7 @@ const PAST_MOST = 30 * PAST_RATE + 6
 // there was nothing, which is a slot of null.
 export const makePast = (most = PAST_MOST) => {
   let past = { slots: [], count: 0 }
+  const whole = makeWhole()
   let last = null
   let owed = 0
   const hear = (levels, at = null, ran = true) => {
@@ -527,20 +610,41 @@ export const makePast = (most = PAST_MOST) => {
     // A slot or two between is the timer being late, and no stop.
     const before = ran || count < 4 ? past.slots.at(-1) ?? null : null
     const between = Array(Math.min(count, most) - 1).fill(before)
+    if (between.length) whole.hear(before, between.length)
+    whole.hear(levels)
     past = {
       slots: [...past.slots, ...between, levels].slice(-most),
       count: past.count + count
     }
   }
-  return { hear, all: () => past }
+  // What was before the first of these, as [when, levels] oldest first:
+  // put in ahead of whatever has been heard already.
+  const before = (rows) => {
+    const [since, then] = [past, last]
+    past = { slots: [], count: 0 }
+    whole.clear()
+    last = null
+    owed = 0
+    const near = ([at], i) =>
+      !i || (at - rows[i - 1][0]) * PAST_RATE / 1000 < 4
+    rows.forEach((row, i) => hear(row[1], row[0], near(row, i)))
+    since.slots.forEach((levels, i) => {
+      const at = then === null ? null
+        : then - (since.slots.length - 1 - i) * 1000 / PAST_RATE
+      if (levels) hear(levels, at, i > 0)
+    })
+  }
+  return { hear, before, all: () => past, whole: whole.all, scored: whole.scored }
 }
 
 // The past as columns, oldest first and no more than there is room
 // for: `read` makes a number of a slot's levels, or null for none, and
 // `pick` the one to show of a column's.
 export const columnsOf = (
-  { slots, count }, { per, columns }, read, pick = Math.max
+  { slots: kept, count }, { per, columns }, read, pick = Math.max
 ) => {
+  // No further back than is drawn.
+  const slots = kept.slice(-per * (columns + 1))
   const first = count - slots.length
   const from = Math.max(Math.floor(first / per),
     Math.floor((count - 1) / per) - columns + 1)
@@ -555,6 +659,11 @@ export const columnsOf = (
     return shown
   }, [])
 }
+
+// The past as it stood `end` slots ago.
+export const pastTo = ({ slots, count }, end) => (end
+  ? { slots: slots.slice(0, -end), count: count - end }
+  : { slots, count })
 
 // The held peak after a reading of `level` at time `now`.
 export const held = (hold, level, now, ms = HOLD_MS) =>
@@ -735,6 +844,9 @@ export const PREFS = {
   before: ['Shown', 'Away'],
   // How close a limiter's picture is looked at (`limit.js`).
   zoom: ['1x', '2x', '4x'],
+  // Which of the levels in it are drawn: both, one of them, or what
+  // was taken from the one to make the other.
+  shown: ['In and out', 'In', 'Out', 'Taken'],
   // What the room of a full screen goes to.
   screen: ['Picture', 'Everything']
 }
@@ -746,6 +858,7 @@ export const PREF_DEFAULTS = {
   fall: 'Medium',
   before: 'Shown',
   zoom: '1x',
+  shown: 'In and out',
   screen: 'Picture'
 }
 
@@ -764,7 +877,7 @@ export const prefsFor = (saved) => Object.fromEntries(
 const CHOSEN = {
   theme: ['light', 'dark', 'system'],
   density: DENSITIES,
-  past: PASTS,
+  past: LENGTHS,
   ...PREFS
 }
 // What the store calls having chosen nothing, where that has a name.
@@ -1127,7 +1240,8 @@ export const makeReadings = (seconds = PAST_MOST / PAST_RATE) => {
   const hear = (value, told, now, ran = true) => {
     if (told !== null) apart = Math.min(apart, now - told / 1000)
     const last = all.at(-1)
-    const at = Math.max(last?.at ?? 0, told === null ? now : told / 1000 + apart)
+    const at = Math.max(last?.at ?? -Infinity,
+      told === null ? now : told / 1000 + apart)
     const held = last && at - last.at > READ_EVERY * 2
       ? [{ at: at - READ_EVERY, value: ran ? last.value : null }]
       : []
@@ -1135,7 +1249,20 @@ export const makeReadings = (seconds = PAST_MOST / PAST_RATE) => {
       ...(ran || !last ? [] : [{ at: last.at, value: null }]),
       ...held, { at, value }]
   }
-  return { hear, all: () => all }
+  // What was before them, as [seconds ago, value] oldest first.
+  const before = (rows, now) => {
+    const since = all
+    all = []
+    const upTo = since[0]?.at ?? Infinity
+    rows.map(([ago, value]) => [now - ago, value])
+      .filter(([at]) => at < upTo)
+      .forEach(([at, value], i, of) => {
+        const ran = !i || at - of[i - 1][0] < READ_EVERY * 4
+        hear(value, null, at, ran)
+      })
+    all = [...all, ...since]
+  }
+  return { hear, before, all: () => all }
 }
 
 // Those of `readings` that a picture `seconds` wide shows at `now`:
@@ -2518,7 +2645,7 @@ let pastChoice = PASTS[0]
 const startPast = () => {
   let saved = null
   try { saved = window.localStorage.getItem(PAST_KEY) } catch {}
-  pastChoice = PASTS.includes(saved) ? saved : PASTS[0]
+  pastChoice = LENGTHS.includes(saved) ? saved : PASTS[0]
 }
 
 const holdPast = (choice) => {
@@ -2687,6 +2814,7 @@ export const mount = (build, opts = {}) => {
     if (msg.type === 'themes') return hearThemes(msg)
     if (msg.type === 'theme-tried') return making.hear(msg)
     if (msg.type === 'steps') return session.resume(msg.data)
+    if (msg.type === 'before') return hearBefore(msg)
     if (msg.type === 'side') return sideHeard.forEach((fn) => fn(msg.data))
     return store.receive(msg)
   }
@@ -2696,6 +2824,22 @@ export const mount = (build, opts = {}) => {
   // When the last reading was, and how much sound had gone by then, in
   // ms: whether sound ran between two is told by whether it went on.
   let then = null
+  // What the meters were while there was no page, where the plugin
+  // kept it: every picture of the past starts with that in it.
+  const hearBefore = ({ at, levels }) => {
+    const first = then?.at ?? Infinity
+    const rows = at.map((when, i) => [when, levelsOf(levels[i]).levels])
+      .filter(([when]) => when < first)
+    if (!rows.length) return
+    const newest = at.at(-1)
+    past.before(rows)
+    readings.before(rows.map(([when, was]) =>
+      [(newest - when) / 1000, was]), pageClock())
+    trail.unshift(...rows.map(([, was]) => was))
+    trail.splice(0, trail.length - TRAIL)
+    if (!then) then = { at: newest, sound: null, was: true }
+    window.dispatchEvent(new Event('kit-past'))
+  }
   store.on((state, prev) => {
     if (state.levels === prev.levels || !prev.ready) return
     trail.push(state.levels)
@@ -2704,7 +2848,10 @@ export const mount = (build, opts = {}) => {
     const { at: gone, rate } = state.signal ?? {}
     const sound = gone === undefined ? null : gone / rate * 1000
     const told = then !== null && then.sound !== null && at !== null
-    const ran = !told || sound - then.sound >= (at - then.at) / 2
+    // The first after what was kept before there was a page goes on
+    // from it, unless a while went by.
+    const next = !then?.was || at - then.at < 200
+    const ran = !told ? next : sound - then.sound >= (at - then.at) / 2
     past.hear(state.levels, at, ran)
     readings.hear(state.levels, at, pageClock(), ran)
     then = { at, sound }
@@ -2762,10 +2909,18 @@ export const mount = (build, opts = {}) => {
       // window when that changes.
       past: {
         all: past.all,
+        whole: past.whole,
+        scored: past.scored,
         now: () => pastChoice,
         pick: setPast
       },
       // How close a limiter's picture is looked at, the same way.
+      // Which of the levels a limiter's picture draws.
+      shown: {
+        all: PREFS.shown,
+        now: () => prefs.shown,
+        pick: (shown) => setPref('shown', shown)
+      },
       zoom: {
         all: PREFS.zoom,
         now: () => prefs.zoom,
@@ -3702,9 +3857,12 @@ export const picture = (ui, draw, opts = {}) => {
   // A live picture is drawn every frame against the clock, for what
   // moves whether or not anything is said: a line of what was heard,
   // which the page has kept since it opened (`readings`).
-  const seconds = () => (opts.seconds === 'chosen'
-    ? Number.parseFloat(ui.past.now())
-    : opts.seconds ?? 6)
+  const seconds = () => {
+    if (opts.seconds !== 'chosen') return opts.seconds ?? 6
+    if (ui.past.now() !== ALL_PAST) return Number.parseFloat(ui.past.now())
+    // All there is, from the first of them: closer together as it goes.
+    return Math.max(1, pageClock() - (ui.readings()[0]?.at ?? pageClock()))
+  }
   const live = () => {
     if (!opts.live) return {}
     const now = pageClock()
@@ -5873,6 +6031,13 @@ const settingsPanel = (ui) => () => {
         ? [['Before the equaliser', 'A dash where each pitch stood going in',
             PREFS.before, prefs.before, (pick) => {
               setPref('before', pick)
+              window.dispatchEvent(new Event('kit-touch'))
+            }]]
+        : []),
+      ...(ui.shown.used
+        ? [['Levels drawn', 'What a picture of a limiter is of', PREFS.shown,
+            prefs.shown, (pick) => {
+              setPref('shown', pick)
               window.dispatchEvent(new Event('kit-touch'))
             }]]
         : [])

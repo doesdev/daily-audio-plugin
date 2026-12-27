@@ -2234,11 +2234,9 @@
           "source": "https://dmgaudio.com/dl/DMGAudio_Limitless_Manual.pdf"
         }
       ],
-      "ours": "kit/ui/limit.js, which Brimful, Kit Limiter and Kit Ceiling are drawn with. limitPicture is the glass: 4, 10 or 30 seconds of it, as chosen by a click or a key, by the clock and not by how many readings came, kept for every editor as the theme and the density are. The most that was taken is a thin line across what hangs from the ceiling and words beside its name, kept however long ago it was until it is pressed, by a click, Enter or Space. Pointed at, the picture stands still and the line at its foot says that moment in the lane under the pointer: how long back, the level in, the level out and what was taken, or how loud it was; the arrow keys read the same, and a screen reader is told it. One word on the glass looks at the levels closer, at twice and four times, kept for every editor too. levelLane draws any level as it came and as it went on about a mark, takenHang what was taken, hanging from a line at a scale of its own, and rideLane a ridden band with where it reaches, how hard it is pushed and, in words, where it now sits in the balance against where it came in, which neither leader tells. heldWays is two lines of four notches, how the ceiling is held playing and in a file, with a link between them that makes a file what is heard to the last bit, what each way costs that plugin under it, its one lever, and yellow words when a file will not be what is heard; waySaidAt says the same on the glass. Under in what can be looked at: half a minute is the longest, where Limitless zooms its graph over time by dragging; what is drawn cannot be chosen, as Pro-L 2 lets it; and there is nothing from before the editor was opened. The length, the most taken, the reading, the words and the choices are tested; what the drawing looks like is looked at in screenshots, in both themes, and not held by a test.",
-      "verdict": "under",
-      "gap": "Half a minute at most, with no zoom over time; what is drawn cannot be chosen; and what was before the editor was opened is not there.",
-      "next": "A longer past that is zoomed, then a choice of what is drawn",
-      "looked": "2026-12-26",
+      "ours": "kit/ui/limit.js, which Brimful, Kit Limiter and Kit Ceiling are drawn with. limitPicture is the glass: 4, 10 or 30 seconds of it, or all there has been, closer together each time it fills, as chosen by a click or a key, by the clock and not by how many readings came, kept for every editor as the theme and the density are. The most that was taken is a thin line across what hangs from the ceiling and words beside its name, kept however long ago it was until it is pressed, by a click, Enter or Space. Pointed at, the picture stands still and the line at its foot says that moment in the lane under the pointer: how long back, the level in, the level out and what was taken, or how loud it was; the arrow keys read the same, and a screen reader is told it. One word on the glass looks at the levels closer, at twice and four times, kept for every editor too. levelLane draws any level as it came and as it went on about a mark, takenHang what was taken, hanging from a line at a scale of its own, and rideLane a ridden band with where it reaches, how hard it is pushed and, in words, where it now sits in the balance against where it came in, which neither leader tells. heldWays is two lines of four notches, how the ceiling is held playing and in a file, with a link between them that makes a file what is heard to the last bit, what each way costs that plugin under it, its one lever, and yellow words when a file will not be what is heard; waySaidAt says the same on the glass. While it stands the wheel, or plus and minus, goes closer to the moment that is pointed at, down to a second a thirtieth at a time, or further from it, up to two minutes, and with Shift along. An editor opens on what was heard in the two minutes before it, which the plugin keeps while it is shut (kit::past), a render left out; neither leader's manual says theirs does, and Pro-L 2's longest picture starts when its window is opened. Settings says which levels are drawn in every such picture: both, the one that came in, the one that went on, or only what was taken; what hangs from the ceiling and the loudness stay, where Pro-L 2 can put each away. The length, the most taken, the reading, the words and the choices are tested; what the drawing looks like is looked at in screenshots, in both themes, and not held by a test.",
+      "verdict": "meets",
+      "looked": "2026-12-27",
       "proof": [
         "a file that follows is held as what is played",
         "it is news only where the file is not what is heard",
@@ -2261,7 +2259,19 @@
         "nothing on a limiter's picture moves as it is pointed at or read",
         "while the sound rests the picture holds it, and while it was stopped there is nothing",
         "of_several_readings_a_level_keeps_the_loudest_and_a_gain_the_least",
-        "a limiter's picture is looked at closer, and it is kept for every editor"
+        "a limiter's picture is looked at closer, and it is kept for every editor",
+        "the wheel goes closer to the moment pointed at, further and along",
+        "all there has been is one length, closer together each time it fills",
+        "an editor opens on what was heard while it was shut",
+        "which levels a limiter's picture is of is chosen in Settings",
+        "all of it keeps every peak and dip, twice as long a column when full",
+        "all of it is of the sound: a stop is one gap, however long",
+        "what is worked out from two meters is of one moment, the most taken",
+        "going closer keeps the moment under the pointer, and stops at the ends",
+        "past its edge the picture goes along, as far as there is any",
+        "a_slot_is_kept_thirty_times_a_second_whatever_the_block",
+        "what_the_meters_were_is_kept_for_an_editor_and_a_render_is_not",
+        "a_page_is_told_what_the_meters_were_before_it_and_when"
       ]
     },
     {
@@ -2879,10 +2889,8 @@
           "source": "https://www.soundonsound.com/reviews/fabfilter-pro-l-2"
         }
       ],
-      "ours": "picture(ui, draw, { live: true }) is drawn every frame. Its pen has the clock and each meter's readings, each at the moment it was read by the plugin and not when the page came to hear of it, and sweep places them by that clock: the newest at the head, older ones running left at a steady speed, a line from one to the next. A level that stood still holds, and sound that stopped is a break in the line. How long it is may be as a person has chosen for every picture of the past. Off the page it asks for nothing, and goes on when it is back. Taken from the first product that brings its own page, where it was made for a sung line (docs/decisions/0016). No plugin of ours uses it yet, and it has run in a headless page and not in a host.",
-      "verdict": "under",
-      "gap": "How long it is can be chosen and its way of moving cannot: the leader has one that runs quicker and slower and one that shows all there has been, closer together each time it fills.",
-      "next": "All there has been, closer together each time it fills, as a length beside the others",
+      "ours": "picture(ui, draw, { live: true }) is drawn every frame. Its pen has the clock and each meter's readings, each at the moment it was read by the plugin and not when the page came to hear of it, and sweep places them by that clock: the newest at the head, older ones running left at a steady speed, a line from one to the next. A level that stood still holds, and sound that stopped is a break in the line. How long it is may be as a person has chosen for every picture of the past: 4, 10 or 30 seconds, which is quicker or slower, or all there has been, up to two minutes, closer together as it goes on. It opens on what was heard before the editor was. Off the page it asks for nothing, and goes on when it is back. Taken from the first product that brings its own page, where it was made for a sung line (docs/decisions/0016). No plugin of ours uses it yet, and it has run in a headless page and not in a host.",
+      "verdict": "meets",
       "looked": "2026-12-27",
       "proof": [
         "readings that carry their time are swept across at a steady speed",
@@ -2890,7 +2898,8 @@
         "a live picture has each reading with the time it was heard",
         "a reading is placed at the moment it was read, not when it came",
         "a level that stood holds, and sound that stopped is a break",
-        "a live picture off the page draws nothing, and goes on when it is back"
+        "a live picture off the page draws nothing, and goes on when it is back",
+        "a live picture of all there has been starts with what was heard before it"
       ]
     },
     {

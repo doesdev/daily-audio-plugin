@@ -4,6 +4,10 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- A limiter's picture goes further back: All shows everything since you opened it, and the wheel goes closer to the moment you point at, down to a thirtieth of a second, or out to two minutes.
+- An editor opens on what was heard in the two minutes before you opened it, and no longer on an empty picture.
+- Settings has which levels a limiter's picture draws: in and out, one of them, or only what was taken.
+- The tab that is open in a task can be read in the light theme.
 - A list or a range may grow without moving anyone's song: projects and presets now keep each setting in its own terms too, six decibels or the choice called Tape, and open at that.
 - Settings has a word for every DAP plugin at once: every render at Best, or everything playing at its lightest, whatever each one is set to. Each keeps its own choice and has it back when you take the word away.
 - A slider says its number while you point at it, hold it or have the keyboard on it, and the number can be typed.

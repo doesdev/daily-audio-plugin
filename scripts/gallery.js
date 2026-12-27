@@ -1139,6 +1139,17 @@ export const SCENES = [
     page: 'limit',
     steps: [...LIMITED, ['click', '.kit-limit-zoom']]
   },
+  // All there has been, and of it only what was taken.
+  {
+    name: 'limit-all',
+    page: 'limit',
+    steps: [
+      ...LIMITED,
+      ['tell', { type: 'choices', values: { shown: 'Taken' } }],
+      ['click', { sel: '.kit-limit-lengths button', text: 'All' }],
+      ['away']
+    ]
+  },
   { name: 'lists', page: 'lists', steps: [['click', '.kit-chooser']] },
   {
     name: 'unknown',

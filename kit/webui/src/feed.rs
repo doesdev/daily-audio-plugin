@@ -112,6 +112,14 @@ pub fn steps(link: &ScopeLink) -> Option<Option<String>> {
     Some(scope.steps.kept().map(|kept| bridge::steps(&kept)))
 }
 
+/// What the meters were before this page was there: nothing until there
+/// is a scope to ask, and then once.
+pub fn before(link: &ScopeLink, at: u64) -> Option<Option<String>> {
+    let link = link.borrow();
+    let scope = link.as_ref()?;
+    Some(bridge::before(&scope.past.all(), at))
+}
+
 /// Does what the page asks of MIDI learn and of linking. `learn`
 /// with a setting's id has it wait for a controller, `learn` with
 /// none stops the waiting, and `forget` frees a setting from its

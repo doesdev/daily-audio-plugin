@@ -1406,6 +1406,13 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   color: var(--ink);
 }
 
+/* The same tabs on the glass, which is dark in both themes. */
+.kit-task-tabs .kit-drawer-tab { color: var(--g-soft); }
+.kit-task-tabs .kit-drawer-tab[aria-selected='true'] {
+  border-bottom-color: var(--g-ink);
+  color: var(--g-ink);
+}
+
 .kit-themes-left {
   display: flex;
   flex-direction: column;
@@ -3473,12 +3480,14 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 .kit-limit-lengths button {
   position: relative;
   height: 12px;
-  min-width: 36px;
+  min-width: 34px;
   font-size: 11px;
   line-height: 12px;
   text-align: right;
 }
-.kit-limit-lengths .kit-limit-zoom { margin-right: 14px; }
+.kit-limit-lengths .kit-limit-zoom { margin-right: 8px; }
+.kit-limit-lengths button:first-child,
+.kit-limit-lengths button:last-child { min-width: 24px; }
 
 .kit-limit-lengths button::before {
   content: '';

@@ -187,6 +187,24 @@ pub fn meters(spec: &Spec, values: &[f64], at: u64) -> String {
     .to_string()
 }
 
+/// What the meters were before the page was there to be told
+/// (`kit::past`), oldest first: when each was, in ms after the editor
+/// opened, which for these is mostly before it. `None` where nothing
+/// was kept.
+pub fn before(was: &[kit::past::Was], at: u64) -> Option<String> {
+    if was.is_empty() {
+        return None;
+    }
+    let when: Vec<i64> = was.iter().map(|w| at as i64 - i64::from(w.ago)).collect();
+    // As near as a hundredth of a decibel.
+    let near = |v: &f32| (f64::from(*v) * 10_000.0).round() / 10_000.0;
+    let levels: Vec<Vec<f64>> = was
+        .iter()
+        .map(|w| w.meters.iter().map(near).collect())
+        .collect();
+    Some(json!({ "type": "before", "at": when, "levels": levels }).to_string())
+}
+
 /// What the plugin's own side said, for its page: the JSON it gave,
 /// or its words as text if they were not JSON.
 pub fn side(said: &str) -> String {
@@ -506,6 +524,22 @@ mod tests {
         try_out: |_, _| None,
         carries: None,
     };
+
+    #[test]
+    fn a_page_is_told_what_the_meters_were_before_it_and_when() {
+        let was = |ago, meters: &[f32]| kit::past::Was {
+            ago,
+            meters: meters.to_vec(),
+        };
+        let told = before(&[was(1500, &[0.123_456, 1.0]), was(40, &[0.5, 0.0])], 60);
+        let told: serde_json::Value = serde_json::from_str(&told.unwrap()).unwrap();
+        assert_eq!(told["type"], "before");
+        // By the clock the meters go by, on which most of it is less
+        // than nothing: before the editor opened.
+        assert_eq!(told["at"], json!([-1440, 20]));
+        assert_eq!(told["levels"], json!([[0.1235, 1.0], [0.5, 0.0]]));
+        assert_eq!(before(&[], 60), None);
+    }
 
     #[test]
     fn parses_actions_by_host_id() {

@@ -980,6 +980,9 @@ impl<P: Plugin> Runner<P> {
                     scope.level(i, row, *told);
                 }
             }
+            if !self.rendering {
+                scope.past.note(n, self.rate, P::METERS, &self.meters);
+            }
         }
         if let (Some(post), Some(scope)) = (self.post.as_mut(), &self.scope) {
             let late = self.lag.first().map_or(0, Vec::len) as u32;
@@ -1218,6 +1221,36 @@ mod tests {
             let out = to_fraction(peak(block.output(0)));
             block.meter(1, out);
         }
+    }
+
+    #[test]
+    fn what_the_meters_were_is_kept_for_an_editor_and_a_render_is_not() {
+        let mut runner = Runner::<Double>::new(48_000.0, 480);
+        let scope = Arc::new(Scope::default());
+        scope.know(&Spec::of::<Double>());
+        runner.watch(scope.clone());
+        let second = |runner: &mut Runner<Double>| {
+            for _ in 0..100 {
+                runner.run(
+                    480,
+                    Transport::default(),
+                    |_, _, into| into.fill(0.25),
+                    |_, _, _| {},
+                    |_| {},
+                );
+            }
+        };
+
+        second(&mut runner);
+        let kept = scope.past.all();
+        assert!((29..=30).contains(&kept.len()), "{}", kept.len());
+        let last = kept.last().unwrap();
+        let told: Vec<f32> = runner.meters().iter().map(|m| *m as f32).collect();
+        assert_eq!(last.meters, told);
+
+        runner.set_rendering(true);
+        second(&mut runner);
+        assert_eq!(scope.past.all().len(), kept.len());
     }
 
     #[test]

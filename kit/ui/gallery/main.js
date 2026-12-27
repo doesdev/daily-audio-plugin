@@ -366,10 +366,11 @@ const swept = (ui, key) => (pen) => {
   const heard = pen.heard(ui.m.level)
   window.heard = heard
   window.now = pen.now
+  window.wide = pen.seconds
   const { lines, tip } = sweep(heard, {
     now: pen.now,
     head: width - 24,
-    speed: (width - 24) / 4,
+    speed: (width - 24) / pen.seconds,
     y: (level) => height * (0.9 - level * 0.8)
   })
   ctx.lineWidth = 2

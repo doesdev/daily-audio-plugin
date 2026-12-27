@@ -3,10 +3,13 @@
 
 import test from 'mvt'
 import {
-  DEPTHS, bandSaid, columnAt, costSaid, dbOf, heldOf, laneAt, leanOf,
+  DEPTHS, backSaid, bandSaid, columnAt, costSaid, dbOf, goAlong, goCloser,
+  heldOf, laneAt, leanOf,
   leanSaid, leversOf, momentSaid, tookOf
 } from './limit.js'
-import { PASTS, columnsOf, makePast, pastShape } from './kit.js'
+import {
+  CLOSER, PASTS, columnsOf, makePast, makeWhole, pastShape, wholeOf
+} from './kit.js'
 
 const COSTS = [3, 5, 13]
 
@@ -163,6 +166,107 @@ test('a column is the most of its slots, and keeps them as it slides',
     assert.deepEqual(
       columnsOf(pastOf([[0, 0.5], [200, 0.9, false]]), shape, read),
       [null, null, 0.9])
+  })
+
+test('all of it keeps every peak and dip, twice as long a column when full',
+  (assert) => {
+    const whole = makeWhole(4)
+    const at = (pick) => wholeOf(whole.all(), ([level]) => level, pick)
+    ;[0.1, 0.9, 0.2].forEach((level) => whole.hear([level]))
+    assert.deepEqual(at(), [0.1, 0.9, 0.2])
+    assert.is(whole.all().per, 1)
+
+    whole.hear([0.3])
+    assert.is(whole.all().per, 2)
+    assert.deepEqual(at(), [0.9, 0.3])
+    assert.deepEqual(at(Math.min), [0.1, 0.2])
+    // The one being filled is there while it is.
+    whole.hear([0.7])
+    assert.deepEqual(at(), [0.9, 0.3, 0.7])
+    // Never more than there is room for, and never without its peak.
+    for (let i = 0; i < 500; i++) {
+      whole.hear([0.05])
+      assert.true(at().length <= 4 && Math.max(...at()) === 0.9, `${i}`)
+    }
+  })
+
+test('all of it is of the sound: a stop is one gap, however long',
+  (assert) => {
+    const whole = makeWhole(10)
+    whole.hear([0.5], 2)
+    ;[1, 2, 3].forEach(() => whole.hear(null))
+    whole.hear([0.6])
+    assert.deepEqual(wholeOf(whole.all(), ([level]) => level),
+      [0.5, 0.5, null, 0.6])
+  })
+
+test('what is worked out from two meters is of one moment, the most taken',
+  (assert) => {
+    const whole = makeWhole(2)
+    const took = ([came, went]) => came - went
+    whole.scored(took)
+    // The loudest in and the loudest out are not the same moment.
+    ;[[0.9, 0.9], [0.8, 0.3], [0.5, 0.5], [0.4, 0.4]]
+      .forEach((levels) => whole.hear(levels))
+    const all = wholeOf(whole.all(), took, Math.max, false)
+    assert.true(Math.abs(Math.max(...all) - 0.5) < 1e-9, `${all}`)
+  })
+
+test('what was before the page was there goes in ahead of what it heard',
+  (assert) => {
+    const past = makePast()
+    past.hear([0.9], 1000)
+    past.before([[900, [0.1]], [933, [0.2]], [967, [0.3]]])
+    assert.deepEqual(levelsIn(past.all()), [0.1, 0.2, 0.3, 0.9])
+
+    // A while with no sound in it is a gap, here as anywhere.
+    const stopped = makePast()
+    stopped.before([[0, [0.1]], [200, [0.2]]])
+    assert.deepEqual(levelsIn(stopped.all()),
+      [0.1, null, null, null, null, null, 0.2])
+  })
+
+// ---- going closer to a moment
+
+test('going closer keeps the moment under the pointer, and stops at the ends',
+  (assert) => {
+    const chosen = pastShape('30 s')
+    const start = { close: null, end: 0, back: 100 }
+    // A hundred columns of six slots back is slot 600.
+    const slot = (at) => at.end + at.back * CLOSER[at.close].per
+    const once = goCloser(start, chosen, 1, 3600)
+    assert.is(once.close, 2)
+    assert.true(Math.abs(slot(once) - 600) < 2, JSON.stringify(once))
+    const nearest = [1, 2, 3].reduce((at) =>
+      goCloser(at, CLOSER[at.close], 1, 3600), once)
+    assert.is(nearest.close, 0)
+    assert.true(Math.abs(slot(nearest) - 600) < 3, JSON.stringify(nearest))
+
+    const far = goCloser(start, chosen, -1, 3600)
+    assert.is(far.close, CLOSER.length - 1)
+    assert.deepEqual(goCloser(far, CLOSER.at(-1), -1, 3600), far)
+    // All there is has nothing further, and what is closer is the last
+    // two minutes.
+    const all = { all: true, per: 16, columns: 200 }
+    assert.deepEqual(goCloser(start, all, -1, 3600), start)
+    assert.is(goCloser(start, all, 1, 3600).close, CLOSER.length - 1)
+  })
+
+test('past its edge the picture goes along, as far as there is any',
+  (assert) => {
+    const shape = pastShape('4 s')
+    const at = (end, back) => ({ close: null, end, back })
+    const cases = [
+      [at(0, 5), 10, 300, at(0, 15)],
+      [at(0, 115), 10, 300, at(6, 119)],
+      [at(178, 119), 10, 300, at(180, 119)],
+      [at(6, 3), -10, 300, at(0, 0)],
+      [at(0, 115), 10, 60, at(0, 119)]
+    ]
+    cases.forEach(([from, far, kept, want]) =>
+      assert.deepEqual(goAlong(from, shape, far, kept), want))
+    assert.is(backSaid(59.94), '59.9 s back')
+    assert.is(backSaid(83.2), '1 min 23 s back')
   })
 
 // ---- reading a moment
