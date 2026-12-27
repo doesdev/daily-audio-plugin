@@ -6,8 +6,8 @@
 //! it louder would be missed by nobody who has a fader, and one that is
 //! judged by how loud it is wins whatever it does.
 
-use crate::copies::{Bare, as_it_is, made};
-use crate::crew::Stands;
+use crate::copies::{self, Bare, as_it_is, made};
+use crate::crew::{Crew, Stands};
 use crate::layout::{HANDS, Layout};
 use crate::side::Shared;
 use crate::stage::{Ring, Song, back_for};
@@ -189,14 +189,26 @@ fn played(bare: &mut Bare, came: &Came, stop: &AtomicBool) -> Option<Stereo> {
 
 /// What each step is worth, for the page. On a thread of its own.
 pub fn told(shared: &Weak<Shared>, main: &Main, stop: &AtomicBool) -> Option<Value> {
+    let nothing = |why: &str| json!({ "kind": "missed", "steps": [], "trouble": why });
     let weak = shared.clone();
-    let (mut bare, came, layout, keys) = main.fetch(stop, move |_| {
+    let made = main.fetch(stop, move |_| {
         let shared = weak.upgrade()?;
+        let never = |crew: &mut Crew| copies::never(crew.layout()).map(|s| s.which.name.clone());
+        if let Some(name) = shared.crew.with(never)? {
+            return Some(Err(name));
+        }
         let made = ready(&shared)?;
         shared.sees_out(made.0.shared.clone());
-        Some(made)
+        Some(Ok(made))
     })??;
-    let nothing = |why: &str| json!({ "kind": "missed", "steps": [], "trouble": why });
+    let (mut bare, came, layout, keys) = match made {
+        Ok(made) => made,
+        Err(name) => {
+            return Some(nothing(&format!(
+                "It takes a copy of the chain, and you have said that {name} is never to be copied"
+            )));
+        }
+    };
     let whole = played(&mut bare, &came, stop)?;
     // The same again: a plugin that never does the same thing twice is
     // not to have that counted as what it is worth.

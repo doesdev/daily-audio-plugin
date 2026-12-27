@@ -41,7 +41,7 @@ With the keyboard, Tab goes from one to the next, the left and right arrows move
 
 Nothing you do to the chain stops the music. A plugin that is moved is stood in for by a copy of itself that has already heard the last two seconds of what it will hear in its new place, so that a room comes in with the room already sounding and a compressor already holding. You hear a short fade from one to the other. Then the real one takes over from its copy, so what you see in its editor is what you hear.
 
-A few plugins do not take well to being copied. For one of those choose **More** and **Never run a copy of it**: the sound then dips for a moment when it is moved.
+A few plugins do not take well to being copied. For one of those choose **More** and **Never run a copy of it**: the sound then dips for a moment when it is moved. It is left out of What would be missed, which says so, and Kit Introspect does not test it.
 
 A plugin that needs time to look ahead makes the chain later. Your host is told, and keeps the track in time with the rest. Some hosts only take that in when they next start the plugin, and until then the foot of the glass says **It changes when the host next starts it**.
 
@@ -136,7 +136,7 @@ A preset that has no plugins in it, **Init** among them, changes Kit Chain's own
 
 ## Seen from outside
 
-Kit Introspect can look at Kit Chain as one plugin and measure it with everything in it, and it is told what the chain is made of. DAP plugins inside the chain can be looked at and linked one by one, as they can anywhere.
+Kit Introspect can look at Kit Chain as one plugin and measure it with everything in it, and it is told what the chain is made of. DAP plugins inside the chain can be looked at and linked one by one, as they can anywhere. A plugin by another maker in the chain can be looked at too: pick this Kit Chain in Kit Introspect and press the plugin in the row at the top. What it does to each pitch, what it is set to, what it costs and only what it changes are there as for one of ours, and its tests are run on a copy nobody hears.
 
 ## What to know
 

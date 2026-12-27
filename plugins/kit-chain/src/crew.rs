@@ -8,6 +8,7 @@
 //! the last two seconds of what they would have, on a thread of their
 //! own.
 
+use crate::guests::{Beside, Seen};
 use crate::layout::{Hears, Item, Layout, Parted, Split, Step, Which};
 use crate::parts::{Kind, Parter};
 use crate::plan::{Joint, Place, Plan, SEATS, Seated};
@@ -17,6 +18,7 @@ use crate::stage::{Change, Ends, Post, Ring, Seat, Song, Stage, Who, back_for, w
 use crate::tripwire::Tripwire;
 use crate::turns::{Edit, Turn, Waits};
 use crate::worn::{Levers, Worn};
+use kit::look::{Copier, Guest, GuestIs};
 use kit_hold::{Format, Held, Library, Refused};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::PathBuf;
@@ -147,6 +149,8 @@ enum Does {
         // needed another.
         waits: u32,
         since: Option<usize>,
+        // What shows it to whoever looks, where it cannot itself.
+        seen: Option<Box<Seen>>,
     },
     Parts(Kind, Arc<Ends>),
 }
@@ -264,7 +268,12 @@ pub struct Crew {
     copies: bool,
     // What it was made of when that was last told.
     made_of: Option<(Layout, Vec<Option<u64>>)>,
+    // How a step is copied for a test of it, where anyone is to look.
+    copiers: Option<Copiers>,
 }
+
+/// How each step is copied for a test of it alone.
+pub type Copiers = Box<dyn Fn(u32) -> Copier>;
 
 // How long nobody has moved a setting of a step for before a project
 // is given it.
@@ -306,6 +315,7 @@ impl Crew {
             touched_at: None,
             copies: false,
             made_of: None,
+            copiers: None,
         }
     }
 
@@ -328,16 +338,84 @@ impl Crew {
     /// the number each step of ours goes by while it lives.
     pub fn made_of(&mut self) -> Option<String> {
         let keys = self.layout.steps().map(|step| step.key);
-        let uids: Vec<_> = keys
-            .map(|key| self.with(key, Held::uid).flatten())
-            .collect();
+        let uids: Vec<_> = keys.map(|key| self.uid(key)).collect();
         let told = (self.layout.clone(), uids);
         if self.made_of.as_ref() == Some(&told) {
             return None;
         }
-        let words = told.0.write_with(|key| self.with(key, Held::uid).flatten());
+        let words = told.0.write_with(|key| self.uid(key));
         self.made_of = Some(told);
         Some(words.to_string())
+    }
+
+    // The number a step is looked at by: its own, or the one it is
+    // shown under.
+    fn uid(&self, key: u32) -> Option<u64> {
+        match &self.taken(key)?.does {
+            Does::Holds { held, seen, .. } => match seen {
+                Some(seen) => Some(seen.guest.uid()),
+                None => held.uid(),
+            },
+            Does::Parts(..) => None,
+        }
+    }
+
+    /// Has each step that is not ours be one that can be looked at, a
+    /// test of it going through what `copiers` makes.
+    pub fn shows_guests(&mut self, copiers: Copiers) {
+        self.copiers = Some(copiers);
+    }
+
+    /// Those that are.
+    pub fn guests(&self) -> Vec<Arc<Guest>> {
+        let seated = self.seats.iter().flatten();
+        let seen = seated.filter_map(|taken| match &taken.does {
+            Does::Holds { seen, .. } => Some(seen.as_ref()?.guest.clone()),
+            Does::Parts(..) => None,
+        });
+        seen.collect()
+    }
+
+    /// Tells whoever looks at one how it is now.
+    pub fn tend_guests(&mut self) {
+        let Some((rate, _)) = self.at else {
+            return;
+        };
+        for taken in self.seats.iter_mut().flatten() {
+            let Does::Holds {
+                held,
+                seen: Some(seen),
+                ..
+            } = &mut taken.does
+            else {
+                continue;
+            };
+            let Some(step) = self.layout.step(taken.key) else {
+                continue;
+            };
+            let (ins, outs) = held.channels();
+            let is = GuestIs {
+                name: step.which.name.clone(),
+                maker: step.which.maker.clone(),
+                version: step.which.version.clone(),
+                known_by: step.which.id.clone(),
+                track: self.track.clone(),
+                kept_as: step.key.into(),
+                wide: [ins as u32, outs as u32],
+                settings: Vec::new(),
+            };
+            seen.tend(held, is, rate);
+        }
+    }
+
+    /// Which settings of a step have to be turned, and to where in its
+    /// own units, for it to stand at `values`: as whoever looks at it
+    /// was told of them.
+    pub fn turns(&self, key: u32, values: &[f64]) -> Option<Vec<(u32, f64)>> {
+        match &self.taken(key)?.does {
+            Does::Holds { held, seen, .. } => Some(seen.as_ref()?.turns(held, values)),
+            Does::Parts(..) => None,
+        }
     }
 
     pub fn shop(&self) -> &Shop {
@@ -372,8 +450,11 @@ impl Crew {
     pub fn rendering(&mut self, on: bool) {
         self.rendering = on;
         for taken in self.seats.iter().flatten() {
-            if let Does::Holds { held, .. } = &taken.does {
+            if let Does::Holds { held, seen, .. } = &taken.does {
                 held.rendering(on);
+                if let Some(seen) = seen {
+                    seen.guest.rendering(on);
+                }
             }
         }
     }
@@ -721,6 +802,7 @@ impl Crew {
                 moves,
                 waits,
                 since,
+                seen,
             } => {
                 let runs = held.start(rate as f64, block);
                 let runs = runs.map_err(|why| why.to_string())?;
@@ -735,9 +817,11 @@ impl Crew {
                     outs,
                     key: held.keys().first().copied().unwrap_or(0),
                 };
-                let player = Box::new(Player::new(runs, wide, moves.clone()));
-                (*waits, *since) = (levers.wear().mix.latency_ms(), None);
                 let late = held.latency() as usize;
+                let guest = seen.as_ref().map(|seen| seen.guest.clone());
+                let beside = guest.map(|guest| Beside::new(guest, rate, late, block));
+                let player = Box::new(Player::new(runs, wide, moves.clone(), beside));
+                (*waits, *since) = (levers.wear().mix.latency_ms(), None);
                 let worn = Worn::new(rate, player, late, levers.clone(), block);
                 taken.late = worn.late();
                 Who::Plays(Box::new(worn))
@@ -807,7 +891,14 @@ impl Crew {
                 None => {
                     let state = self.kept.get(&step.key).map(Vec::as_slice);
                     self.made(&step.which, state).map(|held| {
+                        let strange = held.uid().is_none();
+                        let copiers = self.copiers.as_ref().filter(|_| strange);
+                        let seen = copiers.map(|of| Box::new(Seen::new(of(step.key))));
+                        if let Some(seen) = &seen {
+                            seen.guest.rendering(self.rendering);
+                        }
                         let does = Does::Holds {
+                            seen,
                             held,
                             levers: Arc::new(Levers::new(step.wear)),
                             moves: Arc::default(),
@@ -846,6 +937,8 @@ impl Crew {
                 let step = self.layout.step(key).filter(|step| !step.alone)?;
                 let state = held.save().ok()?;
                 Does::Holds {
+                    // The real one is what is looked at.
+                    seen: None,
                     held: self.shop.copy(&step.which, Some(&state)).ok()?,
                     levers: levers.clone(),
                     moves: Arc::default(),
@@ -956,12 +1049,16 @@ impl Crew {
                 levers,
                 waits,
                 since,
+                seen,
                 ..
             } = &mut taken.does
             else {
                 continue;
             };
             let asked = held.tend();
+            if let Some(seen) = seen.as_mut().filter(|_| asked.settings) {
+                seen.forget();
+            }
             if taken.stands_in.is_none() && (asked.changed || !asked.moved.is_empty()) {
                 touched.push(taken.key);
             }

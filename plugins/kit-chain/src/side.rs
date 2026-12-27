@@ -5,6 +5,7 @@
 use crate::channel;
 use crate::copies::{self, Kept};
 use crate::crew::{Crew, Shop, Stands};
+use crate::guests::{choices, shown};
 use crate::layout::{Layout, Which, id_key};
 use crate::missed;
 use crate::river::Eye;
@@ -15,6 +16,7 @@ use kit::look::{CHAIN, Copier};
 use kit::{Carries, Common, Hand, Home, Parts, Plugin, Side};
 use kit_hold::{Format, Held, Installed, Library, Refused, Setting, What};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -66,6 +68,8 @@ pub struct Shared {
     pub closed: AtomicBool,
     // The copy that is kept for the next test.
     pub(crate) kept: Home<Kept>,
+    // And of each step that is tried by itself.
+    pub(crate) kept_steps: Home<BTreeMap<u32, Kept>>,
     // Copies someone is using, to be ended here once they are not; and
     // whether anyone is, of one that is such a copy itself.
     used: Mutex<Vec<Arc<Shared>>>,
@@ -93,6 +97,7 @@ impl Shared {
             parked: Mutex::default(),
             closed: AtomicBool::new(false),
             kept: Home::new(Kept::default()),
+            kept_steps: Home::new(BTreeMap::new()),
             used: Mutex::default(),
             over: AtomicBool::new(false),
         }
@@ -105,6 +110,11 @@ impl Shared {
         self.lets_go_of_stage();
         self.windows.with(Windows::clear);
         self.kept.with(Kept::end);
+        let steps = self.kept_steps.with(std::mem::take);
+        steps
+            .into_iter()
+            .flatten()
+            .for_each(|(_, mut kept)| kept.end());
         let used = std::mem::take(&mut *locked(&self.used));
         used.iter().for_each(|copy| copy.end());
         self.crew.with(Crew::clear);
@@ -121,6 +131,8 @@ impl Shared {
 
     fn tend_copies(&self) {
         self.kept.with(Kept::tend);
+        self.kept_steps
+            .with(|steps| steps.values_mut().for_each(Kept::tend));
         let mut done = Vec::new();
         locked(&self.used).retain(|copy| {
             let over = copy.over.load(Ordering::Acquire);
@@ -329,24 +341,10 @@ pub(crate) fn inside(crew: &Crew, name: &str, format: Format) -> Value {
     }
 }
 
-// The most a setting has to choose from and be told as a list.
-const CHOICES: f64 = 40.0;
-
-// The words of each step of a setting that has few.
-fn choices(held: &Held, setting: &Setting) -> Option<Vec<String>> {
-    let many = setting.hi - setting.lo;
-    if !setting.stepped || !(1.0..CHOICES).contains(&many) {
-        return None;
-    }
-    let words = |k: usize| held.words(setting.id, setting.lo + k as f64);
-    (0..=many as usize).map(words).collect()
-}
-
 fn settings(crew: &Crew, key: u32) -> Value {
     let rows = crew.with(key, |held| {
         let all = held.settings();
-        let shown = all.iter().filter(|s| !s.hidden && s.can_be_moved);
-        let row = |s: &Setting| {
+        let row = |s: Setting| {
             let at = held.value(s.id).unwrap_or(s.default);
             json!({
                 "id": s.id,
@@ -358,10 +356,10 @@ fn settings(crew: &Crew, key: u32) -> Value {
                 "stepped": s.stepped,
                 "at": at,
                 "words": held.words(s.id, at).unwrap_or_default(),
-                "choices": choices(held, s),
+                "choices": choices(held, &s),
             })
         };
-        let rows: Vec<Value> = shown.take(700).map(row).collect();
+        let rows: Vec<Value> = shown(held).map(row).collect();
         // Its meters and what it would rather hide are not its settings.
         let in_all = all.iter().filter(|s| !s.hidden && !s.shows).count();
         json!({ "in_all": in_all, "rows": rows })
@@ -473,6 +471,11 @@ impl Side for Keeper {
     }
 
     fn copier(&self, hand: &Hand) -> Option<Copier> {
+        let (shared, main) = (Arc::downgrade(&self.shared), hand.main());
+        let of_step = move |key| copies::copier_of(shared.clone(), main.clone(), key);
+        self.shared
+            .crew
+            .with(|crew| crew.shows_guests(Box::new(of_step)));
         Some(copies::copier(&self.shared, hand))
     }
 
@@ -620,8 +623,10 @@ impl Side for Keeper {
                     hand.later(late as u32);
                 }
                 if let Some(words) = crew.made_of() {
+                    hand.host_to(&crew.guests());
                     hand.made_of(&words);
                 }
+                crew.tend_guests();
                 let moved = crew.moved();
                 for key in crew.touched() {
                     if let Some(Ok(state)) = crew.with(key, Held::save)

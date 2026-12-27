@@ -9,6 +9,7 @@
 pub mod channel;
 pub mod copies;
 pub mod crew;
+pub mod guests;
 pub mod layout;
 pub mod missed;
 pub mod parts;

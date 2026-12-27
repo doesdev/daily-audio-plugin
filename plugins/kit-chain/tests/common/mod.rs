@@ -80,6 +80,13 @@ impl Open {
         Look::into(room)
     }
 
+    /// Asks for one that it holds to be looked at, as another of ours
+    /// does by way of it.
+    pub fn have_look(&self, uid: u64) {
+        let scope = self.shared.scope();
+        scope.looks.asked_for(uid, scope.links.own());
+    }
+
     /// Where every setting stands, as whoever looks at it is told.
     pub fn values(&self) -> Vec<f64> {
         self.shared.values()
