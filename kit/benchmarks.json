@@ -806,7 +806,8 @@
       "covers": [
         "linkNames",
         "linkState",
-        "linkedTo"
+        "linkedTo",
+        "canGoAlone"
       ],
       "leaders": [
         {
