@@ -24,7 +24,7 @@ import {
   EQ_WALL, eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
   eqLinearSays, eqDot, eqColumns, eqLines, eqNamesAt, eqParts, EQ_PLACES,
-  eqInBox, eqShifted, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
+  eqGoes, eqInBox, eqKeys, eqNote, eqPeaks, eqShifted, noteHz, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
   choicesFor, themesFrom, lookFor, leftFrom
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
@@ -2133,6 +2133,78 @@ test('a box drawn on the picture holds the bands whose dots are in it', (assert)
   // Drawn either way round.
   assert.deepEqual(inside([300, 100], [150, 0]), [2])
   assert.deepEqual(inside([0, 0], [20, 20]), [])
+})
+
+test('the sound in an equaliser goes as quickly as a person chose', (assert) => {
+  // Quick: up at once, and down no faster than the eye follows.
+  assert.is(eqGoes('Quick', 0.2, 0.8, 0.03), 0.8)
+  assert.is(eqGoes('Quick', 0.8, 0.2, 0.03), 0.77)
+  // The slower, the less of the way it goes in the same time.
+  const by = (pace) => eqGoes(pace, 0, 1, 0.1)
+  assert.true(by('Medium') > by('Slow') && by('Slow') > 0)
+  // However many times it is drawn in that time.
+  const twice = eqGoes('Slow', eqGoes('Slow', 0, 1, 0.05), 1, 0.05)
+  assert.true(Math.abs(twice - by('Slow')) < 1e-9)
+  // The first there is of it stands where it is.
+  assert.is(eqGoes('Slow', undefined, 0.6, 0.1), 0.6)
+})
+
+test('a pitch is said as a note, which can be typed as it is said', (assert) => {
+  const cases = [
+    [440, 'A4'], [261.63, 'C4'], [41.2, 'E1'], [220, 'A3'],
+    [2400, 'D7 +37'], [450, 'A4 +39'], [430, 'A4 -40'], [20, 'D#0 +49'],
+    [415.3, 'G#4']
+  ]
+  cases.forEach(([hz, want]) => {
+    assert.is(eqNote(hz), want)
+    const back = noteHz(want.toLowerCase().replace(' ', ''))
+    assert.true(Math.abs(1200 * Math.log2(back / hz)) < 2, want)
+  })
+})
+
+test('the keys of the piano stand at their own pitches', (assert) => {
+  const keys = eqKeys()
+  const at = (hz) => keys.filter(({ from, to }) =>
+    eqAcross(hz) >= from && eqAcross(hz) < to)
+  // A black key lies over two white ones, which leave no gap.
+  assert.deepEqual(at(440).map(({ black }) => black), [false])
+  assert.is(at(440)[0].name, 'A4')
+  assert.true(at(466.16).some(({ name }) => name === 'A#4'))
+  const white = keys.filter(({ black }) => !black)
+  white.slice(1).forEach(({ from }, i) =>
+    assert.true(Math.abs(from - white[i].to) < 1e-9))
+  assert.is(white[0].from, 0)
+  assert.is(white.at(-1).to, 1)
+  // Seven white and five black to an octave.
+  assert.is(keys.filter(({ name }) => /4$/.test(name)).length, 12)
+  assert.is(keys.filter(({ name, black }) => black && /4$/.test(name)).length,
+    5)
+})
+
+test('the peaks of a sound are where it stands clear of what is round it', (assert) => {
+  const step = (hz) => Math.round(eqAcross(hz) * 160 - 0.5)
+  const levels = Array.from({ length: 160 }, () => -60)
+  const note = (hz, db, beside = db - 10) => {
+    levels[step(hz)] = db
+    levels[step(hz) - 1] = levels[step(hz) + 1] = beside
+  }
+  note(110, -20)
+  note(440, -30)
+  note(3000, -57)
+  const found = eqPeaks(levels)
+  assert.is(found.length, 2, 'three dB is no peak')
+  found.forEach(({ hz }, i) => {
+    const off = 12 * Math.log2(hz / [110, 440][i])
+    assert.true(Math.abs(off) < 0.5, `${off} semitones off`)
+  })
+  assert.is(found[0].db, -20)
+  // Louder on one side, it is toward that side.
+  levels[step(440) + 1] = -33
+  assert.true(eqPeaks(levels)[1].hz > found[1].hz)
+  // The loudest are kept where there are many, and silence has none.
+  assert.deepEqual(eqPeaks(levels, 1).map(({ db }) => db), [-20])
+  assert.deepEqual(eqPeaks(levels.map(() => null)), [])
+  assert.deepEqual(eqPeaks(undefined), [])
 })
 
 test('the phase pill says how the equaliser runs and what it costs', (assert) => {

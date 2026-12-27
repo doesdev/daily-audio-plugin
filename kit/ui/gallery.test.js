@@ -78,6 +78,9 @@ test('preferences fall back to their defaults, one by one', (assert) => {
       fine: 'With Shift',
       fall: 'Medium',
       before: 'Shown',
+      grain: 'Fine',
+      pace: 'Quick',
+      piano: 'Shown',
       zoom: '1x',
       shown: 'In and out',
       taken: 'Shown',
@@ -1548,6 +1551,9 @@ test('settings are chosen in the drawer and kept for every editor', async (asser
         fine: 'With Shift',
         fall: 'Medium',
         before: 'Shown',
+        grain: 'Fine',
+        pace: 'Quick',
+        piano: 'Shown',
         zoom: '1x',
         shown: 'In and out',
         taken: 'Shown',
@@ -5547,6 +5553,177 @@ test('a plugin is asked for the sound round an equaliser only while it is open',
     assert.deepEqual(await asked(tab), [null, 'post', 'pre', 'pre'])
     await click(tab, '.kit-eq-done')
     assert.deepEqual((await asked(tab)).slice(4), [null])
+  })
+})
+
+test('on a short picture the words over an equaliser keep clear of its scale', async (assert) => {
+  const left = (sel) => `getComputedStyle(
+    document.querySelector('${sel}:not([hidden]) .kit-eq-words')).left`
+  await onEq([], async (tab) => {
+    await settle(tab)
+    assert.is(await tab.evaluate(left(EQ_GLASS)), '0px')
+  })
+  await onGallery('sides', [], async (tab) => {
+    await click(tab, { sel: '.kit-eq-side', text: 'After the room' })
+    // With a band to set, the numbers under it take their room.
+    await STEPS.set(tab, ['post1_on', 1])
+    await settle(tab)
+    assert.is(await tab.evaluate(left(EQ_GLASS)), '40px')
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+// A sound going into the kit's one equaliser and coming out of it as
+// it went in: `level` dB all the way across, with a note at 440 Hz.
+const noted = (level, note, more = {}) => {
+  const levels = Array.from({ length: 160 }, (_, i) =>
+    10 * ([70, 71, 72].includes(i) ? note - Math.abs(i - 71) * 12 : level))
+  return {
+    type: 'signal',
+    rate: 48000,
+    scale: 16384,
+    input: [0],
+    output: [0],
+    around: { eq: [levels, levels] },
+    ...more
+  }
+}
+
+test('the sound behind an equaliser is held still by a word on the glass', async (assert) => {
+  const freeze = '.kit-eq-words button:first-child'
+  await onEq([], async (tab) => {
+    await hearIt(tab, noted(-48, -48))
+    const body = (await inkAt(tab, 0.6, [0.2]))[0]
+    assert.true(body > 20, `there is sound: ${body}`)
+    assert.is(await text(tab, freeze), 'Freeze')
+    await click(tab, freeze)
+    assert.is(await pressed(tab, freeze), 'true')
+    for (let i = 0; i < 40; i++) await hearIt(tab, noted(-120, -120))
+    assert.is((await inkAt(tab, 0.6, [0.2]))[0], body, 'it stands')
+    // The curve does not: only the sound is held.
+    await STEPS.set(tab, ['eq3_gain', 0])
+    await click(tab, freeze)
+    assert.is(await pressed(tab, freeze), 'false')
+    for (let i = 0; i < 40; i++) await hearIt(tab, noted(-120, -120))
+    assert.is((await inkAt(tab, 0.6, [0.2]))[0], 0, 'and is let go')
+    // It is a way of looking, and nothing the plugin is told of.
+    assert.false((await posted(tab)).some((m) => m.type === 'set'))
+  })
+})
+
+test('how fine and how quick the sound behind an equaliser is can be chosen', async (assert) => {
+  const pick = (setting, text) =>
+    ({ sel: `[data-setting="${setting}"] .kit-option`, text })
+  await onEq([], async (tab) => {
+    await hearIt(tab, noted(-48, -48))
+    // In the gap after a narrow column there is nothing, and a broad
+    // one lies over where that gap was.
+    const gap = `(() => {
+      const c = document.querySelector('${EQ_GLASS} canvas')
+      const by = c.width / c.clientWidth
+      const y = Math.round(c.clientHeight * 0.8 * by)
+      const row = c.getContext('2d')
+        .getImageData(0, y, Math.round(280 * by), 1).data
+      return [...row].filter((_, i) => i % 4 === 3)
+        .filter((v, i, all) => v < 20 && (all[i - 1] ?? 255) >= 20).length
+    })()`
+    const narrow = await tab.evaluate(gap)
+    await click(tab, '.kit-settings')
+    await click(tab, pick('detail-of-the-sound', 'Broad'))
+    await click(tab, pick('pace-of-the-sound', 'Slow'))
+    await STEPS.key(tab, ['Escape'])
+    await settle(tab)
+    const broad = await tab.evaluate(gap)
+    assert.true(narrow > broad * 3 && broad > 5, `${narrow} ${broad}`)
+    // Slow, a sound that stops is still there a moment after.
+    for (let i = 0; i < 10; i++) await hearIt(tab, noted(-120, -120))
+    assert.true((await inkAt(tab, 0.6, [0.2]))[0] > 20)
+    const sent = (await posted(tab)).filter((m) => m.type === 'choice')
+    assert.deepEqual(sent.map(({ key, value }) => [key, value]),
+      [['grain', 'Broad'], ['pace', 'Slow']])
+  })
+})
+
+test('the sidechain is drawn while a band that listens to it is chosen', async (assert) => {
+  const said = '.kit-eq-said'
+  const heard = noted(-120, -120,
+    { followed: Array.from({ length: 48 }, () => -24) })
+  await onEq([], async (tab) => {
+    // The fourth band follows the level: set to the sidechain, chosen.
+    await STEPS.set(tab, ['eq4_keyed', 1])
+    await hearIt(tab, heard)
+    assert.true(await tab.evaluate(
+      `document.querySelector('${said}').hidden`), 'another is chosen')
+    const line = () => inkAt(tab, 0.6, [0.6])
+    assert.is((await line())[0], 0)
+    for (let i = 0; i < 3; i++) {
+      await click(tab, '.kit-eq-round[aria-label="The band after"]')
+    }
+    await hearIt(tab, heard)
+    assert.is(await text(tab, said), 'The stepped line is the sidechain')
+    assert.true((await line())[0] > 60)
+    await hearIt(tab, noted(-120, -120,
+      { followed: Array.from({ length: 48 }, () => -120) }))
+    assert.is(await text(tab, said), 'The sidechain is silent')
+  })
+})
+
+test('the piano under an equaliser says the note of the band and can be put away', async (assert) => {
+  const pick = { sel: '[data-setting="piano"] .kit-option', text: 'Away' }
+  const low = `(() => {
+    const c = document.querySelector('${EQ_GLASS} canvas')
+    const by = c.width / c.clientWidth
+    return [...c.getContext('2d').getImageData(0, c.height - Math.round(4 * by),
+      c.width, 1).data].filter((v, i) => i % 4 === 3 && v > 80).length
+  })()`
+  await onEq([], async (tab) => {
+    await settle(tab)
+    const drawn = await tab.evaluate(low)
+    assert.true(drawn > 500, `${drawn} pixels of keys`)
+    // The third band is at 2.4 kHz.
+    await click(tab, '.kit-eq-round[aria-label="The band after"]')
+    await click(tab, '.kit-eq-round[aria-label="The band after"]')
+    const note = () => attr(tab, '.kit-eq-values .kit-title', 'data-note')
+    assert.is(await note(), 'D7 +37')
+    await STEPS.set(tab, ['eq3_hz', 440])
+    await settle(tab)
+    assert.is(await note(), 'A4')
+    await click(tab, '.kit-settings')
+    await click(tab, pick)
+    await STEPS.key(tab, ['Escape'])
+    await settle(tab)
+    assert.true(await tab.evaluate(low) < drawn / 4)
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a peak of the sound is grabbed to put a band there, as one step to undo', async (assert) => {
+  const grab = '.kit-eq-words button:nth-child(2)'
+  // The note's place: its step of 160 across, and its height of 96 dB.
+  const at = [71.5 / 160, 1 - 0.8 * (1 - 20 / 96)]
+  await onEq([], async (tab) => {
+    await hearIt(tab, noted(-60, -20))
+    assert.is(await text(tab, grab), 'Grab a peak')
+    await click(tab, grab)
+    assert.is(await pressed(tab, grab), 'true')
+    await STEPS.pressAt(tab, [EQ_GLASS, at, 0, 40])
+    assert.is(await eqBandSaid(tab), 'Band 3 of 6')
+    await release(tab)
+    const [hz] = await eqPlains(tab, 'hz', [6])
+    assert.true(Math.abs(12 * Math.log2(hz / 440)) < 0.6, `at ${hz} Hz`)
+    assert.true((await eqPlains(tab, 'gain', [6]))[0] < -1, 'pulled down')
+    assert.is(await pressed(tab, grab), 'false', 'one press, one band')
+    await undo(tab)
+    assert.is(await eqValue(tab, 'eq6_on'), 0)
+    assert.is(await tab.evaluate('window.kit.session.canUndo'), false)
+
+    // With nothing standing out it says so, and Escape leaves it.
+    await click(tab, grab)
+    await STEPS.key(tab, ['Escape'])
+    assert.is(await pressed(tab, grab), 'false')
+    for (let i = 0; i < 40; i++) await hearIt(tab, noted(-60, -60))
+    await click(tab, grab)
+    assert.is(await text(tab, '.kit-eq-said'), 'No peak stands out')
   })
 })
 

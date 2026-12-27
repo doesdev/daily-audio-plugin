@@ -4,6 +4,11 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- **Freeze the sound in an equaliser's picture:** a word at the top of it holds the sound still while you look and set bands by it.
+- **Grab a peak:** the pitches that stand out are ringed; press one and a narrow band is put there, and drag as you press to pull it down.
+- **A piano under an equaliser, and pitches as notes:** each key stands at its own pitch, the chosen band's is lit, and its note is said beside its Hz. The keys can be put away in Settings, under Look.
+- **How fine and how quick the sound behind an equaliser is** can be chosen in Settings, under Look, for every editor.
+- **See the sidechain:** while a band that listens to it is chosen, Kit EQ draws it in the picture as a stepped line, or says that it is silent.
 - **Choose several bands of an equaliser at once:** draw a box round their dots, or Shift-click them. Drag one and all of them go, with how far apart they are kept, and the numbers, the shape, the part, the power button and the bin are for all of them. Each is one step to undo.
 - **An equaliser's picture works from the keyboard:** click it or tab to it, and the arrows move the band, Ctrl with an arrow goes to the next, Shift with that chooses one more, Ctrl+A chooses all, Enter switches off and Delete takes away.
 - **An equaliser draws a curve for each part of the sound:** where bands work on the middle, the sides, the left or the right alone, each part has its own whole curve with its name by it, and the one the chosen band works on is the brightest. Where every part gets the same there is one curve, as before.
