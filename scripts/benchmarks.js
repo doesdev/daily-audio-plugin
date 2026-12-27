@@ -240,6 +240,7 @@ const RUST = [
   'kit/core/src/param.rs', 'kit/dsp/src/bands.rs', 'kit/core/src/runner.rs',
   'kit/core/src/scope.rs', 'kit/vst3/tests/host.rs', 'kit/clap/tests/host.rs',
   'kit/dsp/src/svf.rs', 'kit/webui/src/spread.rs', 'kit/dsp/src/follow.rs', 'kit/dsp/src/pitch.rs', 'kit/dsp/src/early.rs', 'kit/dsp/src/reverb.rs', 'kit/dsp/src/shift.rs',
+  'kit/dsp/src/likeness.rs',
   'kit/dsp/src/still_pitch.rs', 'plugins/stillroom/tests/sound.rs',
   'kit/dsp/src/loudness.rs', 'kit/dsp/src/course.rs', 'kit/dsp/src/stillness.rs',
   'kit/dsp/src/least.rs', 'kit/dsp/src/held.rs', 'kit/dsp/src/wait.rs',
@@ -266,6 +267,7 @@ export const allProblems = () => {
   const register = JSON.parse(read('kit/benchmarks.json'))
   const tests = [
     ...['kit/ui/test.js', 'kit/ui/limit.test.js', 'kit/ui/tone.test.js',
+      'kit/ui/sound-file.test.js',
       'kit/ui/gallery.test.js', 'scripts/benchmarks.test.js', 'plugins/kit-chain/ui/test.js',
       'plugins/kit-introspect/ui/test.js']
       .flatMap((file) => testNames(read(file))),

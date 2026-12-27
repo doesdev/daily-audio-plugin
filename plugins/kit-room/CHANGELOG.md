@@ -1,5 +1,12 @@
 # Kit Room: what changed
 
+## 0.10.0 (2026-12-27)
+
+- Set the room from a recorded one: drop an impulse response on the window, or press Match a room. Kit Room listens to it for a second or two, then sets how long each pitch rings, the size, the distance, the predelay, the walls and the tone to come as near as it can. It is one step to undo, and every setting is yours to move afterwards.
+- What was heard of the recording is drawn on the glass as a dotted line behind your own, with how far off yours is.
+- WAV, AIFF, FLAC, MP3, Ogg and M4A files are read. A sweep that has not been made into an impulse response is turned down, and the glass says so.
+- Times are set to a hundredth of a second, where they were set to a tenth, so a small room can be drawn as it is. A song you saved opens with the times it had.
+
 ## 0.9.0 (2026-12-27)
 
 - The five times can stand at any pitch: drag a dot across as well as up and down, or type its pitch under Pitch. They keep a third of an octave apart.

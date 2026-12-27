@@ -4189,3 +4189,27 @@ div.kit-others {
   top: 5.5px;
 }
 :root[data-density='regular'] .kit-way-under { min-height: 16px; }
+
+/* A file over any part of an editor that takes a sound. */
+.kit-drop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--glass) 72%, transparent);
+  color: var(--g-ink);
+  pointer-events: none;
+}
+
+.kit-drop[hidden] { display: none; }
+
+.kit-drop::before {
+  content: '';
+  position: absolute;
+  inset: 14px;
+  border: 2px dashed var(--g-touch);
+  border-radius: 18px;
+}
+
+.kit-drop b { font-size: 26px; font-weight: 500; }

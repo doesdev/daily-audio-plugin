@@ -632,8 +632,8 @@ export const withGallery = async (fn) => {
   try {
     mkdirSync(join(site, 'kit'))
     const files = [
-      'kit.js', 'limit.js', 'tone.js', 'page.css', 'kit.css', 'look.css',
-      'fonts.css'
+      'kit.js', 'limit.js', 'sound-file.js', 'tone.js', 'page.css', 'kit.css',
+      'look.css', 'fonts.css'
     ]
     files.forEach((file) =>
       cpSync(join(UI, file), join(site, 'kit', file)))

@@ -4,8 +4,8 @@
 
 import test from 'mvt'
 import {
-  STEPS, heardDb, heardFrom, heardKept, heardOn, toneBands, toneCurve,
-  toneHz, toneLine, toneTarget, unheard
+  STEPS, heardAt, heardDb, heardFrom, heardKept, heardOn, toneBands,
+  toneCurve, toneHz, toneLine, toneTarget, unheard
 } from './tone.js'
 import { eqDb } from './kit.js'
 
@@ -191,3 +191,21 @@ test('no band is asked for more than can be set', (assert) => {
     assert.true(q >= 0.3 && q <= 6)
   })
 })
+
+test('levels at a few pitches are a sound to match, straight between them',
+  (assert) => {
+    const heard = heardAt([[100, -10], [1000, 0], [10000, -20]])
+    const at = (hz) => heardDb(heard)[toneHz.findIndex((one) => one >= hz)]
+    const cases = [[25, -10], [100, -10], [320, -5], [1000, 0], [3200, -10],
+      [10000, -20], [19000, -20]]
+
+    cases.forEach(([hz, want]) =>
+      assert.true(Math.abs(at(hz) - want) < 0.8, `${hz}: ${at(hz)}`))
+    // Twice the top is what is asked for of one that has half as much.
+    const dull = heardAt([[100, 0], [1000, 0], [10000, -12]])
+    const flat = heardAt([[100, 0], [1000, 0], [10000, 0]])
+    const { bands } = toneBands(toneTarget(flat, dull), { most: 4, amount: 1 })
+    const top = bands.reduce((sum, band) => sum + toneCurve(band, 9000)[0] -
+      toneCurve(band, 300)[0], 0)
+    assert.true(Math.abs(top - 11.4) < 2, `${top}`)
+  })

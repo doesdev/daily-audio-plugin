@@ -36,6 +36,7 @@ mod inductor;
 mod lag;
 mod least;
 mod level_match;
+mod likeness;
 mod loudness;
 mod mid_side;
 mod oversample;
@@ -94,6 +95,9 @@ pub use inductor::{
 pub(crate) use lag::{Breaking, Breaks, Lag};
 pub use least::{Depth, LeastChange, TONE};
 pub use level_match::Match;
+pub use likeness::{
+    LONGEST_S as LIKENESS_LONGEST_S, Likeness, Loud, Rung, Unlike, likeness, likeness_while,
+};
 pub use loudness::{Loudness, SILENT, SPREAD};
 pub use mid_side::{BOTH, MID, MidSide, SIDE, SideCut, decode, encode, leak_db, mid_side_gains};
 pub use oversample::{Bend, FLOOR, Filters, Halved, MOST, Need, Oversampled, Reach, Twice, dot};

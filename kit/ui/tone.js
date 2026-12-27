@@ -46,6 +46,20 @@ export const heardFrom = (kept) => (Array.isArray(kept?.levels) &&
     }
   : null)
 
+// And one from levels measured at a few pitches, each [hz, dB], lowest
+// first: straight lines over the octaves between them, and past the two
+// ends what the end has.
+export const heardAt = (rows) => ({
+  power: toneHz.map((hz) => {
+    const above = rows.findIndex(([at]) => at >= hz)
+    if (above < 1) return 10 ** (rows.at(above)[1] / 10)
+    const [[lo, a], [hi, b]] = rows.slice(above - 1, above + 1)
+    const along = Math.log(hz / lo) / Math.log(hi / lo)
+    return 10 ** ((a + (b - a) * along) / 10)
+  }),
+  seconds: 1
+})
+
 // ---- what there is between two
 
 // A sound's power evened out over about half an octave, so that

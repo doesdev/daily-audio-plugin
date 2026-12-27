@@ -10,10 +10,12 @@
 //! stands either side of it: eight bands before the room and eight
 //! after, each the whole of `kit_dsp::Eq` but linear phase.
 
+pub mod side;
+
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{
-    Asset, Block, EQ_BAND_SETTINGS, EQ_MOVED_DB, EqSet, Info, Param, Plugin, Role, eq_moves,
-    joined, list, meter, range, toggle,
+    Asset, Block, EQ_BAND_SETTINGS, EQ_MOVED_DB, EqSet, Info, Param, Parts, Plugin, Role, Side,
+    eq_moves, joined, list, meter, range, toggle,
 };
 use kit_dsp::{
     BandMix, Bands, Decay, Eq, EqBand, MakeWay, Match, Point, Reverb, Room, Shape, Smooth, Style,
@@ -84,8 +86,8 @@ const fn decay(
 ) -> Param {
     range(id, key, name, "Decay", (SECONDS.0, SECONDS.1, seconds), "s")
         .skew(3.0)
-        .step(0.1)
-        .decimals(1)
+        .step(0.01)
+        .decimals(2)
         .about(about)
 }
 
@@ -287,6 +289,11 @@ impl Plugin for KitRoom {
         ("/main.js", "text/javascript", include_str!("../ui/main.js")),
         ("/style.css", "text/css", include_str!("../ui/style.css")),
         ("/room.js", "text/javascript", include_str!("../ui/room.js")),
+        (
+            "/capture.js",
+            "text/javascript",
+            include_str!("../ui/capture.js"),
+        ),
     ];
 
     fn new() -> Self {
@@ -309,6 +316,14 @@ impl Plugin for KitRoom {
             tail_secs: 2.6,
             tail: 0.0,
         }
+    }
+
+    fn side() -> Option<Box<dyn Side>> {
+        Some(Box::<side::Listener>::default())
+    }
+
+    fn reopened(settings: &mut [f64], parts: &Parts) {
+        side::reopened(settings, parts);
     }
 
     fn latency(&self) -> u32 {
