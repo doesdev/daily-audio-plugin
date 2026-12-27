@@ -161,6 +161,53 @@ pub fn star(dir: &Path, name: &str, on: bool) -> io::Result<()> {
     fs::write(dir.join(STARRED), all.join("\n") + "\n")
 }
 
+// What each is tagged with, one to a line and a tab before each tag.
+// Beside them as the stars are, and not in a preset's own file, for
+// the plugin's own can be tagged too.
+const TAGS: &str = "Tags.txt";
+// As many of them, and as long, as can be read under a name.
+const MOST_TAGS: usize = 8;
+const LONGEST_TAG: usize = 24;
+
+fn tags(dir: &Path) -> Vec<(String, Vec<String>)> {
+    let all = fs::read_to_string(dir.join(TAGS)).unwrap_or_default();
+    let line = |line: &str| {
+        let mut words = line
+            .split('\t')
+            .map(str::trim)
+            .filter(|w| !w.is_empty())
+            .map(String::from);
+        Some((words.next()?, words.collect::<Vec<_>>())).filter(|(_, tags)| !tags.is_empty())
+    };
+    all.lines().filter_map(line).collect()
+}
+
+/// Has the preset called `name` tagged with `with` and nothing else.
+pub fn tag(dir: &Path, name: &str, with: &[&str]) -> io::Result<()> {
+    let bad = |words: &str| words.trim().is_empty() || words.contains(char::is_control);
+    if bad(name) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let mut kept: Vec<String> = Vec::new();
+    for one in with.iter().filter(|one| !bad(one)) {
+        let one: String = one.trim().chars().take(LONGEST_TAG).collect();
+        let known = |had: &String| had.to_lowercase() == one.to_lowercase();
+        if kept.len() < MOST_TAGS && !kept.iter().any(known) {
+            kept.push(one);
+        }
+    }
+    let mut all = tags(dir);
+    all.retain(|(one, _)| one != name.trim());
+    if !kept.is_empty() {
+        all.push((name.trim().into(), kept));
+    }
+    let lines = all
+        .iter()
+        .map(|(name, tags)| format!("{name}\t{}\n", tags.join("\t")));
+    fs::create_dir_all(dir)?;
+    fs::write(dir.join(TAGS), lines.collect::<String>())
+}
+
 // Which preset a new instance opens with, kept beside the folder of
 // them. One of a person's own is named and read where it is, so that
 // saving over it changes what opens; one of the plugin's own is known
@@ -236,6 +283,10 @@ pub fn message(spec: &Spec, dir: &Path) -> String {
         "type": "presets",
         "list": list(spec, dir),
         "starred": starred(dir),
+        "tags": tags(dir)
+            .into_iter()
+            .map(|(name, tags)| (name, json!(tags)))
+            .collect::<Map<_, _>>(),
         "opens": opens(dir).map(|(name, _)| name),
         "dir": dir.to_string_lossy(),
     })
@@ -305,6 +356,11 @@ pub fn handle(
         "preset-star" => {
             let on = msg.get("on") == Some(&json!(true));
             let _ = star(dir, name()?, on);
+        }
+        "preset-tag" => {
+            let with = msg.get("tags")?.as_array()?;
+            let with: Vec<&str> = with.iter().filter_map(Value::as_str).collect();
+            let _ = tag(dir, name()?, &with);
         }
         "preset-opens" => {
             let _ = open_with(dir, name(), msg.get("values"));
@@ -560,6 +616,37 @@ mod tests {
         assert_eq!(tell("Two\nlines", true), json!(["Warm tape", "Mine"]));
         assert_eq!(tell("Warm tape", false), json!(["Mine"]));
         // It is no preset itself.
+        assert_eq!(list(&spec, &dir), Vec::<Value>::new());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tags_are_kept_for_any_preset_and_are_few_and_short() {
+        let (dir, spec, deleted) = (scratch("tags"), spec(), Deleted::default());
+        let tell = |name: &str, tags: Value| {
+            let said = json!({ "type": "preset-tag", "name": name, "tags": tags });
+            told(&spec, &dir, &deleted, &said.to_string())["tags"].clone()
+        };
+        assert_eq!(
+            tell("Warm tape", json!(["drums", " Dark "])),
+            json!({ "Warm tape": ["drums", "Dark"] })
+        );
+        // Said again they take the place of what was said before, each
+        // once however it is written; what is no tag is left out.
+        assert_eq!(
+            tell("Warm tape", json!(["Bass", "bass", "", "a\tb", 7])),
+            json!({ "Warm tape": ["Bass"] })
+        );
+        let many: Vec<String> = (0..20).map(|n| format!("{n}{}", "x".repeat(40))).collect();
+        let kept = tell("Mine", json!(many));
+        let kept = kept["Mine"].as_array().unwrap();
+        assert_eq!(kept.len(), MOST_TAGS);
+        assert_eq!(kept[0].as_str().unwrap().len(), LONGEST_TAG);
+        tell("Mine", json!([]));
+        assert_eq!(
+            tell("Two\nlines", json!(["x"])),
+            json!({ "Warm tape": ["Bass"] })
+        );
         assert_eq!(list(&spec, &dir), Vec::<Value>::new());
         let _ = fs::remove_dir_all(&dir);
     }

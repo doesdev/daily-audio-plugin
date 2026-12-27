@@ -1039,6 +1039,11 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 
 .kit-preset-list > p { grid-column: 1 / -1; padding: 0 12px; }
 .kit-preset-lost {
+  /* Seen however far down the one deleted was. */
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--sheet);
   display: flex;
   align-items: center;
   gap: 14px;
@@ -1113,6 +1118,19 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 .kit-preset-star:hover, .kit-preset-star:focus-visible { opacity: 1; }
 .kit-preset-star[aria-pressed='true'] { opacity: 1; }
 .kit-preset-star[aria-pressed='true'] .kit-icon path { fill: currentColor; }
+
+/* Every tag of what is listed, to narrow it by. */
+.kit-tags {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 12px 8px;
+}
+.kit-tags .kit-option { height: 28px; padding: 0 12px; font-size: 13px; }
+
+.kit-preset-tagging { gap: 12px; height: var(--target); padding: 0 12px; }
+.kit-preset-tagging .kit-find { flex: 2 1 0; width: 0; height: calc(var(--target) - 8px); }
 
 .kit-preset-drop {
   width: var(--target);

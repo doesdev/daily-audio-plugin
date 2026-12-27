@@ -10,17 +10,15 @@ All of these were mended the same day: a core thrown off by a change of rate, le
 
 ## A day or less, and met every day
 
-Closed the same day: the window's size, one menu on every setting, stepping through presets and putting one back, a band of the mix heard alone, a level past 0 dB, predelay in the kit's room, only what a plugin changes played, from its own Mix or from Kit Introspect, a preset of one's own to open with, and the host's own items in a setting's menu. Left:
-
-1. Tags on presets (`presets`).
+Closed the same day: the window's size, one menu on every setting, stepping through presets and putting one back, a band of the mix heard alone, a level past 0 dB, predelay in the kit's room, only what a plugin changes played, from its own Mix or from Kit Introspect, a preset of one's own to open with, the host's own items in a setting's menu, and tags on presets.
 
 ## Days
 
-2. A limiter's picture with a time that can be chosen and the most taken held (`a-limiter-on-its-face`), for Brimful, Kit Limiter and Kit Ceiling at once.
-3. Oversampling with next to no delay for playing, and Best to be heard while playing (`oversampling`, `played-as-rendered`).
-4. The kit's equaliser in front of what is followed (`sidechain-filter`).
-5. The sound before the equaliser drawn behind the sound after (`eq`).
-6. VST3 plugins held by Kit Chain (`held`), the largest here. First, five CLAPs by other makers tried in it, which is hours.
+1. A limiter's picture with a time that can be chosen and the most taken held (`a-limiter-on-its-face`), for Brimful, Kit Limiter and Kit Ceiling at once.
+2. Oversampling with next to no delay for playing, and Best to be heard while playing (`oversampling`, `played-as-rendered`).
+3. The kit's equaliser in front of what is followed (`sidechain-filter`).
+4. The sound before the equaliser drawn behind the sound after (`eq`).
+5. VST3 plugins held by Kit Chain (`held`), the largest here. First, five CLAPs by other makers tried in it, which is hours.
 
 ## Only a person or a real host can settle
 

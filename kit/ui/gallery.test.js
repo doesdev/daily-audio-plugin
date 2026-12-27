@@ -7,7 +7,8 @@ import test from 'mvt'
 import {
   EMPTY, ICONS, NO_HISTORY, TIES, fallFor, fallen, fingerprint, helpFor, holdFor,
   ironCurve, linkNames, linkState, linkedTo, prefsFor, textFit, tubeCurve,
-  ago, presetBy, presetMoves, presetValues, presetsIn, recorded, redone, reduce, songsBy, tagFor,
+  ago, presetBy, presetMoves, presetValues, presetsIn, presetsTagged,
+  recorded, redone, reduce, songsBy, tagFor, tagsFrom,
   takenSays, tidyOf, twiceOf, undone
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
@@ -1213,6 +1214,26 @@ test('where the host keeps presets as files, the page asks it to', async (assert
   })
 })
 
+test('tags are read from what was typed, and narrow a list together', (assert) => {
+  const known = ['Drums', 'Dark']
+  const typed = [
+    ['', []], [' , ,', []], ['slow', ['slow']],
+    ['drums, new  one ,DRUMS', ['Drums', 'new one']],
+    ['x'.repeat(40), ['x'.repeat(24)]],
+    ['a,b,c,d,e,f,g,h,i,j', [...'abcdefgh']]
+  ]
+  typed.forEach(([words, want]) =>
+    assert.deepEqual(tagsFrom(words, known), want))
+
+  const list = ['One', 'Two', 'Three'].map((name) => ({ name }))
+  const tags = { One: ['a', 'b'], Two: ['b'] }
+  const cases = [
+    [[], 'One Two Three'], [['b'], 'One Two'], [['a', 'b'], 'One'], [['c'], '']
+  ]
+  cases.forEach(([wanted, want]) => assert.is(
+    presetsTagged(list, tags, wanted).map(({ name }) => name).join(' '), want))
+})
+
 test('a view of the presets, and stepping on through it', (assert) => {
   const list = [
     { name: 'Init', by: 'Factory' }, { name: 'Warm', by: 'Factory' },
@@ -1331,6 +1352,58 @@ test('starred presets are a view of their own, which the arrows keep to', async 
     assert.is(new Set(seen).size, 2)
     assert.is(seen[0], seen[2])
     assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a preset is tagged, and the list and the arrows are narrowed by a tag', async (assert) => {
+  const told = { ...FILES, tags: { 'Warm tape': ['Drums', 'dark'] } }
+  const pills = `[...document.querySelectorAll('.kit-tags .kit-option')]
+    .map((el) => el.textContent)`
+  const field = '.kit-preset-tagging input'
+  const tag = (name) => `[aria-label="Tag ${name}"]`
+  const type = (words) => `(() => {
+    document.querySelector('${field}').value = ${JSON.stringify(words)}
+    return true
+  })()`
+  await onGallery('main', [['click', '.kit-preset']], async (tab) => {
+    // Nothing tagged, no line of tags; tagged on the page itself where
+    // the host keeps no files.
+    assert.false(await has(tab, '.kit-tags'))
+    await click(tab, tag('Warm tape'))
+    await tab.evaluate(type('slow'))
+    await STEPS.key(tab, ['Enter'])
+    assert.deepEqual(await tab.evaluate(pills), ['slow'])
+
+    await STEPS.tell(tab, [told])
+    assert.deepEqual(await tab.evaluate(pills), ['dark', 'Drums'])
+    // One already used is written as it was, and one twice is one.
+    await click(tab, tag('Broken radio'))
+    await tab.evaluate(type('drums, loud , LOUD,'))
+    await STEPS.key(tab, ['Enter'])
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'preset-tag', name: 'Broken radio', tags: ['Drums', 'loud'] })
+    assert.is(await text(tab, `.kit-preset-row:has(${tag('Broken radio')}) small`),
+      'Drums, loud')
+
+    // Escape leaves them as they were.
+    const sent = (await posted(tab)).length
+    await click(tab, tag('Broken radio'))
+    await tab.evaluate(type('else'))
+    await STEPS.key(tab, ['Escape'])
+    assert.is((await posted(tab)).length, sent)
+    assert.true(await has(tab, '.kit-preset-list'))
+
+    // Each tag chosen narrows further, and what is left is stepped to.
+    await click(tab, { sel: '.kit-tags .kit-option', text: 'Drums' })
+    assert.is((await tab.evaluate(NAMES)).length, 2)
+    await click(tab, { sel: '.kit-tags .kit-option', text: 'dark' })
+    assert.deepEqual(await tab.evaluate(NAMES), ['Warm tape'])
+    assert.deepEqual(await tab.evaluate(spills), [])
+    await click(tab, '.kit-done')
+    await click(tab, BESIDE[1])
+    assert.is(await text(tab, '.kit-preset-at'), 'Warm tape')
+    await click(tab, BESIDE[1])
+    assert.is(await text(tab, '.kit-preset-at'), 'Warm tape')
   })
 })
 

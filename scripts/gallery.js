@@ -553,11 +553,24 @@ export const SCENES = [
         list: ['Night drive', 'Old one'].map((name, at) =>
           ({ name, values: { drive: 0.3 + 0.4 * at, tone: 0.6 } })),
         starred: ['Warm tape', 'Night drive'],
+        tags: { 'Warm tape': ['drums', 'dark'], 'Night drive': ['bass'] },
         opens: 'Broken radio'
       }],
       ['click', '.kit-preset'],
       ['click', '.kit-preset-drop[aria-label*="Old one"]'],
       ['away']
+    ]
+  },
+  {
+    name: 'presets-tagging',
+    steps: [
+      ['tell', {
+        ...FILES,
+        list: [{ name: 'Night drive', values: { drive: 0.3, tone: 0.6 } }],
+        tags: { 'Warm tape': ['drums', 'dark'], 'Night drive': ['bass'] }
+      }],
+      ['click', '.kit-preset'],
+      ['click', '[aria-label="Tag Warm tape"]']
     ]
   },
   {
