@@ -275,7 +275,7 @@ impl Plugin for Brimful {
         meter(23, "middle_out", "Middle out"),
         meter(24, "top_in", "Top in"),
         meter(25, "top_out", "Top out"),
-        meter(26, "taken", "Ceiling"),
+        meter(26, "taken", "Ceiling").dips(),
         meter(27, "lean_low", "Low lean"),
         meter(28, "lean_middle", "Middle lean"),
         meter(29, "lean_top", "Top lean"),

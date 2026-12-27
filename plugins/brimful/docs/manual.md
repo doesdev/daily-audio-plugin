@@ -15,18 +15,22 @@ Brimful is a limiter for a loud mix, the last thing on the master. It cuts the s
 
 ### The picture
 
-The glass has a lane for each band, newest at the right and four seconds across, a strip under them for the ceiling, and under that a lane for how loud the master is.
+The glass has a lane for each band, newest at the right, a strip under them for the ceiling, and under that a lane for how loud the master is.
 
 - In each lane the dim column is the band as it came in, after the drive, and the solid column in front of it is the band as it went on into the ceiling. What shows of the dim column over the solid one is what the band's gain took.
 - The dashed line is the band's mark: the ceiling, less the band's push. A band over its mark is ridden down towards it.
 - Over each lane, on the left, where the band reaches and how hard it is pushed; on the right, where it now sits in the balance of the whole against where it sat coming in, over the last few seconds: "0.3 dB higher in the balance", or "in its place".
-- The strip under the lanes hangs from the ceiling: how many dB the ceiling took at each moment, down to 6 dB at its foot, with the ceiling and how much it is taking now written over it.
+- The strip under the lanes hangs from the ceiling: how many dB the ceiling took at each moment, down to 6 dB at its foot, with the ceiling and how much it is taking now written over it. The thin line across it is the most it has taken since you opened the editor, which is also in words beside **Ceiling**: "1.9 dB off at most". Press the words to start again, or tab to them and press Enter or Space.
 - The loudness lane: the thin line is how loud the master is now (over 400 ms), the solid line how loud it has been over the last three seconds (short term), and the dashed line is **Target**. Over it, on the left, the short term in LUFS; on the right, the integrated loudness of the whole pass, how far it is over or under the target, how far the loudness has moved (its range, in LU), and the highest true peak, as much of that as fits. Drag the picture up or down to set the target.
 - While you hold **Ride**, what it takes off each band turns purple. While you hold a band's push or **Ceiling**, the marks turn purple. While you hold **Hold**, the words on the balance do; while you hold **Target**, the target's line and words; and while you hold **Dither** or **Shape**, the ceiling's words.
 
 ![Ride held at 90%: what it takes off each band is purple](images/ride.png)
 
 ![The same in the light theme](images/ride-light.png)
+
+**4 s**, **10 s** and **30 s** at the foot of the glass are how long the picture is. In the longer two each column is the most of a few readings, so nothing brief is lost. The choice changes nothing in the sound and is kept for every plugin of ours with this picture.
+
+Point at the picture to read a moment of it: it stands still, a line marks the place, and the foot of the glass says how far back it is, how loud the band was as it came in and as it went on, and what was taken. Over the strip it is what came into Brimful, what went out and what the ceiling took, and over the loudness lane how loud it was. Take the pointer off it and it goes on from now. From the keyboard, tab to the picture and use the left and right arrows, with Shift for ten at a time, and up and down for the lane; Escape goes back to now.
 
 With nothing playing, the lanes are empty and say so.
 

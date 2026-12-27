@@ -352,3 +352,28 @@ fn what_each_catch_costs_to_play() {
         }
     }
 }
+
+// An editor looks a few times for every ten blocks or so. What it is
+// shown is the most that was taken since, not the least.
+#[test]
+fn what_the_catch_took_between_two_looks_is_not_lost_to_the_blocks_it_took_nothing_in() {
+    let mut runner = with(&[(RIDE, 0.0), (OUTPUT, -6.0)]);
+    let row = &KitLimiter::METERS[TAKEN];
+    let hum = |i: usize| (i as f32 * 0.03).sin();
+    // Loud for a moment, then well under the ceiling for longer than
+    // the gain takes to come back.
+    let x: Vec<f32> = (0..BLOCK * 120)
+        .map(|i| hum(i) * if i < BLOCK * 20 { 1.0 } else { 0.1 })
+        .collect();
+    let mut told = Vec::new();
+    for piece in x.as_chunks::<BLOCK>().0 {
+        runner.render(&[piece.to_vec(), piece.to_vec()], BLOCK, BLOCK);
+        told.push(runner.meters()[TAKEN]);
+    }
+    let least = told.iter().skip(1).copied().fold(1.0, f64::min);
+    assert!(least < 0.95, "it took {least} of a meter");
+    assert!(*told.last().expect("some") > 0.999, "and then nothing");
+    let kept = told.iter().skip(1).map(|&t| row.kept(t)).max();
+    let shown = row.from_kept(kept.expect("some")).expect("told");
+    assert!((shown - least).abs() < 1e-9, "{shown} for {least}");
+}

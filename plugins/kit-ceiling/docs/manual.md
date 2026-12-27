@@ -13,7 +13,11 @@ Kit Ceiling is a level nothing goes past, between the samples either. That is al
 
 ### The picture
 
-The glass is the last four seconds, newest at the right. The dim columns are the peaks as they come to the ceiling, after the drive, and the solid ones in front of them the same peaks as they go on. The dashed line is the ceiling. Under them **Taken** hangs from its line by as much as each moment went on lower than it came, down to 9 dB, with how much that is now, and at the right the highest true peak since play started. Over it all is where the ceiling is, what it holds by, and how it is held, playing and in a file.
+The glass is the last few seconds, newest at the right. The dim columns are the peaks as they come to the ceiling, after the drive, and the solid ones in front of them the same peaks as they go on. The dashed line is the ceiling. Under them **Taken** hangs from its line by as much as each moment went on lower than it came, down to 9 dB, with how much that is now, and at the right the highest true peak since play started. The thin line across it is the most that was taken since you opened the editor, which is also in words beside **Taken**: "1.1 dB at most". Press the words to start again, or tab to them and press Enter or Space. Over it all is where the ceiling is, what it holds by, and how it is held, playing and in a file.
+
+**4 s**, **10 s** and **30 s** at the foot of the glass are how long the picture is. In the longer two each column is the most of a few readings, so nothing brief is lost. The choice changes nothing in the sound and is kept for every plugin of ours with this picture.
+
+Point at the picture to read a moment of it: it stands still, a line marks the place, and the foot of the glass says how far back it is, how high the peak was as it came and as it went on, and what was taken. Take the pointer off it and it goes on from now. From the keyboard, tab to the picture and use the left and right arrows, with Shift for ten at a time, and up and down for the lane; Escape goes back to now.
 
 Drag the picture up or down to move the ceiling.
 
