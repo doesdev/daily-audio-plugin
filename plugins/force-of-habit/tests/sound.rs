@@ -4,8 +4,9 @@
 //! loud each comes out.
 
 use force_of_habit::{
-    AHEAD, Asked, CELLS, COLUMNS, Clock, EASE, ForceOfHabit, KEEP, KEY, LIFT, MATCH, MEMORY, MIX,
-    NEW_HITS, OUTPUT, OWN_TEMPO, PART, RANGE, ROUND, SLACK, TAME, gain_db, picture_json,
+    AHEAD, Asked, CELLS, COLUMNS, Clock, EASE, ForceOfHabit, KEEP, KEY, KEY_TO, LIFT, MATCH,
+    MEMORY, MIX, NEW_HITS, OUTPUT, OWN_TEMPO, PART, RANGE, ROUND, SLACK, TAME, gain_db,
+    picture_json,
 };
 use kit::{Desk, Keep, Plugin, Runner, Shared, Spec, Transport, state};
 use kit_test::signals;
@@ -586,8 +587,89 @@ fn the_page_is_told_the_round_when_it_asks_and_not_before() {
     let said = said.unwrap();
     assert!(said.contains("\"beats\":4"), "{said}");
     assert!(said.contains("\"stopped\":false"), "{said}");
-    assert_eq!(said.matches('[').count(), COLUMNS + 1, "{said}");
+    let columns = said.split("\"hits\"").next().expect("the columns");
+    assert_eq!(columns.matches('[').count(), COLUMNS + 1, "{said}");
     drop(one.desk);
+}
+
+#[test]
+fn the_page_is_told_which_hit_was_early_or_late_and_by_how_much() {
+    // The last bar's third hit is 8 ms late and its second 6 early.
+    let input = groove(6, |bar, beat| match (bar, beat) {
+        (5, 1) => (0.0, -6 * 48),
+        (5, 2) => (4.0, 8 * 48),
+        _ => (0.0, 0),
+    });
+    let mut one = whole(0.0);
+    let page = one.shared.scope().side().expect("the editor's way in");
+    play(&mut one.runner, &input);
+    let mut late: Vec<f32> = vec![];
+    // Played this fast, the ring is full before the side has looked and
+    // the last pictures are lost. With the song stopped, what was read
+    // of the last bar stands, and is sent again.
+    let stopped = |_| Transport {
+        playing: false,
+        ..song(24.0, (4, 4))
+    };
+    let still = vec![0.0; 9_600];
+    within("a picture of the last bar", || {
+        play_at(&mut one.runner, [&still, &still], &[], stopped);
+        page.hear("{}");
+        if let Some(said) = page.said() {
+            let hits = said.split_once(r#""hits":["#).expect("the hits").1;
+            late = hits
+                .trim_end_matches(['}', ']'])
+                .split("],[")
+                .filter_map(|hit| hit.split_once(',')?.1.parse().ok())
+                .collect();
+        }
+        late.get(2).is_some_and(|late| late.abs() > 1.0)
+    });
+    assert_eq!(late.len(), 4, "{late:?}");
+    for (got, want) in late.iter().zip([0.0, -6.0, 8.0, 0.0]) {
+        near(*got, want, 1.1, "how late");
+    }
+}
+
+#[test]
+fn listening_through_a_filter_a_hit_is_read_with_nothing_over_it() {
+    // The part at a kilohertz, with a loud hat an octave of eight up
+    // that comes and goes with no habit at all.
+    let hats = |x: &mut [f32]| {
+        for (k, at) in (0..x.len()).step_by(4_300).enumerate() {
+            let db = [-3.0, -20.0, -7.0, -30.0, -1.0][k % 5];
+            for (i, x) in x.iter_mut().skip(at).take(4_000).enumerate() {
+                let t = i as f32 / RATE;
+                *x += gain(db) * (TAU * 9_000.0 * t).sin() * (-t / 0.02).exp();
+            }
+        }
+    };
+    let mut with_hats = stray(6.0);
+    hats(&mut with_hats);
+    let moved = |settings: &[(usize, f64)]| {
+        // The key is what is followed; what goes through is the part
+        // alone, so its gain can be read.
+        let part = stray(0.0);
+        let late = [&part[..], &vec![0.0; LATE]].concat();
+        let [out, _] = play_at(
+            &mut with(&[settings, &[(KEY, 1.0)]].concat()),
+            [&late, &late],
+            &with_hats,
+            |b| song(b, (4, 4)),
+        );
+        level(&out[LATE..], 5, 1) - level(&part, 5, 1)
+    };
+    near(
+        moved(&[(KEY_TO, 2_500.0)]),
+        -6.0,
+        1.0,
+        "with the hats left out",
+    );
+    assert!(
+        (moved(&[]) + 6.0).abs() > 1.5,
+        "with them in: {}",
+        moved(&[])
+    );
 }
 
 #[test]

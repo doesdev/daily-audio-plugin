@@ -2422,11 +2422,11 @@
           "source": "https://www.ableton.com/en/live-manual/12/using-grooves/"
         }
       ],
-      "ours": "kit_dsp::Habit cuts a round (a beat, a bar or a few, placed by kit::round from the host's transport, or a beat of its own where the host gives none) into 2,048 cells and keeps the level usual in each, learned as the part plays over as many rounds as Memory asks, and says of every moment how far it is outside all that is usual within Slack of it, a hit where none usually starts told apart from the usual hit played louder. A stray once is not learned from; twice the same way is the part having changed. What is learned is written and read back to half a decibel, so it can be kept with a project. The leaders take a target from a person or a pattern from one clip; here each place is its own target and it is learned from the part itself. Force of Habit and Off Script are built on it. That twice is learned from and once is not, how Memory works and what Slack allows are held by the tests of Force of Habit.",
-      "verdict": "under",
-      "gap": "It knows one level for the whole sound: a snare that strays is measured with the hat over it, where Drum Leveler listens through a filter to one drum in a kit and needs no tempo. It takes in how early or late a hit is and never tells it, where a groove in Live carries timing as well as level. Every test is of made hits at a steady tempo, and nobody has listened. Learning a level for each place in the bar from the part itself was found in no other product.",
-      "next": "Tell how early or late as well as how loud, and listen through a filter. Then a played part, and the owner's ear.",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::Habit cuts a round (a beat, a bar or a few, placed by kit::round from the host's transport, or a beat of its own where the host gives none) into 2,048 cells and keeps the level usual in each, learned as the part plays over as many rounds as Memory asks, and says of every moment how far it is outside all that is usual within Slack of it, a hit where none usually starts told apart from the usual hit played louder. A stray once is not learned from; twice the same way is the part having changed. What is learned is written and read back to half a decibel, so it can be kept with a project. The leaders take a target from a person or a pattern from one clip; here each place is its own target and it is learned from the part itself. Force of Habit and Off Script are built on it. That twice is learned from and once is not, how Memory works and what Slack allows are held by the tests of Force of Habit. It also keeps when each hit of the round usually lands, up to 64 of them, each by itself and finer than a cell, and says how early or late one came to a millisecond, whatever its level, at any tempo and while the tempo moves: a hit is a rise over the 14 ms that ended 8 before it, so a low note's own wave is not taken for one and a bowed note is told as well as a struck one. One slip teaches it nothing, and one that has not come for as long as Memory looks back is no longer usual. Force of Habit draws it under every hit and says it in words. What it reads can go through the kit's own filter first (bands, a part of the sound, two cuts), so a hit is read with nothing over it: with a loud hat that keeps no time in the way, a hit 6 dB over its place is brought back by those 6 once the hat is filtered out of what is followed, and is not without (held by a test of Force of Habit's, as is what its page is told).",
+      "verdict": "meets",
+      "gap": "It needs a tempo, from the host or its own, where Drum Leveler needs none, and it tells how a hit slipped and moves nothing in time, where a groove in Live can move the notes. Tried on made hits alone, some of them wandering as a player's do and at a tempo that moves: no recording of a person playing has been read, and nobody has listened.",
+      "next": "A played part with its hits marked by hand, read beside the marks, and the owner's ear.",
+      "looked": "2026-12-27",
       "proof": [
         "a_place_heard_for_the_first_time_is_not_moved",
         "a_part_played_as_it_always_is_is_left_alone",
@@ -2436,7 +2436,12 @@
         "what_is_learned_is_written_and_read_back_to_half_a_decibel",
         "a_round_of_another_length_starts_again",
         "a_bar_starts_a_round_where_the_host_says_it_began",
-        "with_no_place_from_the_host_its_own_beat_runs_on"
+        "with_no_place_from_the_host_its_own_beat_runs_on",
+        "a_hit_is_told_to_be_early_or_late_to_a_millisecond_whatever_its_level",
+        "a_note_that_takes_a_while_to_be_there_is_told_as_well",
+        "nothing_is_said_of_a_hit_that_came_once_or_did_not_come",
+        "where_a_hit_usually_lands_is_learned_and_one_slip_teaches_nothing",
+        "a_hit_is_as_late_at_any_tempo_and_as_the_tempo_moves"
       ]
     },
     {

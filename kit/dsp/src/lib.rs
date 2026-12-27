@@ -76,7 +76,9 @@ pub use follow::{
 };
 pub use follower::Follower;
 pub use frames::{Frames, Spectra};
-pub use habit::{AHEAD, Asked, CELLS, COLUMNS, FLOOR_DB, Habit, MOST_SLACK, STRANGE, gain_db};
+pub use habit::{
+    AHEAD, Asked, CELLS, COLUMNS, FLOOR_DB, HITS, Habit, MOST_LATE, MOST_SLACK, STRANGE, gain_db,
+};
 pub use held::Held;
 pub use inductor::{
     COIL_FLOOR, CoilBand, CoilKind, CoilShape, Coils, Inductor, MOST_Q, Winding, coil_fill,

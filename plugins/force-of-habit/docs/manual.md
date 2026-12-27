@@ -95,6 +95,8 @@ One stray hit teaches it nothing. A place that is well off its usual level, by m
 
 **Slack** is how early or late a hit may land and still be held to its usual place, from 0 to 12 ms. Turn it down for a part a machine plays and up for a loose player.
 
+Under the picture is a mark for each hit, where it usually lands, and a line from it as long as the last one was early, to the left, or late, to the right. From 3 ms on it is said in words at the top as well: "8 ms late". Nothing is moved in time by it. It is there to tell you which hit to look at.
+
 **Ease** is how gently the level moves, from 1 to 200 ms. Short, each hit is held from its first moment to its last. Past some 20 ms it no longer reaches a hit in time and rides the part instead, as a hand on a fader would.
 
 **Keep**, at the foot of the sheet, stops the learning: what is usual stays as it is, whatever is played. What it has learned is then saved with the project, and is there from the first bar when you open it again. Places it has not heard yet are still learned, once. Switch it on before you render, if the first bars matter: without it a render starts by listening, as the song does.

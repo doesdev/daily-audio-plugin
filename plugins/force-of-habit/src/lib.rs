@@ -419,6 +419,7 @@ impl ForceOfHabit {
             let mut picture = [0u8; PICTURE_BYTES];
             let beats = place.map_or(0.0, |p| p.round / p.beat);
             let habit = &self.habit;
+            let tick_ms = self.tick as f32 * 1_000.0 / self.rate;
             side::write_picture(
                 &mut picture,
                 habit.rounds_here(),
@@ -429,6 +430,9 @@ impl ForceOfHabit {
                 },
                 beats.round().clamp(0.0, 255.0) as u8,
                 |k| (habit.usual_in(k), habit.shown[k].0, habit.shown[k].1),
+                habit
+                    .hits()
+                    .map(|(at, late)| (at, late.map(|late| late * tick_ms))),
             );
             block.send_back(&picture);
         }

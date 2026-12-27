@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- `kit_dsp::Habit` says how early or late each hit of a round came, against where that hit usually lands (`hits`), to a millisecond. Force of Habit draws it under every hit.
 - With help on, every button says what it does: the presets and their stars and tags, a Mix by bands, links, a list of a product's own, and the pills of Kit Chain, Kit Introspect and Kit Send that said nothing. No editor's pictures are taken any more while one of its buttons is without its words. `starts` takes them last, `picker` and a list as `about`, a pill of `ownOptions` fourth, and `helped` gives them to anything else.
 - See and set every DAP plugin that is open from any one of them: Every instance, in the header, lists them in the order of your tracks, each with its bypass, its level and its main settings. Type a few letters to find one, and choose it to have all of its settings in front of you. Undo takes back what you moved.
 - Two hundred and fifty-six plugins can be open at once and know of one another, where it was sixty-four.
