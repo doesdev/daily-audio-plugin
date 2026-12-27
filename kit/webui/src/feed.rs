@@ -421,7 +421,8 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
 /// On the same sendings, for a plugin with a sidechain, goes how loud
 /// what it follows is at each pitch. And with every one, for a plugin
 /// with the kit's equaliser on the page, how loud at each pitch what
-/// goes into it is and what comes out (`Pitches`).
+/// goes into it is and what comes out (`Pitches`), and where that is all
+/// the plugin is and it has a sidechain, how loud what is on that is.
 pub fn signal(link: ScopeLink) -> Feed {
     let last = Cell::new(0);
     let sent = Cell::new(0usize);
@@ -434,7 +435,7 @@ pub fn signal(link: ScopeLink) -> Feed {
     let long = RefCell::new((Vec::new(), Vec::new(), Vec::new()));
     let followed = RefCell::new((Vec::new(), Vec::new()));
     let pitches: RefCell<Option<Pitches>> = RefCell::new(None);
-    let sides = RefCell::new(<[[Vec<f32>; 2]; 2]>::default());
+    let sides = RefCell::new(<[[Vec<f32>; 2]; 3]>::default());
     // What goes into the guard for bass on the sides, and how much of it
     // had been written when it was last looked at.
     let guarded = RefCell::new((Vec::new(), Vec::new(), Vec::new()));
@@ -492,7 +493,7 @@ pub fn signal(link: ScopeLink) -> Feed {
             (&shares[..], &bands[..], before)
         });
         let mut sides = sides.borrow_mut();
-        let [went_in, came_out] = &mut *sides;
+        let [went_in, came_out, key] = &mut *sides;
         let rate = scope.rate();
         let around: Vec<_> = EqSet::ALL
             .into_iter()
@@ -503,11 +504,18 @@ pub fn signal(link: ScopeLink) -> Feed {
                 }
                 let mut pitches = pitches.borrow_mut();
                 let pitches = pitches.get_or_insert_with(Pitches::default);
-                let told = [&*went_in, &*came_out].map(|[left, right]| {
-                    let mut levels = Vec::new();
-                    pitches.levels(rate, left, right, &mut levels);
-                    levels
-                });
+                // With what is on the sidechain after them, while there is
+                // anything, for a plugin that is one equaliser.
+                let keyed = set == EqSet::Main && scope.heard_key(long_for(rate), key);
+                let told = [Some(&*went_in), Some(&*came_out), keyed.then_some(&*key)]
+                    .into_iter()
+                    .flatten()
+                    .map(|[left, right]| {
+                        let mut levels = Vec::new();
+                        pitches.levels(rate, left, right, &mut levels);
+                        levels
+                    })
+                    .collect();
                 Some((set.name(), told))
             })
             .collect();
@@ -952,6 +960,23 @@ mod tests {
         }
     }
 
+    // One equaliser with a sidechain, which does nothing to anything.
+    struct Keyed;
+
+    impl kit::Plugin for Keyed {
+        const INFO: &'static Info = &INFO;
+        const PARAMS: &'static [kit::Param] = &MAIN;
+        const KEY_IN: u32 = 2;
+
+        fn new() -> Self {
+            Self
+        }
+
+        fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+        fn process(&mut self, _block: &mut kit::Block) {}
+    }
+
     // What the page is told goes either side of each equaliser, once
     // `asks` has been said, for a tone at 100 Hz and full scale: how
     // loud it is there, in tenths of a dB.
@@ -1008,6 +1033,34 @@ mod tests {
         for (told, want) in cases {
             assert_eq!(told, want);
         }
+    }
+
+    #[test]
+    fn the_page_is_told_how_loud_each_pitch_is_on_an_equalisers_sidechain() {
+        let shared = kit::Shared::new(&Spec::of::<Keyed>());
+        let link: ScopeLink = Rc::new(RefCell::new(Some(shared.scope())));
+        let feed = signal(link);
+        let mut runner = kit::Runner::<Keyed>::new(48_000.0, 512);
+        runner.watch(shared.scope());
+        let turn = std::f32::consts::TAU * 100.0 / 48_000.0;
+        let tone: Vec<f32> = (0..24_000).map(|i| (i as f32 * turn).sin() * 0.1).collect();
+        let quiet = vec![0.0; 24_000];
+        let mut told = |key: &Vec<f32>| {
+            let input = [tone.clone(), tone.clone(), key.clone(), quiet.clone()];
+            runner.render(&input, 24_000, 512);
+            let told: Value = serde_json::from_str(&feed().expect("a message")).unwrap();
+            told["around"]["eq"].as_array().expect("its levels").clone()
+        };
+        // Nothing is said of a sidechain with nothing on it.
+        assert_eq!(told(&quiet).len(), 2);
+        let ways = told(&tone);
+        assert_eq!(ways.len(), 3);
+        // On one side alone, 3 dB under what it is on both.
+        assert_eq!(ways[2].as_array().unwrap().len(), crate::pitches::STEPS);
+        assert_eq!(
+            (&ways[0][37], &ways[2][37]),
+            (&(-200).into(), &(-230).into())
+        );
     }
 
     #[test]

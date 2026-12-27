@@ -3675,6 +3675,7 @@ div.kit-others {
 /* As wide pressed as not, so the word after it stays where it is. */
 .kit-eq-words button:nth-child(1) { min-width: 37px; }
 .kit-eq-words button:nth-child(2) { min-width: 65px; }
+.kit-eq-words button:nth-child(3) { min-width: 66px; }
 .kit-eq-words button::before {
   content: '';
   position: absolute;
@@ -3704,6 +3705,8 @@ div.kit-others {
   line-height: 24px;
 }
 [data-kit-home][data-full='true'] .kit-eq-values .kit-number { font-size: 22px; }
+/* No ends are said under a number here, so a list keeps no room for them
+   and has its line where theirs is. */
 [data-kit-home][data-full='true'] .kit-eq-values > .kit-menu > .kit-chooser {
   flex: none;
   height: 31px;
@@ -3850,6 +3853,39 @@ div.kit-others {
 .kit-eq-values[data-view='level'] .kit-chooser {
   font-size: calc(var(--num) * 0.62);
 }
+/* A shelf with a width of its own is five. */
+.kit-eq-values[data-many='true'] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.kit-eq-values[data-many='true'] .kit-number {
+  font-size: calc(var(--num) * 0.9);
+}
+.kit-eq-values[data-many='true'] .kit-chooser {
+  font-size: calc(var(--num) * 0.54);
+  white-space: nowrap;
+}
+/* A band that goes by what stands out in it hears itself, and no key. */
+.kit-eq-foot-level > [data-away='true'] { display: none; }
+/* What a wall or a straight line comes to, beside its switch. */
+.kit-eq-comes { color: var(--soft); white-space: nowrap; }
+.kit-eq-gain { font-variant-numeric: tabular-nums; }
+/* While a tone is matched: what has been heard of each sound, with what
+   hears it under it where a number has its line. */
+.kit-eq-heard .kit-options { align-self: flex-start; }
+.kit-eq-heard .kit-option { height: 28px; padding: 0 12px; font-size: 12px; }
+.kit-eq-tone-name { font-weight: 600; }
+.kit-eq-tone-said {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kit-eq-place:not(:disabled) {
+  border-color: var(--chosen);
+  background: var(--chosen);
+  color: var(--on-chosen);
+}
 .kit-eq-empty {
   grid-column: 1 / -1;
   align-self: center;
@@ -3867,6 +3903,13 @@ div.kit-others {
 /* What a control is and does is said first; the band's switches stand
    at the end of the foot, as on the board. */
 .kit-eq-foot { order: 2; }
+/* How a band follows the level is up to five switches in a row: closer, as
+   a foot with the kit's follow pills is. */
+.kit-foot:has(.kit-eq-foot-level:not([hidden])),
+.kit-foot:has(.kit-eq-foot-level:not([hidden])) .kit-eq-foot,
+.kit-foot .kit-eq-foot-level { gap: 10px; }
+.kit-foot:has(.kit-eq-foot-level:not([hidden]))
+  .kit-option:not(.kit-follow) { padding: 0 15px; }
 .kit-chooser .kit-unit { font-size: 14px; font-weight: 400; letter-spacing: 0; }
 .kit-eq-phase { min-width: 0; flex: 0 1 auto; }
 .kit-eq-phase span { overflow: hidden; text-overflow: ellipsis; }

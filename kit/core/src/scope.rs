@@ -47,31 +47,43 @@ const LENGTHS: usize = 3;
 /// and what came out, a left and a right of each. Kept only for a
 /// plugin that has the kit's equaliser, and made when the rate is
 /// first known, as long as `long_for` says.
-pub struct Around {
-    // In left, in right, out left, out right.
-    sound: [Box<[AtomicU32]>; 4],
-}
+pub struct Around(Rings<4>);
 
 impl Around {
     fn new(long: usize) -> Self {
-        let ring = || (0..long).map(|_| AtomicU32::new(0)).collect();
-        Self {
-            sound: std::array::from_fn(|_| ring()),
-        }
+        Self(Rings::new(long))
     }
 
     /// From the audio thread: the sample that is `at` in the count of
     /// all there have been. Never allocates, locks or waits.
     #[inline]
     pub(crate) fn write(&self, at: u64, before: (f32, f32), after: (f32, f32)) {
-        for (ring, x) in self
-            .sound
-            .iter()
-            .zip([before.0, before.1, after.0, after.1])
-        {
+        self.0.write(at, [before.0, before.1, after.0, after.1]);
+    }
+}
+
+// The last of a few sounds, the same moment of each in the same place.
+pub(crate) struct Rings<const N: usize>([Box<[AtomicU32]>; N]);
+
+impl<const N: usize> Rings<N> {
+    fn new(long: usize) -> Self {
+        let ring = || (0..long).map(|_| AtomicU32::new(0)).collect();
+        Self(std::array::from_fn(|_| ring()))
+    }
+
+    // From the audio thread, as `Around::write`.
+    #[inline]
+    pub(crate) fn write(&self, at: u64, now: [f32; N]) {
+        for (ring, x) in self.0.iter().zip(now) {
             // A power of two long, so this is the remainder.
             let slot = at as usize & (ring.len() - 1);
             ring[slot].store(x.to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    fn latest<'a>(&self, end: u64, n: usize, into: impl IntoIterator<Item = &'a mut Vec<f32>>) {
+        for (ring, into) in self.0.iter().zip(into) {
+            read(ring, end, n.min(ring.len()).min(end as usize), into);
         }
     }
 }
@@ -128,6 +140,11 @@ pub struct Scope {
     /// then never handed one that is too short or being made.
     equalised: OnceLock<[bool; 3]>,
     around: [[OnceLock<Around>; LENGTHS]; 3],
+    /// For a plugin that is one equaliser and has a sidechain: the left
+    /// and the right of that, as it comes, for a sound to be held
+    /// against another at every pitch.
+    keyed: OnceLock<bool>,
+    key: [OnceLock<Rings<2>>; LENGTHS],
     /// Which of the two either side of what the plugin does the editor
     /// has open: `watch_eq`.
     watched: AtomicU32,
@@ -319,6 +336,8 @@ impl Default for Scope {
             follows: AtomicU32::new(0),
             equalised: OnceLock::new(),
             around: Default::default(),
+            keyed: OnceLock::new(),
+            key: Default::default(),
             watched: AtomicU32::new(0),
             written: AtomicU64::new(0),
             rate: AtomicU32::new(0),
@@ -354,6 +373,7 @@ impl Scope {
             let first = set.first_key();
             spec.params.iter().any(|row| row.key == first)
         }));
+        let _ = self.keyed.set(spec.key_in > 0 && self.has_eq(EqSet::Main));
         self.sends.know(spec);
         self.past.know(spec.meters.len());
     }
@@ -404,6 +424,9 @@ impl Scope {
             let _ = self.around[set as usize][length_at(rate)]
                 .get_or_init(|| Around::new(LONG << length_at(rate)));
         }
+        if self.keyed.get() == Some(&true) {
+            let _ = self.key[length_at(rate)].get_or_init(|| Rings::new(LONG << length_at(rate)));
+        }
     }
 
     /// Whether the plugin has the kit's equaliser `set`.
@@ -448,11 +471,27 @@ impl Scope {
         let Some(around) = self.around(set) else {
             return false;
         };
-        let end = self.written();
-        for (ring, into) in around.sound.iter().zip(before.iter_mut().chain(after)) {
-            read(ring, end, n.min(ring.len()).min(end as usize), into);
-        }
+        let into = before.iter_mut().chain(after);
+        around.0.latest(self.written(), n, into);
         true
+    }
+
+    /// Where the sidechain of a plugin that is one equaliser is written:
+    /// `None` for any other, or before the rate is known.
+    pub(crate) fn key(&self) -> Option<&Rings<2>> {
+        self.key[length_at(self.rate())].get()
+    }
+
+    /// The last `n` samples of the sidechain, a left and a right, oldest
+    /// first: `false` for a plugin that is not one equaliser with a
+    /// sidechain, and while there is nothing on it. Not for the audio
+    /// thread.
+    pub fn heard_key(&self, n: usize, key: &mut [Vec<f32>; 2]) -> bool {
+        let Some(rings) = self.key() else {
+            return false;
+        };
+        rings.latest(self.written(), n, key.iter_mut());
+        key.iter().flatten().any(|x| *x != 0.0)
     }
 
     /// The sample rate of what is kept, or 0 before audio has run.

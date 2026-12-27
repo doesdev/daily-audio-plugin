@@ -272,6 +272,38 @@ export const EQ_PARAMS = [
     short: 'Linear',
     default: n === 3 ? 1 : 0
   })),
+  // And what came after them, as kit::eq_mores and kit::auto_gain have
+  // it.
+  ...Array.from({ length: 8 }, (_, n) => [
+    {
+      ...list(1300 + n * 3, `eq${n + 1}_wall`, `Band ${n + 1} wall`,
+        ['Off', 'On'], 'A cut falls as steeply as can be'),
+      short: 'Wall'
+    },
+    {
+      ...list(1301 + n * 3, `eq${n + 1}_straight`,
+        `Band ${n + 1} straight line`, ['Off', 'On'],
+        'A tilt is one straight line across the whole range'),
+      short: 'Straight'
+    },
+    {
+      ...range(1302 + n * 3, `eq${n + 1}_shelf`,
+        `Band ${n + 1} shelf width`, [0.2, 2, 0.71], 'Q',
+        'How narrow the bend of a 12 dB an octave shelf is',
+        { skew: 2, decimals: 2, step: 0.01, steps: 180, group: 'Equaliser' }),
+      default: Math.sqrt(0.51 / 1.8),
+      short: 'Width'
+    }
+  ]).flat(),
+  ...Array.from({ length: 8 }, (_, n) => ({
+    ...list(1340 + n, `eq${n + 1}_stands`, `Band ${n + 1} stands out`,
+      ['Off', 'On'], 'This band turns only the pitches in it that stand ' +
+      'out from what is round them'),
+    short: 'Stands out'
+  })),
+  list(1330, 'auto_gain', 'Auto gain', ['Off', 'On'],
+    'Turns the sound by as much as the bands make it louder or quieter, ' +
+    'worked out from the bands as they are set'),
   { ...list(404, 'eq_render', 'When rendering', ['Best', 'As playing'],
     'What a render to a file gets. Best: in linear phase every band ' +
     'that follows the level is linear too, where the parts allow, and ' +
@@ -600,7 +632,8 @@ export const withGallery = async (fn) => {
   try {
     mkdirSync(join(site, 'kit'))
     const files = [
-      'kit.js', 'limit.js', 'page.css', 'kit.css', 'look.css', 'fonts.css'
+      'kit.js', 'limit.js', 'tone.js', 'page.css', 'kit.css', 'look.css',
+      'fonts.css'
     ]
     files.forEach((file) =>
       cpSync(join(UI, file), join(site, 'kit', file)))
@@ -816,6 +849,62 @@ export const SCENES = [
       ['sound', 0.3, 0.13, undefined, { followed: true }],
       ['clickAt', '.kit-eq-picture', [0.83, 0.5]],
       ['click', { sel: '.kit-eq-words button', text: 'Freeze' }],
+      ['away']
+    ]
+  },
+  // A tone being matched to what is on the sidechain: what is asked, and
+  // the bands that come nearest, before they are placed. And then placed.
+  ...['eq-tone', 'eq-toned'].map((name) => ({
+    name,
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['click', { sel: '.kit-eq-words button', text: 'Match tone' }],
+      ['click', { sel: '.kit-eq-heard .kit-option', text: 'Sidechain' }],
+      ['sound', 0.3, 0.13, undefined, { seconds: 4.5, followed: true }],
+      ['click', { sel: '.kit-eq-heard .kit-option', text: 'Sidechain' }],
+      ...(name === 'eq-toned' ? [['click', '.kit-eq-place']] : []),
+      ['away']
+    ]
+  })),
+  // A cut that is a wall, a tilt in a straight line, and a shelf with a
+  // width of its own, each with what is said of it.
+  ...[['eq-wall', 1], ['eq-straight', 2], ['eq-shelf', 5]].map(([name, n]) => ({
+    name,
+    page: 'gained',
+    size: EQ_SIZE,
+    steps: [
+      ['set', 'auto_gain', 1],
+      ['set', 'eq1_wall', 1],
+      ['set', 'eq2_shape', 7],
+      ['set', 'eq2_hz', 1000],
+      ['set', 'eq2_straight', 1],
+      ['set', 'eq5_hz', 5000],
+      ['set', 'eq5_shelf', 1.6],
+      ['click', '.kit-eq-row .kit-eq-select'],
+      ['click', {
+        sel: '.kit-eq-list button[role=option]',
+        text: { 1: '1', 2: '2', 5: '4' }[n]
+      }],
+      ['sound', 0.3, 0.13],
+      ['away']
+    ]
+  })),
+  {
+    // One that turns only what stands out in it: its curve stays, and the
+    // pitches it has turned stand under their dashes.
+    name: 'eq-stands',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['set', 'eq4_hz', 900],
+      ['set', 'eq4_q', 0.5],
+      ['set', 'eq4_place', 0],
+      ['set', 'eq4_stands', 1],
+      ['click', '.kit-eq-row .kit-eq-select'],
+      ['click', { sel: '.kit-eq-list button[role=option]', text: '3' }],
+      ['click', { sel: '.kit-eq-row .kit-option', text: 'Level' }],
+      ['sound', 0.3, 0.13],
       ['away']
     ]
   },

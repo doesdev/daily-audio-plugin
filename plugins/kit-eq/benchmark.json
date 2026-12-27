@@ -14,7 +14,7 @@
     },
     {
       "who": "ZL Equalizer 2",
-      "does": "Free and open. Up to 24 bands of 11 shapes at 6 to 96 dB an octave, six filter structures including matched and zero phase (with a warning not to automate the matched ones), dynamic bands with a sidechain filter, stereo, left, right, mid and side per band, an analyser, and three kinds of gain compensation",
+      "does": "Free and open. Up to 24 bands of 11 shapes at 6 to 96 dB an octave, six filter structures including matched and zero phase (with a warning not to automate the matched ones), dynamic bands with a sidechain filter, stereo, left, right, mid and side per band, an analyser of before, after and the sidechain with freeze, EQ match, a threshold it learns, and three kinds of gain compensation",
       "source": "https://zl-audio.github.io/plugins/zlequalizer2/manual/"
     },
     {
@@ -26,15 +26,15 @@
   "points": {
     "picture": {
       "verdict": "under",
-      "note": "The curve over the sound, a dot a band dragged where it stands, the band's own shape while it is held, and a following band drawn where it was set, where it goes and where it is now. A named curve for each part bands work on, several bands chosen with a box or Shift and moved as one, the sound frozen, a peak of it grabbed to make a band, the sidechain drawn for a band that goes by it, and a piano along the bottom. Under Pro-Q 4: the analyser is no finer on request, no other track is shown in it, the sidechain is drawn in 48 steps from the mean of its two sides, and the sound is one spectrum for both sides and not one for each part. Next: another track's sound in the picture."
+      "note": "The curve over the sound, a dot a band dragged where it stands, the band's own shape while it is held, and a following band drawn where it was set, where it goes and where it is now. A named curve for each part bands work on, several bands chosen with a box or Shift and moved as one, the sound frozen, a peak of it grabbed to make a band, the sidechain drawn for a band that goes by it, and a piano along the bottom. Under Pro-Q 4: the analyser is no finer on request, no other track is shown in it but the sidechain, and the sound is one spectrum for both sides and not one for each part. Next: another track's sound in the picture."
     },
     "precision": {
       "verdict": "under",
-      "note": "Every number is a kit value: typed, stepped, fine with Shift, and the dot and the number are the same setting. The curve drawn is the curve heard, which tests hold on both sides. Under the leaders in that a pitch moves in whole Hz, slopes are in steps of 6 dB, and a band is numbered by pitch on the page and by its slot in a host."
+      "note": "Every number is a kit value: typed, stepped, fine with Shift, and the dot and the number are the same setting. The curve drawn is the curve heard, which tests hold on both sides. A cut can be a wall, which says how long it rings, a tilt a straight line, which says how many dB an octave it is, and a 12 dB an octave shelf has a width of its own. A band that follows the level can turn only what stands out in it, about 100 ms late, with no choice of how narrow what it turns is, which Pro-Q 4 has. Under the leaders in that a pitch moves in whole Hz, slopes are in steps of 6 dB, and a band is numbered by pitch on the page and by its slot in a host."
     },
     "compare": {
       "verdict": "under",
-      "note": "Undo, redo and A/B from the kit, and Match, which holds the level out to the level in so a curve is judged by its tone: what the leaders call auto gain. Each band has a power button, and headphones that play the sound round it alone, after every band has changed it. Listening stays on a click or lasts as long as a hold, and can be to only what the band changes. Under them in having no EQ match, and in that what a band changes cannot be heard in linear phase."
+      "note": "Undo, redo and A/B from the kit, and Match, which holds the level out to the level in so a curve is judged by its tone, and Auto gain, which works out from the bands alone how much louder they make it and takes that back at once. Each band has a power button, and headphones that play the sound round it alone, after every band has changed it. Listening stays on a click or lasts as long as a hold, and can be to only what the band changes. Match tone hears a reference from the sidechain or from what comes in and places bands that make this sound stand like it, with how many and how much chosen, as one step to undo. Under them in that a reference is heard only as it plays, not dropped in as a file, that it sets both sides alike, and that what a band changes cannot be heard in linear phase."
     },
     "explains": {
       "verdict": "meets",

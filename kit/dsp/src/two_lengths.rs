@@ -31,6 +31,9 @@ pub struct TwoLengths {
     // The short ones' sound, waiting for the long.
     held: [Vec<f32>; 2],
     at: usize,
+    // The parting filter's taps from its middle out, and the rate.
+    under: Vec<f64>,
+    rate: f64,
 }
 
 impl TwoLengths {
@@ -46,8 +49,11 @@ impl TwoLengths {
         let long = Frames::new(Frames::size_for(rate, long_ms));
         let short = Frames::new(Frames::size_for(rate, short_ms).min(long.size()));
         let waits = long.delay() - short.delay();
+        let tap = under(border, rate, half);
         Self {
-            split: Bands::shaped(rate, ms, under(border, rate, half)),
+            under: (0..=half).map(&tap).collect(),
+            rate: rate as f64,
+            split: Bands::shaped(rate, ms, tap),
             held: std::array::from_fn(|_| vec![0.0; waits.max(1)]),
             long,
             short,
@@ -60,6 +66,22 @@ impl TwoLengths {
         match length {
             Length::Long => &self.long,
             Length::Short => &self.short,
+        }
+    }
+
+    /// How much of a sound at `hz` is in the frames of a length: the two
+    /// come to one. Slow: for working out once what is asked of a bin.
+    pub fn share(&self, length: Length, hz: f64) -> f64 {
+        let turn = std::f64::consts::TAU * hz / self.rate;
+        let after = self.under.iter().enumerate().skip(1);
+        let low = self.under[0]
+            + 2.0
+                * after
+                    .map(|(n, tap)| tap * (turn * n as f64).cos())
+                    .sum::<f64>();
+        match length {
+            Length::Long => low,
+            Length::Short => 1.0 - low,
         }
     }
 

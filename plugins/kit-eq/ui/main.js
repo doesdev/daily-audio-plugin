@@ -108,7 +108,7 @@ mount((ui) => {
   const fold = helped(h('button.eq-fold', { type: 'button' }), 'The column',
     'Put away, the picture has its width. The levels stay as two thin bars.')
   const side = column(
-    fold,
+    h('div.eq-top', {}, fold, eq.gain),
     h('div.eq-shown', {},
       listen(ui.p.listen, { ui }),
       half('Middle', ui.m.mid_in, ui.m.mid),

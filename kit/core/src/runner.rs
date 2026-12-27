@@ -873,6 +873,14 @@ impl<P: Plugin> Runner<P> {
                 around.write(at + k as u64, pair(&self.ins, k), pair(&self.outs, k));
             });
         }
+        // And its sidechain, where it has one: the first of them.
+        if let Some(rings) = scope.key() {
+            let width = Spec::of::<P>().key_in as usize;
+            let key = &self.keys[..width.min(self.keys.len())];
+            let of = |ch: usize, k: usize| key.get(ch).or(key.last()).map_or(0.0, |buf| buf[k]);
+            let at = scope.written();
+            (0..n).for_each(|k| rings.write(at + k as u64, [of(0, k), of(1, k)]));
+        }
         let follows = !self.followed.is_empty();
         (0..n).for_each(|k| {
             if follows {
@@ -1981,6 +1989,53 @@ mod tests {
             }
         }
         assert!(around(&scope, EqSet::Before, 4).is_none());
+    }
+
+    // One equaliser with a sidechain it does nothing with.
+    struct Listens;
+
+    impl Plugin for Listens {
+        const INFO: &'static Info = Equalises::INFO;
+        const PARAMS: &'static [Param] = &MAIN;
+        const KEY_IN: u32 = 2;
+
+        fn new() -> Self {
+            Self
+        }
+
+        fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+        fn process(&mut self, _block: &mut Block) {}
+    }
+
+    #[test]
+    fn the_sidechain_of_an_equaliser_is_kept_both_sides_of_it() {
+        let shared = crate::Shared::new(&Spec::of::<Listens>());
+        let scope = shared.scope();
+        let mut key = <[Vec<f32>; 2]>::default();
+        assert!(!scope.heard_key(4, &mut key), "no rate is known");
+        for rate in [48_000.0, 192_000.0] {
+            let mut runner = Runner::<Listens>::new(rate, 64);
+            runner.watch(scope.clone());
+            let quiet = vec![0.0; 1000];
+            let input = [vec![0.5; 1000], vec![0.5; 1000], quiet.clone(), quiet];
+            runner.render(&input, 1000, 64);
+            assert!(!scope.heard_key(100, &mut key), "nothing is on it");
+            let input: Vec<Vec<f32>> = [0.0, 0.0, 1.0, -3.0]
+                .map(|by| (1..=1000).map(|i| i as f32 * by).collect())
+                .into();
+            runner.render(&input, 1000, 64);
+            assert!(scope.heard_key(100, &mut key), "{rate}");
+            assert_eq!(key[0], input[2][900..], "{rate}");
+            assert_eq!(key[1], input[3][900..], "{rate}");
+        }
+        // One with no sidechain keeps none.
+        let shared = crate::Shared::new(&Spec::of::<Equalises>());
+        let scope = shared.scope();
+        let mut runner = Runner::<Equalises>::new(48_000.0, 64);
+        runner.watch(scope.clone());
+        runner.render(&[vec![1.0; 100], vec![1.0; 100]], 100, 64);
+        assert!(!scope.heard_key(4, &mut key));
     }
 
     #[test]

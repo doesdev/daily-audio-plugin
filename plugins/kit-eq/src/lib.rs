@@ -6,10 +6,10 @@
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{
-    Asset, Block, EQ_AHEAD_MS, EQ_BAND_SETTINGS, EQ_BANDS, EQ_FOLLOWS, EQ_MOVED_DB, EQ_ON,
+    Asset, Block, EQ_AHEAD_MS, EQ_BAND_SETTINGS, EQ_BANDS, EQ_FOLLOWS, EQ_MORE, EQ_MOVED_DB, EQ_ON,
     EQ_SHAPE, EqSet, Info, Param, Plugin, Role, eq_latency_ms, eq_moves, joined, meter,
 };
-use kit_dsp::{Eq, EqBand, Match, MidSide, Smooth, Twice, decode, encode};
+use kit_dsp::{Eq, EqBand, EqMakeUp, EqStands, Match, MidSide, Smooth, Twice, decode, encode};
 
 // Indexes into PARAMS, for `Block`.
 pub const OUTPUT: usize = 0;
@@ -72,11 +72,31 @@ static WITH_LINEARS: [Param; 9 + EQ_SETTINGS + EQ_BANDS] =
     joined(WITH_BANDS, kit::eq_linears::<EQ_BANDS>(EqSet::Main, 800));
 // And last, what playing gets, so nothing that shipped before it moves.
 // Ids 10 to 15 are the meters'.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1] = joined(WITH_LINEARS, [kit::play_best(16)]);
+static WITH_PLAYED: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1] =
+    joined(WITH_LINEARS, [kit::play_best(16)]);
+// What came later still goes after it: a wall, a straight line and a
+// shelf's width for each band, ids from 840, and the gain worked out from
+// them all.
+const MORES: usize = EQ_BANDS * EQ_MORE;
+static WITH_MORE: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES] =
+    joined(WITH_PLAYED, kit::eq_mores::<MORES>(EqSet::Main, 840));
+static WITH_AUTO: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1] =
+    joined(WITH_MORE, [kit::auto_gain(17)]);
+// And whether each band goes by what stands out in it.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + EQ_BANDS] =
+    joined(WITH_AUTO, kit::eq_stands::<EQ_BANDS>(EqSet::Main, 920));
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
 pub const PLAYED: usize = LINEAR + EQ_BANDS;
+/// The first band's wall, straight line and shelf width, and then the
+/// next band's.
+pub const MORE: usize = PLAYED + 1;
+/// Whether what the bands add to how loud it is is taken back.
+pub const AUTO_GAIN: usize = MORE + MORES;
+/// Whether the first band goes by what stands out in it, and then the
+/// next.
+pub const STANDS: usize = AUTO_GAIN + 1;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -92,11 +112,13 @@ static METERS: [Param; 6 + EQ_BANDS] = joined(
 
 // How the equaliser runs, which is what it is late by: as filters,
 // or in linear phase at a length, with so many long filters for
-// bands that follow the level.
+// bands that follow the level. And whether any goes by what stands out,
+// which is done after it and is late by as much again as it takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Run {
     ms: u32,
     slots: usize,
+    stands: bool,
 }
 
 impl Run {
@@ -105,19 +127,29 @@ impl Run {
     fn read(at: impl Fn(usize) -> f32, every: bool) -> Self {
         let which = |i: usize| at(i).round().max(0.0) as usize;
         let ms = eq_latency_ms(which(PHASE), which(LENGTH));
-        let wants = |n: &usize| {
+        let follows = |n: usize| {
             let first = BANDS + n * EQ_BAND_SETTINGS;
             // A bell, a shelf or a tilt: the shapes that can follow.
-            let can = matches!(which(first + EQ_SHAPE), 0 | 1 | 2 | 7);
+            // A straight tilt is many sections and stays as set.
+            let straight = at(MORE + n * EQ_MORE + 1) > 0.5;
+            let can = match which(first + EQ_SHAPE) {
+                0..=2 => true,
+                7 => !straight,
+                _ => false,
+            };
             let follows = at(first + EQ_ON) > 0.5 && at(first + EQ_FOLLOWS) > 0.5;
-            can && follows && (every || at(LINEAR + n) > 0.5)
+            can && follows
         };
+        let stands = |n: usize| at(STANDS + n) > 0.5;
+        // One that goes by what stands out has no use for a long filter.
+        let wants = |n: &usize| follows(*n) && !stands(*n) && (every || at(LINEAR + n) > 0.5);
         Self {
             ms,
             slots: match ms {
                 0 => 0,
                 _ => (0..EQ_BANDS).filter(wants).count(),
             },
+            stands: (0..EQ_BANDS).any(|n| follows(n) && stands(n)),
         }
     }
 
@@ -142,9 +174,15 @@ fn ahead(at: impl Fn(usize) -> f32) -> f32 {
 fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
     let ahead = ahead(&at);
     std::array::from_fn(|n| {
-        let mut band = EqBand::read(&at, BANDS + n * EQ_BAND_SETTINGS, ahead);
+        let more = |k: usize| at(MORE + n * EQ_MORE + k);
+        let mut band = EqBand::read(&at, BANDS + n * EQ_BAND_SETTINGS, ahead).with(
+            more(0) > 0.5,
+            more(1) > 0.5,
+            more(2),
+        );
         if let Some(dynamic) = &mut band.dynamic {
             dynamic.linear = every || at(LINEAR + n) > 0.5;
+            dynamic.stands = at(STANDS + n) > 0.5;
         }
         band
     })
@@ -153,6 +191,9 @@ fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
 pub struct KitEq {
     rate: f32,
     eq: Eq,
+    // The bands that go by what stands out, after the rest, while there
+    // are any.
+    stands: Option<Box<EqStands>>,
     // How it runs and its bands as they stood when the plugin was
     // last started: it is late by that until it is started again,
     // and its bands are there from the first sample.
@@ -165,6 +206,10 @@ pub struct KitEq {
     twice: Option<Twice>,
     matcher: Match,
     output: Smooth,
+    // What the bands add to how loud it is, worked out from them, and the
+    // gain that takes it back as it is eased to.
+    make_up: EqMakeUp,
+    auto: Smooth,
     // The kit's balance and solo of the two halves, after the bands.
     halves: MidSide,
     // How loud what came in was, kept for as long as the equaliser
@@ -210,11 +255,14 @@ impl Plugin for KitEq {
         Self {
             rate,
             eq: Eq::new(rate),
+            stands: None,
             settled: Self::PARAMS.iter().map(|p| p.default as f32).collect(),
             rendering: false,
             twice: None,
             matcher: Match::new(rate),
             output: Smooth::new(1.0, EASE_MS, rate),
+            make_up: EqMakeUp::default(),
+            auto: Smooth::new(1.0, EASE_MS, rate),
             halves: MidSide::new(rate),
             came: vec![0.0; 1],
             at: 0,
@@ -222,7 +270,9 @@ impl Plugin for KitEq {
     }
 
     fn latency(&self) -> u32 {
-        (self.eq.latency() + self.twice.map_or(0, |twice| twice.delay())) as u32
+        let twice = self.twice.map_or(0, |twice| twice.delay());
+        let stands = self.stands.as_ref().map_or(0, |stands| stands.latency());
+        (self.eq.latency() + twice + stands) as u32
     }
 
     fn settle(&mut self, settings: &[f64]) {
@@ -235,12 +285,13 @@ impl Plugin for KitEq {
     }
 
     // Differs whenever the equaliser would have to be made again:
-    // for another length, or another count of long filters.
+    // for another length, or another count of long filters, or where
+    // bands first go by what stands out or the last of them stops.
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         let played = at(PLAYED) > 0.5;
         let run = Run::read(at, played);
-        (run.ms * 32 + run.slots as u32) * 2 + played as u32
+        ((run.ms * 32 + run.slots as u32) * 2 + played as u32) * 2 + run.stands as u32
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -262,10 +313,24 @@ impl Plugin for KitEq {
             rate
         };
         self.eq = run.make(rate);
+        self.stands = run.stands.then(|| Box::new(EqStands::new(self.rate)));
         for (n, band) in bands(at, every).iter().enumerate() {
             self.eq.set(n, band);
+            self.make_up.set(n, band);
+            if let Some(stands) = &mut self.stands {
+                stands.set(n, band);
+            }
         }
         self.eq.settle();
+        if let Some(stands) = &mut self.stands {
+            stands.settle();
+        }
+        // There from the first sample, as the bands are.
+        let auto = match self.settled[AUTO_GAIN] > 0.5 {
+            true => db_to_gain(self.make_up.db()),
+            false => 1.0,
+        };
+        self.auto = Smooth::new(auto, EASE_MS, self.rate);
         let rate = self.rate;
         self.matcher = Match::new(rate);
         self.halves = MidSide::new(rate);
@@ -280,6 +345,9 @@ impl Plugin for KitEq {
 
     fn reset(&mut self) {
         self.eq.reset();
+        if let Some(stands) = &mut self.stands {
+            stands.reset();
+        }
         self.matcher.reset();
         self.halves.reset();
         self.came.fill(0.0);
@@ -292,14 +360,27 @@ impl Plugin for KitEq {
         let every = kit::takes_best(block.choice(RENDER), self.rendering, played);
         for (n, band) in bands(|i| block.value(i), every).iter().enumerate() {
             self.eq.set(n, band);
+            self.make_up.set(n, band);
+            if let Some(stands) = &mut self.stands {
+                stands.set(n, band);
+            }
         }
         // One band alone, while the editor asks for it. Match stands
         // aside meanwhile: a narrow window is far quieter than what
         // came in, and matched to it would be turned up to no purpose.
         let alone = block.hearing(EqSet::Main);
-        self.eq.hear_how(alone, block.hearing_change());
+        // What one that goes by what stands out changes is done after the
+        // rest and is not apart from them to be heard, so with that asked
+        // for it is the sound round it.
+        let after = |n: usize| self.stands.is_some() && block.value(STANDS + n) > 0.5;
+        let change = block.hearing_change() && !alone.is_some_and(after);
+        self.eq.hear_how(alone, change);
         let output = db_to_gain(block.value(OUTPUT));
         let matching = block.choice(MATCH) == 1 && alone.is_none();
+        let auto = match block.choice(AUTO_GAIN) == 1 && alone.is_none() {
+            true => db_to_gain(self.make_up.db()),
+            false => 1.0,
+        };
 
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
@@ -325,6 +406,14 @@ impl Plugin for KitEq {
                 }
                 None => eq.next_keyed(ins[0], ins[1], keys.0, keys.1),
             };
+            let (left, right) = match &mut self.stands {
+                Some(stands) => stands.next(left, right),
+                None => (left, right),
+            };
+            // What the bands add is taken back first, so what is left for
+            // Match to do is only what this sound has of its own.
+            let auto = self.auto.next(auto);
+            let (left, right) = (left * auto, right * auto);
             // Matched to what came in, which waits as long as the
             // equaliser is late, before the output trim, which is
             // the person's own on top.
@@ -365,7 +454,8 @@ impl Plugin for KitEq {
         block.meter(INPUT, to_fraction(heard));
         block.meter(LEVEL, to_fraction(loudest));
         for n in 0..EQ_BANDS {
-            let moved = self.eq.moved_db(n) / (2.0 * EQ_MOVED_DB);
+            let stands = self.stands.as_ref().map_or(0.0, |s| s.moved_db(n));
+            let moved = (self.eq.moved_db(n) + stands) / (2.0 * EQ_MOVED_DB);
             block.meter(MOVED + n, 0.5 + moved as f64);
         }
     }

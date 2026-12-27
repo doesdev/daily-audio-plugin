@@ -5150,7 +5150,9 @@ test('the equaliser shows the lowest band first, with the numbers its shape is s
     await click(tab, '.kit-eq-round[aria-label="The band before"]')
     await click(tab, '.kit-eq-round[aria-label="The band before"]')
     assert.is(await eqBandSaid(tab), 'Band 5 of 5', 'and round to the last')
-    assert.deepEqual(await eqTitles(tab), ['Frequency', 'Gain', 'Slope', 'Shape'])
+    // A 12 dB an octave shelf, which has a width of its own.
+    assert.deepEqual(await eqTitles(tab),
+      ['Frequency', 'Gain', 'Slope', 'Width', 'Shape'])
     assert.deepEqual(await tab.evaluate(spills), [])
   })
 })
@@ -5575,6 +5577,10 @@ test('a band that follows the level has a second view, with how it follows', asy
     assert.deepEqual(await eqTitles(tab),
       ['Threshold', 'Range', 'Reach', 'Attack', 'Release', 'Moves when'],
       'set to follow, it shows how')
+    assert.is(await tab.evaluate(`new Set(
+      [...document.querySelector('.kit-eq-values').children]
+        .map((el) => Math.round(el.getBoundingClientRect().top))).size`), 1,
+    'all six in one line')
     assert.false(await tab.evaluate(
       'document.querySelector(".kit-eq-foot-level").hidden'))
 
@@ -5931,6 +5937,257 @@ test('the sidechain is drawn while a band that listens to it is chosen', async (
     await hearIt(tab, noted(-120, -120,
       { followed: Array.from({ length: 48 }, () => -120) }))
     assert.is(await text(tab, said), 'The sidechain is silent')
+  })
+})
+
+// ---- a tone matched to another's
+
+// A quarter of a second of a sound going in and coming out, and what is
+// on the sidechain, each as dB at a pitch.
+const tuned = (before, after, key) => (_, k) => ({
+  type: 'signal',
+  rate: 48000,
+  at: k * 12000,
+  scale: 16384,
+  input: [0],
+  output: [0],
+  around: {
+    eq: [before, after, ...(key ? [key] : [])].map((of) =>
+      Array.from({ length: 160 }, (_, i) =>
+        Math.round(10 * of(20 * 1000 ** ((i + 0.5) / 160)))))
+  }
+})
+const heardFor = async (tab, seconds, ...sounds) => {
+  const run = Array.from({ length: seconds * 4 }, tuned(...sounds))
+  await tab.evaluate(`${JSON.stringify(run)}.forEach((msg) =>
+    window.kit.receive(msg)) ?? true`)
+  await settle(tab)
+}
+const plainSong = (hz) => -30 - 3 * Math.log2(hz / 100)
+// The same 9 dB louder, and 6 dB up round 1 kHz.
+const fuller = (hz) => plainSong(hz) + 9 +
+  6 * Math.exp(-((Math.log2(hz / 1000) / 0.8) ** 2))
+const MATCHER = { sel: '.kit-eq-words button', text: 'Match tone' }
+const HEARS = (text) => ({ sel: '.kit-eq-heard .kit-option', text })
+const toneSaid = (tab) => text(tab, '.kit-eq-tone-said')
+const bandsOn = (tab) => tab.evaluate(`(() => {
+  const { params, values } = window.kit.store.get()
+  return params.filter((p, i) => /^eq\\d+_on$/.test(p.key) && values[i])
+    .length
+})()`)
+
+test('a tone is matched to the sidechain with bands placed as one step', async (assert) => {
+  await onEq([['click', MATCHER]], async (tab) => {
+    assert.is(await toneSaid(tab), 'Hear what it is to sound like')
+    assert.true(await attr(tab, '.kit-eq-place', 'disabled') !== null)
+    const before = await bandsOn(tab)
+    await click(tab, HEARS('Sidechain'))
+    // Nothing on it is said, and is not taken for a sound.
+    await heardFor(tab, 2, plainSong, plainSong)
+    assert.is(await toneSaid(tab), 'The sidechain is silent')
+    await heardFor(tab, 3, plainSong, plainSong, fuller)
+    await click(tab, HEARS('Sidechain'))
+    assert.is(await attr(tab, '.kit-eq-heard .kit-option', 'aria-pressed'),
+      'false')
+    assert.true(/^Within 0\.\d dB/.test(await toneSaid(tab)),
+      await toneSaid(tab))
+    assert.is(await bandsOn(tab), before, 'nothing is placed yet')
+    assert.true(/dotted line/.test(
+      await attr(tab, EQ_GLASS, 'aria-description')))
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
+
+    await click(tab, '.kit-eq-place')
+    const placed = await bandsOn(tab) - before
+    assert.true(placed > 0 && placed <= 6, `${placed} placed`)
+    assert.is(await tab.evaluate(
+      'document.querySelector(".kit-eq-place")'), null, 'and it is done')
+    // Together they lift 1 kHz over 100 Hz by what was asked, however
+    // much louder the other was.
+    const lift = await tab.evaluate(`(async () => {
+      const { eqCurve } = await import('./kit/kit.js')
+      const { params, values } = window.kit.store.get()
+      const of = (key) => {
+        const i = params.findIndex((p) => p.key === key)
+        const [p, v] = [params[i], values[i]]
+        return p.kind === 'list'
+          ? Math.round(v * p.steps)
+          : p.lo + (p.hi - p.lo) * v ** p.skew
+      }
+      const bands = Array.from({ length: 24 }, (_, n) => n + 1)
+        .filter((n) => n > ${before} && params.some((p) =>
+          p.key === 'eq' + n + '_on'))
+        .map((n) => ({
+          on: of('eq' + n + '_on') === 1, shape: of('eq' + n + '_shape'),
+          hz: of('eq' + n + '_hz'), gain: of('eq' + n + '_gain'),
+          q: of('eq' + n + '_q'), slope: 6 * (of('eq' + n + '_slope') + 1)
+        }))
+      return eqCurve(bands, 1000) - eqCurve(bands, 100)
+    })()`)
+    assert.true(Math.abs(lift - 6) < 0.5, `${lift} dB`)
+
+    await tab.evaluate('window.kit.session.undo()')
+    assert.is(await bandsOn(tab), before, 'one undo takes them all away')
+  })
+})
+
+test('what came in here a moment ago can be what a tone is matched to', async (assert) => {
+  await onEq([['click', MATCHER]], async (tab) => {
+    await click(tab, HEARS('This input'))
+    // What comes in is what counts: the bands are no part of it.
+    await heardFor(tab, 3, fuller, plainSong)
+    await click(tab, HEARS('Hear'))
+    assert.is(await toneSaid(tab), 'Play this sound')
+    await heardFor(tab, 3, fuller, plainSong)
+    await click(tab, HEARS('Hear'))
+    assert.true(/^Within/.test(await toneSaid(tab)))
+    // The bands there are, moved, are another sound to be heard.
+    await STEPS.set(tab, ['eq2_gain', 3])
+    await settle(tab)
+    assert.is(await toneSaid(tab), 'Then hear this sound')
+    // Left and come back to, what was heard to be like is still there.
+    await STEPS.key(tab, ['Escape'])
+    assert.is(await eqBandSaid(tab), 'Band 1 of 5')
+    await click(tab, MATCHER)
+    assert.is(await toneSaid(tab), 'Then hear this sound')
+    assert.is(await text(tab, '.kit-eq-heard .kit-value'), '3 s heard')
+  })
+})
+
+test('how many bands a tone is matched with, and how much of it, can be said', async (assert) => {
+  const placed = () => 'Number(document.querySelector(".kit-eq-place")' +
+    '.textContent.match(/\\d+/)?.[0] ?? 0)'
+  await onEq([['click', MATCHER]], async (tab) => {
+    await click(tab, HEARS('Sidechain'))
+    const bumpy = (hz) => plainSong(hz) + 5 * Math.sin(Math.log2(hz) * 2.2)
+    await heardFor(tab, 3, plainSong, plainSong, bumpy)
+    await click(tab, HEARS('Sidechain'))
+    const many = await tab.evaluate(placed())
+    assert.is(many, 3, 'as many as there are free')
+    const least = async (key, presses) => {
+      await tab.evaluate(`document.querySelector(
+        '[data-key="${key}"] .kit-scrub').focus()`)
+      for (let i = 0; i < presses; i++) await STEPS.key(tab, ['ArrowLeft'])
+      await settle(tab)
+    }
+    await least('tone-most', 2)
+    assert.is(await tab.evaluate(placed()), 1)
+    await least('tone-amount', 100)
+    assert.is(await tab.evaluate(placed()), 0)
+    assert.is(await toneSaid(tab), 'No band is worth placing')
+    // None of it was a step to undo.
+    assert.is(await tab.evaluate('window.kit.session.canUndo'), false)
+  })
+})
+
+test('a cut can be a wall, which says how it rings', async (assert) => {
+  const names = `[...document.querySelectorAll('.kit-eq-values .kit-title')]
+    .map((el) => el.firstChild.textContent)`
+  const wall = { sel: '.kit-eq-foot .kit-option', text: 'Wall' }
+  const comes = '.kit-eq-comes'
+  await onEq([], async (tab) => {
+    // The first band is a low cut at 45 Hz.
+    assert.deepEqual(await tab.evaluate(names),
+      ['Frequency', 'Slope', 'Ring', 'Shape'])
+    await click(tab, wall)
+    assert.deepEqual(await tab.evaluate(names), ['Frequency', 'Shape'])
+    assert.is(await text(tab, comes), 'Rings before and after')
+    await STEPS.set(tab, ['eq_phase', 0])
+    assert.is(await text(tab, comes), 'Rings for 1.3 s')
+    await STEPS.set(tab, ['eq1_hz', 566])
+    assert.is(await text(tab, comes), 'Rings for 100 ms')
+    assert.deepEqual(await tab.evaluate(spills), [])
+    // A band that is no cut has nothing of it.
+    await STEPS.set(tab, ['eq1_shape', 0])
+    assert.is(await tab.evaluate(
+      `document.querySelector('${comes}').offsetParent`), null)
+    assert.is(await tab.evaluate(
+      `find(${JSON.stringify(wall)}).offsetParent`), null)
+  })
+})
+
+test('a tilt can be a straight line, which says how steep it is', async (assert) => {
+  const straight = { sel: '.kit-eq-foot .kit-option', text: 'Straight line' }
+  await onEq([], async (tab) => {
+    await STEPS.set(tab, ['eq1_shape', 7])
+    await STEPS.set(tab, ['eq1_gain', 6])
+    assert.true(await has(tab, '.kit-eq-values [data-key="eq1_slope"]'))
+    await click(tab, straight)
+    assert.is(await text(tab, '.kit-eq-comes'), '+1.2 dB an octave')
+    assert.false(await has(tab, '.kit-eq-values [data-key="eq1_slope"]'))
+    // It is many filters, and stays as it is set.
+    assert.is(await tab.evaluate(`find({
+      sel: '.kit-eq-foot .kit-option', text: 'Follows level'
+    }).offsetParent`), null)
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a 12 dB an octave shelf has a width of its own', async (assert) => {
+  const width = '.kit-eq-values [data-key="eq1_shelf"]'
+  await onEq([], async (tab) => {
+    await STEPS.set(tab, ['eq1_shape', 2])
+    await STEPS.set(tab, ['eq1_slope', 1])
+    assert.true(await has(tab, width))
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    // At 6 there is no bend to widen, and a tilt has none either.
+    await STEPS.set(tab, ['eq1_slope', 0])
+    assert.false(await has(tab, width))
+    await STEPS.set(tab, ['eq1_slope', 1])
+    await STEPS.set(tab, ['eq1_shape', 7])
+    assert.false(await has(tab, width))
+  })
+})
+
+test('a band can go by what stands out in it, and says how late', async (assert) => {
+  const pill = { sel: '.kit-eq-foot .kit-option', text: 'Stands out' }
+  const shown = (tab, name) => tab.evaluate(`find({
+    sel: '.kit-eq-foot .kit-option', text: '${name}'
+  })?.checkVisibility() ?? false`)
+  await onEq([
+    ['set', 'eq2_follows', 1],
+    ['click', '.kit-eq-round[aria-label="The band after"]'],
+    ['click', { sel: '.kit-eq-row .kit-option', text: 'Level' }]
+  ], async (tab) => {
+    assert.is(await text(tab, '.kit-eq-phase'), 'Linear, 85 ms')
+    assert.true(await shown(tab, 'Linear'))
+    await click(tab, pill)
+    assert.is(await text(tab, '.kit-eq-phase'), 'Linear, 185 ms')
+    // It hears itself and is linear already, and goes by what is loud.
+    assert.false(await shown(tab, 'Linear'))
+    assert.false(await shown(tab, 'Key'))
+    assert.deepEqual(await eqTitles(tab),
+      ['Threshold', 'Range', 'Reach', 'Attack', 'Release'])
+    assert.deepEqual(await tab.evaluate(spills), [])
+    // What it changes is not apart from the rest, to be heard alone.
+    await STEPS.set(tab, ['eq_phase', 0])
+    assert.is(await text(tab, '.kit-eq-phase'), 'As filters, 100 ms')
+    await click(tab, '.kit-eq-hear')
+    assert.true(await tab.evaluate(
+      'document.querySelector(".kit-eq-ways").hidden'))
+    await click(tab, pill)
+    assert.false(await tab.evaluate(
+      'document.querySelector(".kit-eq-ways").hidden'))
+    assert.is(await text(tab, '.kit-eq-phase'), 'As filters')
+  })
+})
+
+test('auto gain says how much the bands are made up for, as they move', async (assert) => {
+  const gain = { sel: '.kit-option', text: 'Auto gain' }
+  const says = (tab) => tab.evaluate(
+    `find(${JSON.stringify(gain)}).textContent`)
+  await onGallery('gained', [], async (tab) => {
+    assert.is(await says(tab), 'Auto gain', 'off, it does nothing')
+    await click(tab, gain)
+    const before = await says(tab)
+    assert.true(/^Auto gain [+-]\d+\.\d dB$/.test(before), before)
+    await STEPS.set(tab, ['eq3_gain', 12])
+    const db = (said) => Number(said.match(/[+-][\d.]+/)[0])
+    assert.true(db(await says(tab)) < db(before) - 1, await says(tab))
+    // One switched off counts for nothing.
+    await STEPS.set(tab, ['eq3_bypass', 1])
+    assert.true(db(await says(tab)) > db(before))
   })
 })
 
