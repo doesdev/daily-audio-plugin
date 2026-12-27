@@ -9,7 +9,7 @@
 
 import {
   mount, glass, header, stage, column, readouts, meter, sheet, foot,
-  equaliser, listen, value, h, icon, kept, keep
+  equaliser, listen, value, h, icon, kept, keep, helped
 } from './kit/kit.js'
 
 // A band of a preset: its settings by name, for band `n` from 1.
@@ -105,7 +105,8 @@ mount((ui) => {
   const eq = equaliser(ui, { key: true, grow: true })
   // The column beside the picture can be put away: the picture takes
   // its width and the levels stay as two thin bars.
-  const fold = h('button.eq-fold', { type: 'button' })
+  const fold = helped(h('button.eq-fold', { type: 'button' }), 'The column',
+    'Put away, the picture has its width. The levels stay as two thin bars.')
   const side = column(
     fold,
     h('div.eq-shown', {},

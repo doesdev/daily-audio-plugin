@@ -6,7 +6,7 @@
 
 import {
   mount, glass, header, stage, picture, sheet, values, value, choice, menu,
-  flag, foot, picker, starts, h, tellSide, onSide
+  flag, foot, picker, starts, h, tellSide, onSide, helped
 } from './kit/kit.js'
 import { cost, dirt, level, tone, wave } from './draw.js'
 import {
@@ -35,6 +35,7 @@ const pick = (seen, uid, of) => tellSide({ look: uid, of })
 // first.
 const lookPicker = (seen) => {
   const el = picker('What to look at', {
+    about: 'Any other plugin of ours that is open, those on this track first.',
     said: () => seen.who?.picked?.label ?? 'Look at',
     items: () => {
       const all = seen.who?.all ?? []
@@ -51,9 +52,10 @@ const lookPicker = (seen) => {
 
 const chainRow = (seen) => {
   const el = h('ol.look-chain', { 'aria-label': 'The chain', hidden: true })
-  const button = (on, press, name, said) => h('button.look-step', {
+  const button = (on, press, name, said) => helped(h('button.look-step', {
     type: 'button', 'aria-pressed': String(on), onclick: press
-  }, name, h('small', {}, said))
+  }, name, h('small', {}, said)), name,
+  'Press to look at what it does. All of it is the whole chain at once.')
   el.refresh = () => {
     const { chain, who } = seen
     el.hidden = !chain?.steps?.length
@@ -136,6 +138,8 @@ const movesList = (seen) => {
 
 // One setting of what is looked at, tried at five places.
 const fanPicker = (seen) => picker('One setting, five ways', {
+  about: 'Tests it with one of its settings at five places from lowest to ' +
+    'highest, all drawn at once. The one you hear does not move.',
   said: () => {
     const row = seen.test?.fan?.row
     const one = seen.who?.picked?.settings?.find((set) => set.row === row)
@@ -169,12 +173,14 @@ const captureParts = (seen) => {
     'aria-label': 'A word on what is captured'
   })
   note.addEventListener('keydown', (event) => event.stopPropagation())
-  const show = starts('Show it', () => tellSide({ show: true }))
+  const show = starts('Show it', () => tellSide({ show: true }),
+    'Opens the folder the capture is in.')
   show.hidden = true
   const take = starts('Capture', () => {
     tellSide({ do: 'capture', note: note.value })
     note.value = ''
-  })
+  }, 'Keeps all that is known here in a file, with your words beside it, to ' +
+    'look at later or to hand to somebody.')
   show.refresh = () => { show.hidden = !seen.captured?.name }
   return { note, show, take }
 }
@@ -221,10 +227,14 @@ mount((ui) => {
     hidden: true,
     onclick: () => tellSide({ do: 'recount' })
   }, 'Count the peak again')
+  helped(recount, 'Count the peak again',
+    'Forgets the most it has taken, and counts from now.')
   const caption = h('span.look-caption')
   const from = choice(ui.p.from, { ui })
   const none = h('div.look-none', { role: 'status' })
   const way = picker('What is drawn under it', {
+    about: 'What stands under the curve: what was added, how the phase is ' +
+      'turned, or how late each pitch comes out.',
     said: () => WAYS[place.way],
     items: () => Object.entries(WAYS).map(([key, name]) =>
       [name, key === place.way, () => {
@@ -232,9 +242,12 @@ mount((ui) => {
         glassPicture.refresh()
       }])
   })
-  const again = starts('Test', () => tellSide({ do: 'test' }))
+  const again = starts('Test', () => tellSide({ do: 'test' }),
+    'Runs test tones through a copy of it. You hear nothing of them.')
   const aloud = starts('Test out loud', () =>
-    tellSide({ do: seen.test?.now ? 'stop' : 'aloud' }))
+    tellSide({ do: seen.test?.now ? 'stop' : 'aloud' }),
+  'Plays the tones through the track itself, for what cannot be copied. You ' +
+    'hear them.')
   // Heard where it stands, for as long as this says so. Another picked,
   // or this shut, and it is whole again.
   let differs = false
@@ -248,6 +261,8 @@ mount((ui) => {
       refresh()
     }
   }, 'Hear what it changes')
+  helped(differ, 'Hear what it changes', 'Only what it adds or takes away, ' +
+    'without the sound it was given. Press again for the whole.')
   // A change of level is most of what would be heard, and hides the
   // rest.
   const matched = h('button.kit-option.look-as-loud', {
@@ -258,8 +273,11 @@ mount((ui) => {
       refresh()
     }
   }, 'Level matched')
+  helped(matched, 'Level matched', 'Brings the two to one level first, so ' +
+    'that a change of level is not most of what you hear.')
   const hold = starts('Hold these lines', () =>
-    tellSide({ do: seen.held?.held ? 'let-go' : 'hold' }))
+    tellSide({ do: seen.held?.held ? 'let-go' : 'hold' }),
+  'Leaves them standing, to see what comes next against them.')
 
   const glassPicture = picture(ui, (pen) => {
     const draw = DRAWS[view()]

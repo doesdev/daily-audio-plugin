@@ -7,7 +7,7 @@
 
 import {
   ALL_PAST, CLOSER, LENGTHS, TRAIL, WHOLE, choice, clamp, columnsOf, control,
-  h, pastShape, pastTo, picture, toggle, wholeOf
+  h, helped, pastShape, pastTo, picture, toggle, wholeOf
 } from './kit.js'
 
 // ---- how a ceiling is held
@@ -417,7 +417,7 @@ const pressed = (ui, kind, run, hint) => {
     el.addEventListener(name, () => ui.hint(...hint)))
   ;['pointerleave', 'blur'].forEach((name) =>
     el.addEventListener(name, () => ui.hint()))
-  return el
+  return helped(el, ...hint)
 }
 
 // How long the picture is, as three words on the glass.
@@ -648,6 +648,9 @@ export const limitPicture = (ui, draw, opts) => {
     'aria-label': 'A moment of the picture, in seconds back from its end',
     'aria-valuemin': 0
   })
+  helped(moment, 'A moment', 'Point at the picture to read it there. The ' +
+    'arrow keys go through the moments and the lanes, and the wheel goes ' +
+    'closer.')
   moment.addEventListener('keydown', (event) => {
     const shape = shapeNow()
     const { columns } = shape

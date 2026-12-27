@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { withBrowser } from './lib/browser.js'
 import { ROOT } from './lib/plugins.js'
-import { crowded, openScene, writeScene } from './shots.js'
+import { crowded, openScene, unhelped, writeScene } from './shots.js'
 
 const UI = join(ROOT, 'kit', 'ui')
 export const SIZE = [820, 536]
@@ -1359,6 +1359,10 @@ export const takeGallery = (out, only = []) => withGallery((site) =>
           const tight = await tab.evaluate(crowded)
           if (tight.length) {
             throw new Error(`${name}: the glass has no room for ${tight[0]}`)
+          }
+          const mute = await tab.evaluate(unhelped)
+          if (mute.length) {
+            throw new Error(`${name}: help says nothing of ${mute[0]}`)
           }
           const { data } = await tab.send('Page.captureScreenshot', {
             format: 'png'

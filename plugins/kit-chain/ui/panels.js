@@ -44,7 +44,7 @@ export const adder = (ui, take, bring) => {
       ...ownOptions([['Back', false, () => {
         seen.inside = null
         again()
-      }]])),
+      }, 'The list of every plugin again.']])),
     ownList(seen.inside.map((one) => [
       nameOf(one), one.maker, false, () => use(one)
     ]), { label: seen.asked })
@@ -249,7 +249,7 @@ export const inner = (ui, chain) => {
                 waits = null
                 tell()
                 again()
-              }]]))
+              }, 'It waits no longer, and moves only what it did.']]))
             : null,
           said ? ownRow(said, null) : null
         ].filter(Boolean)
@@ -304,7 +304,8 @@ export const inner = (ui, chain) => {
                 waits = going ? null : hand
                 tell()
                 again()
-              }]])),
+              }, 'Waits for you to move a setting of any step, and has the ' +
+                'Hand move it from then on.']])),
             ...mine().map(({ grip, at }) => {
               const { now } = chain
               const step = itemOf(now(), grip.step)
@@ -314,7 +315,7 @@ export const inner = (ui, chain) => {
                 ...ownOptions([['Let go', false, () => {
                   chain.change(letGo(now(), at))
                   again()
-                }]]))
+                }, 'The Hand moves it no longer. It stays where it is.']]))
             })
           ]
         }

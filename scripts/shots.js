@@ -615,7 +615,8 @@ export const unhelped = `import('./kit/kit.js').then(({ tipFor }) =>
   [...document.querySelectorAll('#app button, #app [role=slider]')]
     .filter((el) => el.checkVisibility({ visibilityProperty: true }) &&
       !el.closest('.kit-pop') &&
-      !el.matches('.kit-done, .kit-back, .kit-widen') && !tipFor(el))
+      !el.matches('.kit-done, .kit-back, .kit-widen, .kit-follow-back, ' +
+        '.kit-eq-done') && !tipFor(el))
     .map((el) => (el.getAttribute('aria-label') || el.textContent).trim() +
       ' (' + el.className + ')'))`
 
@@ -634,6 +635,14 @@ const shoot = async (browser, url, scene, size) => {
     if (out.length) {
       throw fail('CROWDED', `${scene.name}: the glass has no room for ` +
         `${out.join(', ')}: its window is too short for what it holds`)
+    }
+
+    // Nor of anything to press that help has no word on.
+    const mute = await tab.evaluate(unhelped)
+    if (mute.length) {
+      throw fail('UNHELPED', `${scene.name}: help says nothing of ` +
+        `${mute.join(', ')}: give it its words (helped, or the last ` +
+        'argument of starts and picker)')
     }
 
     const clip = scene.crop ? await tab.evaluate(clipOf(scene.crop)) : null

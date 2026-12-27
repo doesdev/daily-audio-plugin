@@ -3766,6 +3766,8 @@ export const meter = (handle, opts = {}) => {
     : h(`i.kit-segment.kit-zone-${name}`)))
   const counted = handle.clipped === null ? '' : h('span.kit-clipped')
   const lamp = segments.at(-1)
+  helped(lamp, 'Clipped', 'Lit once this has gone over the top, and it stays ' +
+    'lit until you press it.')
   lamp.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
@@ -4331,7 +4333,8 @@ export const openTasks = (tabs, opts = {}) => {
       tabindex: i === at ? 0 : -1,
       onclick: () => { if (i !== at) show(i) }
     }, name))
-    const list = h('div.kit-task-tabs', { role: 'tablist' }, heads)
+    const list = helpedTabs(
+      h('div.kit-task-tabs', { role: 'tablist' }, heads))
     list.addEventListener('keydown', (event) => {
       const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
       if (!by) return
@@ -4433,6 +4436,10 @@ export const clock = (ui, { tempo, follow, own = () => null } = {}) => {
       onclick: () => follow.set(hosts() ? 0 : 1)
     })
     : h('small.kit-clock-word', {}, 'BPM')
+  if (follow) {
+    helped(word, 'Tempo', 'Lit, the host\'s tempo. Press it for one of your ' +
+      'own, typed over the number.')
+  }
   const place = h('output.kit-clock-place')
   const el = h('div.kit-clock', { role: 'group', 'aria-label': 'Song' },
     number, word, place)
@@ -4491,11 +4498,12 @@ export const clock = (ui, { tempo, follow, own = () => null } = {}) => {
 // element's own `refresh()` reads `on()` again when the product's
 // state changes by some other hand (a key). With `opts.song`, which is
 // `ui.song`, it is also lit while the host plays, or records.
-const round = (kind, label) => (opts = {}) => {
+const round = (kind, label, about) => (opts = {}) => {
   const el = h(`button.kit-round.kit-${kind}`, {
     type: 'button', 'aria-label': opts.label ?? label
   }, h('i', { 'aria-hidden': 'true' }))
   const host = { play: 'playing', record: 'recording' }[kind]
+  helped(el, opts.label ?? label, opts.about ?? about)
   el.refresh = () => el.setAttribute('aria-pressed',
     String(Boolean(opts.on?.() || opts.song?.now()?.[host])))
   opts.song?.on(el.refresh)
@@ -4535,11 +4543,14 @@ export const picker = (label, opts) => {
     ? shorter(opts.said(), opts.short())
     : [opts.said()])
   button.refresh()
-  return button
+  return helped(button, label, opts.about ??
+    'Says what is chosen. Press it for the list of what else there is.')
 }
 
-export const play = round('play', 'Play')
-export const record = round('record', 'Record')
+export const play = round('play', 'Play',
+  'Starts it, and stops it when pressed again.')
+export const record = round('record', 'Record',
+  'Records from here, and stops when pressed again.')
 
 // The foot of the sheet: whatever the page puts there, then what the
 // control under the pointer is and does, or how the controls work
@@ -5352,6 +5363,11 @@ const linkItem = (ui, title, handles, back) => ui.store.get().links && [
 ]
 
 // The two kinds of link, and what each does.
+const LINK_HELP = [
+  'Move one and all that are linked stand where it stands.',
+  'Move one and each goes as far as it did, from where it is. Hold Alt to ' +
+    'move one alone.'
+]
 const LINK_WAYS = [
   ['Same value', 'What is linked stands at one value'],
   ['Same distance', 'Each keeps its own distance. Alt drag moves one alone']
@@ -5383,13 +5399,13 @@ const linkPanel = (ui, title, handles, back) => () => {
   const all = pill('All', false, () => {
     const links = linksNow()
     links.peers.forEach((peer) => tie(peer, linkState(links, rows, peer).can))
-  }, '.kit-link-all')
+  }, '.kit-link-all', 'Links with every instance that has it.')
   const none = pill('None', false, () => {
     const links = linksNow()
     links.peers.forEach((peer) =>
       untie(peer, linkState(links, rows, peer).tied))
     rows.forEach((row) => post({ type: 'untie', id: row.id }))
-  }, '.kit-link-none')
+  }, '.kit-link-none', 'Lets go of every one. Each stays where it is.')
   // Only the numbers are told: a choice is linked one way in both.
   const choose = (to) => {
     if (to === keeps) return
@@ -5400,7 +5416,7 @@ const linkPanel = (ui, title, handles, back) => () => {
     draw()
   }
   const ways = LINK_WAYS.map(([name], i) =>
-    pill(name, false, () => choose(i === 1)))
+    pill(name, false, () => choose(i === 1), '', LINK_HELP[i]))
   const way = h('span.kit-about', { role: 'status' })
   // The kind of the links there are, once there are any.
   const learnKind = () => {
@@ -5437,7 +5453,9 @@ const linkPanel = (ui, title, handles, back) => () => {
       }, h('span.kit-check', {}, icon('chosen')), peer.label)
       return cannot
         ? tipped(button, () => ({ title: peer.label, text: cannot }))
-        : button
+        : helped(button, peer.label, state === 'all'
+          ? 'Linked: what you move in either moves in both. Press to let go.'
+          : 'Press, and what you move in either moves in both.')
     }))
   }
   const off = ui.store.on((state, prev) => {
@@ -5453,7 +5471,8 @@ const linkPanel = (ui, title, handles, back) => () => {
       h('b.kit-panel-title', {}, `Link ${title}`),
       count,
       h('span.kit-space'),
-      pill('See them', false, () => openOthers(ui), '.kit-see-others'),
+      pill('See them', false, () => openOthers(ui), '.kit-see-others',
+        'Every plugin of ours that is open, to see and to set from here.'),
       all,
       none,
       pill('Done', false, back ?? closePanel, '.kit-done')),
@@ -5598,6 +5617,8 @@ const openOthers = (ui) => {
       button.closest('.kit-other')?.toggleAttribute('data-bypassed', !on)
     }
     handle.on(show)
+    helped(button, 'Bypass', 'Turns that one off where it is, so its sound ' +
+      'passes as it came. Press again for it back.')
     return Object.assign(button, { show })
   }
 
@@ -5623,13 +5644,14 @@ const openOthers = (ui) => {
       'data-uid': uid, 'data-chosen': String(uid === chosen)
     },
     power ?? h('span.kit-other-power'),
-    h('button.kit-other-name', {
+    helped(h('button.kit-other-name', {
       type: 'button',
       'aria-pressed': String(uid === chosen),
       'aria-label': `${label}. All of its settings`,
       disabled: !whole,
       onclick: () => choose(uid)
     }, h('b', {}, where || label), h('small', {}, where ? name : '')),
+    where || label, 'Press to have all of its settings on the sheet.'),
     h('div.kit-other-level', {}, whole ? levelOf(uid) : null),
     whole
       ? h('div.kit-other-main', {}, mainOf(of(uid)).map(({ at }) =>
@@ -5662,7 +5684,7 @@ const openOthers = (ui) => {
     }
     const tabs = groupsOf(one, peer.name)
     tab = Math.min(tab, tabs.length - 1)
-    const strip = h('div.kit-drawer-tabs', { role: 'tablist' },
+    const strip = helpedTabs(h('div.kit-drawer-tabs', { role: 'tablist' },
       tabs.map(({ title }, i) => h('button.kit-drawer-tab', {
         type: 'button',
         role: 'tab',
@@ -5671,7 +5693,7 @@ const openOthers = (ui) => {
           tab = i
           draw()
         }
-      }, title)))
+      }, title))))
     const slid = all.querySelector('.kit-drawer-tabs')?.scrollLeft ?? 0
     all.replaceChildren(
       h('div.kit-others-bar', {}, strip,
@@ -5929,9 +5951,31 @@ const togglePanel = (name, build) => {
   panel.querySelector('input, button:not([hidden])')?.focus()
 }
 
-const pill = (name, on, onclick, kind = '') => h(`button.kit-option${kind}`, {
-  type: 'button', 'aria-pressed': on, onclick
-}, name)
+// `about` is what help says of it, where nothing round it says so.
+const pill = (name, on, onclick, kind = '', about = '') => {
+  const button = h(`button.kit-option${kind}`, {
+    type: 'button', 'aria-pressed': on, onclick
+  }, name)
+  return about ? helped(button, name, about) : button
+}
+
+// What help says of a row of tabs, on whichever of them the pointer is.
+const helpedTabs = (strip) => helped(strip, 'Tabs',
+  'Each shows its own part here. The arrow keys go from one to the next.')
+
+const titled = (el, title, about) =>
+  tipped(el, (help) => ({ title, text: help ? about : '' }))
+const OUT_HELP = 'Out of this list alone: no song is touched. Put back, ' +
+  'under Tidy, has it again.'
+const SHOWS = {
+  All: 'Every preset, yours and the ones it comes with.',
+  Mine: 'The ones you saved, and those of your own folders.',
+  Starred: 'The ones you starred.',
+  Songs: 'What each of your songs used, by song and channel.'
+}
+const SETS = 'What is lit is how it is. Press another to change it.'
+const putBackPill = (run) => pill('Put back', false, run, '.kit-put-back',
+  'Has back what was taken out last.')
 
 // How many presets a list has before the tags they came with are put
 // over it. A person's own always are.
@@ -5957,7 +6001,8 @@ const presetBrowser = (ui) => () => {
     type: 'text', placeholder: 'Find a preset', 'aria-label': 'Find a preset'
   })
   const bar = h('div.kit-panel-bar')
-  const rows = h('div.kit-preset-list')
+  const rows = helped(h('div.kit-preset-list'), 'Presets', 'Press one to ' +
+    'load it, or only point at it to hear it. One step to undo.')
   // Under its name: what it holds beside its settings, and its tags.
   const under = (preset) => {
     const said = [preset.holds, presets.kinds(preset).join(', ')]
@@ -6028,34 +6073,35 @@ const presetBrowser = (ui) => () => {
   h('span.kit-preset-name', {}, preset.name,
     under(preset)),
   h('span.kit-preset-by', {}, preset.by)),
-  h('button.kit-preset-star.kit-preset-tag', {
+  titled(h('button.kit-preset-star.kit-preset-tag', {
     type: 'button',
     'aria-label': `Tag ${preset.name}`,
-    title: preset.by === 'Mine' ? 'Name it or tag it' : 'Tag it',
     onclick: () => { tagging = preset.name; draw() }
-  }, icon('tag')),
+  }, icon('tag')), preset.by === 'Mine' ? 'Name it or tag it' : 'Tag it',
+  'Tags narrow this list: press one over it to see only what has it.'),
   // One that holds more than settings is loaded by hand alone.
   presets.opens === null || preset.by === 'Host' || preset.holds
     ? null
-    : h('button.kit-preset-star.kit-preset-opens', {
+    : titled(h('button.kit-preset-star.kit-preset-opens', {
       type: 'button',
       'aria-pressed': String(preset.name === presets.opens),
       'aria-label': `Open new ones with ${preset.name}`,
-      title: 'What a new one opens with',
       onclick: () => presets.open(preset)
-    }, icon('home')),
-  h('button.kit-preset-star', {
+    }, icon('home')), 'What a new one opens with',
+    'Every new instance of this plugin starts at it. Press again for none.'),
+  titled(h('button.kit-preset-star', {
     type: 'button',
     'aria-pressed': String(presets.isStarred(preset.name)),
     'aria-label': `Star ${preset.name}`,
     onclick: () => presets.star(preset.name, !presets.isStarred(preset.name))
-  }, icon('star')),
+  }, icon('star')), 'Star it', 'Keeps it under the star over this list.'),
   preset.by === 'Mine'
-    ? h('button.kit-preset-drop', {
+    ? titled(h('button.kit-preset-drop', {
       type: 'button',
       'aria-label': `Delete ${preset.name}`,
       onclick: () => presets.remove(preset.name)
-    }, icon('close'))
+    }, icon('close')), 'Delete it',
+    'Takes it off the disk. Put back, over the list, has it again.')
     : null)
   const save = () => {
     const name = h('input.kit-find', {
@@ -6092,7 +6138,7 @@ const presetBrowser = (ui) => () => {
       : [name, '']
     const button = pill(said, filter === name, () => show(name), kind)
     button.setAttribute('aria-label', name)
-    return button
+    return helped(button, name, SHOWS[name])
   }
   const now = () => Date.now() / 1000
   const songs = () => ui.store.get().songs
@@ -6118,11 +6164,11 @@ const presetBrowser = (ui) => () => {
       h('span.kit-song-moved', {}, one.moved ||
         (one.more ? 'With more than its settings' : 'As it starts'))
     ]
-    const drop = h('button.kit-preset-drop', {
+    const drop = titled(h('button.kit-preset-drop', {
       type: 'button',
       'aria-label': `Take out ${called} on ${one.channel}, ${one.song}`,
       onclick: () => takeOut([one.id])
-    }, icon('close'))
+    }, icon('close')), 'Take it out', OUT_HELP)
     return h('div.kit-song-row', {
       'data-on': String(Boolean(mine) && preset.name === presets.name)
     }, ...(mine
@@ -6138,7 +6184,7 @@ const presetBrowser = (ui) => () => {
           presets.adopt(one)
           filter = 'Mine'
           draw()
-        }, '.kit-song-keep')]
+        }, '.kit-song-keep', 'Keeps it as a preset of your own.')]
       : [h('div.kit-song-pick', {}, ...said)]), drop)
   }
   const songList = (typed) => {
@@ -6157,12 +6203,12 @@ const presetBrowser = (ui) => () => {
       h('div.kit-song-head', {},
         h('b', {}, song),
         h('span', {}, `Saved ${ago(at, now())}`),
-        h('button.kit-preset-drop', {
+        titled(h('button.kit-preset-drop', {
           type: 'button',
           'aria-label': `Take out all shown of ${song}`,
           onclick: () => takeOut(channels.flatMap(({ items }) =>
             items.map((one) => one.id)))
-        }, icon('close'))),
+        }, icon('close')), 'Take out all shown', OUT_HELP)),
       ...channels.map(({ channel, items }) => h('div.kit-song-channel', {},
         h('span.kit-song-on', {}, channel),
         h('div', {}, items.map(usedRow))))
@@ -6172,7 +6218,7 @@ const presetBrowser = (ui) => () => {
   const tidyList = () => {
     const line = (what, count, whose, go) => h('div.kit-song-head', {},
       h('b', {}, what), h('span', {}, `${count} ${whose}`),
-      pill('Take out', false, go, '.kit-song-out'))
+      pill('Take out', false, go, '.kit-song-out', OUT_HELP))
     const twice = presets.twice
     const lines = [
       ...tidyOf(songs()?.list ?? [], now()).map(({ what, ids }) =>
@@ -6205,13 +6251,15 @@ const presetBrowser = (ui) => () => {
         find,
         ...['All', 'Mine', 'Starred', 'Songs'].map(showing),
         h('span.kit-space'),
-        ...(tidying && back ? [pill('Put back', false, back, '.kit-put-back')] : []),
+        ...(tidying && back ? [putBackPill(back)] : []),
         ...(tidying
           ? []
           : [pill('Every plugin', every, () => { every = !every; draw() },
-              '.kit-every')]),
+              '.kit-every', 'What songs used of every plugin of ours, and ' +
+              'not of this one alone.')]),
         pill('Tidy', tidying, () => { tidying = !tidying; draw() },
-          '.kit-tidy'),
+          '.kit-tidy', 'What could go, a line each: from songs long left, ' +
+          'or the same as another. Nothing goes until you say.'),
         ...widening(),
         pill('Done', false, closePanel, '.kit-done'))
       rows.replaceChildren(...(tidying ? tidyList() : songList(typed)))
@@ -6234,7 +6282,8 @@ const presetBrowser = (ui) => () => {
       ...['All', 'Mine', 'Starred', ...(hosted ? ['Songs'] : [])].map(showing),
       h('span.kit-space'),
       entry ?? pill('Save as new', false, () => { naming = true; draw() },
-        '.kit-save'),
+        '.kit-save', 'Keeps the settings as they stand as a preset of ' +
+        'your own, under a name you give it.'),
       ...widening(),
       pill('Done', false, closePanel, '.kit-done'))
     entry?.focus()
@@ -6246,7 +6295,7 @@ const presetBrowser = (ui) => () => {
     rows.replaceChildren(
       ...(presets.lost
         ? [h('p.kit-preset-lost', { role: 'status' }, presets.lost,
-            pill('Put back', false, presets.putBack, '.kit-put-back'))]
+            putBackPill(presets.putBack))]
         : []),
       ...(said ? [h('p.kit-song-none', { role: 'status' }, said)] : []),
       // A list seen whole at a glance is not worth narrowing.
@@ -6258,7 +6307,8 @@ const presetBrowser = (ui) => () => {
                 ? wanted.filter((other) => other !== one)
                 : [...wanted, one]
               draw()
-            })))]
+            }, '', 'Shows only what is tagged with it. Two at once show ' +
+              'what has both.')))]
         : []),
       ...shown.map((p) => p.name === tagging ? tagLine(p) : row(p)))
     rows.scrollTop = top
@@ -6370,9 +6420,12 @@ const presetPill = (ui) => {
     run(ui)
   })
   takesFiles(ui)
-  const stepping = (glyph, label, by) => h('button.kit-preset-step', {
+  helped(button, 'Presets', 'Every preset there is, yours and the ones it ' +
+    'comes with. A dot says the settings are no longer the preset\'s. ' +
+    'Right-click to copy the settings or paste them.')
+  const stepping = (glyph, label, by) => titled(h('button.kit-preset-step', {
     type: 'button', 'aria-label': label, onclick: () => ui.presets.step(by)
-  }, icon(glyph))
+  }, icon(glyph)), label, 'Loads it. One step to undo.')
   // Ahead of the name, so that a longer one never moves them from under
   // the pointer.
   return h('div.kit-preset-box', {},
@@ -6558,7 +6611,8 @@ const makeTheme = (ui, from = null) => {
     well.addEventListener('change', () => again())
     return ownRow(title, about,
       own
-        ? pill('Ours', false, () => colour(job, null))
+        ? pill('Ours', false, () => colour(job, null), '',
+            'Gives this colour back to the theme as it came.')
         : null,
       ownValue(now, {
         label: title,
@@ -6587,7 +6641,8 @@ const makeTheme = (ui, from = null) => {
     ? post({ type: 'theme-save', theme: theme(), over: draft.over })
     : (say('give it a name first'), named.focus()))
   const top = () => [
-    h('div.kit-theme-keep', {}, named, pill('Keep it', false, keepIt)),
+    h('div.kit-theme-keep', {}, named, pill('Keep it', false, keepIt, '',
+      'Saves the theme under its name, for every plugin of ours.')),
     says
   ]
   const FINER = Object.keys(THEME_JOBS).slice(-4)
@@ -6723,10 +6778,13 @@ const settingsPanel = (ui) => () => {
           h('span', {}, `Your own themes go in ${themesLeft.folder}`),
           h('span.kit-themes-do', {},
             pill(changes() ? `Change ${changes().name}` : 'Make a theme',
-              false, () => makeTheme(ui, changes())),
+              false, () => makeTheme(ui, changes()), '',
+              'A theme of your own, colour by colour, seen as you choose.'),
             pill('Open the folder', false,
-              () => post({ type: 'themes-open' })))))])
-  const strip = h('div.kit-drawer-tabs', { role: 'tablist' })
+              () => post({ type: 'themes-open' }), '',
+              'Where theme files go. One put there is offered here at once.'
+            ))))])
+  const strip = helpedTabs(h('div.kit-drawer-tabs', { role: 'tablist' }))
   const draw = () => {
     at = Math.min(at, tabs().length - 1)
     strip.replaceChildren(...tabs().map(([name], i) =>
@@ -6746,7 +6804,7 @@ const settingsPanel = (ui) => () => {
       ].filter(Boolean)), ...left())
   }
   const row = (name, note, options, now, pick, handle) =>
-    h('div.kit-prefs-row', {
+    helped(h('div.kit-prefs-row', {
       'data-setting': name.toLowerCase().replaceAll(' ', '-'),
       // One that is a setting has a setting's menu.
       oncontextmenu: (event) => {
@@ -6760,7 +6818,7 @@ const settingsPanel = (ui) => () => {
       options.map((option) => pill(option, option === now, () => {
         pick(option)
         draw()
-      }))))
+      })))), name, () => handle?.row.about || note || SETS)
   draw()
   // So does one changed from its menu, by the host, or by an undo.
   const stands = () => qualityRows(ui, kept).map((row) => row[3]).join()
@@ -6867,7 +6925,8 @@ const helpSwitch = () => {
     hideTip()
     root.dataset.help = String(root.dataset.help !== 'true')
     show()
-  })
+  }, 'Says what each thing does as you point at it. It stays on ' +
+    'until you press this again.')
   const show = () => {
     const on = root.dataset.help === 'true'
     button.setAttribute('aria-pressed', on)
@@ -6912,7 +6971,7 @@ export const groups = (ui, list, opts = {}) => {
     body.replaceChildren(...panels[at])
   }
   show()
-  return [h('div.kit-tabs', { role: 'tablist' }, tabs), body]
+  return [helpedTabs(h('div.kit-tabs', { role: 'tablist' }, tabs)), body]
 }
 
 // ---- the fader: used sparingly, where a level is ridden
@@ -7111,18 +7170,20 @@ export const rows = (ui, handles) => {
 // `typed`, if given, is told what a person types over them, by a
 // double click, Enter or the first digit; the words are then what the
 // product makes of it, `said()`.
-export const ownRow = (title, about, ...controls) =>
-  h('div.kit-prefs-row', { 'data-own': title },
+export const ownRow = (title, about, ...controls) => {
+  const row = h('div.kit-prefs-row', { 'data-own': title },
     h('span.kit-prefs-name', {}, title, about ? h('small', {}, about) : null),
     ...controls)
+  return about ? helped(row, title, about) : row
+}
 
 // Rows of a product's own where there is no drawer round them, as on
 // a task's sheet: they look there as they do in a drawer.
 export const ownRows = (...rows) =>
   h('div.kit-prefs.kit-rows.kit-own.kit-own-rows', {}, rows)
 
-export const ownOptions = (items) => items.map(([name, on, press]) =>
-  pill(name, on, press))
+export const ownOptions = (items) => items.map(([name, on, press, about]) =>
+  pill(name, on, press, '', about))
 
 export const ownValue = (words, { typed, said = () => words, label } = {}) => {
   const out = h('output.kit-row-value', {}, words)
@@ -7200,6 +7261,8 @@ export const ownList = (given, opts = {}) => {
     'aria-label': label,
     'aria-multiselectable': several ? 'true' : null
   })
+  helped(list, label, opts.about ?? 'Press one to choose it. The arrow ' +
+    'keys go through them.')
   const long = () => items.length > LONG
 
   // ---- what is done to rows
@@ -7273,9 +7336,9 @@ export const ownList = (given, opts = {}) => {
         : `Put ${title} in your favourites`)
     }
     say()
-    return el
+    return titled(el, 'Favourite', 'Keeps it where your favourites are.')
   }
-  const offered = (title, more) => h('button.kit-own-more', {
+  const offered = (title, more) => titled(h('button.kit-own-more', {
     type: 'button',
     tabindex: -1,
     'aria-haspopup': 'menu',
@@ -7285,7 +7348,7 @@ export const ownList = (given, opts = {}) => {
       popup(more.map(([name, run, key]) => [name, 'blank', key ?? '', run]),
         [box.left, box.bottom + 4])
     }
-  }, icon('more'))
+  }, icon('more')), 'More', 'What else can be done with it.')
   const field = ({ title, kind }) => {
     const tags = kind === 'tags'
     const el = h('input.kit-find.kit-own-typing', {
@@ -7465,15 +7528,17 @@ export const ownList = (given, opts = {}) => {
     // Only the tags that would leave something, and those narrowed to.
     const left = new Set(items.flatMap(([title]) => tagsOf(title)))
     tagsLine?.replaceChildren(...known.filter((one) => left.has(one))
-      .map((one) => pill(one, kept.wanted.includes(one), () => narrow(one))))
+      .map((one) => pill(one, kept.wanted.includes(one), () => narrow(one), '',
+        'Shows only what is tagged with it.')))
     if (!bar) return
     const many = kept.picked.size
     bar.toggleAttribute('hidden', !many)
     bar.replaceChildren(...many
       ? [h('span', { role: 'status' }, `${many} picked`),
           h('span.kit-space'),
-          ...several.map(([name, run]) => pill(name, false, () => doToAll(run))),
-          pill('None', false, unpick)]
+          ...several.map(([name, run]) => pill(name, false, () => doToAll(run),
+            '', 'Does it to every one that is picked.')),
+          pill('None', false, unpick, '', 'Picks none of them.')]
       : [])
   }
 
@@ -7612,7 +7677,7 @@ export const ownFind = (label, { said = () => '', heard }) => {
 export const drawer = (ui, title, tabs, { shut = 'Done' } = {}) => () => toggleDrawer(
   title.toLowerCase(), () => {
     let at = 0
-    const strip = h('div.kit-drawer-tabs', { role: 'tablist' })
+    const strip = helpedTabs(h('div.kit-drawer-tabs', { role: 'tablist' }))
     const body = h('div.kit-drawer-rows')
     // With more tabs than fit the strip slides, and says which way
     // there are more: `before`, `after` or `both`.
@@ -7654,8 +7719,11 @@ export const drawer = (ui, title, tabs, { shut = 'Done' } = {}) => () => toggleD
       mine().forEach(([index, was]) => { to[index] = was })
       ui.session.apply(to)
     }, '.kit-drawer-back')
-    tipped(all, () => ({
-      title: `Back to what ${ui.presets.name} has, in one step to undo`
+    tipped(all, (help) => ({
+      title: `Back to what ${ui.presets.name} has, in one step to undo`,
+      text: help
+        ? 'Every setting in here that is no longer where the preset has it.'
+        : ''
     }))
     const count = () => {
       const many = mine().length
@@ -7784,6 +7852,9 @@ export const linked = (a, b, opts = {}) => {
       : `Link ${a.row.title} and ${b.row.title}`)
   }
   show()
+  helped(button, 'Link', opts.mirror
+    ? 'Held together, drag either and both go, apart from a middle.'
+    : 'Held together, drag either and both go, keeping what is between them.')
   return h(`div.kit-pair${opts.mirror ? '.kit-mirrored' : '.kit-linked'}`, {},
     value(tied(a, b, tie, () => on), opts),
     button,
@@ -7992,6 +8063,8 @@ export const pad = (x, y, opts = {}) => {
     role: 'slider',
     'aria-label': `${x.row.title} across, ${y.row.title} up`
   })
+  helped(dot, `${x.row.title} and ${y.row.title}`, 'Drag it anywhere, or use ' +
+    `the arrow keys: ${x.row.title} goes across and ${y.row.title} up.`)
   const el = h('div.kit-pad', {
     'data-key': `${x.row.key}-${y.row.key}`
   }, h('i.kit-pad-x'), h('i.kit-pad-y'), dot)
@@ -8029,7 +8102,8 @@ export const notice = (opts) => h('div.kit-notice', { role: 'status' },
   opts.text ? h('p', {}, opts.text) : null,
   opts.actions?.length
     ? h('div.kit-options', {}, opts.actions.map((action) =>
-      pill(action.name, Boolean(action.main), action.run)))
+      pill(action.name, Boolean(action.main), action.run, '',
+        action.about ?? opts.text ?? opts.title)))
     : null)
 
 // Paired controls three across on a sheet, and faders side by side.
@@ -8091,6 +8165,12 @@ export const levels = (ui, opts = {}) => {
     type: 'button',
     onclick: () => link.set(linked() ? 0 : 1)
   }, icon('link'))
+  helped(button, 'Link', 'Linked, input goes one way and output the other by ' +
+    'as much, so what it does changes and how loud it is does not. Parted, ' +
+    'each ring is its own.')
+  Object.entries(sliders).forEach(([name, el]) => helped(el,
+    sides[name].row.title,
+    () => `${stopped(sides[name].row.about)}${helpFor(sides[name].row)}`))
   const said = h('span.kit-rings-name')
   const rings = h('div.kit-rings', {}, svg,
     h('div.kit-rings-read', {}, said, texts.input, texts.output), button)
@@ -8451,9 +8531,10 @@ const mixStrip = (ui, hears = false) => {
   const one = pill('One band', false, () => {
     const bands = bandsNow(ui)
     bandsSet(ui, { count: 1, borders: [], mixes: [bands.mixes[0]] })
-  }, '.kit-one-band')
+  }, '.kit-one-band', 'One Mix for the whole sound again.')
   const only = h('button.kit-option.kit-hear-change', { type: 'button' },
     icon('ears'), 'Changes')
+  helped(only, 'Changes', HEAR_CHANGE)
   clickOrHold(only, () => change, (on) => heard(alone, on))
   let was = null
   let news = 0
@@ -8465,6 +8546,7 @@ const mixStrip = (ui, hears = false) => {
     el.addEventListener('focus', () => hint(title(), text))
     el.addEventListener('pointerleave', () => hint())
     el.addEventListener('blur', () => hint())
+    tipped(el, (help) => (help ? { title: title(), text } : null))
   }
   // A drag on `el`: `start` gives what it began from, `move` is told
   // how far it has gone in the strip's own widths and heights.
@@ -8812,6 +8894,12 @@ const sendSaid = (ui) => {
   return said
 }
 
+const FOLLOWS = [
+  'What it follows is the sound it works on.',
+  'What it follows is what the host sends to its sidechain.',
+  'What it follows is what a plugin of ours sends, chosen from a list.'
+]
+
 // The parts of a send, for a plugin that is one (Kit Send) to lay out
 // in its own page: `on`, the switch; `said`, who takes it; `name`,
 // the field it is named in; and `strip`, how much of each band is
@@ -8822,7 +8910,7 @@ export const sendParts = (ui) => {
   const mix = sendMix(ui)
   const { cost, one, room } = mixStrip(mix)
   const on = pill('Send', false, () => send.set(send.value > 0.5 ? 0 : 1),
-    '.kit-send-on')
+    '.kit-send-on', send.row.about)
   const show = () => on.setAttribute('aria-pressed', String(send.value > 0.5))
   send.on(show)
   show()
@@ -9743,9 +9831,9 @@ const partPills = (ui) => {
     String(el.textContent === followPart(ui))))
   ;[part, side].forEach((handle) => handle?.on(show))
   show()
-  return h('div.kit-options', {
+  return helped(h('div.kit-options', {
     role: 'group', 'aria-label': part.row.title
-  }, pills)
+  }, pills), part.row.title, part.row.about)
 }
 
 const followStrip = (ui, from, to) => {
@@ -9945,7 +10033,7 @@ const followPanel = (ui, { own = '' } = {}) => () => {
     .map((name, i) => pill(name, false, () => {
       pick(i)
       if (i === 2 && sendersOf(ui, 0).from.stands === 'unset') sender.click()
-    }))
+    }, '', FOLLOWS[i]))
   const sender = senderPick(ui)
   const said = h('span.kit-follow-said')
   const parts = partPills(ui)
@@ -10518,7 +10606,8 @@ const toneWindow = (ui, kind) => () => {
       h('span.kit-space'),
       linkButton(ui, tone.name, handles,
         () => togglePanel(kind, toneWindow(ui, kind))),
-      pill('At rest', false, () => ui.session.apply(as({})), '.kit-rest'),
+      pill('At rest', false, () => ui.session.apply(as({})), '.kit-rest',
+        'All of this as it is when it does nothing. One step to undo.'),
       pill('Done', false, closePanel, '.kit-done')),
     h('div.kit-tone', { style: `--count: ${ranges.length}` },
       tonePicture(ui, kind, handles),
@@ -10698,6 +10787,8 @@ const hearBand = (set, n, how = 'round') => post({
 
 const HEAR_HELP = 'Click and it stays; hold and it lasts as long as it ' +
   'is held. Press again, or Escape, to stop'
+const HEAR_CHANGE = 'Only what the effect adds or takes away, without the ' +
+  'sound it is on. ' + HEAR_HELP
 const HEAR_HOLD_MS = 350
 
 // A click on the headphones stays; held, it lasts as long as it is
@@ -11202,8 +11293,10 @@ export const equaliser = (ui, opts = {}) => {
       'aria-pressed': 'false',
       'aria-label': 'The picture, as large as the window',
       onclick: () => grown(!full())
-    }, icon('grow')), () =>
-      ({ title: grow.getAttribute('aria-label'), text: '' }))
+    }, icon('grow')), (help) => ({
+      title: grow.getAttribute('aria-label'),
+      text: help ? 'Press again, or Escape, for it as it was.' : ''
+    }))
     : null
   if (grow) {
     // A press on it is not a press on the picture under it.
@@ -11365,6 +11458,8 @@ export const equaliser = (ui, opts = {}) => {
     ])
   })
   bandPill.append(bandSaid, icon('chevron'))
+  helped(bandPill, 'The bands', 'Every band there is, to choose one or to ' +
+    'turn it off, and a place to add one.')
   const place = chosen('place')
   const partSaid = h('span.kit-eq-part')
   const partPill = opener('', 'The part of the sound this band works on', () =>
@@ -11378,18 +11473,26 @@ export const equaliser = (ui, opts = {}) => {
         ]
       })), { right: true }))
   partPill.append(partSaid, icon('chevron'))
+  helped(partPill, 'Part of the sound', 'Both sides, one of them, the middle ' +
+    'or the sides: this band works on that alone.')
   hinted(partPill, ui, place, false)
   const tabs = ['Band', 'Level'].map((name) => h('button.kit-option', {
     type: 'button',
     onclick: () => { view = name.toLowerCase(); tell() }
   }, name))
-  const tabGroup = h('div.kit-options', {
+  const tabGroup = helped(h('div.kit-options', {
     role: 'group', 'aria-label': 'What is shown for this band'
-  }, tabs)
-  const adder = roundButton('plus', 'Add a band', () => add())
-  const remover = roundButton('bin', 'Take this band away', () => remove())
-  const before = roundButton('prev', 'The band before', () => step(-1))
-  const after = roundButton('next', 'The band after', () => step(1))
+  }, tabs), 'What is shown', 'Band is its pitch, gain and width. Level is ' +
+    'how it follows how loud it is there.')
+  const adder = roundButton('plus', 'Add a band', () => add(),
+    'Puts one at 1 kHz with no gain. Double-click the picture to put one ' +
+    'where you point.')
+  const remover = roundButton('bin', 'Take this band away', () => remove(),
+    'Its settings go with it. Undo has it back.')
+  const before = roundButton('prev', 'The band before', () => step(-1),
+    'The next one down in pitch.')
+  const after = roundButton('next', 'The band after', () => step(1),
+    'The next one up in pitch.')
   const listener = roundButton('ears', 'Listen to this band alone',
     undefined, HEAR_HELP)
   listener.classList.add('kit-eq-hear')
@@ -11406,8 +11509,12 @@ export const equaliser = (ui, opts = {}) => {
     }
   }, title)
   const waysOf = { round: 'Round the band', change: 'What it changes' }
-  const wayButtons = Object.entries(waysOf)
-    .map(([name, title]) => [name, wayButton(name, title)])
+  const wayHelp = {
+    round: 'What sounds within the band, and nothing outside it.',
+    change: 'Only what the band adds or takes away.'
+  }
+  const wayButtons = Object.entries(waysOf).map(([name, title]) =>
+    [name, helped(wayButton(name, title), title, wayHelp[name])])
   const ways = h('span.kit-options.kit-eq-ways', {
     role: 'group', 'aria-label': 'What is heard while listening'
   }, wayButtons.map(([, button]) => button))
@@ -11664,6 +11771,7 @@ export const eitherSide = (ui, opts = {}) => {
     const button = h('button.kit-option.kit-eq-side', {
       type: 'button', onclick: () => show(open === set ? null : set)
     }, svg('0 0 28 20', h('path', { d: SIDE_LINES[set] })), name)
+    helped(button, name, `An equaliser on ${what}. Press again to put it away.`)
     return {
       set, what, eq, button, parts: [eq.picture, eq.row, eq.values, eq.foot]
     }

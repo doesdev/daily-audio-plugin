@@ -4,7 +4,7 @@
 import test from 'mvt'
 import { keptBrowser } from '../../../scripts/lib/browser.js'
 import {
-  STEPS, openScene, readScenes, withSite, writeScene
+  STEPS, openScene, readScenes, unhelped, withSite, writeScene
 } from '../../../scripts/shots.js'
 import {
   EMPTY, MOST, added, before, besides, broughtSaid, changed, channelsOf,
@@ -454,6 +454,32 @@ test('a whole channel of a song is put in, as one step to undo', async (
     // What was said of it is so no longer.
     assert.is(await tab.evaluate(
       "document.querySelector('[role=status]').textContent"), '')
+  })
+})
+
+test('every pill says what it does while help is on', async (assert) => {
+  await onPage(async ({ tab, does }) => {
+    const said = () => tab.evaluate(
+      "document.querySelector('.kit-tip')?.textContent ?? null")
+    await does('click', '.kit-tool.kit-help')
+    const pills = ['Add a plugin', 'What would be missed', 'Hands']
+    for (const text of pills) {
+      await does('hover', { sel: '.kit-starts', text })
+      await does('wait', 200)
+      assert.true((await said())?.startsWith(text), text)
+      await does('away')
+    }
+    await does('hover', nameAt(2))
+    await does('wait', 200)
+    assert.true((await said())?.startsWith('A step'))
+    // Those of one step, once it is picked.
+    await does('click', nameAt(2))
+    for (const text of ['Its settings', 'Solo', 'Whole chain']) {
+      await does('hover', { sel: '.kit-starts', text })
+      await does('wait', 200)
+      assert.true((await said())?.startsWith(text), text)
+    }
+    assert.deepEqual(await tab.evaluate(unhelped), [])
   })
 })
 

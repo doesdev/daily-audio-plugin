@@ -282,9 +282,9 @@
           "source": "https://www.fabfilter.com/help/pro-q/"
         }
       ],
-      "ours": "The foot of the sheet names and explains whatever is under the pointer or has the keyboard, in a box that never changes size: a longer text is drawn smaller. Pointing at anything moves nothing. Every tooltip is the house's own, never the browser's: a tool says its name after a moment. Help only adds: with it on, tips come sooner and say more, and a setting gets a card with its range and where it rests.",
+      "ours": "The foot of the sheet names and explains whatever is under the pointer or has the keyboard, in a box that never changes size: a longer text is drawn smaller. Pointing at anything moves nothing. Every tooltip is the house's own, never the browser's: a tool says its name after a moment. Help only adds: with it on, tips come sooner and say more, and a setting gets a card with its range and where it rests. Every button there is has its words, one of a list and one of a single plugin's too: no picture of an editor is taken, and so no plugin passes the check, while one is without.",
       "verdict": "meets",
-      "looked": "2026-12-26",
+      "looked": "2026-12-27",
       "proof": [
         "the foot of the sheet says what the pointer is over",
         "help only adds: the foot says the same, and a card says the rest",
@@ -292,7 +292,10 @@
         "pointing at anything moves nothing, at any density, help on or off",
         "a hint too long for its two lines is drawn smaller, in the same box",
         "a hint drawn at its smallest shows two whole lines and no part of a third",
-        "every tooltip is the house's own, and a press puts it away"
+        "every tooltip is the house's own, and a press puts it away",
+        "nothing there is to press goes without a word of help",
+        "with help on, a button says what it does, and without it only its name",
+        "every pill says what it does while help is on"
       ]
     },
     {

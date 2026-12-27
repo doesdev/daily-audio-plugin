@@ -267,7 +267,7 @@ const PAGES = {
       sheet(values(value(ui.p.drive, { ui }), value(ui.p.mix, { ui })),
         foot(ui, starts('Loops', drawer(ui, 'Loops', [
           { name: 'Loops', own: (again) => [list(again)] }
-        ]))))
+        ]), 'The loops you have, to hear and to choose from.')))
     ]
   },
   // A product of its own: its wordmark and who made it, and a
@@ -362,7 +362,7 @@ const PAGES = {
           { name: 'Instrument', handles: pick(ui, 'low high') },
           { name: 'Shape', handles: pick(ui, 'drive tone mix output') },
           { name: 'Stereo', handles: pick(ui, 'mid side left right') }
-        ])), starts('Edit notes', () => openTask('Notes', [
+        ]), 'The settings that are not on the sheet.'), starts('Edit notes', () => openTask('Notes', [
           glass(
             taskHeader('Notes', { extra: button(play, 'play') }),
             stage(picture(ui, (pen) => {
@@ -378,7 +378,7 @@ const PAGES = {
               value(ui.p.tone, { ui })),
             ownRows(snap()),
             foot(ui))
-        ])), starts('Go through it', () => openTasks([
+        ]), 'Moves the notes by hand.'), starts('Go through it', () => openTasks([
           {
             name: 'Notes',
             parts: (head) => [
@@ -393,7 +393,8 @@ const PAGES = {
               }))),
               sheet(values(value(ui.p.output, { ui, bipolar: true })), foot(ui))]
           }
-        ], { extra: button(play, 'play') }))))
+        ], { extra: button(play, 'play') }), 'Every part of it in one window, a ' +
+          'tab each.')))
     ]
   },
   tone: (ui) => [

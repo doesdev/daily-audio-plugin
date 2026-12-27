@@ -16,7 +16,8 @@ import {
   FILES, LIMITED, OTHERS, PARAMS, SCENES, SENDS, SONGS, TAKEN, openGallery,
   withGallery
 } from '../../scripts/gallery.js'
-import { STEPS, crowded, sound } from '../../scripts/shots.js'
+import { inLanes } from '../../scripts/lib/lanes.js'
+import { STEPS, crowded, sound, unhelped } from '../../scripts/shots.js'
 
 // One browser for the whole file, a fresh context in it for each test.
 const { withBrowser, close } = keptBrowser()
@@ -3061,6 +3062,47 @@ test('a hint drawn at its smallest shows two whole lines and no part of a third'
       return [el.clientHeight, parseFloat(getComputedStyle(el).lineHeight)]
     })()`)
     assert.is(box, 2 * line, `${box} high, lines ${line} apart`)
+  })
+})
+
+// Several at a time, in one browser: there are a great many of them.
+test('nothing there is to press goes without a word of help', async (assert) => {
+  const mute = []
+  await withGallery((site) => withBrowser(async (browser) => {
+    const lanes = await inLanes(SCENES, 4, async (scene) => {
+      const tab = await openGallery(browser, site, scene)
+      try {
+        const left = await tab.evaluate(unhelped)
+        mute.push(...left.map((what) => `${scene.name}: ${what}`))
+      } finally {
+        await tab.close()
+      }
+    })
+    if (lanes.length) throw lanes[0]
+  }))
+  assert.deepEqual(mute, [])
+})
+
+test('with help on, a button says what it does, and without it only its name', async (assert) => {
+  await onGallery('product', [], async (tab) => {
+    const at = { sel: '.kit-starts', text: 'More' }
+    await STEPS.hover(tab, [at])
+    await STEPS.wait(tab, [600])
+    assert.false(await has(tab, '.kit-tip'))
+    await STEPS.away(tab)
+    await click(tab, '.kit-tool.kit-help')
+    await STEPS.hover(tab, [at])
+    await STEPS.wait(tab, [250])
+    assert.is(await text(tab, '.kit-tip b'), 'More')
+    assert.is(await text(tab, '.kit-tip span'),
+      'The settings that are not on the sheet.')
+    // One that is an icon has its name either way.
+    await STEPS.away(tab)
+    await STEPS.hover(tab, ['.kit-tool.kit-help'])
+    await STEPS.wait(tab, [250])
+    assert.is(await text(tab, '.kit-tip b'),
+      'Help is on. Press to turn it off')
+    assert.true(await has(tab, '.kit-tip span'))
   })
 })
 
