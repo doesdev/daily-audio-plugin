@@ -3,10 +3,10 @@
 //! to be called back, and counts what is made of it. None of ours
 //! would notice a host that got these wrong.
 
-use clap_sys::audio_buffer::clap_audio_buffer;
 use clap_sys::events::*;
 use clap_sys::ext::audio_ports::*;
 use clap_sys::ext::gui::*;
+use clap_sys::ext::note_ports::*;
 use clap_sys::ext::params::{CLAP_EXT_PARAMS, clap_host_params, clap_plugin_params};
 use clap_sys::ext::tail::{CLAP_EXT_TAIL, clap_plugin_tail};
 use clap_sys::ext::thread_check::{CLAP_EXT_THREAD_CHECK, clap_host_thread_check};
@@ -44,6 +44,38 @@ pub struct Seen {
     pub size: Mutex<(u32, u32)>,
     /// Where its editor is, and how large things are there.
     pub window: Mutex<(usize, f64)>,
+    pub kind: Mutex<Kind>,
+    /// The notes in the last block, as it was given them.
+    pub notes: Mutex<Vec<Note>>,
+}
+
+/// What it says it is.
+#[derive(Clone, Copy)]
+pub struct Kind {
+    /// Whether each of its inputs is the main one.
+    pub ins: &'static [bool],
+    pub instrument: bool,
+    /// The ways it can be told notes, or none if it takes none.
+    pub dialects: clap_note_dialect,
+}
+
+impl Default for Kind {
+    fn default() -> Self {
+        Self {
+            ins: &[true],
+            instrument: false,
+            dialects: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Note {
+    /// Three bytes, and when.
+    Midi([u8; 3], u32),
+    /// Which kind of event, on which channel and key, how hard, and
+    /// when.
+    Own(u16, i16, i16, f64, u32),
 }
 
 struct Strict {
@@ -52,18 +84,27 @@ struct Strict {
     seen: Arc<Seen>,
 }
 
-static WORDS: clap_plugin_descriptor = clap_plugin_descriptor {
-    clap_version: CLAP_VERSION,
-    id: c"test.strict".as_ptr(),
-    name: c"Strict".as_ptr(),
-    vendor: c"Nobody".as_ptr(),
-    url: c"".as_ptr(),
-    manual_url: c"".as_ptr(),
-    support_url: c"".as_ptr(),
-    version: c"1".as_ptr(),
-    description: c"".as_ptr(),
-    features: std::ptr::null(),
-};
+const fn words(features: *const *const c_char) -> clap_plugin_descriptor {
+    clap_plugin_descriptor {
+        clap_version: CLAP_VERSION,
+        id: c"test.strict".as_ptr(),
+        name: c"Strict".as_ptr(),
+        vendor: c"Nobody".as_ptr(),
+        url: c"".as_ptr(),
+        manual_url: c"".as_ptr(),
+        support_url: c"".as_ptr(),
+        version: c"1".as_ptr(),
+        description: c"".as_ptr(),
+        features,
+    }
+}
+
+struct Features([*const c_char; 2]);
+unsafe impl Sync for Features {}
+
+static WORDS: clap_plugin_descriptor = words(std::ptr::null());
+static PLAYED: Features = Features([c"instrument".as_ptr(), std::ptr::null()]);
+static PLAYED_WORDS: clap_plugin_descriptor = words(PLAYED.0.as_ptr());
 
 unsafe fn this<'a>(plugin: *const clap_plugin) -> &'a Strict {
     unsafe { &*((*plugin).plugin_data as *const Strict) }
@@ -181,17 +222,31 @@ unsafe extern "C" fn process(
     let process = unsafe { &*process };
     let events = unsafe { &*process.in_events };
     let mut offsets = this.seen.offsets.lock().unwrap();
+    let mut notes = this.seen.notes.lock().unwrap();
     offsets.clear();
+    notes.clear();
     for i in 0..unsafe { events.size.unwrap()(events) } {
         let head: &clap_event_header = unsafe { &*events.get.unwrap()(events, i) };
         if head.space_id == CLAP_CORE_EVENT_SPACE_ID && head.type_ == CLAP_EVENT_PARAM_VALUE {
             offsets.push(head.time);
         }
+        match (head.space_id, head.type_) {
+            (CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_MIDI) => {
+                let e = unsafe { &*(head as *const _ as *const clap_event_midi) };
+                notes.push(Note::Midi(e.data, head.time));
+            }
+            (CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_NOTE_ON | CLAP_EVENT_NOTE_OFF) => {
+                let e = unsafe { &*(head as *const _ as *const clap_event_note) };
+                assert_eq!((e.port_index, e.note_id), (0, -1));
+                let one = Note::Own(head.type_, e.channel, e.key, e.velocity, head.time);
+                notes.push(one);
+            }
+            _ => {}
+        }
     }
-    let ins: &[clap_audio_buffer] = unsafe {
-        std::slice::from_raw_parts(process.audio_inputs, process.audio_inputs_count as usize)
-    };
-    assert_eq!(ins.len(), 1, "as many as it said it has");
+    let many = this.seen.kind.lock().unwrap().ins.len();
+    assert_eq!(process.audio_inputs_count as usize, many, "as it said");
+    assert_eq!(process.audio_inputs.is_null(), many == 0);
     this.tell(process.out_events);
     CLAP_PROCESS_CONTINUE
 }
@@ -207,21 +262,52 @@ static PORTS: clap_plugin_audio_ports = clap_plugin_audio_ports {
     get: Some(port_get),
 };
 
-unsafe extern "C" fn port_count(_: *const clap_plugin, _: bool) -> u32 {
-    1
+unsafe extern "C" fn port_count(plugin: *const clap_plugin, is_input: bool) -> u32 {
+    match is_input {
+        true => unsafe { this(plugin) }.seen.kind.lock().unwrap().ins.len() as u32,
+        false => 1,
+    }
 }
 
 unsafe extern "C" fn port_get(
-    _: *const clap_plugin,
+    plugin: *const clap_plugin,
+    index: u32,
+    is_input: bool,
+    info: *mut clap_audio_port_info,
+) -> bool {
+    let kind = *unsafe { this(plugin) }.seen.kind.lock().unwrap();
+    let ports = if is_input { kind.ins } else { &[true] };
+    let Some(main) = ports.get(index as usize) else {
+        return false;
+    };
+    let info = unsafe { &mut *info };
+    info.id = index;
+    info.flags = if *main { CLAP_AUDIO_PORT_IS_MAIN } else { 0 };
+    info.channel_count = 2;
+    info.port_type = CLAP_PORT_STEREO.as_ptr();
+    true
+}
+
+static NOTES: clap_plugin_note_ports = clap_plugin_note_ports {
+    count: Some(note_count),
+    get: Some(note_get),
+};
+
+unsafe extern "C" fn note_count(plugin: *const clap_plugin, is_input: bool) -> u32 {
+    let takes = unsafe { this(plugin) }.seen.kind.lock().unwrap().dialects != 0;
+    u32::from(is_input && takes)
+}
+
+unsafe extern "C" fn note_get(
+    plugin: *const clap_plugin,
     index: u32,
     _: bool,
-    info: *mut clap_audio_port_info,
+    info: *mut clap_note_port_info,
 ) -> bool {
     let info = unsafe { &mut *info };
     info.id = 0;
-    info.flags = CLAP_AUDIO_PORT_IS_MAIN;
-    info.channel_count = 2;
-    info.port_type = CLAP_PORT_STEREO.as_ptr();
+    info.supported_dialects = unsafe { this(plugin) }.seen.kind.lock().unwrap().dialects;
+    info.preferred_dialect = CLAP_NOTE_DIALECT_CLAP;
     index == 0
 }
 
@@ -350,8 +436,9 @@ pub fn says_it_shut(host: *const clap_host) {
 
 unsafe extern "C" fn extension(_: *const clap_plugin, id: *const c_char) -> *const c_void {
     let id = unsafe { CStr::from_ptr(id) };
-    let all: [(&CStr, *const c_void); 5] = [
+    let all: [(&CStr, *const c_void); 6] = [
         (CLAP_EXT_AUDIO_PORTS, &PORTS as *const _ as _),
+        (CLAP_EXT_NOTE_PORTS, &NOTES as *const _ as _),
         (CLAP_EXT_GUI, &GUI as *const _ as _),
         (CLAP_EXT_PARAMS, &PARAMS as *const _ as _),
         (CLAP_EXT_TRACK_INFO, &TRACK as *const _ as _),
@@ -369,9 +456,13 @@ pub fn asks_to_be_heard(host: *const clap_host) {
 
 /// One of these for `host`, telling `seen`.
 pub fn make(host: *const clap_host, seen: &Arc<Seen>) -> *const clap_plugin {
+    let desc = match seen.kind.lock().unwrap().instrument {
+        true => &PLAYED_WORDS,
+        false => &WORDS,
+    };
     let strict = Box::into_raw(Box::new(Strict {
         raw: clap_plugin {
-            desc: &WORDS,
+            desc,
             plugin_data: std::ptr::null_mut(),
             init: Some(init),
             destroy: Some(destroy),

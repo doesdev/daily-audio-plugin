@@ -201,6 +201,7 @@ impl Set {
                 &turn.plan,
                 &mut comes,
                 ring,
+                &self.stage.score(),
                 (from, to),
                 BLOCK,
                 &Song::default(),

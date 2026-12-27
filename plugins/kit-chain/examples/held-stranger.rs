@@ -127,6 +127,7 @@ static FACTORY: clap_plugin_factory = clap_plugin_factory {
 
 unsafe extern "C" fn init(_: *const c_char) -> bool {
     kit_clap::alone();
+    kit_clap::load();
     true
 }
 
@@ -149,3 +150,9 @@ pub static clap_entry: clap_plugin_entry = clap_plugin_entry {
     deinit: Some(deinit),
     get_factory: Some(factory),
 };
+
+/// How many have this library open, for a test to ask.
+#[unsafe(no_mangle)]
+pub extern "C" fn how_many_have_it_open() -> usize {
+    kit::leaving::inside()
+}

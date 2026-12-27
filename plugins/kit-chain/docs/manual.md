@@ -1,6 +1,6 @@
 # Kit Chain
 
-Kit Chain holds other plugins, up to 64 of them, and plays them as one. You can move them, rest them, part the sound between them and take them out while the music plays, and the whole chain is drawn as one picture: your sound on its way through every plugin, by pitch. It holds DAP plugins and any other CLAP or VST3 effect you have installed. It is free, and it stays free.
+Kit Chain holds other plugins, up to 64 of them, and plays them as one. You can move them, rest them, part the sound between them and take them out while the music plays, and the whole chain is drawn as one picture: your sound on its way through every plugin, by pitch. It holds DAP plugins and any other CLAP or VST3 effect or instrument you have installed. It is free, and it stays free.
 
 ![A chain of four plugins with a band playing through it](images/editor.png)
 
@@ -14,7 +14,7 @@ Press **Add a plugin** and pick one from the list. It goes at the end of the cha
 
 ![What there is to put in](images/add.png)
 
-The list is of the CLAP and VST3 plugins installed on this computer, by the names of their files. Nothing is opened to make it, so it is there at once, and a file with several plugins in it asks which when you pick it. Instruments cannot be held: notes are not passed on.
+The list is of the CLAP and VST3 plugins installed on this computer, by the names of their files. Nothing is opened to make it, so it is there at once, and a file with several plugins in it asks which when you pick it. An instrument is marked as one there, and in the whole list once you have picked it or have it in your chain: until then nobody has asked the file what it holds.
 
 Each row says at its end which format the plugin is there in. One that is there as both is one row, and pressing it puts the CLAP in. For the VST3, press the button at the row's end, or the right arrow key and Enter, and choose Use the VST3. Nearly always the two are one plugin and sound the same, so there is seldom a reason to. A step stays the one it was put in as, and what it was set to is kept for that one: on a computer that has only the other, the step is gone by and says so.
 
@@ -67,9 +67,28 @@ A plugin that needs time to look ahead makes the chain later. Your host is told,
 - **Its editor**: the plugin's own window, where it has one. It floats over your host's and closes with Kit Chain's.
 - **Its settings**: everything it can be set to, in its own words. Type in the field to find one.
 - **Solo**: hear the sound as it leaves this plugin, with nothing that comes after it.
-- **More**: part the sound here, never run a copy of it, or take it out.
+- **More**: part the sound here, never run a copy of it, keep the notes from it where it takes any, or take it out.
 
 ![The settings of a held plugin](images/settings.png)
+
+### Instruments and notes
+
+![Wound Bells between an equaliser and a compressor, with a chord played to it](images/instrument.png)
+
+An instrument goes in like any other plugin. What it plays is added to the sound that reaches it: put one after an equaliser on a guitar and you hear the guitar with the instrument over it, and whatever comes next hears both. Kit Chain is an effect and not an instrument itself, so put it on a track with sound on it, or a silent one, and send it MIDI as your host does for an effect.
+
+Every note, pedal, bend and controller your host sends to Kit Chain goes to every plugin in the chain that takes them, whichever lane it is in. Where the plugins before one make the sound late, the notes wait as long for it, so what is played stays with what you hear. Move a plugin while keys are down and it goes on holding them in its new place. Rest it and it is not heard, and when it plays again only the keys still down sound. Take it out and what it held is let go.
+
+With an instrument picked, the sheet says **Instrument** by its maker's name, and two things on it are different:
+
+- **Hears the notes** takes the place of Matched, which would have nothing to go by. Switch it off and the instrument lets go of what it holds and is not played to: with two in a chain, you choose which one plays.
+- **Mix** is how much of it is added. The sound that reached it is always there whole.
+
+Other plugins may take notes too, and one of ours takes the controllers it has been taught. For those, **Keep the notes from it** is under **More**.
+
+Only the first of an instrument's outputs is heard. Notes that a plugin in the chain makes itself, an arpeggiator say, are not passed on to the others.
+
+![The same in the light theme](images/instrument-light.png)
 
 ### What its sidechain hears
 
@@ -87,16 +106,22 @@ Pick a plugin, press **More**, and choose a way to part the sound there. The riv
 
 | | What each lane gets |
 |---|---|
-| Side by side | The whole sound, in each of two to four lanes, shared out so that lanes with nothing in them add up to what came in |
-| By pitch | Two to four parts of the spectrum. **Border** is where one ends and the next begins |
+| Side by side | The whole sound, in each of two to eight lanes, shared out so that lanes with nothing in them add up to what came in |
+| By pitch | Two to eight parts of the spectrum. **Border** is where one ends and the next begins |
 | Middle and sides | What the two speakers share, and what they do not |
 | Hits and the rest | The start of every hit, and all that goes on after it |
 
-Lanes with nothing in them add back to the sound that came in, closer than anyone could hear. Parting by pitch makes the chain about 5 ms late with its border at 900 Hz, more with one lower down, and hits and the rest about 4 ms. The other two add nothing.
+Lanes with nothing in them add back to the sound that came in, closer than anyone could hear. Parting by pitch makes the chain about 5 ms late with its border at 900 Hz, more with one lower down or two close together, and hits and the rest about 4 ms. The other two add nothing.
 
 Press the line over the lanes to change how the sound parts, how many lanes there are and where the borders are. **One road again** puts all its plugins in one row. There can be four of these in a chain, one after another and not one inside another.
 
 ![The same in the light theme](images/split-light.png)
+
+With more than four lanes their names, and those of the plugins in them, are on one line over each. Where a lane is too narrow for a plugin's number beside its name, point at it and the foot says it. In a split by pitch each lane is drawn mostly as its own part of the spectrum, with a little room either side for what a plugin adds.
+
+![Eight lanes by pitch](images/lanes.png)
+
+![The same in the light theme](images/lanes-light.png)
 
 ## What would be missed
 
@@ -164,9 +189,11 @@ Kit Introspect can look at Kit Chain as one plugin and measure it with everythin
 
 ## Troubleshooting
 
-**A plugin I have is not in the list.** CLAPs and VST3s are listed, from the folders each format names and any in `CLAP_PATH`. Plugins of any other format are not, and instruments are listed but cannot be put in.
+**A plugin I have is not in the list.** CLAPs and VST3s are listed, from the folders each format names and any in `CLAP_PATH`. Plugins of any other format are not.
 
 **A plugin seems to do nothing.** See whether it is resting, whether another is on Solo, and whether its Mix is up. If it is there to change the level, switch **Matched** off.
+
+**An instrument makes no sound.** See whether your host sends MIDI to Kit Chain: most want an effect picked as where a MIDI track goes. Then see whether **Hears the notes** is on and its Mix is up.
 
 **The river does not move.** Nothing is playing, or your host rests a silent track.
 

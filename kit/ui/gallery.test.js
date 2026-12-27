@@ -1641,6 +1641,16 @@ test('groups show one at a time, and every group\'s values in its tab', async (a
   })
 })
 
+test('a page is told which group is shown, the first one too', async (assert) => {
+  await onGallery('groups', [], async (tab) => {
+    const shown = 'document.body.dataset.shown'
+    assert.is(await tab.evaluate(shown), 'Filter')
+
+    await tab.evaluate('document.querySelectorAll(".kit-tab")[2].click() ?? true')
+    assert.is(await tab.evaluate(shown), 'Stereo')
+  })
+})
+
 test('a fader is dragged up and down, as one gesture', async (assert) => {
   await onGallery('pairs', [], async (tab) => {
     await STEPS.drag(tab, [`${key('feed')} .kit-fader-track`, 30])
@@ -6059,6 +6069,8 @@ test('a tone is matched to the sidechain with bands placed as one step', async (
     assert.true(/^Within 0\.\d dB/.test(await toneSaid(tab)),
       await toneSaid(tab))
     assert.is(await bandsOn(tab), before, 'nothing is placed yet')
+    // Said as the picture is drawn, which is a frame after the press.
+    await settle(tab)
     assert.true(/dotted line/.test(
       await attr(tab, EQ_GLASS, 'aria-description')))
     assert.deepEqual(await tab.evaluate(spills), [])

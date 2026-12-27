@@ -24,7 +24,7 @@
     },
     "compare": {
       "verdict": "meets",
-      "note": "Undo, redo and A/B from the kit. They are forgotten when the editor closes, as in every plugin on the kit."
+      "note": "Undo, redo and A/B from the kit. Both are saved with the project."
     },
     "explains": {
       "verdict": "meets",

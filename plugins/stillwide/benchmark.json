@@ -29,7 +29,7 @@
     },
     "compare": {
       "verdict": "meets",
-      "note": "Undo, redo and A/B from the kit, as Dynawide lists; Softube's manual does not say. The kit forgets them when the editor closes."
+      "note": "Undo, redo and A/B from the kit, as Dynawide lists; Softube's manual does not say. Both are saved with the project."
     },
     "explains": {
       "verdict": "meets",

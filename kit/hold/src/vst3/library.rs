@@ -12,7 +12,10 @@ use std::path::{Path, PathBuf};
 pub struct Inside {
     factory: ComPtr<IPluginFactory>,
     ours: bool,
+    leave: Option<Leave>,
 }
+
+type Leave = unsafe extern "system" fn() -> bool;
 
 const AUDIO: &str = "Audio Module Class";
 
@@ -64,8 +67,18 @@ fn get(library: &libloading::Library) -> Option<Get> {
         .map(|get| *get)
 }
 
-// What a library asks to have called before anything else, if it has
-// it. It is never closed, so it is never told that it is.
+// What a library asks to have called once it is done with.
+fn leaving(library: &libloading::Library) -> Option<Leave> {
+    let name: &[u8] = match cfg!(target_os = "linux") {
+        true => b"ModuleExit\0",
+        false => b"ExitDll\0",
+    };
+    unsafe { library.get::<Leave>(name) }
+        .ok()
+        .map(|leave| *leave)
+}
+
+// And before anything else, if it has it.
 #[cfg(not(target_os = "linux"))]
 fn enter(library: &libloading::Library, _file: &Path) -> bool {
     type Enter = unsafe extern "system" fn() -> bool;
@@ -99,7 +112,11 @@ impl Inside {
         if !enter(library, file) {
             return Err(Refused::WouldNotStart);
         }
-        let factory = unsafe { ComPtr::from_raw(get()) }.ok_or(Refused::NotAPlugin)?;
+        let leave = leaving(library);
+        let Some(factory) = (unsafe { ComPtr::from_raw(get()) }) else {
+            leave.map(|leave| unsafe { leave() });
+            return Err(Refused::NotAPlugin);
+        };
         if let Some(third) = factory.cast::<IPluginFactory3>() {
             // It may keep this for as long as it likes, which is as
             // long as the program runs.
@@ -107,7 +124,18 @@ impl Inside {
             unsafe { third.setHostContext(super::context::at(&host)) };
             std::mem::forget(host);
         }
-        Ok(Self { factory, ours })
+        Ok(Self {
+            factory,
+            ours,
+            leave,
+        })
+    }
+
+    /// Tells it that it is done with.
+    pub fn leave(&self) {
+        if let Some(leave) = self.leave {
+            unsafe { leave() };
+        }
     }
 
     pub fn listed(&self) -> Option<Vec<Listed>> {

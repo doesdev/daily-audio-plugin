@@ -145,6 +145,10 @@ pub struct Habit {
     hits: Box<[Hit; HITS]>,
     many: usize,
     since: f64,
+    // How far under all that is usual near it the moment last
+    // answered for was, in dB, and whether a hit usually begins near it.
+    under: f32,
+    starting: bool,
     // What the picture shows: each column's level and gain this time.
     pub shown: [(f32, f32); COLUMNS],
 }
@@ -186,6 +190,8 @@ impl Habit {
             hits: Box::new([NO_HIT; HITS]),
             many: 0,
             since: f64::MAX,
+            under: 0.0,
+            starting: false,
             shown: [(FLOOR_DB, 0.0); COLUMNS],
         }
     }
@@ -197,6 +203,7 @@ impl Habit {
         self.cell = None;
         (self.furthest, self.before, self.new) = (0.0, [FLOOR_DB; STRUCK], false);
         self.since = f64::MAX;
+        (self.under, self.starting) = (0.0, false);
     }
 
     pub fn forget(&mut self) {
@@ -228,6 +235,26 @@ impl Habit {
     /// Whether more has been learned since this was last asked.
     pub fn take_changed(&mut self) -> bool {
         std::mem::take(&mut self.changed)
+    }
+
+    /// How far under all that is usual within Slack of it the moment
+    /// last answered for was, in dB: nought where it was as loud as
+    /// usual or louder, where nothing has been heard yet, and while
+    /// the song is stopped. A hit left out reads as how loud it
+    /// usually is over what is there in its place, whatever `Asked`
+    /// says, since a gain is not what it is for: Understudy plays
+    /// something in the hit's place by it.
+    pub fn under(&self) -> f32 {
+        self.under
+    }
+
+    /// Whether a hit usually begins within Slack of the moment last
+    /// answered for: false where nothing has been heard yet and while
+    /// the song is stopped. So that something played in a hit's place
+    /// begins where the hit would have, and not partway down its tail
+    /// because what else is played there has died away first.
+    pub fn starting(&self) -> bool {
+        self.starting
     }
 
     /// How many rounds have been learned from where it is now.
@@ -460,6 +487,7 @@ impl Habit {
     ) -> f32 {
         self.newest = (self.newest + 1) % KEPT;
         self.levels[self.newest] = level.max(FLOOR_DB);
+        (self.under, self.starting) = (0.0, false);
         let Some(at) = at else {
             self.cell = None;
             return 0.0;
@@ -498,6 +526,9 @@ impl Habit {
         );
         let reach = reach.clamp(1, CELLS / 8);
         let off = self.off(cell, level, reach);
+        self.under = off.map_or(0.0, |off| (-off).max(0.0));
+        // As wide as a hit is looked for as new, below.
+        self.starting = self.rounds[cell] > 0 && self.starts(cell, reach + 2 + reach / 4);
         let before = self.before.iter().copied().fold(level, f32::min);
         if level > before + STRUCK_DB {
             self.furthest = 0.0;
@@ -790,6 +821,88 @@ mod tests {
         again.write(&mut back);
         assert_eq!(bytes, back);
         assert!(bytes.iter().any(|b| *b > 0));
+    }
+
+    fn deepest(x: &[f32]) -> f32 {
+        x.iter().copied().fold(0.0, f32::max)
+    }
+
+    #[test]
+    fn a_hit_left_out_is_told_how_far_under_its_place_it_is() {
+        let left_out = [BEAT[0], BEAT[2], BEAT[3]];
+        let mut habit = Habit::new();
+        play(&mut habit, 4, &BEAT, &BEAT, &asked());
+        let under = unders_after(&mut habit, &left_out);
+        // The second beat is usually at -12 and there is nothing.
+        let at = deepest(&under[480..560]);
+        assert!(at > 40.0, "under by {at}");
+        // And the beats that were played are not under at all.
+        let rest = deepest(&under[0..300]).max(deepest(&under[1_000..1_300]));
+        assert!(rest < 0.5, "the beats played are under by {rest}");
+    }
+
+    #[test]
+    fn a_hit_played_softer_is_told_by_how_much() {
+        let mut softer = BEAT;
+        softer[1].1 = -18.0;
+        let mut habit = Habit::new();
+        play(&mut habit, 4, &BEAT, &BEAT, &asked());
+        let under = unders_after(&mut habit, &softer);
+        let at = deepest(&under[480..600]);
+        assert!((at - 6.0).abs() < 1.0, "under by {at}");
+    }
+
+    #[test]
+    fn a_hit_usually_begins_near_its_place_and_not_down_its_tail() {
+        let mut habit = Habit::new();
+        play(&mut habit, 4, &BEAT, &BEAT, &asked());
+        let starting: Vec<bool> = (0..TICKS)
+            .map(|tick| {
+                habit.next(
+                    level(tick, &BEAT),
+                    Some(tick as f64 / TICKS as f64),
+                    4.0,
+                    TICKS as f64,
+                    &asked(),
+                );
+                habit.starting()
+            })
+            .collect();
+        // The second beat begins at 500: within Slack of it, a hit
+        // begins; 60 ticks down its tail, none does.
+        assert!(starting[498..=508].iter().all(|s| *s), "at the hit");
+        assert!(!starting[560], "down its tail");
+        assert!(!starting[800], "between the hits");
+        habit.next(FLOOR_DB, None, 4.0, TICKS as f64, &asked());
+        assert!(!habit.starting(), "the song stopped");
+        assert!(!Habit::new().starting(), "nothing heard yet");
+    }
+
+    #[test]
+    fn nothing_is_under_where_nothing_has_been_heard_or_the_song_is_stopped() {
+        let mut habit = Habit::new();
+        let under = unders_after(&mut habit, &[]);
+        assert_eq!(deepest(&under), 0.0, "a place not heard yet");
+        play(&mut habit, 4, &BEAT, &BEAT, &asked());
+        habit.next(FLOOR_DB, None, 4.0, TICKS as f64, &asked());
+        assert_eq!(habit.under(), 0.0, "the song stopped");
+    }
+
+    // One round of `last` after whatever `habit` has heard, and how far
+    // under its habit each tick of it was.
+    fn unders_after(habit: &mut Habit, last: &[(usize, f32)]) -> Vec<f32> {
+        (0..TICKS)
+            .map(|tick| {
+                habit.next(
+                    level(tick, last),
+                    Some(tick as f64 / TICKS as f64),
+                    4.0,
+                    TICKS as f64,
+                    &asked(),
+                );
+                habit.under()
+            })
+            .collect()
     }
 
     #[test]

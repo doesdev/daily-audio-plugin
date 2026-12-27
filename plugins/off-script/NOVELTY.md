@@ -35,7 +35,7 @@ The kind is an echo in time with the song. EchoBoy is the one most reached for, 
 
 - **The picture**: exceeds. One time round the part: the level usual at each place, the level this time, what went past it and was sent, and where each echo of it lands and how loud, round the bar. The leaders show taps or a delay line; none shows the bar, or why a moment was echoed.
 - **Precision**: meets, with every setting a kit value and Time a note of the song.
-- **Compare and recover**: meets, with undo, redo and A/B; under where the kit is, as both are forgotten when the editor closes.
+- **Compare and recover**: meets, with undo, redo and A/B, and both are saved with the project.
 - **Explains itself**: meets: every setting has a line in the foot, and the glass says in words what it has learned and what it is waiting for.
 - **Fits the screen**: meets.
 - **Character**: meets: the house look.

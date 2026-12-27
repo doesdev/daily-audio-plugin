@@ -25,6 +25,7 @@ mod coupling;
 mod course;
 mod delay;
 mod dither;
+mod early;
 mod eq;
 mod follow;
 mod follower;
@@ -70,6 +71,7 @@ pub use coupling::Coupling;
 pub use course::{COURSE_RATE, Course, Stretch};
 pub use delay::Delay;
 pub use dither::{DITHER_BITS, Dither, DitherShape};
+pub use early::{Plan, Shape};
 pub use eq::{
     EQ_BAND_SETTINGS, EQ_GAIN, EQ_Q, EQ_Q_FLAT, EQ_SHAPED, EQ_SHELF_Q, EQ_STRAIGHT, EQ_WALL, Eq,
     EqBand, EqDynamic, EqMakeUp, EqStands, MOST_EQ_BANDS, Place as EqPlace, SLOPE_STEP, STEEPEST,
@@ -97,7 +99,9 @@ pub use mid_side::{BOTH, MID, MidSide, SIDE, SideCut, decode, encode, leak_db, m
 pub use oversample::{Bend, FLOOR, Filters, Halved, MOST, Need, Oversampled, Reach, Twice, dot};
 pub use partials::{PartialShape, find_partials};
 pub use pitch::{Pitch, PitchRead};
-pub use reverb::{Decay, PREDELAY_MS, Point, Predelay, Reverb, Room};
+pub use reverb::{
+    DUCK_DB, Decay, MOST_WALLS, MakeWay, PREDELAY_MS, Point, Predelay, Reverb, Room, Style, Way,
+};
 pub use shift::{SHIFT, Shift};
 pub use smooth::Smooth;
 pub use still_pitch::{HEARS_CHORDS, HEARS_ONE, STRIKES_DB, StillPitch};

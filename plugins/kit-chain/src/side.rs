@@ -320,19 +320,24 @@ pub(crate) fn inside(crew: &Crew, name: &str, format: Format) -> Value {
         Ok(library) => library,
         Err(why) => return json!({ "trouble": why.to_string() }),
     };
-    let effects = library.plugins().iter().filter(|one| one.is_effect());
-    let all: Vec<Value> = effects
+    let sounds = library.plugins().iter();
+    let sounds = sounds.filter(|one| one.is_effect() || one.is_instrument());
+    let all: Vec<Value> = sounds
         .filter(|one| !is_own(&one.id))
         .map(|one| {
             let ours = one.maker == kit::VENDOR;
-            json!({
+            let mut row = json!({
                 "kind": if ours { "ours" } else { "other" },
                 if ours { "plugin" } else { "name" }: one.name,
                 "file": name,
                 id_key(format): one.id,
                 "maker": one.maker,
                 "version": one.version,
-            })
+            });
+            if one.is_instrument() {
+                row["instrument"] = json!(true);
+            }
+            row
         })
         .collect();
     match all.is_empty() {
@@ -383,15 +388,17 @@ fn told(crew: &Crew) -> Value {
     let titles: Vec<&str> = grips
         .map(|grip| crew.title(grip.step, grip.id).unwrap_or(""))
         .collect();
-    let keyed = crew.layout().steps().map(|step| step.key);
-    let keyed: Vec<u32> = keyed.filter(|key| crew.is_keyed(*key)).collect();
-    let edited = crew.layout().steps().map(|step| step.key);
-    let edited: Vec<u32> = edited.filter(|key| Windows::can_open(crew, *key)).collect();
+    let those = |is: &dyn Fn(u32) -> bool| -> Vec<u32> {
+        let keys = crew.layout().steps().map(|step| step.key);
+        keys.filter(|key| is(*key)).collect()
+    };
     json!({
         "kind": "chain",
         "titles": titles,
-        "keyed": keyed,
-        "edited": edited,
+        "keyed": those(&|key| crew.is_keyed(key)),
+        "edited": those(&|key| Windows::can_open(crew, key)),
+        "instruments": those(&|key| crew.is_instrument(key)),
+        "noted": those(&|key| crew.takes_notes(key)),
         "chain": crew.layout().write(),
         "not": stands.collect::<serde_json::Map<_, _>>(),
         "waits": crew.waits(),

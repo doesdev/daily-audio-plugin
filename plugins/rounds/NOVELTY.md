@@ -34,7 +34,7 @@ The kind is an echo in time with the song whose repeats are cut and rearranged. 
 
 - **The picture**: exceeds. The course as a ringer writes it, turned on its side: one column a repeat, a line for each place's sound from repeat to repeat, the repeat now held in ink with the place that is sounding, and the way back to rounds counted off. Permut8 shows its operators and Timetosser its sixteen beats; neither shows where a slice will be next time.
 - **Precision**: meets: every setting is a kit value.
-- **Compare and recover**: meets, with undo, redo and A/B; under where the kit is, both forgotten when the editor closes.
+- **Compare and recover**: meets, with undo, redo and A/B, and both are saved with the project.
 - **Explains itself**: meets: every setting has a line in the foot and the glass says in words which repeat of how many is sounding.
 - **Fits the screen**: meets.
 - **Character**: meets: the house look.

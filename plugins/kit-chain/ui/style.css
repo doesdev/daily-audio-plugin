@@ -88,6 +88,21 @@
   gap: 6px;
   height: 22px;
 }
+/* In one of more than a few, all of it is on the line over the road,
+   and its number only where there is room for both. */
+.chain-stretch[data-tight] { align-items: flex-start; border-radius: 9px; }
+.chain-stretch[data-tight] .chain-name {
+  height: 16px;
+  padding: 0 7px;
+  border-radius: 8px;
+}
+.chain-stretch[data-tight] b, .chain-stretch[data-tight] small {
+  min-height: 0;
+  font-size: 12px;
+  line-height: 16px;
+}
+.chain-stretch[data-narrow] small { display: none; }
+.chain-stretch[data-narrow][data-news] b { color: var(--alert); }
 .chain-stretch[data-rests] .chain-name { opacity: 0.55; }
 .chain-stretch[data-news] small { color: var(--alert); }
 .chain-stretch[aria-pressed='true'] .chain-name {
@@ -129,6 +144,12 @@
   background: currentcolor;
 }
 .chain-gap i::after { rotate: 90deg; }
+.chain-gap[data-short] { height: 24px; }
+.chain-gap[data-tight] { height: 16px; }
+.chain-gap[data-tight] i { height: 16px; }
+.chain-gap[data-tight] i::before, .chain-gap[data-tight] i::after {
+  inset: 7.25px 7px;
+}
 .chain-gap:hover, .chain-gap:focus-visible { color: var(--g-ink); }
 .chain-gap:hover i { background: var(--g-hover); }
 
@@ -198,6 +219,17 @@
   flex: 1 1 0;
   grid-template-columns: repeat(var(--count, 2), minmax(0, 1fr));
 }
+/* As many borders as eight lanes have between them are four to a row,
+   and the ways to part it are two to a row to leave them room. */
+.chain-wide:has(+ [data-many]) { width: 330px; }
+.chain-wide:has(+ [data-many]) .kit-options { flex-wrap: wrap; }
+.chain-numbers[data-many] {
+  --num: 27px;
+  --gap: 5px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  row-gap: 14px;
+}
+.chain-numbers[data-many] .kit-range { display: none; }
 .chain-curve {
   flex: none;
   display: flex;

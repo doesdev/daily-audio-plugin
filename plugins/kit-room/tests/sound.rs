@@ -2,9 +2,9 @@
 //! else. Written before the code that keeps each promise.
 
 use kit::{Param, Plugin, Runner};
-use kit_dsp::{Reverb, Room};
-use kit_room::{DECAY, FREEZE, KitRoom, MIX, OUTPUT, SIZE, WANDER};
-use kit_room::{PLAYED, PREDELAY, RENDER};
+use kit_dsp::{Decay, Plan, Point, Reverb, Room, Shape, Style};
+use kit_room::{BACK, DISTANCE, DUCK, GATE, PITCH, PLAYED, PREDELAY, RENDER, WIDE};
+use kit_room::{DECAY, FREEZE, KitRoom, MIX, OUTPUT, SHAPE, SIZE, STYLE, WALLS, WANDER};
 use kit_test::signals;
 
 const RATE: f32 = 48_000.0;
@@ -105,7 +105,9 @@ fn it_is_the_kit_s_reverb_sample_for_sample() {
         size: 1.4,
         decay: [3.1, 2.6, 1.9, 1.2, 0.6].into(),
         wander: 0.3,
+        distance: 1.0,
         frozen: false,
+        ..Room::default()
     });
     // The plugin ran half a second of silence first, as `rung` does.
     (0..LEAD).for_each(|_| {
@@ -142,6 +144,66 @@ fn each_pitch_rings_for_the_time_it_is_given() {
             (got / want - 1.0).abs() < 0.2,
             "{hz} Hz set to {secs} s fell {got} dB in a second, not {want}"
         );
+    }
+}
+
+#[test]
+fn a_time_can_be_moved_to_another_pitch_and_made_narrow() {
+    // A room that rings two seconds, but for the middle time, which is
+    // a third of that: moved to 2 kHz and narrow, it is 2 kHz that
+    // falls fast, and 700 Hz, where nothing stands now, does not.
+    let settings = [
+        times([2.0, 2.0, 0.6, 2.0, 2.0]),
+        vec![(MIX, 100.0), (PITCH + 2, 2000.0), (WIDE + 2, 0.7)],
+    ]
+    .concat();
+    let (there, beside) = (falls(&settings, 2000.0), falls(&settings, 700.0));
+    assert!(there > 60.0, "at 2 kHz it fell {there} dB in a second");
+    assert!(
+        (beside / 30.0 - 1.0).abs() < 0.25,
+        "at 700 Hz it fell {beside} dB in a second, not 30"
+    );
+}
+
+#[test]
+fn nearer_the_first_echoes_stand_over_the_room() {
+    let over = |distance: f64| {
+        let settings = [(MIX, 100.0), (DISTANCE, distance)];
+        let (left, _) = rung(&mut with(&settings), &burst(900.0), 1.5);
+        let part = |from: f32, to: f32| &left[(from * RATE) as usize..(to * RATE) as usize];
+        db(rms(part(0.0, 0.12)) / rms(part(0.5, 1.0)))
+    };
+    let (far, near) = (over(100.0), over(0.0));
+    assert!(near > far + 6.0, "{near} dB near, {far} far off");
+}
+
+#[test]
+fn a_ducked_room_is_low_under_the_sound_and_comes_back_after_it() {
+    // Half a second of a tone and then nothing, at two levels.
+    let tail = |settings: &[(usize, f64)], level: f32, from: f32, to: f32| {
+        let input: Vec<f32> = signals::sine(RATE, 0.5, 600.0, level);
+        let all = [&[(MIX, 100.0)], settings].concat();
+        let (left, _) = rung(&mut with(&all), &input, 1.5);
+        rms(&left[(from * RATE) as usize..(to * RATE) as usize])
+    };
+    for level in [0.5, 0.01] {
+        let than = |settings: &[(usize, f64)], from: f32, to: f32| {
+            db(tail(settings, level, from, to) / tail(&[], level, from, to))
+        };
+        let ducked = [(DUCK, 12.0), (BACK, 100.0)];
+        let (under, after) = (than(&ducked, 0.3, 0.45), than(&ducked, 1.3, 1.6));
+        assert!(
+            (-12.5..-3.0).contains(&under),
+            "{level}: {under} dB under it"
+        );
+        assert!(after.abs() < 0.3, "{level}: {after} dB after it");
+        let gated = [(GATE, 200.0)];
+        let (open, shut) = (than(&gated, 0.52, 0.62), than(&gated, 1.2, 1.6));
+        assert!(
+            open.abs() < 0.1,
+            "{level}: {open} dB while the gate is open"
+        );
+        assert!(shut < -60.0, "{level}: {shut} dB once it is shut");
     }
 }
 
@@ -309,7 +371,9 @@ fn rendering_or_asked_to_it_is_the_kit_s_room_run_whole_and_playing_halved() {
         size: 1.4,
         decay: [3.1, 2.6, 1.9, 1.2, 0.6].into(),
         wander: 0.3,
+        distance: 1.0,
         frozen: false,
+        ..Room::default()
     };
     for (rendering, played) in [(false, 0.0), (true, 0.0), (false, 1.0)] {
         let mut runner = Runner::<KitRoom>::new(rate, 256);
@@ -386,11 +450,29 @@ fn rendering_as_playing_is_what_is_heard_to_the_bit() {
 #[test]
 fn it_opens_with_no_predelay_so_a_project_saved_before_there_was_one_sounds_as_it_did() {
     // A setting a project says nothing of is at its default. And it
-    // is last, with the next id, so no setting from before has moved.
+    // has the next id, so no setting from before has moved.
     let p = &KitRoom::PARAMS[PREDELAY];
     assert_eq!((p.key, p.id), ("predelay", 29));
     assert_eq!(p.plain(p.normalized(p.default)), 0.0);
-    assert_eq!(PREDELAY, KitRoom::PARAMS.len() - 1);
+    // Those that came after it follow it, each with the next id, and
+    // each opens where it does nothing.
+    let after = &KitRoom::PARAMS[PREDELAY + 1..];
+    assert!(after.iter().zip(30..).all(|(p, id)| p.id == id));
+    let opens = [
+        (DISTANCE, 100.0),
+        (DUCK, 0.0),
+        (GATE, 0.0),
+        (PITCH, 63.0),
+        (PITCH + 1, 250.0),
+        (PITCH + 2, 1000.0),
+        (PITCH + 3, 4000.0),
+        (PITCH + 4, 16_000.0),
+        (WIDE, 0.2),
+        (WIDE + 4, 0.2),
+    ];
+    for (index, plain) in opens {
+        assert_eq!(KitRoom::PARAMS[index].default, plain);
+    }
     assert_eq!(
         [RENDER, PLAYED].map(|i| KitRoom::PARAMS[i].id),
         [27, 28],
@@ -464,4 +546,152 @@ fn the_host_is_told_the_predelay_is_part_of_how_long_it_rings() {
         "told {}, not {want}",
         runner.tail()
     );
+}
+
+#[test]
+fn a_gate_leaves_a_frozen_room_open() {
+    // Freeze holds the room for as long as it is on, so the gate waits
+    // until it is let go.
+    let mut runner = with(&[(MIX, 100.0), (GATE, 200.0)]);
+    let noise = signals::white(RATE, 1.0);
+    runner.render(&[noise.clone(), noise.clone()], noise.len(), 256);
+    runner.params[FREEZE] = 1.0;
+    let silence = vec![vec![0.0; RATE as usize]; 2];
+    let first = rms(&runner.render(&silence, silence[0].len(), 256)[0]);
+    let last = rms(&runner.render(&silence, silence[0].len(), 256)[0]);
+    assert!(first > 1e-3, "nothing was held: {first}");
+    assert!(db(last / first).abs() < 0.5, "{} dB", db(last / first));
+    runner.params[FREEZE] = 0.0;
+    runner.render(&silence, silence[0].len(), 256);
+    let shut = rms(&runner.render(&silence, silence[0].len(), 256)[0]);
+    assert!(db(shut / first) < -60.0, "{} dB let go", db(shut / first));
+}
+
+// ---- the picture
+
+#[test]
+fn the_figures_the_picture_is_held_to_are_what_the_room_does() {
+    // `figures.txt` has rooms as the page may ask for them, and the
+    // seconds each really takes at pitches between and past its dots.
+    // The page's own test holds its line to the same figures.
+    let rows = include_str!("figures.txt")
+        .lines()
+        .filter(|row| !row.is_empty() && !row.starts_with('#'));
+    let read = |part: &str| -> Vec<Vec<f32>> {
+        let numbers = |one: &str| one.split(':').map(|x| x.parse().unwrap()).collect();
+        part.split_whitespace().map(numbers).collect()
+    };
+    let mut print = String::new();
+    let mut worst = 0.0f32;
+    for row in rows {
+        let (asked, does) = row.split_once('|').unwrap();
+        let points: Vec<Point> = read(asked)
+            .iter()
+            .map(|p| Point {
+                hz: p[0],
+                secs: p[1],
+                wide: if p[2] > 0.2 { p[2] } else { 0.0 },
+            })
+            .collect();
+        let mut reverb = Reverb::new(RATE);
+        reverb.set(&Room {
+            decay: Decay::of(&points),
+            ..Room::default()
+        });
+        print += &format!("{asked}|");
+        for at in [
+            40.0f32, 90.0, 160.0, 400.0, 700.0, 1500.0, 2500.0, 6000.0, 12_000.0,
+        ] {
+            print += &format!(" {at}:{:.3}", reverb.time_at(at));
+        }
+        print += "\n";
+        for at in read(does) {
+            worst = worst.max((reverb.time_at(at[0]) / at[1] - 1.0).abs());
+        }
+    }
+    assert!(worst < 0.01, "off by {worst}. What it does now:\n{print}");
+}
+
+// The plans the page draws, as the room has them: a shape, a size and a
+// distance, and after the bar where the left of the sound stands, where
+// it is heard, and the corners.
+#[test]
+fn the_plans_the_page_draws_are_the_room_s_own() {
+    let mut now = String::new();
+    for shape in Shape::ALL {
+        for (size, distance) in [(1.0, 1.0), (0.25, 0.0), (2.0, 0.5), (0.7, 0.25)] {
+            let plan = Plan::of(shape, size, distance);
+            now += &format!("{shape:?} {size} {distance} |");
+            for [x, y] in [plan.from, plan.to].iter().chain(plan.corners()) {
+                now += &format!(" {x:.3}:{y:.3}");
+            }
+            now += "\n";
+        }
+    }
+    let kept: Vec<&str> = include_str!("plans.txt")
+        .lines()
+        .filter(|row| !row.starts_with('#'))
+        .collect();
+    let now: Vec<&str> = now.lines().collect();
+    assert_eq!(kept, now, "what they are now:\n{}", now.join("\n"));
+}
+
+// ---- what it is made of, and its walls
+
+#[test]
+fn every_style_and_shape_is_the_kit_s_sample_for_sample() {
+    let input = signals::sung(RATE);
+    let host = |index: usize, plain: f64| {
+        let p = &KitRoom::PARAMS[index];
+        p.plain(p.normalized(plain)) as f32
+    };
+    for (style, shape, walls_db) in [
+        (1, 0usize, 0.0f32),
+        (2, 0, 0.0),
+        (3, 0, 0.0),
+        (0, 1, 0.0),
+        (1, 4, 6.0),
+        (2, 5, -12.0),
+    ] {
+        let settings = [
+            times([3.1, 2.6, 1.9, 1.2, 0.6]),
+            vec![
+                (DISTANCE, 40.0),
+                (MIX, 100.0),
+                (STYLE, style as f64),
+                (SHAPE, shape as f64),
+                (WALLS, walls_db as f64),
+            ],
+        ]
+        .concat();
+        let (left, _) = rung(&mut with(&settings), &input, 0.5);
+        let mut reverb = Reverb::new(RATE);
+        reverb.set(&Room {
+            decay: [3.1, 2.6, 1.9, 1.2, 0.6].into(),
+            // As it comes back from a host, which keeps it as 0 to 1.
+            distance: host(DISTANCE, 40.0) / 100.0,
+            style: Style::ALL[style],
+            shape: shape.checked_sub(1).map(|k| Shape::ALL[k]),
+            walls: 10f32.powf(host(WALLS, walls_db as f64) / 20.0),
+            ..Room::default()
+        });
+        reverb.reset();
+        (0..LEAD).for_each(|_| {
+            reverb.next(0.0, 0.0);
+        });
+        let padded = input.iter().copied().chain(vec![0.0; RATE as usize / 2]);
+        let worst = padded
+            .zip(&left)
+            .map(|(x, got)| (reverb.next(x, x).0 - got).abs())
+            .fold(0.0f32, f32::max);
+        assert!(worst < 1e-5, "{style} {shape}: off by up to {worst}");
+    }
+}
+
+#[test]
+fn it_opens_clean_and_with_no_walls_so_a_saved_project_sounds_as_it_did() {
+    let plain = |i: usize| KitRoom::PARAMS[i].default;
+    assert_eq!((plain(STYLE), plain(SHAPE), plain(WALLS)), (0.0, 0.0, 0.0));
+    assert_eq!(KitRoom::PARAMS[STYLE].choices().len(), Style::ALL.len());
+    assert_eq!(KitRoom::PARAMS[SHAPE].choices().len(), Shape::ALL.len() + 1);
 }

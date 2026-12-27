@@ -17,6 +17,12 @@ const OVER = 24
 // is under it is on one line.
 const LANE_OVER = 20
 const SHORT = 24
+// Where there are more than this many, all of their names are on that
+// one line over them, a lane's own first: it has a stretch to itself
+// before the first step.
+const FEW = 4
+const TIGHT = 17
+const LEAD = 0.55
 // The least a step is wide, for its name to be read. A chain of more
 // than there is room for goes on past the glass, and under it is the
 // whole of it, this tall.
@@ -27,8 +33,9 @@ const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v))
 
 // ---- where everything lies
 
+const leadOf = ({ lanes }) => lanes.length > FEW ? LEAD : 0
 const long = (item) => isSplit(item)
-  ? 0.5 + Math.max(1, ...item.lanes.map(({ steps }) => steps.length))
+  ? 0.5 + leadOf(item) + Math.max(1, ...item.lanes.map(({ steps }) => steps.length))
   : 1
 const unitsOf = ({ steps }) => steps.reduce((sum, item) => sum + long(item), 0)
 
@@ -45,6 +52,28 @@ export const alongTo = (along, { x, w }, width, wide) => {
   return clamp(Math.min(most, Math.max(least, along)), 0, wide - width)
 }
 
+// How far up all the pitches there are `hz` is.
+const [LOWEST_HZ, TIMES] = [25, 720]
+const pitchOf = (hz) => clamp(Math.log(hz / LOWEST_HZ) / Math.log(TIMES))
+
+// The pitches a lane of a split by pitch has for its own.
+const ownOf = ({ at }, lane) =>
+  [lane ? pitchOf(at[lane - 1]) : 0, lane < at.length ? pitchOf(at[lane]) : 1]
+// How much of a low road is kept for what is over a lane's own pitches,
+// and as much for what is under them: what a step makes lands there.
+const BESIDE = 0.12
+
+// How far down a road a pitch is drawn, both from nought to one. Where
+// the road is one of many its own pitches have most of it.
+export const downOf = ({ own }, pitch) => {
+  if (!own) return 1 - pitch
+  const [lo, hi] = own
+  const [under, over] = [lo > 0 ? BESIDE : 0, hi < 1 ? BESIDE : 0]
+  if (pitch < lo) return 1 - pitch / lo * under
+  if (pitch > hi) return (1 - pitch) / (1 - hi) * over
+  return over + (hi - pitch) / Math.max(1e-6, hi - lo) * (1 - under - over)
+}
+
 // The roads of `chain` in a box `width` by `height`. `steps` are the
 // boxes of steps, `gaps` where something may be put, `splits` where
 // they part and what they are, and `runs` is the river itself: spans
@@ -53,20 +82,18 @@ export const alongTo = (along, { x, w }, width, wide) => {
 export const laid = (chain, width, height) => {
   const unit = width / Math.max(1, unitsOf(chain))
   const over = chain.steps.some(isSplit) ? OVER : 0
-  const main = { y: over, h: height - over - NAMES, under: NAMES }
+  const main = { y: over, h: height - over - NAMES, over: 0, under: NAMES }
   const out = { steps: [], gaps: [], splits: [], runs: [] }
 
   const step = (item, x, road, from, place) => {
-    const box = {
-      x, y: road.y, w: unit, h: road.h, under: road.under, key: item.key
-    }
+    const box = { x, w: unit, ...road, key: item.key }
     const to = { after: item.key, lane: null }
     out.steps.push({ ...box, place })
     out.runs.push({ ...box, from, to })
     return to
   }
   const gap = (x, road, place) =>
-    out.gaps.push({ x, y: road.y, h: road.h, under: road.under, place })
+    out.gaps.push({ x, ...road, place })
 
   const last = chain.steps.reduce(({ x, from }, item, at) => {
     gap(x, main, { at })
@@ -76,30 +103,43 @@ export const laid = (chain, width, height) => {
     const wide = long(item) * unit
     const bend = unit * 0.25
     const many = item.lanes.length
-    const under = many > 2 ? SHORT : NAMES
+    const lead = leadOf(item) * unit
+    const [above, under] = lead
+      ? [TIGHT, 0]
+      : [LANE_OVER, many > 2 ? SHORT : NAMES]
     const tall = (main.h + NAMES) / many
+    // How many streams of one pitch lie on each other where they meet.
+    const meet = item.split === 'pitch' ? 1 : many
     const ends = item.lanes.map(({ steps }, lane) => {
       // The highs are drawn over the lows, as in the river itself.
       const down = item.split === 'pitch' ? many - 1 - lane : lane
       const road = {
-        y: main.y + down * tall + LANE_OVER, h: tall - LANE_OVER - under, under
+        y: main.y + down * tall + above,
+        h: tall - above - under,
+        over: above,
+        under,
+        own: lead && item.split === 'pitch' ? ownOf(item, lane) : null
       }
       const into = { after: item.key, lane }
       const place = (at) => ({ split: item.key, lane, at })
       out.runs.push({
-        x, w: bend, y: main.y, h: main.h, to: into, from: into, ends: road
+        x, w: bend, y: main.y, h: main.h, to: into, from: into, ends: road, meet
       })
+      const first = x + bend + lead
+      if (lead) {
+        out.runs.push({ x: x + bend, w: lead, ...road, from: into, to: into })
+      }
       const { x: end, from: went } = steps.reduce(({ x, from }, one, at) => {
         gap(x, road, place(at))
         return { x: x + unit, from: step(one, x, road, from, place(at)) }
-      }, { x: x + bend, from: into })
+      }, { x: first, from: into })
       gap(end, road, place(steps.length))
       const rest = x + wide - bend - end
       if (rest > 0.5) {
         out.runs.push({ x: end, w: rest, ...road, from: went, to: went })
       }
       out.runs.push({
-        x: x + wide - bend, w: bend, ...road, from: went, to: went, ends: main
+        x: x + wide - bend, w: bend, ...road, from: went, to: went, ends: main, meet
       })
       return { lane, name: laneName(item, lane), ...road, x: x + bend }
     })
@@ -119,7 +159,8 @@ export const laid = (chain, width, height) => {
 // first among those of the road it is over.
 export const nearest = (gaps, x, y) => gaps
   .map((gap) => [
-    Math.max(0, gap.y - y, y - gap.y - gap.h - NAMES) * 4 + Math.abs(gap.x - x),
+    Math.max(0, gap.y - gap.over - y, y - gap.y - gap.h - gap.under) * 4 +
+      Math.abs(gap.x - x),
     gap
   ])
   .reduce((best, one) => one[0] < best[0] ? one : best, [Infinity, null])[1]
@@ -204,6 +245,9 @@ const TURNS = 12
 // The tone of a stream that nothing is done to, and how many dB make
 // it as bright as it can be, or all but gone.
 const PLAIN = 0.4
+// The tone of one of `many` streams that lie on each other, for them to
+// be as bright as one.
+export const withOthers = (many) => 1 - Math.pow(1 - PLAIN, 1 / many)
 const MUCH_DB = 9
 export const toneOf = (by) => by >= 0
   ? PLAIN + (1 - PLAIN) * clamp(by / MUCH_DB)
@@ -256,29 +300,46 @@ export const flow = (pen, lay, shown, { rests, held, along = 0 }) => {
     const turn = (a, b) => (t) => a + (b - a) * (run.ends ? smooth(t) : 0)
     ctx.fillStyle = run.key && run.key === held ? pen.accent : pen.ink
     const { fillStyle } = ctx
+    const plain = run.meet > 1
+      ? meeting(ctx, run, fillStyle)
+      : `color-mix(in srgb, ${fillStyle} ${PLAIN * 100}%, transparent)`
     Array.from({ length: STREAMS }).forEach((_, k) => {
       const was = wideOf(from.db[k], top)
       const is = still ? was : wideOf(to.db[k], top)
       if (Math.max(was, is) < 0.02) return
-      const up = 1 - (k + 0.5) / STREAMS
-      const mid = turn(run.y + up * run.h, ends.y + up * ends.h)
-      const room = turn(run.h / STREAMS * 0.44, ends.h / STREAMS * 0.44)
+      const midOf = (road) => road.y + downOf(road, (k + 0.5) / STREAMS) * road.h
+      const roomOf = (road) => 0.44 * road.h *
+        (downOf(road, k / STREAMS) - downOf(road, (k + 1) / STREAMS))
+      const mid = turn(midOf(run), midOf(ends))
+      const room = turn(roomOf(run), roomOf(ends))
       ctx.fillStyle = by
         ? toned(ctx, run, fillStyle, toneOf(by[k]))
-        : `color-mix(in srgb, ${fillStyle} ${PLAIN * 100}%, transparent)`
+        : plain
       ribbon(ctx, run, mid, (t) => (was + (is - was) * eased(t)) * room(t))
     })
   })
+}
+
+const inTone = (ink, much) =>
+  `color-mix(in srgb, ${ink} ${(much * 100).toFixed(1)}%, transparent)`
+
+// The tone across the bend of a lane that lies on others where it
+// leaves the road, or where it comes back to it.
+const meeting = (ctx, { x, w, ends, meet }, ink) => {
+  const across = ctx.createLinearGradient(x, 0, x + w, 0)
+  const tones = [withOthers(meet), PLAIN]
+  const [from, to] = ends.over ? tones : tones.reverse()
+  ;[0, 0.25, 0.5, 0.75, 1].forEach((at) =>
+    across.addColorStop(at, inTone(ink, from + (to - from) * smooth(at))))
+  return across
 }
 
 // The tone across a stretch: plain as it comes, what the step makes of
 // it from the middle on, and plain again for the next.
 const toned = (ctx, { x, w }, ink, tone) => {
   const across = ctx.createLinearGradient(x, 0, x + w, 0)
-  const as = (much) =>
-    `color-mix(in srgb, ${ink} ${(much * 100).toFixed(1)}%, transparent)`
   ;[[0, PLAIN], [0.25, PLAIN], [0.5, tone], [0.86, tone], [1, PLAIN]]
-    .forEach(([at, much]) => across.addColorStop(at, as(much)))
+    .forEach(([at, much]) => across.addColorStop(at, inTone(ink, much)))
   return across
 }
 
@@ -306,7 +367,7 @@ export const bars = ({ ctx, width, height, ink, soft, line }, by, font) => {
   ctx.font = `12px ${font}`
   ctx.fillText(`+${span} dB`, 0, 12)
   ;[[100, '100 Hz'], [1000, '1 kHz'], [10000, '10 kHz']].forEach(([hz, text]) =>
-    ctx.fillText(text, Math.log(hz / 25) / Math.log(720) * width -
+    ctx.fillText(text, pitchOf(hz) * width -
       ctx.measureText(text).width / 2, height - 2))
 }
 

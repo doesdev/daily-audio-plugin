@@ -10,6 +10,7 @@
 
 use crate::guests::{Beside, Seen};
 use crate::layout::{Hears, Item, Layout, Parted, Split, Step, Which};
+use crate::notes::Score;
 use crate::parts::{Kind, Parter};
 use crate::plan::{Joint, Place, Plan, SEATS, Seated};
 use crate::player::{Held as Grip, Moves, Player, Wide};
@@ -91,6 +92,11 @@ impl Shop {
     /// Does `with`, which runs something of a file's, with the tripwire
     /// out.
     pub fn over<R>(&self, name: &str, format: Format, with: impl FnOnce() -> R) -> R {
+        // Whoever holds this chain says when it is done with it, and
+        // what this has open is told in turn.
+        kit::leaving::when_last_goes(|| {
+            Library::leave();
+        });
         match &self.wire {
             Some(wire) => wire.over(&wired(name, format), with),
             None => with(),
@@ -176,6 +182,7 @@ struct Warm {
     rings: Vec<(usize, Vec<Arc<Ring>>)>,
     input: Arc<Ring>,
     key: Arc<Ring>,
+    score: Arc<Score>,
     post: Arc<Post>,
     block: usize,
     keeps: usize,
@@ -211,7 +218,16 @@ impl Warm {
                 ..Song::default()
             };
             let span = (self.heard, to);
-            warm(&self.plan, &mut self.comes, ring, span, self.block, &song);
+            let score = &self.score;
+            warm(
+                &self.plan,
+                &mut self.comes,
+                ring,
+                score,
+                span,
+                self.block,
+                &song,
+            );
             self.heard = to;
         }
     }
@@ -233,6 +249,8 @@ pub struct Crew {
     at: Option<(f32, usize)>,
     // What goes into the chain and its sidechain.
     rings: Option<[Arc<Ring>; 2]>,
+    // And what is played to it.
+    score: Option<Arc<Score>>,
     layout: Layout,
     // What each step saves, for those that are not here and for those
     // that were taken out and may be put back.
@@ -291,6 +309,7 @@ impl Crew {
             post,
             at: None,
             rings: None,
+            score: None,
             layout: Layout::default(),
             kept: BTreeMap::new(),
             troubles: BTreeMap::new(),
@@ -331,6 +350,11 @@ impl Crew {
     /// at what rate. `None` before anything plays.
     pub fn lately(&self) -> Option<(f32, [Arc<Ring>; 2])> {
         Some((self.at?.0, self.rings.clone()?))
+    }
+
+    /// What has lately been played to it.
+    pub fn score(&self) -> Option<Arc<Score>> {
+        self.score.clone()
     }
 
     /// What the chain is made of, for whoever looks at it, where that
@@ -642,6 +666,16 @@ impl Crew {
         self.with(key, |held| !held.keys().is_empty()) == Some(true)
     }
 
+    /// Whether a step makes a sound of its own from what is played to it.
+    pub fn is_instrument(&self, key: u32) -> bool {
+        self.with(key, Held::is_instrument) == Some(true)
+    }
+
+    /// Whether notes and controllers can be played to a step.
+    pub fn takes_notes(&self, key: u32) -> bool {
+        self.with(key, Held::takes_notes) == Some(true)
+    }
+
     /// What a step calls one of its settings that a Hand has hold of.
     pub fn title(&self, key: u32, id: u32) -> Option<&str> {
         self.titles.get(&(key, id)).map(String::as_str)
@@ -809,13 +843,15 @@ impl Crew {
                 // Asked once it is started: that is when one may turn
                 // out to have others than it had.
                 let (ins, outs) = held.channels();
-                if ins == 0 || outs == 0 {
-                    return Err("It takes no sound in, or gives none".into());
+                if outs == 0 {
+                    return Err("It gives no sound out".into());
                 }
+                let adds = held.is_instrument();
                 let wide = Wide {
                     ins,
                     outs,
                     key: held.keys().first().copied().unwrap_or(0),
+                    adds,
                 };
                 let late = held.latency() as usize;
                 let guest = seen.as_ref().map(|seen| seen.guest.clone());
@@ -824,7 +860,7 @@ impl Crew {
                 (*waits, *since) = (levers.wear().mix.latency_ms(), None);
                 let worn = Worn::new(rate, player, late, levers.clone(), block);
                 taken.late = worn.late();
-                Who::Plays(Box::new(worn))
+                Who::Plays(Box::new(if adds { worn.adding() } else { worn }))
             }
         };
         let made = Seat::new(who, back, block);
@@ -991,6 +1027,7 @@ impl Crew {
             // a project that is opened as it plays.
             self.at = Some((lost.rate, lost.block));
             (self.told, self.rings) = (lost.late, Some(lost.rings));
+            self.score = Some(lost.score);
             let states = self.save();
             return self.open(self.layout.clone(), states);
         }
@@ -1251,7 +1288,8 @@ impl Crew {
 
     fn warm(&mut self, comes: Vec<(usize, Seat)>, rate: f32, block: usize) {
         let first = self.turns.iter().find(|turn| !turn.comes.is_empty());
-        let (Some(turn), Some([input, key])) = (first, &self.rings) else {
+        let (Some(turn), Some([input, key]), Some(score)) = (first, &self.rings, &self.score)
+        else {
             self.coming = comes;
             return;
         };
@@ -1263,6 +1301,7 @@ impl Crew {
             rings: rings.collect(),
             input: input.clone(),
             key: key.clone(),
+            score: score.clone(),
             post: self.post.clone(),
             block,
             keeps: back_for(rate) - block,
@@ -1330,6 +1369,7 @@ impl Crew {
         stage.keep(|seat| self.seats[seat].as_ref().is_some_and(|t| t.plays));
         self.gone.clear();
         self.rings = Some([stage.input(), stage.key()]);
+        self.score = Some(stage.score());
 
         let mut comes = self.hire();
         for seat in 0..SEATS {

@@ -1,7 +1,7 @@
 //! Makes `docs/scenes.json`, which the manual's pictures are drawn
 //! from. It holds the plugins as they were last built:
 //! `cargo build --release -p kit-eq -p kit-valve -p ballast -p kit-room
-//! -p shiver`, then `cargo run --release -p kit-chain --example
+//! -p shiver -p wound-bells`, then `cargo run --release -p kit-chain --example
 //! kit-chain-scenes`. Nothing in the pictures is made up: a voice is
 //! played through a chain of them, and what the page was told is
 //! written down.
@@ -10,11 +10,19 @@
 mod common;
 
 use common::Open;
+use kit::Event;
 use kit_hold::Library;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
-const USED: [&str; 5] = ["Kit EQ", "Kit Valve", "Ballast", "Kit Room", "Shiver"];
+const USED: [&str; 6] = [
+    "Kit EQ",
+    "Kit Valve",
+    "Ballast",
+    "Kit Room",
+    "Shiver",
+    "Wound Bells",
+];
 
 // The plugins the pictures are of, by themselves: they are not to join
 // whatever else of ours is open on this computer.
@@ -97,6 +105,21 @@ fn band() -> Vec<Vec<f32>> {
     });
     let (l, r) = both.map(|[l, r]| (l, r)).unzip();
     vec![l, r]
+}
+
+// A chord of three struck again every half a second.
+fn played(at: usize) -> Vec<Event> {
+    let beat = 24_000 / common::BLOCK * common::BLOCK;
+    let keys = [64, 71, 76];
+    let all = |on: u8, hard: u8| keys.map(|key| [on, key, hard]).to_vec();
+    let data = match at % beat {
+        0 => all(0x90, 96),
+        gone if gone == beat / 2 / common::BLOCK * common::BLOCK => all(0x80, 0),
+        _ => Vec::new(),
+    };
+    data.into_iter()
+        .map(|data| Event { offset: 0, data })
+        .collect()
 }
 
 fn main() -> std::io::Result<()> {
@@ -249,6 +272,44 @@ fn main() -> std::io::Result<()> {
     let split = vec![json!(["click", ".chain-split"]), away()];
     scene("split", "dark", steps.clone(), split.clone());
     scene("split-light", "light", steps, split);
+
+    // As many lanes as there can be, most with something of their own.
+    let lanes = [&[1][..], &[2], &[], &[1, 2], &[4], &[2], &[4], &[]];
+    let mut keys = 11..;
+    let lanes = lanes.map(|lane| {
+        let steps = lane.iter().zip(&mut keys);
+        json!({ "steps": steps.map(|(k, key)| one(*k, key)).collect::<Vec<_>>() })
+    });
+    let parted = json!({ "form": 1, "last": 30, "hands": [], "steps": [
+        one(0, 1),
+        { "kind": "split", "key": 6, "split": "pitch", "lanes": lanes,
+          "at": [60.0, 120.0, 300.0, 700.0, 1800.0, 4500.0, 10_000.0] },
+        one(3, 4),
+    ] });
+    open.say(json!({ "chain": parted, "open": true }));
+    open.stay(3.0);
+    for (key, title, to) in [(11, "Input", 0.8), (13, "Input", 0.75)] {
+        set(&mut open, key, title, to);
+    }
+    open.say(json!({ "open": true }));
+    open.stay(6.0);
+    let steps = told(&open, &["chain", "river"]);
+    let split = vec![json!(["click", ".chain-split"]), away()];
+    scene("lanes", "dark", steps.clone(), split.clone());
+    scene("lanes-light", "light", steps, split);
+
+    // An instrument after an equaliser, played to, and what follows
+    // hears the two together.
+    let played_to = json!({ "form": 1, "last": 9, "hands": [], "steps": [
+        one(0, 1), one(5, 9), one(2, 3), one(3, 4),
+    ] });
+    open.notes = Some(played);
+    open.say(json!({ "chain": played_to, "open": true }));
+    open.stay(6.0);
+    let steps = told(&open, &["chain", "river"]);
+    scene("instrument", "dark", steps.clone(), press(9));
+    scene("instrument-light", "light", steps, press(9));
+    open.notes = None;
 
     // More than there is room for on the glass: a lot of small moves.
     let order = [0, 1, 2, 0, 1, 2, 0, 4, 2, 0, 1, 2, 0, 1, 2, 0, 1, 3, 0, 2];

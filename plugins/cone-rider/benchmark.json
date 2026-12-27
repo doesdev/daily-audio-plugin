@@ -29,7 +29,7 @@
     },
     "compare": {
       "verdict": "meets",
-      "note": "Undo, redo and A/B from the kit, which neither Phase Distortion names on its own page. Both are forgotten when the editor closes, the kit's gap."
+      "note": "Undo, redo and A/B from the kit, which neither Phase Distortion names on its own page. Both are saved with the project."
     },
     "explains": {
       "verdict": "meets",

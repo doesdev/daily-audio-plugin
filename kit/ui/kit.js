@@ -7807,7 +7807,8 @@ export const helpFor = (row) => {
 
 // `list` is [{ name, handles }]. Every group's values show in its tab
 // as bars, so nothing is hidden by being on another tab. `render` may
-// give several controls for one handle, in a row.
+// give several controls for one handle, in a row. `shown` is told the
+// name of the one that is shown, the first one too.
 export const groups = (ui, list, opts = {}) => {
   const render = opts.render ?? ((handle) => control(handle, { ui }))
   let at = opts.start ?? 0
@@ -7829,6 +7830,7 @@ export const groups = (ui, list, opts = {}) => {
   const show = () => {
     tabs.forEach((tab, i) => tab.setAttribute('aria-selected', i === at))
     body.replaceChildren(...panels[at])
+    opts.shown?.(list[at].name)
     // What was not on the page could not be measured, so it is now.
     window.dispatchEvent(new Event('kit-panel'))
   }

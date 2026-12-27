@@ -4,7 +4,7 @@
 #![allow(dead_code)]
 
 use kit::look::{Look, Room};
-use kit::{Desk, Keep, Parts, Reach, Runner, Shared, Spec};
+use kit::{Desk, Event, Keep, Parts, Reach, Runner, Shared, Spec};
 use kit_chain::KitChain;
 use kit_chain::crew::Shop;
 use kit_chain::side::Keeper;
@@ -15,13 +15,17 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const RATE: f32 = 48_000.0;
-const BLOCK: usize = 128;
+pub const BLOCK: usize = 128;
 
 pub struct Open {
     pub said: Vec<Value>,
     pub sound: Vec<Vec<f32>>,
     pub keep: Arc<Keep>,
+    /// What is played to it in the `BLOCK` samples from this one on.
+    pub notes: Option<fn(usize) -> Vec<Event>>,
     reach: Reach,
+    /// The left of all it has given while anything is played to it.
+    pub gave: Vec<f32>,
     linking: Option<kit::link::Running>,
     shared: Arc<Shared>,
     // Let go of before the desk, as a host stops a plugin before it
@@ -59,6 +63,8 @@ impl Open {
             said: Vec::new(),
             sound: vec![left, right],
             keep,
+            notes: None,
+            gave: Vec::new(),
             linking: None,
             reach: desk.reach(),
             _desk: desk,
@@ -100,13 +106,28 @@ impl Open {
         }
         let long = RATE as usize / 10;
         let from = self.at % (self.sound[0].len() - long);
+        let at = self.at;
         self.at += long;
         let now: Vec<Vec<f32>> = self
             .sound
             .iter()
             .map(|ch| ch[from..from + long].to_vec())
             .collect();
-        self.host.render(&now, long, BLOCK);
+        match self.notes {
+            None => drop(self.host.render(&now, long, BLOCK)),
+            Some(notes) => {
+                for start in (0..long).step_by(BLOCK) {
+                    let n = BLOCK.min(long - start);
+                    let played = notes(at + start).into_iter();
+                    let within = played.filter(|note| (note.offset as usize) < n);
+                    within.for_each(|note| self.host.push(note));
+                    let now: Vec<Vec<f32>> =
+                        now.iter().map(|ch| ch[start..start + n].to_vec()).collect();
+                    let out = self.host.render(&now, n, BLOCK);
+                    self.gave.extend_from_slice(&out[0]);
+                }
+            }
+        }
         while let Some(said) = self.reach.said() {
             self.said.push(serde_json::from_str(&said).unwrap());
         }

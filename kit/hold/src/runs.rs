@@ -7,12 +7,23 @@ use crate::Song;
 /// The most a block can be told, and can tell of.
 pub(crate) const MOST: usize = 1024;
 
-/// How many channels each port has, the main one first.
+/// How many channels each port has, the main one first where there is
+/// one.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Shape {
     pub ins: Vec<usize>,
     pub outs: Vec<usize>,
     pub midi: bool,
+    /// Whether every one of `ins` is a sidechain, which is how an
+    /// instrument that listens has it.
+    pub no_main: bool,
+}
+
+impl Shape {
+    /// How many of `ins` come before the first sidechain.
+    pub fn before_keys(&self) -> usize {
+        usize::from(!self.no_main && !self.ins.is_empty())
+    }
 }
 
 /// A setting that was moved in the plugin's own editor, or by itself.
@@ -32,16 +43,56 @@ pub enum What {
     End,
 }
 
+/// One channel of sound for a block, with room to spare on both sides.
+/// A plugin that writes past the end of its block, as some do that cut
+/// a block where a note falls, then spoils nothing of anybody's.
+pub(crate) struct Channel {
+    all: Vec<f32>,
+    from: usize,
+    block: usize,
+}
+
+// What the widest instructions there are would have a sound begin at.
+const ALIGNED: usize = 64;
+
+impl Channel {
+    fn new(block: usize) -> Self {
+        let spare = block.max(1024);
+        let all = vec![0.0f32; block + 2 * spare + ALIGNED];
+        let from = spare + all[spare..].as_ptr().align_offset(ALIGNED);
+        Self { all, from, block }
+    }
+
+    // Of all there is of it, and not of the block alone.
+    fn at(&mut self) -> *mut f32 {
+        self.all[self.from..].as_mut_ptr()
+    }
+}
+
+impl std::ops::Deref for Channel {
+    type Target = [f32];
+    fn deref(&self) -> &[f32] {
+        &self.all[self.from..self.from + self.block]
+    }
+}
+
+impl std::ops::DerefMut for Channel {
+    fn deref_mut(&mut self) -> &mut [f32] {
+        &mut self.all[self.from..self.from + self.block]
+    }
+}
+
 /// The ports of one side: each channel's sound, and where the plugin
 /// finds it.
 pub(crate) struct Ports {
-    pub sound: Vec<Vec<Vec<f32>>>,
+    pub sound: Vec<Vec<Channel>>,
     pub at: Vec<Vec<*mut f32>>,
 }
 
 impl Ports {
     fn of(channels: &[usize], block: usize) -> Self {
-        let each = |n: &usize| (vec![vec![0.0; block]; *n], vec![std::ptr::null_mut(); *n]);
+        let some = |n: usize| (0..n).map(|_| Channel::new(block)).collect::<Vec<_>>();
+        let each = |n: &usize| (some(*n), vec![std::ptr::null_mut(); *n]);
         let (sound, at) = channels.iter().map(each).unzip();
         Self { sound, at }
     }
@@ -51,7 +102,7 @@ impl Ports {
     pub fn point(&mut self) {
         let all = self.sound.iter_mut().flatten();
         let at = self.at.iter_mut().flatten();
-        all.zip(at).for_each(|(sound, at)| *at = sound.as_mut_ptr());
+        all.zip(at).for_each(|(sound, at)| *at = sound.at());
     }
 
     fn silence(&mut self) {
@@ -86,6 +137,7 @@ pub struct Runs {
     ins: Ports,
     outs: Ports,
     midi: bool,
+    before_keys: usize,
     block: usize,
 }
 
@@ -99,18 +151,26 @@ impl Runs {
             ins: Ports::of(&shape.ins, block),
             outs: Ports::of(&shape.outs, block),
             midi: shape.midi,
+            before_keys: shape.before_keys(),
             block,
         }
     }
 
-    /// Channel `ch` of the sound for the next block.
+    /// Whether it has a sound put in at all, which most instruments
+    /// have not.
+    pub fn takes_sound(&self) -> bool {
+        self.before_keys > 0
+    }
+
+    /// Channel `ch` of the sound for the next block, for one that
+    /// `takes_sound`.
     pub fn input(&mut self, ch: usize) -> &mut [f32] {
         &mut self.ins.sound[0][ch]
     }
 
     /// Channel `ch` of sidechain `key`, the first being nought.
     pub fn key(&mut self, key: usize, ch: usize) -> &mut [f32] {
-        &mut self.ins.sound[1 + key][ch]
+        &mut self.ins.sound[self.before_keys + key][ch]
     }
 
     /// Channel `ch` of what came out of the last block.
@@ -125,7 +185,8 @@ impl Runs {
     }
 
     /// A message from a keyboard or a controller, `at` a frame of the
-    /// next block. False for a plugin that takes none.
+    /// next block. False when it is not told: it takes none, has no use
+    /// for that one, or has no more room in the block.
     pub fn midi(&mut self, data: [u8; 3], at: u32) -> bool {
         self.midi && self.plays.midi(data, at)
     }
@@ -155,5 +216,30 @@ impl Runs {
     /// Has it forget what it has heard.
     pub fn reset(&mut self) {
         self.plays.reset();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_that_writes_past_its_block_spoils_no_other_channel() {
+        for block in [1, 17, 64, 512, 4096] {
+            let mut ports = Ports::of(&[2, 2], block);
+            ports.point();
+            let at: Vec<_> = ports.at.iter().flatten().copied().collect();
+            for (k, at) in at.iter().enumerate() {
+                assert_eq!(*at as usize % ALIGNED, 0, "{block}: channel {k}");
+                // The block, and as much again.
+                let written = unsafe { std::slice::from_raw_parts_mut(*at, 2 * block) };
+                written.fill(1.0 + k as f32);
+            }
+            for (k, channel) in ports.sound.iter().flatten().enumerate() {
+                assert_eq!(channel.len(), block);
+                let own = |x: &f32| *x == 1.0 + k as f32;
+                assert!(channel.iter().all(own), "{block}: channel {k}");
+            }
+        }
     }
 }

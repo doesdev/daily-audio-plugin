@@ -34,6 +34,7 @@ fn plain() -> Wear {
         matched: false,
         trim: 0.0,
         mix: BandMix::plain(1.0),
+        notes: true,
     }
 }
 
@@ -102,6 +103,7 @@ fn off_it_is_what_came_in_as_late_as_ever() {
                 matched: true,
                 trim: 9.0,
                 mix,
+                notes: true,
             };
             let (mut step, _) = worn(late, wear, |x| x * 8.0);
             let late = step.late();

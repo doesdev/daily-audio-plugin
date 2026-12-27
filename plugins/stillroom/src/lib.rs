@@ -517,7 +517,7 @@ impl Plugin for Stillroom {
                     size,
                     decay: tilt(self.decay, dark).into(),
                     wander,
-                    frozen: false,
+                    ..Room::default()
                 });
             }
             self.since = (self.since + 1) % self.every;

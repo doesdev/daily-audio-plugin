@@ -24,7 +24,7 @@
     },
     "compare": {
       "verdict": "meets",
-      "note": "Undo, redo and A/B from the kit, as Pianoteq lists. Forgotten when the editor closes, where Pianoteq's are not said to be."
+      "note": "Undo, redo and A/B from the kit, as Pianoteq lists. Both are saved with the project."
     },
     "explains": {
       "verdict": "meets",

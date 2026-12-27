@@ -30,6 +30,9 @@ const [ACROSS, DOWN] = [8, 46]
 // fast.
 const [NEAR, GOES] = [40, 9]
 const NUMBERS_MS = 250
+// How wide a step in a lane of many is for its number to be beside its
+// name.
+const WITH_NUMBER = 160
 
 const fontOf = () => window.getComputedStyle(document.body).fontFamily
 
@@ -81,15 +84,16 @@ const chainOf = (session) => {
 const HELP = {
   step: 'Press to pick it, drag it along to move it, pull it down to rest ' +
     'it. Double-click to open it.',
-  add: 'Any CLAP or VST3 effect on this computer, or all that a channel of ' +
-    'one of your songs had. It goes after the last step.',
+  add: 'Any CLAP or VST3 effect or instrument on this computer, or all ' +
+    'that a channel of one of your songs had. It goes after the last step.',
   gap: 'The plugin you choose goes in at this place in the chain.',
   split: 'The sound parts here, and each lane has steps of its own. Press ' +
     'to change how it parts, or how many lanes there are.',
   hears: 'What it listens to beside its own sound: the track\'s sidechain, ' +
     'what comes into the chain, or what comes out of a step before it.',
-  more: 'Part the sound here, keep a second copy of it from running, or ' +
-    'take it out.',
+  more: 'Part the sound here, keep a second copy of it from running or ' +
+    'the notes from it, or take it out.',
+  added: 'How much of what it plays is added to the sound that comes to it.',
   solo: 'Hears this step alone, with every other one resting. Press again ' +
     'for them all.',
   again: 'It could not be opened. Press once what is said beside it has ' +
@@ -115,6 +119,9 @@ mount((ui) => {
     not: {},
     keyed: [],
     edited: [],
+    // Which make a sound of what is played, and which can be played to.
+    instruments: [],
+    noted: [],
     // What went wrong with opening a step's own editor, if it did.
     shut: '',
     // What came of bringing a channel in, until the chain changes.
@@ -134,6 +141,7 @@ mount((ui) => {
     along: 0
   }
   const pickedItem = () => itemOf(chain.now(), seen.picked)
+  const isPlayed = (key) => seen.instruments.includes(key)
   const isOff = (key) => itemOf(chain.now(), key)?.on === false ||
     Boolean(seen.not[key])
 
@@ -172,8 +180,8 @@ mount((ui) => {
       { rests: isOff, held: seen.held?.key, along: seen.along })
     ctx.font = `12px ${fontOf()}`
     ctx.fillStyle = pen.soft
-    lay.splits.flatMap(({ lanes }) => lanes).forEach(({ x, y, name }) =>
-      ctx.fillText(name, x + 2, y - 7))
+    lay.splits.flatMap(({ lanes }) => lanes).forEach(({ x, y, under, name }) =>
+      ctx.fillText(name, x + 2, y - (under ? 7 : 5)))
     if (!seen.to) return
     ctx.fillStyle = pen.accent
     ctx.fillRect(seen.to.x - 1.5, seen.to.y, 3, seen.to.h)
@@ -314,7 +322,11 @@ mount((ui) => {
         edit(key)
       }
     }, h('span.chain-name', {}, name, by))
-    const say = () => ui.hint(name.textContent,
+    // One with no room for its number says it here.
+    const saidOf = () => el.hasAttribute('data-narrow') && by.textContent
+      ? `${name.textContent}, ${by.textContent}`
+      : name.textContent
+    const say = () => ui.hint(saidOf(),
       'Press to pick it, drag it along to move it, pull it down to rest it. ' +
       'Double-click to open it.')
     el.addEventListener('pointerenter', say)
@@ -331,9 +343,8 @@ mount((ui) => {
   })
   const none = h('div.chain-none', {},
     h('b', {}, 'Nothing is in the chain yet'),
-    h('span', {}, 'Put in any CLAP or VST3 effect you have. Each is matched ' +
-      'to what goes into it, and can be moved, rested or taken out as it ' +
-      'plays.'),
+    h('span', {}, 'Put in any CLAP or VST3 effect or instrument you have. ' +
+      'Each can be moved, rested or taken out as it plays.'),
     starts('Add a plugin', () => addAt(null), HELP.add))
   // The boxes over the river are kept from one drawing to the next, so
   // that one in hand stays in hand and the keyboard keeps its place.
@@ -349,8 +360,12 @@ mount((ui) => {
       stretches.set(one.key, made)
       const { el, name } = made
       const step = itemOf(now, one.key)
-      lies(el, one, one.under)
+      const isTight = !one.under
+      lies(el, isTight ? { ...one, y: one.y - one.over } : one,
+        isTight ? one.over : one.under)
       el.toggleAttribute('data-short', one.under < NAMES)
+      el.toggleAttribute('data-tight', isTight)
+      el.toggleAttribute('data-narrow', isTight && one.w < WITH_NUMBER)
       name.textContent = nameOf(step)
       el.setAttribute('aria-pressed', String(seen.picked === one.key))
       const solo = now.solo !== null && now.solo !== one.key
@@ -360,7 +375,7 @@ mount((ui) => {
     })
     const gaps = full || !now.steps.length
       ? []
-      : lay.gaps.map(({ x, y, h: tall, under, place }) => {
+      : lay.gaps.map(({ x, y, h: tall, over, under, place }) => {
         const el = h('button.chain-gap', {
           type: 'button',
           'aria-label': 'Put a plugin here',
@@ -368,7 +383,11 @@ mount((ui) => {
         }, h('i'))
         helped(el, 'Put a plugin here', HELP.gap)
         el.style.left = `${Math.min(width - 12, Math.max(12, x))}px`
-        el.style.top = `${y + tall + (under < NAMES ? 0 : 4)}px`
+        el.toggleAttribute('data-tight', !under)
+        el.toggleAttribute('data-short', under > 0 && under < NAMES)
+        el.style.top = under
+          ? `${y + tall + (under < NAMES ? 0 : 4)}px`
+          : `${y - over}px`
         return el
       })
     const splits = lay.splits.map((one) => {
@@ -481,12 +500,12 @@ mount((ui) => {
   const on = (row, now, put) => ownHandle(ui.session, row, {
     now, put, on: (fn) => chain.on(fn)
   })
-  const own = (key, field, row, to = (x) => x, from = (x) => x) => on(row,
-    () => to(itemOf(chain.now(), key)?.[field] ?? 0),
+  const own = (key, field, row, to = (x) => x ?? 0, from = (x) => x) => on(row,
+    () => to(itemOf(chain.now(), key)?.[field]),
     (plain) => chain.put(changed(chain.now(), key, { [field]: from(plain) })))
   const onOff = (key, field, title, about) => own(key, field, {
     key: `step_${field}`, title, about, kind: 'list', choices: ['Off', 'On'], default: 1
-  }, Number, Boolean)
+  }, (is) => Number(is ?? true), Boolean)
 
   // The kit's Mix by band, standing on a step's own mix.
   const BORDERS = [1, 2, 3, 4, 5]
@@ -501,7 +520,8 @@ mount((ui) => {
     }))
     const of = (name, now, to) => {
       const { row } = ui.p[name]
-      return [name, on({ ...row, default: plainOf(row, row.default) }, now,
+      const about = name === 'mix' && isPlayed(key) ? HELP.added : row.about
+      return [name, on({ ...row, about, default: plainOf(row, row.default) }, now,
         (plain) => put(to(plain)))]
     }
     const one = (list, k, x) => list.map((was, i) => i === k ? x : was)
@@ -562,6 +582,11 @@ mount((ui) => {
         ['Never run a copy of it', step.alone === true, () =>
           chain.change(changed(now, key, { alone: !step.alone })),
         'It fades when it is moved'],
+        ...(seen.noted.includes(key) && !isPlayed(key)
+          ? [['Keep the notes from it', step.notes === false, () =>
+              chain.change(changed(now, key, { notes: step.notes === false })),
+            'No key or controller moves it']]
+          : []),
         ['Take it out', false, () => {
           chain.change(taken(now, key))
           pick(null)
@@ -573,7 +598,7 @@ mount((ui) => {
   const stepSheet = (key) => {
     const step = pickedItem()
     const why = seen.not[key]
-    const under = [step.maker, step.version, step.vst3 && 'VST3']
+    const under = [isPlayed(key) && 'Instrument', step.maker, step.version, step.vst3 && 'VST3']
       .filter(Boolean).join(', ')
     const solo = starts('Solo', () => chain.change({
       ...chain.now(), solo: chain.now().solo === key ? null : key
@@ -590,9 +615,13 @@ mount((ui) => {
               'Off, the sound goes by it as it came'), { ui }),
           why
             ? null
-            : flag(onOff(key, 'match', 'Matched',
-              'Brought to as loud as what went into it, so that it is judged ' +
-              'by what it does'), { ui }))),
+            : isPlayed(key)
+              ? flag(onOff(key, 'notes', 'Hears the notes',
+                'Off, what is played to the chain is not played to it, and ' +
+                'what it holds is let go'), { ui })
+              : flag(onOff(key, 'match', 'Matched',
+                'Brought to as loud as what went into it, so that it is ' +
+                'judged by what it does'), { ui }))),
       h('div.kit-values.chain-numbers', {},
         value(mixUi(key).p.mix, { ui: mixUi(key) }),
         value(own(key, 'trim', {
@@ -661,11 +690,12 @@ mount((ui) => {
     (hz) => chain.put(changed(chain.now(), key, {
       at: itemOf(chain.now(), key).at.map((was, i) => i === k ? hz : was)
     })))
+    const isMany = now.at.length > 1 ? 'true' : null
     return [
       h('div.chain-head.chain-wide', {},
         h('b', {}, `The sound parts here: ${splitName(now).toLowerCase()}`),
         choice(kind, { ui })),
-      h('div.kit-values.chain-numbers', {},
+      h('div.kit-values.chain-numbers', { 'data-many': isMany },
         wide ? value(count, { ui }) : null,
         ...now.at.map(border).map((one) => value(one, { ui }))),
       [
@@ -721,7 +751,8 @@ mount((ui) => {
     const what = JSON.stringify(item
       ? [item.key, item.split, item.lanes?.length, seen.not[item.key],
           now.solo, seen.keyed.includes(item.key), item.hears,
-          seen.edited.includes(item.key), placeOf(now, item.key)]
+          seen.edited.includes(item.key), isPlayed(item.key),
+          placeOf(now, item.key)]
       : ['chain', Boolean(now.steps.length), chain.titles(),
           hands.map(({ hand, step, id }) => [hand, step, id])])
     if (what === drawn) return
@@ -767,8 +798,13 @@ mount((ui) => {
         not: told.not,
         keyed: told.keyed,
         edited: told.edited ?? [],
+        instruments: told.instruments ?? [],
+        noted: told.noted ?? [],
         waits: told.waits
       })
+      add.marks(stepsOf(told.chain)
+        .filter(({ key }) => seen.instruments.includes(key))
+        .map(({ file }) => file))
       chain.hear(told)
     },
     // A preset's chain, ready to take the place of this one.

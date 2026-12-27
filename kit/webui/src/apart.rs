@@ -120,12 +120,9 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, w: usize, l: isize) -> i
 }
 
 fn register() {
-    static DONE: OnceLock<()> = OnceLock::new();
-    DONE.get_or_init(|| {
-        let mut class = WndClassW::plain(wndproc, class_name());
-        class.points_with(unsafe { LoadCursorW(std::ptr::null_mut(), ARROW) });
-        unsafe { RegisterClassW(&class) };
-    });
+    let mut class = WndClassW::plain(wndproc, class_name());
+    class.points_with(unsafe { LoadCursorW(std::ptr::null_mut(), ARROW) });
+    unsafe { RegisterClassW(&class) };
 }
 
 pub(crate) fn unregister() {

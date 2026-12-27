@@ -60,16 +60,26 @@ impl Made {
         unsafe { self.component.getBusCount(media, way) }.max(0)
     }
 
+    fn bus(&self, way: BusDirection, k: i32) -> Option<BusInfo> {
+        let mut info: BusInfo = unsafe { std::mem::zeroed() };
+        let has = unsafe { self.component.getBusInfo(AUDIO, way, k, &mut info) } == kResultOk;
+        has.then_some(info)
+    }
+
     fn channels(&self, way: BusDirection) -> Vec<usize> {
-        let bus = |k| {
-            let mut info: BusInfo = unsafe { std::mem::zeroed() };
-            let has = unsafe { self.component.getBusInfo(AUDIO, way, k, &mut info) } == kResultOk;
-            usize::try_from(info.channelCount)
-                .ok()
-                .filter(|_| has)
+        let many = |k| {
+            let many = self.bus(way, k).map(|info| info.channelCount);
+            many.and_then(|many| usize::try_from(many).ok())
                 .unwrap_or(0)
         };
-        (0..self.buses(AUDIO, way)).map(bus).collect()
+        (0..self.buses(AUDIO, way)).map(many).collect()
+    }
+
+    // Whether all it takes in are sidechains: the main one, if there is
+    // one, is the first.
+    fn has_no_main(&self) -> bool {
+        let first = self.bus(IN, 0).map(|info| info.busType as BusTypes);
+        self.buses(AUDIO, IN) > 0 && first == Some(BusTypes_::kAux)
     }
 
     fn shape(&self) -> Shape {
@@ -77,6 +87,7 @@ impl Made {
             ins: self.channels(IN),
             outs: self.channels(OUT),
             midi: self.buses(NOTES, IN) > 0,
+            no_main: self.has_no_main(),
         }
     }
 
@@ -86,7 +97,7 @@ impl Made {
         let side = |way| -> Vec<SpeakerArrangement> {
             let bus = |k| {
                 let mut has = SpeakerArr::kStereo;
-                if k > 0 {
+                if k > 0 || way == IN && self.has_no_main() {
                     unsafe { self.sound.getBusArrangement(way, k, &mut has) };
                 }
                 has
@@ -438,6 +449,10 @@ fn has(info: &ParameterInfo, flag: i32) -> bool {
 }
 
 impl Holds for Held {
+    fn of_library(&mut self, lives: Arc<()>) {
+        self.owned.of_library(lives);
+    }
+
     fn shape(&self) -> Shape {
         self.shape.clone()
     }

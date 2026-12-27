@@ -37,7 +37,7 @@ The kind is a stereo imager: a tool that decides where parts of a sound stand. T
 
 - **The picture**: exceeds. The field from left to right with each note standing at its seat, its overtones stacked over it as a column of short lines up a scale of pitch, named, and the middle marked; the Spread drawn as how far the seats may go. Ozone Imager shows the field as a vectorscope and MSpectralPan a curve over pitch; neither can show a note, since neither knows one.
 - **Precision**: meets: every setting is a kit value.
-- **Compare and recover**: meets, with undo, redo and A/B; under where the kit is, as both are forgotten when the editor closes.
+- **Compare and recover**: meets, with undo, redo and A/B, and both are saved with the project.
 - **Explains itself**: meets: every setting has a line in the foot, and the glass says how many notes it hears.
 - **Fits the screen**: meets.
 - **Character**: meets: the house look.
