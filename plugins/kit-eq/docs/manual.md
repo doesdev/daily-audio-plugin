@@ -14,7 +14,7 @@ Double-click the glass where you want a band. At the very bottom it is a low cut
 
 ### The picture
 
-Pitch runs along the bottom, from 20 Hz to 20 kHz, and dB up the side. The line is what every band does together. Behind it, as dim columns, is the sound coming out. Each band is a dot; the chosen one is larger, with a ring, and its own shape is drawn dotted.
+Pitch runs along the bottom, from 20 Hz to 20 kHz, and dB up the side. The line is what every band does together. Behind it, as dim columns, is the sound coming out, and the dash across each column is how loud that pitch was coming in: a dash standing clear over its column is what was taken away, and one under the top is what was added, by the bands and by Output, Balance and Match. **Before the equaliser**, in Settings under Look, puts the dashes away. Each band is a dot; the chosen one is larger, with a ring, and its own shape is drawn dotted.
 
 ![A band being dragged](images/held.png)
 

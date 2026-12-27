@@ -954,3 +954,60 @@ impl Plugin for Shout {
 fn a_setting_of_its_own_that_shouts_is_still_caught() {
     checks::output_is_finite::<Shout>();
 }
+
+// An equaliser before what a plugin does, of one band, whose picture
+// is told what goes round it: rightly, not at all, or with what comes
+// out as what went in.
+struct Beside<const F: u8>(kit_dsp::Eq);
+
+const TOLD: u8 = 0;
+const UNTOLD: u8 = 1;
+const TOLD_WRONG: u8 = 2;
+
+impl<const F: u8> Plugin for Beside<F> {
+    const CATEGORY: kit::Category = kit::Category::Eq;
+    const INFO: &'static Info = &info("dev.kit.beside", 310 + F as u32);
+    const PARAMS: &'static [Param] =
+        &kit::eq_bands::<{ kit::EQ_BAND_SETTINGS }>(kit::EqSet::Before, 0);
+
+    fn new() -> Self {
+        Self(kit_dsp::Eq::new(48_000.0))
+    }
+
+    fn prepare(&mut self, rate: f32, _max_block: usize) {
+        self.0 = kit_dsp::Eq::new(rate);
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        self.0
+            .set(0, &kit_dsp::EqBand::read(|i| block.value(i), 0, 0.0));
+        for i in 0..block.frames() {
+            let before = (block.input(0)[i], block.input(1)[i]);
+            let after = self.0.next(before.0, before.1);
+            match F {
+                TOLD => block.around(kit::EqSet::Before, i, before, after),
+                TOLD_WRONG => block.around(kit::EqSet::Before, i, after, after),
+                _ => {}
+            }
+            block.output(0)[i] = after.0;
+            block.output(1)[i] = after.1;
+        }
+    }
+}
+
+#[test]
+fn an_equaliser_whose_picture_is_told_what_goes_round_it_passes() {
+    checks::what_goes_either_side_of_an_equaliser_is_what_it_does::<Beside<TOLD>>();
+}
+
+#[test]
+#[should_panic(expected = "nothing was said to go into it")]
+fn an_equaliser_whose_picture_is_told_nothing_is_caught() {
+    checks::what_goes_either_side_of_an_equaliser_is_what_it_does::<Beside<UNTOLD>>();
+}
+
+#[test]
+#[should_panic(expected = "louder coming out, not 9")]
+fn an_equaliser_whose_picture_is_told_the_wrong_sound_is_caught() {
+    checks::what_goes_either_side_of_an_equaliser_is_what_it_does::<Beside<TOLD_WRONG>>();
+}

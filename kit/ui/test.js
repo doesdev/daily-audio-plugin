@@ -21,7 +21,7 @@ import {
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
   eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
-  eqLinearSays, eqDot, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
+  eqLinearSays, eqDot, eqColumns, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
   choicesFor, themesFrom, lookFor, leftFrom
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
@@ -1354,6 +1354,55 @@ test('what is followed comes with the sound and stands until it comes again', (a
   assert.deepEqual(told.signal.followed, [-6, null, -40])
   const next = reduce(told, signal)
   assert.is(next.signal.followed, told.signal.followed)
+})
+
+test('what goes into an equaliser and what comes out come with the sound, in dB', (assert) => {
+  const signal = {
+    type: 'signal', rate: 48000, scale: 16384, input: [0], output: [0]
+  }
+  assert.false('around' in reduce(EMPTY, signal).signal)
+  const told = reduce(EMPTY, {
+    ...signal, around: { pre: [[-65, -1200], [0, -1199]] }
+  })
+  // In tenths, and a step with nothing in it is nothing, not a level.
+  assert.deepEqual(told.signal.around,
+    { pre: { before: [-6.5, null], after: [0, -119.9] } })
+  // It comes with every sound while it is wanted, so what was said
+  // last does not stand: an equaliser put away is told of no more.
+  assert.false('around' in reduce(told, signal).signal)
+})
+
+test('a column of the sound is as tall as the loudest pitch in it', (assert) => {
+  const near = (got, want) => assert.true(got.length === want.length &&
+    got.every((v, i) => Math.abs(v - want[i]) < 1e-9), `${got}, not ${want}`)
+  // Full scale is the top, 96 dB under it the foot, and nothing past
+  // either.
+  near(eqColumns([0, -48, -96, null, -120, 6], 6), [1, 0.5, 0, 0, 0, 1])
+  // Two or more steps to a column, whole or not: every step is in one.
+  near(eqColumns([-96, -48, -24, -72], 2), [0.5, 0.75])
+  const one = (at) => Array.from({ length: 160 }, (_, i) => (i === at ? 0 : null))
+  for (const count of [43, 100, 159]) {
+    Array.from({ length: 160 }, (_, i) => i).forEach((i) => assert.is(
+      eqColumns(one(i), count).filter((v) => v === 1).length, 1,
+      `step ${i} in ${count} columns`))
+  }
+  // More columns than steps: between two, it is between the two.
+  near(eqColumns([-96, 0], 4), [0, 0.25, 0.75, 1])
+  // Nothing sent yet, and no room for a column.
+  near(eqColumns(undefined, 3), [0, 0, 0])
+  assert.deepEqual(eqColumns([0], 0), [])
+})
+
+test('two bass notes ten Hz apart are two columns on a picture of any size we ship', (assert) => {
+  // As the host works 40 and 50 Hz out at 44.1 kHz, from 38 Hz up.
+  const read = [-8.5, -6, -6, -8.2, -15.8, -11.6, -6.1, -6]
+  const levels = Array.from({ length: 160 }, (_, i) => read[i - 14] ?? -60)
+  for (const width of [560, 640, 872, 1400]) {
+    const columns = eqColumns(levels, Math.floor(width / 7))
+    const tall = columns.map((v, i) => (v > 0.93 ? i : -1)).filter((i) => i >= 0)
+    const [first, last] = [tall[0], tall[tall.length - 1]]
+    assert.true(columns.slice(first, last).some((v) => v < 0.9), `${width}`)
+  }
 })
 
 // The same numbers as kit_dsp::Stillness's tests.

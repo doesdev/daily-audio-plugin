@@ -6,7 +6,7 @@
 use crate::keep::{Keep, Made};
 use crate::send::{self, Post};
 use crate::side::Back;
-use crate::{BANDS, EqSet, Param, Plugin, Scope, Spec};
+use crate::{Around, BANDS, EqSet, Param, Plugin, Scope, Spec};
 use kit_dsp::{Alone, BandMix, Part};
 use std::any::Any;
 use std::sync::Arc;
@@ -98,6 +98,8 @@ pub struct Block<'a> {
     meters: &'a mut [f64],
     told: &'static [Param],
     followed: &'a mut [f32],
+    around: [Option<&'a Around>; 2],
+    written: u64,
     hearing: u32,
     kept: Option<&'a (dyn Any + Send + Sync)>,
     kept_is_new: bool,
@@ -189,6 +191,25 @@ impl Block<'_> {
     pub fn follow(&mut self, i: usize, raw: f32) {
         if let Some(slot) = self.followed.get_mut(i) {
             *slot = raw;
+        }
+    }
+
+    /// For a plugin with an equaliser either side of what it does
+    /// (`EqSet::Before` and `After`): what goes into one of them at
+    /// sample `i` and what comes out of it, a left and a right of
+    /// each, for the picture behind its curve. Only the plugin knows
+    /// them, and the two have to be of one moment. The one equaliser
+    /// of a plugin that is nothing else needs no telling: it is what
+    /// came in and what goes out.
+    #[inline]
+    pub fn around(&self, set: EqSet, i: usize, before: (f32, f32), after: (f32, f32)) {
+        let kept = match set {
+            EqSet::Main => None,
+            EqSet::Before => self.around[0],
+            EqSet::After => self.around[1],
+        };
+        if let Some(kept) = kept {
+            kept.write(self.written + i as u64, before, after);
         }
     }
 
@@ -597,6 +618,18 @@ impl<P: Plugin> Runner<P> {
             2 => (self.outs[0][k] - self.outs[1][k]) * 0.5,
             _ => 0.0,
         };
+        // The one equaliser of a plugin: what came in, held back as
+        // long as the plugin is late, and what goes out.
+        if let Some(around) = scope.around(EqSet::Main) {
+            let pair = |bufs: &[Vec<f32>], k: usize| {
+                let of = |ch: usize| bufs.get(ch).or(bufs.last()).map_or(0.0, |buf| buf[k]);
+                (of(0), of(1))
+            };
+            let at = scope.written();
+            (0..n).for_each(|k| {
+                around.write(at + k as u64, pair(&self.ins, k), pair(&self.outs, k));
+            });
+        }
         let follows = !self.followed.is_empty();
         (0..n).for_each(|k| {
             if follows {
@@ -797,6 +830,9 @@ impl<P: Plugin> Runner<P> {
             meters: &mut self.meters,
             told: P::METERS,
             followed: &mut self.followed[..],
+            around: [EqSet::Before, EqSet::After]
+                .map(|set| self.scope.as_ref().and_then(|scope| scope.around(set))),
+            written: self.scope.as_ref().map_or(0, |scope| scope.written()),
             // A render to a file is the whole sound, whatever an
             // editor left open is listening to.
             hearing: match (&self.scope, self.rendering) {
@@ -1446,6 +1482,124 @@ mod tests {
                 "{playing} {render} {rendering}"
             );
         }
+    }
+
+    // Late by 40 samples and half as loud, as a plugin that is one
+    // equaliser may be; and the one below stands between two, and says
+    // what goes either side of each.
+    struct Equalises([Vec<f32>; 2], usize);
+    static MAIN: [Param; crate::EQ_BAND_SETTINGS] = crate::eq_bands(EqSet::Main, 100);
+
+    impl Plugin for Equalises {
+        const INFO: &'static Info = &Info {
+            audio_in: 2,
+            audio_out: 2,
+            ..*Double::INFO
+        };
+        const PARAMS: &'static [Param] = &MAIN;
+
+        fn new() -> Self {
+            Self([vec![0.0; 40], vec![0.0; 40]], 0)
+        }
+
+        fn latency(&self) -> u32 {
+            40
+        }
+
+        fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+        fn process(&mut self, block: &mut Block) {
+            for i in 0..block.frames() {
+                for (ch, held) in self.0.iter_mut().enumerate() {
+                    let x = block.input(ch)[i];
+                    block.output(ch)[i] = std::mem::replace(&mut held[self.1], x) * 0.5;
+                }
+                self.1 = (self.1 + 1) % 40;
+            }
+        }
+    }
+
+    struct Between;
+    static EITHER: [Param; 2 * crate::EQ_BAND_SETTINGS] = crate::joined(
+        crate::eq_bands::<{ crate::EQ_BAND_SETTINGS }>(EqSet::Before, 100),
+        crate::eq_bands::<{ crate::EQ_BAND_SETTINGS }>(EqSet::After, 200),
+    );
+
+    impl Plugin for Between {
+        const INFO: &'static Info = Equalises::INFO;
+        const PARAMS: &'static [Param] = &EITHER;
+
+        fn new() -> Self {
+            Self
+        }
+
+        fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+        fn process(&mut self, block: &mut Block) {
+            for i in 0..block.frames() {
+                let x = (block.input(0)[i], block.input(1)[i]);
+                let times = |by: f32| (x.0 * by, x.1 * by);
+                block.around(EqSet::Before, i, x, times(2.0));
+                block.around(EqSet::After, i, times(3.0), times(4.0));
+                // Not one it has: nothing comes of saying so.
+                block.around(EqSet::Main, i, x, x);
+            }
+        }
+    }
+
+    // What goes into `set` and what comes out, a left and a right of
+    // each.
+    fn around(scope: &Scope, set: EqSet, n: usize) -> Option<[[Vec<f32>; 2]; 2]> {
+        let (mut before, mut after) = Default::default();
+        scope
+            .heard_around(set, n, &mut before, &mut after)
+            .then_some([before, after])
+    }
+
+    #[test]
+    fn what_goes_into_an_equaliser_is_kept_beside_what_comes_out_of_it() {
+        let shared = crate::Shared::new(&Spec::of::<Equalises>());
+        let scope = shared.scope();
+        assert!(scope.has_eq(EqSet::Main) && !scope.has_eq(EqSet::After));
+        // Nowhere to keep it until the rate is known.
+        assert!(around(&scope, EqSet::Main, 4).is_none());
+        for rate in [48_000.0, 192_000.0] {
+            let mut runner = Runner::<Equalises>::new(rate, 64);
+            runner.watch(scope.clone());
+            let input: Vec<Vec<f32>> = [1.0, -3.0]
+                .map(|by| (1..=1000).map(|i| i as f32 * by).collect())
+                .into();
+            runner.render(&input, 1000, 64);
+            let [before, after] = around(&scope, EqSet::Main, 100).expect("it has one");
+            // Of one moment, late as the plugin is.
+            for (ch, input) in input.iter().enumerate() {
+                assert_eq!(before[ch], input[860..960], "{rate}");
+                let half: Vec<f32> = before[ch].iter().map(|x| x * 0.5).collect();
+                assert_eq!(after[ch], half, "{rate}");
+            }
+        }
+        assert!(around(&scope, EqSet::Before, 4).is_none());
+    }
+
+    #[test]
+    fn a_plugin_between_two_equalisers_says_what_goes_either_side_of_each() {
+        let shared = crate::Shared::new(&Spec::of::<Between>());
+        let scope = shared.scope();
+        let mut runner = Runner::<Between>::new(48_000.0, 32);
+        let input = [vec![0.25f32; 100], vec![0.5f32; 100]];
+        // Watched by nobody, saying so is nothing.
+        runner.render(&input, 100, 100);
+        runner.watch(scope.clone());
+        runner.render(&input, 100, 100);
+        for (set, went_in, came_out) in [(EqSet::Before, 1.0, 2.0), (EqSet::After, 3.0, 4.0)] {
+            // No more than there has been.
+            let [before, after] = around(&scope, set, 5000).expect("it has it");
+            for (ch, x) in [0.25, 0.5].into_iter().enumerate() {
+                assert_eq!(before[ch], [x * went_in; 100], "{set:?}");
+                assert_eq!(after[ch], [x * came_out; 100], "{set:?}");
+            }
+        }
+        assert!(around(&scope, EqSet::Main, 4).is_none());
     }
 
     // Writes which band of the equaliser after it the editor wants

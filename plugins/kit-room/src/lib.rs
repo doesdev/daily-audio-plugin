@@ -344,9 +344,12 @@ impl Plugin for KitRoom {
             // Only what goes into the room is equalised before it,
             // and only what comes out of it after: the sound itself,
             // in the Mix, is as it came.
-            let (left, right) = self.before.next(ins[0], ins[1]);
-            let (left, right) = self.reverb.next(left, right);
-            let (left, right) = self.after.next(left, right);
+            let sent = self.before.next(ins[0], ins[1]);
+            let rung = self.reverb.next(sent.0, sent.1);
+            let (left, right) = self.after.next(rung.0, rung.1);
+            // For the picture behind each one's curve.
+            block.around(EqSet::Before, i, (ins[0], ins[1]), sent);
+            block.around(EqSet::After, i, rung, (left, right));
             rings = rings.max(left.abs()).max(right.abs());
             let wet = [left, right];
             let mut outs = [0.0f32; 2];

@@ -468,11 +468,18 @@ export const PREFS = {
   hold: ['Off', '2 s', 'Until pressed'],
   motion: ['Full', 'Still'],
   fine: ['With Shift', 'Always'],
-  fall: ['Fast', 'Medium', 'Slow']
+  fall: ['Fast', 'Medium', 'Slow'],
+  // Whether what goes into an equaliser is drawn behind what comes
+  // out of it.
+  before: ['Shown', 'Away']
 }
 
 export const PREF_DEFAULTS = {
-  hold: '2 s', motion: 'Full', fine: 'With Shift', fall: 'Medium'
+  hold: '2 s',
+  motion: 'Full',
+  fine: 'With Shift',
+  fall: 'Medium',
+  before: 'Shown'
 }
 
 // Saved choices over the defaults, dropping any no longer offered.
@@ -1004,6 +1011,32 @@ export const eqSpan = (bands) => (bands.some((band) => band.on &&
 export const eqUp = (db, span) => 0.5 + db / (2 * span)
 export const eqGain = (up, span) => (up - 0.5) * 2 * span
 
+// How tall each of `count` columns across the picture stands, 0 to 1
+// over the 96 dB they show, from `levels`: the sound's dB at steps of
+// pitch an equal ratio apart, with null for nothing (kit-webui's
+// `Pitches`). A column is as tall as the loudest step whose middle is
+// in it, or where there are more columns than steps, as tall as the
+// sound is between the two steps it stands between.
+const SOUND_DB = 96
+export const eqColumns = (levels, count) => {
+  if (!levels?.length) return Array.from({ length: count }, () => 0)
+  const at = (i) => {
+    const db = levels[clamp(i, 0, levels.length - 1)]
+    return db === null ? 0 : clamp(1 + db / SOUND_DB)
+  }
+  const per = levels.length / count
+  return Array.from({ length: count }, (_, i) => {
+    if (per < 1) {
+      const middle = (i + 0.5) * per - 0.5
+      const low = Math.floor(middle)
+      return at(low) + (at(low + 1) - at(low)) * (middle - low)
+    }
+    const from = Math.ceil(i * per - 0.5)
+    const to = Math.ceil((i + 1) * per - 0.5)
+    return Math.max(...levels.slice(from, to).map((_, k) => at(from + k)))
+  })
+}
+
 // Where a band's dot stands, across and up: at its pitch and its
 // gain, or for a shape with no gain at its corner, 3 dB down for a
 // cut and on the line for the rest.
@@ -1279,6 +1312,15 @@ export const EMPTY = {
   sends: null
 }
 
+// The levels either side of each equaliser as the host sends them, in
+// tenths of a dB and a floor for nothing, in dB with null for nothing.
+const aroundOf = (told) => Object.fromEntries(Object.entries(told)
+  .map(([set, ways]) => {
+    const [before, after] = ways.map((levels) =>
+      levels.map((v) => (v <= -1200 ? null : v / 10)))
+    return [set, { before, after }]
+  }))
+
 export const reduce = (state, msg) => {
   if (msg.type === 'hello') {
     const { type, version, ...rest } = msg
@@ -1309,7 +1351,10 @@ export const reduce = (state, msg) => {
         // same steps, in dB: it comes and stands the same way.
         ...(msg.followed
           ? { followed: msg.followed.map((v) => (v <= -120 ? null : v)) }
-          : state.signal?.followed ? { followed: state.signal.followed } : {})
+          : state.signal?.followed ? { followed: state.signal.followed } : {}),
+        // How loud each step of pitch is going into each equaliser on
+        // the page and coming out, in dB: { eq: { before, after } }.
+        ...(msg.around ? { around: aroundOf(msg.around) } : {})
       }
     }
   }
@@ -2850,8 +2895,9 @@ export const picture = (ui, draw, opts = {}) => {
   // the picture is of, with no meter moving beside it.
   onSide(ask)
   if (opts.drag) draggable(el, ui, opts.drag)
-  ;['resize', 'kit-theme', 'kit-touch', 'kit-density'].forEach((name) =>
-    window.addEventListener(name, ask))
+  // A choice made in another editor may be of what is drawn.
+  ;['resize', 'kit-theme', 'kit-touch', 'kit-density', 'kit-choices']
+    .forEach((name) => window.addEventListener(name, ask))
   // Its box can change with the window unchanged: what sits beside it
   // may size itself once it is laid out, as the knob of two rings
   // does. Drawn again at the new size, it is never shown stretched.
@@ -4224,7 +4270,15 @@ const settingsPanel = (ui) => () => {
             title(currentDensity()),
             (pick) => setDensity(pick.toLowerCase())]]),
       ['Motion', 'Whether anything eases', PREFS.motion, prefs.motion,
-        (pick) => setPref('motion', pick)]
+        (pick) => setPref('motion', pick)],
+      // Only where there is an equaliser to draw it on.
+      ...(['eq', 'pre', 'post'].some((set) => ui.p[`${set}1_on`])
+        ? [['Before the equaliser', 'A dash where each pitch stood going in',
+            PREFS.before, prefs.before, (pick) => {
+              setPref('before', pick)
+              window.dispatchEvent(new Event('kit-touch'))
+            }]]
+        : [])
     ]],
     ['Feel', [
       ['Peak hold', 'How long a peak stays lit', PREFS.hold, prefs.hold,
@@ -7400,6 +7454,11 @@ const clickOrHold = (button, isOn, turn) => {
   })
 }
 
+// How wide a column of the sound is with the gap beside it, in pixels:
+// narrow enough that two bass notes a few Hz apart are two.
+const COLUMN = 7
+const COLUMN_GAP = 2
+
 // How many of a plugin's settings are bands of the equaliser `set`.
 const eqCount = (ui, set) => Array.from({ length: 24 }, (_, n) => n)
   .filter((n) => ui.p[`${set}${n + 1}_on`]).length
@@ -7552,7 +7611,8 @@ export const equaliser = (ui, opts = {}) => {
   }
 
   // ---- the picture
-  const columns = []
+  // How tall each column stands, of what goes in and what comes out.
+  const columns = { before: [], after: [] }
   const heldBand = (touched) => {
     const found = touched?.match(new RegExp(`^${set}(\\d+)_`))
     return found ? Number(found[1]) - 1 : -1
@@ -7592,26 +7652,34 @@ export const equaliser = (ui, opts = {}) => {
     // what is written, the dots and the pill.
     const drawn = []
 
-    // The sound itself, as dim columns with gaps.
-    const heard = pen.signal?.output?.length
-      ? spectrum(pen.signal.output)
-      : null
-    const wide = 14
-    const n = Math.floor(width / wide)
+    // The sound itself, as dim columns with gaps: what comes out. How
+    // tall each stood going in is a dash across it, so all of what
+    // went in is a dashed line behind the curve. Over a column the
+    // bands took from, the dash stands clear with a paler column up to
+    // it; in one they added to, it is under the top.
+    const n = Math.floor(width / COLUMN)
+    const sound = pen.signal?.around?.[set]
+    const stand = (way) => {
+      columns[way] = eqColumns(sound?.[way], n).map((level, i) =>
+        Math.max(level, (columns[way][i] ?? 0) - 0.03))
+      return columns[way].map((level) => level * height * 0.8)
+    }
+    const [came, goes] = [stand('before'), stand('after')]
+    const bar = (i, from, to) => {
+      if (to - from >= 1) {
+        ctx.fillRect(i * COLUMN + 1, height - to, COLUMN - COLUMN_GAP,
+          to - from)
+      }
+    }
     ctx.fillStyle = pen.ink
-    ctx.globalAlpha = 0.14
-    Array.from({ length: n }, (_, i) => i).forEach((i) => {
-      const per = heard ? pen.signal.rate / (heard.length * 2) : 1
-      const [lo, hi] = [eqHz(i / n) / per, eqHz((i + 1) / n) / per]
-      const some = heard
-        ? heard.slice(Math.floor(lo),
-          Math.max(Math.floor(lo) + 1, Math.ceil(hi)))
-        : []
-      const level = some.length ? clamp((Math.max(...some) + 96) / 96) : 0
-      columns[i] = Math.max(level, (columns[i] ?? 0) - 0.03)
-      const tall = columns[i] * height * 0.8
-      if (tall > 1) ctx.fillRect(i * wide + 1, height - tall, wide - 5, tall)
-    })
+    ctx.globalAlpha = 0.16
+    goes.forEach((top, i) => bar(i, 0, top))
+    if (prefs.before === 'Shown') {
+      ctx.globalAlpha = 0.06
+      came.forEach((top, i) => bar(i, goes[i], top))
+      ctx.globalAlpha = 0.3
+      came.forEach((top, i) => { if (top > 2) bar(i, top - 1.5, top) })
+    }
     ctx.globalAlpha = 1
 
     // The lines: nothing, and a step either side; three pitches.
@@ -7817,8 +7885,9 @@ export const equaliser = (ui, opts = {}) => {
     ctx.fillText(said, left + 13, top + 16)
   }
   const pic = picture(ui, draw, {
-    label: opts.label ?? 'The equaliser: the sound as columns, the curve ' +
-      'over it, and a dot for each band. Drag a dot to move its band, ' +
+    label: opts.label ?? 'The equaliser: the sound coming out as columns, ' +
+      'a dash where each stood going in, the curve over them, and a dot ' +
+      'for each band. Drag a dot to move its band, ' +
       'double-click the glass to add one there'
   })
   pic.classList.add('kit-eq-picture')
@@ -8112,7 +8181,8 @@ export const equaliser = (ui, opts = {}) => {
   const show = () => {
     const bands = all()
     const order = eqOrder(bands)
-    if (picked >= 0 && !bands[picked]?.on) picked = order[0] ?? -1
+    // Bands a preset or a host put where there were none are bands too.
+    if (!bands[picked]?.on) picked = order[0] ?? -1
     const none = picked < 0
     const band = none ? null : bands[picked]
     const canFollow = !none && eqHasGain(band.shape)
@@ -8291,9 +8361,10 @@ export const eitherSide = (ui, opts = {}) => {
       set,
       key: opts.key,
       grow: true,
-      label: `The equaliser ${name.toLowerCase()}: ${what}. The sound as ` +
-        'columns, the curve over it, and a dot for each band. Drag a dot ' +
-        'to move its band, double-click the glass to add one there'
+      label: `The equaliser ${name.toLowerCase()}: ${what}. The sound ` +
+        'coming out of it as columns, a dash where each stood going in, ' +
+        'the curve over them, and a dot for each band. Drag a dot to move ' +
+        'its band, double-click the glass to add one there'
     })
     const button = h('button.kit-option.kit-eq-side', {
       type: 'button', onclick: () => show(open === set ? null : set)
@@ -8306,8 +8377,22 @@ export const eitherSide = (ui, opts = {}) => {
     type: 'button', onclick: () => show(null)
   }, 'Done')
   const note = h('span.kit-eq-bar-note')
+  // What goes either side of an equaliser is worked out only while it
+  // is open, so the host side is told which is. It may not be there to
+  // hear yet, so it is told again if the sound comes without it.
+  let asked = 0
+  const ask = () => {
+    asked = window.performance.now()
+    post({ type: 'around', set: open })
+  }
+  ui.store.on((state, prev) => {
+    if (!open || !state.signal || state.signal === prev.signal) return
+    if (state.signal.around?.[open]) return
+    if (window.performance.now() - asked > 1000) ask()
+  })
   const show = (set) => {
     open = set
+    ask()
     // What a builder gave back as several elements gives way whole.
     ;(opts.own ?? []).flat(Infinity).forEach((el) => {
       el.hidden = Boolean(set)

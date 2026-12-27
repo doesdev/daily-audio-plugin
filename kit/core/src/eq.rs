@@ -44,6 +44,29 @@ pub enum EqSet {
     After,
 }
 
+impl EqSet {
+    pub const ALL: [EqSet; 3] = [EqSet::Main, EqSet::Before, EqSet::After];
+
+    /// How the keys of its settings begin, which is also what the page
+    /// calls it.
+    pub const fn name(self) -> &'static str {
+        match self {
+            EqSet::Main => "eq",
+            EqSet::Before => "pre",
+            EqSet::After => "post",
+        }
+    }
+
+    // The key a plugin that has it is sure to have.
+    pub(crate) const fn first_key(self) -> &'static str {
+        match self {
+            EqSet::Main => "eq1_on",
+            EqSet::Before => "pre1_on",
+            EqSet::After => "post1_on",
+        }
+    }
+}
+
 type Names = (
     [&'static str; EQ_BAND_SETTINGS],
     [&'static str; EQ_BAND_SETTINGS],

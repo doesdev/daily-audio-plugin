@@ -491,7 +491,15 @@ export const SCENES = [
     page: 'sides',
     steps: [
       ['click', { sel: '.kit-eq-side', text: 'After the room' }],
-      ['clickAt', '.kit-eq-picture:not([hidden])', [0.5, 0.3]],
+      // A band that adds and one that takes, so the sound going in is
+      // seen under the one coming out and over it.
+      ['set', 'post1_on', 1],
+      ['set', 'post1_hz', 160],
+      ['set', 'post1_gain', 9],
+      ['set', 'post2_on', 1],
+      ['set', 'post2_hz', 2500],
+      ['set', 'post2_gain', -9],
+      ['sound', 0.3, 0.13],
       ['away']
     ]
   },
