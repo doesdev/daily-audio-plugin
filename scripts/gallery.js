@@ -1150,6 +1150,23 @@ export const SCENES = [
       ['away']
     ]
   },
+  // A clock beside play and record, with the host going.
+  ...[['song', [1400, 640]], ['song-narrow', [960, 640]]].map(([name, size]) => ({
+    name,
+    page: 'song',
+    size,
+    steps: [['set', 'freeze', 1], ['tell', {
+      type: 'song',
+      playing: true,
+      recording: false,
+      looping: false,
+      tempo: 96.5,
+      beats: 13.5,
+      bar: 12,
+      bars: 4,
+      signature: [3, 4]
+    }], ['wait', 100], ['away']]
+  })),
   // A list of thousands: narrowed, three picked, and one being named.
   {
     name: 'list-long',

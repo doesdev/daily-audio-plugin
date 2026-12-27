@@ -6,7 +6,7 @@ use crate::bridge::{self, Action};
 use crate::carried::{self, Shelves};
 use crate::choices::{self, Choice, Choices};
 use crate::drag;
-use crate::feed::{Feed, Hear, ScopeLink, before, said, steps};
+use crate::feed::{Feed, Hear, ScopeLink, SongFeed, before, said, steps};
 use crate::hosted::{self, HostMenu, Wish};
 use crate::presets::{self, Deleted};
 use crate::songs::Shelf;
@@ -65,6 +65,8 @@ struct Link {
     // The way to the plugin's own side, if it has one: what it says
     // goes to the page as it comes.
     side: RefCell<Option<ScopeLink>>,
+    // Where the host's song is, for a page that shows it.
+    song: SongFeed,
     // Who else may answer a message from the page, before the bridge.
     hear: RefCell<Option<Hear>>,
     // The host's own menu for a setting, and what the page has asked
@@ -296,6 +298,14 @@ impl Link {
                 words.join(",")
             ));
         }
+        let song = self
+            .side
+            .borrow()
+            .as_ref()
+            .and_then(|link| self.song.tell(link));
+        if let Some(msg) = song {
+            self.send(&msg);
+        }
         let more = self.feed.borrow().as_ref().and_then(|feed| feed());
         if let Some(msg) = more {
             self.send(&msg);
@@ -387,6 +397,7 @@ impl Panel {
             owes_steps: Cell::new(false),
             feed: RefCell::new(None),
             side: RefCell::new(None),
+            song: SongFeed::default(),
             hear: RefCell::new(None),
             menu: RefCell::new(None),
             wishes: RefCell::default(),
@@ -430,7 +441,7 @@ impl Panel {
                     .borrow()
                     .as_ref()
                     .is_some_and(|hear| hear(req.body()));
-                let heard = heard || link.shelf.hear(req.body());
+                let heard = heard || link.shelf.hear(req.body()) || link.song.hear(req.body());
                 if heard || link.choices.hear(req.body()) || link.give(req.body()) {
                     return;
                 }

@@ -70,6 +70,9 @@ button { cursor: pointer; }
 .kit-header[data-fold~='density'] .kit-density,
 .kit-tool[hidden],
 .kit-header[data-fold~='theme'] .kit-theme { display: none; }
+.kit-short,
+.kit-header[data-fold~='own'] :is(.kit-long, .kit-clock-place) { display: none; }
+.kit-header[data-fold~='own'] .kit-short { display: inline; }
 .kit-header[data-fold~='undo'] .kit-capsule:has(.kit-undo) { display: none; }
 .kit-header[data-fold~='tight'] { gap: 6px; }
 .kit-header[data-fold~='tight']:not([data-fold~='steps']) .kit-preset { width: 118px; }
@@ -175,6 +178,37 @@ button { cursor: pointer; }
 }
 
 /* Play and record, for a product that keeps time of its own. */
+/* The tempo and the place in the song: numbers that change where they
+   stand, so nothing beside them moves. */
+.kit-clock {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--target);
+  padding: 0 14px 0 8px;
+  border-radius: calc(var(--target) / 2);
+  background: var(--g-pill);
+  color: var(--g-ink);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.kit-clock-tempo { min-width: 5ch; text-align: right; }
+.kit-clock-tempo input { width: 5ch; }
+.kit-clock-word {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--g-soft);
+  font-size: 12px;
+  font-weight: 500;
+}
+.kit-clock button.kit-clock-word { height: var(--target); min-width: 28px; }
+.kit-clock-word[aria-pressed='true'] { color: var(--g-ink); }
+.kit-clock-place { min-width: 5ch; text-align: right; color: var(--g-soft); }
+.kit-clock[data-playing='true'] .kit-clock-place { color: var(--g-ink); }
+
 .kit-round {
   flex: none;
   width: var(--target);

@@ -8,6 +8,7 @@ use crate::look::Looks;
 use crate::past::Past;
 use crate::send::Sends;
 use crate::side::Reach;
+use crate::song::Song;
 use crate::{EqSet, Learn, Links, Param, Spec};
 use std::cell::Cell;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -103,6 +104,8 @@ pub struct Scope {
     pub steps: Steps,
     /// What every meter was while no editor was open.
     pub past: Past,
+    /// Where the host's song is, for an editor that shows it.
+    pub song: Song,
     // The way to the plugin's own side off the audio thread, for a
     // plugin that has one: here for the reason `learn` is.
     side: OnceLock<Reach>,
@@ -261,6 +264,7 @@ impl Default for Scope {
             looks: Looks::default(),
             steps: Steps::default(),
             past: Past::default(),
+            song: Song::default(),
             side: OnceLock::new(),
             levels: OnceLock::new(),
             input: ring(),

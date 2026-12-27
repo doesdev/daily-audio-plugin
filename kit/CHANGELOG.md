@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- A product can have a clock in its header: the host's tempo and the bar and beat it is at, or a tempo of its own typed over it. Its play and record buttons can light with the host's.
+- A header with little room has a plugin's own buttons say themselves in fewer words before a tool is put away.
 - A list of a product's own things can be heard by pointing at a row, renamed where a row stands, narrowed by tags, picked from by the handful with Ctrl and Shift, and dragged from. One of thousands opens as quickly as one of ten.
 - The presets a plugin comes with are tagged by what they are for: Bass, Drums, Voice, Gentle. Where there are enough of them the tags stand over the list to narrow it.
 - Sort your presets into folders on disk and each folder is one more thing to narrow the list by.

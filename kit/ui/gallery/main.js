@@ -5,7 +5,7 @@
 import {
   mount, glass, header, stage, readouts, meter, picture, sheet, values,
   value, choice, foot, groups, fader, faders, linked, mirrored, opposed,
-  slider, play, record, openTask, openTasks, taskHeader, starts, drawer, picker,
+  slider, play, record, clock, openTask, openTasks, taskHeader, starts, drawer, picker,
   ownRow, ownRows, ownOptions, ownValue, ownList, ownFind,
   span, pairs, pad, notice, menu, toggle, column, listen, flag, levelled,
   follows, equaliser, eitherSide, attach, sweep
@@ -197,6 +197,31 @@ const PAGES = {
         slider(ui.p.cutoff, { ui, title: 'Filter', from: 'Closed', to: 'Open' })),
       foot(ui, toggle(ui.p.freeze, { ui })))
   ],
+  // A product with a clock: the host's tempo or one of its own, where
+  // the song is, and words that are fewer where there is less room.
+  song: (ui) => {
+    const player = { at: null }
+    window.player = player
+    const going = { part: 'Whole song' }
+    player.clock = clock(ui, {
+      tempo: ui.p.drive, follow: ui.p.freeze, own: () => player.at
+    })
+    return [
+      glass(header(ui, {
+        extra: [
+          play({ song: ui.song }), record({ song: ui.song }), player.clock,
+          picker('Part', {
+            said: () => going.part,
+            short: () => going.part.split(' ')[0],
+            items: () => ['Whole song', 'Verse one', 'Chorus two'].map((name) => [
+              name, name === going.part, () => { going.part = name }
+            ])
+          })
+        ]
+      }), stage(picture(ui, curve(ui)))),
+      sheet(values(value(ui.p.tone, { ui }), value(ui.p.mix, { ui })), foot(ui))
+    ]
+  },
   // A list of thousands of a product's own things, with all that can be
   // done to one. What was asked of the product is kept for the tests.
   loops: (ui) => {

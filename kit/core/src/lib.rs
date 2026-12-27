@@ -34,6 +34,7 @@ mod scope;
 pub mod send;
 mod shared;
 mod side;
+pub mod song;
 pub mod state;
 mod typed;
 

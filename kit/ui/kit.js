@@ -1992,6 +1992,10 @@ export const reduce = (state, msg) => {
     const { type, ...songs } = msg
     return { ...state, songs }
   }
+  if (msg.type === 'song') {
+    const { type, ...song } = msg
+    return { ...state, song }
+  }
   if (msg.type === 'says') {
     return { ...state, says: msg.texts ?? {} }
   }
@@ -2938,6 +2942,7 @@ export const mount = (build, opts = {}) => {
       session,
       presets,
       favourites: favouritesOf(store, state.name),
+      song: songOf(store),
       // What the foot of the sheet says about the control under the
       // pointer; `foot` sets it up.
       hint: () => {},
@@ -4165,9 +4170,12 @@ export const header = (ui, opts = {}) => {
 // whole screen, density and the theme, all in Settings, which stays,
 // and the arrows beside
 // the preset, whose list stays. Last, undo and redo, which the keyboard still does.
-// Nothing of the plugin's own, and nothing that is the only way to
-// something, is ever folded.
-const FOLDS = ['tight', 'full', 'density', 'theme', 'copy', 'steps', 'undo']
+// Between them a plugin's own pieces take the fewer words they have
+// (`shorter`). Nothing of the plugin's own goes that it has not said
+// may, and nothing that is the only way to something.
+const FOLDS = [
+  'tight', 'full', 'density', 'theme', 'own', 'copy', 'steps', 'undo'
+]
 
 const folding = (bar) => {
   let busy = false
@@ -4316,18 +4324,138 @@ export const openTasks = (tabs, opts = {}) => {
 export const starts = (name, run) =>
   h('button.kit-option.kit-starts', { type: 'button', onclick: run }, name)
 
+// ---- the host's song, and a clock in the header
+
+// Where the host's song is, from the first time it is asked for: an
+// editor that never asks is never told. `now()` is { playing,
+// recording, looping, tempo, beats, bar, bars, signature }, or null
+// until the host has run the plugin; `on(fn)` calls at every change.
+const songOf = (store) => {
+  let asked = false
+  const ask = () => {
+    if (!asked) post({ type: 'song', on: true })
+    asked = true
+  }
+  return {
+    now: () => {
+      ask()
+      return store.get().song ?? null
+    },
+    on: (fn) => {
+      ask()
+      return store.on((state, prev) => {
+        if (state.song !== prev.song) fn(state.song)
+      })
+    }
+  }
+}
+
+// A place in a song as a host shows it, bar and beat, both from one;
+// nothing where the host does not say. A beat is what the time
+// signature counts in, so 6/8 has six.
+export const placeSaid = (song) => {
+  if (song?.beats == null || song.bar == null || song.bars == null) return ''
+  const [, under] = song.signature ?? [4, 4]
+  // A host may stand a hair before the beat it is on.
+  const beat = Math.floor((song.beats - song.bar) * under / 4 + 1e-6) + 1
+  return `${song.bars + 1}.${beat}`
+}
+
+// Words that give way to fewer as a header has less room: put both in
+// a button of a plugin's own, or `long` alone for what may go wholly
+// because it is somewhere else as well.
+export const shorter = (long, short = null) => [
+  h('span.kit-long', {}, long),
+  short === null ? null : h('span.kit-short', { 'aria-hidden': 'true' }, short)
+]
+
+// The tempo and the place in the song, for the header's `extra`. With
+// nothing given it is the host's. A product that keeps time of its own
+// gives the setting its tempo is, `tempo`, and the choice between that
+// and the host's, `follow`, a list whose last choice is the host's:
+// the number is then whichever is followed, its own is typed over with
+// a double-click, and a press on the word beside it goes from one to
+// the other. `own()` is where its own player is, in the words of
+// `ui.song`, or null while that stands still.
+export const clock = (ui, { tempo, follow, own = () => null } = {}) => {
+  const hosts = () => !tempo || !follow || follow.value === 1
+  const told = () => ui.song.now()
+  const bpm = () => (hosts() ? told()?.tempo : null) ?? tempo?.plain ?? null
+  const said = () => bpm() === null ? '' : bpm().toFixed(1)
+  const number = h('output.kit-clock-tempo')
+  const word = follow
+    ? h('button.kit-clock-word', {
+      type: 'button',
+      'aria-label': 'Tempo from the host',
+      onclick: () => follow.set(hosts() ? 0 : 1)
+    })
+    : h('small.kit-clock-word', {}, 'BPM')
+  const place = h('output.kit-clock-place')
+  const el = h('div.kit-clock', { role: 'group', 'aria-label': 'Song' },
+    number, word, place)
+  const show = () => {
+    const now = own() ?? told()
+    // Only what has changed: it is told many times a second.
+    const put = (at, words) => {
+      if (at.textContent !== words || at.querySelector('input')) {
+        at.textContent = words
+      }
+    }
+    if (!number.dataset.editing) put(number, said() || '--')
+    if (follow) {
+      put(word, hosts() ? 'Host' : 'Own')
+      word.setAttribute('aria-pressed', String(hosts()))
+    }
+    put(place, placeSaid(now))
+    place.hidden = !place.textContent
+    el.dataset.playing = String(Boolean(now?.playing))
+  }
+  if (tempo) {
+    const typed = overwrite(number, {
+      label: 'Tempo',
+      text: said,
+      keep: (words) => {
+        const norm = parseValue(tempo.row, words, tempo.value)
+        if (norm === null) return
+        if (follow) follow.set(0)
+        tempo.set(norm)
+      },
+      show
+    })
+    number.addEventListener('dblclick', () => typed())
+    tempo.on(show)
+  }
+  follow?.on(show)
+  ui.song.on(show)
+  tipped(el, () => ({
+    title: 'Song',
+    text: !tempo
+      ? 'The host\'s tempo, and the bar and beat it is at.'
+      : hosts() && !told()?.tempo
+        ? 'The host gives no tempo, so this is its own. Double-click to type one.'
+        : 'The tempo, and the bar and beat. Double-click the number to type ' +
+          'one of its own, or press the word beside it to follow the host.'
+  }))
+  el.refresh = show
+  show()
+  return el
+}
+
 // ---- play and record: for a product that keeps time of its own
 
 // A round button for the header's `extra`. `opts.on()` says whether
 // it is going, `opts.press()` is told when it is pressed, and the
 // element's own `refresh()` reads `on()` again when the product's
-// state changes by some other hand (the host's transport, a key).
+// state changes by some other hand (a key). With `opts.song`, which is
+// `ui.song`, it is also lit while the host plays, or records.
 const round = (kind, label) => (opts = {}) => {
   const el = h(`button.kit-round.kit-${kind}`, {
     type: 'button', 'aria-label': opts.label ?? label
   }, h('i', { 'aria-hidden': 'true' }))
-  el.refresh = () =>
-    el.setAttribute('aria-pressed', String(Boolean(opts.on?.())))
+  const host = { play: 'playing', record: 'recording' }[kind]
+  el.refresh = () => el.setAttribute('aria-pressed',
+    String(Boolean(opts.on?.() || opts.song?.now()?.[host])))
+  opts.song?.on(el.refresh)
   el.addEventListener('click', () => {
     opts.press?.()
     el.refresh()
@@ -4340,7 +4468,8 @@ const round = (kind, label) => (opts = {}) => {
 // opens the list of them: where a row of pills would not fit.
 // `opts.said()` is the choice in words, `opts.items()` is [name, on,
 // run, note] for each, and `refresh()` reads `said()` again when the choice
-// changes by some other hand.
+// changes by some other hand. `opts.short()` is the choice in fewer
+// words, for a header with little room.
 export const picker = (label, opts) => {
   const said = h('span')
   const button = h('button.kit-picker', {
@@ -4359,7 +4488,9 @@ export const picker = (label, opts) => {
       Math.max(0, items.findIndex(([, on]) => on)))
     }
   }, said, icon('chevron'))
-  button.refresh = () => { said.textContent = opts.said() }
+  button.refresh = () => said.replaceChildren(...opts.short
+    ? shorter(opts.said(), opts.short())
+    : [opts.said()])
   button.refresh()
   return button
 }

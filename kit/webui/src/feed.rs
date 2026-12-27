@@ -120,6 +120,60 @@ pub fn before(link: &ScopeLink, at: u64) -> Option<Option<String>> {
     Some(bridge::before(&scope.past.all(), at))
 }
 
+/// Where the host's song is, for a page that asks for it with `song`:
+/// told whenever it is somewhere else, and not at all to any other.
+#[derive(Default)]
+pub struct SongFeed {
+    wanted: Cell<bool>,
+    sent: RefCell<String>,
+    // How much sound had gone by at the last tick, and how many ticks
+    // have found no more.
+    gone: Cell<(u64, u32)>,
+}
+
+// How many ticks without a block are a host that has stopped: longer
+// than the longest block there is.
+const STOPPED: u32 = 20;
+
+impl SongFeed {
+    /// Whether the message was this one's.
+    pub fn hear(&self, message: &str) -> bool {
+        let Ok(msg) = serde_json::from_str::<serde_json::Value>(message) else {
+            return false;
+        };
+        let ours = msg["type"] == "song";
+        if ours {
+            self.wanted.set(msg["on"] == true);
+            // Whoever asks has been told nothing yet.
+            self.sent.borrow_mut().clear();
+        }
+        ours
+    }
+
+    pub fn tell(&self, link: &ScopeLink) -> Option<String> {
+        let link = link.borrow();
+        let scope = link.as_ref()?;
+        scope.song.watch(self.wanted.get());
+        if !self.wanted.get() {
+            return None;
+        }
+        let (gone, still) = self.gone.get();
+        let written = scope.written();
+        let still = if written == gone {
+            still.saturating_add(1)
+        } else {
+            0
+        };
+        self.gone.set((written, still));
+        let said = bridge::song(&scope.song.now()?, still < STOPPED);
+        if *self.sent.borrow() == said {
+            return None;
+        }
+        self.sent.replace(said.clone());
+        Some(said)
+    }
+}
+
 /// Does what the page asks of MIDI learn and of linking. `learn`
 /// with a setting's id has it wait for a controller, `learn` with
 /// none stops the waiting, and `forget` frees a setting from its
@@ -547,6 +601,56 @@ mod tests {
         let long = "x".repeat(kit::MOST_STEPS);
         assert!(hear(&format!(r#"{{"type":"steps","data":"{long}"}}"#)));
         assert!(steps(&link).flatten().unwrap().len() < 100);
+    }
+
+    #[test]
+    fn a_page_that_asks_is_told_where_the_song_is_as_it_moves() {
+        let (link, scope) = linked();
+        let feed = SongFeed::default();
+        let at = |beats| kit::Transport {
+            playing: true,
+            tempo: Some(120.0),
+            beats: Some(beats),
+            signature: Some((4, 4)),
+            ..kit::Transport::default()
+        };
+        let block = |beats| {
+            scope.song.note(&at(beats));
+            scope.push(0.0, 0.0, 0.0);
+        };
+        // Nobody asked: nothing is told, or noted.
+        assert_eq!(feed.tell(&link), None);
+        block(1.0);
+        assert_eq!(scope.song.now(), None);
+
+        assert!(!feed.hear(r#"{"type":"songs"}"#));
+        assert!(feed.hear(r#"{"type":"song","on":true}"#));
+        assert_eq!(feed.tell(&link), None);
+        block(9.5);
+        let told =
+            |said: Option<String>| -> Value { serde_json::from_str(&said.unwrap()).unwrap() };
+        let first = told(feed.tell(&link));
+        assert_eq!(first["bars"], 2);
+        assert_eq!(first["bar"], 8.0);
+        assert_eq!(first["playing"], true);
+        // Once for each place it is at.
+        block(9.5);
+        assert_eq!(feed.tell(&link), None);
+        block(10.0);
+        assert_eq!(told(feed.tell(&link))["beats"], 10.0);
+
+        // A host that runs it no more is not playing, though it said so.
+        let last: Vec<_> = (0..60).filter_map(|_| feed.tell(&link)).collect();
+        assert_eq!(last.len(), 1);
+        assert_eq!(told(last.first().cloned())["playing"], false);
+        block(10.5);
+        assert_eq!(told(feed.tell(&link))["playing"], true);
+
+        // A page that comes after is told, though nothing has moved.
+        assert!(feed.hear(r#"{"type":"song","on":true}"#));
+        assert!(feed.tell(&link).is_some());
+        assert!(feed.hear(r#"{"type":"song","on":false}"#));
+        assert_eq!(feed.tell(&link), None);
     }
 
     // Answers the page with what it was told, twice over.

@@ -205,6 +205,24 @@ pub fn before(was: &[kit::past::Was], at: u64) -> Option<String> {
     Some(json!({ "type": "before", "at": when, "levels": levels }).to_string())
 }
 
+/// Where the host's song is, for a page that shows it. `heard` is
+/// whether the host still runs the plugin: one that has stopped doing
+/// so is not playing, whatever it last said.
+pub fn song(now: &kit::song::Now, heard: bool) -> String {
+    json!({
+        "type": "song",
+        "playing": now.playing && heard,
+        "recording": now.recording && heard,
+        "looping": now.looping,
+        "tempo": now.tempo,
+        "beats": now.beats,
+        "bar": now.bar,
+        "bars": now.bars,
+        "signature": now.signature.map(|(top, under)| [top, under]),
+    })
+    .to_string()
+}
+
 /// What the plugin's own side said, for its page: the JSON it gave,
 /// or its words as text if they were not JSON.
 pub fn side(said: &str) -> String {

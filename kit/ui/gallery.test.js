@@ -7,7 +7,7 @@ import test from 'mvt'
 import {
   EMPTY, ICONS, NO_HISTORY, TIES, fallFor, fallen, fingerprint, helpFor, holdFor,
   ironCurve, linkNames, linkState, linkedTo, prefsFor, textFit, tubeCurve,
-  ago, plainOf, presetBy, presetIn, presetMoves, presetValues, presetWords,
+  ago, placeSaid, plainOf, presetBy, presetIn, presetMoves, presetValues, presetWords,
   presetsIn, presetsTagged, recorded, redone, reduce, songsBy, tagFor, tagsFrom,
   takenSays, tidyOf, twiceOf, undone
 } from './kit.js'
@@ -6486,6 +6486,103 @@ test('a header folds before what a plugin says in it is cut short', async (asser
     assert.deepEqual(await tab.evaluate(said), ['Linear, 85 ms', true])
     assert.true(await has(tab, '.kit-settings'))
   })
+})
+
+test('a place in a song is said in bars and beats, and only where the host says', (assert) => {
+  const at = { beats: 9.5, bar: 8, bars: 2, signature: [4, 4] }
+  ;[[at, '3.2'],
+    [{ ...at, beats: 8 }, '3.1'],
+    // A hair before the beat it is on.
+    [{ ...at, beats: 10.9999999 }, '3.4'],
+    // Six eighths have six beats, half a quarter each.
+    [{ beats: 5.5, bar: 3, bars: 1, signature: [6, 8] }, '2.6'],
+    [{ ...at, signature: null }, '3.2'],
+    [{ ...at, beats: null }, ''],
+    [{ ...at, bar: null }, ''],
+    [{ ...at, bars: null }, ''],
+    [null, '']
+  ].forEach(([song, said]) => assert.is(placeSaid(song), said))
+})
+
+test('a clock in the header says the host\'s tempo and where the song is', async (assert) => {
+  const song = {
+    type: 'song', playing: true, recording: false, looping: false,
+    tempo: 96.5, beats: 13.5, bar: 12, bars: 4, signature: [3, 4]
+  }
+  const pressed = (sel) =>
+    `document.querySelector('${sel}').getAttribute('aria-pressed')`
+  await onGallery('song', [['set', 'freeze', 1]], async (tab) => {
+    const said = (sel) => text(tab, `.kit-clock ${sel}`)
+    // Asked for once, however many show it.
+    assert.is((await posted(tab)).filter(({ type }) => type === 'song').length, 1)
+    assert.is(await said('.kit-clock-tempo'), '12.0', 'its own until the host says')
+    await STEPS.tell(tab, [song])
+    assert.is(await said('.kit-clock-tempo'), '96.5')
+    assert.is(await said('.kit-clock-place'), '5.2')
+    // The play button is lit by the host playing, and out as it stops.
+    assert.is(await tab.evaluate(pressed('.kit-play')), 'true')
+    assert.is(await tab.evaluate(pressed('.kit-record')), 'false')
+    const wide = `document.querySelector('.kit-clock').offsetWidth`
+    await STEPS.wait(tab, [80])
+    const was = await tab.evaluate(wide)
+    await STEPS.tell(tab, [{ ...song, playing: false, tempo: 104, beats: 14.2 }])
+    assert.is(await tab.evaluate(pressed('.kit-play')), 'false')
+    assert.is(await said('.kit-clock-tempo'), '104.0')
+    assert.is(await said('.kit-clock-place'), '5.3')
+    assert.is(await tab.evaluate(wide), was, 'nothing beside it moves')
+
+    // Its own is typed over the number, and is then what is followed.
+    await STEPS.dblclick(tab, ['.kit-clock-tempo'])
+    await STEPS.type(tab, ['20', 'Enter'])
+    assert.is(await said('.kit-clock-tempo'), '20.0')
+    assert.is(await said('.kit-clock-word'), 'Own')
+    await STEPS.tell(tab, [{ ...song, tempo: 90 }])
+    assert.is(await said('.kit-clock-tempo'), '20.0')
+    await click(tab, '.kit-clock-word')
+    assert.is(await said('.kit-clock-tempo'), '90.0')
+    assert.is(await said('.kit-clock-word'), 'Host')
+
+    // Its own player's place, while that goes.
+    await tab.evaluate(`(window.player.at = { playing: true, beats: 1, bar: 0, bars: 0,
+      signature: [4, 4] }) && window.player.clock.refresh() || true`)
+    assert.is(await said('.kit-clock-place'), '1.2')
+  }, [1400, 640])
+})
+
+test('a plugin\'s own header pieces take fewer words before a tool goes', async (assert) => {
+  const seen = (sel) => `[...document.querySelectorAll('.kit-header ${sel}')]
+    .some((el) => el.getClientRects().length > 0)`
+  const fold = `document.querySelector('.kit-header').dataset.fold ?? ''`
+  // The header folds a moment after what is in it changes, and a busy
+  // machine is late with that.
+  const folded = (tab, want) => tab.evaluate(`new Promise((resolve) => {
+    const from = performance.now()
+    const look = () => {
+      const is = (${fold}).includes('own')
+      if (is === ${want} || performance.now() - from > 3000) return resolve(is)
+      setTimeout(look, 20)
+    }
+    setTimeout(look, 60)
+  })`)
+  await onGallery('song', [], async (tab) => {
+    assert.false(await folded(tab, false))
+    assert.true(await tab.evaluate(seen('.kit-long')))
+    assert.false(await tab.evaluate(seen('.kit-short')))
+  }, [1400, 640])
+  await onGallery('song', [], async (tab) => {
+    await STEPS.tell(tab, [{
+      type: 'song', playing: true, tempo: 120, beats: 1, bar: 0, bars: 0
+    }])
+    assert.true(await folded(tab, true))
+    assert.false(await tab.evaluate(seen('.kit-long')))
+    assert.true(await tab.evaluate(seen('.kit-short')))
+    // The tempo stays, and undo with it: the words went first.
+    assert.true(await tab.evaluate(seen('.kit-clock-tempo')))
+    assert.false(await tab.evaluate(seen('.kit-clock-place')))
+    assert.true(await tab.evaluate(seen('.kit-undo')))
+    const header = 'document.querySelector(".kit-header")'
+    assert.true(await tab.evaluate(`${header}.scrollWidth <= ${header}.clientWidth + 1`))
+  }, [960, 640])
 })
 
 test('a header with more than its window holds folds away what Settings has',

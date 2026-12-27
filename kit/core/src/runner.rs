@@ -933,6 +933,9 @@ impl<P: Plugin> Runner<P> {
             self.kept_is_new = true;
         }
         let at = send::where_it_stands(&transport);
+        if let Some(scope) = &self.scope {
+            scope.song.note(&transport);
+        }
         if let (Some(post), Some(scope)) = (self.post.as_mut(), &self.scope) {
             let width = Spec::of::<P>().key_in as usize;
             post.take(n, at, &self.params, &mut self.keys, width, &scope.sends);
