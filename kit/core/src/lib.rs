@@ -63,7 +63,7 @@ pub use param::{
 };
 pub use plugin::{Adopted, Asset, Carries, Category, Info, OPENS_AT, Plugin, Role, Spec, opens_at};
 pub use runner::{
-    Block, EVENTS, Event, HEARS_CHANGE, HEARS_MIX, Runner, Sample, Scale, Transport, source,
+    Block, EVENTS, Event, Frames, HEARS_CHANGE, HEARS_MIX, Runner, Sample, Scale, Transport, source,
 };
 pub use scope::{Around, LONG, Levels, MOST_LEANS, OnLater, SCOPE, Scope, long_for};
 pub use shared::{BEGIN, END, SET, Shared};

@@ -89,7 +89,7 @@ fn process(&mut self, block: &mut Block) {
 - No allocation, lock or wait in `process`. The check counts.
 - Input and output never alias, and a mono input answers for both channels: the kit owns the buffers.
 - A setting holds one value a block. Ease anything that scales the signal (`kit_dsp::Smooth`), once a sample, or the block size will be heard and the check will say so.
-- `block.transport` is where the host stood at the block's first sample: whether it plays and records, the tempo, the place in quarter notes and in samples, the time signature and where the bar began. Each is there only if the host says it has it, so a plugin that keeps time has to say what it does without. A plugin with MIDI in is also told the scale the song is in (`block.transport.scale`), where a VST3 host has sent one.
+- `block.transport` is where the host stood at the block's first sample: whether it plays, records and goes round its loop, the tempo, the place in quarter notes and in samples, the time signature, where the bar began and which it is, where the loop starts and ends, the frame rate of a picture and the host's clock. Each is there only if the host says it has it, so a plugin that keeps time has to say what it does without. Only a CLAP is told which bar it is, and only a VST3 the frame rate and the clock: `bars()` and `bar_start()` go by the time signature where the host does not say, which is wrong after a change of it. A plugin with MIDI in is also told the scale the song is in (`block.transport.scale`), where a VST3 host has sent one.
 - `latency()` and `tail()` say what `prepare` last set up.
 - A block worth reusing (a filter, a pitch shifter, a voice allocator) goes in `kit/dsp` with its own tests, in its own commit, not in the plugin.
 

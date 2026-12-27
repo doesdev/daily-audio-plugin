@@ -2622,7 +2622,7 @@
     },
     {
       "id": "the-host-s-transport",
-      "what": "What a plugin is told of where the host stands: playing, recording, tempo, place, time signature and the bar's start",
+      "what": "What a plugin is told of where the host stands: playing, recording, tempo, place, time signature, the bar and which it is, the loop, the pictures and the clock",
       "covers": [],
       "leaders": [
         {
@@ -2631,14 +2631,17 @@
           "source": "https://docs.juce.com/master/classAudioPlayHead_1_1PositionInfo.html"
         }
       ],
-      "ours": "block.transport gives playing and recording, the tempo, the place in quarter notes and in samples, the time signature and where the bar began, read alike from VST3 and CLAP, each there only when the host marks it so and never a number that is no tempo or no signature. A VST3 with MIDI in is also told the scale the song is in, where the host sends one (few do, and none has been confirmed to), and it holds until another is sent. The reference's position tells of no scale.",
-      "verdict": "under",
-      "gap": "No loop and its points, no count of bars, no frame rate and no host clock. Kit Chain hands the plugins it holds only what is read here, so a held plugin that works by the bar or the loop goes without.",
-      "next": "The loop and the count of bars read in both formats and handed on by Kit Chain",
+      "ours": "block.transport gives playing, recording and looping, the tempo, the place in quarter notes and in samples, the time signature, where the bar began, how many bars came before it, the loop's two ends, and from a VST3 the frame rate, with pull down and drop, and the host's clock. Each is there only when the host marks it so and never a number that is no tempo, no signature or no loop. The two formats do not say the same things: only a CLAP is told which bar it is, and only a VST3 the frame rate and the clock. Where no bar is told, `bars` counts by the time signature and says in its own words when that is wrong. A block cut in pieces has each piece told where it stands. Kit Chain hands all of it on to the plugins it holds, as far as their format has a word for it. A VST3 with MIDI in is also told the scale the song is in, where the host sends one, which the reference's tells nothing of.",
+      "verdict": "meets",
+      "gap": "Nothing of ours works by the loop, the pictures or the clock yet, and which real hosts give each has not been looked at.",
+      "next": "What Cubase, Bitwig and Reaper each say, read in Kit Introspect.",
       "looked": "2026-12-26",
       "proof": [
         "reads_what_the_host_says_it_has",
         "reads_what_the_host_marks_valid",
+        "a_host_is_asked_for_the_loop_the_pictures_and_the_clock",
+        "bars_are_counted_by_the_host_or_else_by_the_time_signature",
+        "each_piece_of_a_long_block_is_told_where_the_song_stands_at_it",
         "a_scale_the_host_sends_is_told_until_another_is"
       ]
     },

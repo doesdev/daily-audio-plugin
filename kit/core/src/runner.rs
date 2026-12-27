@@ -38,6 +38,16 @@ pub struct Transport {
     /// Where the bar the block begins in began, in quarter notes from
     /// the project's start.
     pub bar: Option<f64>,
+    /// How many bars the song had before that one, by the host's own
+    /// count: only a CLAP is ever told. `bars` has the best there is
+    /// to be had either way.
+    pub bar_number: Option<i32>,
+    /// Whether the host goes round its loop.
+    pub looping: bool,
+    /// Where the loop starts and ends, in quarter notes from the
+    /// project's start, whether or not the host goes round it. Never
+    /// one that ends where it starts or before.
+    pub cycle: Option<(f64, f64)>,
     /// Whether the host is recording, which is how a plugin that
     /// keeps takes knows one began.
     pub recording: bool,
@@ -46,6 +56,37 @@ pub struct Transport {
     /// last sent holds until another is, from the start of the block it
     /// came in.
     pub scale: Option<Scale>,
+    /// How many pictures a second the project is at, for sound that
+    /// goes to one. Only a VST3 is ever told.
+    pub frames: Option<Frames>,
+    /// The clock of the machine at the block's first sample, in
+    /// nanoseconds from no moment in particular. Only a VST3 is ever
+    /// told.
+    pub clock: Option<i64>,
+}
+
+/// How many pictures there are to a second, as a host tells of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Frames {
+    pub a_second: u32,
+    /// Whether it is a thousandth part slower than that, as 24 is
+    /// 23.976.
+    pub pulled_down: bool,
+    /// Whether two numbers are left out each minute, so that the count
+    /// keeps up with the clock.
+    pub drops: bool,
+}
+
+impl Frames {
+    /// The rate as it runs.
+    pub fn rate(&self) -> f64 {
+        let slower = if self.pulled_down {
+            1000.0 / 1001.0
+        } else {
+            1.0
+        };
+        self.a_second as f64 * slower
+    }
 }
 
 /// A scale as a host tells of one.
@@ -59,6 +100,33 @@ pub struct Scale {
 }
 
 impl Transport {
+    // How long a bar is, in quarter notes.
+    fn bar_long(&self) -> Option<f64> {
+        let (top, under) = self.signature?;
+        (top > 0 && under > 0).then(|| top as f64 * 4.0 / under as f64)
+    }
+
+    /// How many bars the song has had before this one: the host's own
+    /// count where it gives one, and otherwise what it would be had
+    /// the time signature been the same all along, which is wrong in a
+    /// song where it changed. For which bar of a phrase this is, that
+    /// is often still enough.
+    pub fn bars(&self) -> Option<i32> {
+        self.bar_number.or_else(|| {
+            let long = self.bar_long()?;
+            Some((self.bar_start()? / long).round() as i32)
+        })
+    }
+
+    /// Where this bar began: as the host says, and otherwise by the
+    /// time signature, with the same caution as `bars`.
+    pub fn bar_start(&self) -> Option<f64> {
+        self.bar.or_else(|| {
+            let long = self.bar_long()?;
+            Some((self.beats? / long).floor() * long)
+        })
+    }
+
     /// Where it stands `frames` later at `rate`: what a piece of a
     /// block is told when the block is longer than the host promised.
     /// A host that gives its place but no tempo is taken at its word
@@ -72,17 +140,21 @@ impl Transport {
         };
         let beats = self.beats.map(|beats| beats + on);
         // On into the next bar, if it is known how long one is.
-        let bar = self.bar.map(|bar| match (beats, self.signature) {
-            (Some(beats), Some((top, under))) if top > 0 && under > 0 => {
-                let long = top as f64 * 4.0 / under as f64;
-                bar + ((beats - bar) / long).floor().max(0.0) * long
+        let more = match (beats, self.bar, self.bar_long()) {
+            (Some(beats), Some(bar), Some(long)) => {
+                let bars = ((beats - bar) / long).floor().max(0.0);
+                (bars, bars * long)
             }
-            _ => bar,
-        });
+            _ => (0.0, 0.0),
+        };
         Self {
             sample: self.sample.map(|s| s + frames as i64),
             beats,
-            bar,
+            bar: self.bar.map(|bar| bar + more.1),
+            bar_number: self.bar_number.map(|n| n.saturating_add(more.0 as i32)),
+            clock: self
+                .clock
+                .map(|at| at + (frames as f64 * 1e9 / rate as f64) as i64),
             ..self
         }
     }
@@ -1169,6 +1241,7 @@ mod tests {
         const METERS: &'static [Param] = &[
             meter(1, "beats", "Beats").fraction(),
             meter(2, "bar", "Bar").fraction(),
+            meter(3, "bars", "Bars").fraction(),
         ];
 
         fn new() -> Self {
@@ -1181,6 +1254,7 @@ mod tests {
             let t = block.transport;
             block.meter(0, t.beats.unwrap_or(0.0) / 100.0);
             block.meter(1, t.bar.unwrap_or(0.0) / 100.0);
+            block.meter(2, t.bar_number.unwrap_or(0) as f64 / 100.0);
         }
     }
 
@@ -1197,17 +1271,17 @@ mod tests {
                 sample: Some(0),
                 signature,
                 bar: Some(8.0),
-                recording: false,
-                scale: None,
+                bar_number: Some(2),
+                ..Transport::default()
             };
             runner.run(1_100, transport, |_, _, _| {}, |_, _, _| {}, |_| {});
-            [runner.meters()[0] * 100.0, runner.meters()[1] * 100.0]
+            [0, 1, 2].map(|k| runner.meters()[k] * 100.0)
         };
         let cases = [
-            (true, Some((4, 4)), [13.0, 12.0]),
-            (true, Some((3, 4)), [13.0, 11.0]),
-            (true, None, [13.0, 8.0]),
-            (false, Some((4, 4)), [11.0, 8.0]),
+            (true, Some((4, 4)), [13.0, 12.0, 3.0]),
+            (true, Some((3, 4)), [13.0, 11.0, 3.0]),
+            (true, None, [13.0, 8.0, 2.0]),
+            (false, Some((4, 4)), [11.0, 8.0, 2.0]),
         ];
         for (playing, signature, want) in cases {
             let got = told(playing, signature);
@@ -1216,6 +1290,66 @@ mod tests {
                 "{playing} {signature:?}: {got:?} for {want:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_later_piece_is_told_a_later_time_and_a_rate_as_it_runs() {
+        let at = Transport {
+            clock: Some(1_000),
+            ..Transport::default()
+        };
+        assert_eq!(at.after(480, 48_000.0).clock, Some(10_001_000));
+        let film = Frames {
+            a_second: 24,
+            pulled_down: true,
+            drops: false,
+        };
+        assert!((film.rate() - 23.976).abs() < 1e-3);
+    }
+
+    #[test]
+    fn bars_are_counted_by_the_host_or_else_by_the_time_signature() {
+        let at = |bar_number, signature, bar, beats| Transport {
+            bar_number,
+            signature,
+            bar,
+            beats,
+            ..Transport::default()
+        };
+        let four = Some((4, 4));
+        let cases = [
+            (
+                "the host's own",
+                at(Some(7), four, Some(16.0), None),
+                Some(7),
+            ),
+            (
+                "by where it began",
+                at(None, four, Some(16.0), None),
+                Some(4),
+            ),
+            (
+                "in six eight",
+                at(None, Some((6, 8)), Some(12.0), None),
+                Some(4),
+            ),
+            ("by the place", at(None, four, None, Some(18.5)), Some(4)),
+            (
+                "before the start",
+                at(None, four, None, Some(-0.5)),
+                Some(-1),
+            ),
+            ("no signature", at(None, None, Some(16.0), Some(18.5)), None),
+            ("no place", at(None, four, None, None), None),
+        ];
+        for (what, at, want) in cases {
+            assert_eq!(at.bars(), want, "{what}");
+        }
+        assert_eq!(at(None, four, None, Some(18.5)).bar_start(), Some(16.0));
+        assert_eq!(
+            at(None, four, Some(17.0), Some(18.5)).bar_start(),
+            Some(17.0)
+        );
     }
 
     #[test]
