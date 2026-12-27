@@ -704,9 +704,14 @@ export const SCENES = [
         items: [
           { name: 'Show the automation of Drive', can: true, on: false },
           { name: 'Quick control: slot 1', can: true, on: true },
-          { name: 'Remove from quick controls', can: false, on: false }
+          { name: 'Remove from quick controls', can: false, on: false },
+          ...['LFO 1', 'LFO 2', 'Envelope'].map((name, at) => ({
+            name, can: true, on: at === 1, in: ['Modulate with']
+          })),
+          { name: 'CC 1', can: true, on: false, in: ['Controllers', '1'] }
         ]
-      }]
+      }],
+      ['click', { sel: '.kit-pop button', text: 'Modulate with' }]
     ]
   },
   // What a setting says of itself: a list bound to a controller, a

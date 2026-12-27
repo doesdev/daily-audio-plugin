@@ -4,7 +4,7 @@
 use crate::instance::Core;
 use clap_sys::ext::context_menu::*;
 use clap_sys::host::clap_host;
-use kit_webui::hosted::{HostMenu, Offered, named};
+use kit_webui::hosted::{HostMenu, Offered, plain, within};
 use std::cell::RefCell;
 use std::ffi::{CStr, c_char, c_void};
 
@@ -47,7 +47,8 @@ unsafe extern "C" fn add_item(
     };
     let mut offer = |label, can, on, action| {
         into.offered.push(Offered {
-            name: named(&into.groups, &unsafe { words(label) }),
+            name: plain(&unsafe { words(label) }),
+            groups: within(&into.groups),
             can,
             on,
         });
@@ -282,17 +283,22 @@ mod tests {
                 all,
                 [
                     ("Show in lane", true, false),
-                    ("Modulate: LFO 1", true, true),
+                    ("LFO 1", true, true),
                     ("Remove", false, false),
                 ]
             );
+            let groups: Vec<_> = menu.items(0).into_iter().map(|o| o.groups).collect();
+            assert_eq!(groups, [vec![], vec!["Modulate".to_string()], vec![]]);
             menu.run(1);
             menu.run(1);
-            assert_eq!(*HEARD.lock().unwrap(), ["for 40", "did 21 for 40"]);
+            assert_eq!(
+                *HEARD.lock().unwrap(),
+                ["for 40", "for 40", "did 21 for 40"]
+            );
             menu.items(0);
             menu.shut();
             menu.run(0);
-            assert_eq!(HEARD.lock().unwrap().len(), 3);
+            assert_eq!(HEARD.lock().unwrap().len(), 4);
             assert!(menu.items(10_000).is_empty(), "no such setting");
         });
     }

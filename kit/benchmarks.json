@@ -72,9 +72,9 @@
           "source": "https://xferrecords.com/web-manual/serum-2/using-knobs-and-sliders"
         }
       ],
-      "ours": "On whatever shows a setting, a number, a mode, a list, a switch, a fader, a span, a row of a drawer, the bypass and the level match in the header alike: type a value where it shows one, return to the default (named), copy, paste, lock against presets, learn a controller and forget it, link with other instances. Under those, whatever the host itself offers for the setting (its automation, its own mapping), as VST3 and CLAP hosts give it, named and ticked as the host has it, and done by the host. A plugin's quality in Settings has the same menu.",
+      "ours": "On whatever shows a setting, a number, a mode, a list, a switch, a fader, a span, a row of a drawer, the bypass and the level match in the header alike: type a value where it shows one, return to the default (named), copy, paste, lock against presets, learn a controller and forget it, link with other instances. Under those, whatever the host itself offers for the setting (its automation, its own mapping), as VST3 and CLAP hosts give it, named and ticked as the host has it, and done by the host. A group of the host's opens under its name, one inside another, and its every item is there to choose. The arrows walk the menu, right opens a group and left shuts it. A plugin's quality in Settings has the same menu.",
       "verdict": "meets",
-      "gap": "Tried against stand-in hosts of both formats, and in no real one yet. A host's groups are told by name on one line and not opened as menus of their own.",
+      "gap": "Tried against stand-in hosts of both formats, and in no real one yet.",
       "next": "A look at what Cubase, Bitwig and Reaper each put there.",
       "looked": "2026-12-26",
       "proof": [
@@ -83,7 +83,8 @@
         "a row of a drawer and a fader are typed as a value is",
         "what the host offers for a setting is in its menu, and is done by it",
         "a row of a plugin's quality has the menu every setting has",
-        "what_the_host_offers_for_a_setting_is_read_and_the_one_chosen_is_done"
+        "what_the_host_offers_for_a_setting_is_read_and_the_one_chosen_is_done",
+        "a group of the host's opens in the menu under its name, by the keys too"
       ]
     },
     {
@@ -962,9 +963,14 @@
           "who": "Brainworx bx_limiter True Peak",
           "does": "Selective Oversampling: oversamples only where that improves the signal and leaves it out where it was found to harm it. Neither its page nor its manual says what decides, whether the rate varies, what is kept of folding, or what it does in a render",
           "source": "https://www.plugin-alliance.com/products/bx_limiter-true-peak"
+        },
+        {
+          "who": "Brainworx's models of analogue circuits",
+          "does": "By the circuit and the session's rate, not by the sound: any crucial part of a circuit runs at 176.4 kHz or more, which is 4 times under 50 kHz, 2 under 100 and none above; not a setting, held to be right for each circuit; what is left of folding in some, 80 dB down for example, is called nothing to worry about (Dirk Ulrich in 2020, as reposted)",
+          "source": "https://gearspace.com/threads/who-uses-plugin-alliance.1020707/page-278#post-14599006"
         }
       ],
-      "ours": "From how far up the curve the sound reaches and how fast it moves, the lowest rate that keeps what folds 100 dB down, thought about again every sixteen samples; one leader chooses by the sound as well, and says no more than that it does. Ours leaves oversampling out where the sound has no need of it, a bass driven hard among them, and says what it promises where it has. Under in one respect: a sudden brightening runs at the old rate for the two milliseconds the new one's filters take to fill and cross in; next is to look ahead by that much.",
+      "ours": "Only the bend is run faster, not the plugin round it, as the leader in analogue models has it. From how far up the curve the sound reaches and how fast it moves, the lowest rate that keeps what folds 100 dB down, thought about again every sixteen samples; one leader's limiter may choose by the sound as well, and says no more than that it is selective. Ours leaves oversampling out where the sound has no need of it, a bass driven hard among them, and says what it promises where it has. Under in one respect: a sudden brightening runs at the old rate for the two milliseconds the new one's filters take to fill and cross in; next is to look ahead by that much.",
       "verdict": "meets",
       "looked": "2026-12-26",
       "proof": [

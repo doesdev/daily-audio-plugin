@@ -4106,18 +4106,88 @@ const popup = (items, [x, y], first = 0, closed = () => {}) => {
   const mostTop = app.clientHeight - menu.offsetHeight - 8
   menu.style.left = `${Math.max(8, Math.min(left, mostLeft))}px`
   menu.style.top = `${Math.max(8, Math.min(top, mostTop))}px`
-  menu.more = (title, rows) => {
-    menu.append(h('div.kit-pop-line', { role: 'separator' }, title),
-      ...rows.map(({ name, can, on, run }) => h('button', {
-        type: 'button',
-        role: on ? 'menuitemcheckbox' : 'menuitem',
-        'aria-checked': on ? 'true' : null,
-        disabled: !can,
-        onclick: () => { run(); close() }
-      }, icon(on ? 'tick' : 'none'), h('span', {}, name))))
+  const fit = () => {
     const room = app.clientHeight - menu.offsetHeight - 8
     menu.style.top = `${Math.max(8, Math.min(top, room))}px`
   }
+  const one = ({ name, can, on, run }) => h('button', {
+    type: 'button',
+    role: on ? 'menuitemcheckbox' : 'menuitem',
+    'aria-checked': on ? 'true' : null,
+    disabled: !can,
+    onclick: () => { run(); close() }
+  }, icon(on ? 'tick' : 'none'), h('span', {}, name))
+  // A group opens under its own name and shuts any other beside it. What
+  // it holds is made as it opens: a host may offer thousands.
+  const group = (name, rows, deep) => {
+    const button = h('button', {
+      type: 'button', role: 'menuitem', 'aria-expanded': 'false'
+    }, icon(rows.some(({ on }) => on) ? 'tick' : 'none'),
+    h('span', {}, name), h('kbd', {}, icon('next')))
+    const box = h('div.kit-pop-group', {
+      role: 'group', 'aria-label': name, hidden: true
+    })
+    button.addEventListener('click', () => {
+      const open = button.getAttribute('aria-expanded') !== 'true'
+      const beside = [...button.parentElement.children]
+        .filter((el) => el.ariaExpanded === 'true' && el !== button)
+      beside.forEach((el) => el.click())
+      button.setAttribute('aria-expanded', open)
+      box.hidden = !open
+      box.replaceChildren(...(open ? listed(rows, deep + 1) : []))
+      fit()
+      if (open) box.scrollIntoView({ block: 'nearest' })
+      button.scrollIntoView({ block: 'nearest' })
+    })
+    return [button, box]
+  }
+  // Those one after another in the same group are under its one name.
+  const listed = (rows, deep = 0) => {
+    const runs = rows.reduce((all, row) => {
+      const name = row.in?.[deep]
+      const last = all.at(-1)
+      if (name != null && last?.name === name) last.rows.push(row)
+      else all.push({ name, rows: [row] })
+      return all
+    }, [])
+    return runs.flatMap(({ name, rows }) =>
+      (name == null ? [one(rows[0])] : group(name, rows, deep)))
+  }
+  menu.more = (title, rows) => {
+    menu.append(h('div.kit-pop-line', { role: 'separator' }, title),
+      ...listed(rows))
+    fit()
+  }
+  // Up and down through what can be chosen, and round; right opens a
+  // group and left shuts the one it is in.
+  menu.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented) return
+    const at = document.activeElement
+    const press = {
+      ArrowUp: -1,
+      ArrowDown: 1,
+      Home: 'first',
+      End: 'last',
+      ArrowRight: 'open',
+      ArrowLeft: 'shut'
+    }[event.key]
+    if (!press) return
+    event.preventDefault()
+    if (press === 'open' && at?.ariaExpanded === 'false') return at.click()
+    if (press === 'shut') {
+      const head = at?.ariaExpanded === 'true'
+        ? at
+        : at?.closest('.kit-pop-group')?.previousElementSibling
+      head?.click()
+      return head?.focus()
+    }
+    const all = [...menu.querySelectorAll('button:not(:disabled)')]
+    const to = {
+      first: 0,
+      last: all.length - 1
+    }[press] ?? (all.indexOf(at) + press + all.length) % all.length
+    if (press !== 'open') all[to]?.focus()
+  })
   window.addEventListener('pointerdown', away, true)
   window.addEventListener('keydown', escape, true)
   const all = [...menu.querySelectorAll('button')]

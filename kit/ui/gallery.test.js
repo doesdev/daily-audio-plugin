@@ -2313,6 +2313,55 @@ test('what the host offers for a setting is in its menu, and is done by it', asy
   })
 })
 
+test('a group of the host\'s opens in the menu under its name, by the keys too', async (assert) => {
+  const DRIVE = `${key('drive')} .kit-scrub`
+  const items = [
+    { name: 'Show the lane', can: true, on: false },
+    { name: 'LFO 1', can: true, on: false, in: ['Modulate'] },
+    { name: 'LFO 2', can: true, on: true, in: ['Modulate'] },
+    ...Array.from({ length: 256 }, (_, n) => ({
+      name: `CC ${n % 128}`,
+      can: true,
+      on: false,
+      in: ['Controllers', `Channel ${1 + Math.floor(n / 128)}`]
+    }))
+  ]
+  const shown = (tab) => tab.evaluate(`[...document.querySelectorAll(
+    '.kit-pop-line ~ button, .kit-pop-line ~ .kit-pop-group button')]
+    .map((el) => el.querySelector('span').textContent)`)
+  const on = (tab) => tab.evaluate(
+    'document.activeElement.querySelector(\'span\')?.textContent')
+  const press = async (tab, ...keys) => {
+    for (const one of keys) await STEPS.key(tab, [one])
+  }
+  await onGallery('main', [['menu', DRIVE]], async (tab) => {
+    await STEPS.tell(tab, [{ type: 'host-menu', id: 0, items }])
+    assert.deepEqual(await shown(tab),
+      ['Show the lane', 'Modulate', 'Controllers'])
+    await click(tab, { sel: '.kit-pop button', text: 'Modulate' })
+    assert.deepEqual(await shown(tab),
+      ['Show the lane', 'Modulate', 'LFO 1', 'LFO 2', 'Controllers'])
+
+    // One open at a time, one inside another, and each found again by
+    // where the host had it.
+    await click(tab, { sel: '.kit-pop button', text: 'Controllers' })
+    assert.deepEqual(await shown(tab), ['Show the lane', 'Modulate',
+      'Controllers', 'Channel 1', 'Channel 2'])
+    await press(tab, 'End')
+    assert.is(await on(tab), 'Channel 2')
+    await press(tab, 'ArrowRight', 'ArrowDown', 'ArrowDown')
+    assert.is(await on(tab), 'CC 1')
+    await press(tab, 'ArrowLeft')
+    assert.is(await on(tab), 'Channel 2')
+    await press(tab, 'ArrowRight', 'ArrowDown', 'ArrowDown')
+    await tab.evaluate('document.activeElement.click()')
+    assert.deepEqual((await posted(tab)).filter(({ type }) =>
+      type === 'host-do').at(-1), { type: 'host-do', nth: 3 + 128 + 1 })
+    assert.false(await has(tab, '.kit-pop'))
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
 test('whatever shows a setting, a right-click opens the one menu', async (assert) => {
   const items = `[...document.querySelectorAll('.kit-pop')].map((el) =>
     [...el.querySelectorAll('button span')].map((one) => one.textContent))`

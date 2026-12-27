@@ -943,6 +943,18 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 
 .kit-pop button:disabled { opacity: 0.4; background: transparent; }
 
+/* A group of the host's, opened under its name. */
+.kit-pop-group {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  margin-left: 20px;
+}
+
+.kit-pop-group[hidden] { display: none; }
+.kit-pop kbd .kit-icon { display: block; }
+.kit-pop [aria-expanded='true'] kbd .kit-icon { transform: rotate(90deg); }
+
 /* ---- panels over the sheet */
 
 .kit-sheet[data-panel] > :not(.kit-panel) { display: none; }
