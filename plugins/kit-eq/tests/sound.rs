@@ -2,13 +2,13 @@
 //! else. Written before the code that keeps each promise.
 
 use kit::{
-    EQ_BAND_SETTINGS, EQ_BYPASS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_ON, EQ_Q, EQ_RANGE,
-    EQ_SHAPE, EQ_THRESHOLD, Param, Plugin, Runner, Scope,
+    EQ_BAND_SETTINGS, EQ_BYPASS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_MORE, EQ_ON, EQ_Q,
+    EQ_RANGE, EQ_SHAPE, EQ_THRESHOLD, Param, Plugin, Runner, Scope,
 };
 use kit_dsp::{Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
-    BALANCE, BANDS, KitEq, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MOVED, PHASE, PLAYED,
-    RENDER, SIDE, SIDE_IN,
+    AUTO_GAIN, BALANCE, BANDS, KitEq, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MORE, MOVED,
+    PHASE, PLAYED, RENDER, SIDE, SIDE_IN,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -490,6 +490,173 @@ fn the_editor_is_shown_the_sidechain_and_not_the_sound() {
         let off = apart(&seen, &want);
         assert!(off < 1e-6, "{off} from what was routed there");
     }
+}
+
+// How loud a steady note comes out of these settings, in dB against how
+// loud it went in, once it has settled.
+fn note_db(settings: &[(usize, f64)], hz: f32) -> f32 {
+    // Counted finely: a note whose place is rounded has a hiss of its own,
+    // and what a wall leaves is quieter than that.
+    let turn = std::f64::consts::TAU * f64::from(hz) / f64::from(RATE);
+    let note: Vec<f32> = (0..RATE as usize)
+        .map(|i| ((i as f64 * turn).sin() * 0.25) as f32)
+        .collect();
+    let out = both(&mut with(settings), &note);
+    let last = RATE as usize / 2;
+    db(rms(&out[last..]) / rms(&note[last..]))
+}
+
+#[test]
+fn a_cut_can_be_a_wall_as_filters_and_in_linear_phase() {
+    let mut settings = band(0, &[(EQ_SHAPE, 3.0), (EQ_HZ, 400.0)]);
+    // Off to begin with, it is the 12 dB an octave cut it always was.
+    let before = note_db(&settings, 300.0);
+    assert!((-8.0..-5.0).contains(&before), "{before} dB");
+    settings.push((MORE, 1.0));
+    let walled = note_db(&settings, 300.0);
+    assert!(walled < -90.0, "{walled} dB");
+    assert!(note_db(&settings, 440.0).abs() < 0.1);
+    // 340 ms is long enough for one at 400 Hz.
+    settings.extend([(PHASE, 1.0), (LENGTH, 3.0)]);
+    let linear = note_db(&settings, 300.0);
+    assert!(linear < -80.0, "{linear} dB");
+    assert!(note_db(&settings, 440.0).abs() < 0.1);
+}
+
+#[test]
+fn a_tilt_can_be_a_straight_line_and_then_asks_for_no_long_filter() {
+    let mut settings = band(
+        0,
+        &[
+            (EQ_SHAPE, 7.0),
+            (EQ_HZ, 1000.0),
+            (EQ_GAIN, 5.0),
+            (EQ_FOLLOWS, 1.0),
+            (EQ_THRESHOLD, 0.0),
+        ],
+    );
+    settings.push((MORE + 1, 1.0));
+    for (hz, want) in [(62.5, -4.0), (250.0, -2.0), (4000.0, 2.0), (16_000.0, 4.0)] {
+        let got = note_db(&settings, hz);
+        assert!((got - want).abs() < 0.1, "{got} dB at {hz}");
+    }
+    // It stays as set, so in linear phase it is no reason to be made
+    // again with a long filter.
+    settings.extend([(PHASE, 1.0), (LINEAR, 1.0)]);
+    let normal = |settings: &[(usize, f64)]| {
+        let mut all: Vec<f64> = KitEq::PARAMS.iter().map(|p| p.default).collect();
+        for &(i, plain) in settings {
+            all[i] = KitEq::PARAMS[i].normalized(plain);
+        }
+        KitEq::latency_key(&all)
+    };
+    let straight = normal(&settings);
+    settings.push((MORE + 1, 0.0));
+    assert_eq!(normal(&settings), straight + 2);
+}
+
+#[test]
+fn a_shelf_has_a_width_of_its_own() {
+    let mut settings = band(2, &[(EQ_SHAPE, 2.0), (EQ_HZ, 1000.0), (EQ_GAIN, 9.0)]);
+    // What a shelf's own Q says has never been anything to it.
+    let plain = note_db(&settings, 700.0);
+    settings.push((BANDS + 2 * EQ_BAND_SETTINGS + EQ_Q, 6.0));
+    assert_eq!(note_db(&settings, 700.0), plain);
+    settings.push((MORE + 2 * EQ_MORE + 2, 1.6));
+    let narrow = note_db(&settings, 700.0);
+    assert!((narrow + 2.42).abs() < 0.05, "{narrow} dB, was {plain}");
+}
+
+// White noise down 3 dB an octave, near enough, by three filters in a row
+// of a pole and a zero each, spread over the range.
+fn pink(seconds: f32) -> Vec<f32> {
+    let mut held = [0.0f32; 3];
+    signals::white(RATE, seconds)
+        .iter()
+        .map(|x| {
+            let steps = [
+                (0.995_727_5, 0.98443604),
+                (0.947_906_5, 0.83392334),
+                (0.535_675_05, 0.07568359),
+            ];
+            0.3 * steps
+                .iter()
+                .zip(&mut held)
+                .fold(*x, |x, ((pole, zero), held)| {
+                    let was = *held;
+                    *held = x + pole * was;
+                    *held - zero * was
+                })
+        })
+        .collect()
+}
+
+// What the gain is worked out for: as much in each third of an octave to
+// 100 Hz and 1.5 dB an octave less from there, near enough, by a straight
+// tilt with what it adds at the bottom taken off again.
+fn like_music(seconds: f32) -> Vec<f32> {
+    let mut eq = kit_dsp::Eq::new(RATE);
+    let (tilt, bottom) = (kit_dsp::EqShape::Tilt, kit_dsp::EqShape::LowShelf);
+    for (n, shape, hz, gain_db, slope) in [
+        (0, tilt, 100.0, -7.5, kit_dsp::EQ_STRAIGHT),
+        (1, bottom, 45.0, -3.0, 6),
+    ] {
+        let band = kit_dsp::EqBand {
+            on: true,
+            shape,
+            hz,
+            gain_db,
+            slope,
+            ..Default::default()
+        };
+        eq.set(n, &band);
+    }
+    eq.settle();
+    pink(seconds).iter().map(|x| eq.next(*x, *x).0).collect()
+}
+
+#[test]
+fn auto_gain_takes_back_at_once_what_the_bands_add() {
+    // The sound it is worked out for, through each and through none, and
+    // pink noise, which has less at the bottom and more at the top.
+    let sounds = [like_music(6.0), pink(6.0)];
+    let loud = |settings: &[(usize, f64)], sound: &[f32]| {
+        let mut meter = kit_dsp::Loudness::new(RATE);
+        let out = both(&mut with(settings), sound);
+        out.iter().for_each(|x| meter.next(*x, *x));
+        meter.integrated()
+    };
+    let none = [0, 1].map(|k| loud(&[], &sounds[k]));
+    let on = |settings: &[(usize, f64)]| [settings, &[(AUTO_GAIN, 1.0)]].concat();
+    for (what, shape, hz, gain, q) in [
+        ("a wide lift", 0.0, 1000.0, 9.0, 0.3),
+        ("a narrow lift", 0.0, 3000.0, 12.0, 4.0),
+        ("a wide cut", 0.0, 500.0, -9.0, 0.4),
+        ("a low shelf up", 1.0, 150.0, 9.0, 0.71),
+        ("a high shelf up", 2.0, 3000.0, 9.0, 0.71),
+        ("a high shelf down", 2.0, 3000.0, -9.0, 0.71),
+        ("a low cut", 3.0, 200.0, 0.0, 0.71),
+        ("a tilt", 7.0, 1000.0, 6.0, 0.71),
+    ] {
+        let settings = band(
+            0,
+            &[(EQ_SHAPE, shape), (EQ_HZ, hz), (EQ_GAIN, gain), (EQ_Q, q)],
+        );
+        let [music, pink] = [0, 1].map(|k| {
+            let by = |settings: &[(usize, f64)]| loud(settings, &sounds[k]) - none[k];
+            (by(&settings), by(&on(&settings)))
+        });
+        println!("Kit EQ auto gain, {what}: {music:+.2?} LU, pink {pink:+.2?}");
+        assert!(music.1.abs() < 0.3, "{what}: {} LU", music.1);
+        assert!(pink.1.abs() < 3.0, "{what} on pink noise: {} LU", pink.1);
+    }
+    let without = band(0, &[(EQ_HZ, 1000.0), (EQ_GAIN, 9.0), (EQ_Q, 0.3)]);
+    let settings = on(&without);
+    // It is no measure of the sound: the same gain from the first sample,
+    // and on silence, and to a note where the band does nothing.
+    let quiet = note_db(&settings, 20.0) - note_db(&without, 20.0);
+    let high = note_db(&settings, 15_000.0) - note_db(&without, 15_000.0);
+    assert!((quiet - high).abs() < 0.01 && high < -3.0, "{quiet} {high}");
 }
 
 #[test]
