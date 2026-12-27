@@ -800,3 +800,37 @@ fn a_sound_that_is_held_back_takes_its_notes_and_its_place_in_the_song_with_it()
     let came: Vec<u32> = taker.notes.iter().map(|e| e.offset).collect();
     assert_eq!(came, [10]);
 }
+
+#[test]
+fn a_state_without_what_it_sent_is_the_same_otherwise() {
+    let spec = Spec::of::<Beside>();
+    let sent = |spec: &Spec| {
+        let ids = spec.params.iter().map(|p| p.id & !0xff);
+        ids.map(|id| id == kit::send::SEND_IDS).collect::<Vec<_>>()
+    };
+    let values: Vec<f64> = spec.params.iter().map(|_| 1.0).collect();
+    let ccs = vec![Some(7); spec.params.len()];
+    let mut parts = kit::Parts::new();
+    parts.put(kit::send::PART, b"who");
+    parts.put("chain", b"its own");
+    let whole = state::encode_whole(&spec, &values, &ccs, &[], &parts);
+    let bare = state::without_sending(&whole);
+    let loaded = state::load(&spec, |_| None, &bare).unwrap();
+    assert_eq!(loaded.sends, None);
+    assert_eq!(loaded.parts.get("chain"), Some(&b"its own"[..]));
+    assert_eq!(loaded.parts.iter().count(), 1);
+    for (i, sent) in sent(&spec).into_iter().enumerate() {
+        let p = &spec.params[i];
+        let (value, cc) = match sent {
+            true => (p.default_norm(), None),
+            false => (1.0, Some(7)),
+        };
+        assert_eq!(
+            (loaded.values[i], loaded.learnt[i]),
+            (value, cc),
+            "{}",
+            p.key
+        );
+    }
+    assert_eq!(state::without_sending(b"not one"), b"not one");
+}

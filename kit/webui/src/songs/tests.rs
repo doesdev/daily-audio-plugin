@@ -64,6 +64,7 @@ pub(crate) fn moment(song: &str, channel: &str, drive: f64) -> Moment {
         called: String::new(),
         state: kit::state::encode_whole(&THING, &[drive, 1.0], &[], &[], &kit::Parts::new()),
         values: vec![drive, 1.0],
+        ..Moment::default()
     }
 }
 
@@ -456,4 +457,79 @@ fn what_the_host_lists_follows_the_choice_as_it_is_made() {
         assert_eq!(copy.exists(), there, "{value}");
     }
     let _ = fs::remove_dir_all(&root);
+}
+
+// One on "Bass" in "Song", by when it was made and what it goes by.
+fn made(at: u64, called: &str) -> Moment {
+    Moment {
+        called: called.into(),
+        made: at,
+        ..moment("Song", "Bass", 0.1)
+    }
+}
+
+fn names(channel: &Channel) -> Vec<&str> {
+    channel.all.iter().map(|one| one.name.as_str()).collect()
+}
+
+#[test]
+fn a_channel_is_told_in_the_order_its_plugins_were_made() {
+    let root = scratch("channel");
+    let mut desk = desk(&root);
+    for (id, at, called) in [(1, 30, "Last"), (2, 10, "First"), (3, 20, "Second")] {
+        desk.keep(id, &made(at, called));
+    }
+    desk.keep(4, &moment("Song", "Drums", 0.1));
+    let all = channels(&root);
+    let told: Vec<_> = all.iter().map(|one| (&*one.song, &*one.channel)).collect();
+    assert_eq!(told, [("Song", "Bass"), ("Song", "Drums")]);
+    assert_eq!(names(&all[0]), ["First", "Second", "Last"]);
+    // One nobody wrote the time of leaves the order unknown, and it is
+    // said to be, by name.
+    assert_eq!(all[0].order, Order::Made);
+    desk.keep(5, &made(0, "Older"));
+    let all = channels(&root);
+    assert_eq!(all[0].order, Order::Unknown);
+    assert_eq!(names(&all[0]), ["First", "Last", "Older", "Second"]);
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn one_inside_a_plugin_that_holds_others_is_not_on_the_channel_itself() {
+    let root = scratch("within");
+    let mut desk = desk(&root);
+    desk.keep(1, &made(10, "Outside"));
+    let inside = Moment {
+        within: true,
+        ..made(20, "Inside")
+    };
+    desk.keep(2, &inside);
+    let all = channels(&root);
+    assert_eq!((all.len(), names(&all[0])), (1, vec!["Outside"]));
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn one_that_was_gone_by_the_channels_last_save_is_counted_and_left_out() {
+    let root = scratch("left");
+    let mut desk = desk(&root);
+    desk.keep(1, &made(10, "Gone"));
+    desk.keep(2, &made(20, "There"));
+    let gone = root.join("Song/Bass/Gone.vstpreset");
+    let file = fs::File::options().write(true).open(gone).unwrap();
+    let hour = Duration::from_secs(60 * 60);
+    file.set_modified(SystemTime::now() - hour).unwrap();
+    let all = channels(&root);
+    assert_eq!((names(&all[0]), all[0].left), (vec!["There"], 1));
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn each_is_made_after_the_one_before_it() {
+    let worker = Worker::start(place(&scratch("made")));
+    let made: Vec<u64> = (0..50)
+        .map(|_| Keeper::with(THING, worker.clone()).made)
+        .collect();
+    assert!(made[0] > 1_700_000_000_000_000, "{made:?}");
+    assert!(made.windows(2).all(|pair| pair[1] > pair[0]), "{made:?}");
 }

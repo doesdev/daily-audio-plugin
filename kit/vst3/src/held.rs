@@ -32,6 +32,16 @@ pub(crate) fn is_copy(context: *mut FUnknown) -> bool {
     made == kResultOk && token.is_some()
 }
 
+/// What the host goes by.
+pub(crate) fn name(context: *mut FUnknown) -> Option<String> {
+    let host = unsafe { ComRef::from_raw(context) }?.cast::<IHostApplication>()?;
+    let mut name: String128 = [0; 128];
+    let said = unsafe { host.getName(&mut name) } == kResultOk;
+    let long = name.iter().position(|c| *c == 0).unwrap_or(name.len());
+    let name = name[..long].iter().map(|c| *c as u16).collect::<Vec<_>>();
+    said.then(|| String::from_utf16_lossy(&name))
+}
+
 /// Writes which instance `scope` is of into a message that asks.
 /// Whether it was one that does.
 pub(crate) fn says_who(message: *mut IMessage, scope: &Scope) -> bool {
