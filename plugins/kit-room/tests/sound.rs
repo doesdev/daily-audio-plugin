@@ -107,6 +107,7 @@ fn it_is_the_kit_s_reverb_sample_for_sample() {
         wander: 0.3,
         distance: 1.0,
         frozen: false,
+        ..Room::default()
     });
     // The plugin ran half a second of silence first, as `rung` does.
     (0..LEAD).for_each(|_| {
@@ -372,6 +373,7 @@ fn rendering_or_asked_to_it_is_the_kit_s_room_run_whole_and_playing_halved() {
         wander: 0.3,
         distance: 1.0,
         frozen: false,
+        ..Room::default()
     };
     for (rendering, played) in [(false, 0.0), (true, 0.0), (false, 1.0)] {
         let mut runner = Runner::<KitRoom>::new(rate, 256);

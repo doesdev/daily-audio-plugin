@@ -390,6 +390,7 @@ impl Plugin for KitRoom {
             wander: block.value(WANDER) / 100.0,
             distance: block.value(DISTANCE) / 100.0,
             frozen: block.on(FREEZE),
+            ..Room::default()
         };
         if self.set != Some(room) {
             self.reverb.set(&room);

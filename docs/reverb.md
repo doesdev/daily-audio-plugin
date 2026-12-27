@@ -32,6 +32,16 @@ The gains are the ones that come nearest, all at once (least squares), to what i
 
 **Freeze.** The loop's filters are stepped round and nothing is let in.
 
+**Styles.** `Room.style` says what the room is made of. The decay is the same filters in every one, so each falls in the times that are drawn. Clean is the room above, to the last bit. A change of style fades the room out, empties it and fades the new one in, 25 ms each way.
+
+- **Plate.** The plates that studios used are steel, about two metres by one and half a millimetre thick. A bend in a plate travels faster the higher it is pitched: how fast its energy goes at a pitch is twice the root of the stiffness times the angular frequency, and the stiffness of half a millimetre of steel comes to 0.764 square metres a second (Bilbao). So a tap arrives as a chirp, top first, and there are no echoes to tell apart, since every distance has been smeared by the time it gets there. Here each of the eight channels goes through 48 first order allpasses, tuned so that each pitch is as much later than 1 kHz as it would be over 0.45 to 1.6 metres of that steel, within a tenth from 80 to 500 Hz. What comes out of the diffuser is heard at once, where a room waits for its first echo.
+- **Seventies.** What is written of the boxes of the time: twelve bit converters whose gain steps to fit the sound, rates of 20 to 24 kHz, about 10 or 11 kHz of top, few echoes to begin with, and delays that move to hide how few there are. Here the room runs at half of 44.1 or 48 kHz, is cut off to match, begins with fewer of the diffuser's steps, reads what it is given to twelve bits against one of a few gains (about 72 to 75 dB under the sound at any level, and silence stays silent), and all eight lines move, by whole samples.
+- **Eighties.** Up to 15 kHz, no grain, and all eight lines swing wider and smoothly: a held note is a slow chorus.
+
+They are made from what is written about such things and what a plate's sums say. None was measured against the real thing, and none is called by the name of one.
+
+**Walls.** `Room.shape` gives a plan: a box, a long and tall one, a fan, a ring of ten walls, a passage. The first reflections are worked out by mirrors: each wall stands for a copy of the sound as far behind it as the sound is in front, a copy of a copy for a second wall and so on up to three, and one counts only where its way to the ear meets the wall between the wall's own ends. The 28 loudest at each ear are kept, each as late, as far down and from as far round the head as its way is long and turned, with what the walls take worked out from the room's own decay at 1 and 6 kHz, and spread a little from the second wall on, since a wall is not a mirror. They grow later with `size`, and move with `distance`. A plan that is moved fades from the old to the new in 30 ms. Left and right are exact mirrors of each other.
+
 ## What it is measured by
 
 In `kit/dsp/src/reverb.rs`, each a test:
@@ -64,9 +74,15 @@ In `kit/dsp/src/reverb.rs`, each a test:
 | A predelay moved while a low note sounds: at once, by a hair, dragged and thrown about | What is over 5 kHz stays over 100 dB under the note; a move between two places where the note is the same sample is within 0.002 of no move |
 | At 88.2, 96 and 192 kHz | The time asked at each pitch within a twentieth, the level of the plain rate within a dB, under a millisecond and a half later, nothing left over 34 kHz |
 | A reset | Under 40 microseconds, and a click after it rings as in a new room |
+| Another size | Every line gets to its new length and is still there, at 44.1 to 192 kHz |
+| Every style | The times asked within 12% as heard, still and wandering, at every pitch it has; frozen, within half a dB after 20 seconds; into each and back at 44.1 to 192 kHz with no step more than half as steep again as the rooms' own; through all four and back, the room it was to the last bit |
+| Plate | The time each pitch takes across the steel within a tenth of the sums, 80 to 500 Hz; begun within 10 ms where the clean room takes over 20; echo density over 0.8 from 15 ms on; as heard, 125 Hz at least 4 ms behind 1 kHz (10 measured) and that at least 1 ms behind 8 kHz (2.5 measured) |
+| Seventies | Over 15 kHz, at least 30 dB less than the clean room at 44.1 to 192 kHz (56 to 89 measured); its grain 66 to 90 dB under a tone at any level (72 to 75 measured); silence out for silence in |
+| Seventies and Eighties | A held 1 kHz bent off its pitch at least 6 dB more than by the clean room at half wander (11 measured), and with none what is bent at least 60 dB under it (72 measured) |
+| Walls | Every reflection's time and level against the way it goes worked out by hand; everything inside the plan at every size and distance; no two shapes alike; what follows the first 400 ms within 0.05 dB of the room with none |
 | A room that cannot be met (the top in a twentieth of a second beside a minute, the largest size) | Every line's loss a number, and the room never grows |
 
-It costs about 0.9% of one core at 48 kHz on the daily run's machine with five points and 1.35% with ten (4% until the lines were kept as one, 1.5% until the loop was eight lines and a mix that scatters), and a change of its settings 10 to 22 microseconds, so a plugin may move the decay every few milliseconds. On the owner's Windows machine on 27 December, before and after the finer fit: playing 0.62% and 0.7% of a core with five points, 0.93% and 0.95 to 1.0% with ten, about 0.07% more with the sound near; a change of settings 26 and 43 microseconds with five, and up to a tenth of a millisecond for a room that has to be fitted more than once.
+It costs about 0.9% of one core at 48 kHz on the daily run's machine with five points and 1.35% with ten (4% until the lines were kept as one, 1.5% until the loop was eight lines and a mix that scatters), and a change of its settings 10 to 22 microseconds, so a plugin may move the decay every few milliseconds. On the owner's Windows machine on 27 December, before and after the finer fit: playing 0.62% and 0.7% of a core with five points, 0.93% and 0.95 to 1.0% with ten, about 0.07% more with the sound near; a change of settings 26 and 43 microseconds with five, and up to a tenth of a millisecond for a room that has to be fitted more than once. With the styles, on the same machine at 48 kHz: clean 0.73%, a plate 1.13%, seventies 0.43%, eighties 0.77%, and walls 0.23 to 0.53% more; a plate with walls at 96 kHz, the most there is, 1.83%.
 
 **Above 64 kHz it runs at half the host's rate** (a quarter above 128 kHz), between two of the oversampler's half-band filters, the same ones `docs/quality.md` describes. Run at the host's own 96 kHz the room's work was twice what it is at 48, about a tenth of a core, which is the whole of a plugin's budget; and nothing a room adds over 24 kHz is heard. Its pass band ends at 0.417 of the room's own rate, 20 kHz at 96 kHz and 18.4 kHz at 88.2, with 80 dB under from the far side of the half. The filters make the room start up to a millisecond and a half later, which is heard as a touch more predelay. Found when Stillroom, the first plugin on the room, went over the budget at 96 kHz.
 
@@ -80,16 +96,16 @@ It costs about 0.9% of one core at 48 kHz on the daily run's machine with five p
 - **Half the pitches of its own, by the sums.** A loop holds as many pitches of its own a Hz as it is seconds long in all: 1.0 s now, where the sixteen lines came to 1.8. No measure tried shows it. Of a twenty second tail in the smallest room, where pitches stand furthest apart, the strongest pitch between 400 and 440 Hz stood 14 dB over the mean, against 19 dB for the sixteen lines, and in a room of ordinary size 9.5 dB against 14. But the sums say a very long tail in a very small room has fewer pitches to be made of, and that is a thing for an ear.
 - **The wander evens a long tail, not the fall of narrow bands.** A flat four second room rung and split into sixty narrow bands: the bands' fall over the same stretch is spread no less with the lines wandering than still (see the table). But in the twenty second tail above, the mean stood 14 dB over the median with the lines still and 2 dB with them wandering: wandering fills in between a long tail's standing pitches, which is what it is for. A slowly turning mix beside it was planned, and is not built: neither the measures nor the owner's ear asked for more.
 - **Nothing is tuned by ear or by training.** The lengths are scattered by rule. The research now trains small networks to be colourless; ours is checked for colour, not optimised for it.
-- **No early reflections of a shaped room,** and no plate or vintage style. The first echoes that distance brings out are the diffuser's own. Styles are a plugin's to add, and are what a plugin's own twist would be.
-- **Heard by one person, once.** The owner listened to the first demos (a hall, a small bright room, a long dark one, a hall with nothing wandering; hits and a sung phrase) on 3 December and had no notes. That was the loop of sixteen lines. A room drawn at ten points, and the loop of eight lines that replaced it the same day, have not been heard.
+- **Nothing is matched to a room that was recorded.** Pro-R 2 takes an impulse response and sets itself to ring like it.
+- **The styles are from reading, not from measuring one.** No plate and no old box was at hand. The walls are flat and take the same at every angle, a floor is no softer than a ceiling, and there are five plans and not any that is drawn.
+- **Heard by one person, once.** The owner listened to the first demos (a hall, a small bright room, a long dark one, a hall with nothing wandering; hits and a sung phrase) on 3 December and had no notes. That was the loop of sixteen lines. A room drawn at ten points, the loop of eight lines that replaced it the same day, the styles and the walls have not been heard.
 
 ## What is next, in order
 
-1. A person listens again: the loop is a different loop from the one that was heard and passed. `cargo run -p kit-test --example kit-demo -- OUT_DIR` renders the same five rooms on it.
-2. A style that is not clean (a plate, an old digital box), if a plugin wants one.
-3. Early reflections of a shaped room, which are a plugin's twist until two plugins want the same ones.
+1. A person listens: the loop is a different loop from the one that was heard and passed, and the styles and the walls are new. `cargo run -p kit-test --example kit-demo -- OUT_DIR` renders the same five rooms on it, the three styles and the five plans.
+2. A room set from an impulse response: its decay by pitch read off it and put on the points.
 
-Done since this list was first written: the cost (4.0% to 0.9%: the lines kept as one, then eight lines and a mix that scatters in place of sixteen), decay points that can be moved, up to ten of them with widths of their own, as close as a third of an octave; the fall between points near a straight line; distance, ducking and a gate. The turning mix was weighed and left out.
+Done since this list was first written: the cost (4.0% to 0.9%: the lines kept as one, then eight lines and a mix that scatters in place of sixteen), decay points that can be moved, up to ten of them with widths of their own, as close as a third of an octave; the fall between points near a straight line; distance, ducking and a gate; a plate, two old boxes and walls. The turning mix was weighed and left out.
 
 ## Read for this
 
@@ -104,3 +120,7 @@ Done since this list was first written: the cost (4.0% to 0.9%: the lines kept a
 - Sean Costello, "Reverbs: Diffusion, allpass delays, and metallic artifacts", Valhalla DSP, 2011: <https://valhalladsp.com/2011/01/21/reverbs-diffusion-allpass-delays-and-metallic-artifacts/>
 - Valley Audio, Plateau, on Dattorro's 1997 plate and why its lines are modulated: <https://valleyaudio.github.io/rack/plateau>
 - FabFilter Pro-R 2 help: <https://www.fabfilter.com/help/pro-r/intro/fabfilterpror>
+- Stefan Bilbao and Julian Parker, "Electromechanical effects" (plates and springs), in the DAFX book: <https://ccrma.stanford.edu/~bilbao/dafx10/electro.pdf>
+- On the first digital reverberator (12 bits, 24 kHz, 19 taps), as its owner reads it: <https://www.preservationsound.com/the-emt-250-and-244-digital-reverbs/>
+- Sound On Sound, on the hall box of 1978 and its settings: <https://www.soundonsound.com/reviews/ua-lexicon-224>
+- Valhalla DSP, "ValhallaVintageVerb: the modes", 2023: <https://valhalladsp.com/2023/02/10/valhallavintageverb-the-modes/>

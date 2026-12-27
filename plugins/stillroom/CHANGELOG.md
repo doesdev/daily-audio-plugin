@@ -3,6 +3,7 @@
 ## 0.8.1 (2026-12-27)
 
 - The room rings nearer to the times you set at the pitches between them, within about a twentieth, which an ear can hardly tell.
+- Fixed: once Size had been moved, the room cost up to three times what it should to run, until the plugin was started again.
 
 ## 0.8.0 (2026-12-27)
 

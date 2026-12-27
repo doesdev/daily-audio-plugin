@@ -31,6 +31,8 @@
 //! doubles (`docs/quality.md`, "Doubles"). Nothing allocates after
 //! `new`.
 
+use crate::Svf;
+use crate::early::{Early, Plan, Shape};
 use crate::oversample::{Half, PLAYING_DB, Taps, design};
 use std::f64::consts::PI;
 
@@ -148,15 +150,203 @@ impl Default for Decay {
 // host's own 96 kHz its work was twice what it is at 48, which is a
 // tenth of a core.
 const HIGHEST_OWN_RATE: f32 = 64_000.0;
-const MOST_HALVINGS: usize = 2;
+const PLAYING_HALVINGS: usize = 2;
+// The most any style halves the rate it runs at, which one that ran
+// at less than half of ours does at 384 kHz.
+const MOST_HALVINGS: usize = 4;
 // A line's length moves this share of the way to where it is wanted
 // each sample: a change of size is a glide and not a click.
 const GLIDE: f32 = 0.0005;
-// Every fourth line of the loop wanders, by up to this many
-// milliseconds each way, at paces from this many hertz.
-const WANDERERS: usize = N / 4;
-const WANDER_MS: f32 = 0.6;
-const WANDER_HZ: f32 = 0.31;
+// In samples: more than the last place of the longest line there is.
+const SLOWEST: f32 = 0.01;
+// Every fourth line of a clean room's loop wanders, by up to this
+// many milliseconds each way, at paces from this many hertz, each this
+// much quicker than the last.
+const WANDER: Wander = Wander {
+    lines: N / 4,
+    ms: 0.6,
+    hz: 0.31,
+    quicker: 1.37,
+    jumps: false,
+};
+// The most any style's lines wander one way.
+const MOST_WANDER_MS: f32 = 2.0;
+// How long a room takes to go as its style is changed, and the new one
+// to come.
+const VEIL_MS: f32 = 25.0;
+
+/// What a room is made of.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum Style {
+    /// A room with nothing of its own but its decay.
+    #[default]
+    Clean,
+    /// A sheet of steel, two metres by one. It is dense from the first
+    /// moment, and the top of a sound gets across it well before the
+    /// bottom does: a tap on it is a chirp.
+    Plate,
+    /// A digital box of the late seventies: nothing over about 10 kHz,
+    /// converters with twelve bits and a gain that steps, few echoes to
+    /// begin with, and every line on the move a whole sample at a
+    /// time, which roughens what it bends.
+    Seventies,
+    /// One of the eighties: up to 15 kHz, clean, and with every line
+    /// swinging wide, so that a held note is a slow chorus.
+    Eighties,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Wander {
+    // How many of the lines do.
+    lines: usize,
+    ms: f32,
+    hz: f32,
+    quicker: f32,
+    // Whether by whole samples, and not between them.
+    jumps: bool,
+}
+
+// What a style is made of.
+struct Make {
+    // How many of the diffuser's steps the sound goes through, and how
+    // long they are against a clean room's.
+    steps: usize,
+    spread: f32,
+    wander: Wander,
+    // The highest rate it runs at itself.
+    highest: f32,
+    // Where what it is given is cut off, under what its rate does.
+    top: Option<f32>,
+    words: bool,
+    steel: bool,
+}
+
+impl Style {
+    pub const ALL: [Self; 4] = [Self::Clean, Self::Plate, Self::Seventies, Self::Eighties];
+
+    fn make(self) -> Make {
+        let clean = Make {
+            steps: STEPS,
+            spread: 1.0,
+            wander: WANDER,
+            highest: HIGHEST_OWN_RATE,
+            top: None,
+            words: false,
+            steel: false,
+        };
+        let all = |ms, hz, jumps| Wander {
+            lines: N,
+            ms,
+            hz,
+            quicker: 1.11,
+            jumps,
+        };
+        match self {
+            Self::Clean => clean,
+            Self::Plate => Make {
+                spread: 0.3,
+                steel: true,
+                ..clean
+            },
+            Self::Seventies => Make {
+                steps: 3,
+                wander: all(1.3, 0.55, true),
+                highest: 32_000.0,
+                words: true,
+                ..clean
+            },
+            Self::Eighties => Make {
+                steps: 4,
+                wander: all(1.8, 0.4, false),
+                top: Some(15_000.0),
+                ..clean
+            },
+        }
+    }
+}
+
+// What a sheet of steel does to a wave on its way across. Its speed
+// goes up with the root of its pitch, so the way over takes in
+// proportion to one over that root: `sqrt(E h^2 / 12 rho (1 - nu^2))`
+// is `STIFF` for steel half a millimetre thick, and a wave of turn w
+// goes at `2 sqrt(STIFF w)` metres a second (Bilbao, "Electromechanical
+// effects"). A row of first order allpasses is late in the same way
+// where the number of them to an octave goes up with the root of
+// their pitch too, and so they are put.
+const STIFF: f64 = 0.764;
+const SECTIONS: usize = 48;
+// How far it is from what drives it to what hears it, by the shortest
+// way and by the longest of the eight, in metres.
+const ACROSS: (f64, f64) = (0.45, 1.6);
+const STEEL_LOWEST_HZ: f64 = 30.0;
+
+#[derive(Debug, Clone)]
+struct Steel {
+    turn: [[f32; N]; SECTIONS],
+    was: [[f32; N]; SECTIONS],
+    gave: [[f32; N]; SECTIONS],
+}
+
+impl Steel {
+    fn new(rate: f32) -> Self {
+        let mut turn = [[0.0; N]; SECTIONS];
+        for lane in 0..N {
+            // The ways are unlike each other and in no order.
+            let along = ((lane * 5) % N) as f64 / (N - 1) as f64;
+            let far = ACROSS.0 + (ACROSS.1 - ACROSS.0) * along;
+            // The rows' lateness at w is 4.443 of this over its root.
+            let many = far / (2.0 * STIFF.sqrt()) / 4.443;
+            let lowest = (2.0 * PI * STEEL_LOWEST_HZ).sqrt();
+            for (k, row) in turn.iter_mut().enumerate() {
+                let root = lowest + (k as f64 + 0.5) / (2.0 * many);
+                let half = root * root / (2.0 * rate as f64);
+                // Past the top there is nothing left to hold back, and
+                // the rest are a sample's wait each.
+                row[lane] = match half < 0.45 * PI {
+                    true => ((half.tan() - 1.0) / (half.tan() + 1.0)) as f32,
+                    false => 0.0,
+                };
+            }
+        }
+        Self {
+            turn,
+            was: [[0.0; N]; SECTIONS],
+            gave: [[0.0; N]; SECTIONS],
+        }
+    }
+
+    fn reset(&mut self) {
+        (self.was, self.gave) = ([[0.0; N]; SECTIONS], [[0.0; N]; SECTIONS]);
+    }
+
+    #[inline]
+    fn next(&mut self, mut x: [f32; N]) -> [f32; N] {
+        for k in 0..SECTIONS {
+            let (turn, was, gave) = (&self.turn[k], &mut self.was[k], &mut self.gave[k]);
+            for i in 0..N {
+                let y = turn[i] * (x[i] - gave[i]) + was[i];
+                (was[i], gave[i]) = (x[i], y);
+                x[i] = y;
+            }
+        }
+        x
+    }
+}
+
+// A sample as a converter of twelve bits has it, whose gain goes up by
+// 6 dB, up to three times, as the sound goes down. It knows no top.
+#[inline]
+fn worded(x: f32) -> f32 {
+    const STEP: f32 = 1.0 / 2048.0;
+    let fine = match x.abs() {
+        a if a >= 0.5 => 1.0,
+        a if a >= 0.25 => 0.5,
+        a if a >= 0.125 => 0.25,
+        _ => 0.125,
+    };
+    let step = STEP * fine;
+    (x / step).round() * step
+}
 
 /// How a room is set. Put to `Reverb::set` as often as once a block.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -177,6 +367,17 @@ pub struct Room {
     /// Holds what is in the loop for as long as it is set, and lets
     /// nothing more in.
     pub frozen: bool,
+    /// What it is made of. The times it rings are those of `decay` in
+    /// every one. Changed, the room goes and the new one comes, in a
+    /// twentieth of a second.
+    pub style: Style,
+    /// The plan of the room its first reflections come from, `size`
+    /// times as large as at one and with the sound `distance` off. With
+    /// none there are the room's own first echoes and no walls.
+    pub shape: Option<Shape>,
+    /// How loud those are, 1 being as loud against the sound as they
+    /// would be there.
+    pub walls: f32,
 }
 
 impl Default for Room {
@@ -187,6 +388,9 @@ impl Default for Room {
             wander: 0.5,
             distance: 1.0,
             frozen: false,
+            style: Style::Clean,
+            shape: None,
+            walls: 1.0,
         }
     }
 }
@@ -287,9 +491,12 @@ impl Bank {
         let mut moving = false;
         for (len, want) in self.len.iter_mut().zip(self.want) {
             let gap = want - *len;
-            *len = match gap.abs() < 0.01 {
+            // Never by less than a line this long can be told apart from
+            // itself, or the last half of a sample is never gone.
+            let step = (gap * GLIDE).abs().max(SLOWEST);
+            *len = match gap.abs() <= step.max(0.01) {
                 true => want,
-                false => *len + gap * GLIDE,
+                false => *len + step.copysign(gap),
             };
             moving |= *len != want;
         }
@@ -373,6 +580,8 @@ const ECHOES_AFTER: usize = 2;
 const NEAR_ECHOES: f32 = 1.4;
 const NEAR_ROOM: f32 = 0.2;
 const NEAR_EASE: f32 = 0.001;
+/// The loudest a room's walls are put, against what they would be.
+pub const MOST_WALLS: f32 = 4.0;
 // How far a bell reaches, against the ways to its two neighbours taken
 // together (their geometric mean: half the way between them where they
 // are as far off as each other), when it is given no width of its own; how far in toward
@@ -1245,10 +1454,10 @@ pub struct Reverb {
     secs: [f32; N],
     losses: [Loss; N],
     // Where each wandering line is in its wander, and its pace.
-    turn: [f32; WANDERERS],
-    pace: [f32; WANDERERS],
+    turn: [f32; N],
+    pace: [f32; N],
     // What each wandering line's allpass last gave.
-    passed: [f32; WANDERERS],
+    passed: [f32; N],
     wander: f32,
     // How loud the first echoes are and what follows them, and where
     // each is on its way to.
@@ -1256,13 +1465,27 @@ pub struct Reverb {
     near_want: [f32; 2],
     frozen: bool,
     set: Option<Room>,
+    // The rate of the host, and the most it is halved for a clean room.
+    host_rate: f32,
+    most: usize,
+    style: Style,
+    make: Make,
+    steel: Steel,
+    tops: [[Svf; 2]; 2],
+    early: Early,
+    walls: f32,
+    walls_want: f32,
+    // The room to be made once the one there is has gone, and how much
+    // of it is left.
+    next: Option<Room>,
+    veil: f32,
 }
 
 impl Reverb {
     /// A room for playing: above 64 kHz it runs at a half or a quarter
     /// of the host's rate (`HIGHEST_OWN_RATE`).
     pub fn new(host_rate: f32) -> Self {
-        Self::halving(host_rate, MOST_HALVINGS)
+        Self::halving(host_rate, PLAYING_HALVINGS)
     }
 
     /// A room for a render, which has no hurry: it runs at the host's
@@ -1273,12 +1496,8 @@ impl Reverb {
     }
 
     fn halving(host_rate: f32, most: usize) -> Self {
-        let mut halvings = 0;
-        let mut rate = host_rate;
-        while rate > HIGHEST_OWN_RATE && halvings < most {
-            rate *= 0.5;
-            halvings += 1;
-        }
+        let style = Style::default();
+        let (halvings, rate) = halved(host_rate, most, &style.make());
         let mut scatter = Scatter(0x5eed_1234);
         let room = |secs: f32| (secs * SIZE.1 * rate) as usize + 8;
         let mut step = |longest: &f32| {
@@ -1325,18 +1544,30 @@ impl Reverb {
             at: 0,
             steps,
             scatter: within,
-            lines: Bank::new(room(LOOP_SECS.1)),
+            lines: Bank::new(room(LOOP_SECS.1) + samples(2.0 * MOST_WANDER_MS, rate)),
             secs,
             losses: [Loss::default(); N],
-            turn: std::array::from_fn(|i| i as f32 / WANDERERS as f32),
-            pace: std::array::from_fn(|i| WANDER_HZ * 1.37f32.powi(i as i32) / rate),
-            passed: [0.0; WANDERERS],
+            turn: [0.0; N],
+            pace: [0.0; N],
+            passed: [0.0; N],
             wander: 0.0,
             near: [0.0, 1.0],
             near_want: [0.0, 1.0],
             frozen: false,
             set: None,
+            host_rate,
+            most,
+            style,
+            make: style.make(),
+            steel: Steel::new(rate),
+            tops: [[Svf::new(rate); 2]; 2],
+            early: Early::new(rate),
+            walls: 0.0,
+            walls_want: 0.0,
+            next: None,
+            veil: 1.0,
         };
+        reverb.become_of(style);
         reverb.set(&Room::default());
         reverb.reset();
         reverb
@@ -1347,9 +1578,45 @@ impl Reverb {
     /// in the lines is marked as gone, not cleared.
     pub fn reset(&mut self) {
         self.predelay.reset();
+        self.emptied();
+        if let Some(room) = self.next.take() {
+            self.made(&room);
+            self.emptied();
+        }
+        self.veil = 1.0;
+    }
+
+    // Its style, and all that goes by it, on its own rate.
+    fn become_of(&mut self, style: Style) {
+        (self.style, self.make) = (style, style.make());
+        (self.halvings, self.rate) = halved(self.host_rate, self.most, &self.make);
+        let (wander, rate) = (self.make.wander, self.rate);
+        self.pace = std::array::from_fn(|i| wander.hz * wander.quicker.powi(i as i32) / rate);
+        if self.make.steel {
+            self.steel = Steel::new(rate);
+        }
+        if let Some(top) = self.make.top {
+            // Butterworth's fourth order, in two.
+            for side in &mut self.tops {
+                *side = [Svf::new(rate); 2];
+                for (one, q) in side.iter_mut().zip([0.541_2, 1.306_6]) {
+                    one.set(top.min(0.45 * rate), q);
+                }
+            }
+        }
+        self.early.at_rate(rate);
+    }
+
+    // Nothing left in it, and every length where it is wanted.
+    fn emptied(&mut self) {
         self.near = self.near_want;
-        self.turn = std::array::from_fn(|i| i as f32 / WANDERERS as f32);
-        self.passed = [0.0; WANDERERS];
+        self.walls = self.walls_want;
+        self.early.reset();
+        self.steel.reset();
+        self.tops.iter_mut().flatten().for_each(Svf::reset);
+        let lines = self.make.wander.lines;
+        self.turn = std::array::from_fn(|i| (i % lines) as f32 / lines as f32);
+        self.passed = [0.0; N];
         self.down = [[Half::new(); MOST_HALVINGS]; 2];
         self.up = [[Half::new(); MOST_HALVINGS]; 2];
         self.gathered = [[0.0; 1 << MOST_HALVINGS]; 2];
@@ -1372,19 +1639,42 @@ impl Reverb {
             return;
         }
         self.set = Some(*room);
+        if room.style == self.style && self.next.is_none() {
+            return self.made(room);
+        }
+        // Another make of room. What is there has to go first, unless
+        // it has heard nothing yet.
+        self.next = Some(*room);
+        if self.lines.fresh == 0 {
+            self.reset();
+        }
+    }
+
+    fn made(&mut self, room: &Room) {
+        if room.style != self.style {
+            self.become_of(room.style);
+        }
         let size = room.size.clamp(SIZE.0, SIZE.1);
-        for step in self.steps.iter_mut().chain([&mut self.scatter]) {
-            let rate = self.rate;
-            step.lines
-                .ask(step.secs.map(|secs| (secs * size * rate).round().max(1.0)));
+        let rate = self.rate;
+        let spreads = std::iter::repeat_n(self.make.spread, STEPS).chain([1.0]);
+        let steps = self.steps.iter_mut().chain([&mut self.scatter]);
+        for (step, spread) in steps.zip(spreads) {
+            step.lines.ask(
+                step.secs
+                    .map(|secs| (secs * size * spread * rate).round().max(1.0)),
+            );
         }
         (self.wander, self.frozen) = (room.wander.clamp(0.0, 1.0), room.frozen);
         let nearer = match room.distance.is_finite() {
             true => 1.0 - room.distance.clamp(0.0, 1.0),
             false => 0.0,
         };
-        self.near_want = [NEAR_ECHOES * nearer, 1.0 - nearer * (1.0 - NEAR_ROOM)];
-        let rate = self.rate;
+        // A room with walls has their echoes near by, and not its own.
+        let echoes = match room.shape {
+            Some(_) => 0.0,
+            None => NEAR_ECHOES * nearer,
+        };
+        self.near_want = [echoes, 1.0 - nearer * (1.0 - NEAR_ROOM)];
         self.lines
             .ask(self.secs.map(|secs| (secs * size * rate).round().max(4.0)));
         // A line loses, each time round, 60 dB times the share the
@@ -1411,6 +1701,14 @@ impl Reverb {
                 break;
             }
         }
+        let plan = room.shape.map(|shape| Plan::of(shape, size, 1.0 - nearer));
+        self.walls_want = match room.walls.is_finite() {
+            true => room.walls.clamp(0.0, MOST_WALLS),
+            false => 0.0,
+        };
+        let times = [1000.0, 6000.0].map(|hz: f32| self.time_at(hz.min(0.4 * rate)));
+        self.early
+            .set(plan, |hz| if hz < 3000.0 { times[0] } else { times[1] });
     }
 
     // Every line to lose what `wants` has for it, and whether all can.
@@ -1464,7 +1762,33 @@ impl Reverb {
     #[inline]
     pub fn next(&mut self, left: f32, right: f32) -> (f32, f32) {
         let (left, right) = self.predelay.next(left, right, self.frozen);
-        self.begun(left, right)
+        if self.next.is_none() && self.veil == 1.0 {
+            return self.begun(left, right);
+        }
+        self.veiled(left, right)
+    }
+
+    // One room on its way out, or the sound on its way into the next,
+    // which would be struck by it if it were there all at once.
+    #[cold]
+    fn veiled(&mut self, left: f32, right: f32) -> (f32, f32) {
+        let step = 1000.0 / (VEIL_MS * self.host_rate);
+        let share = |veil: f32| veil * veil * (3.0 - 2.0 * veil);
+        if self.next.is_none() {
+            self.veil = (self.veil + step).min(1.0);
+            let share = share(self.veil);
+            return self.begun(left * share, right * share);
+        }
+        self.veil = (self.veil - step).max(0.0);
+        let (l, r) = self.begun(left, right);
+        let share = share(self.veil);
+        if self.veil == 0.0
+            && let Some(room) = self.next.take()
+        {
+            self.made(&room);
+            self.emptied();
+        }
+        (l * share, r * share)
     }
 
     // The room from where the sound reaches it, after the predelay.
@@ -1507,9 +1831,11 @@ impl Reverb {
             true => (0.0, 0.0),
             false => (left, right),
         };
+        let (left, right) = self.taken_in(left, right);
+        let walls = self.off_the_walls(left, right);
         let mut x: [f32; N] = std::array::from_fn(|i| if i % 2 == 0 { left } else { right });
         let mut first = (0.0, 0.0);
-        for (k, step) in self.steps.iter_mut().enumerate() {
+        for (k, step) in self.steps[..self.make.steps].iter_mut().enumerate() {
             step.lines.write(&x);
             step.lines.glide();
             let y = step.lines.read_all(0);
@@ -1518,6 +1844,14 @@ impl Reverb {
             if k == ECHOES_AFTER {
                 first = sides(&x);
             }
+        }
+        // A plate has no first echoes: what is spread is heard as it
+        // comes, as loud as each time round after it.
+        let mut at_once = (0.0, 0.0);
+        if self.make.steel {
+            x = self.steel.next(x);
+            at_once = sides(&x);
+            first = at_once;
         }
         // Round the loop: what each line gave a length ago, less its
         // loss, mixed, and back in with the diffused sound.
@@ -1533,14 +1867,19 @@ impl Reverb {
             // through the samples dulls the top a little each time
             // round, which over a long tail is a faster fall up there
             // than was asked, and a frozen room that fades.
-            let reach = self.wander * WANDER_MS * 0.001 * self.rate;
-            for k in 0..WANDERERS {
-                let i = k * (N / WANDERERS);
+            let wander = self.make.wander;
+            let reach = self.wander * wander.ms * 0.001 * self.rate;
+            for k in 0..wander.lines {
+                let i = k * (N / wander.lines);
                 self.turn[k] += self.pace[k];
                 self.turn[k] -= self.turn[k].floor();
                 let x = 2.0 * self.turn[k] - 1.0;
                 let swing = -4.0 * x * (1.0 - x.abs());
                 let back_by = self.lines.len[i] - 1.0 + (1.0 + swing) * reach;
+                if wander.jumps {
+                    back[i] = self.lines.tap(i, (back_by + 0.5) as usize);
+                    continue;
+                }
                 // A whole number of samples and a part from a half to
                 // one and a half, where the allpass is at its best.
                 let whole = (back_by - 0.5) as usize;
@@ -1584,14 +1923,75 @@ impl Reverb {
         // Far off there is the room alone, and it is what it is to
         // the last bit.
         let [echoes, room] = self.near;
-        if echoes == 0.0 {
+        if echoes == 0.0 && room == 1.0 && !self.is_dressed() {
             return (out_l * level, out_r * level);
         }
-        (
-            (out_l * room + first.0 * echoes) * level,
-            (out_r * room + first.1 * echoes) * level,
-        )
+        let out = [
+            (out_l, at_once.0, first.0, walls[0]),
+            (out_r, at_once.1, first.1, walls[1]),
+        ];
+        let [l, r] = out.map(|(out, at_once, first, wall)| {
+            let y = ((out + at_once) * room + first * echoes) * level + wall;
+            if self.make.words { worded(y) } else { y }
+        });
+        (l, r)
     }
+
+    // Whether there is more to what comes out than the loop.
+    #[inline]
+    fn is_dressed(&self) -> bool {
+        self.make.steel || self.make.words || self.early.is_on()
+    }
+
+    // The sound as this make of room takes it in.
+    #[inline]
+    fn taken_in(&mut self, left: f32, right: f32) -> (f32, f32) {
+        let mut x = [left, right];
+        if self.make.top.is_some() {
+            for (x, top) in x.iter_mut().zip(&mut self.tops) {
+                *x = top.iter_mut().fold(*x, |x, one| one.next(x).low);
+            }
+        }
+        if self.make.words {
+            x = x.map(worded);
+        }
+        (x[0], x[1])
+    }
+
+    // What comes back from the walls, where it has any.
+    #[inline]
+    fn off_the_walls(&mut self, left: f32, right: f32) -> [f32; 2] {
+        if !self.early.is_on() {
+            // Kept all the same: walls that are put up while the sound
+            // goes on have heard what came before.
+            self.early.hear(left, right);
+            return [0.0; 2];
+        }
+        if self.walls != self.walls_want {
+            self.walls += (self.walls_want - self.walls) * NEAR_EASE;
+            if (self.walls_want - self.walls).abs() < 1e-5 {
+                self.walls = self.walls_want;
+            }
+        }
+        let level = self.walls;
+        self.early.next(left, right).map(|x| x * level)
+    }
+}
+
+// How often a room of this make halves the host's rate, and what that
+// leaves it.
+fn halved(host_rate: f32, most: usize, make: &Make) -> (usize, f32) {
+    // One that is kept to a low rate is, in a render too.
+    let most = match make.highest < HIGHEST_OWN_RATE {
+        true => MOST_HALVINGS,
+        false => most,
+    };
+    let (mut halvings, mut rate) = (0, host_rate);
+    while rate > make.highest && halvings < most {
+        rate *= 0.5;
+        halvings += 1;
+    }
+    (halvings, rate)
 }
 
 // Eight channels as two sides: half to each, some turned over.
@@ -1768,14 +2168,15 @@ fn fall(
     halvings: usize,
     x: &[f32],
 ) -> f32 {
-    match halvings {
-        1 => halves[0].fall(&taps[0], x[0], x[1]),
-        _ => {
-            let a = halves[1].fall(&taps[1], x[0], x[1]);
-            let b = halves[1].fall(&taps[1], x[2], x[3]);
-            halves[0].fall(&taps[0], a, b)
+    let mut now = [0.0; 1 << MOST_HALVINGS];
+    let many = 1 << halvings;
+    now[..many].copy_from_slice(&x[..many]);
+    for k in (0..halvings).rev() {
+        for i in 0..1 << k {
+            now[i] = halves[k].fall(&taps[k], now[2 * i], now[2 * i + 1]);
         }
     }
+    now[0]
 }
 
 // One of the room's samples back up to as many as it stands for at
@@ -1788,12 +2189,11 @@ fn rise(
     y: f32,
     into: &mut [f32; 1 << MOST_HALVINGS],
 ) {
-    let (a, b) = halves[0].rise(&taps[0], y);
-    match halvings {
-        1 => (into[0], into[1]) = (a, b),
-        _ => {
-            (into[0], into[1]) = halves[1].rise(&taps[1], a);
-            (into[2], into[3]) = halves[1].rise(&taps[1], b);
+    into[0] = y;
+    for k in 0..halvings {
+        let now = *into;
+        for i in 0..1 << k {
+            (into[2 * i], into[2 * i + 1]) = halves[k].rise(&taps[k], now[i]);
         }
     }
 }
@@ -3200,6 +3600,7 @@ mod tests {
                     wander: (turn % 2) as f32,
                     distance: (turn % 5) as f32 / 4.0,
                     frozen: turn % 7 == 6,
+                    ..Room::default()
                 });
                 for _ in 0..2400 {
                     let x = scatter.next() * 2.0 - 1.0;
@@ -3482,6 +3883,346 @@ mod tests {
                 heard |= a.0 != 0.0;
             }
             assert!(heard, "{name}: nothing came");
+        }
+    }
+
+    fn styled(style: Style) -> Room {
+        Room {
+            style,
+            ..Room::default()
+        }
+    }
+
+    #[test]
+    fn in_every_style_the_room_falls_in_the_times_asked() {
+        let asked = [2.4, 2.2, 2.0, 1.5, 0.8];
+        for style in Style::ALL {
+            for wander in [0.0, 1.0] {
+                let room = Room {
+                    decay: asked.into(),
+                    wander,
+                    ..styled(style)
+                };
+                let (left, _) = rung(RATE, &room, 3.5);
+                for (hz, want) in DECAY_AT.into_iter().zip(asked) {
+                    // What a style leaves out it cannot let ring.
+                    if hz > 8000.0 && style != Style::Clean && style != Style::Plate {
+                        continue;
+                    }
+                    let took = t60(&band(&left, RATE, hz), RATE);
+                    let off = took / want - 1.0;
+                    println!("{style:?} wander {wander} at {hz}: {took:.3} of {want}");
+                    assert!(off.abs() < 0.12, "{style:?} at {hz}: {took} of {want}");
+                }
+            }
+        }
+    }
+
+    // When half of what a band gives in the first `secs` has come.
+    fn comes(sound: &[f32], rate: f32, hz: f32, secs: f32) -> f32 {
+        let power = band(&sound[..(rate * secs) as usize], rate, hz);
+        let all: f64 = power.iter().sum();
+        let mut sum = 0.0;
+        let half = power.iter().position(|p| {
+            sum += p;
+            sum > all * 0.2
+        });
+        half.unwrap() as f32 / rate * 1000.0
+    }
+
+    #[test]
+    fn across_a_plate_the_top_comes_first_and_the_bottom_last() {
+        let (plate, _) = rung(RATE, &styled(Style::Plate), 1.0);
+        let at = |hz| comes(&plate, RATE, hz, 0.06);
+        let (low, middle, high) = (at(125.0), at(1000.0), at(8000.0));
+        println!("125 Hz {low:.1} ms, 1 kHz {middle:.1} ms, 8 kHz {high:.1} ms");
+        assert!(low > middle + 4.0 && middle > high + 1.0);
+    }
+
+    #[test]
+    fn a_wave_takes_as_long_across_steel_as_it_should() {
+        for rate in [44_100.0f32, 48_000.0, 192_000.0] {
+            let steel = Steel::new(rate);
+            for lane in 0..N {
+                let far = 0.45 + 1.15 * ((lane * 5) % N) as f64 / 7.0;
+                // The group delay of each allpass, taken together.
+                let took = |hz: f64| {
+                    let w = 2.0 * PI * hz / rate as f64;
+                    let late = |row: &[f32; N]| {
+                        let a = row[lane] as f64;
+                        (1.0 - a * a) / (1.0 + 2.0 * a * w.cos() + a * a)
+                    };
+                    steel.turn.iter().map(late).sum::<f64>() / rate as f64
+                };
+                let want = |hz: f64| far / (2.0 * (STIFF * 2.0 * PI * hz).sqrt());
+                // How much later than a pitch over it each one is: all of
+                // them together may be sooner or later.
+                for hz in [80.0, 125.0, 250.0, 500.0] {
+                    let off = (took(hz) - took(1000.0)) / (want(hz) - want(1000.0)) - 1.0;
+                    assert!(off.abs() < 0.1, "{rate} lane {lane} at {hz}: {off}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_plate_is_dense_from_the_first_moment() {
+        let dense = |style, from: f32, to: f32| {
+            let (left, _) = rung(RATE, &styled(style), 0.2);
+            let at = |ms: f32| (ms * 0.001 * RATE) as usize;
+            density(&left[at(from)..at(to)])
+        };
+        let first = |style| {
+            let (left, _) = rung(RATE, &styled(style), 0.3);
+            let most = left.iter().fold(0.0f32, |a, x| a.max(x.abs()));
+            let at = left.iter().position(|x| x.abs() > 0.05 * most).unwrap();
+            at as f32 / RATE * 1000.0
+        };
+        let (plate, clean) = (first(Style::Plate), first(Style::Clean));
+        println!("begins: plate {plate:.1} ms, clean {clean:.1} ms");
+        assert!(plate < 10.0 && clean > 20.0);
+        let now = dense(Style::Plate, 15.0, 45.0);
+        println!("dense from 15 ms: {now:.2}");
+        assert!(now > 0.8);
+    }
+
+    // How loud a stretch is from one pitch up, in dB against all of it.
+    fn over(sound: &[f32], rate: f32, hz: f32) -> f64 {
+        let mut high = [Svf::new(rate); 10];
+        high.iter_mut().for_each(|one| one.set(hz, 0.8));
+        let all: f64 = sound.iter().map(|x| (*x as f64).powi(2)).sum();
+        let above: f64 = sound
+            .iter()
+            .map(|x| (high.iter_mut().fold(*x, |x, one| one.next(x).high) as f64).powi(2))
+            .sum();
+        10.0 * (above / all).log10()
+    }
+
+    #[test]
+    fn an_old_box_has_no_more_top_than_it_had() {
+        let level = |style, rate: f32, hz| {
+            let room = Room {
+                decay: [1.0; BANDS].into(),
+                ..styled(style)
+            };
+            let (left, _) = rung(rate, &room, 0.6);
+            over(&left, rate, hz)
+        };
+        for rate in [44_100.0, 48_000.0, 96_000.0, 192_000.0] {
+            let [seventies, clean] =
+                [Style::Seventies, Style::Clean].map(|style| level(style, rate, 15_000.0));
+            println!("{rate}: over 15 kHz, seventies {seventies:.1} dB, clean {clean:.1}");
+            assert!(seventies < clean - 30.0, "{rate}: {seventies} {clean}");
+        }
+        let [eighties, clean] =
+            [Style::Eighties, Style::Clean].map(|style| level(style, RATE, 18_000.0));
+        println!("over 18 kHz, eighties {eighties:.1} dB, clean {clean:.1}");
+        assert!(eighties < clean - 6.0);
+    }
+
+    #[test]
+    fn the_seventies_have_the_grain_of_their_converters_and_are_silent_in_silence() {
+        for (x, want) in [(0.0f32, 0.0), (1.0, 1.0), (0.3, 0.3), (-0.01, -0.01)] {
+            assert!((worded(x) - want).abs() <= 0.5 / 2048.0 * x.abs().max(0.125) * 2.0);
+        }
+        // How far under a tone what is made of it is.
+        for level in [0.9f32, 0.3, 0.1] {
+            let (mut own, mut made) = (0.0f64, 0.0f64);
+            for i in 0..48_000 {
+                let x = level * (i as f32 * 0.071_3).sin();
+                own += (x as f64).powi(2);
+                made += ((worded(x) - x) as f64).powi(2);
+            }
+            let db = 10.0 * (made / own).log10();
+            println!("at {level}: {db:.1} dB");
+            assert!((-90.0..-66.0).contains(&db), "{db}");
+        }
+        let mut reverb = Reverb::new(RATE);
+        reverb.set(&styled(Style::Seventies));
+        for _ in 0..48_000 {
+            assert_eq!(reverb.next(0.0, 0.0), (0.0, 0.0));
+        }
+    }
+
+    // How much of a held tone's room is more than about 5 Hz off its
+    // pitch, in dB, once it is well under way.
+    fn bent(style: Style, wander: f32) -> f64 {
+        let mut reverb = Reverb::new(RATE);
+        reverb.set(&Room {
+            wander,
+            ..styled(style)
+        });
+        let (mut held, mut all) = (0.0f64, 0.0f64);
+        let (mut c, mut s) = (0.0f64, 0.0f64);
+        for i in 0..5 * 48_000 {
+            let turn = 2.0 * PI * 1000.0 * i as f64 / RATE as f64;
+            let x = 0.25 * turn.sin() as f32;
+            let y = reverb.next(x, x).0 as f64;
+            if i < 3 * 48_000 {
+                continue;
+            }
+            (c, s, all) = (c + y * turn.cos(), s + y * turn.sin(), all + y * y);
+            if (i + 1) % 4800 == 0 {
+                held += 2.0 * (c * c + s * s) / 4800.0;
+                (c, s) = (0.0, 0.0);
+            }
+        }
+        10.0 * ((all - held).max(1e-12) / all).log10()
+    }
+
+    #[test]
+    fn the_old_boxes_bend_far_more_than_a_clean_room_and_not_at_all_when_told_not_to() {
+        let clean = bent(Style::Clean, 0.5);
+        for style in [Style::Seventies, Style::Eighties] {
+            let (moved, still) = (bent(style, 0.5), bent(style, 0.0));
+            println!("{style:?}: {moved:.1} dB moved, {still:.1} still, clean {clean:.1}");
+            assert!(moved > clean + 6.0, "{style:?}: {moved} against {clean}");
+            assert!(still < -60.0, "{style:?}: {still}");
+        }
+    }
+
+    #[test]
+    fn a_change_of_style_or_shape_does_not_click_whatever_the_rate() {
+        for rate in [44_100.0f32, 48_000.0, 96_000.0, 192_000.0] {
+            // The steepest step of a low tone's room, from one to the
+            // other half way.
+            let step = |first: &Room, then: &Room| {
+                let mut reverb = Reverb::new(rate);
+                reverb.set(first);
+                let (mut last, mut worst) = (0.0f32, 0.0f32);
+                for i in 0..(1.4 * rate) as usize {
+                    if i == (0.5 * rate) as usize {
+                        reverb.set(then);
+                    }
+                    // Faded in, so that what it is held to is the tone.
+                    let along = (i as f32 / (0.1 * rate)).min(1.0);
+                    let x = (i as f32 * 2.0 * std::f32::consts::PI * 150.0 / rate).sin();
+                    let y = reverb.next(0.3 * along * x, 0.3 * along * x).0;
+                    worst = worst.max((y - last).abs());
+                    last = y;
+                }
+                worst
+            };
+            let clean = Room::default();
+            let walled = Room {
+                shape: Some(Shape::Fan),
+                ..clean
+            };
+            let olds = [Style::Plate, Style::Seventies, Style::Eighties].map(styled);
+            for room in olds.iter().chain([&walled]) {
+                let still = step(&clean, &clean).max(step(room, room));
+                let moved = step(&clean, room).max(step(room, &clean));
+                assert!(
+                    moved < 1.5 * still,
+                    "{rate} {:?}: {moved} of {still}",
+                    room.style
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn through_every_style_and_back_a_room_is_what_it_was() {
+        let mut reverb = Reverb::new(96_000.0);
+        let click = |reverb: &mut Reverb| -> Vec<(f32, f32)> {
+            reverb.reset();
+            (0..48_000)
+                .map(|i| reverb.next(if i == 0 { 1.0 } else { 0.0 }, 0.0))
+                .collect()
+        };
+        for shape in [None, Some(Shape::Long)] {
+            let first = Style::ALL.map(|style| {
+                reverb.set(&Room {
+                    shape,
+                    ..styled(style)
+                });
+                click(&mut reverb)
+            });
+            for (style, first) in Style::ALL.into_iter().zip(first).rev() {
+                let mut fresh = Reverb::new(96_000.0);
+                for reverb in [&mut reverb, &mut fresh] {
+                    reverb.set(&Room {
+                        shape,
+                        ..styled(style)
+                    });
+                    assert!(click(reverb) == first, "{style:?} {shape:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn walls_fill_the_time_before_the_room_and_leave_the_rest_alone() {
+        let ring = |shape| {
+            let room = Room {
+                shape,
+                wander: 0.0,
+                ..Room::default()
+            };
+            rung(RATE, &room, 1.5)
+        };
+        let (bare, walled) = (ring(None), ring(Some(Shape::Box)));
+        let (before, after) = (
+            power_db(&walled, 0.0, 0.04) - power_db(&bare, 0.0, 0.04),
+            power_db(&walled, 0.4, 1.4) - power_db(&bare, 0.4, 1.4),
+        );
+        println!("first 40 ms {before:+.1} dB, after 0.4 s {after:+.3} dB");
+        assert!(before > 6.0 && after.abs() < 0.05);
+    }
+
+    #[test]
+    fn frozen_in_every_style_the_room_holds() {
+        for style in Style::ALL {
+            let mut reverb = Reverb::new(RATE);
+            let room = styled(style);
+            reverb.set(&room);
+            let mut noise = Scatter(7);
+            let mut ring = |reverb: &mut Reverb, secs: f32, loud: f32| {
+                let many = (secs * RATE) as usize;
+                let power: f64 = (0..many)
+                    .map(|_| {
+                        let x = (noise.next() - 0.5) * loud;
+                        (reverb.next(x, x).0 as f64).powi(2)
+                    })
+                    .sum();
+                10.0 * (power / many as f64).log10()
+            };
+            ring(&mut reverb, 1.0, 0.5);
+            reverb.set(&Room {
+                frozen: true,
+                ..room
+            });
+            ring(&mut reverb, 0.5, 0.5);
+            let first = ring(&mut reverb, 2.0, 0.5);
+            ring(&mut reverb, 20.0, 0.5);
+            let last = ring(&mut reverb, 2.0, 0.5);
+            println!("{style:?}: {first:.2} dB, {last:.2} later");
+            assert!((first - last).abs() < 0.5, "{style:?}: {first} to {last}");
+        }
+    }
+
+    #[test]
+    fn a_room_of_another_size_gets_there_and_is_then_as_one_that_began_so() {
+        for rate in [44_100.0f32, 48_000.0, 96_000.0, 192_000.0] {
+            let mut reverb = Reverb::whole(rate);
+            for size in [2.0, 0.25, 1.003, 1.9] {
+                reverb.set(&Room {
+                    size,
+                    ..Room::default()
+                });
+                (0..(0.8 * rate) as usize).for_each(|_| {
+                    reverb.next(0.0, 0.0);
+                });
+                let steps = reverb.steps.iter().chain([&reverb.scatter]);
+                let banks = steps.map(|step| &step.lines).chain([&reverb.lines]);
+                for (k, bank) in banks.enumerate() {
+                    assert!(
+                        !bank.moving,
+                        "{rate} size {size}: bank {k} is still on its way"
+                    );
+                    assert_eq!(bank.len, bank.want);
+                }
+            }
         }
     }
 }

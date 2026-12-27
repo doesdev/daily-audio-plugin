@@ -6,7 +6,7 @@
 //! an even mix, then the room alone. Each pitch file is the sung
 //! phrase as it is and then moved.
 
-use kit_dsp::{Decay, Reverb, Room, Shift};
+use kit_dsp::{Decay, Reverb, Room, Shape, Shift, Style};
 use kit_test::{signals, wav};
 use std::path::PathBuf;
 
@@ -70,6 +70,16 @@ fn moved(sound: &[f32], ratio: f32) -> Vec<f32> {
         .collect()
 }
 
+// A room heard from near enough for its walls to be told apart.
+fn walls(shape: Shape) -> Room {
+    Room {
+        distance: 0.4,
+        decay: [1.6, 1.5, 1.4, 1.1, 0.6].into(),
+        shape: Some(shape),
+        ..Room::default()
+    }
+}
+
 fn main() -> std::io::Result<()> {
     let out = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| ".".to_string()));
     std::fs::create_dir_all(&out)?;
@@ -118,6 +128,33 @@ fn main() -> std::io::Result<()> {
                 ..Room::default()
             },
         ),
+        (
+            "plate",
+            Room {
+                decay: [2.4, 2.4, 2.2, 1.6, 0.8].into(),
+                style: Style::Plate,
+                ..Room::default()
+            },
+        ),
+        (
+            "seventies",
+            Room {
+                style: Style::Seventies,
+                ..Room::default()
+            },
+        ),
+        (
+            "eighties",
+            Room {
+                style: Style::Eighties,
+                ..Room::default()
+            },
+        ),
+        ("walls-box", walls(Shape::Box)),
+        ("walls-long", walls(Shape::Long)),
+        ("walls-fan", walls(Shape::Fan)),
+        ("walls-round", walls(Shape::Round)),
+        ("walls-passage", walls(Shape::Passage)),
     ];
     let voice = signals::sung(RATE);
     for (name, room) in &rooms {
