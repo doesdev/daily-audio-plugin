@@ -6633,13 +6633,14 @@ test('a plugin\'s own header pieces take fewer words before a tool goes', async 
     assert.true(await folded(tab, true))
     assert.false(await tab.evaluate(seen('.kit-long')))
     assert.true(await tab.evaluate(seen('.kit-short')))
-    // The tempo stays, and undo with it: the words went first.
+    // The tempo stays, and every tool after it: the words went first.
+    assert.is(await tab.evaluate(fold), 'tight full density theme own')
     assert.true(await tab.evaluate(seen('.kit-clock-tempo')))
     assert.false(await tab.evaluate(seen('.kit-clock-place')))
     assert.true(await tab.evaluate(seen('.kit-undo')))
     const header = 'document.querySelector(".kit-header")'
     assert.true(await tab.evaluate(`${header}.scrollWidth <= ${header}.clientWidth + 1`))
-  }, [960, 640])
+  }, [1200, 640])
 })
 
 test('a header with more than its window holds folds away what Settings has',
