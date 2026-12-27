@@ -3189,6 +3189,68 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 /* Putting an equaliser away is the last thing in the foot. */
 .kit-eq-done { order: 3; flex: none; }
 
+/* ---- a limiter's picture (limit.js): what is pressed on it stands in
+   its own lines of words and is no taller than they are. Each takes a
+   press a little past what is seen, so it is no harder to hit than it
+   has to be. */
+
+.kit-limit {
+  flex: 1 1 0;
+  min-width: 0;
+  position: relative;
+  display: flex;
+}
+
+.kit-limit-moment {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.kit-limit-lengths {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  display: flex;
+}
+
+.kit-limit-lengths button,
+.kit-limit-most {
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--g-soft);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.kit-limit-most { position: absolute; }
+.kit-limit-most::before { content: ''; position: absolute; inset: -6px -8px; }
+
+/* On the line of words at the foot, and of its size. */
+.kit-limit-lengths button {
+  position: relative;
+  height: 12px;
+  min-width: 36px;
+  font-size: 11px;
+  line-height: 12px;
+  text-align: right;
+}
+
+.kit-limit-lengths button::before {
+  content: '';
+  position: absolute;
+  inset: -10px -4px -14px 4px;
+}
+
+.kit-limit button:hover { color: var(--g-ink); }
+.kit-limit-lengths button[aria-pressed='true'] {
+  color: var(--g-ink);
+  font-weight: 500;
+}
+
 /* ---- how a ceiling is held (limit.js): a line of four notches for
    what is played and one for a file, each with its cost and its lever
    under it, and a link between them, as the owner chose on the design

@@ -195,7 +195,7 @@ impl Plugin for KitLimiter {
         meter(37, "middle_out", "Middle out"),
         meter(38, "top_in", "Top in"),
         meter(39, "top_out", "Top out"),
-        meter(40, "taken", "Caught"),
+        meter(40, "taken", "Caught").dips(),
         meter(41, "lean_low", "Low lean"),
         meter(42, "lean_middle", "Middle lean"),
         meter(43, "lean_top", "Top lean"),

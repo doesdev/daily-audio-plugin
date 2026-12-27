@@ -875,7 +875,7 @@ impl<P: Plugin> Runner<P> {
         if let Some(scope) = &self.scope {
             for (i, (row, told)) in P::METERS.iter().zip(&self.meters).enumerate() {
                 if row.is_level() {
-                    scope.level(i, *told);
+                    scope.level(i, row, *told);
                 }
             }
         }

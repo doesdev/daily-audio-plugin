@@ -13,7 +13,7 @@ import {
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
 import {
-  FILES, PARAMS, SCENES, SENDS, SONGS, TAKEN, openGallery, withGallery
+  FILES, LIMITED, PARAMS, SCENES, SENDS, SONGS, TAKEN, openGallery, withGallery
 } from '../../scripts/gallery.js'
 import { STEPS, crowded, sound } from '../../scripts/shots.js'
 
@@ -4644,3 +4644,253 @@ test('a header with room for its tools hides none of them', async (assert) => {
   })
 })
 
+
+// ---- a limiter's picture (limit.js)
+
+const LIMIT_AT = {
+  length: '.kit-limit-lengths button',
+  most: '.kit-limit-most',
+  moment: '.kit-limit-moment'
+}
+// A reading of the gallery's limiter, `at` ms in: what came to it and
+// what went on, as the host sends them.
+const limited = (at, came, went) => [{
+  type: 'meters', at, levels: [went, came], levelTexts: ['', '']
+}]
+const momentRead = (tab) => tab.evaluate(
+  `document.querySelector('${LIMIT_AT.moment}').getAttribute('aria-valuetext')`)
+const lengthNow = (tab) => tab.evaluate(
+  `[...document.querySelectorAll('${LIMIT_AT.length}')]
+    .filter((el) => el.ariaPressed === 'true').map((el) => el.textContent)
+    .join(' ')`)
+const drawn = (tab) => tab.evaluate(`new Promise((r) =>
+  requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`)
+// The pointer itself, over a share of the picture.
+const overPicture = async (tab, fx, fy) => {
+  const point = await tab.evaluate(`(() => {
+    const r = document.querySelector('.kit-limit').getBoundingClientRect()
+    return { x: r.left + ${fx} * r.width, y: r.top + ${fy} * r.height }
+  })()`)
+  await tab.send('Input.dispatchMouseEvent',
+    { type: 'mouseMoved', ...point, button: 'none', buttons: 0 })
+  await drawn(tab)
+}
+
+test('how long the picture is is chosen by a click or a key, kept, and said to the host', async (
+  assert
+) => {
+  await onGallery('limit', LIMITED, async (tab) => {
+    assert.is(await lengthNow(tab), '4 s')
+    await click(tab, { sel: LIMIT_AT.length, text: '30 s' })
+    assert.is(await lengthNow(tab), '30 s')
+    assert.is(await tab.evaluate('localStorage.getItem("kit-past")'), '30 s')
+    for (const [key, text] of [['Enter', '10 s'], [' ', '4 s']]) {
+      await tab.evaluate(`window.find({
+        sel: '${LIMIT_AT.length}', text: '${text}' }).focus() ?? true`)
+      await STEPS.key(tab, [key])
+      assert.is(await lengthNow(tab), text)
+    }
+    // No setting is moved by it: all the host hears is the choice.
+    assert.deepEqual(await posted(tab), ['30 s', '10 s', '4 s'].map((value) =>
+      ({ type: 'choice', key: 'past', value })))
+
+    // Chosen in another editor, it is followed and not said back.
+    await STEPS.tell(tab, [{ type: 'choices', values: { past: '10 s' } }])
+    assert.is(await lengthNow(tab), '10 s')
+    assert.is((await posted(tab)).filter(({ key }) => key === 'past').length, 3)
+  })
+})
+
+test('a longer picture holds what a shorter one has let go of', async (
+  assert
+) => {
+  await onGallery('limit', [], async (tab) => {
+    // One loud moment, then twenty seconds a good deal quieter.
+    await STEPS.tell(tab, limited(0, 0.95, 0.9))
+    await STEPS.told(tab, [Array.from({ length: 426 }, (_, i) =>
+      limited(47 * (i + 1), 0.5 + (i % 2) / 100, 0.5)[0])])
+    const oldest = async (length) => {
+      await click(tab, { sel: LIMIT_AT.length, text: length })
+      await tab.evaluate(
+        `document.querySelector('${LIMIT_AT.moment}').focus() ?? true`)
+      await STEPS.key(tab, ['Home'])
+      await drawn(tab)
+      return momentRead(tab)
+    }
+    assert.is(await oldest('4 s'),
+      'Ceiling, 4.0 s back, in -29.4 dB, out -30.0 dB, 0.6 dB taken')
+    assert.is(await oldest('30 s'), 'Ceiling, 29.8 s back, nothing heard')
+    // By the clock the loud one is 20 seconds back, though there were
+    // only 427 readings, which would be 14 at thirty a second.
+    const back = async (steps) => {
+      for (let i = 0; i < steps; i++) await STEPS.key(tab, ['ArrowRight'])
+      await drawn(tab)
+      return momentRead(tab)
+    }
+    const heard = await back(49)
+    assert.is(heard, 'Ceiling, 20.0 s back, in -3.0 dB, out -6.0 dB, 3.0 dB taken')
+  })
+})
+
+test('the most that was taken is kept until it is pressed, by pointer or by key', async (
+  assert
+) => {
+  const words = (tab) => text(tab, LIMIT_AT.most)
+  await onGallery('limit', [], async (tab) => {
+    assert.true(await tab.evaluate(
+      `document.querySelector('${LIMIT_AT.most}').hidden`))
+    await STEPS.tell(tab, limited(0, 0.95, 0.9))
+    // Long after it has gone from any picture.
+    await STEPS.tell(tab, limited(60000, 0.6, 0.58))
+    await drawn(tab)
+    assert.is(await words(tab), '3.0 dB at most')
+
+    for (const [i, start] of [
+      () => click(tab, LIMIT_AT.most),
+      ...['Enter', ' '].map((key) => async () => {
+        await tab.evaluate(
+          `document.querySelector('${LIMIT_AT.most}').focus() ?? true`)
+        await STEPS.key(tab, [key])
+      })
+    ].entries()) {
+      await start()
+      assert.is(await words(tab), '0.0 dB at most')
+      await STEPS.tell(tab, limited(60100 + i * 100, 0.7, 0.68 - i / 100))
+      assert.is(await words(tab), `${(1.2 + i * 0.6).toFixed(1)} dB at most`)
+    }
+    assert.is(await tab.evaluate(
+      `document.querySelector('${LIMIT_AT.most}').ariaLabel`),
+    'The most taken: 2.4 dB. Start again')
+    // It moved no setting and began no drag of the picture's.
+    assert.deepEqual(await posted(tab), [])
+  })
+})
+
+test('pointing at the picture reads that moment, and it stands still for it', async (
+  assert
+) => {
+  await onGallery('limit', LIMITED, async (tab) => {
+    assert.is(await momentRead(tab), 'now')
+    await overPicture(tab, 0.5, 0.4)
+    const said = await momentRead(tab)
+    assert.true(/^Ceiling, 2\.0 s back, in -\d+\.\d dB, out -\d+\.\d dB, /
+      .test(said), said)
+
+    // The sound goes on under it: what is read does not.
+    await STEPS.tell(tab, limited(214 * 47, 0.99, 0.5))
+    await STEPS.tell(tab, limited(214 * 47 + 900, 0.98, 0.5))
+    await drawn(tab)
+    assert.is(await momentRead(tab), said)
+    // Nor is the most that was taken missed meanwhile.
+    assert.is(await text(tab, LIMIT_AT.most), '29.4 dB at most')
+
+    await overPicture(tab, 0.5, 0.85)
+    assert.true((await momentRead(tab)).startsWith('Taken, 2.0 s back, in'))
+    await STEPS.away(tab)
+    await drawn(tab)
+    assert.is(await momentRead(tab), 'now')
+    await overPicture(tab, 0.999, 0.4)
+    assert.is(await momentRead(tab),
+      'Ceiling, 0.0 s back, in -1.2 dB, out -30.0 dB, 28.8 dB taken')
+  })
+})
+
+test('the arrow keys read what the pointer can, and Escape goes back to now', async (
+  assert
+) => {
+  await onGallery('limit', LIMITED, async (tab) => {
+    await tab.evaluate(
+      `document.querySelector('${LIMIT_AT.moment}').focus() ?? true`)
+    // Having the keyboard is not reading: the picture goes on.
+    assert.is(await momentRead(tab), 'now')
+    const cases = [
+      ['ArrowLeft', {}, 'Ceiling, 0.0 s back'],
+      ['ArrowLeft', { shift: true }, 'Ceiling, 0.3 s back'],
+      ['ArrowDown', {}, 'Taken, 0.3 s back'],
+      ['ArrowDown', {}, 'Taken, 0.3 s back'],
+      ['ArrowRight', {}, 'Taken, 0.3 s back'],
+      ['Home', {}, 'Taken, 4.0 s back'],
+      ['ArrowUp', {}, 'Ceiling, 4.0 s back'],
+      ['End', {}, 'Ceiling, 0.0 s back']
+    ]
+    for (const [key, held, starts] of cases) {
+      await STEPS.key(tab, [key, held])
+      await drawn(tab)
+      const said = await momentRead(tab)
+      assert.true(said.startsWith(starts), `${key}: ${said}`)
+    }
+    await STEPS.key(tab, ['Escape'])
+    await drawn(tab)
+    assert.is(await momentRead(tab), 'now')
+    assert.deepEqual(await posted(tab), [])
+    // The next one is the host's.
+    await STEPS.key(tab, ['Escape'])
+    assert.is(types(await posted(tab)), 'blur')
+  })
+})
+
+test('dragging the picture still moves its setting, with nothing read meanwhile', async (
+  assert
+) => {
+  await onGallery('limit', LIMITED, async (tab) => {
+    await overPicture(tab, 0.5, 0.4)
+    assert.not(await momentRead(tab), 'now')
+    await STEPS.drag(tab, ['.kit-limit', 20])
+    await drawn(tab)
+    assert.is(await momentRead(tab), 'now')
+    const sent = await posted(tab)
+    assert.is(sent[0].type, 'begin')
+    assert.is(sent.at(-1).type, 'end')
+  })
+})
+
+test('nothing on a limiter\'s picture moves as it is pointed at or read', async (
+  assert
+) => {
+  const boxes = `['.kit-limit', '${LIMIT_AT.most}', '.kit-limit-lengths',
+    '.kit-sheet', '.kit-foot'].map((sel) => {
+    const r = document.querySelector(sel).getBoundingClientRect()
+    return [sel, r.left, r.top, sel === '${LIMIT_AT.most}' ? 0 : r.width]
+      .join(' ')
+  }).join('; ')`
+  await onGallery('limit', LIMITED, async (tab) => {
+    const before = await tab.evaluate(boxes)
+    for (const [fx, fy] of [[0.5, 0.4], [0.2, 0.85], [0.1, 0.7]]) {
+      await overPicture(tab, fx, fy)
+      assert.is(await tab.evaluate(boxes), before, `${fx} ${fy}`)
+    }
+    for (const length of ['30 s', '10 s']) {
+      await click(tab, { sel: LIMIT_AT.length, text: length })
+      await drawn(tab)
+      assert.is(await tab.evaluate(boxes), before, length)
+    }
+  })
+})
+
+test('while the sound rests the picture holds it, and while it was stopped there is nothing', async (
+  assert
+) => {
+  const gone = (seconds) => [{
+    type: 'signal',
+    rate: 48000,
+    scale: 16384,
+    input: [0],
+    output: [0],
+    at: seconds * 48000
+  }]
+  const cases = [
+    // How much sound went by in two seconds, and what is one back.
+    [2, 'Ceiling, 1.0 s back, in -6.0 dB, out -6.0 dB, nothing taken'],
+    [0, 'Ceiling, 1.0 s back, nothing heard']
+  ]
+  for (const [ran, said] of cases) {
+    await onGallery('limit', [], async (tab) => {
+      await STEPS.tell(tab, gone(5))
+      await STEPS.tell(tab, limited(0, 0.9, 0.9))
+      await STEPS.tell(tab, gone(5 + ran))
+      await STEPS.tell(tab, limited(2000, 0.8, 0.8))
+      await overPicture(tab, 1 - 30.5 / 120, 0.4)
+      assert.is(await momentRead(tab), said)
+    })
+  }
+})

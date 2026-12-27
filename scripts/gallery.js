@@ -390,7 +390,10 @@ export const withGallery = async (fn) => {
   const site = mkdtempSync(join(tmpdir(), 'kit-gallery-'))
   try {
     mkdirSync(join(site, 'kit'))
-    ;['kit.js', 'kit.css', 'look.css', 'fonts.css'].forEach((file) =>
+    const files = [
+      'kit.js', 'limit.js', 'kit.css', 'look.css', 'fonts.css'
+    ]
+    files.forEach((file) =>
       cpSync(join(UI, file), join(site, 'kit', file)))
     cpSync(join(UI, 'index.html'), join(site, 'index.html'))
     cpSync(join(UI, 'gallery', 'main.js'), join(site, 'main.js'))
@@ -409,6 +412,16 @@ export const openGallery = (browser, site, scene) => {
   const url = writeScene(site, scene.name, said, scene.theme)
   return openScene(browser, `${url}?page=${scene.page ?? 'main'}`, scene, size)
 }
+
+// Ten seconds of a loud drum into a limiter, as a host says them, a
+// reading every 47 ms: what comes in on the input's meter and what goes
+// on, held at -6 dB, on the level's.
+export const LIMITED = [['told', Array.from({ length: 214 }, (_, i) => {
+  const hit = 0.98 - (i % 11) * 0.028 - (i % 44 > 32 ? 0.05 : 0)
+  const levels = [Math.min(hit, 0.9), hit]
+  const levelTexts = levels.map((level) => `${Math.round(level * 60 - 60)} dB`)
+  return { type: 'meters', at: i * 47, levels, levelTexts }
+})]]
 
 const DRIVE = '[data-key="drive"]'
 // The equaliser's page is laid out larger, as its boards are.
@@ -915,6 +928,18 @@ export const SCENES = [
       ['menu', '[data-key="drive"] .kit-scrub'],
       ['click', { sel: '.kit-pop button', text: 'Link Drive with other instances' }],
       ['away']
+    ]
+  },
+  // A limiter's picture: as it opens, ten seconds long, and read at a
+  // moment by pointing at it.
+  { name: 'limit', page: 'limit', steps: LIMITED },
+  {
+    name: 'limit-read',
+    page: 'limit',
+    steps: [
+      ...LIMITED,
+      ['click', { sel: '.kit-limit-lengths button', text: '10 s' }],
+      ['pointAt', '.kit-limit', [0.62, 0.4]]
     ]
   },
   { name: 'lists', page: 'lists', steps: [['click', '.kit-chooser']] },

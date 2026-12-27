@@ -1,17 +1,19 @@
 // Kit Limiter's editor. The glass shows what the three bands do: each
-// as it came in, dim, and as it went on, solid, over the last four
-// seconds, with the mark its gain rides it towards dashed across it,
+// as it came in, dim, and as it went on, solid, over the last 4, 10 or
+// 30 seconds, with the mark its gain rides it towards dashed across it,
 // and in words where it now sits in the balance against where it came
-// in. Under them, what the catch took after the bands; or with Catch
-// off, how far over the ceiling the sound goes on, in yellow, since
-// something else has to hold it.
+// in. Under them, what the catch took after the bands, with a thin line
+// at the most it has taken, and that in words; or with Catch off, how
+// far over the ceiling the sound goes on, in yellow, since something
+// else has to hold it.
 
 import {
-  mount, glass, header, stage, levelled, meter, picture, sheet, groups,
-  choice, control, menu, foot, TRAIL
+  mount, glass, header, stage, levelled, meter, sheet, groups, choice,
+  control, menu, foot
 } from './kit/kit.js'
 import {
-  RIDDEN, dbOf, footWords, rideLane, takenHang, wordsAt
+  RIDDEN, footWords, laneRead, limitPicture, rideLane, takenHang, tookOf,
+  wordsAt
 } from './kit/limit.js'
 
 // The most over the ceiling that is told, in dB (`OVER_DB`).
@@ -26,7 +28,7 @@ const HOW = ['nothing catches it here', 'caught by the sample',
 // What goes on over the ceiling, standing on its line.
 const overStand = (pen, box, over) => {
   const { ctx } = pen
-  const step = (box.right - box.left) / TRAIL
+  const step = (box.right - box.left) / pen.columns
   const wide = Math.max(1.5, step * 0.66)
   ctx.strokeStyle = pen.soft
   ctx.lineWidth = 1
@@ -56,7 +58,12 @@ const strip = (ui, pen, box, playing) => {
     { right: true, color: held ? pen.accent : color })
   const inside = { ...box, top: box.top + 18 }
   if (how === 0) {
-    const over = playing ? pen.trail(ui.m.over) : []
+    const over = playing ? pen.past(ui.m.over) : []
+    laneRead(pen, 'Ceiling', inside, over.length, (i) => over[i] === null
+      ? ['nothing heard']
+      : [over[i] * OVER_DB > 0.05
+          ? `${(over[i] * OVER_DB).toFixed(1)} dB over`
+          : 'not over'])
     const most = Math.max(0, ...over) * OVER_DB
     words(ceiling, pen.soft)
     if (most > 0.05) {
@@ -66,16 +73,22 @@ const strip = (ui, pen, box, playing) => {
     overStand(pen, inside, over)
     return
   }
-  const trail = playing ? pen.trail(ui.m.taken) : []
-  const now = trail.length ? -dbOf(trail[trail.length - 1]) : 0
+  if (playing) pen.mostAt(box.left + name + 8, box.top + 12, 'off at most')
+  const now = playing ? tookOf(ui.m.taken.value) : 0
   words(now > 0.05 ? `${now.toFixed(1)} dB off now; ${ceiling}` : ceiling,
     pen.soft)
-  takenHang(pen, inside, trail, { held })
+  const taken = playing ? pen.past(ui.m.taken, { least: true }) : []
+  takenHang(pen, inside, taken, {
+    name: 'Ceiling',
+    came: pen.past(ui.m.input),
+    went: pen.past(ui.m.level),
+    held
+  })
 }
 
 const draw = (ui) => (pen) => {
   const { width, height } = pen
-  const playing = pen.trail(ui.m.input).some((f) => f > 0)
+  const playing = pen.past(ui.m.input).some((f) => f > 0)
   const [below, stripTall, gap] = [16, 42, 8]
   const tall = (height - below - stripTall - 4 * gap) / 3
   RIDDEN.forEach((_, band) => {
@@ -132,12 +145,14 @@ mount((ui) => {
         levelled(ui,
           meter(ui.m.input, { title: 'In' }),
           meter(ui.m.level, { title: 'Out' })),
-        picture(ui, draw(ui), {
-          label: 'The sound in three bands over the last four seconds: ' +
-            'each as it came in, dim, and as it went on, solid, with the ' +
+        limitPicture(ui, draw(ui), {
+          label: 'The sound in three bands over the last seconds: each ' +
+            'as it came in, dim, and as it went on, solid, with the ' +
             'mark its gain rides it towards, dashed, and where it now ' +
-            'sits in the balance; under them what the ceiling took, or ' +
-            'how far over it the sound goes on. Drag up or down for Ride',
+            'sits in the balance; under them what the ceiling took and ' +
+            'the most of it, or how far over it the sound goes on. Drag ' +
+            'up or down for Ride',
+          taken: (at) => tookOf(at(ui.m.taken)),
           drag: { y: p.ride }
         }))),
     sheet(tabs, body, foot(ui, choice(p.hear, { ui })))

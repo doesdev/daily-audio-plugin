@@ -46,6 +46,9 @@ pub struct Param {
     /// For a range: what it is called at its lowest value, where that
     /// is not a number but the thing being off. Empty for none.
     pub floor: &'static str,
+    /// For a level meter: whether it is a gain, which is news when it
+    /// falls (`Param::dips`).
+    pub dips: bool,
 }
 
 const OFF_ON: [&str; 2] = ["Off", "On"];
@@ -77,6 +80,7 @@ pub const fn range(
         kind,
         default,
         floor: "",
+        dips: false,
     }
 }
 
@@ -99,6 +103,7 @@ pub const fn list(
         kind: Kind::List(choices),
         default: default as f64,
         floor: "",
+        dips: false,
     }
 }
 
@@ -871,6 +876,7 @@ pub const fn meter(id: u32, key: &'static str, title: &'static str) -> Param {
         kind: Kind::Level,
         default: 0.0,
         floor: "",
+        dips: false,
     }
 }
 
@@ -981,6 +987,28 @@ impl Param {
             Kind::Range { lo, hi, step, .. } if step > 0.0 => ((hi - lo) / step).round() as i32,
             Kind::Range { .. } | Kind::Level | Kind::Fraction => 0,
         }
+    }
+
+    /// For a level meter that tells a gain, such as what a ceiling
+    /// takes off: of several readings between two looks it is the least
+    /// that is shown, where any other level shows the loudest. Without
+    /// it an editor would be told the moment in which least was taken.
+    pub const fn dips(mut self) -> Self {
+        self.dips = true;
+        self
+    }
+
+    /// A reading of a level as it is kept until somebody looks: of
+    /// several, the one to show is the largest of these. Never nought,
+    /// which is for nothing told.
+    pub fn kept(&self, told: f64) -> u64 {
+        let bits = told.max(0.0).to_bits() | 1;
+        if self.dips { !bits } else { bits }
+    }
+
+    /// The reading `kept` made, or `None` where there was none.
+    pub fn from_kept(&self, bits: u64) -> Option<f64> {
+        (bits != 0).then(|| f64::from_bits(if self.dips { !bits } else { bits }))
     }
 
     /// Whether this is the plugin's own bypass.
@@ -1396,6 +1424,22 @@ mod tests {
         assert_eq!(level.display(1.0 + 3.2 / 60.0), "+3.2 dB");
         assert_eq!(level.fraction().display(0.5), "50%");
         assert_eq!(level.parse("-30 dB"), None);
+    }
+
+    #[test]
+    fn of_several_readings_a_level_keeps_the_loudest_and_a_gain_the_least() {
+        let readings = [0.9, 0.4, 1.1, 0.7];
+        let shown = |row: Param| {
+            let most = readings.iter().map(|&told| row.kept(told)).max();
+            row.from_kept(most.expect("some")).expect("one was told")
+        };
+        let level = meter(9, "out", "Output");
+        assert!((shown(level) - 1.1).abs() < 1e-9);
+        assert!((shown(level.dips()) - 0.4).abs() < 1e-9);
+        for row in [level, level.dips()] {
+            assert_eq!(row.from_kept(0), None, "nothing told is nothing");
+            assert!(row.from_kept(row.kept(0.0)).expect("told") < 1e-9);
+        }
     }
 
     #[test]

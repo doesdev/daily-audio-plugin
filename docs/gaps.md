@@ -14,12 +14,10 @@ Closed the same day: the window's size, one menu on every setting, stepping thro
 
 ## Days
 
-Closed the same day: the kit's equaliser in front of what a sidechain plugin follows.
+Closed the same day: the kit's equaliser in front of what a sidechain plugin follows, a limiter's picture with a time to choose, the most taken held and any moment read, and what went into an equaliser drawn behind what came out.
 
-1. A limiter's picture with a time that can be chosen and the most taken held (`a-limiter-on-its-face`), for Brimful, Kit Limiter and Kit Ceiling at once.
-2. Oversampling with next to no delay for playing, and Best to be heard while playing (`oversampling`, `played-as-rendered`).
-3. The sound before the equaliser drawn behind the sound after (`eq`).
-4. VST3 plugins held by Kit Chain (`held`), the largest here. First, five CLAPs by other makers tried in it, which is hours.
+1. Oversampling with next to no delay for playing, and Best to be heard while playing (`oversampling`, `played-as-rendered`).
+2. VST3 plugins held by Kit Chain (`held`), the largest here. First, five CLAPs by other makers tried in it, which is hours.
 
 ## Only a person or a real host can settle
 

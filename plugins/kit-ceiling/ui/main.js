@@ -1,17 +1,19 @@
 // Kit Ceiling's editor. The glass shows the peaks about the ceiling
-// over the last four seconds: as they came to it, dim, and as they went
-// on, solid, with the ceiling dashed across them. Under it, what was
-// taken off, hanging from a line of its own at a larger scale, and in
-// words the highest true peak since play started and how the ceiling
-// is held, playing and in a file, the file's in yellow where it is not
-// what is heard.
+// over the last 4, 10 or 30 seconds: as they came to it, dim, and as
+// they went on, solid, with the ceiling dashed across them. Under it,
+// what was taken off, hanging from a line of its own at a larger scale
+// with a thin line at the most that was taken, and in words that most,
+// what is taken now, the highest true peak since play started and how
+// the ceiling is held, playing and in a file, the file's in yellow
+// where it is not what is heard.
 
 import {
-  mount, glass, header, stage, levelled, meter, picture, sheet, values,
+  mount, glass, header, stage, levelled, meter, sheet, values,
   control, choice, foot
 } from './kit/kit.js'
 import {
-  dbOf, footWords, heldWays, levelLane, takenHang, waySaidAt, wordsAt
+  dbOf, footWords, heldWays, levelLane, limitPicture, takenHang, waySaidAt,
+  wordsAt
 } from './kit/limit.js'
 
 // What each way past Light costs to play, as so many times Light, at
@@ -22,11 +24,18 @@ const [LEAST, MOST] = [-60, 6]
 // How much taken the line under the peaks shows at its foot, in dB.
 const TAKEN_DB = 9
 
+// How much lower a moment went on than it came, in dB.
+const tookIn = (ui) => (at) => {
+  const [came, went] = [at(ui.m.came), at(ui.m.went)]
+  return came > 0 && went > 0 ? Math.max(0, dbOf(came) - dbOf(went)) : 0
+}
+
 const draw = (ui) => (pen) => {
   const { width, height, touched } = pen
-  const playing = pen.trail(ui.m.input).some((f) => f > 0)
-  const came = playing ? pen.trail(ui.m.came) : []
-  const went = playing ? pen.trail(ui.m.went) : []
+  const playing = pen.past(ui.m.input).some((f) => f > 0)
+  const came = playing ? pen.past(ui.m.came) : []
+  const went = playing ? pen.past(ui.m.went) : []
+  const took = playing ? pen.past(tookIn(ui)) : []
   const ceiling = ui.p.output.plain
   const between = ui.p.true_peak.plain > 0.5
   pen.ctx.textBaseline = 'alphabetic'
@@ -40,23 +49,23 @@ const draw = (ui) => (pen) => {
   waySaidAt(ui, pen, '', width, 12,
     touched === 'tones' ? pen.accent : pen.soft)
   levelLane(pen, { left: 0, right: width, top: 20, bottom: base }, {
+    name: 'Ceiling',
     came,
     went,
+    took,
     mark: ceiling,
     taking: touched === 'gain_in',
     marking: touched === 'output'
   })
 
-  // How much lower each moment went on than it came.
-  const taken = came.map((c, i) =>
-    1 - (c > 0 && went[i] > 0 ? Math.max(0, dbOf(c) - dbOf(went[i])) : 0) / 60)
-  const now = taken.length ? -dbOf(taken[taken.length - 1]) : 0
+  const now = tookIn(ui)((meter) => meter.value)
   const line = base + 12
   const after = wordsAt(pen, 'Taken', 0, line + 12,
     { weight: 500, color: pen.ink })
   if (playing) {
+    const kept = pen.mostAt(after + 8, line + 12)
     wordsAt(pen, now > 0.05 ? `${now.toFixed(1)} dB now` : 'nothing now',
-      after + 8, line + 12,
+      after + kept + 20, line + 12,
       { color: touched === 'release' ? pen.accent : pen.soft })
   }
   const highest = ui.m.highest.value
@@ -67,7 +76,9 @@ const draw = (ui) => (pen) => {
   }
   takenHang(pen, {
     left: 0, right: width, top: line + 18, bottom: line + takenTall
-  }, taken, { held: touched === 'release', span: TAKEN_DB })
+  }, took.map((db) => db === null ? null : 1 - db / 60), {
+    name: 'Taken', came, went, held: touched === 'release', span: TAKEN_DB
+  })
   footWords(pen, playing
     ? 'Dim: the peaks as they come to the ceiling. Solid: as they go on. ' +
       'Dashed: the ceiling.'
@@ -103,11 +114,12 @@ mount((ui) => {
         levelled(ui,
           meter(ui.m.input, { title: 'In' }),
           meter(ui.m.level, { title: 'Out' })),
-        picture(ui, draw(ui), {
-          label: 'The peaks over the last four seconds, as they came to ' +
-            'the ceiling, dim, and as they went on, solid, with the ' +
-            'ceiling dashed; under them what was taken off, and the ' +
-            'highest true peak. Drag up or down for Ceiling',
+        limitPicture(ui, draw(ui), {
+          label: 'The peaks over the last seconds, as they came to the ' +
+            'ceiling, dim, and as they went on, solid, with the ceiling ' +
+            'dashed; under them what was taken off, the most of it, and ' +
+            'the highest true peak. Drag up or down for Ceiling',
+          taken: tookIn(ui),
           drag: { y: p.output }
         }))),
     sheet(

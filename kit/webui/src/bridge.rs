@@ -147,10 +147,14 @@ pub fn state(spec: &Spec, values: &[f64]) -> String {
     .to_string()
 }
 
-/// The meters as values and as the text the host shows for them.
-pub fn meters(spec: &Spec, values: &[f64]) -> String {
+/// The meters as values and as the text the host shows for them, and
+/// when they were read, `at` ms after the editor opened: they are read
+/// on a timer that keeps poor time, and not said while none has moved,
+/// so a page cannot tell from how many it has had how long ago one was.
+pub fn meters(spec: &Spec, values: &[f64], at: u64) -> String {
     json!({
         "type": "meters",
+        "at": at,
         "levels": values,
         "levelTexts": texts(spec.meters, values),
     })
@@ -509,15 +513,16 @@ mod tests {
     #[test]
     fn state_and_meters_carry_the_hosts_text() {
         let state: Value = serde_json::from_str(&state(&SPEC, &[0.0, 0.0])).expect("json");
-        let meters: Value = serde_json::from_str(&meters(&SPEC, &[0.0])).expect("json");
+        let meters: Value = serde_json::from_str(&meters(&SPEC, &[0.0], 47)).expect("json");
 
         assert_eq!(state["texts"], json!(["0 ms", "Tape"]));
         assert_eq!(meters["levelTexts"], json!(["silent"]));
+        assert_eq!(meters["at"], json!(47), "and when they were read");
     }
 
     #[test]
     fn a_level_over_full_scale_reaches_the_page_as_it_is() {
-        let over: Value = serde_json::from_str(&meters(&SPEC, &[1.2])).expect("json");
+        let over: Value = serde_json::from_str(&meters(&SPEC, &[1.2], 94)).expect("json");
 
         assert_eq!(over["levels"], json!([1.2]));
         assert_eq!(over["levelTexts"], json!(["+12.0 dB"]));

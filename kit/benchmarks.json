@@ -2128,7 +2128,9 @@
         "rideLane",
         "takenHang",
         "waySaidAt",
-        "heldWays"
+        "heldWays",
+        "laneRead",
+        "limitPicture"
       ],
       "leaders": [
         {
@@ -2142,10 +2144,10 @@
           "source": "https://dmgaudio.com/dl/DMGAudio_Limitless_Manual.pdf"
         }
       ],
-      "ours": "kit/ui/limit.js, which Brimful, Kit Limiter and Kit Ceiling are drawn with. levelLane draws any level as it came and as it went on about a mark, takenHang what was taken, hanging from a line at a scale of its own, and rideLane a ridden band with where it reaches, how hard it is pushed and, in words, where it now sits in the balance against where it came in, which neither leader tells. heldWays is two lines of four notches, how the ceiling is held playing and in a file, with a link between them that makes a file what is heard to the last bit, what each way costs that plugin under it, its one lever, and yellow words when a file will not be what is heard; waySaidAt says the same on the glass. Under in two respects. The picture is four seconds and no choice of longer, where Pro-L 2's can be set, and nothing on it can be read at a moment by pointing at it. The words and choices are tested; the drawing is looked at in screenshots, in both themes, and not held by a test.",
+      "ours": "kit/ui/limit.js, which Brimful, Kit Limiter and Kit Ceiling are drawn with. limitPicture is the glass: 4, 10 or 30 seconds of it, as chosen by a click or a key, by the clock and not by how many readings came, kept for every editor as the theme and the density are. The most that was taken is a thin line across what hangs from the ceiling and words beside its name, kept however long ago it was until it is pressed, by a click, Enter or Space. Pointed at, the picture stands still and the line at its foot says that moment in the lane under the pointer: how long back, the level in, the level out and what was taken, or how loud it was; the arrow keys read the same, and a screen reader is told it. levelLane draws any level as it came and as it went on about a mark, takenHang what was taken, hanging from a line at a scale of its own, and rideLane a ridden band with where it reaches, how hard it is pushed and, in words, where it now sits in the balance against where it came in, which neither leader tells. heldWays is two lines of four notches, how the ceiling is held playing and in a file, with a link between them that makes a file what is heard to the last bit, what each way costs that plugin under it, its one lever, and yellow words when a file will not be what is heard; waySaidAt says the same on the glass. Under in what can be looked at: half a minute is the longest, where Limitless zooms its graph over time by dragging; what is drawn cannot be chosen, as Pro-L 2 lets it; the scale of the levels is fixed; and there is nothing from before the editor was opened. The length, the most taken, the reading, the words and the choices are tested; what the drawing looks like is looked at in screenshots, in both themes, and not held by a test.",
       "verdict": "under",
-      "gap": "Four seconds with no choice of longer, and no reading a moment by pointing at it The most that was taken is not held or labelled, where both leaders name it, and the time shown cannot be chosen.",
-      "next": "A choice of how long the picture is",
+      "gap": "Half a minute at most and three lengths, with no zoom; what is drawn and the scale it is drawn at cannot be chosen; and what was before the editor was opened is not there.",
+      "next": "A choice of what is drawn and at what scale, then a longer past that is zoomed",
       "looked": "2026-12-26",
       "proof": [
         "a file that follows is held as what is played",
@@ -2154,7 +2156,21 @@
         "each line has its lever, and a file's only where it differs",
         "what a way costs is said in the plugin's own figures",
         "a band says where it reaches and how hard it is pushed",
-        "a band says where it now sits in the balance"
+        "a band says where it now sits in the balance",
+        "each length holds as long as it says, in columns of whole slots",
+        "the past goes by the clock, however often the meters are said",
+        "while no meter moved it stands, and while nothing ran there is nothing",
+        "a column is the most of its slots, and keeps them as it slides",
+        "a moment says what came in, what went on and what was taken",
+        "how long the picture is is chosen by a click or a key, kept, and said to the host",
+        "a longer picture holds what a shorter one has let go of",
+        "the most that was taken is kept until it is pressed, by pointer or by key",
+        "pointing at the picture reads that moment, and it stands still for it",
+        "the arrow keys read what the pointer can, and Escape goes back to now",
+        "dragging the picture still moves its setting, with nothing read meanwhile",
+        "nothing on a limiter's picture moves as it is pointed at or read",
+        "while the sound rests the picture holds it, and while it was stopped there is nothing",
+        "of_several_readings_a_level_keeps_the_loudest_and_a_gain_the_least"
       ]
     },
     {
