@@ -92,6 +92,11 @@ impl Shop {
     /// Does `with`, which runs something of a file's, with the tripwire
     /// out.
     pub fn over<R>(&self, name: &str, format: Format, with: impl FnOnce() -> R) -> R {
+        // Whoever holds this chain says when it is done with it, and
+        // what this has open is told in turn.
+        kit::leaving::when_last_goes(|| {
+            Library::leave();
+        });
         match &self.wire {
             Some(wire) => wire.over(&wired(name, format), with),
             None => with(),

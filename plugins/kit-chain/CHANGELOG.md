@@ -7,6 +7,8 @@
 - Each instrument has Hears the notes, to play one of two and not the other. For any other plugin that takes notes, Keep the notes from it is under More.
 - The sound can be parted into up to eight lanes, side by side or by pitch, where it could be four. Each has a name, and every name still fits in the smallest window.
 - What would be missed counts what was played, so an instrument is told by what it adds.
+- Fixed: a few VST3s by other makers brought the host down as it closed, having never been told they were done with.
+- Fixed: a plugin that writes past the end of its sound, as one we tried does when a note falls at the wrong moment, could bring the host down. It now spoils nothing.
 - A song with an instrument in the chain, or with more than four lanes, needs this version. An older one goes by the instrument and opens only the first four lanes, and loses the rest if you save. Every other song opens as it was.
 - Where lanes that share one sound part and meet, the picture is no brighter than the rest of the river.
 
