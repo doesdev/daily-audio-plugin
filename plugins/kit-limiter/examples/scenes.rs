@@ -2,7 +2,7 @@
 //! kit-limiter-scenes`. Each scene that shows sound is told what the
 //! plugin itself read of the made mix (`kit_test::scenes`).
 
-use kit_limiter::{CATCH, GAIN_IN, HOLD, KitLimiter, OUTPUT, PUSH, RIDE};
+use kit_limiter::{AUTO, CATCH, GAIN_IN, HOLD, KitLimiter, OUTPUT, PUSH, RIDE};
 use kit_test::{scenes, signals};
 
 const RATE: f32 = 48_000.0;
@@ -32,6 +32,7 @@ fn main() -> std::io::Result<()> {
     let rest = tells(&[]);
     let ride = tells(&[(RIDE, 90.0)]);
     let hold = tells(&[(HOLD, 100.0)]);
+    let auto = tells(&[(AUTO, 1.0)]);
     let loose = tells(&[(CATCH, 0.0)]);
     let scene = |name: &str, more: &str, values: &str, steps: &str| {
         format!(r#"  {{"name":"{name}"{more},"values":{{{values}}},"steps":[{steps}]}}"#)
@@ -58,6 +59,12 @@ fn main() -> std::io::Result<()> {
             light,
             &format!(r#"{LOUD},"hold":100"#),
             &format!("{hold},{tab}"),
+        ),
+        scene(
+            "catch",
+            "",
+            &format!(r#"{LOUD},"auto_release":1"#),
+            &format!(r#"{auto},["click",".kit-tab:nth-child(3)"]"#),
         ),
         scene("loose", "", &format!(r#"{LOUD},"catch":0"#), &loose),
         scene(

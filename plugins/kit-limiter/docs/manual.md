@@ -53,6 +53,13 @@ Drag a number up or down to change it; hold Shift for fine moves; double-click i
 
 ![The same in the light theme](images/loose-light.png)
 
+On the **Ceiling** tab are two settings of what Catch does:
+
+- **Link sides** is how far a peak it takes on one side turns the other down with it. At 100%, where it opens, the picture between the speakers holds still. At 0% each side is turned down for its own peaks alone, which keeps more of a drum that is off to one side and lets the picture move. The bands always turn both sides alike.
+- **Auto release**, off as it opens, lets what Catch took come back by itself: in a few milliseconds after a lone peak, and slowly, up to a fifth of a second, where the sound keeps it down. That leaves a held bass cleaner. Off, it comes back as fast as it fell.
+
+![The Ceiling tab, with Auto release on](images/catch.png)
+
 **Mix** is how much of the ridden bands is heard against the sound as it was driven in: 100% by default. It comes before Catch, which holds whatever it makes. The small button beside it sets it by band: up to six bands of its own, each with its share. That adds 5 to 40 ms of latency, and none while it is one band.
 
 In a host's list the Mix by band is **Bands**, the count; **Border 1**, **Border 2**, **Border 3**, **Border 4** and **Border 5**, from the bottom; and **Band 1 mix**, **Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and **Band 6 mix**. Those past the count are kept and not heard.

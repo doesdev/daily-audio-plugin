@@ -566,6 +566,22 @@ pub const fn ceiling_between(id: u32) -> Param {
         .about("Hold the ceiling between the samples too, as a meter 32 times finer reads them; the top 4% of the band is taken off first")
 }
 
+/// For a plugin whose ceiling is held by a gain: a release that follows
+/// the sound (`kit_dsp::Release::FOLLOWS`), off as it opens.
+pub const fn ceiling_auto(id: u32) -> Param {
+    toggle(id, "auto_release", "Auto release", "Ceiling", false)
+        .about("Let the gain come back by itself: at once after a lone peak, and slowly where the sound keeps it down")
+}
+
+/// And how far its two sides are held together
+/// (`kit_dsp::Ceiling::set_link`), wholly as it opens.
+pub const fn ceiling_sides(id: u32) -> Param {
+    range(id, "link_sides", "Link sides", "Ceiling", (0.0, 100.0, 100.0), "%")
+        .step(1.0)
+        .decimals(0)
+        .about("How far a peak on one side turns the other down with it. At 100% the picture holds still; at 0% each side is turned down for its own peaks alone, which keeps more level and lets the picture move")
+}
+
 /// The four settings of how a ceiling is held, on a plugin's face and
 /// not in its Settings, as the owner chose for a limiter
 /// (`docs/limiter.md`, "On the face"): the way while playing, whether a

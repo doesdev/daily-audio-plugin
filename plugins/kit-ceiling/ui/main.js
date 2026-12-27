@@ -8,7 +8,7 @@
 // where it is not what is heard.
 
 import {
-  mount, glass, header, stage, levelled, meter, sheet, values,
+  mount, glass, header, stage, levelled, meter, sheet, groups,
   control, choice, foot
 } from './kit/kit.js'
 import {
@@ -66,7 +66,8 @@ const draw = (ui) => (pen) => {
     const kept = pen.mostAt(after + 8, line + 12)
     wordsAt(pen, now > 0.05 ? `${now.toFixed(1)} dB now` : 'nothing now',
       after + kept + 20, line + 12,
-      { color: touched === 'release' ? pen.accent : pen.soft })
+      { color: ['release', 'auto_release'].includes(touched)
+        ? pen.accent : pen.soft })
   }
   const highest = ui.m.highest.value
   if (highest > 0) {
@@ -77,7 +78,7 @@ const draw = (ui) => (pen) => {
   takenHang(pen, {
     left: 0, right: width, top: line + 18, bottom: line + takenTall
   }, took.map((db) => db === null ? null : 1 - db / 60), {
-    name: 'Taken', came, went, held: touched === 'release', span: TAKEN_DB
+    name: 'Taken', came, went, held: ['release', 'auto_release'].includes(touched), span: TAKEN_DB
   })
   footWords(pen, playing
     ? 'Dim: the peaks as they come to the ceiling. Solid: as they go on. ' +
@@ -107,6 +108,14 @@ const PRESETS = [
 
 mount((ui) => {
   const p = ui.p
+  const [tabs, body] = groups(ui, [
+    { name: 'Ceiling', handles: [p.playing, p.output, p.true_peak] },
+    { name: 'Release', handles: [p.release, p.auto_release, p.link_sides] }
+  ], {
+    render: (handle) => handle === p.playing
+      ? heldWays(ui, COSTS)
+      : control(handle, { ui })
+  })
   return [
     glass(
       header(ui, { note: 'The kit\'s ceiling, alone' }),
@@ -123,11 +132,7 @@ mount((ui) => {
           drag: { y: p.output }
         }))),
     sheet(
-      values(
-        ...heldWays(ui, COSTS),
-        control(p.output, { ui }),
-        control(p.release, { ui }),
-        control(p.true_peak, { ui })),
+      tabs, body,
       foot(ui, choice(p.hear, { ui })))
   ]
 }, { presets: PRESETS })

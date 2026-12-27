@@ -2045,11 +2045,11 @@
           "source": "https://www.toneprojects.com/download/Tone_Projects_Uni-L_Manual.pdf"
         }
       ],
-      "ours": "kit_dsp::Ceiling: for each sample the gain it wants, the least of those over the lookahead, then two running means as long together as the lookahead and two over (Hamalainen, 2002), so the gain never stands over what any sample wants and nothing overshoots, by construction and not by a clamp. Both sides take the one gain. By true peak, what lies above 92% of the way to the top of the rate is taken off, 100 dB down from 96% (above 22 kHz at double rates and over), since nothing that near the top can be read by a filter of a length worth having; the rest is read eight times between the samples with 128 taps a point and a parabola, and also as our own standard meter reads it and by the filter the standard prints, and held 0.01 dB under what was set. On tones whose samples and peaks disagree, signs built to add up between the samples, a square wave, noise clipped to its sign, a sweep to the top of the rate and a mix driven 24 dB, at 44.1, 48 and 96 kHz, a meter that reads 32 points a sample with no limit on its length reads 0.008 to 0.013 dB under the ceiling or further, our standard meter never over it, and the last clamp never acts. Under the ceiling the samples come back as they went by the sample, and 100 dB alike below 92% of the way up by true peak. 0.1% of a core by the sample and about 2% by true peak, at 48 kHz and at 96. kit_dsp::Held is it as a plugin offers it, held by the gain or by the least change before it, to the last bit the two in a row, and Brimful and Kit Ceiling are both made of it. A release of its own can be set (`set_release`: a gain that comes back fast riding one that sinks and comes back slowly, never over the gain without it at any sample, so the ceiling and the delay are the same), and Kit Ceiling offers one speed of it.",
-      "verdict": "under",
-      "gap": "The release does not follow the sound and no pair of times is tuned, where the leaders ship both. Both sides always take one gain, where the leaders let them part by a knob.",
-      "next": "A release that follows the sound, by ear and by docs/limiter.md's measure, then how far the sides may part.",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::Ceiling: for each sample the gain it wants, the least of those over the lookahead, then two running means as long together as the lookahead and two over (Hamalainen, 2002), so the gain never stands over what any sample wants and nothing overshoots, by construction and not by a clamp. Both sides take the one gain, or part by an amount (`set_link`), each never over what it wants for itself, so the ceiling holds on both at any amount. By true peak, what lies above 92% of the way to the top of the rate is taken off, 100 dB down from 96% (above 22 kHz at double rates and over), since nothing that near the top can be read by a filter of a length worth having; the rest is read eight times between the samples with 128 taps a point and a parabola, and also as our own standard meter reads it and by the filter the standard prints, and held 0.01 dB under what was set. On tones whose samples and peaks disagree, signs built to add up between the samples, a square wave, noise clipped to its sign, a sweep to the top of the rate and a mix driven 24 dB, at 44.1, 48 and 96 kHz, a meter that reads 32 points a sample with no limit on its length reads 0.008 to 0.013 dB under the ceiling or further, our standard meter never over it, and the last clamp never acts. Under the ceiling the samples come back as they went by the sample, and 100 dB alike below 92% of the way up by true peak. 0.1% of a core by the sample and about 2% by true peak, at 48 kHz and at 96. kit_dsp::Held is it as a plugin offers it, held by the gain or by the least change before it, to the last bit the two in a row, and Brimful and Kit Ceiling are both made of it. A release of its own can be set (`set_release`: a gain that comes back fast riding one that sinks and comes back slowly, never over the gain without it at any sample, so the ceiling and the delay are the same), and Kit Ceiling offers one speed of it. Or the release follows the sound (`Release::FOLLOWS`): one gain that comes back in 3 ms after a lone peak and in up to 200 where the sound has kept it down over the last 800, so strikes are treated as with no release and a held bass nearly as with a slow one. Auto release and Link sides are switches in Kit Ceiling and Kit Limiter, both at what they were as they open.",
+      "verdict": "meets",
+      "gap": "One amount of link for every peak, where Pro-L 2 has one for its fast stage and one for its slow. The release that follows was tuned by docs/limiter.md's measures on made sounds and nobody has heard it.",
+      "next": null,
+      "looked": "2026-12-27",
       "proof": [
         "nothing_between_the_samples_passes_the_ceiling_on_a_meter_far_finer_than_the_standard",
         "no_sample_passes_the_ceiling_and_the_last_clamp_never_acts",
@@ -2069,7 +2069,12 @@
         "made_for_a_host_that_waits_it_is_the_same_sound_half_a_frame_later",
         "what_goes_in_comes_out_that_many_samples_later",
         "a_ceiling_is_held_as_played_but_in_a_file_with_a_way_of_its_own",
-        "nothing_passes_the_ceiling_on_a_meter_built_on_the_standards_printed_filter"
+        "nothing_passes_the_ceiling_on_a_meter_built_on_the_standards_printed_filter",
+        "a_release_that_follows_lets_a_lone_peak_go_and_holds_on_after_a_loud_stretch",
+        "a_release_that_follows_leaves_a_held_bass_as_clean_as_a_slow_one",
+        "however_far_the_sides_part_nothing_passes_the_ceiling_on_either",
+        "the_sides_part_by_the_amount_they_are_let",
+        "let_part_and_held_together_again_it_is_the_ceiling_it_was_and_makes_no_step"
       ]
     },
     {

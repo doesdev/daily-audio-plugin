@@ -5939,12 +5939,14 @@ export const helpFor = (row) => {
 // ---- settings in groups: a tab each, with a small chart of its values
 
 // `list` is [{ name, handles }]. Every group's values show in its tab
-// as bars, so nothing is hidden by being on another tab.
+// as bars, so nothing is hidden by being on another tab. `render` may
+// give several controls for one handle, in a row.
 export const groups = (ui, list, opts = {}) => {
   const render = opts.render ?? ((handle) => control(handle, { ui }))
   let at = opts.start ?? 0
   const body = h('div.kit-values', { role: 'tabpanel' })
-  const panels = list.map((group) => group.handles.map(render))
+  const panels = list.map((group) =>
+    group.handles.flatMap((handle) => render(handle)))
   const tabs = list.map((group, i) => {
     const charted = group.handles.slice(0, 6)
     const bars = charted.map(() => h('i'))

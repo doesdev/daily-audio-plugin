@@ -8,7 +8,9 @@
 
 use kit::level::{db_to_gain, lean_told, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter};
-use kit_dsp::{BandMix, BandRide, Bands, Ceiling, Match, RIDE_BANDS, RideShape, Smooth, Wait};
+use kit_dsp::{
+    BandMix, BandRide, Bands, Ceiling, Match, RIDE_BANDS, Release, RideShape, Smooth, Wait,
+};
 
 // Indexes into PARAMS, for `Block`.
 pub const RIDE: usize = 0;
@@ -33,6 +35,8 @@ pub const MIX: usize = 17;
 pub const MIX_BANDS: usize = 18;
 pub const RENDER: usize = 30;
 pub const PLAYED: usize = 31;
+pub const AUTO: usize = 32;
+pub const SIDES: usize = 33;
 
 /// What holds the ceiling after the bands.
 pub const CATCHES: [&str; 3] = ["Off", "Samples", "True peak"];
@@ -81,6 +85,8 @@ pub struct KitLimiter {
     mix: Bands,
     dry: [Wait; 2],
     ceiling: Option<Ceiling>,
+    // Whether the catch was last told to follow the sound.
+    auto: bool,
     drive: Smooth,
     matcher: Match,
     // The sound as driven, waiting as long as what comes out, for
@@ -183,9 +189,11 @@ impl Plugin for KitLimiter {
         kit::band_mix(29, 6),
         kit::render_best(30),
         kit::play_best(31),
+        // Ids 32 to 44 are the meters'.
+        kit::ceiling_auto(45).about("Let what Catch takes come back by itself: at once after a lone peak, and slowly where the sound keeps it down. Off, it comes back as fast as it fell"),
+        kit::ceiling_sides(46).about("How far a peak Catch takes on one side turns the other down with it. At 100% the picture holds still; at 0% each side is turned down for its own peaks alone, which keeps more level and lets the picture move. The bands always turn both sides alike"),
     ];
 
-    // Ids 32 to 44 are the meters'.
     const METERS: &'static [Param] = &[
         meter(32, "input", "In"),
         meter(33, "level", "Out"),
@@ -219,6 +227,7 @@ impl Plugin for KitLimiter {
             mix: Bands::new(rate, 0),
             dry: std::array::from_fn(|_| Wait::new(0)),
             ceiling: Some(Ceiling::new(rate, AHEAD_MS, true)),
+            auto: false,
             drive: Smooth::new(1.0, EASE_MS, rate),
             matcher: Match::new(rate),
             driven: std::array::from_fn(|_| Wait::new(0)),
@@ -261,6 +270,7 @@ impl Plugin for KitLimiter {
             true => Ceiling::finest(rate, AHEAD_MS, true_peak),
             false => Ceiling::new(rate, AHEAD_MS, true_peak),
         });
+        self.auto = false;
         let rest = Self::PARAMS[GAIN_IN].default as f32;
         self.drive = Smooth::new(db_to_gain(rest), EASE_MS, rate);
         self.matcher = Match::new(rate);
@@ -295,9 +305,16 @@ impl Plugin for KitLimiter {
         self.mix
             .tend(BandMix::read(|i| block.value(i), MIX, MIX_BANDS));
         let top = db_to_gain(block.value(OUTPUT));
+        let auto = block.on(AUTO);
         if let Some(ceiling) = self.ceiling.as_mut() {
             ceiling.set_ceiling(top);
+            ceiling.set_link(block.value(SIDES) / 100.0);
+            // Told only when it moves: it starts from where the gain is.
+            if auto != self.auto {
+                ceiling.set_release(auto.then_some(Release::FOLLOWS));
+            }
         }
+        self.auto = auto;
         let drive = db_to_gain(block.value(GAIN_IN));
         let hear = block.choice(HEAR);
         // Matching rests while something other than the result is

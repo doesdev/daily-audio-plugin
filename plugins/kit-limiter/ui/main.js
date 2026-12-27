@@ -133,7 +133,8 @@ mount((ui) => {
       name: 'Bands',
       handles: [p.push_low, p.push_middle, p.push_top, p.low_to, p.middle_to,
         p.hold]
-    }
+    },
+    { name: 'Ceiling', handles: [p.link_sides, p.auto_release] }
   ], {
     render: (handle) => handle === p.catch
       ? menu(handle, { ui })
