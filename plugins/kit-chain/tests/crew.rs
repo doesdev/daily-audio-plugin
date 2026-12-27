@@ -3,6 +3,7 @@
 
 mod step;
 
+use kit::Transport;
 use kit_chain::crew::{Crew, Shop, Stands};
 use kit_chain::layout::{Grip, Hears, Item, Layout, Parted, Split, Step, Which};
 use kit_chain::parts::Kind;
@@ -13,7 +14,7 @@ use kit_dsp::BandMix;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use step::{DRIVE, KEYED, LATE, SLOW};
+use step::{BAR, BARS, DRIVE, KEYED, LATE, LOOP_END, LOOP_START, LOOPING, SAYS, SLOW};
 
 #[global_allocator]
 static ALLOC: kit_test::Counting = kit_test::Counting;
@@ -352,6 +353,38 @@ fn splits_solo_and_hands_reach_the_plugins_inside() {
     near(&set.last(), &both, 1e-5);
     set.crew
         .with(2, |held| assert_eq!(held.value(DRIVE), Some(3.0)));
+}
+
+#[test]
+fn a_held_plugin_is_told_the_loop_and_which_bar_it_is() {
+    let folder = Folder::new("song");
+    let mut set = Set::new(folder.shop());
+    set.lay(row(&[1]));
+    let song = Transport {
+        playing: true,
+        tempo: Some(120.0),
+        beats: Some(50.0),
+        signature: Some((4, 4)),
+        looping: true,
+        cycle: Some((32.0, 64.0)),
+        ..Transport::default()
+    };
+    // As the host counts them, or by the signature where it does not.
+    for (bar_number, bars) in [(Some(20), 20.0), (None, 12.0)] {
+        set.song.at = Transport { bar_number, ..song };
+        for (says, want) in [
+            (LOOP_START, 32.0),
+            (LOOP_END, 64.0),
+            (LOOPING, 1.0),
+            (BAR, 48.0),
+            (BARS, bars),
+        ] {
+            set.crew.set(1, SAYS, says);
+            set.play(BLOCK * 4);
+            let heard = set.heard.last().unwrap() * 1000.0;
+            assert!((heard - want).abs() < 1e-3, "{says}: {heard} for {want}");
+        }
+    }
 }
 
 #[test]
