@@ -8,9 +8,9 @@
 
 import {
   mount, glass, header, stage, readouts, meter, picture, sheet, groups,
-  value, choice, flag, foot, column, listen
+  value, foot, column, listen
 } from './kit/kit.js'
-import { soundOf, soundPick } from './kit/sound.js'
+import { isStruck, soundOf, soundOr, soundPick } from './kit/sound.js'
 import { isNote, overtones, path, settleFor } from './ladder.js'
 
 const BODIES = ['bar', 'bowl', 'drumhead', 'wire']
@@ -39,7 +39,8 @@ const roundUp = (s) => Math.ceil(s / stepOf(s)) * stepOf(s)
 const said = (s) => s < 10 ? `${s.toFixed(1)} s` : `${Math.round(s)} s`
 
 // The sound a key strikes, or null while it strikes the body.
-const struckOf = (ui, sound) => ui.p.own.value > 0.5 ? sound.card() : null
+const struckOf = (ui, sound) =>
+  isStruck(sound, ui.p.own) ? sound.card() : null
 
 const settingsOf = (ui, sound) => {
   const touch = ui.m.touch.value
@@ -259,23 +260,6 @@ const PRESETS = [
   }
 ]
 
-// The bodies, and Own beside them: with a sound struck none of the
-// bodies is, and pressing one goes back to it.
-const strikes = (ui, sound) => {
-  const bodies = choice(ui.p.body, { ui })
-  const pills = [...bodies.querySelectorAll('.kit-option')]
-  const show = () => pills.forEach((pill, i) => pill.setAttribute(
-    'aria-pressed', !struckOf(ui, sound) && i === Math.round(ui.p.body.plain)))
-  pills.forEach((pill) => pill.addEventListener('click', () => {
-    if (ui.p.own.value > 0.5) ui.p.own.set(0)
-  }))
-  ui.p.body.on(show)
-  ui.p.own.on(show)
-  sound.on(show)
-  show()
-  return [bodies, flag(ui.p.own, { ui })]
-}
-
 const pictureOf = (ui, sound) => {
   const el = picture(ui, draw(ui, sound), {
     label: 'The harmonics of a note as dashed rungs, and each ' +
@@ -318,7 +302,8 @@ const page = (ui, sound) => [
         ? value(handle, { ui, bipolar: true })
         : value(handle, { ui })
     }),
-    foot(ui, ...strikes(ui, sound), soundPick(ui, sound)))
+    foot(ui, ...soundOr(ui, sound, ui.p.body, ui.p.own),
+      soundPick(ui, sound)))
 ]
 
 // A sound let go of is one to strike.

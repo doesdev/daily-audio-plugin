@@ -6,7 +6,7 @@
 // without either holding any of it.
 
 import {
-  clamp, drawer, h, normOf, onSide, ownOptions, ownRow, tellSide
+  choice, clamp, drawer, flag, h, normOf, onSide, ownOptions, ownRow, tellSide
 } from './kit.js'
 
 // What the kit keeps (`kit_sound::RATE`, `LONGEST_S`).
@@ -312,6 +312,30 @@ export const soundCard = (card) => {
   h('path.kit-sound-wave', { d: line }),
   h('path.kit-sound-floor', { d: `M0 ${floor}H${WIDE}` }),
   h('g.kit-sound-modes', {}, modes))
+}
+
+// Whether a sound is what is played: there is one, and `own`, the
+// switch that puts it in place of something else, is on.
+export const isStruck = (sound, own) =>
+  own.value > 0.5 && sound.card() !== null
+
+// For an instrument with a list of things to strike, `list`, and a
+// sound in place of them by the switch `own`: the two as one choice, for
+// a foot. While the sound is struck none of the list is, and pressing
+// one of those goes back to it.
+export const soundOr = (ui, sound, list, own) => {
+  const pills = choice(list, { ui })
+  const options = [...pills.querySelectorAll('.kit-option')]
+  const show = () => options.forEach((pill, i) => pill.setAttribute(
+    'aria-pressed', !isStruck(sound, own) && i === Math.round(list.plain)))
+  options.forEach((pill) => pill.addEventListener('click', () => {
+    if (own.value > 0.5) own.set(0)
+  }))
+  list.on(show)
+  own.on(show)
+  sound.on(show)
+  show()
+  return [pills, flag(own, { ui })]
 }
 
 // The button that says which sound it is, for a foot, and the drawer

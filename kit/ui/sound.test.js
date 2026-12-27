@@ -116,9 +116,9 @@ const sounds = `${told}.filter(({ type }) => type === 'side')
 const text = (tab, sel) => tab.evaluate(
   `document.querySelector(${JSON.stringify(sel)})?.textContent ?? null`)
 
-const onSound = (steps, fn) => withGallery((site) =>
+const onSound = (steps, fn, page = 'sound') => withGallery((site) =>
   withBrowser(async (browser) => {
-    const scene = { name: 'test', page: 'sound', steps }
+    const scene = { name: 'test', page, steps }
     const tab = await openGallery(browser, site, scene)
     try {
       await fn(tab)
@@ -237,6 +237,29 @@ test('one the kit has is a press away and says which it is', async (assert) => {
     assert.deepEqual((await tab.evaluate(sounds)).at(-1), { use: null })
   })
 })
+
+test('a sound stands in for a list, and pressing one of those goes back',
+  async (assert) => {
+    await onSound([soundTold()], async (tab) => {
+      const pressed = (kind) => tab.evaluate(`[...document.querySelectorAll(
+        '.kit-foot .kit-${kind} [aria-pressed="true"]')]
+        .map((el) => el.textContent)`)
+      const own = '.kit-foot .kit-flag button'
+      const [first] = await pressed('choice')
+
+      // With none in, the switch puts nothing in the list's place.
+      await STEPS.click(tab, [own])
+      assert.deepEqual(await pressed('choice'), [first])
+      assert.is((await pressed('flag')).length, 1)
+      await say(tab, { now: GLASS })
+      assert.deepEqual(await pressed('choice'), [])
+      await STEPS.click(tab, ['.kit-foot .kit-choice button'])
+      assert.is((await pressed('choice')).length, 1)
+      assert.deepEqual(await pressed('flag'), [])
+      await STEPS.click(tab, [own])
+      assert.deepEqual(await pressed('choice'), [])
+    }, 'struck')
+  })
 
 test('what is no sound is said in words, for nothing', async (assert) => {
   const steps = [soundTold({ now: GLASS }), ['click', '.kit-open-sound']]

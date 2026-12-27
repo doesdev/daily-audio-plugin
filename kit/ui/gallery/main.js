@@ -13,7 +13,7 @@ import {
 import {
   dbOf, footWords, levelLane, limitPicture, takenHang, wordsAt
 } from './kit/limit.js'
-import { soundOf, soundPick } from './kit/sound.js'
+import { soundOf, soundOr, soundPick } from './kit/sound.js'
 
 const page = new URLSearchParams(window.location.search).get('page') ?? 'main'
 
@@ -144,6 +144,15 @@ const PAGES = {
       sheet(
         values(value(ui.p.drive, { ui }), value(ui.p.tone, { ui })),
         foot(ui, choice(ui.p.shape, { ui }), soundPick(ui, window.sound)))
+    ]
+  },
+  // A switch that puts the sound in place of what a list has.
+  struck: (ui) => {
+    const sound = soundOf(ui)
+    return [
+      glass(header(ui), stage(picture(ui, curve(ui)))),
+      sheet(foot(ui, ...soundOr(ui, sound, ui.p.shape, ui.p.freeze),
+        soundPick(ui, sound)))
     ]
   },
   limit: (ui) => [

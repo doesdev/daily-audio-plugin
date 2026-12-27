@@ -3100,7 +3100,9 @@
       "covers": [
         "soundOf",
         "soundPick",
-        "soundCard"
+        "soundCard",
+        "soundOr",
+        "isStruck"
       ],
       "leaders": [
         {
@@ -3129,6 +3131,7 @@
         "a sound brought in is one step to undo, with what it moves",
         "A and B each have a sound of their own",
         "one the kit has is a press away and says which it is",
+        "a sound stands in for a list, and pressing one of those goes back",
         "what is no sound is said in words, for nothing",
         "a preset of the plugin's own brings its sound, as one step",
         "an AIFF is read, either way round, and one packed is left",

@@ -4,7 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
-- An instrument can be given a sound of your own: let go of a file anywhere on its editor, or choose one. It is kept whole in the project and in a preset, undone in one step, and A and B each have their own. `kit-sound` is the side, the keeping and six sounds the kit has already; `sound.js` is the page's half, with `soundOf(ui)` and `soundPick(ui, sound)`. Drip Feed and Fall In are the first to take one.
+- An instrument can be given a sound of your own: let go of a file anywhere on its editor, or choose one. It is kept whole in the project and in a preset, undone in one step, and A and B each have their own. `kit-sound` is the side, the keeping and six sounds the kit has already; `sound.js` is the page's half, with `soundOf(ui)` and `soundPick(ui, sound)`. Drip Feed, Fall In and Wound Bells are the first to take one.
+- `soundOr(ui, sound, list, own)` puts a sound and a list of things to strike in a foot as one choice, for an instrument whose own bodies stay beside it, and `isStruck(sound, own)` says which it is.
 - `kit_dsp::Body` finds what a sound is made of: up to 24 modes, each with a pitch, a loudness and a ring, and the hit that is left once they are out.
 - A plugin's own preset may bring something besides settings: `brings` on the preset, and `ui.presets.brings(fn)` for what putting it changes.
 - Every plugin's `benchmark.json` answers for one more tool, `brought`: whether it takes a sound of a person's own, or why that makes no sense there.
