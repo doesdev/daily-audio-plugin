@@ -74,7 +74,7 @@ Drag a number to change it, hold Shift for fine, double-click it to type one, or
 
 ### Levels and quality
 
-**Input** and **Output** are the knob of two rings beside the meters, and **Link levels** ties them so that pushing the input harder does not make it louder. Input is how much of the track reaches the tank: more, and the note hurries the pulse more and holds it up sooner. **Match**, the two bars on the header, holds the level going out to the level coming in. **Bypass** is the power button.
+**Input** and **Output** are the knob of two rings beside the meters, and **Link levels** ties them so that pushing the input harder does not make it louder. Input is how much of the track reaches the tank: more, and the note hurries the pulse more and holds it up sooner. **Match**, the two bars on the header, holds how loud it goes out to how loud it came in. **Bypass** is the power button.
 
 **Oversampling** and **When rendering**, in Settings, set the rate the valve runs at. **Oversampling** is the rate while you play: **Auto**, **Off**, or 2, 4, 8 or 16 times; Auto follows how far up its curve the valve is driven. **When rendering** is what an export to a file gets: **Best** is 16 times with finer filters and a more exact valve, **As playing** uses the Oversampling setting.
 

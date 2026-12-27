@@ -406,7 +406,7 @@ impl Plugin for Stillwide {
             let output = self.output.next(output);
             let (moving, held) = (self.moving.next(moving), self.held.next(held));
             let ins = [sample(block, 0, i), sample(block, 1, i)];
-            let came = ins[0] * ins[0] + ins[1] * ins[1];
+            let came = self.matcher.came(0, ins[0]) + self.matcher.came(1, ins[1]);
             // The notes listened to are this sound's own, or with the
             // sidechain on the routed track's, and then none of this
             // sound's: the half asked for, between the pitches asked
@@ -434,7 +434,7 @@ impl Plugin for Stillwide {
                 // The Mix, plain or by band: by band it is late by
                 // what the bands need.
                 outs[ch] = self.bands.next(ch, ins[ch], wet[ch]);
-                sent += outs[ch] * outs[ch];
+                sent += self.matcher.made(ch, outs[ch]);
             }
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top. What it is matched

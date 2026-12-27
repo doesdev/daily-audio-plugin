@@ -37,6 +37,16 @@ pub fn impulse(rate: f32, seconds: f32) -> Vec<f32> {
     out
 }
 
+/// How loud a left and a right are to the ear, by the kit's loudness
+/// meter over the last three seconds of them or all there is, as a gain
+/// so that one can be measured against another. Level matching is held
+/// to this, not to plain level.
+pub fn loudness(rate: f32, [left, right]: [&[f32]; 2]) -> f32 {
+    let mut meter = kit_dsp::Loudness::new(rate);
+    left.iter().zip(right).for_each(|(l, r)| meter.next(*l, *r));
+    10f32.powf(meter.short_term() / 20.0)
+}
+
 /// Sung phrases: a few notes with vibrato and harmonics, gaps of
 /// silence between them, a little noise throughout. Two seconds of the
 /// kind of thing a plugin meets on a track.
@@ -160,5 +170,15 @@ mod tests {
         let mix = made_mix(48_000.0, 1.0);
         assert_eq!(mix, made_mix(48_000.0, 1.0));
         assert_eq!(mix.iter().fold(0.0f32, |m, v| m.max(v.abs())), 1.0);
+    }
+
+    #[test]
+    fn a_sound_twice_the_level_is_twice_as_loud_and_a_low_note_is_less_so() {
+        let of = |hz: f32, gain: f32| {
+            let tone = sine(48_000.0, 1.0, hz, gain);
+            loudness(48_000.0, [&tone, &tone])
+        };
+        assert!((of(1000.0, 0.5) / of(1000.0, 0.25) - 2.0).abs() < 1e-3);
+        assert!(of(40.0, 0.5) < of(1000.0, 0.5) * 0.8);
     }
 }

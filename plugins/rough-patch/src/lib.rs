@@ -394,8 +394,8 @@ impl Plugin for RoughPatch {
                 let dry = waiting.read(late as f32 + 1.0);
                 *out = self.bands.next(ch, dry, bent);
                 let unpushed = dry / gain_in.max(1e-6);
-                came += unpushed * unpushed;
-                made += *out * *out;
+                came += self.matcher.came(ch, unpushed);
+                made += self.matcher.made(ch, *out);
             }
             // Matched to what came in, before it was pushed and before
             // the output trim. What it is matched to waits as long as

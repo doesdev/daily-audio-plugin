@@ -103,7 +103,7 @@ In a host's automation list these are **Bands**, the count of bands; **Border 1*
 
 **Bypass** passes the sound through unchanged. It is the On button at the top right, and your host's own bypass for the plugin: the two are the same setting. Going in and out takes a hundredth of a second, so it can be automated without a click.
 
-**Match** holds the level going out to the level coming in, so that when you give a bus back you hear what it does to the balance and are not fooled by it simply being louder. It is the button with two bars beside On. It works on the level before Output, so Output is still yours to set on top, and it moves slowly, over a few tenths of a second, so it never pumps. It reaches at most 24 dB either way. It rests while a bus is heard alone or the mix is heard without one.
+**Match** holds how loud it goes out to how loud it came in, so that when you give a bus back you hear what it does to the balance and are not fooled by it simply being louder. It is the button with two bars beside On. It works on the level before Output, so Output is still yours to set on top, and it moves slowly, over a few tenths of a second, so it never pumps. It reaches at most 24 dB either way. It rests while a bus is heard alone or the mix is heard without one.
 
 ### When rendering, and When playing
 

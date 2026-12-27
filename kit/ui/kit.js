@@ -4750,7 +4750,7 @@ const matcher = (ui) => {
     button.setAttribute('aria-pressed', on)
     button.say(on
       ? 'Level matched to what comes in. Press to stop'
-      : 'Match the level going out to the level coming in')
+      : 'Match how loud it goes out to how loud it came in')
   }
   handle.on(show)
   show()

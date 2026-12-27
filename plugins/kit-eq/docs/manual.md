@@ -106,7 +106,7 @@ A band that follows the level can be linear too. Each says for itself: **Linear*
 
 **Listen** is what is heard: both halves, the middle alone or the sides alone. **Balance** weighs the middle against the sides: one way turns the sides down, the other the middle. Both come after the bands and after Match.
 
-**Output** is the level after everything else. **Match**, the two bars on the header, holds the level going out to the level coming in, so a curve is judged by its tone and not by being louder. **Bypass** is the power button.
+**Output** is the level after everything else. **Match**, the two bars on the header, holds how loud it goes out to how loud it came in, so a curve is judged by its tone and not by being louder. **Bypass** is the power button.
 
 The output never goes past 18 dB over full scale: bands stacked to lift far beyond sense stop there.
 

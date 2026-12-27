@@ -298,8 +298,8 @@ impl Plugin for PeckingOrder {
             for (ch, out) in outs.iter_mut().enumerate() {
                 let dry = ins[ch];
                 *out = self.bands.next(ch, dry, dry + answer[ch]);
-                came += dry * dry;
-                made += *out * *out;
+                came += self.matcher.came(ch, dry);
+                made += self.matcher.made(ch, *out);
             }
             // What it is matched to waits as long as the Mix is late.
             let came = self.bands.wait(0, came);

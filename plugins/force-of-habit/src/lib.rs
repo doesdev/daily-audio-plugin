@@ -355,8 +355,8 @@ impl Plugin for ForceOfHabit {
             let mut outs = [0.0f32; 2];
             for (ch, out) in outs.iter_mut().enumerate() {
                 *out = self.bands.next(ch, dry[ch], dry[ch] * moved);
-                came += dry[ch] * dry[ch];
-                made += *out * *out;
+                came += self.matcher.came(ch, dry[ch]);
+                made += self.matcher.made(ch, *out);
             }
             // What it is matched to waits as long as the Mix is late.
             let came = self.bands.wait(0, came);

@@ -275,8 +275,8 @@ impl Plugin for SmallHours {
                 // Matched to the sound as it came, before it was
                 // pushed in.
                 let unpushed = dry / gain_in.max(1e-6);
-                came += unpushed * unpushed;
-                made += *out * *out;
+                came += self.matcher.came(ch, unpushed);
+                made += self.matcher.made(ch, *out);
             }
             let gain = self.matcher.next(came, made, matching) * output;
             for (ch, out) in outs.iter().enumerate().take(sides) {

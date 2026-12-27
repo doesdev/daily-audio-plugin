@@ -541,7 +541,7 @@ impl Plugin for ConeRider {
         for i in 0..block.frames() {
             // What came in, before Input: matching holds the level
             // going out to this, so Input then only pushes the cone.
-            let came = sample(block, 0, i).powi(2) + sample(block, 1, i).powi(2);
+            let came = self.matcher.came(0, sample(block, 0, i)) + self.matcher.came(1, sample(block, 1, i));
             let output = self.output.next(output);
             let (gain_in, throw) = (self.gain_in.next(gain_in), self.throw.next(throw));
             let ride_mid = self.ride_mid.next(ride_mid);
@@ -606,7 +606,7 @@ impl Plugin for ConeRider {
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top.
             let (out_l, out_r) = kit_dsp::decode(mid, side);
-            let made = out_l * out_l + out_r * out_r;
+            let made = self.matcher.made(0, out_l) + self.matcher.made(1, out_r);
             let output = output * self.matcher.next(came, made, matching);
             // Soloing and weighing the halves come last.
             let (mid, side) = self.halves.weigh(mid, side, balance, listen);

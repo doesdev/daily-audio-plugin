@@ -298,12 +298,13 @@ impl Plugin for KitChain {
             };
             let wet = [l[i], r[i]];
             let mixed = [0, 1].map(|ch| self.bands.next(ch, dry[ch], wet[ch]));
-            let power = |s: [f32; 2]| s[0] * s[0] + s[1] * s[1];
             // Matched to what came in, before it was pushed and before
             // the output level, which is the person's own on top.
-            let came = power(dry) / (gain * gain).max(1e-12);
+            let came = self.matcher.came(0, dry[0]) + self.matcher.came(1, dry[1]);
+            let came = came / (gain * gain).max(1e-12);
             let came = self.bands.wait(0, came);
-            let gain = self.matcher.next(came, power(mixed), matching);
+            let made = self.matcher.made(0, mixed[0]) + self.matcher.made(1, mixed[1]);
+            let gain = self.matcher.next(came, made, matching);
             let gain = gain * self.output.next(output);
             for (ch, mixed) in mixed.iter().enumerate().take(sides) {
                 block.output(ch)[i] = mixed * gain;

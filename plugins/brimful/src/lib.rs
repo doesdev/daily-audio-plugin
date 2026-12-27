@@ -457,7 +457,7 @@ impl Plugin for Brimful {
             self.loudness.next(out_l, out_r);
             // What came in, as late as what goes out: for matching, and
             // for Taken.
-            let heard_now = self.heard.next(left * left + right * right);
+            let heard_now = self.heard.next(self.matcher.came(0, left) + self.matcher.came(1, right));
             let driven = [self.driven[0].next(l), self.driven[1].next(r)];
             // Each band as it went on, as late as the ceiling, to be
             // heard alone.
@@ -471,7 +471,7 @@ impl Plugin for Brimful {
                     }
                 }
             }
-            let made = out_l * out_l + out_r * out_r;
+            let made = self.matcher.made(0, out_l) + self.matcher.made(1, out_r);
             let gain = self.matcher.next(heard_now, made, matching).min(1.0);
             // Dither is last of all, and only on what goes out.
             let out = match hear {

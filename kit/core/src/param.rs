@@ -131,8 +131,8 @@ pub const fn bypass(id: u32) -> Param {
 /// came in.
 pub const MIX: &str = "mix";
 
-/// The key of the setting that holds the level going out to the level
-/// coming in.
+/// The key of the setting that holds how loud the sound goes out to how
+/// loud it came in.
 pub const MATCH: &str = "match";
 
 /// How much of what goes out is the effect, 0 to 100%: every effect
@@ -210,13 +210,13 @@ pub const fn band_mix(id: u32, n: usize) -> Param {
 }
 
 /// Level matching, Off or On: every effect it makes sense for has one,
-/// with this key. On, the level going out is held to the level coming
+/// with this key. On, how loud it goes out is held to how loud it came
 /// in, so a change is judged by its tone. `kit_dsp::Match` does the
 /// work in the plugin's `process`, before its output trim; the header
 /// shows it beside the bypass.
 pub const fn level_match(id: u32) -> Param {
     toggle(id, MATCH, "Match", "Output", false).about(
-        "Holds the level going out to the level coming in, so a change is heard as tone, not as louder",
+        "Holds how loud it goes out to how loud it came in, so a change is heard as tone, not as louder",
     )
 }
 

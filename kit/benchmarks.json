@@ -619,13 +619,14 @@
           "source": "https://docs.tokyodawn.net/slickeq-manual/"
         }
       ],
-      "ours": "kit::level_match(id) with kit_dsp::Match: a button in the header, beside the bypass, that holds the level going out to the level coming in. It compares the two over 400 ms, eases over 150 ms so it cannot act as a compressor, holds once what comes in has stopped (20 dB under its own level of late), so an echo or a room that rings on is left as loud as it is, still learns a passage that is only quieter, reaches at most 24 dB, and sits before the output trim, which stays the person's own. It keeps listening while off, so it is right the moment it is switched on. Every plugin ships it or says why not. It matches level, not loudness as the ear weighs it.",
+      "ours": "kit::level_match(id) with kit_dsp::Match: a button in the header, beside the bypass, that holds how loud the sound goes out to how loud it came in, both weighed as the ear has it, by the K weighting of ITU-R BS.1770 that the kit's loudness meter goes by. It compares the two over 400 ms, eases over 150 ms so it cannot act as a compressor, holds once what comes in has stopped (20 dB under its own level of late), so an echo or a room that rings on is left as loud as it is, still learns a passage that is only quieter, reaches at most 24 dB, and sits before the output trim, which stays the person's own. It keeps listening while off, so it is right the moment it is switched on. Every plugin ships it or says why not.",
       "verdict": "under",
-      "gap": "It matches level and not loudness as the ear weighs it. After a passage falls by more than 20 dB it goes on with the last answer for some seconds before it takes the new one.",
-      "next": "Weigh both sides as the loudness meter does.",
+      "gap": "After a passage falls by more than 20 dB it goes on with the last answer for some seconds before it takes the new one.",
+      "next": "Take the new answer sooner after a big fall, once it is sure what comes in has not stopped.",
       "looked": "2026-12-26",
       "proof": [
         "it_undoes_a_change_of_level_whichever_way_it_went",
+        "it_matches_how_loud_the_sound_is_heard_to_be_and_not_its_level",
         "it_holds_through_silence_and_does_not_chase_noise",
         "it_moves_too_slowly_to_be_a_compressor",
         "off_it_listens_but_leaves_the_level_alone_and_on_it_is_ready",
@@ -633,7 +634,8 @@
         "a plugin ships a mix and a level match, or says why not",
         "what_rings_on_after_a_phrase_is_not_turned_down_for_it",
         "a_passage_that_is_only_quieter_is_matched_as_itself",
-        "between_the_notes_of_a_bass_it_goes_on_listening"
+        "between_the_notes_of_a_bass_it_goes_on_listening",
+        "a_click_at_the_start_of_a_note_does_not_make_the_note_a_silence"
       ]
     },
     {

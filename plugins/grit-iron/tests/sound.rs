@@ -295,10 +295,11 @@ fn steel_crackles_differently_from_nickel() {
 
 #[test]
 fn matched_it_goes_out_as_loud_as_it_came_in() {
+    let loud = |x: &[f32]| signals::loudness(RATE, [x, x]);
     let input = note(0.5, 50.0, 2.0);
-    let level_in = rms(settled(&input));
+    let level_in = loud(settled(&input));
     let out = through(&mut with(&[(MATCH, 1.0), (IRON_DRIVE, 100.0)]), &input);
-    let db = 20.0 * (rms(settled(&out)) / level_in).log10();
+    let db = 20.0 * (loud(settled(&out)) / level_in).log10();
     assert!(db.abs() < 1.0, "{db} dB");
 }
 

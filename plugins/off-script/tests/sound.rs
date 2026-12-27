@@ -119,10 +119,6 @@ fn peak(x: &[f32]) -> f32 {
     20.0 * x.iter().fold(1e-9f32, |m, s| m.max(s.abs())).log10()
 }
 
-fn rms(x: &[f32]) -> f32 {
-    (x.iter().map(|s| s * s).sum::<f32>() / x.len().max(1) as f32).sqrt()
-}
-
 fn near(got: f32, want: f32, within: f32, what: &str) {
     assert!((got - want).abs() < within, "{what}: {got} for {want}");
 }
@@ -355,7 +351,7 @@ fn echoed_over(bed: f32, matched: f64, output: f64) -> f32 {
     for bar in 2..8 {
         hit(&mut input, bar * BAR + bar * BEAT / 3, -6.0);
     }
-    let last = |x: &[f32]| rms(&x[BAR * 6..BAR * 8]);
+    let last = |x: &[f32]| signals::loudness(RATE, [&x[BAR * 6..BAR * 8]; 2]);
     let settings = [(MATCH, matched), (OUTPUT, output), (FEEDBACK, 80.0)];
     let [out, _] = play_at(&mut with(&settings), [&input, &input], &[], song);
     last(&out) / last(&input)

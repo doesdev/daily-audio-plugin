@@ -68,7 +68,7 @@ Between Fair, Fine and Pristine you can change as it plays. Going to or from Lig
 
 **Input** and **Link levels** are the knob on the glass. The inner ring is Input, how hard the sound is driven into the ceiling, from -24 to +24 dB. **Link levels** is the round button at its foot: on, turning one ring up brings the other down by as much. The link is the editor's: automation of Input from your host moves Input alone.
 
-**Match** holds the level going out to the level coming in, so more drive is heard for what it does and not for being louder. It only ever turns the sound down, so the ceiling holds.
+**Match** holds how loud it goes out to how loud it came in, so more drive is heard for what it does and not for being louder. It only ever turns the sound down, so the ceiling holds.
 
 **Bypass** passes the sound through unchanged, as late as Kit Ceiling is. It is the On button at the top right, and your host's own bypass.
 

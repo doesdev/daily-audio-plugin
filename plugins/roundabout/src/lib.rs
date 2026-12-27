@@ -358,12 +358,12 @@ impl Plugin for Roundabout {
                 dry[0] + (to_mid + to_side) as f32,
                 dry[1] + (to_mid - to_side) as f32,
             ];
-            let came = dry[0] * dry[0] + dry[1] * dry[1];
+            let came = self.matcher.came(0, dry[0]) + self.matcher.came(1, dry[1]);
             let mut outs = [0.0f32; 2];
             let mut sent = 0.0;
             for ch in 0..2 {
                 outs[ch] = self.bands.next(ch, dry[ch], wet[ch]);
-                sent += outs[ch] * outs[ch];
+                sent += self.matcher.made(ch, outs[ch]);
             }
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top.

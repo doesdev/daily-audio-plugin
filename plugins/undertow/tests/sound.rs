@@ -360,10 +360,13 @@ fn matched_it_goes_out_as_loud_as_it_came_in_however_hard_it_leans() {
     let bass: Vec<f32> = (0..n).map(|i| 0.3 * (i as f32 * 0.008).sin()).collect();
     let air: Vec<f32> = (0..n).map(|i| 0.15 * (i as f32 * 0.21).sin()).collect();
     let input = stereo(&bass, &air);
-    // The power of the last second, middle and side together.
+    // How loud the last second is, squared, of the left and the right.
     let power = |(mid, side): &(Vec<f32>, Vec<f32>)| {
-        let last = |x: &[f32]| x[x.len() - SECOND..].iter().map(|s| s * s).sum::<f32>();
-        last(mid) + last(side)
+        let of = |sign: f32| -> Vec<f32> {
+            let both = mid.iter().zip(side).skip(mid.len() - SECOND);
+            both.map(|(m, s)| m + sign * s).collect()
+        };
+        signals::loudness(RATE, [&of(1.0), &of(-1.0)]).powi(2)
     };
     let came = power(&(bass.clone(), air.clone()));
 

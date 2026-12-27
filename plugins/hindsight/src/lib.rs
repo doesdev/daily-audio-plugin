@@ -1021,8 +1021,8 @@ impl Plugin for Hindsight {
             let mut mixed = [0.0f32; 2];
             for (ch, mixed) in mixed.iter_mut().enumerate().take(sides) {
                 *mixed = self.bands.next(ch, frame.dry[ch], frame.wet[ch]);
-                heard_now += frame.dry[ch] * frame.dry[ch];
-                made += *mixed * *mixed;
+                heard_now += self.matcher.came(ch, frame.dry[ch]);
+                made += self.matcher.made(ch, *mixed);
             }
             // What it is matched to waits as long as the Mix is late,
             // and so does a bus heard alone, which goes out as it is

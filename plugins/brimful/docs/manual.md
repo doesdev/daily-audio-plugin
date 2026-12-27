@@ -126,7 +126,7 @@ Changing between Fair, Fine and Pristine while playing makes no break. Going to 
 
 **Input** and **Link levels** are the knob on the glass, under "Level". The inner ring is Input: how hard the sound is driven into the bands and the ceiling, from -24 to +24 dB. The outer ring is Ceiling. Each fills from the top. **Link levels** is the round button at the foot of the knob, and starts on: with it on, the knob is one control, and turning it up drives harder and brings the ceiling down by the same, so you hear more limiting at the same loudness. Turn it off and each ring is its own. The link is the editor's: automation of Input from your host moves Input alone.
 
-**Match** holds the level going out to the level coming in, so you hear what the limiting does and are not fooled by its being louder. It only ever turns the sound down, so the ceiling still holds, and it rests while you hear anything but Out.
+**Match** holds how loud it goes out to how loud it came in, so you hear what the limiting does and are not fooled by its being louder. It only ever turns the sound down, so the ceiling still holds, and it rests while you hear anything but Out.
 
 **Bypass** passes the sound through unchanged, as late as Brimful is. It is the On button at the top right and your host's own bypass for the plugin.
 

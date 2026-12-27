@@ -4,6 +4,7 @@
 
 - Iron on Steel folds less back into the sound at every oversampling setting, and on Auto it is given the rate it needs, which costs more of the processor. What folded could be as loud as 44 dB down.
 - With Oversampling on Auto, the low end stays put when the rate changes. Each change could push it off for up to half a second, most of all when driven hard, so a mix with a deep bass will sound a little different, and steadier.
+- Level matching goes by how loud the sound is to the ear, and not by its level alone. More bass no longer turns everything else down so far, and more treble is no longer let through too loud.
 - Level matching leaves what rings on alone. Once the sound stopped it turned a tail down, by up to 24 dB, and the next phrase started too quiet.
 - Hold Shift part way through a drag and it slows from where it is. The value used to jump.
 - One drag or press that moves two settings or more is one step to undo, and A and B each undo only what was done to them. Undo on A could bring in a value that only B had had.

@@ -492,7 +492,7 @@ impl Plugin for GritIron {
             let output = self.output.next(output);
             // What came in, before Input: matching holds the level
             // going out to it.
-            let came = sample(block, 0, i).powi(2) + sample(block, 1, i).powi(2);
+            let came = self.matcher.came(0, sample(block, 0, i)) + self.matcher.came(1, sample(block, 1, i));
             let gain_in = self.gain_in.next(gain_in);
             let ins = [sample(block, 0, i) * gain_in, sample(block, 1, i) * gain_in];
             let mut outs = [0.0f32; 2];
@@ -535,7 +535,7 @@ impl Plugin for GritIron {
                 // The Mix, plain or by band: by band it is late by
                 // what the bands need.
                 outs[ch] = self.bands.next(ch, dry, wet);
-                made += outs[ch] * outs[ch];
+                made += self.matcher.made(ch, outs[ch]);
             }
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top.

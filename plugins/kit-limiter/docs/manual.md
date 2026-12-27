@@ -75,7 +75,7 @@ In a host's list the Mix by band is **Bands**, the count; **Border 1**, **Border
 
 **Input**, **Ceiling** and **Link levels** are the knob on the glass. The inner ring is Input, how hard the sound is driven into the bands, from -24 to +24 dB. The outer ring is Ceiling, from -24 to 0 dB: what each band's mark is set against, and what Catch holds. **Link levels** is the round button at its foot: on, turning one up brings the other down by as much. The link is the editor's: automation of Input moves Input alone.
 
-**Match** holds the level going out to the level coming in, so you hear what the limiting does and not its being louder. It only ever turns the sound down.
+**Match** holds how loud it goes out to how loud it came in, so you hear what the limiting does and not its being louder. It only ever turns the sound down.
 
 **Bypass** passes the sound through unchanged, as late as Kit Limiter is. It is the On button at the top right, and your host's own bypass.
 

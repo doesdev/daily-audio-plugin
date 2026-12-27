@@ -59,15 +59,19 @@ fn at_bin(bin: usize) -> f64 {
 
 // One second-order filter, its memory in doubles.
 #[derive(Debug, Clone, Copy, Default)]
-struct Stage {
+pub(crate) struct Stage {
     b: [f64; 3],
     a: [f64; 2],
     z: [f64; 2],
 }
 
 impl Stage {
+    pub(crate) fn clear(&mut self) {
+        self.z = [0.0; 2];
+    }
+
     #[inline]
-    fn next(&mut self, x: f64) -> f64 {
+    pub(crate) fn next(&mut self, x: f64) -> f64 {
         let y = self.b[0] * x + self.z[0];
         self.z[0] = self.b[1] * x - self.a[0] * y + self.z[1];
         self.z[1] = self.b[2] * x - self.a[1] * y;
@@ -78,7 +82,7 @@ impl Stage {
 // The two stages of K weighting at `rate`, from the standard's own
 // shelf and high-pass, which it gives at 48 kHz alone: the same two
 // analogue filters brought to any rate.
-fn weighting(rate: f64) -> [Stage; 2] {
+pub(crate) fn weighting(rate: f64) -> [Stage; 2] {
     let (f0, gain_db, q) = (1681.974450955533, 3.999843853973347, 0.7071752369554196);
     let k = (PI * f0 / rate).tan();
     let vh = 10f64.powf(gain_db / 20.0);

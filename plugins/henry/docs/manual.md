@@ -58,7 +58,7 @@ A character is a kind of core to start from; it sets those three. At rest puts t
 
 ### Levels, Mix and quality
 
-**Input** and **Output** are the knob of two rings beside the meters, and **Link levels** ties them so that pushing the input harder does not make it louder. Input is the other way to fill the core. **Mix** is how much of what comes out is the peaks; the sound it is mixed with waits as long as they are late. **Match**, the two bars on the header, holds the level going out to the level coming in. **Bypass** is the power button.
+**Input** and **Output** are the knob of two rings beside the meters, and **Link levels** ties them so that pushing the input harder does not make it louder. Input is the other way to fill the core. **Mix** is how much of what comes out is the peaks; the sound it is mixed with waits as long as they are late. **Match**, the two bars on the header, holds how loud it goes out to how loud it came in. **Bypass** is the power button.
 
 **Oversampling** and **When rendering**, in Settings, set the rate the coils run at. A coil bends the sound, and at a higher rate what it adds does not fold back into hearing.
 

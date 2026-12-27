@@ -3,6 +3,7 @@
 ## 0.3.1 (2026-12-26)
 
 - With Oversampling on Auto, a change of rate passes unheard. Each could leave the low end very slightly off for a moment, some 50 dB down.
+- Level matching goes by how loud the sound is to the ear, and not by its level alone. More bass no longer turns everything else down so far, and more treble is no longer let through too loud.
 - Level matching leaves what rings on alone. Once the sound stopped it turned a tail down, by up to 24 dB, and the next phrase started too quiet.
 - Hold Shift part way through a drag and it slows from where it is. The value used to jump.
 - One drag or press that moves two settings or more is one step to undo, and A and B each undo only what was done to them. Undo on A could bring in a value that only B had had.

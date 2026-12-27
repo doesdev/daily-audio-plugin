@@ -1971,7 +1971,7 @@ test('level matching is one press in the header, and says which way it is', asyn
   const label = 'document.querySelector(".kit-match").ariaLabel'
   await onGallery('main', [], async (tab) => {
     assert.is(await tab.evaluate(label),
-      'Match the level going out to the level coming in')
+      'Match how loud it goes out to how loud it came in')
     await click(tab, '.kit-match')
     const sent = await posted(tab)
 

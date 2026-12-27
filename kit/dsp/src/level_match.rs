@@ -1,10 +1,12 @@
 //! Level matching: a gain that holds what goes out as loud as what
-//! came in, so a change of setting is heard as a change of tone and
+//! came in, as the ear weighs it (`came`, `made`, the K weighting of
+//! ITU-R BS.1770), so a change of setting is heard as a change of tone and
 //! not as "louder, so better". It compares the two over a few tenths
 //! of a second, never moves fast enough to act as a compressor, and
 //! holds still once what comes in has stopped: what rings on after it
 //! is the effect, and there is nothing to match it to.
 
+use crate::loudness::{Stage, weighting};
 use crate::pole;
 
 /// How long the two levels are averaged over.
@@ -18,9 +20,10 @@ const FLOOR: f32 = 1e-8;
 /// How far what comes in falls under its own level of late before it
 /// counts as having stopped: 20 dB, as a mean square.
 const STOPPED: f32 = 0.01;
-/// How long its level is held up for between one peak and the next, so
-/// that a low note coming to nought twice a cycle has not stopped.
-const PEAK_MS: f32 = 20.0;
+/// How long its level is taken over, so that a low note coming to
+/// nought twice a cycle has not stopped, and a click far over the note
+/// it starts does not make a silence of the note.
+const NOW_MS: f32 = 20.0;
 /// How long its level of late takes to come down to a quieter passage:
 /// three decibels a second.
 const LATE_MS: f32 = 1450.0;
@@ -31,13 +34,22 @@ pub struct Match {
     made: f32,
     target: f32,
     gain: f32,
-    // What comes in, from peak to peak, and the same of late.
+    // How loud what comes in is now, and has been of late.
     now: f32,
     late: f32,
     window: f32,
     ease: f32,
-    peak: f32,
+    soon: f32,
     falls: f32,
+    // How the ear weighs each side of what came in and of what goes
+    // out.
+    weights: [[[Stage; 2]; 2]; 2],
+}
+
+#[inline]
+fn weighed([shelf, high]: &mut [Stage; 2], x: f32) -> f32 {
+    let y = high.next(shelf.next(x as f64)) as f32;
+    y * y
 }
 
 impl Match {
@@ -51,14 +63,34 @@ impl Match {
             late: 0.0,
             window: pole(WINDOW_MS, rate),
             ease: pole(EASE_MS, rate),
-            peak: pole(PEAK_MS, rate),
+            soon: pole(NOW_MS, rate),
             falls: pole(LATE_MS, rate),
+            weights: [[weighting(rate as f64); 2]; 2],
         }
     }
 
     pub fn reset(&mut self) {
         (self.heard, self.made, self.target, self.gain) = (0.0, 0.0, 1.0, 1.0);
         (self.now, self.late) = (0.0, 0.0);
+        self.weights
+            .as_flattened_mut()
+            .as_flattened_mut()
+            .iter_mut()
+            .for_each(Stage::clear);
+    }
+
+    /// How much one sample of side `ch` of what came in weighs, for
+    /// `next`: once for every sample, and summed over the two sides. It
+    /// may then wait for as long as the plugin is late, as a number.
+    #[inline]
+    pub fn came(&mut self, ch: usize, x: f32) -> f32 {
+        weighed(&mut self.weights[0][ch], x)
+    }
+
+    /// The same of what would go out.
+    #[inline]
+    pub fn made(&mut self, ch: usize, x: f32) -> f32 {
+        weighed(&mut self.weights[1][ch], x)
     }
 
     /// The gain it is applying now.
@@ -66,14 +98,14 @@ impl Match {
         self.gain
     }
 
-    /// One frame: `heard` is the square of what came in and `made` the
-    /// square of what would go out, each summed over the channels.
+    /// One frame: `heard` is what came in as `came` weighs it and `made`
+    /// what would go out as `made` does, each summed over the channels.
     /// The gain to multiply what goes out by. It listens whether or
     /// not it is `on`, so switching it on does not start from nothing;
     /// off, the gain eases back to one.
     #[inline]
     pub fn next(&mut self, heard: f32, made: f32, on: bool) -> f32 {
-        self.now = heard.max(self.now * self.peak);
+        self.now = heard + (self.now - heard) * self.soon;
         // Under the floor there is no quieter passage to come down to.
         if self.now > FLOOR {
             self.late = self.now.max(self.late * self.falls);
@@ -96,6 +128,7 @@ impl Match {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Loudness;
 
     const RATE: f32 = 48_000.0;
 
@@ -157,6 +190,39 @@ mod tests {
         assert!(soon > 0.99, "{soon}");
     }
 
+    // Two notes and a hiss, the lower note `low` times as loud going out,
+    // as a plugin that is one shelf of bass would have it: how much
+    // louder it is said to be than what came in, once matched, in LU.
+    fn louder_with_more_bass(low: f32) -> f32 {
+        let mut matcher = Match::new(RATE);
+        let mut meters = [Loudness::new(RATE), Loudness::new(RATE)];
+        let mut hiss = 0.3f32;
+        for i in 0..(RATE * 6.0) as usize {
+            let note = |hz: f32| (std::f32::consts::TAU * hz * i as f32 / RATE).sin();
+            hiss = (hiss * 97.31 + 0.1).fract();
+            let rest = 0.1 * note(900.0) + 0.05 * (hiss - 0.5);
+            let x = 0.2 * note(50.0) + rest;
+            let y = 0.2 * low * note(50.0) + rest;
+            let came = matcher.came(0, x) + matcher.came(1, x);
+            let made = matcher.made(0, y) + matcher.made(1, y);
+            let gain = matcher.next(came, made, true);
+            // Once it has settled.
+            if i as f32 > RATE * 3.0 {
+                meters[0].next(x, x);
+                meters[1].next(y * gain, y * gain);
+            }
+        }
+        meters[1].integrated() - meters[0].integrated()
+    }
+
+    #[test]
+    fn it_matches_how_loud_the_sound_is_heard_to_be_and_not_its_level() {
+        for low in [0.25, 1.0, 4.0] {
+            let off = louder_with_more_bass(low);
+            assert!(off.abs() < 0.1, "the bass at {low}: {off} LU");
+        }
+    }
+
     // A phrase that stops, into an echo as loud as the phrase that
     // halves every quarter second: the least and the most the gain
     // comes to from the stop on, in dB from where it stood. `hiss` is
@@ -197,6 +263,28 @@ mod tests {
         let gain = settle(&mut matcher, 0.01, 4.0, 8.0, true);
 
         assert!((gain - 0.25).abs() < 0.01, "{gain}");
+    }
+
+    #[test]
+    fn a_click_at_the_start_of_a_note_does_not_make_the_note_a_silence() {
+        // A pick's click, two milliseconds long and well over the note
+        // it starts, twice a second; what goes out is twice what came.
+        let mut matcher = Match::new(RATE);
+        let mut hiss = 0.3f32;
+        let mut gain = 1.0;
+        for i in 0..(RATE * 6.0) as usize {
+            let t = (i % (RATE * 0.5) as usize) as f32 / RATE;
+            hiss = (hiss * 97.31 + 0.1).fract();
+            let click = 1.6 * (hiss - 0.5) * (-t / 0.002).exp();
+            let note = 0.3 * 10f32.powf(-1.5 * t) * (std::f32::consts::TAU * 220.0 * t).sin();
+            // Only the note is louder going out, and most of it is
+            // under where the click stood by twenty decibels.
+            let came = matcher.came(0, click + note);
+            let late = if t > 0.3 { 6.0 } else { 1.0 };
+            let made = matcher.made(0, click + late * note);
+            gain = matcher.next(came, made, true);
+        }
+        assert!(gain < 0.8, "{gain}");
     }
 
     #[test]

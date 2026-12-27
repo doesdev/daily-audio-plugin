@@ -336,8 +336,8 @@ impl Plugin for OffScript {
             let mut outs = [0.0f32; 2];
             for (ch, out) in outs.iter_mut().enumerate() {
                 *out = self.bands.next(ch, ins[ch], ins[ch] + echoed[ch]);
-                came += ins[ch] * ins[ch];
-                made += *out * *out;
+                came += self.matcher.came(ch, ins[ch]);
+                made += self.matcher.made(ch, *out);
             }
             // What it is matched to waits as long as the Mix is late.
             let came = self.bands.wait(0, came);

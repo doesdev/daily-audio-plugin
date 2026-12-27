@@ -127,7 +127,7 @@ In a host's automation list these are **Bands**, the count of bands; **Border 1*
 
 **Bypass** passes the sound through unchanged. It is the On button at the top right and your host's own bypass for the plugin.
 
-**Match** holds the level going out to the level coming in. Moving a note to one side makes it louder there and quieter on the other, which together comes to a little more (up to 3 dB for a note at one end); Match takes that back. It works before Output, and moves over a few tenths of a second, so it never pumps.
+**Match** holds how loud it goes out to how loud it came in. Moving a note to one side makes it louder there and quieter on the other, which together comes to a little more (up to 3 dB for a note at one end); Match takes that back. It works before Output, and moves over a few tenths of a second, so it never pumps.
 
 ## Troubleshooting
 

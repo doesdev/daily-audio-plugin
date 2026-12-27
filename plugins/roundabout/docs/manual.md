@@ -111,6 +111,7 @@ The round button set inside the Sidechain switch opens the Sidechain sheet, whic
 - **Follows** chooses what is listened to: Input, Sidechain or Sent.
 - **Of it** (a host lists it as **Part followed**) is which half of that sound is listened to: its **Middle** or its **Sides**.
 - The strip runs from 20 Hz to 20 kHz, with how loud what is followed is at each pitch drawn behind it. Drag in from either end to set **Followed from** and **Followed to**: outside them less is heard the further out, by 24 dB an octave. Narrowing it is a way to listen to one part of a sound: a lead over a bass, say. Double-click the strip to put both back.
+- **Bands** opens six bands of an equaliser that what is followed goes through first, for more than two edges can do: a cut as steep as 96 dB an octave, or a lift or a dip at any pitch, each on both sides, the left, the right, the middle or the sides. Press the plus or double-click the glass to add one, and drag its dot. Behind the curve is what is followed, before the bands and after. The sound itself does not go through them. In a host's list they are **Followed, band 1**, **Followed, band 1 shape**, **Followed, band 1 frequency**, **Followed, band 1 gain**, **Followed, band 1 width**, **Followed, band 1 slope**, **Followed, band 1 part**, **Followed, band 2**, **Followed, band 2 shape**, **Followed, band 2 frequency**, **Followed, band 2 gain**, **Followed, band 2 width**, **Followed, band 2 slope**, **Followed, band 2 part**, **Followed, band 3**, **Followed, band 3 shape**, **Followed, band 3 frequency**, **Followed, band 3 gain**, **Followed, band 3 width**, **Followed, band 3 slope**, **Followed, band 3 part**, **Followed, band 4**, **Followed, band 4 shape**, **Followed, band 4 frequency**, **Followed, band 4 gain**, **Followed, band 4 width**, **Followed, band 4 slope**, **Followed, band 4 part**, **Followed, band 5**, **Followed, band 5 shape**, **Followed, band 5 frequency**, **Followed, band 5 gain**, **Followed, band 5 width**, **Followed, band 5 slope**, **Followed, band 5 part**, **Followed, band 6**, **Followed, band 6 shape**, **Followed, band 6 frequency**, **Followed, band 6 gain**, **Followed, band 6 width**, **Followed, band 6 slope**, **Followed, band 6 part**.
 - **Hear it** (**Hear followed** in a host) plays what is listened to in place of what Roundabout makes, for setting the rest by ear.
 
 None of this filters the sound that is moved.
@@ -143,7 +144,7 @@ In a host's automation list these are **Bands**, the count of bands; **Border 1*
 
 **Bypass** passes the sound through unchanged. It is the On button at the top right and your host's own bypass for the plugin.
 
-**Match** holds the level going out to the level coming in. Moving a sound adds a little to how loud it is (half a decibel on a pad at the defaults, three at the most), and Swell away from 0 can change it by more. Match works before Output, and moves over a few tenths of a second, so it never pumps.
+**Match** holds how loud it goes out to how loud it came in. Moving a sound adds a little to how loud it is (half a decibel on a pad at the defaults, three at the most), and Swell away from 0 can change it by more. Match works before Output, and moves over a few tenths of a second, so it never pumps.
 
 ## Troubleshooting
 

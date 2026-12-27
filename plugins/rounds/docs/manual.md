@@ -97,7 +97,7 @@ A row is never longer than six seconds. A longer one, say eight half notes at a 
 
 **Bypass** passes the sound through unchanged. It is the On button at the top right, and your host's own bypass for the plugin: the two are the same setting.
 
-**Match** holds the level going out to the level coming in, so that you are not fooled by the repeats simply making it louder. It is the button with two bars beside On. It works on the level before Output, and it moves slowly, over a few tenths of a second, so it never pumps. It reaches at most 24 dB either way.
+**Match** holds how loud it goes out to how loud it came in, so that you are not fooled by the repeats simply making it louder. It is the button with two bars beside On. It works on the level before Output, and it moves slowly, over a few tenths of a second, so it never pumps. It reaches at most 24 dB either way.
 
 ### Mix by band
 

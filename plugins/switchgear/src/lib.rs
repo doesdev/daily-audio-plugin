@@ -416,8 +416,8 @@ impl Plugin for Switchgear {
                 // Matched to the sound as it came, before it was
                 // pushed in.
                 let unpushed = dry / gain_in.max(1e-6);
-                came += unpushed * unpushed;
-                made += outs[ch] * outs[ch];
+                came += self.matcher.came(ch, unpushed);
+                made += self.matcher.made(ch, outs[ch]);
             }
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top.

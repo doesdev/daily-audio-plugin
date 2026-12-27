@@ -89,7 +89,7 @@ export const PARAMS = [
   list(73, 'key_hear', 'Hear followed', ['Off', 'On'],
     'Plays what the effect follows, in place of what it makes'),
   list(17, 'match', 'Match', ['Off', 'On'],
-    'Holds the level going out to the level coming in'),
+    'Holds how loud it goes out to how loud it came in'),
   range(18, 'balance', 'Balance', [-100, 100, 0], '%',
     'Toward the middle or the sides: the other is turned down'),
   list(19, 'listen', 'Listen', ['Both', 'Mid', 'Side'],

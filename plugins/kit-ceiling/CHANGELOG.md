@@ -4,6 +4,7 @@
 
 - The picture can be 4, 10 or 30 seconds long, chosen at its foot and kept for every plugin that has it. The most that was taken is held, as a line and in words, until you press it. Point at the picture, or use the arrow keys on it, to read any moment: how long back, the level in, the level out and what was taken.
 - By true peak, nothing passes the ceiling on a meter built on the figures the broadcast standard prints either. One could read up to 0.3 dB over. On a hot mix it costs less than a hundredth of a decibel of level.
+- Level matching goes by how loud the sound is to the ear, and not by its level alone. More bass no longer turns everything else down so far, and more treble is no longer let through too loud.
 - Level matching leaves what rings on alone. Once the sound stopped it turned a tail down, by up to 24 dB, and the next phrase started too quiet.
 - Hold Shift part way through a drag and it slows from where it is. The value used to jump.
 - One drag or press that moves two settings or more is one step to undo, and A and B each undo only what was done to them. Undo on A could bring in a value that only B had had.

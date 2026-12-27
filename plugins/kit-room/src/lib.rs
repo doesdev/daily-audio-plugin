@@ -358,8 +358,8 @@ impl Plugin for KitRoom {
                 // The Mix, plain or by band: by band it is late by
                 // what the bands need.
                 outs[ch] = self.bands.next(ch, ins[ch], wet[ch]);
-                came += ins[ch] * ins[ch];
-                made += outs[ch] * outs[ch];
+                came += self.matcher.came(ch, ins[ch]);
+                made += self.matcher.made(ch, outs[ch]);
             }
             // Matched to what came in before the output trim, which
             // is the person's own on top. What it is matched to waits

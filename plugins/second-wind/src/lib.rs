@@ -794,8 +794,8 @@ impl Plugin for SecondWind {
             for (ch, mixed) in mixed.iter_mut().enumerate().take(sides) {
                 let dry = frame.dry[ch];
                 *mixed = self.bands.next(ch, dry, dry + frame.added[ch]);
-                heard_now += dry * dry;
-                made += *mixed * *mixed;
+                heard_now += self.matcher.came(ch, dry);
+                made += self.matcher.made(ch, *mixed);
             }
             // What it is matched to waits as long as the Mix is late.
             let heard_now = self.bands.wait(0, heard_now);

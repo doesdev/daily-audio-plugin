@@ -31,10 +31,6 @@ fn db(ratio: f64) -> f64 {
     20.0 * ratio.max(1e-12).log10()
 }
 
-fn rms(x: &[f32]) -> f32 {
-    (x.iter().map(|s| s * s).sum::<f32>() / x.len() as f32).sqrt()
-}
-
 // The plugin as its boards have it: resting at 450 Hz, 14 dB and
 // 8 dB tall, on a coil that a played note fills.
 fn wah() -> Vec<(usize, f64)> {
@@ -194,7 +190,10 @@ fn its_meter_says_how_full_the_core_is_and_silence_empties_it() {
 #[test]
 fn matched_it_goes_out_as_loud_as_it_came_in() {
     let tone = signals::sine(RATE, 3.0, 450.0, 0.25);
-    let last = |x: &[f32]| rms(&x[x.len() - RATE as usize..]);
+    let last = |x: &[f32]| {
+        let x = &x[x.len() - RATE as usize..];
+        signals::loudness(RATE, [x, x])
+    };
     let came = last(&tone);
     let loose = last(&both(&mut with(&wah()), &tone));
     let held = last(&both(&mut with(&and(wah(), &[(MATCH, 1.0)])), &tone));
