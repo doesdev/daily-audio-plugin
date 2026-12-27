@@ -4766,6 +4766,9 @@ test('a favourite in a list is starred where it is and comes first from then on'
     const star = `${list} .kit-own-line:nth-child(3) .kit-own-star`
     await takes(tab)
     assert.is(await names(), 'Take 3,Take 2,Take 1')
+    // Seen before a row is looked at, or nobody would know of it.
+    const seen = `+getComputedStyle(document.querySelector('${star}')).opacity`
+    assert.is(await tab.evaluate(seen), 0.3)
     await click(tab, star)
     // The row stays under the pointer, and is not picked by it.
     assert.is(await names(), 'Take 3,Take 2,Take 1')

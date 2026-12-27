@@ -1543,8 +1543,7 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 
 .kit-own-more:hover { background: var(--track); color: inherit; }
 
-/* A star is there for the row being looked at, and stays on those that
-   have one. */
+/* Faint until it is given, as on a preset. */
 .kit-own-star {
   flex: none;
   display: grid;
@@ -1555,14 +1554,9 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   border: 0;
   background: transparent;
   color: inherit;
-  opacity: 0;
+  opacity: 0.3;
 }
-.kit-own-star[aria-pressed='true'] { opacity: 1; }
-.kit-own-line:hover .kit-own-star:not([aria-pressed='true']),
-.kit-own-line:focus-within .kit-own-star:not([aria-pressed='true']) {
-  opacity: 0.45;
-}
-.kit-own-line .kit-own-star:is(:hover, :focus-visible) { opacity: 1 !important; }
+.kit-own-star:is(:hover, :focus-visible, [aria-pressed='true']) { opacity: 1; }
 .kit-own-star[aria-pressed='true'] .kit-icon path { fill: currentColor; }
 .kit-own-more svg { width: 20px; height: 20px; stroke-width: 2.4; }
 
