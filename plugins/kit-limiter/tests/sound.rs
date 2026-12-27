@@ -7,8 +7,8 @@ use kit::{Param, Plugin, Runner};
 use kit_dsp::{BandRide, Ceiling, Loudness, Release, RideShape};
 use kit_limiter::{
     AHEAD_MS, AUTO, BAND_LEVELS, CATCH, CATCH_OFF, CATCH_TRUE_PEAK, FALL, GAIN_IN, HEAR, HEAR_LOW,
-    HOLD, KitLimiter, LEAN, LOW_TO, MATCH, MIDDLE_TO, MIX, OUTPUT, OVER, OVER_DB, PLAYED, PUSH,
-    RENDER, RIDE, RISE, ROUND, SIDES, TAKEN,
+    HOLD, KitLimiter, LEAN, LOW_TO, MATCH, MIDDLE_TO, MIX, OUTPUT, OVER, OVER_DB, PACE, PLAYED,
+    PUSH, RENDER, RIDE, RISE, ROUND, SIDES, TAKEN, TOGETHER,
 };
 use kit_test::signals;
 
@@ -104,6 +104,9 @@ fn it_is_the_kits_bands_and_the_kits_ceiling_in_a_row_to_the_last_bit() {
                 (RISE, 1.0),
                 (FALL, 200.0),
                 (HOLD, 50.0),
+                (PACE, 300.0),
+                (PACE + 2, 50.0),
+                (TOGETHER, 40.0),
                 (LOW_TO, 300.0),
                 (MIDDLE_TO, 4000.0),
             ]),
@@ -129,6 +132,9 @@ fn it_is_the_kits_bands_and_the_kits_ceiling_in_a_row_to_the_last_bit() {
             how_far: read(RIDE, 80.0) / 100.0,
             dry: read(ROUND, 20.0) / 100.0,
             hold: read(HOLD, 50.0) / 100.0,
+            paces: [(0, 300.0), (1, 100.0), (2, 50.0)]
+                .map(|(b, pace)| read(PACE + b, pace) / 100.0),
+            together: read(TOGETHER, 40.0) / 100.0,
         };
         let mut ceiling =
             (catch != CATCH_OFF).then(|| Ceiling::new(RATE, AHEAD_MS, catch == CATCH_TRUE_PEAK));

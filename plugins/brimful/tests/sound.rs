@@ -2,10 +2,10 @@
 //! each promise.
 
 use brimful::{
-    AHEAD, BAND_LEVELS, Brimful, CEILING_GAIN, DITHER, GAIN_IN, HEAR, HEAR_LOW, HEAR_OUT,
+    AHEAD, BAND_LEVELS, Brimful, CEILING_GAIN, DITHER, FALL, GAIN_IN, HEAR, HEAR_LOW, HEAR_OUT,
     HEAR_TAKEN, HIGHEST, HOLD, INTEGRATED, LEAN, LOUDNESS_RANGE, LOUDNESS_SPAN, MATCH, MIX,
-    MOMENTARY, OUTPUT, PUSH, RANGE_SPAN, RESTART, RIDE, ROUND, SHAPE, SHORT_TERM, TARGET,
-    TRUE_PEAK,
+    MOMENTARY, OUTPUT, PACE, PUSH, RANGE_SPAN, RESTART, RIDE, ROUND, SHAPE, SHORT_TERM, TARGET,
+    TOGETHER, TRUE_PEAK,
 };
 use brimful::{DEPTHS, FILE, FOLLOW, LIGHT, PLAYING, PRISTINE, TONES};
 use kit::level::{PEAK_SPAN, fraction_to_db, lean_told, read};
@@ -178,6 +178,68 @@ fn the_bands_are_ridden_down_and_hold_gives_them_their_place_back() {
         "ridden, the low note moves {ridden:.2} dB beside the middle"
     );
     assert!(held.abs() < 1.0, "held, it moves {held:.2} dB");
+}
+
+// What each band has lost after a loud second and then a while of quiet,
+// in dB, by its own meters.
+fn lost(settings: &[(usize, f64)], quiet: f32) -> [f32; 3] {
+    let (loud, soft) = (RATE as usize, (quiet * RATE) as usize);
+    let input: Vec<f32> = [100.0, 1000.0, 12_000.0]
+        .map(|hz| tone(hz, 0.6, loud + soft))
+        .into_iter()
+        .reduce(|a, b| sum(&a, &b))
+        .unwrap();
+    let mut runner = with(&[&[(OUTPUT, 0.0), (ROUND, 0.0), (FALL, 300.0)], settings].concat());
+    render(&mut runner, &input[..loud]);
+    let input: Vec<f32> = input[loud..].iter().map(|x| x * 0.1).collect();
+    if soft > 0 {
+        render(&mut runner, &input);
+    }
+    let meters = runner.meters();
+    [0, 1, 2].map(|band| {
+        let at = |k: usize| fraction_to_db(meters[BAND_LEVELS + 2 * band + k]);
+        at(0) - at(1)
+    })
+}
+
+#[test]
+fn each_band_comes_back_in_its_own_time() {
+    let pushed = [(PUSH, 10.0), (PUSH + 1, 10.0), (PUSH + 2, 10.0)];
+    let after = |paces: [f64; 3]| {
+        let paces = [0, 1, 2].map(|band| (PACE + band, paces[band]));
+        lost(&[pushed, paces].concat(), 0.1)
+    };
+    let alike = after([100.0; 3]);
+    let [low, middle, top] = after([300.0, 100.0, 50.0]);
+    assert!(
+        low > alike[0] + 1.0,
+        "slower, the low end is down {low}, was {}",
+        alike[0]
+    );
+    assert!((middle - alike[1]).abs() < 0.01, "the middle is as it was");
+    assert!(
+        top < alike[2] - 1.0,
+        "sooner, the top is down {top}, was {}",
+        alike[2]
+    );
+}
+
+#[test]
+fn kept_together_the_bands_go_down_with_the_one_ridden_hardest() {
+    let low_only = |together: f64| {
+        let quiet = [(PUSH, 10.0), (PUSH + 1, -5.0), (PUSH + 2, -5.0)];
+        lost(&[&quiet[..], &[(TOGETHER, together)]].concat(), 0.0)
+    };
+    let [low, middle, top] = low_only(0.0);
+    assert!(
+        low > 1.5 && middle.abs() < 0.1 && top.abs() < 0.1,
+        "{low} {middle} {top}"
+    );
+    let [low, middle, top] = low_only(100.0);
+    assert!(
+        (middle - low).abs() < 0.3 && (top - low).abs() < 0.3,
+        "{low} {middle} {top}"
+    );
 }
 
 #[test]

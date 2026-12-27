@@ -22,7 +22,7 @@ The glass has a lane for each band, newest at the right, a strip under them for 
 - Over each lane, on the left, where the band reaches and how hard it is pushed; on the right, where it now sits in the balance of the whole against where it sat coming in, over the last few seconds: "0.3 dB higher in the balance", or "in its place".
 - The strip under the lanes hangs from the ceiling: how many dB the ceiling took at each moment, down to 6 dB at its foot, with the ceiling and how much it is taking now written over it. The thin line across it is the most it has taken since you opened the editor, which is also in words beside **Ceiling**: "1.9 dB off at most". Press the words to start again, or tab to them and press Enter or Space.
 - The loudness lane: the thin line is how loud the master is now (over 400 ms), the solid line how loud it has been over the last three seconds (short term), and the dashed line is **Target**. Over it, on the left, the short term in LUFS; on the right, the integrated loudness of the whole pass, how far it is over or under the target, how far the loudness has moved (its range, in LU), the highest true peak, and how far that stands over the integrated loudness (PLR, the peak to loudness ratio), as much of that as fits. Drag the picture up or down to set the target.
-- While you hold **Ride**, what it takes off each band turns purple. While you hold a band's push or **Ceiling**, the marks turn purple. While you hold **Hold**, the words on the balance do; while you hold **Target**, the target's line and words; and while you hold **Dither** or **Shape**, the ceiling's words.
+- While you hold **Ride** or **Together**, what is taken off each band turns purple, and while you hold a band's time, what is taken off that band. While you hold a band's push or **Ceiling**, the marks turn purple. While you hold **Hold**, the words on the balance do; while you hold **Target**, the target's line and words; and while you hold **Dither** or **Shape**, the ceiling's words.
 
 ![Ride held at 90%: what it takes off each band is purple](images/ride.png)
 
@@ -73,6 +73,14 @@ In a host's automation list the Mix by band is **Bands**, the count of bands; **
 **Hold** is how much of its place in the balance each band is given back, from 0 to 100%. Riding a band down lowers it against the rest: the band pushed hardest sits lower, and the others stand forward. At 0, the default, that is left as it is, which is what the owner heard as the top coming forward a little. At 100 each band is raised, slowly, over a few seconds, to sit where it came in on the whole, while it is still ridden moment by moment; the peaks it was ridden down for are then left more to the ceiling. Between, some of each. This is Earl Vickers's spectral balance compensation, published in 2010.
 
 ![The Bands tab, Hold held at 100%: each band in its place](images/hold.png)
+
+### Timing
+
+**Low time**, **Middle time** and **Top time** are how long each band's Rise and Fall are beside the two set on the Ride tab, from 25 to 400%: 100% by default, as long as they are set. At 200% a band takes twice as long over both, and at 50% half. A slow note bends when it is ridden faster than it swings, so the low end is the band to give longer, and the top can come back sooner than it.
+
+**Together** is how far the bands go down with the one ridden hardest, from 0 to 100%. At 0, the default, each goes by itself. At 100 all three go down alike, moment by moment, so no moment changes its tone, and a kick takes the rest of the mix down with it as it would in a limiter of one band. Between, each goes that share of the way, in dB. Over a while the balance can still move, which the words over each band say: a hat that falls with the kick goes down with it, and one that falls between does not. Hold is for that, over seconds; Together is for the moment.
+
+![The Timing tab, Together at 100%: the bands go down alike](images/timing.png)
 
 ### Ceiling
 

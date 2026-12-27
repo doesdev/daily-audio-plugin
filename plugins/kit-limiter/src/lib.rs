@@ -37,6 +37,11 @@ pub const RENDER: usize = 30;
 pub const PLAYED: usize = 31;
 pub const AUTO: usize = 32;
 pub const SIDES: usize = 33;
+/// How long each band's Rise and Fall are beside the two that are set,
+/// low first.
+pub const PACE: usize = 34;
+/// How far the bands go down with the one ridden hardest.
+pub const TOGETHER: usize = 37;
 
 /// What holds the ceiling after the bands.
 pub const CATCHES: [&str; 3] = ["Off", "Samples", "True peak"];
@@ -105,6 +110,8 @@ impl KitLimiter {
             marks: std::array::from_fn(|band| ceiling * db_to_gain(-block.value(PUSH + band))),
             attack_ms: block.value(RISE),
             release_ms: block.value(FALL),
+            paces: std::array::from_fn(|band| block.value(PACE + band) / 100.0),
+            together: block.value(TOGETHER) / 100.0,
             how_far: block.value(RIDE) / 100.0,
             dry: block.value(ROUND) / 100.0,
             hold: block.value(HOLD) / 100.0,
@@ -192,6 +199,10 @@ impl Plugin for KitLimiter {
         // Ids 32 to 44 are the meters'.
         kit::ceiling_auto(45).about("Let what Catch takes come back by itself: at once after a lone peak, and slowly where the sound keeps it down. Off, it comes back as fast as it fell"),
         kit::ceiling_sides(46).about("How far a peak Catch takes on one side turns the other down with it. At 100% the picture holds still; at 0% each side is turned down for its own peaks alone, which keeps more level and lets the picture move. The bands always turn both sides alike"),
+        kit::ride_pace(47, 0),
+        kit::ride_pace(48, 1),
+        kit::ride_pace(49, 2),
+        kit::ride_together(50),
     ];
 
     const METERS: &'static [Param] = &[

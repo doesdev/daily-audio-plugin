@@ -25,7 +25,7 @@ The glass has a lane for each band, with now at the right, and the ceiling under
 
 Point at the picture to read a moment of it: it stands still, a line marks the place, and the foot of the glass says how far back it is, how loud the band was as it came in and as it went on, and what was taken. Over the ceiling it is what came into Kit Limiter, what went out and what was caught, or with Catch off how far over it was. Take the pointer off it and it goes on from now. From the keyboard, tab to the picture and use the left and right arrows, with Shift for ten at a time, and up and down for the lane; Escape goes back to now.
 
-While you hold **Ride**, what it takes turns purple. A push or the ceiling turns the marks purple, and **Hold** the words on the balance. Drag the picture up or down for Ride.
+While you hold **Ride** or **Together**, what is taken turns purple, and a band's time turns that band's. A push or the ceiling turns the marks purple, and **Hold** the words on the balance. Drag the picture up or down for Ride.
 
 ![Ride held at 90%: what it takes off each band is purple](images/ride.png)
 
@@ -75,6 +75,14 @@ In a host's list the Mix by band is **Bands**, the count; **Border 1**, **Border
 ![Hold at 100%: each band in its place](images/hold.png)
 
 ![The Bands tab in the light theme](images/bands-light.png)
+
+### Timing
+
+**Low time**, **Middle time** and **Top time** are how long each band's Rise and Fall are beside the two set on the Ride tab, from 25 to 400%: 100% by default, as long as they are set. At 200% a band takes twice as long over both, and at 50% half. A slow note bends when it is ridden faster than it swings, so the low end is the band to give longer, and the top can come back sooner than it.
+
+**Together** is how far the bands go down with the one ridden hardest, from 0 to 100%. At 0, the default, each goes by itself. At 100 all three go down alike, moment by moment, so no moment changes its tone, and a kick takes the rest of the mix down with it as it would in a limiter of one band. Between, each goes that share of the way, in dB. Over a while the balance can still move, which the words over each band say: a hat that falls with the kick goes down with it, and one that falls between does not. Hold is for that, over seconds; Together is for the moment.
+
+![The Timing tab, Together at 100%: the bands go down alike](images/timing.png)
 
 ### Hear and level
 

@@ -22,7 +22,7 @@ import {
 } from './kit/kit.js'
 import {
   DEPTHS, RIDDEN, fontOf, footWords, heldNow, heldWays, laneRead, limitPicture,
-  rideLane, takenHang, tookOf, waySaidAt, wordsAt
+  rideLane, takenHang, takingSaid, tookOf, waySaidAt, wordsAt
 } from './kit/limit.js'
 import { ceilingSaid, loudSaid, readingOf } from './told.js'
 
@@ -189,10 +189,9 @@ const draw = (ui) => (pen) => {
     })
   }
   footWords(pen, playing
-    ? (pen.touched === 'ride'
-        ? 'Purple: what Ride takes off each band.'
-        : 'Dim: each band as it comes in. Solid: as it goes on. ' +
-          `Dashed: its mark${pen.loud ? ', or the target' : ''}.`)
+    ? (takingSaid(pen.touched) ??
+        ('Dim: each band as it comes in. Solid: as it goes on. ' +
+          `Dashed: its mark${pen.loud ? ', or the target' : ''}.`))
     : `Play something: each band${pen.loud
       ? ', the ceiling and the loudness'
       : ' and the ceiling'} are drawn here.`)
@@ -231,6 +230,11 @@ const PRESETS = [
     values: { ...LOUD, hold: 50 }
   },
   {
+    name: 'The bands as one',
+    tags: ['Mix', 'Clean'],
+    values: { ...LOUD, together: 100 }
+  },
+  {
     name: 'A plain ceiling',
     tags: ['Mix', 'Clean'],
     values: { output: -1, ride: 0, round: 100 }
@@ -252,6 +256,10 @@ mount((ui) => {
       name: 'Bands',
       handles: [p.push_low, p.push_middle, p.push_top, p.low_to, p.middle_to,
         p.hold]
+    },
+    {
+      name: 'Timing',
+      handles: [p.pace_low, p.pace_middle, p.pace_top, p.together]
     },
     {
       name: 'Ceiling',

@@ -58,6 +58,11 @@ pub const PLAYING: usize = 36;
 pub const TONES: usize = 37;
 /// How the ceiling is held in a file, when it does not follow.
 pub const FILE: usize = 38;
+/// How long each band's Rise and Fall are beside the two that are set,
+/// low first.
+pub const PACE: usize = 39;
+/// How far the bands go down with the one ridden hardest.
+pub const TOGETHER: usize = 42;
 
 /// The four ways the ceiling is held (`kit::HELD_WAYS`).
 pub const DEPTHS: [&str; 4] = kit::HELD_WAYS;
@@ -149,6 +154,8 @@ impl Brimful {
             marks: std::array::from_fn(|band| ceiling * db_to_gain(-block.value(PUSH + band))),
             attack_ms: block.value(RISE),
             release_ms: block.value(FALL),
+            paces: std::array::from_fn(|band| block.value(PACE + band) / 100.0),
+            together: block.value(TOGETHER) / 100.0,
             how_far: block.value(RIDE) / 100.0,
             dry: block.value(ROUND) / 100.0,
             hold: block.value(HOLD) / 100.0,
@@ -264,6 +271,10 @@ impl Plugin for Brimful {
         kit::held_playing(53),
         kit::held_tones(54),
         kit::held_file(55),
+        kit::ride_pace(56, 0),
+        kit::ride_pace(57, 1),
+        kit::ride_pace(58, 2),
+        kit::ride_together(59),
     ];
 
     const METERS: &'static [Param] = &[
