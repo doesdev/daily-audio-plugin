@@ -187,6 +187,8 @@ export const footWords = (pen, words) => {
 // clock and as long as was chosen, in any other the last few seconds.
 const pastOf = (pen, meter) => pen.past?.(meter) ?? pen.trail(meter)
 const columnsIn = (pen) => pen.columns ?? TRAIL
+// How close it is looked at: a lane is this many times fewer dB tall.
+const zoomIn = (pen) => pen.zoom ?? 1
 
 // Where a lane's words stand over it.
 const OVER_LANE = 16
@@ -211,9 +213,10 @@ export const levelLane = (pen, box, opts) => {
       momentSaid({ came: came[i], went: went[i], took: took?.[i] }))
   }
   const [top, base] = [box.top, box.bottom]
+  const [above, under] = [OVER_DB, UNDER_DB].map((db) => db / zoomIn(pen))
   const y = (db) => {
-    const over = Math.min(OVER_DB, Math.max(-UNDER_DB, db - mark))
-    return top + (OVER_DB - over) / (OVER_DB + UNDER_DB) * (base - top)
+    const over = Math.min(above, Math.max(-under, db - mark))
+    return top + (above - over) / (above + under) * (base - top)
   }
   ctx.strokeStyle = pen.line
   ctx.lineWidth = 1
@@ -294,7 +297,8 @@ export const takenHang = (pen, box, taken, opts) => {
       came: came[i], went: went[i], took: tookOf(taken[i])
     }))
   }
-  const deep = (db) => Math.min(1, db / span) * (box.bottom - box.top - 1)
+  const deep = (db) =>
+    Math.min(1, db * zoomIn(pen) / span) * (box.bottom - box.top - 1)
   ctx.strokeStyle = held ? pen.accent : pen.ink
   ctx.lineWidth = 1.5
   ctx.beginPath()
@@ -358,8 +362,28 @@ const lengthPick = (ui) => {
   window.addEventListener('kit-past', show)
   show()
   return h('div.kit-limit-lengths', {
-    role: 'group', 'aria-label': 'How long the picture is'
+    role: 'group', 'aria-label': 'How the picture is looked at'
   }, options)
+}
+
+// How close it is looked at, as one word that goes on to the next.
+const zoomPick = (ui, changed) => {
+  const { all, now, pick } = ui.zoom
+  const el = pressed(ui, 'kit-limit-zoom', () =>
+    pick(all[(all.indexOf(now()) + 1) % all.length]),
+  ['Zoom', 'How close the levels are looked at: at 2x a lane is half as ' +
+    'many dB tall, at 4x a quarter. It changes nothing in the sound, and ' +
+    'is kept for every editor that has it.'])
+  const show = () => {
+    el.textContent = now()
+    el.setAttribute('aria-label', `Zoom, ${now()}`)
+    changed()
+  }
+  window.addEventListener('kit-choices', show)
+  el.addEventListener('click', show)
+  el.textContent = now()
+  el.setAttribute('aria-label', `Zoom, ${now()}`)
+  return el
 }
 
 // The most that was taken since the editor opened or since it was last
@@ -428,7 +452,8 @@ const momentLine = (pen, lanes, back) => {
 // was chosen, as `pen.columns` columns with the newest last, each the
 // highest in it, or the least with `{ least: true }`; in place of a
 // meter it takes `(at) => number`, worked out for each slot from
-// `at(meter)`. `pen.most` is the most that was taken, in dB, by
+// `at(meter)`. `pen.zoom` is how many times closer the levels are to be
+// drawn, as the lanes here are. `pen.most` is the most that was taken, in dB, by
 // `opts.taken(at)`, and `pen.mostAt(x, y, words)` puts it on the glass
 // with `words` after it and gives back how much room it wants. Lanes
 // that are given a `name` are read by pointing: the picture stands
@@ -443,6 +468,7 @@ export const limitPicture = (ui, draw, opts) => {
   let lanes = []
   const most = mostKept(ui, opts.taken, () => pic.refresh())
   const lengths = lengthPick(ui)
+  lengths.prepend(zoomPick(ui, () => pic.refresh()))
 
   const laneNow = () => read.lane ?? laneAt(lanes, read.y)
   const agoOf = ({ seconds, columns }) => read.back * seconds / columns
@@ -465,6 +491,7 @@ export const limitPicture = (ui, draw, opts) => {
     draw({
       ...pen,
       columns: shape.columns,
+      zoom: parseFloat(ui.zoom.now()),
       lanes,
       most: most.now(),
       footRoom: pen.width - lengths.offsetWidth - 14,

@@ -3411,6 +3411,7 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   line-height: 12px;
   text-align: right;
 }
+.kit-limit-lengths .kit-limit-zoom { margin-right: 14px; }
 
 .kit-limit-lengths button::before {
   content: '';

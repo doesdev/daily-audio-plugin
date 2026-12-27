@@ -720,7 +720,9 @@ export const PREFS = {
   fall: ['Fast', 'Medium', 'Slow'],
   // Whether what goes into an equaliser is drawn behind what comes
   // out of it.
-  before: ['Shown', 'Away']
+  before: ['Shown', 'Away'],
+  // How close a limiter's picture is looked at (`limit.js`).
+  zoom: ['1x', '2x', '4x']
 }
 
 export const PREF_DEFAULTS = {
@@ -728,7 +730,8 @@ export const PREF_DEFAULTS = {
   motion: 'Full',
   fine: 'With Shift',
   fall: 'Medium',
-  before: 'Shown'
+  before: 'Shown',
+  zoom: '1x'
 }
 
 // Saved choices over the defaults, dropping any no longer offered.
@@ -2651,6 +2654,12 @@ export const mount = (build, opts = {}) => {
         all: past.all,
         now: () => pastChoice,
         pick: setPast
+      },
+      // How close a limiter's picture is looked at, the same way.
+      zoom: {
+        all: PREFS.zoom,
+        now: () => prefs.zoom,
+        pick: (zoom) => setPref('zoom', zoom)
       },
       touch: (key) => {
         touched = key

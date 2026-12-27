@@ -42,7 +42,8 @@ const overStand = (pen, box, over) => {
   over.forEach((share, i) => {
     const db = share * OVER_DB
     if (!(db > 0.05)) return
-    const tall = Math.min(1, db / SHOWN_DB) * (box.bottom - box.top)
+    const tall = Math.min(1, db * pen.zoom / SHOWN_DB) *
+      (box.bottom - box.top)
     ctx.fillRect(box.right - (over.length - i) * step, box.bottom - tall,
       wide, tall)
   })

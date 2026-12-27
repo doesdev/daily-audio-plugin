@@ -75,7 +75,8 @@ test('preferences fall back to their defaults, one by one', (assert) => {
       motion: 'Full',
       fine: 'With Shift',
       fall: 'Medium',
-      before: 'Shown'
+      before: 'Shown',
+      zoom: '1x'
     })
   assert.is(fallFor('Fast'), 40 / 60)
   assert.is(fallFor('Medium'), 20 / 60)
@@ -1100,7 +1101,8 @@ test('settings are chosen in the drawer and kept for every editor', async (asser
         motion: 'Still',
         fine: 'With Shift',
         fall: 'Medium',
-        before: 'Shown'
+        before: 'Shown',
+        zoom: '1x'
       })
     assert.deepEqual(await tab.evaluate(spills), [])
 
@@ -5621,6 +5623,44 @@ test('how long the picture is is chosen by a click or a key, kept, and said to t
     await STEPS.tell(tab, [{ type: 'choices', values: { past: '10 s' } }])
     assert.is(await lengthNow(tab), '10 s')
     assert.is((await posted(tab)).filter(({ key }) => key === 'past').length, 3)
+  })
+})
+
+test('a limiter\'s picture is looked at closer, and it is kept for every editor', async (
+  assert
+) => {
+  const zoom = '.kit-limit-zoom'
+  // How much of the picture has anything drawn on it.
+  const inked = (tab) => tab.evaluate(`(() => {
+    const canvas = document.querySelector('.kit-limit canvas')
+    const { data } = canvas.getContext('2d')
+      .getImageData(0, 0, canvas.width, canvas.height)
+    return data.filter((_, i) => i % 4 === 3).filter((a) => a > 0).length
+  })()`)
+  await onGallery('limit', [], async (tab) => {
+    // Coming in 1.2 dB over what goes on, which hangs from the line.
+    await STEPS.told(tab, [Array.from({ length: 90 }, (_, i) =>
+      limited(47 * i, 0.92, 0.9)[0])])
+    await drawn(tab)
+    assert.is(await text(tab, zoom), '1x')
+    const far = await inked(tab)
+    await click(tab, zoom)
+    await drawn(tab)
+    assert.is(await text(tab, zoom), '2x')
+    const near = await inked(tab)
+    assert.true(near > far, `${near} over ${far}`)
+    await click(tab, zoom)
+    assert.is(await text(tab, zoom), '4x')
+    await click(tab, zoom)
+    await drawn(tab)
+    assert.is(await inked(tab), far)
+    assert.deepEqual(await posted(tab), ['2x', '4x', '1x'].map((value) =>
+      ({ type: 'choice', key: 'zoom', value })))
+
+    // Chosen in another editor, it is followed and not said back.
+    await STEPS.tell(tab, [{ type: 'choices', values: { zoom: '4x' } }])
+    assert.is(await text(tab, zoom), '4x')
+    assert.is((await posted(tab)).filter(({ key }) => key === 'zoom').length, 3)
   })
 })
 

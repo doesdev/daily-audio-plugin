@@ -1049,6 +1049,11 @@ export const SCENES = [
       ['pointAt', '.kit-limit', [0.62, 0.4]]
     ]
   },
+  {
+    name: 'limit-zoom',
+    page: 'limit',
+    steps: [...LIMITED, ['click', '.kit-limit-zoom']]
+  },
   { name: 'lists', page: 'lists', steps: [['click', '.kit-chooser']] },
   {
     name: 'unknown',

@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- A limiter's picture can be looked at closer: a word at its foot goes from 1x to 2x and 4x, kept for every editor (`ui.zoom`, `pen.zoom`).
 - Two editors that choose something in the same instant both have it kept, where one of the two was lost.
 - A theme can be made on the page: Make a theme, in Settings under Look, has every job with its colour, picked or typed and seen at once, and Keep it writes the file. One that could not be read says why. A drawer's last button can say something else than Done (`shut`).
 - The tags on a preset of a person's own are in its file, so they go with it to whoever it is sent to.
