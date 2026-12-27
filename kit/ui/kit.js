@@ -6960,7 +6960,7 @@ const RULES = [
     ['oversampling', 'played']],
   ['plays-soon', 'Delay, everywhere',
     'While playing, for playing live', 'Least delay',
-    ['filters']]
+    ['filters', 'played']]
 ]
 const AS_SET = 'As each is set'
 
@@ -6993,8 +6993,13 @@ const qualityRows = (ui, kept) => {
     kept.reach = reach
     kept.at = stands()
   }
+  // Played as rendered, the rate and the filters are the render's own.
+  const isWhole = ui.p.played?.plain === 1 && !ruledBy(ui, 'played')
+  const over = (key) => isWhole && ['oversampling', 'filters'].includes(key)
+    ? 'As rendered holds now'
+    : ruledBy(ui, key)
   const choose = (handle) => [
-    handle.row.title, ruledBy(ui, handle.row.key) ??
+    handle.row.title, over(handle.row.key) ??
       QUALITY_NOTES[handle.row.key], handle.row.choices,
     handle.row.choices[handle.plain],
     (pick) => handle.set(normOf(handle.row, handle.row.choices.indexOf(pick))),

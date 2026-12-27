@@ -330,8 +330,13 @@ fn started<P: Plugin>(
 /// gets, to the last bit and only as much later as it says, and then a
 /// render is what was played, whatever When rendering is at. The host
 /// is asked to start it again when the setting is moved, or nothing
-/// would change until something else did.
+/// would change until something else did. A plugin that oversamples has
+/// it: at any rate it plays by filters a render at Best goes past.
 pub fn played_as_rendered_is_what_a_render_gets<P: Plugin>() {
+    assert!(
+        setting::<P>("oversampling").is_none() || setting::<P>("played").is_some(),
+        "it oversamples and has no way to play what a render at Best gets"
+    );
     let Some((played, render)) = played_and_render::<P>() else {
         return;
     };

@@ -956,6 +956,12 @@ fn when_playing_that_plays_light_all_the_same_is_caught() {
 }
 
 #[test]
+#[should_panic(expected = "no way to play what a render at Best gets")]
+fn oversampling_that_cannot_be_played_as_it_renders_is_caught() {
+    checks::played_as_rendered_is_what_a_render_gets::<Sooner<3>>();
+}
+
+#[test]
 #[should_panic(expected = "not asked to start it again")]
 fn when_playing_that_the_host_never_hears_of_is_caught() {
     checks::played_as_rendered_is_what_a_render_gets::<Played<2>>();

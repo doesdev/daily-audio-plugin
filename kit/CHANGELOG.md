@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- **Hear a render before you make it, in every plugin that oversamples:** When playing, in Settings, has As rendered beside Light. It plays the steeper filters, the 16 times and the whole solve a render at Best gets, and a render is then what you heard. It is heavier and a little later, and starts at Light, as before.
 - **For plugins to come:** a pitch can be followed sooner (a note over 280 Hz in about 10 ms) and through a breathy voice, and moved with its throat left alone or moved by itself, 5 to 11 ms late. No plugin sounds different for it yet.
 - **Every instance shows how each one sounds:** a small live picture in every row, what goes in over what comes out, with its equaliser's curve where it has one, and beside its name the colour your host has its track in.
 - **Pin the ones you are working on** in Every instance, one by one, in a run with Shift, or all of a colour, show them alone, and keep a set of them under a name to have again, in any song that names its tracks the same.

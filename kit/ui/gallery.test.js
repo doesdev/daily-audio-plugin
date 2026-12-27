@@ -376,6 +376,12 @@ test('quality is the plugin\'s own, and can be kept as the default', async (asse
       ['As rendered'])
     assert.deepEqual((await posted(tab)).slice(-3).map((m) => [m.type, m.id]),
       [['begin', 90], ['set', 90], ['end', 90]])
+    // It is over what is chosen for playing, and says so there.
+    const note = (name) => text(tab, `[data-setting="${name}"] small`)
+    assert.is(await note('oversampling'), 'As rendered holds now')
+    assert.is(await note('filters'), 'As rendered holds now')
+    await click(tab, pick('when-playing', 'Light'))
+    assert.is(await note('oversampling'), 'While playing')
     assert.deepEqual(await tab.evaluate(spills), [])
   })
 })

@@ -834,6 +834,18 @@ pub struct Quality {
     pub best: bool,
 }
 
+impl Quality {
+    /// The whole of it when `on`, which is how `play_best` stood as the
+    /// plugin was last started: playing or rendering alike it is then
+    /// what a render at Best gets.
+    pub const fn as_rendered(self, on: bool) -> Self {
+        match on {
+            true => quality(0, 0, true),
+            false => self,
+        }
+    }
+}
+
 /// Reads `oversampling` and `render_quality`, as choices, for a host
 /// that is `rendering` or not.
 pub const fn quality(playing: usize, render: usize, rendering: bool) -> Quality {

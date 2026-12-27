@@ -1866,6 +1866,17 @@ mod tests {
                 Quality { rate, best },
                 "{playing} {render} {rendering}"
             );
+            // Played as rendered, it is the whole of it whatever is
+            // chosen, and playing or rendering alike.
+            let whole = Quality {
+                rate: Rate::Fixed(4),
+                best: true,
+            };
+            assert_eq!(quality(playing, render, rendering).as_rendered(true), whole);
+            assert_eq!(
+                quality(playing, render, rendering).as_rendered(false),
+                Quality { rate, best }
+            );
         }
     }
 

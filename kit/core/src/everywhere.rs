@@ -47,7 +47,8 @@ impl Rule {
         match self {
             Self::RendersBest => &[("render", 0)],
             Self::PlaysLight => &[("oversampling", 1), ("played", 0)],
-            Self::PlaysSoon => &[("filters", 1)],
+            // As rendered would be as late as a render is.
+            Self::PlaysSoon => &[("filters", 1), ("played", 0)],
         }
     }
 
@@ -123,7 +124,7 @@ mod tests {
             (&[], true, own),
             (&[best], true, [4, 1, 0, 0]),
             (&[light], false, [1, 0, 1, 0]),
-            (&[soon], false, [4, 1, 1, 1]),
+            (&[soon], false, [4, 0, 1, 1]),
             (&[soon], true, own),
             // A render as playing is what was chosen for playing.
             (&[light], true, own),

@@ -1176,14 +1176,14 @@ mod tests {
         // not known, or not said to be on or off, is nothing.
         assert_eq!(
             told().expect("told")["everywhere"],
-            serde_json::json!({ "renders-best": false, "plays-light": false })
+            serde_json::json!({ "renders-best": false, "plays-light": false, "plays-soon": false })
         );
         assert!(hear(r#"{"type":"rule","name":"renders-best","on":true}"#));
         assert!(hear(r#"{"type":"rule","name":"plays-light","on":1}"#));
         assert!(hear(r#"{"type":"rule","name":"louder","on":true}"#));
         assert_eq!(
             told().expect("told")["everywhere"],
-            serde_json::json!({ "renders-best": true, "plays-light": false })
+            serde_json::json!({ "renders-best": true, "plays-light": false, "plays-soon": false })
         );
         // A peer given as anything but its number in text links nothing.
         assert!(hear(r#"{"type":"tie","id":4,"peer":7}"#));
