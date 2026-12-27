@@ -60,6 +60,7 @@
     "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
     "played": true,
     "send": true,
-    "sent": true
+    "sent": true,
+    "brought": "Its tail is made, so that its decay can follow what it hears: a room from a recording is a convolution, another plugin"
   }
 }

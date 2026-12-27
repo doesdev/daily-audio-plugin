@@ -60,6 +60,7 @@
     "dither": "An instrument starts a chain and does not end one: dither is done once, last of all, by whatever writes the file",
     "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
     "send": true,
-    "sent": "Its strings are rung by the sound itself, which is the effect: there is no sidechain to choose a part of"
+    "sent": "Its strings are rung by the sound itself, which is the effect: there is no sidechain to choose a part of",
+    "brought": "A note here is two strings at one bridge, and its two decays come from the strings being nearly in tune with each other: a sound in their place would have neither"
   }
 }

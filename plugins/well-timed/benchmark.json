@@ -65,6 +65,7 @@
     "dither": "An instrument starts a chain and does not end one: dither is done once, last of all, by whatever writes the file",
     "played": "It makes nothing cheaper while playing, so what plays is already the whole of it",
     "send": true,
-    "sent": "What steers it is which keys are held and the song's tempo: there is no sound in it that another track could stand in for"
+    "sent": "What steers it is which keys are held and the song's tempo: there is no sound in it that another track could stand in for",
+    "brought": "The rhythm is the beating of overtones that nearly meet, which only whole multiples of the notes do: the overtones of a sound would beat at paces of their own"
   }
 }

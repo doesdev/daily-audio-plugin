@@ -65,6 +65,7 @@
     "dither": "An instrument starts a chain and does not end one: dither is done once, last of all, by whatever writes the file",
     "played": true,
     "send": true,
-    "sent": "What bends its notes is their own ringing on the one core, which is the instrument: there is no other sound for a sidechain to bring in"
+    "sent": "What bends its notes is their own ringing on the one core, which is the instrument: there is no other sound for a sidechain to bring in",
+    "brought": "It should have it, and is next: a sound would be a fifth body beside Bar, Bell, Drum and Plain. A note is three coils, so it would be the three overtones heard most, and how they fill the one core has to be measured first"
   }
 }

@@ -65,6 +65,7 @@
     "dither": "Dither is done once, last of all: a plugin that ends a chain and has it, Brimful, can be put last in it",
     "played": "Makes nothing cheaper while playing, so there is no fuller path to play; each plugin in it has its own",
     "send": true,
-    "sent": true
+    "sent": true,
+    "brought": "It holds other plugins and makes no sound: one it holds that takes a sound keeps its own"
   }
 }

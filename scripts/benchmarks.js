@@ -149,7 +149,10 @@ export const TOOLS = {
   // plugin has it is that it is the kit's to run. Taking what is sent
   // comes with a sidechain in the same way.
   send: 'kit_vst3::export!(',
-  sent: 'const KEY_IN: u32'
+  sent: 'const KEY_IN: u32',
+  // A sound a person brings in, kept with the song: for a plugin with a
+  // voice of its own that a sound could be.
+  brought: 'kit_sound::CARRIES'
 }
 
 // A plugin says of each tool either `true`, and then its source has

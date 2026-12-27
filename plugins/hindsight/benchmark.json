@@ -65,6 +65,7 @@
     "dither": "It rides one bus in a finished mix, with a limiter after it: dither is done once, last of all, by that limiter",
     "played": true,
     "send": true,
-    "sent": true
+    "sent": true,
+    "brought": "It is an effect: what it works on is the track, and there is no voice in it for a sound to be"
   }
 }

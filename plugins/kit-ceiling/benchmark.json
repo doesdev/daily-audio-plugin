@@ -70,6 +70,7 @@
     "dither": "It is Kit Ceiling: the kit's dither on its own is Kit Dither, which goes after it",
     "played": "It has its own, on its face, as Brimful has: Playing, a line of four depths of which Pristine is all that a render gets",
     "send": true,
-    "sent": "It is worked by the sound it holds, and by nothing else"
+    "sent": "It is worked by the sound it holds, and by nothing else",
+    "brought": "It is an effect: what it works on is the track, and there is no voice in it for a sound to be"
   }
 }

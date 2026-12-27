@@ -70,6 +70,7 @@
     "dither": true,
     "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
     "send": true,
-    "sent": "It listens to nothing: its hiss does not follow the sound"
+    "sent": "It listens to nothing: its hiss does not follow the sound",
+    "brought": "All it adds is the noise a file needs, which has to be noise"
   }
 }

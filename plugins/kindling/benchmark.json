@@ -60,6 +60,7 @@
     "dither": "An instrument starts a chain and does not end one: dither is done once, last of all, by whatever writes the file",
     "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes",
     "send": true,
-    "sent": "What moves its notes is each key's own heat, which is the instrument: there is no other sound for a sidechain to bring in"
+    "sent": "What moves its notes is each key's own heat, which is the instrument: there is no other sound for a sidechain to bring in",
+    "brought": "A note is a valve warming until it can keep its tank ringing: nothing is struck or played back that a sound could stand in for"
   }
 }
