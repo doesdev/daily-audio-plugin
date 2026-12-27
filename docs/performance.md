@@ -179,6 +179,12 @@ The room is no longer the cost to chase: the velvet feedback matrix `docs/reverb
 
 `kit_dsp::Eq` costs 0.10% of a core for a bell on both sides at 48 kHz, 0.35% for eight and 0.98% for twenty-four, all in doubles; 0.05% of each is the one section that puts the top right. Making a bell's sections is about 110 ns, so a band set once a block is free; one set anew every sample is 1.09% a band, nearly all of it the making. A band that follows the level is 0.36%, and eight of them 2.8%. In linear phase it is 0.71% at 40 ms and 1.03% at 340 ms whatever the bands, twice that with a band on the middle or sides, and about 3% more while a change is worked out; the slowest 16 samples are within budget to 680 ms at 48 kHz and 340 ms at 96 kHz, now that the long filter's largest pieces are summed a little every block (`docs/eq.md`, "Linear phase"). A band that follows the level in linear phase costs as much again: 1.0% at 85 ms. Making a steep high cut put high takes 6 microseconds, against half of one lower down. Running a whole block through one band before the next was tried and was no quicker, so there is one way in, a sample at a time. `docs/eq.md` has the table.
 
+## The sound round an equaliser
+
+What the picture of an equaliser draws of the sound (`docs/eq.md`, "The sound behind the curve"), measured on 26 December 2026 in a release build on a current Windows machine that was busy with other builds, so these are on the high side. On the audio thread, copying what goes in and comes out into rings: 0.006% of a core for each equaliser at 48 kHz, with nothing allocated and nothing waited on. On the editor's thread, one reading of pitch is 0.19 to 0.25 ms at 48 kHz, 0.33 to 0.37 at 96 and 0.51 to 0.63 at 192; there are two for each picture, before and after, about thirty times a second, so about 1.2% of a core at 48 kHz while an editor is up and none otherwise. The page used to work out a coarser one itself, for the sound after alone, in 0.57 ms. The rings are 256 KB for each equaliser to 48 kHz, 512 at 96 and 1 MB at 192.
+
+To see it again: `DAP_MEASURE=1 cargo test --release -p kit-webui what_a_reading -- --ignored --nocapture`.
+
 ## The full paths, played
 
 Measured on 24 December 2026, when Hindsight, Stillroom, Second Wind, Kit Room and Kit EQ were given the kit's When playing setting: a release build on a current Windows machine, one instance over the sung phrase, the share of one core on average and in brackets the worst block, in blocks of 512. The first figures here from a machine a person plays on.

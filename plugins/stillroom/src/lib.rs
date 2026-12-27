@@ -532,9 +532,12 @@ impl Plugin for Stillroom {
             // Only what goes into the room is equalised before it,
             // and only what comes out of it after: the sound itself,
             // and what its pitch is read from, are as they came.
-            let (left, right) = self.before.next(left, right);
-            let (left, right) = self.reverb.next(left, right);
-            let (left, right) = self.after.next(left, right);
+            let let_in = self.before.next(left, right);
+            let rung = self.reverb.next(let_in.0, let_in.1);
+            // For the picture behind each one's curve.
+            block.around(EqSet::Before, i, (left, right), let_in);
+            let (left, right) = self.after.next(rung.0, rung.1);
+            block.around(EqSet::After, i, rung, (left, right));
             let wet = [left, right];
             let mut outs = [0.0f32; 2];
             let mut made = 0.0;

@@ -1524,6 +1524,60 @@ pub fn what_it_sends_is_what_it_makes<P: Plugin>() {
     }
 }
 
+/// A plugin with the kit's equaliser has what goes into it and what
+/// comes out of it kept for the picture behind its curve, and they are
+/// what they are said to be: with every band off the two are the same
+/// sound, and with a bell turned up a note at its pitch comes out
+/// louder than it went in by as much. A plugin that has one either
+/// side of what it does and never says what goes round it
+/// (`Block::around`) fails here, as its picture would be empty.
+pub fn what_goes_either_side_of_an_equaliser_is_what_it_does<P: Plugin>() {
+    const BLOCK: usize = 256;
+    const LIFT: f64 = 9.0;
+    let spec = Spec::of::<P>();
+    let n = RATE as usize;
+    let turn = std::f32::consts::TAU * 1000.0 / RATE;
+    let note: Vec<f32> = (0..n).map(|i| (i as f32 * turn).sin() * 0.1).collect();
+    let input = [note.clone(), note];
+    let power = |sound: &[Vec<f32>; 2]| -> f32 { sound.iter().flatten().map(|x| x * x).sum() };
+    for set in kit::EqSet::ALL {
+        let row = |field: &str| {
+            let key = format!("{}1_{field}", set.name());
+            spec.params.iter().position(|p| p.key == key)
+        };
+        let (Some(on), Some(hz), Some(gain)) = (row("on"), row("hz"), row("gain")) else {
+            continue;
+        };
+        for lift in [None, Some(LIFT)] {
+            let settings = match lift {
+                None => vec![],
+                Some(db) => vec![(on, 1.0), (hz, 1000.0), (gain, db)],
+            };
+            let board = Arc::new(Board::own(1));
+            let (shared, mut runner) = seated::<P>(&board, &settings, BLOCK);
+            let mut out = [vec![0.0; n], vec![0.0; n]];
+            for start in (0..n / BLOCK * BLOCK).step_by(BLOCK) {
+                song(&mut runner, &input, start, BLOCK, &[], &mut out);
+            }
+            let (mut before, mut after) = Default::default();
+            let scope = shared.scope();
+            assert!(scope.heard_around(set, 8192, &mut before, &mut after));
+            let (came, went) = (power(&before), power(&after));
+            assert!(came > 1e-3, "{set:?}: nothing was said to go into it");
+            let db = 10.0 * (went / came).log10();
+            let want = lift.unwrap_or(0.0) as f32;
+            assert!(
+                (db - want).abs() < 0.1,
+                "{set:?}: {db:.2} dB louder coming out, not {want}"
+            );
+            if lift.is_none() {
+                let off = worst(&before[0], &after[0]).max(worst(&before[1], &after[1]));
+                assert!(off < 1e-5, "{set:?}: {off} between them with no band on");
+            }
+        }
+    }
+}
+
 /// Any plugin can be looked at by another (`kit::look`), and being
 /// looked at changes nothing that is heard and allocates nothing. What
 /// is seen is what came in, as late as the plugin is, beside what went

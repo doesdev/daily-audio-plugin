@@ -22,7 +22,9 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { alikeOf, sidesOf } from '../kit/ui/kit.js'
+import {
+  alikeOf, eqCurve, eqLive, eqMoved, plainOf, sidesOf
+} from '../kit/ui/kit.js'
 import { withBrowser } from './lib/browser.js'
 import { ROOT, exampleOf, pluginDir } from './lib/plugins.js'
 
@@ -264,6 +266,56 @@ export const soundRun = (mid, side, from = side, more = {}) => {
   })
 }
 
+// How loud each step of pitch is going into an equaliser and coming
+// out, for a page with one: `state` is the page's own, and what comes
+// out is what went in with its bands' curve on it, which is what the
+// picture is there to show. A stand-in has no plugin to work the two
+// out from. What goes in is made up as a bass, its strings and the air
+// over them would be, each note as wide as the kit's picture tells one:
+// a few Hz at the bottom and wider from 200 Hz up.
+const NOTES = [
+  [41, -20], [49, -26], [82, -22], [98, -30], [147, -27], [196, -26],
+  [294, -29], [392, -28], [588, -33], [784, -32], [1176, -37], [2350, -41]
+]
+const PITCHES = Array.from({ length: 160 }, (_, i) =>
+  20 * Math.pow(1000, (i + 0.5) / 160))
+const goesIn = (hz) => {
+  const wide = 3.5 * Math.max(1, hz / 200)
+  const under = -43 - 5 * Math.abs(Math.log2(hz / 70)) ** 0.9 +
+    2.5 * Math.sin(hz ** 0.45 * 5) + 1.5 * Math.sin(hz ** 0.3 * 23)
+  return Math.max(under, ...NOTES.map(([at, db]) =>
+    db - 6 * ((hz - at) / wide) ** 2))
+}
+export const soundAround = ({ params, meters, values, levels }) => {
+  const plain = (key) => {
+    const i = params.findIndex((row) => row.key === key)
+    return i < 0 ? undefined : plainOf(params[i], values[i])
+  }
+  const bandsOf = (set) => Array.from({ length: 24 }, (_, n) =>
+    `${set}${n + 1}_`)
+    .filter((key) => plain(`${key}on`) !== undefined)
+    .map((key) => {
+      const follows = plain(`${key}follows`) === 1
+      const at = meters.findIndex((row) => row.key === `${key}moved`)
+      return {
+        on: plain(`${key}on`) === 1,
+        shape: plain(`${key}shape`),
+        hz: plain(`${key}hz`),
+        gain: plain(`${key}gain`) + (follows ? eqMoved(levels[at]) : 0),
+        q: plain(`${key}q`),
+        slope: (plain(`${key}slope`) + 1) * 6,
+        bypass: plain(`${key}bypass`) === 1
+      }
+    })
+  const tenths = (db) => Math.max(-1200, Math.round(db * 10))
+  const sets = ['eq', 'pre', 'post'].map((set) => [set, bandsOf(set)])
+    .filter(([, bands]) => bands.length)
+  return Object.fromEntries(sets.map(([set, bands]) => [set, [
+    PITCHES.map((hz) => tenths(goesIn(hz))),
+    PITCHES.map((hz) => tenths(goesIn(hz) + eqCurve(eqLive(bands), hz)))
+  ]]))
+}
+
 export const STEPS = {
   click: async (tab, [spec]) => {
     // A tool the header has folded away is still what a scene asks for:
@@ -373,10 +425,16 @@ export const STEPS = {
   // The host playing a stereo sound, its middle `mid` loud and its
   // sides `side`, swelling from `from` if that is given; `more` is
   // how long and where the guard is (`soundRun`).
-  sound: (tab, [mid, side, from, more]) => tab.evaluate(
-    `${JSON.stringify(soundRun(mid, side, from ?? side, more))}.forEach((msg) =>
-      window.kit.receive(msg)) ?? true`
-  ),
+  sound: async (tab, [mid, side, from, more]) => {
+    const around = soundAround(await tab.evaluate(`(() => {
+      const { params, meters, values, levels } = window.kit.store.get()
+      return { params, meters, values, levels }
+    })()`))
+    const run = soundRun(mid, side, from ?? side, more)
+      .map((msg) => (Object.keys(around).length ? { ...msg, around } : msg))
+    return tab.evaluate(`${JSON.stringify(run)}.forEach((msg) =>
+      window.kit.receive(msg)) ?? true`)
+  },
   // A setting put at `plain`, in its own terms, where the page keeps
   // its settings: for one with no control on the page to slide.
   set: (tab, [key, plain]) => tab.evaluate(`(() => {

@@ -26,7 +26,7 @@
   "points": {
     "picture": {
       "verdict": "under",
-      "note": "The curve over the sound, a dot a band dragged where it stands, the band's own shape while it is held, and a following band drawn where it was set, where it goes and where it is now. Under Pro-Q 4 and Kirchhoff-EQ: one curve for every part together, the sound drawn after the equaliser only and coarsely under 100 Hz, no sound before it or from the sidechain, no peak grabbed to make a band, no several bands moved at once, no piano along the bottom. Next: a curve for each part, and a finer picture of the sound with the sound before it behind."
+      "note": "The curve over the sound, a dot a band dragged where it stands, the band's own shape while it is held, and a following band drawn where it was set, where it goes and where it is now. Under Pro-Q 4 and Kirchhoff-EQ: the sound drawn before and after, but none from the sidechain and no holding it still, one curve for every part together, no peak grabbed to make a band, no several bands moved at once, no piano along the bottom. Next: a curve for each part."
     },
     "precision": {
       "verdict": "under",

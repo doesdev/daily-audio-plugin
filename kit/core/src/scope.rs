@@ -7,7 +7,7 @@
 use crate::look::Looks;
 use crate::send::Sends;
 use crate::side::Reach;
-use crate::{Learn, Links, Param, Spec};
+use crate::{EqSet, Learn, Links, Param, Spec};
 use std::cell::Cell;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -24,6 +24,54 @@ pub const SCOPE: usize = 2048;
 /// pitch is on the sides needs a third of a second to tell low notes
 /// apart.
 pub const LONG: usize = 16_384;
+
+/// How many samples are read for the picture of what goes into an
+/// equaliser and what comes out, at `rate`: about a third of a second,
+/// which tells bass notes apart, as a power of two.
+pub fn long_for(rate: f32) -> usize {
+    let more = (rate.max(1.0) / 48_000.0).log2().round() as i32;
+    match more.clamp(-2, 2) {
+        more @ 0.. => LONG << more,
+        less => LONG >> -less,
+    }
+}
+
+// How many lengths `Around` is made in: `LONG`, twice it and four
+// times.
+const LENGTHS: usize = 3;
+
+/// The sound either side of one of a plugin's equalisers: what went in
+/// and what came out, a left and a right of each. Kept only for a
+/// plugin that has the kit's equaliser, and made when the rate is
+/// first known, as long as `long_for` says.
+pub struct Around {
+    // In left, in right, out left, out right.
+    sound: [Box<[AtomicU32]>; 4],
+}
+
+impl Around {
+    fn new(long: usize) -> Self {
+        let ring = || (0..long).map(|_| AtomicU32::new(0)).collect();
+        Self {
+            sound: std::array::from_fn(|_| ring()),
+        }
+    }
+
+    /// From the audio thread: the sample that is `at` in the count of
+    /// all there have been. Never allocates, locks or waits.
+    #[inline]
+    pub(crate) fn write(&self, at: u64, before: (f32, f32), after: (f32, f32)) {
+        for (ring, x) in self
+            .sound
+            .iter()
+            .zip([before.0, before.1, after.0, after.1])
+        {
+            // A power of two long, so this is the remainder.
+            let slot = at as usize & (ring.len() - 1);
+            ring[slot].store(x.to_bits(), Ordering::Relaxed);
+        }
+    }
+}
 
 // How long a hold on a control is believed with no word of its end.
 const HELD_SECONDS: f32 = 10.0;
@@ -62,6 +110,15 @@ pub struct Scope {
     /// says (`Block::follow`), and whether it has said anything.
     followed: Box<[AtomicU32]>,
     follows: AtomicU32,
+    /// Which of the kit's equalisers the plugin has, and what goes
+    /// either side of each, once for every length that has been
+    /// wanted: a host may change its rate, and the audio thread is
+    /// then never handed one that is too short or being made.
+    equalised: OnceLock<[bool; 3]>,
+    around: [[OnceLock<Around>; LENGTHS]; 3],
+    /// Which of the two either side of what the plugin does the editor
+    /// has open: `watch_eq`.
+    watched: AtomicU32,
     written: AtomicU64,
     rate: AtomicU32,
     // For a plugin whose latency follows its settings
@@ -169,6 +226,9 @@ impl Default for Scope {
             apart: long(),
             followed: long(),
             follows: AtomicU32::new(0),
+            equalised: OnceLock::new(),
+            around: Default::default(),
+            watched: AtomicU32::new(0),
             written: AtomicU64::new(0),
             rate: AtomicU32::new(0),
             wanted: AtomicU32::new(0),
@@ -193,6 +253,10 @@ impl Scope {
     pub(crate) fn know(&self, spec: &Spec) {
         let none = spec.meters.iter().map(|_| AtomicU64::new(0)).collect();
         let _ = self.levels.set(none);
+        let _ = self.equalised.set(EqSet::ALL.map(|set| {
+            let first = set.first_key();
+            spec.params.iter().any(|row| row.key == first)
+        }));
         self.sends.know(spec);
     }
 
@@ -228,8 +292,64 @@ impl Scope {
         self.side.get().cloned()
     }
 
+    /// From the instance, when its rate is known and before any sound
+    /// at it: never on the audio thread, since what is kept either side
+    /// of an equaliser is made here.
     pub fn set_rate(&self, rate: f32) {
         self.rate.store(rate.to_bits(), Ordering::Relaxed);
+        for set in EqSet::ALL.into_iter().filter(|set| self.has_eq(*set)) {
+            let _ = self.around[set as usize][length_at(rate)]
+                .get_or_init(|| Around::new(LONG << length_at(rate)));
+        }
+    }
+
+    /// Whether the plugin has the kit's equaliser `set`.
+    pub fn has_eq(&self, set: EqSet) -> bool {
+        self.equalised
+            .get()
+            .is_some_and(|has| has.get(set as usize) == Some(&true))
+    }
+
+    /// From the editor: the equaliser it has open, of the two a plugin
+    /// has either side of what it does, or `None` for neither. What
+    /// goes into one nobody looks at is not worked out.
+    pub fn watch_eq(&self, set: Option<EqSet>) {
+        let which = set.map_or(0, |set| 1 << set as u32);
+        self.watched.store(which, Ordering::Relaxed);
+    }
+
+    /// Whether the picture of the equaliser `set` is on the page: the
+    /// one a plugin is always is, and one of two while it is open.
+    pub fn watches_eq(&self, set: EqSet) -> bool {
+        let open = self.watched.load(Ordering::Relaxed) >> set as u32 & 1 == 1;
+        self.has_eq(set) && (open || set == EqSet::Main)
+    }
+
+    /// Where what goes either side of the equaliser `set` is written:
+    /// `None` for a plugin without it, or before the rate is known.
+    pub(crate) fn around(&self, set: EqSet) -> Option<&Around> {
+        self.around.get(set as usize)?[length_at(self.rate())].get()
+    }
+
+    /// The last `n` samples that went into the equaliser `set` and
+    /// that came out of it, oldest first, as `[left, right]` of each:
+    /// `false` for a plugin without it. The two are of one moment, a
+    /// late equaliser's too. Not for the audio thread.
+    pub fn heard_around(
+        &self,
+        set: EqSet,
+        n: usize,
+        before: &mut [Vec<f32>; 2],
+        after: &mut [Vec<f32>; 2],
+    ) -> bool {
+        let Some(around) = self.around(set) else {
+            return false;
+        };
+        let end = self.written();
+        for (ring, into) in around.sound.iter().zip(before.iter_mut().chain(after)) {
+            read(ring, end, n.min(ring.len()).min(end as usize), into);
+        }
+        true
     }
 
     /// The sample rate of what is kept, or 0 before audio has run.
@@ -470,6 +590,11 @@ impl Scope {
     }
 }
 
+// Which of the lengths of `Around` is long enough at `rate`.
+fn length_at(rate: f32) -> usize {
+    (long_for(rate) / LONG).max(1).trailing_zeros() as usize
+}
+
 // The `n` samples before `end` of a ring, whatever its length.
 fn read(ring: &[AtomicU32], end: u64, n: usize, into: &mut Vec<f32>) {
     into.clear();
@@ -556,6 +681,21 @@ mod tests {
         assert_eq!(input, [end - 2.0, end - 1.0, end]);
         assert_eq!(output, input);
         assert_eq!(apart, [2.0 - end, 1.0 - end, -end]);
+    }
+
+    #[test]
+    fn what_is_read_for_a_picture_of_pitch_is_as_long_in_time_at_any_rate() {
+        for rate in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
+            let long = long_for(rate);
+            assert!(long.is_power_of_two());
+            let ms = long as f32 / rate * 1000.0;
+            assert!((340.0..375.0).contains(&ms), "{rate}: {ms} ms");
+            assert!(LONG << length_at(rate) >= long, "{rate}");
+        }
+        // And always something, whatever a host says its rate is.
+        assert_eq!(long_for(0.0), LONG / 4);
+        assert_eq!(long_for(1e9), LONG * 4);
+        assert_eq!(long_for(f32::NAN), LONG / 4);
     }
 
     #[test]

@@ -70,7 +70,13 @@ test('a pair moves together, apart, or one against the other', (assert) => {
 
 test('preferences fall back to their defaults, one by one', (assert) => {
   assert.deepEqual(prefsFor(null),
-    { hold: '2 s', motion: 'Full', fine: 'With Shift', fall: 'Medium' })
+    {
+      hold: '2 s',
+      motion: 'Full',
+      fine: 'With Shift',
+      fall: 'Medium',
+      before: 'Shown'
+    })
   assert.is(fallFor('Fast'), 40 / 60)
   assert.is(fallFor('Medium'), 20 / 60)
   assert.is(fallFor(undefined), 20 / 60)
@@ -943,7 +949,13 @@ test('settings are chosen in the drawer and kept for every editor', async (asser
     assert.is(await tab.evaluate(root('theme')), 'light')
     assert.is(await tab.evaluate(root('motion')), 'still')
     assert.deepEqual(await tab.evaluate('JSON.parse(localStorage.getItem("kit-prefs"))'),
-      { hold: 'Until pressed', motion: 'Still', fine: 'With Shift', fall: 'Medium' })
+      {
+        hold: 'Until pressed',
+        motion: 'Still',
+        fine: 'With Shift',
+        fall: 'Medium',
+        before: 'Shown'
+      })
     assert.deepEqual(await tab.evaluate(spills), [])
 
     await click(tab, pick('theme', 'Auto'))
@@ -3496,6 +3508,127 @@ test('two equalisers either side open in the page\'s place and are put away', as
     assert.deepEqual(await hidden(tab, '.kit-stage > .kit-picture:first-child'),
       [false], 'and comes back')
     assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+// The sound as the host sends it either side of the equaliser `set`:
+// as loud all the way across going in, and coming out 24 dB louder in
+// the lower half of the picture and 24 quieter in the upper.
+const lifted = (set) => ({
+  type: 'signal',
+  rate: 48000,
+  scale: 16384,
+  input: [0],
+  output: [0],
+  around: {
+    [set]: [
+      Array.from({ length: 160 }, () => -480),
+      Array.from({ length: 160 }, (_, i) => (i < 80 ? -240 : -720))
+    ]
+  }
+})
+// How strongly the open equaliser's picture is drawn, 0 to 255, in the
+// middle of a column `across` it (0 to 1), at each of `ups`, shares of
+// its height.
+const inkAt = (tab, across, ups) => tab.evaluate(`(() => {
+  const c = document.querySelector('${EQ_GLASS}:not([hidden]) canvas')
+  const [w, h] = [c.clientWidth, c.clientHeight]
+  const by = c.width / w
+  const x = Math.floor(${across} * w / 7) * 7 + 3.5
+  return ${JSON.stringify(ups)}.map((up) => c.getContext('2d').getImageData(
+    Math.round(x * by), Math.round((1 - up) * h * by), 1, 1).data[3])
+})()`)
+const settle = (tab) => tab.evaluate(`new Promise((resolve) =>
+  requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`)
+const hearIt = async (tab, msg) => {
+  await tab.evaluate(`window.kit.receive(${JSON.stringify(msg)}) ?? true`)
+  await settle(tab)
+}
+
+test('what went into an equaliser is a dash over or under the top of what comes out', async (assert) => {
+  await onGallery('sides', [], async (tab) => {
+    await click(tab, { sel: '.kit-eq-side', text: 'After the room' })
+    await hearIt(tab, lifted('post'))
+    // Going in, every column stands at two fifths of the height; the
+    // bands made the lower ones three fifths and the upper ones one.
+    const at = 0.398
+    const [body, dash, added, over] = await inkAt(tab, 0.3,
+      [0.3, at, 0.55, 0.65])
+    assert.true(body > 30 && Math.abs(body - added) < 3, `${body} ${added}`)
+    assert.true(dash > body + 40, `the dash is ${dash} on ${body}`)
+    assert.is(over, 0)
+    const [stands, taken, mark, clear] = await inkAt(tab, 0.7,
+      [0.1, 0.3, at, 0.45])
+    assert.true(Math.abs(stands - body) < 3, 'the column is as it is anywhere')
+    assert.true(taken > 5 && taken < body / 2, `what was taken is ${taken}`)
+    assert.true(mark > taken + 40)
+    assert.is(clear, 0)
+
+    // The one before the room has its own, and nothing of this one's.
+    await click(tab, { sel: '.kit-eq-side', text: 'Before the room' })
+    await settle(tab)
+    assert.deepEqual(await inkAt(tab, 0.3, [0.1, at]), [0, 0])
+  })
+})
+
+test('what went into an equaliser can be put away, for every editor', async (assert) => {
+  const pick = (text) => ({
+    sel: '[data-setting="before-the-equaliser"] .kit-option', text
+  })
+  await onGallery('sides', [], async (tab) => {
+    await click(tab, { sel: '.kit-eq-side', text: 'After the room' })
+    await hearIt(tab, lifted('post'))
+    const across = 0.7
+    const drawn = await inkAt(tab, across, [0.1, 0.3])
+    assert.true(drawn[1] > 5)
+    await click(tab, '.kit-settings')
+    await click(tab, pick('Away'))
+    await STEPS.key(tab, ['Escape'])
+    await settle(tab)
+    // What comes out stays as it was.
+    assert.deepEqual(await inkAt(tab, across, [0.1, 0.3]), [drawn[0], 0])
+    assert.is(await tab.evaluate(
+      'JSON.parse(localStorage.getItem("kit-prefs")).before'), 'Away')
+    // Kept as a choice of looking, and no setting moved.
+    const sent = await posted(tab)
+    assert.deepEqual(sent.filter((m) => m.type === 'choice'),
+      [{ type: 'choice', key: 'before', value: 'Away' }])
+    assert.false(sent.some((m) => m.type === 'set'))
+    // Another editor bringing it back brings it back here.
+    await hearIt(tab, { type: 'choices', values: { before: 'Shown' } })
+    assert.deepEqual(await inkAt(tab, across, [0.1, 0.3]), drawn)
+  })
+})
+
+test('a plugin is asked for the sound round an equaliser only while it is open', async (assert) => {
+  const asked = async (tab) => (await posted(tab))
+    .filter((m) => m.type === 'around').map((m) => m.set)
+  await onGallery('sides', [], async (tab) => {
+    // An editor opened again has neither open, whatever the last had.
+    assert.deepEqual(await asked(tab), [null])
+    await click(tab, { sel: '.kit-eq-side', text: 'After the room' })
+    await click(tab, { sel: '.kit-eq-side', text: 'Before the room' })
+    await hearIt(tab, lifted('pre'))
+    await new Promise((resolve) => setTimeout(resolve, 1100))
+    await hearIt(tab, lifted('pre'))
+    assert.deepEqual(await asked(tab), [null, 'post', 'pre'])
+    // Sound that comes without it was sent by one that did not hear.
+    const { around, ...bare } = lifted('pre')
+    await hearIt(tab, bare)
+    await hearIt(tab, bare)
+    assert.deepEqual(await asked(tab), [null, 'post', 'pre', 'pre'])
+    await click(tab, '.kit-eq-done')
+    assert.deepEqual((await asked(tab)).slice(4), [null])
+  })
+})
+
+test('bands put where there were none are shown', async (assert) => {
+  await onGallery('sides', [], async (tab) => {
+    await click(tab, { sel: '.kit-eq-side', text: 'After the room' })
+    const said = '.kit-eq-row:not([hidden]) .kit-eq-select'
+    assert.is(await text(tab, said), 'No bands')
+    await STEPS.set(tab, ['post1_on', 1])
+    assert.is(await text(tab, said), 'Band 1 of 1')
   })
 })
 

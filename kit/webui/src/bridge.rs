@@ -308,6 +308,7 @@ pub fn signal(
     alike: Option<f32>,
     spread: Option<&[i32]>,
     followed: Option<&[i32]>,
+    around: &[(&str, [Vec<i32>; 2])],
 ) -> String {
     let whole = |samples: &[f32]| -> Vec<i32> {
         samples
@@ -333,6 +334,13 @@ pub fn signal(
     }
     if let Some(followed) = followed {
         told["followed"] = json!(followed);
+    }
+    if !around.is_empty() {
+        told["around"] = around
+            .iter()
+            .map(|(set, [before, after])| (set.to_string(), json!([before, after])))
+            .collect::<serde_json::Map<_, _>>()
+            .into();
     }
     told.to_string()
 }
