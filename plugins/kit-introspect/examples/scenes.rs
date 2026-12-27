@@ -99,16 +99,18 @@ fn plain(value: &mut Value) {
 
 // What the page was told, as it stands, for a scene to tell it again.
 fn told(looker: &Looker, but: &[&str]) -> Vec<Value> {
-    ["who", "chain", "held", "live", "test", "moves", "found"]
-        .iter()
-        .filter(|kind| !but.contains(kind))
-        .filter_map(|kind| looker.said.get(*kind))
-        .map(|said| {
-            let mut said = said.clone();
-            plain(&mut said);
-            json!(["tell", { "type": "side", "data": said }])
-        })
-        .collect()
+    [
+        "who", "chain", "held", "live", "test", "deep", "mine", "moves", "found",
+    ]
+    .iter()
+    .filter(|kind| !but.contains(kind))
+    .filter_map(|kind| looker.said.get(*kind))
+    .map(|said| {
+        let mut said = said.clone();
+        plain(&mut said);
+        json!(["tell", { "type": "side", "data": said }])
+    })
+    .collect()
 }
 
 fn main() -> std::io::Result<()> {
@@ -226,6 +228,79 @@ fn main() -> std::io::Result<()> {
         json!({ "view": "Wave" }),
         told(&looker, &[]),
         away(),
+    );
+
+    // What the tests alone can tell. A bend shows best where it is pushed.
+    looker.seat.set(TEST_LEVEL, -6.0);
+    looker.seat.set(VIEW, 2.0);
+    let pick = |was: &str, is: &str| {
+        vec![
+            json!(["click", { "sel": ".look-over .kit-picker", "text": was }]),
+            json!(["click", { "sel": ".kit-pop button", "text": is }]),
+            json!(["away"]),
+        ]
+    };
+    rest(&mut looker, &mut at, &mut warm, 2.0);
+    for (deep, steps_in) in [("map", 11), ("scan", 40)] {
+        looker.tells(json!({ "deep": deep }));
+        let many = |l: &Looker| l.told("deep")[deep].as_array().map_or(0, Vec::len);
+        while many(&looker) < steps_in || !looker.told("test")["now"].is_null() {
+            rest(&mut looker, &mut at, &mut warm, 0.5);
+        }
+    }
+    looker.tells(json!({ "deep": null }));
+    let steps = told(&looker, &["held"]);
+    let few = told(&looker, &["deep", ""]);
+    let bent = json!({ "view": "Distortion", "test_level": -6 });
+    for (name, theme, is, steps) in [
+        ("powers", "light", "Each power", &few),
+        ("pair", "dark", "Two notes together", &few),
+        ("map", "dark", "By pitch and level", &steps),
+        ("scan", "dark", "All that comes out", &steps),
+    ] {
+        let more = pick("Each harmonic", is);
+        scene(name, theme, bent.clone(), steps.clone(), more);
+    }
+    let shaped = json!({ "view": "Wave", "from": "Tests", "test_level": -6 });
+    scene("shape", "dark", shaped, few, away());
+
+    // A sound of one's own: the voice as a file, as the page hands it
+    // over.
+    let long = RATE as usize * 4;
+    let bytes: Vec<u8> = (0..long)
+        .flat_map(|i| [(voice[i % voice.len()] * 0.8).to_le_bytes(); 2].concat())
+        .collect();
+    looker.tells(json!({
+        "mine": { "name": "verse.wav", "rate": RATE, "frames": long, "from": 72.5, "of": 214.0 },
+        "reads_mine": true
+    }));
+    looker.tells(json!({ "mine_part": kit_probe::pictures::packed(&bytes) }));
+    looker.seat.set(VIEW, 0.0);
+    while looker.told("live")["mine"] != true || !looker.told("live")["curves"].is_array() {
+        rest(&mut looker, &mut at, &mut warm, 0.5);
+    }
+    let reads = vec![
+        json!(["click", ".look-mine"]),
+        json!(["click", { "sel": ".kit-pop button", "text": "verse.wav" }]),
+        json!(["away"]),
+    ];
+    scene("mine", "light", json!({}), told(&looker, &["deep"]), reads);
+    looker.tells(json!({ "mine": null, "reads_mine": false }));
+    looker.seat.set(TEST_LEVEL, -18.0);
+    looker.seat.set(VIEW, 0.0);
+    while looker.told("live")["mine"] != false
+        || looker.told("test")["level_db"] != -18.0
+        || !looker.told("test")["now"].is_null()
+    {
+        rest(&mut looker, &mut at, &mut warm, 0.5);
+    }
+    let closer = vec![json!(["pressAt", ".kit-picture", [0.42, 0.12], 190, 130])];
+    scene(
+        "closer",
+        "dark",
+        json!({ "from": "Tests" }),
+        told(&looker, &["deep"]),
+        closer,
     );
 
     // A line held, one setting five ways, and what was changed.

@@ -6,7 +6,7 @@
 // A place is where in the chain something goes: `{ at }` for the main
 // road, `{ split, lane, at }` for a lane of the split with that key.
 
-export const MOST = 12
+export const MOST = 64
 export const MOST_SPLITS = 4
 export const MOST_LANES = 4
 export const HANDS = 16

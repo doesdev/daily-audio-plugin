@@ -259,6 +259,28 @@ fn one_plan_fades_to_another_with_no_jump_and_nothing_made_or_freed() {
 }
 
 #[test]
+fn as_many_as_a_chain_holds_play_one_after_another_and_make_nothing() {
+    const { assert!(STEPS >= 64) }
+    let who: Vec<(usize, f32)> = (0..STEPS).map(|i| (i % 5, 1.0)).collect();
+    let places: Vec<Place> = (0..STEPS).map(Step).collect();
+    let (mut set, late) = Set::of(&places, &who, 0);
+    assert_eq!(late, who.iter().map(|w| w.0).sum::<usize>());
+    let out = set.play(4000, noise);
+    for (i, x) in out.iter().enumerate().skip(late) {
+        assert_eq!(*x, noise(i - late), "{i}");
+    }
+    let (mut l, mut r) = ([0.1; BLOCK], [0.1; BLOCK]);
+    let made = kit_test::allocations(|| {
+        for _ in 0..200 {
+            let sound = [&mut l[..], &mut r[..]];
+            set.stage
+                .play(&set.post, sound, [&QUIET; 2], &Song::default());
+        }
+    });
+    assert_eq!(made, 0);
+}
+
+#[test]
 fn a_full_chain_never_takes_more_than_there_are_joints() {
     // Splits one after another, empty but for one lane each: were each
     // road kept apart there would be a thousand of them by the end.

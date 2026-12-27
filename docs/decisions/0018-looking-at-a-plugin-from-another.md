@@ -36,6 +36,13 @@ A send (`0017`) is one sound: the part of a track that something else is to foll
 - A plugin released before this cannot be looked at. It can still be one of a chain, described by hand.
 - What went out is what the plugin's own mix, match and trim made it, as it is heard.
 
+## Added 2026-12-27: more pictures, and a sound of one's own
+
+- **No new choice in Show or Read from.** A host keeps where a list stands as a share of its length, so a list that grew would move in a song's automation. The new pictures are ways of drawing Distortion and Wave, picked on the page.
+- **A long test is only run while its picture is up.** Harmonics by pitch and level are eleven glides, and every pitch out for every pitch in is a hundred and twenty notes. The page says which it shows, and that is not saved.
+- **What folded back is worked out and not guessed.** Each note is a whole, odd number of turns in the stretch it is read over, so a harmonic that folds lands where none that did not can. One that would land on another is left out.
+- **A sound of a person's own is read by the page**, which can decode what a browser can, at the plugin's rate, so there is no decoder of ours to keep. The loudest ten seconds go to the side as they are and through the copy. They are never played: not through the track, not where a chain is tested out loud. They are not in the project or a capture.
+
 ## Added 2026-12-27: guests
 
 Kit Chain holds plugins that are not ours. What it holds it runs, times and can copy, so points 5 and 6 need not part ours from another's there.

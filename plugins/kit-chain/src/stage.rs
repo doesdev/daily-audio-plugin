@@ -7,7 +7,7 @@
 
 use crate::layout::HANDS;
 use crate::parts::{Kind, Parter};
-use crate::plan::{Joint, LANES, Plan, SEATS, Tap};
+use crate::plan::{Joint, LANES, NOBODY, Plan, SEATS, Tap};
 use kit::Transport;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -387,7 +387,7 @@ impl Stage {
             seats: std::array::from_fn(|_| None),
             input: Ring::new(back, block),
             key: Ring::new(back, block),
-            plan: Plan::of(&[], &Default::default(), 0),
+            plan: Plan::of(&[], &NOBODY, 0),
             changing: None,
             faded: 0,
             fade: ((FADE_SECONDS * rate) as usize).max(1),
@@ -406,7 +406,7 @@ impl Stage {
     /// One with nobody on it, no less late than `told`.
     pub fn empty(rate: f32, block: usize, told: usize) -> Self {
         let mut stage = Self::new(rate, block, back_for(rate));
-        stage.plan = Plan::of(&[], &Default::default(), told);
+        stage.plan = Plan::of(&[], &NOBODY, told);
         stage
     }
 

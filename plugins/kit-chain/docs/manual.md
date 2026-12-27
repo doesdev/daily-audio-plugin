@@ -1,6 +1,6 @@
 # Kit Chain
 
-Kit Chain holds other plugins, up to twelve of them, and plays them as one. You can move them, rest them, part the sound between them and take them out while the music plays, and the whole chain is drawn as one picture: your sound on its way through every plugin, by pitch. It holds DAP plugins and any other CLAP or VST3 effect you have installed. It is free, and it stays free.
+Kit Chain holds other plugins, up to 64 of them, and plays them as one. You can move them, rest them, part the sound between them and take them out while the music plays, and the whole chain is drawn as one picture: your sound on its way through every plugin, by pitch. It holds DAP plugins and any other CLAP or VST3 effect you have installed. It is free, and it stays free.
 
 ![A chain of four plugins with a band playing through it](images/editor.png)
 
@@ -36,6 +36,16 @@ The river is worked by hand:
 ![Kit Room on its way to a new place](images/moving.png)
 
 With the keyboard, Tab goes from one to the next, the left and right arrows move it, down rests it, up has it play and Delete takes it out. All of it can be undone.
+
+### A long chain
+
+About eight plugins fit side by side with their names. A longer chain goes on past the ends of the glass, and a strip under it shows the whole of it in little: a mark for each plugin, bright where it does much to the sound and dim where it does little, an outline where it rests. The frame on the strip is the part you are looking at.
+
+![Twenty plugins, with the whole chain in little under them](images/long.png)
+
+Press or drag on the strip to go there, or turn the wheel over the river. With the keyboard, Tab to the strip and use the arrows, Home and End. Hold a plugin near either end of the glass while you move it and the chain goes by under it, and one you move with the arrow keys is followed.
+
+![The same in the light theme, with one of them picked](images/long-light.png)
 
 ### Changing it while it plays
 
@@ -144,7 +154,7 @@ Kit Introspect can look at Kit Chain as one plugin and measure it with everythin
 
 **A plugin that goes wrong is left out.** If one gives out something that is not a sound, or something forty decibels over full scale, it is gone by from that moment and says so.
 
-**It costs next to nothing of its own**: about a seventh of a percent of one core, and as much again for each plugin on top of what that plugin itself costs. Parting the sound into hits and the rest costs about two percent.
+**It costs next to nothing of its own**: about a seventh of a percent of one core, and as much again for each plugin on top of what that plugin itself costs, or a little more each in a very long chain. Parting the sound into hits and the rest costs about two percent. All of it is done on one core, lanes side by side included, so a chain of heavy plugins is as heavy as they are together. Each plugin also takes a little over 1 MB of memory at 48 kHz, four times that at 192 kHz, beside its own.
 
 **What renders is what each plugin renders.** Every plugin inside is told when your host is rendering.
 
@@ -182,7 +192,7 @@ Press one to load it, with every plugin that was in the chain as it was set, and
 
 **Every plugin** also shows what the other DAP plugins on those channels were set to, in words. Load theirs from the presets of the plugin itself.
 
-**A whole channel** brings every DAP plugin that was on a channel of another song. Press **Add a plugin**, choose **A whole channel** and pick one. Each goes in at the end of the chain as a step, set as it was when that song was last saved and not matched in level, so that it does what it did there. What was in a Kit Chain on that channel comes as steps of its own, plugins by other makers with it. One undo takes them all out again. The list then says how many went in, what was left out and why: a plugin that is not on this computer, or more than the twelve a chain holds.
+**A whole channel** brings every DAP plugin that was on a channel of another song. Press **Add a plugin**, choose **A whole channel** and pick one. Each goes in at the end of the chain as a step, set as it was when that song was last saved and not matched in level, so that it does what it did there. What was in a Kit Chain on that channel comes as steps of its own, plugins by other makers with it. One undo takes them all out again. The list then says how many went in, what was left out and why: a plugin that is not on this computer, or more than the 64 a chain holds.
 
 A host does not tell a plugin what stands before it. The steps are in the order they were added there or, once that song has been opened again, the order its host opened them in. Where even that is not known, as for what an earlier version kept, the list says so and has them by name. A Kit Chain's own Mix, levels and Hands stay behind, and so does how each plugin was sent and whose sound it took. Plugins by other makers that were on the channel itself, and not in a Kit Chain, are not kept and so are not brought.
 

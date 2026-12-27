@@ -250,6 +250,35 @@ fn main() -> std::io::Result<()> {
     scene("split", "dark", steps.clone(), split.clone());
     scene("split-light", "light", steps, split);
 
+    // More than there is room for on the glass: a lot of small moves.
+    let order = [0, 1, 2, 0, 1, 2, 0, 4, 2, 0, 1, 2, 0, 1, 2, 0, 1, 3, 0, 2];
+    let long: Vec<Value> = (11..).zip(order).map(|(key, k)| one(k, key)).collect();
+    let long = json!({ "form": 1, "last": 30, "hands": [], "steps": long });
+    open.say(json!({ "chain": long, "open": true }));
+    open.stay(4.0);
+    for (key, band, up) in [
+        (11, 1, 0.75),
+        (14, 2, 0.3),
+        (17, 3, 0.7),
+        (20, 1, 0.3),
+        (23, 4, 0.72),
+        (26, 2, 0.62),
+        (29, 1, 0.6),
+    ] {
+        set(&mut open, key, &format!("Band {band}"), 1.0);
+        set(&mut open, key, &format!("Band {band} gain"), up);
+    }
+    open.say(json!({ "open": true }));
+    open.stay(6.0);
+    let mut steps = told(&open, &["chain", "river"]);
+    // The first is the chain. A few looks are enough of so many joints.
+    steps.drain(1..steps.len() - 6);
+    let along = vec![json!(["clickAt", ".chain-whole", [0.4, 0.5]])];
+    let picked = "[data-step='18'] .chain-name";
+    let picked = vec![json!(["click", picked]), away()];
+    scene("long", "dark", steps.clone(), along.clone());
+    scene("long-light", "light", steps, [along, picked].concat());
+
     // A step whose plugin is not on this computer.
     let gone = json!({
         "kind": "clap", "file": "Attic", "clap": "nobody.attic",

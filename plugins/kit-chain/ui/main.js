@@ -15,16 +15,20 @@ import {
   placeOf, since, splitName, stepsOf, taken, wordsOf
 } from './chain.js'
 import {
-  NAMES, at, bars, between, flow, flowed, inWords, laid, louder, louderSaid,
-  missedSaid, nearest
+  LEAST, NAMES, WHOLE, alongTo, at, bars, between, flow, flowed, inWords, laid,
+  louder, louderSaid, missedSaid, muchOf, nearest, wideFor
 } from './river.js'
 import { adder, inner } from './panels.js'
+import { wholeOf } from './whole.js'
 
 // How long the page's own word on the chain stands before the side's.
 const MINE_MS = 700
 // How far a stretch is dragged before it moves, and pulled down before
 // it rests.
 const [ACROSS, DOWN] = [8, 46]
+// How near the end of the glass one in hand has the road go by, and how
+// fast.
+const [NEAR, GOES] = [40, 9]
 const NUMBERS_MS = 250
 
 const fontOf = () => window.getComputedStyle(document.body).fontFamily
@@ -125,7 +129,9 @@ mount((ui) => {
     // What is in hand: which, how far it has gone, and where it would
     // be put.
     held: null,
-    to: null
+    to: null,
+    // How far along the road the glass begins, where it is the longer.
+    along: 0
   }
   const pickedItem = () => itemOf(chain.now(), seen.picked)
   const isOff = (key) => itemOf(chain.now(), key)?.on === false ||
@@ -151,13 +157,19 @@ mount((ui) => {
 
   // ---- the glass
 
-  const over = h('div.chain-over')
-  const box = () => [over.clientWidth, over.clientHeight]
+  const road = h('div.chain-road')
+  const over = h('div.chain-over', {}, road)
+  const wide = () => wideFor(chain.now(), over.clientWidth)
+  const box = () => [wide(), over.clientHeight]
+  const isLong = () => wide() > over.clientWidth + 1
 
   const draw = (pen) => {
-    const lay = laid(chain.now(), pen.width, pen.height)
-    flow(pen, lay, seen.shown, { rests: isOff, held: seen.held?.key })
+    const lay = laid(chain.now(), wide(),
+      pen.height - (isLong() ? WHOLE : 0))
     const { ctx } = pen
+    ctx.translate(-seen.along, 0)
+    flow(pen, lay, seen.shown,
+      { rests: isOff, held: seen.held?.key, along: seen.along })
     ctx.font = `12px ${fontOf()}`
     ctx.fillStyle = pen.soft
     lay.splits.flatMap(({ lanes }) => lanes).forEach(({ x, y, name }) =>
@@ -167,7 +179,34 @@ mount((ui) => {
     ctx.fillRect(seen.to.x - 1.5, seen.to.y, 3, seen.to.h)
   }
   const river = picture(ui, draw, { label: 'The river' })
-  river.append(over)
+  const whole = wholeOf(ui,
+    (part) => goTo(part * wide() - over.clientWidth / 2),
+    (by) => goTo(seen.along + by * LEAST))
+  river.append(over, whole.el)
+
+  // Has the glass begin `along` the road, as near as that can be.
+  const goTo = (along) => {
+    const most = wide() - over.clientWidth
+    seen.along = Math.min(most, Math.max(0, along))
+    road.style.translate = `${-seen.along}px`
+    whole.at(seen.along / wide(), over.clientWidth / wide())
+    river.refresh()
+  }
+  const reveal = (box) =>
+    goTo(alongTo(seen.along, box, over.clientWidth, wide()))
+  const show = (key) => {
+    const one = laid(chain.now(), ...box()).steps.find((one) => one.key === key)
+    if (one) reveal(one)
+  }
+  over.addEventListener('focusin', ({ target }) => {
+    if (!target.matches(':focus-visible')) return
+    reveal({ x: target.offsetLeft, w: target.offsetWidth })
+  })
+  river.addEventListener('wheel', (event) => {
+    if (!isLong()) return
+    event.preventDefault()
+    goTo(seen.along + (event.deltaX || event.deltaY))
+  }, { passive: false })
 
   // A step's own editor, in a window of its own, or its settings here
   // where it has none.
@@ -177,24 +216,40 @@ mount((ui) => {
   const pick = (key) => {
     seen.picked = key
     refresh()
+    show(key)
   }
 
   const holds = (el, key) => {
     let from = null
     el.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return
-      from = { x: event.clientX, y: event.clientY }
+      from = { x: event.clientX, y: event.clientY, along: seen.along }
       el.setPointerCapture(event.pointerId)
     })
-    el.addEventListener('pointermove', (event) => {
+    // One held near an end of the glass has the road go by under it.
+    const goesBy = () => {
+      if (!from || !seen.held || seen.held.pulled) return
+      const view = over.getBoundingClientRect()
+      const by = from.last.clientX > view.right - NEAR
+        ? GOES
+        : from.last.clientX < view.left + NEAR ? -GOES : 0
+      const was = seen.along
+      if (by) goTo(was + by)
+      if (seen.along !== was) moves(from.last)
+      window.requestAnimationFrame(goesBy)
+    }
+    const moves = (event) => {
       if (!from) return
+      from.last = event
       const zoom = over.getBoundingClientRect().width / over.clientWidth || 1
-      const [dx, dy] = [event.clientX - from.x, event.clientY - from.y]
-        .map((by) => by / zoom)
+      const dx = (event.clientX - from.x) / zoom + seen.along - from.along
+      const dy = (event.clientY - from.y) / zoom
       if (!seen.held && Math.hypot(dx, dy) < ACROSS) return
       const pulled = dy > DOWN && dy > Math.abs(dx) * 1.5
+      const isNew = !seen.held || seen.held.pulled
       seen.held = { key, dx, dy, pulled }
-      const frame = over.getBoundingClientRect()
+      if (isNew && isLong()) window.requestAnimationFrame(goesBy)
+      const frame = road.getBoundingClientRect()
       const lay = laid(chain.now(), ...box())
       seen.to = pulled || Math.abs(dx) < Math.abs(dy) / 1.5
         ? null
@@ -206,7 +261,8 @@ mount((ui) => {
         ? isOff(key) ? 'Let go to have it play' : 'Let go to rest it'
         : seen.to ? 'Let go to put it here' : 'Along to move it, down to rest it')
       river.refresh()
-    })
+    }
+    el.addEventListener('pointermove', moves)
     const stop = (event) => {
       if (!from) return
       const { held, to } = seen
@@ -250,6 +306,7 @@ mount((ui) => {
         event.preventDefault()
         chain.change(KEYS[event.key](key))
         over.querySelector(`[data-step="${key}"]`)?.focus()
+        show(key)
       },
       ondblclick: () => {
         seen.picked = key
@@ -281,6 +338,7 @@ mount((ui) => {
   // The boxes over the river are kept from one drawing to the next, so
   // that one in hand stays in hand and the keyboard keeps its place.
   const refreshOver = () => {
+    river.toggleAttribute('data-long', isLong())
     const [width, height] = box()
     if (!width || !height) return
     const now = chain.now()
@@ -324,8 +382,13 @@ mount((ui) => {
       return el
     })
     const focused = document.activeElement
-    over.replaceChildren(...splits, ...boxes, ...gaps,
+    road.style.width = `${width}px`
+    road.replaceChildren(...splits, ...boxes, ...gaps,
       ...(now.steps.length ? [] : [none]))
+    whole.of(lay, width, height, (key) => ({
+      picked: seen.picked === key, rests: isOff(key), news: seen.not[key]
+    }))
+    goTo(seen.along)
     if (stretches.get(Number(focused?.dataset?.step))?.el === focused) {
       focused?.focus()
     }
@@ -372,6 +435,7 @@ mount((ui) => {
   const numbers = () => eachStep((step, from, to) => {
     const { by: said } = stretches.get(step.key) ?? {}
     const by = isOff(step.key) ? null : louder(step, from, to)
+    whole.does(step.key, muchOf(from, to))
     if (said) {
       const worth = seen.missed?.[step.key]
       said.textContent = seen.not[step.key]
@@ -715,7 +779,11 @@ mount((ui) => {
       if (told.past < chain.now().last) return bring(told.id)
       const { chain: next, over } = followed(chain.now(), told.chain)
       const count = stepsOf(next).length - stepsOf(chain.now()).length
-      if (count) chain.change(next)
+      if (count) {
+        const first = stepsOf(next)[stepsOf(chain.now()).length]
+        chain.change(next)
+        show(first.key)
+      }
       const words = broughtSaid({ ...told, count, over })
       seen.brought = { words, of: wordsOf(chain.now()) }
       add.came(words)

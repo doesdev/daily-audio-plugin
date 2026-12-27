@@ -230,6 +230,7 @@ const RUST = [
   'kit/test/tests/teeth.rs', 'kit/test/tests/again.rs', 'kit/test/src/lib.rs',
   'kit/core/src/look.rs', 'kit/probe/src/against.rs',
   'kit/probe/src/sweep.rs', 'kit/probe/src/tones.rs',
+  'kit/probe/src/scan.rs',
   'kit/dsp/src/oversample.rs', 'kit/hold/tests/held.rs',
   'kit/core/src/defaults.rs', 'kit/dsp/src/smooth.rs',
   'kit/dsp/src/mid_side.rs', 'kit/dsp/src/correlation.rs',
@@ -251,6 +252,7 @@ const RUST = [
   'kit/clap/tests/sized.rs', 'kit/vst3/tests/sized.rs',
   'kit/hold/tests/awkward.rs', 'kit/webui/src/songs/tests.rs',
   'plugins/kit-chain/tests/looked.rs', 'plugins/kit-chain/tests/sound.rs',
+  'plugins/kit-chain/tests/crew.rs', 'plugins/kit-chain/tests/plays.rs',
   'plugins/kit-introspect/tests/sound.rs'
 ]
 
@@ -258,7 +260,8 @@ export const allProblems = () => {
   const register = JSON.parse(read('kit/benchmarks.json'))
   const tests = [
     ...['kit/ui/test.js', 'kit/ui/limit.test.js', 'kit/ui/gallery.test.js',
-      'scripts/benchmarks.test.js', 'plugins/kit-chain/ui/test.js']
+      'scripts/benchmarks.test.js', 'plugins/kit-chain/ui/test.js',
+      'plugins/kit-introspect/ui/test.js']
       .flatMap((file) => testNames(read(file))),
     ...RUST.flatMap((file) => rustTestNames(read(file)))
   ]

@@ -35,8 +35,10 @@ pub struct Live {
     pub kept: VecDeque<[f32; 4]>,
     /// How many frames there have been in all.
     pub count: u64,
-    /// The level going in and coming out, a hundredth of a second each.
+    /// The level going in and coming out, a hundredth of a second each,
+    /// and how many of them there is room for.
     pub levels: VecDeque<[f32; 2]>,
+    most_levels: usize,
     sums: [f64; 2],
     into: usize,
     since_late: usize,
@@ -46,6 +48,11 @@ pub struct Live {
     pub no_number: u64,
     /// While a test is played out loud: all there has been since.
     pub recorded: Option<Vec<[f32; 4]>>,
+    // Whether all of the sound is there, and it is as loud as the whole
+    // of it is.
+    all_there: bool,
+    /// Where the wave is looked at, in place of its newest.
+    pub wave_from: Option<usize>,
 }
 
 impl Live {
@@ -59,12 +66,25 @@ impl Live {
             kept: VecDeque::new(),
             count: 0,
             levels: VecDeque::with_capacity(LEVELS),
+            most_levels: LEVELS,
             sums: [0.0; 2],
             into: 0,
             since_late: 0,
             late: None,
             no_number: 0,
             recorded: None,
+            all_there: false,
+            wave_from: None,
+        }
+    }
+
+    /// For a sound that is `seconds` long and is all there: read from
+    /// end to end, and not the newer the more.
+    pub fn whole(rate: f64, seconds: f64, middle_and_sides: bool) -> Self {
+        Self {
+            most_levels: (seconds * 100.0).ceil() as usize + 1,
+            all_there: true,
+            ..Self::new(rate, 1000.0 * seconds.max(0.1), middle_and_sides)
         }
     }
 
@@ -115,7 +135,7 @@ impl Live {
             }
             self.into += 1;
             if self.into >= step {
-                if self.levels.len() == LEVELS {
+                if self.levels.len() >= self.most_levels {
                     self.levels.pop_front();
                 }
                 // As a sine's peak, which is how the settings of a
@@ -162,9 +182,13 @@ impl Live {
         self.against.pieces() >= 2.0
     }
 
-    /// Short term loudness in and out, in LUFS.
+    /// Loudness in and out, in LUFS: of the last three seconds, or of
+    /// all of a sound that is all there.
     pub fn loudness(&self) -> [f32; 2] {
-        [self.loud[0].short_term(), self.loud[1].short_term()]
+        self.loud.each_ref().map(|loud| match self.all_there {
+            true => loud.integrated(),
+            false => loud.short_term(),
+        })
     }
 
     /// The highest the wave has reached in and out, in dB.
@@ -189,6 +213,7 @@ impl Live {
         let Some(newest) = self.kept.len().checked_sub(WAVE) else {
             return [Vec::new(), Vec::new()];
         };
+        let newest = self.wave_from.map_or(newest, |from| from.min(newest));
         let first = newest.saturating_sub(WAVE * 2).max(1);
         let from = (first..=newest)
             .rev()

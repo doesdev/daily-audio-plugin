@@ -1445,13 +1445,20 @@ impl Drop for Running {
     }
 }
 
+// The first port nobody has. Never one that waits for so long and no
+// longer: Windows may still finish a read that was given up on, and
+// writes how long it was to where the thread's stack was then, over
+// whatever is there now. It took a host down with many of ours open.
+fn listens() -> Option<(UdpSocket, u16)> {
+    (FIRST_PORT..FIRST_PORT + PORTS)
+        .find_map(|port| Some((UdpSocket::bind(to(port)).ok()?, port)))
+        .filter(|(socket, _)| socket.set_nonblocking(true).is_ok())
+}
+
 /// Starts linking for one instance, and tending to what it sends and
 /// takes. Nothing is linked if every port is taken.
 pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
-    let found = (FIRST_PORT..FIRST_PORT + PORTS)
-        .find_map(|port| Some((UdpSocket::bind(to(port)).ok()?, port)))
-        .filter(|(socket, _)| socket.set_read_timeout(Some(TICK)).is_ok());
-    let Some((socket, port)) = found else {
+    let Some((socket, port)) = listens() else {
         // Nothing is linked, and it can send and take all the same.
         return tending(shared);
     };
@@ -1500,8 +1507,8 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
                 station.tell_again(&shared, links);
                 station.broadcast(links, true);
             }
-            // Waits up to a tick for the first, then takes what is
-            // already there.
+            // Takes what is already there, and where that is nothing
+            // waits a tick for some.
             let mut waited = false;
             let mut refused = 0;
             loop {
@@ -1517,6 +1524,11 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
                         refused += 1;
                         continue;
                     }
+                    Err(e) if e.kind() == ErrorKind::WouldBlock && !waited => {
+                        waited = true;
+                        std::thread::sleep(TICK);
+                        continue;
+                    }
                     Err(_) => break,
                 };
                 let ours = from.ip().is_loopback();
@@ -1524,13 +1536,7 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
                 if let (true, Some(said)) = (ours, said) {
                     station.hear(said, &shared, links);
                 }
-                if !waited {
-                    waited = true;
-                    let _ = station.socket.set_nonblocking(true);
-                }
-            }
-            if waited {
-                let _ = station.socket.set_nonblocking(false);
+                waited = true;
             }
             station.ask(&shared, links);
             station.broadcast(links, false);
@@ -1849,6 +1855,21 @@ pub(crate) mod tests {
                 keys: vec![("mix".into(), 0)],
             })
         );
+    }
+
+    #[test]
+    fn a_read_of_the_links_is_never_left_unfinished() {
+        let (socket, _) = listens().expect("a port is free");
+        // Every one of them has an answer at once: none is given up on.
+        for _ in 0..100 {
+            let began = Instant::now();
+            let got = socket.recv_from(&mut [0; 16]).map_err(|e| e.kind());
+            let nothing = matches!(got, Err(ErrorKind::WouldBlock));
+            if nothing && began.elapsed() < TICK / 4 {
+                return;
+            }
+        }
+        panic!("it waits for one");
     }
 
     #[test]
