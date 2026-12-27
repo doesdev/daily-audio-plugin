@@ -49,7 +49,7 @@ export const OTHERS = [
   'EMT', 'Marshall', 'Fender', 'Vox', 'Moog', 'Leslie', 'Hammond',
   'Sonnox', 'Weiss', 'Plugin Alliance', 'Native Instruments', 'JUCE',
   'Vital Audio', 'Surge XT', 'OD Examer', 'Kushview', 'Toontrack',
-  'Ravine DSP', 'Inter::State', 'PatchWork',
+  'Ravine DSP', 'Inter::State', 'PatchWork', 'NIH-plug',
   'Applied Acoustics', 'Multiphonics',
   'Metaplugin', 'StudioRack', 'Chainix', 'Remi Blaze', 'dime',
   'time off audio',

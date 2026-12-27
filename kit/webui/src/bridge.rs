@@ -11,6 +11,7 @@
 //! and `end`.
 
 use crate::spread::Band;
+use kit::made;
 use kit::send::Stands;
 use kit::{Kind, Param, Rule, Spec};
 use serde_json::{Value, json};
@@ -242,8 +243,9 @@ pub fn says(words: &[(String, String)]) -> String {
 }
 
 /// Which controller each setting has learned, by the setting's id, and
-/// the id of the one waiting for a controller to be moved, and those a
-/// press of theirs turns over.
+/// the id of the one waiting for a controller to be moved, those a
+/// press of theirs turns over, and what a new instance starts with:
+/// by id, a controller and whether it is pressed.
 pub fn learn(spec: &Spec, learn: &kit::Learn) -> String {
     let map: serde_json::Map<String, Value> = spec
         .params
@@ -259,7 +261,16 @@ pub fn learn(spec: &Spec, learn: &kit::Learn) -> String {
         .waiting()
         .and_then(|index| spec.params.get(index))
         .map(|p| p.id);
-    json!({ "type": "learn", "waiting": waiting, "map": map, "presses": presses }).to_string()
+    let start = |(index, cc): (usize, u8)| {
+        let said = json!([cc & !kit::PRESSES, cc & kit::PRESSES != 0]);
+        Some((spec.params.get(index)?.id.to_string(), said))
+    };
+    let starts: serde_json::Map<String, Value> =
+        learn.starts().into_iter().filter_map(start).collect();
+    json!({
+        "type": "learn", "waiting": waiting, "map": map, "presses": presses, "starts": starts,
+    })
+    .to_string()
 }
 
 /// Linking as the page shows it: this instance's number, the group
@@ -404,6 +415,19 @@ fn named(of: &kit::Named) -> Value {
     json!({ "called": of.name, "track": of.track, "name": of.plugin })
 }
 
+// What a sidechain can take that no plugin sends.
+fn made_here() -> Value {
+    let all = made::all();
+    let words = |ids: &[u64]| ids.iter().map(u64::to_string).collect::<Vec<_>>();
+    json!({
+        "notes": all.notes.to_string(),
+        "lengths": all.lengths,
+        "pulses": all.pulses.iter()
+            .map(|(name, ids)| json!({ "name": name, "ids": words(ids) }))
+            .collect::<Vec<_>>(),
+    })
+}
+
 /// What this instance sends and takes as the page shows it: what it is
 /// called, who takes its sound, whose sound each of its sidechains
 /// takes and how that stands, how late it is in ms, and everyone it
@@ -425,6 +449,7 @@ pub fn sends(told: &kit::send::Told, rate: f32) -> String {
                 Stands::Taking => "taking",
             });
             row["late"] = json!((ms * 10.0).round() / 10.0);
+            row["made"] = json!(made::is(one.id));
             row
         })
         .collect();
@@ -447,6 +472,7 @@ pub fn sends(told: &kit::send::Told, rate: f32) -> String {
         "takers": told.taken_by.iter().map(named).collect::<Vec<_>>(),
         "taken": taken,
         "offered": offered,
+        "made": (!told.taken.is_empty()).then(made_here),
     })
     .to_string()
 }
@@ -841,5 +867,30 @@ mod tests {
         assert_eq!(said["offered"][0]["called"], "The kick");
         assert_eq!(said["track"], "Bass");
         assert_eq!(said["sending"], false);
+        assert_eq!(said["taken"][0]["made"], false);
+    }
+
+    #[test]
+    fn a_page_with_a_sidechain_is_told_what_can_be_made_for_it() {
+        use kit::send::{Taken, Told};
+        let say = |told: &Told| -> Value { serde_json::from_str(&sends(told, 48_000.0)).unwrap() };
+        assert_eq!(say(&Told::default())["made"], Value::Null);
+        let one = kit::made::all().pulses[3].1[1];
+        let told = Told {
+            taken: vec![Taken {
+                owner: one,
+                id: one,
+                ..Taken::default()
+            }],
+            ..Told::default()
+        };
+        let said = say(&told);
+        assert_eq!(said["taken"][0]["made"], true);
+        let made = &said["made"];
+        assert_eq!(made["notes"], kit::made::NOTES.to_string());
+        assert_eq!(made["lengths"], json!(kit::made::all().lengths));
+        assert_eq!(made["pulses"][3]["name"], "1/4");
+        // Numbers in words, as a sender's are, and the same ones.
+        assert_eq!(made["pulses"][3]["ids"][1], said["taken"][0]["uid"]);
     }
 }

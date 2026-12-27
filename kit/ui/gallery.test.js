@@ -3215,6 +3215,45 @@ test('a switch learns a controller, and Settings lists what is bound', async (as
   })
 })
 
+test('what is learned can be what a new one starts with', async (assert) => {
+  await onGallery('main', [], async (tab) => {
+    const [bypass, match] = await tab.evaluate(`['bypass', 'match'].map((key) =>
+      window.kit.store.get().params.find((row) => row.key === key).id)`)
+    const tell = (map, starts) => STEPS.tell(tab,
+      [{ type: 'learn', waiting: null, map, presses: [], starts }])
+    const last = `(() => {
+      const row = [...document.querySelectorAll('.kit-prefs .kit-prefs-name')]
+        .find((el) => el.innerText.startsWith('A new'))
+      if (!row) return null
+      const all = [...row.parentElement.querySelectorAll('button')]
+      return [row.innerText, ...all.map((el) => el.innerText)]
+        .map((words) => words.replace(/\\s+/g, ' ')).join(' | ')
+    })()`
+    await tell({}, {})
+    await click(tab, '.kit-settings')
+    await click(tab, { sel: '.kit-drawer-tab', text: 'Controllers' })
+    assert.is(await tab.evaluate(last), null, 'nothing to say of none')
+    const mine = { [bypass]: 20, [match]: 21 }
+    const kept = { [bypass]: [20, false], [match]: [21, false] }
+    // [what this one follows, what a new one does, what is said]
+    const cases = [
+      [mine, {}, 'A new Gallery Starts with none | Keep these'],
+      [mine, kept, 'A new Gallery Starts with these | None'],
+      [{ [bypass]: 20 }, kept, 'A new Gallery Starts with others' +
+        ' | Keep these | Use those | None'],
+      [{}, kept, 'A new Gallery Starts with others' +
+        ' | Use those | None']
+    ]
+    for (const [map, starts, says] of cases) {
+      await tell(map, starts)
+      assert.is(await tab.evaluate(last), says)
+      assert.deepEqual(await tab.evaluate(spills), [])
+    }
+    await click(tab, { sel: '.kit-prefs button', text: 'Use those' })
+    assert.deepEqual((await posted(tab)).at(-1), { type: 'map', to: 'use' })
+  })
+})
+
 test('a row of a drawer and a fader are typed as a value is', async (assert) => {
   const at = (id) => `(() => {
     const { params, texts } = window.kit.store.get()
@@ -4496,7 +4535,7 @@ test('a sender goes by what it is called, and how it stands is said', (assert) =
   assert.deepEqual(linkNames(sends.offered).map(({ label }) => label),
     ['The kick', 'Snare, Kit Send', 'Bass, Kit Iron'])
   ;[
-    [{ stands: 'unset' }, '', 'Choose a plugin to take its sound'],
+    [{ stands: 'unset' }, '', 'Choose what it takes'],
     [{ stands: 'away' }, 'The kick', 'The kick is not here, so it hears silence'],
     [{ stands: 'away' }, '', 'Waiting for it to send'],
     [{ stands: 'quiet' }, 'The kick', 'Nothing is coming from The kick'],
@@ -4581,6 +4620,7 @@ test('the sidechain is its input, the host\'s, or one a plugin sends', async (as
     assert.deepEqual(await tab.evaluate(
       '[...document.querySelectorAll(".kit-pop button span")].map((b) => b.textContent)'
     ), ['The kick', 'Snare, Kit Send', 'Bass, Kit Iron',
+      'A pulse at the tempo', 'Notes played to it', 'How loud it is taken',
       'Wait for it in a render', 'Always wait for it'])
     await click(tab, { sel: '.kit-pop button', text: 'The kick' })
     const takes = (await tab.evaluate(POSTS)).filter((m) => m.type === 'takes')
@@ -4616,6 +4656,75 @@ test('what is sent is waited for in a render, always or never, from its list', a
     await click(tab, '.kit-preset')
     await click(tab, { sel: '.kit-preset-pick', text: 'Init' })
     assert.is(await tab.evaluate(waits), 2)
+  })
+})
+
+test('a sidechain can be a pulse at the tempo or the notes it is played', async (assert) => {
+  const steps = [['tell', SENDS], ['click', '.kit-follow-open']]
+  await onGallery('tone', steps, async (tab) => {
+    const names = () => tab.evaluate(
+      '[...document.querySelectorAll(".kit-pop button span")].map((b) => b.textContent)')
+    const took = async () => (await tab.evaluate(POSTS))
+      .filter((m) => m.type === 'takes').at(-1)?.peer
+    const row = (text) => ({ sel: '.kit-pop button', text })
+    const taken = (id, called, stands) => tab.evaluate(
+      `window.kit.receive(${JSON.stringify({
+        ...SENDS,
+        taken: [{ ...SENDS.taken[0], uid: id, id, called, stands, made: true }]
+      })}) ?? true`)
+    await tab.evaluate(POSTS)
+    await click(tab, { sel: '.kit-follow-of .kit-option', text: 'Sent' })
+    await click(tab, row('A pulse at the tempo'))
+    assert.deepEqual((await names()).slice(-3), ['1/8T', '1/16', '1/16T'])
+    assert.deepEqual(await tab.evaluate(spills), [])
+    await click(tab, row('1/8D'))
+    assert.is(await took(), '33')
+    await taken('33', 'Pulse, 1/8D', 'quiet')
+    assert.is(await text(tab, '.kit-sender-pick'), 'Pulse, 1/8D')
+    assert.is(await text(tab, '.kit-follow-said'),
+      'It beats while the song plays')
+    // A length keeps how far apart they are.
+    await click(tab, '.kit-sender-pick')
+    // There is nothing to wait for in what is made here.
+    assert.false((await names()).includes('Always wait for it'))
+    await click(tab, row('How long each pulse is'))
+    assert.is((await names()).length, 9)
+    await click(tab, row('90%'))
+    assert.is(await took(), '110')
+    await click(tab, '.kit-sender-pick')
+    await click(tab, row('Notes played to it'))
+    assert.is(await took(), '1')
+    await taken('1', 'Notes played to it', 'taking')
+    assert.is(await text(tab, '.kit-follow-said'),
+      'Made here, with nothing routed')
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('how loud a sidechain is taken is set beside where it comes from', async (assert) => {
+  const steps = [['tell', TAKEN], ['set', 'key', 1], ['set', 'key_sent', 1],
+    ['click', '.kit-follow-open']]
+  await onGallery('tone', steps, async (tab) => {
+    await click(tab, '.kit-sender-pick')
+    await click(tab, { sel: '.kit-pop button', text: 'How loud it is taken' })
+    assert.true(await visible(tab, '.kit-key-level'))
+    assert.deepEqual(await tab.evaluate(spills), [])
+    await tab.evaluate(`document.querySelector('.kit-key-level [role="slider"]')
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })) ?? true`)
+    assert.true(await tab.evaluate(`(() => {
+      const { params, values } = window.kit.store.get()
+      return values[params.findIndex((p) => p.key === 'key_taken')] > 0.5
+    })()`))
+    // In the sheet itself where it has the whole window, and only while
+    // there is a sidechain.
+    await tab.evaluate('document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })) ?? true')
+    await click(tab, '.kit-sheet .kit-widen')
+    const levels = () => tab.evaluate(`[...document.querySelectorAll(
+      '.kit-follow-more [role="slider"]')].filter((el) => el.offsetWidth).length`)
+    assert.is(await levels(), 3)
+    await click(tab, { sel: '.kit-follow-of .kit-option', text: 'Input' })
+    assert.is(await levels(), 2)
+    assert.deepEqual(await tab.evaluate(spills), [])
   })
 })
 
@@ -7076,7 +7185,7 @@ test('one side is copied to the other, and undo there brings back what it was', 
   })
 })
 
-test('undo, redo and both sides are there for the next page of the same instance', async (assert) => {
+test('undo, redo and both sides are there for the next page of the same instance, and in its project', async (assert) => {
   const settings = (tab) => tab.evaluate(SETTINGS)
   const flip = (tab) => click(tab, '.kit-compare')
   const own = (order) => `(() => {
@@ -7111,7 +7220,10 @@ test('undo, redo and both sides are there for the next page of the same instance
     left = await tab.evaluate(
       "window.posted.filter(({ type }) => type === 'steps').at(-1)")
   })
-  await onGallery('main', [], async (tab) => {
+  // A project has the same, but for what a page alone would know.
+  const project = { type: 'steps', data: left.saved }
+  assert.is(left.saved.notes, undefined)
+  const shown = (told) => onGallery('main', [], async (tab) => {
     const at = async (want, order) => {
       assert.deepEqual(await settings(tab), want)
       assert.is(await tab.evaluate('window.own'), order)
@@ -7121,7 +7233,7 @@ test('undo, redo and both sides are there for the next page of the same instance
       const { store, session, receive } = window.kit
       const { texts } = store.get()
       receive({ type: 'state', values: ${JSON.stringify(b)}, texts })
-      receive(${JSON.stringify(left)})
+      receive(${JSON.stringify(told)})
       return session.slot
     })()`)
     assert.is(await tab.evaluate('window.kit.session.slot'), 'B')
@@ -7144,6 +7256,22 @@ test('undo, redo and both sides are there for the next page of the same instance
     await tab.evaluate(`window.kit.receive({ type: 'steps',
       data: { slot: 'B', history: { past: [], future: [] } } }) ?? true`)
     assert.is(await tab.evaluate('window.kit.session.slot'), 'A')
+  })
+  await shown(left)
+  await shown(project)
+})
+
+test('a page that nothing was done on leaves a project as it was', async (assert) => {
+  await onGallery('main', [], async (tab) => {
+    const saved = () => tab.evaluate(
+      "window.posted.filter(({ type }) => type === 'steps').at(-1).saved")
+    // Its preset's name is kept for the next page, and is no step.
+    await tab.evaluate('window.kit.session.note("x", { now: () => 1 })() ?? true')
+    await STEPS.wait(tab, [200])
+    assert.is(await saved(), null)
+    await click(tab, '.kit-compare')
+    await STEPS.wait(tab, [200])
+    assert.is((await saved()).slot, 'B')
   })
 })
 

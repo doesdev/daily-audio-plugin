@@ -1077,12 +1077,17 @@ impl<P: Plugin> Runner<P> {
             self.kept_is_new = true;
         }
         let at = send::where_it_stands(&transport);
+        let waits = self.waits();
+        // What it hears was played that long ago.
+        let place = match waits {
+            0 => transport,
+            _ => transport.before(waits, self.rate),
+        };
         if let Some(scope) = &self.scope {
             scope.song.note(&transport);
         }
         if let (Some(post), Some(scope)) = (self.post.as_mut(), &self.scope) {
             let width = Spec::of::<P>().key_in as usize;
-            let waits = self.held.first().map_or(0, Vec::len);
             post.take(
                 n,
                 at,
@@ -1091,15 +1096,16 @@ impl<P: Plugin> Runner<P> {
                 width,
                 waits,
                 &scope.sends,
+                &place,
+                &self.piece,
             );
+            post.level(n, &self.params, &mut self.keys, width);
+        }
+        // Notes played to an effect are for its sidechain alone.
+        if !Spec::of::<P>().info.midi_in {
+            self.piece.clear();
         }
         self.wait_for_the_key(n, fine);
-        let waits = self.waits();
-        // What it hears was played that long ago.
-        let place = match waits {
-            0 => transport,
-            _ => transport.before(waits, self.rate),
-        };
         // Timed only while someone is looking.
         let began = self.scope.as_ref().and_then(|s| s.looks.clock());
         self.plugin.process(&mut Block {

@@ -27,6 +27,7 @@ mod less;
 pub mod level;
 pub mod link;
 pub mod look;
+pub mod made;
 pub mod others;
 mod param;
 pub mod past;
@@ -55,7 +56,7 @@ pub use everywhere::Rule;
 pub use home::Home;
 pub use keep::{Build, Built, Keep, Parts};
 pub use kit_dsp::MOST_BANDS;
-pub use learn::{LEARNABLE, Learn, PRESSES};
+pub use learn::{LEARNABLE, Learn, Map, PRESSES};
 pub use less::{Less, Wants};
 pub use link::{Links, Peer, Tied};
 pub use param::{
@@ -78,7 +79,7 @@ pub use runner::{
     Scale, Transport, source,
 };
 pub use scope::{
-    Around, LONG, Levels, MOST_LEANS, MOST_STEPS, OnLater, SCOPE, Scope, Steps, long_for,
+    Around, LONG, Levels, MOST_LEANS, MOST_SAVED, MOST_STEPS, OnLater, SCOPE, Scope, Steps, long_for,
 };
 pub use shared::{BEGIN, END, SET, Shared};
 pub use side::{Ask, Back, Common, Desk, Hand, Main, Others, Reach, Side};

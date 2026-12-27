@@ -89,7 +89,7 @@ export const PARAMS = [
     'Over this the effect does not listen', { skew: 4 }),
   list(73, 'key_hear', 'Hear followed', ['Off', 'On'],
     'Plays what the effect follows, in place of what it makes'),
-  list(93, 'rests', 'In rests', ['Keep', 'Held', 'Moving'],
+  list(144, 'rests', 'In rests', ['Keep', 'Held', 'Moving'],
     'What a rest does to it'),
   list(94, 'hears', 'Hears', ['One note', 'Chords'],
     'What must stand still'),
@@ -149,13 +149,13 @@ range(20, 'tube_bias', 'Bias', [-100, 100, 0], '%',
     'How far a loud sound pushes the valve off its rest'),
   range(31, 'tube_feedback', 'Feedback', [0, 100, 0], '%',
     'How much the stage holds itself straight'),
-  range(40, 'coil_drive', 'Drive', [0, 100, 0], '%',
+  range(140, 'coil_drive', 'Drive', [0, 100, 0], '%',
     'How hard the sound is pushed into the coil\'s core'),
-  range(41, 'coil_size', 'Size', [20, 1000, 100], 'Hz',
+  range(141, 'coil_size', 'Size', [20, 1000, 100], 'Hz',
     'The pitch at which a full level fills the coil'),
-  range(42, 'coil_iron', 'Iron', [0, 100, 0], '%',
+  range(142, 'coil_iron', 'Iron', [0, 100, 0], '%',
     'From nickel to steel'),
-  range(43, 'coil_share', 'Share', [0, 100, 100], '%',
+  range(143, 'coil_share', 'Share', [0, 100, 100], '%',
     'How much of one core the bands are wound on'),
   range(24, 'iron_drive', 'Drive', [0, 100, 0], '%',
     'How hard the sound is pushed into the core'),
@@ -304,7 +304,11 @@ PARAMS.push(
   list(921, 'key_wait', 'Wait for a sent sidechain',
     ['Never', 'In a render', 'Always'],
     'Holds the sound back until what is sent is there, so the two are on ' +
-    'time whichever the host runs first. The host is told how long')
+    'time whichever the host runs first. The host is told how long'),
+  range(922, 'key_taken', 'Sidechain level', [-24, 24, 0], 'dB',
+    'How loud the sidechain is taken, wherever it comes from. What you ' +
+    'hear is not changed, but for the sidechain itself while you listen ' +
+    'to it', { decimals: 1 })
 )
 
 // Whose sound goes where, as `bridge::sends` tells it.
@@ -325,7 +329,14 @@ export const SENDS = {
     { uid: '11', id: '501', called: 'The kick', track: 'Kick', name: 'Kit Send' },
     { uid: '12', id: '502', called: '', track: 'Snare', name: 'Kit Send' },
     { uid: '13', id: '0', called: '', track: 'Bass', name: 'Kit Iron' }
-  ]
+  ],
+  made: {
+    notes: '1',
+    lengths: Array.from({ length: 9 }, (_, i) => `${10 + 10 * i}%`),
+    pulses: ['1 bar', '1/2', '1/4D', '1/4', '1/4, off the beat', '1/4T', '1/8D',
+      '1/8', '1/8T', '1/16', '1/16T'].map((name, i) => (
+      { name, ids: Array.from({ length: 9 }, (_, l) => `${16 + 11 * l + i}`) }))
+  }
 }
 export const TAKEN = {
   ...SENDS,
@@ -337,6 +348,21 @@ export const TAKEN = {
     id: '501',
     stands: 'taking',
     late: 1.3
+  }]
+}
+
+// The same with a pulse chosen, which no plugin sends.
+const PULSED = {
+  ...SENDS,
+  taken: [{
+    called: 'Pulse, 1/4',
+    track: '',
+    name: '',
+    uid: '30',
+    id: '30',
+    stands: 'taking',
+    late: 0,
+    made: true
   }]
 }
 
@@ -710,6 +736,13 @@ export const SCENES = [
     steps: [['sound', 0.3, 0.13], ['away']]
   },
   {
+    // The picture as large as the window, its numbers small under it.
+    name: 'eq-full',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [['sound', 0.3, 0.13], ['click', '.kit-eq-grow'], ['away']]
+  },
+  {
     name: 'eq-held',
     page: 'eq',
     size: EQ_SIZE,
@@ -1030,7 +1063,9 @@ export const SCENES = [
     name: 'controllers',
     steps: [
       ['tell', {
-        type: 'learn', waiting: null, map: { 4: 21, 5: 20 }, presses: [4]
+        type: 'learn', waiting: null, map: { 4: 21, 5: 20 },
+        presses: [4],
+        starts: { 4: [21, false] }
       }],
       ['click', '.kit-settings'],
       ['click', { sel: '.kit-drawer-tab', text: 'Controllers' }],
@@ -1215,6 +1250,35 @@ export const SCENES = [
       ['set', 'key_to', 300],
       ['sound', 0.3, 0.13, 0.13, { followed: true }],
       ['away']
+    ]
+  },
+  {
+    // Worked by a pulse at the tempo, with its list open.
+    name: 'sidechain-pulse',
+    page: 'tone',
+    steps: [
+      ['tell', PULSED],
+      ['set', 'key', 1],
+      ['set', 'key_sent', 1],
+      ['click', '.kit-follow-open'],
+      ['sound', 0.3, 0.13, 0.13, { followed: true }],
+      ['click', '.kit-sender-pick'],
+      ['click', { sel: '.kit-pop button', text: 'A pulse at the tempo' }]
+    ]
+  },
+  {
+    // How loud what is sent is taken, opened from its list.
+    name: 'sidechain-level',
+    page: 'tone',
+    steps: [
+      ['tell', PULSED],
+      ['set', 'key', 1],
+      ['set', 'key_sent', 1],
+      ['set', 'key_taken', 4.5],
+      ['click', '.kit-follow-open'],
+      ['sound', 0.3, 0.13, 0.13, { followed: true }],
+      ['click', '.kit-sender-pick'],
+      ['click', { sel: '.kit-pop button', text: 'How loud it is taken' }]
     ]
   },
   {

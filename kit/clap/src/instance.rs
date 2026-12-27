@@ -689,8 +689,10 @@ unsafe extern "C" fn process<P: Plugin>(
     }
     exchange(core, process.in_events, process.out_events);
     runner.hear(&core.shared);
-    // Notes are only for a plugin that asked for them.
-    for midi in keys(process.in_events).filter(|_| core.spec.info.midi_in) {
+    // Notes are only for a plugin that asked for them, or one whose
+    // sidechain can be made of them.
+    let hears = core.spec.info.midi_in || core.spec.keys > 0;
+    for midi in keys(process.in_events).filter(|_| hears) {
         runner.push(midi);
     }
 

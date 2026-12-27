@@ -844,6 +844,11 @@ impl Links {
         kept
     }
 
+    /// Where `keep_in` said they are, for what is kept beside them.
+    pub fn kept_in(&self) -> Option<PathBuf> {
+        self.kept.lock().ok()?.clone()
+    }
+
     fn ruled(&self, rule: Rule, on: bool) {
         self.everywhere.set(rule, on);
         self.changed();

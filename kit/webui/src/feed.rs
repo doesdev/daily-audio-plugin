@@ -123,7 +123,13 @@ pub fn said(link: &ScopeLink) -> Vec<String> {
 pub fn steps(link: &ScopeLink) -> Option<Option<String>> {
     let link = link.borrow();
     let scope = link.as_ref()?;
-    Some(scope.steps.kept().map(|kept| bridge::steps(&kept)))
+    // A project's may have been spoiled, and is a page's to read only
+    // where it is what a page writes.
+    let whole = |kept: &String| {
+        serde_json::from_str::<serde_json::Value>(kept).is_ok_and(|said| said.is_object())
+    };
+    let kept = scope.steps.kept().filter(whole);
+    Some(kept.map(|kept| bridge::steps(&kept)))
 }
 
 /// What the meters were before this page was there: nothing until there
@@ -231,7 +237,9 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
         // What the page would have the next one know, as it came.
         if kind == Some("steps") {
             if let (Some(scope), Some(data)) = (link.borrow().as_ref(), msg.get("data")) {
-                scope.steps.keep(data.to_string());
+                let saved = msg.get("saved").filter(|saved| saved.is_object());
+                let saved = saved.map(|saved| saved.to_string());
+                scope.steps.keep(data.to_string(), saved);
             }
             return true;
         }
@@ -262,6 +270,24 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
             (Some("press"), Some(scope), Some(index)) => {
                 let on = msg.get("on").and_then(|on| on.as_bool()) == Some(true);
                 scope.learn.press(index, on);
+            }
+            // What a new instance is to start with: what this one
+            // follows, or nothing; or this one is to follow that.
+            (Some("map"), Some(scope), _) => {
+                let keep = |map: kit::Map| {
+                    let kept = |dir: std::path::PathBuf| {
+                        kit::defaults::keep_map(&dir, &spec, &map).is_ok()
+                    };
+                    if scope.links.kept_in().is_none_or(kept) {
+                        scope.learn.start_with(map);
+                    }
+                };
+                match msg.get("to").and_then(|to| to.as_str()) {
+                    Some("keep") => keep(scope.learn.map()),
+                    Some("drop") => keep(kit::Map::new()),
+                    Some("use") => scope.learn.take(&scope.learn.starts()),
+                    _ => {}
+                }
             }
             (Some("tie"), Some(scope), Some(index)) => {
                 if let (Some(peer), Some(key)) = (peer, key) {
@@ -368,9 +394,9 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
             }
             (
                 Some(
-                    "learn" | "forget" | "press" | "tie" | "untie" | "alone" | "default" | "rule"
-                    | "hear" | "borders" | "look-back" | "around" | "call" | "takes" | "watch"
-                    | "unwatch" | "put",
+                    "learn" | "forget" | "press" | "map" | "tie" | "untie" | "alone" | "default"
+                    | "rule" | "hear" | "borders" | "look-back" | "around" | "call" | "takes"
+                    | "watch" | "unwatch" | "put",
                 ),
                 _,
                 _,
@@ -727,6 +753,25 @@ mod tests {
     }
 
     #[test]
+    fn what_a_page_would_have_saved_is_the_project_s_and_the_first_page_s() {
+        let (link, scope) = linked();
+        let hear = learner(SPEC, link.clone());
+        assert!(hear(
+            r#"{"type":"steps","data":{"slot":"B","notes":{}},"saved":{"slot":"B"}}"#
+        ));
+        assert_eq!(scope.steps.saved().as_deref(), Some(r#"{"slot":"B"}"#));
+        assert!(hear(r#"{"type":"steps","data":{"slot":"A"},"saved":null}"#));
+        assert_eq!(scope.steps.saved(), None, "nothing is left to save");
+
+        // [what a project had, whether a page is told of it]
+        for (had, told) in [(r#"{"slot":"B"}"#, true), ("{\"slot", false), ("4", false)] {
+            let (link, scope) = linked();
+            scope.steps.load(Some(had.into()));
+            assert_eq!(steps(&link).flatten().is_some(), told, "{had}");
+        }
+    }
+
+    #[test]
     fn a_page_that_asks_is_told_where_the_song_is_as_it_moves() {
         let (link, scope) = linked();
         let feed = SongFeed::default();
@@ -991,6 +1036,35 @@ mod tests {
         assert_eq!(scope.learn.waiting(), None);
         assert!(!hear(r#"{"type":"set","id":4,"value":0.5}"#));
         assert!(!hear("nonsense"));
+    }
+
+    #[test]
+    fn the_page_has_a_new_one_start_with_what_this_one_follows() {
+        let (link, scope) = linked();
+        let hear = learner(SPEC, link);
+        let said = || {
+            let said = bridge::learn(&SPEC, &scope.learn);
+            serde_json::from_str::<serde_json::Value>(&said).unwrap()["starts"].clone()
+        };
+        assert_eq!(said(), serde_json::json!({}));
+        scope.learn.bind(0, Some(74));
+        scope.learn.bind(1, Some(20));
+        scope.learn.press(1, true);
+        let mine = scope.learn.map();
+        assert!(hear(r#"{"type":"map","to":"keep"}"#));
+        assert_eq!(
+            said(),
+            serde_json::json!({ "4": [74, false], "9": [20, true] })
+        );
+
+        scope.learn.bind(0, None);
+        scope.learn.bind(1, Some(9));
+        assert!(hear(r#"{"type":"map","to":"use"}"#));
+        assert_eq!(scope.learn.map(), mine);
+        assert!(hear(r#"{"type":"map","to":"drop"}"#));
+        assert_eq!(said(), serde_json::json!({}));
+        assert_eq!(scope.learn.map(), mine, "this one keeps its own");
+        assert!(hear(r#"{"type":"map"}"#));
     }
 
     #[test]

@@ -182,26 +182,56 @@ pub struct Scope {
 /// What the editor's page would have the next one know: the steps it
 /// can undo, and the two sets of settings it compares. It is the
 /// page's own to read and write, as text, and is kept here because
-/// this is what an instance and its editors share. It lasts as long as
-/// the instance does and is no part of what a project saves.
+/// this is what an instance and its editors share. What the page keeps
+/// for the next one lasts as long as the instance does; beside it the
+/// page says, shorter, what a project saves (`state::save`), and that
+/// is what the first page of an instance opened from one is given.
 #[derive(Default)]
-pub struct Steps(Mutex<Option<String>>);
+pub struct Steps(Mutex<Told>);
+
+#[derive(Default)]
+struct Told {
+    kept: Option<String>,
+    saved: Option<String>,
+}
 
 /// The most of it that is kept, in bytes: more is not taken, and what
 /// was there stands.
 pub const MOST_STEPS: usize = 1 << 20;
 
+/// The most of it that a project saves: with more, it saves none.
+pub const MOST_SAVED: usize = 1 << 17;
+
 impl Steps {
-    pub fn keep(&self, said: String) {
+    /// What the next page is to be given, and what a project is to
+    /// save: nothing where nothing was done.
+    pub fn keep(&self, said: String, saved: Option<String>) {
         if said.len() <= MOST_STEPS
-            && let Ok(mut kept) = self.0.lock()
+            && let Ok(mut told) = self.0.lock()
         {
-            *kept = Some(said);
+            told.kept = Some(said);
+            told.saved = saved.filter(|saved| saved.len() <= MOST_SAVED);
         }
     }
 
     pub fn kept(&self) -> Option<String> {
-        self.0.lock().ok()?.clone()
+        let told = self.0.lock().ok()?;
+        told.kept.as_ref().or(told.saved.as_ref()).cloned()
+    }
+
+    pub fn saved(&self) -> Option<String> {
+        self.0.lock().ok()?.saved.clone()
+    }
+
+    /// Takes what a project had. A page that has been open here since
+    /// knows better, and what it said stands; so does what there was,
+    /// where this has none, as a preset has none.
+    pub fn load(&self, saved: Option<String>) {
+        if let (Some(saved), Ok(mut told)) = (saved, self.0.lock())
+            && told.kept.is_none()
+        {
+            told.saved = Some(saved);
+        }
     }
 }
 

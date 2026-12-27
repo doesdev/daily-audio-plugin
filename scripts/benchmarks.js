@@ -207,6 +207,7 @@ const read = (file) => readFileSync(join(ROOT, file), 'utf8')
 // The kit's Rust tests a benchmark may name as proof.
 const RUST = [
   'kit/core/tests/sends.rs', 'kit/core/src/board.rs',
+  'kit/core/src/made.rs',
   'kit/core/src/everywhere.rs', 'kit/core/src/past.rs',
   'kit/core/src/song.rs', 'kit/core/src/glance.rs',
   'kit/webui/src/window.rs',

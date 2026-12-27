@@ -234,6 +234,17 @@ pub struct Loaded {
     pub parts: Parts,
     /// What the kit keeps of sending and taking (`send::Sends::save`).
     pub sends: Option<Vec<u8>>,
+    /// What its page could undo, and its A and B (`Steps`).
+    pub steps: Option<String>,
+}
+
+// The kit's own part for what a page could undo.
+const STEPS: &str = "kit.steps";
+
+fn steps_of(parts: &mut Parts) -> Option<String> {
+    let mine = parts.get(STEPS).map(<[u8]>::to_vec);
+    parts.remove(STEPS);
+    String::from_utf8(mine?).ok()
 }
 
 /// Reads what a host hands back, as far as it reads: a state of the
@@ -246,6 +257,7 @@ pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
     if let Some(mut values) = decode(spec, bytes) {
         let mut parts = parts(bytes);
         let sends = crate::send::part_of(&mut parts);
+        let steps = steps_of(&mut parts);
         (spec.reopened)(&mut values, &parts);
         // Whatever the plugin made of them, they are settings.
         let shipped = spec.defaults();
@@ -262,6 +274,7 @@ pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
             links: linked(spec, bytes),
             parts,
             sends,
+            steps,
         });
     }
     let old = adopt(bytes)?;
@@ -272,6 +285,7 @@ pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
         links: vec![Tied::default(); spec.params.len()],
         parts: old.parts,
         sends: None,
+        steps: None,
     })
 }
 
@@ -280,6 +294,7 @@ pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
 pub fn kept(bytes: &[u8]) -> Parts {
     let mut parts = parts(bytes);
     crate::send::part_of(&mut parts);
+    steps_of(&mut parts);
     parts
 }
 
@@ -291,6 +306,7 @@ pub fn take(shared: &Shared, keep: &Keep, loaded: Loaded) {
         shared.set_learnt(&loaded.learnt);
         shared.set_links(&loaded.links);
         shared.scope().sends.load(loaded.sends.as_deref());
+        shared.scope().steps.load(loaded.steps);
         keep.load(loaded.parts);
     };
     match shared.scope().side() {
@@ -315,6 +331,9 @@ pub fn save(spec: &Spec, shared: &Shared, keep: &Keep) -> Vec<u8> {
     if let Some(sends) = shared.scope().sends.save(shared) {
         parts.put(crate::send::PART, &sends);
     }
+    if let Some(steps) = shared.scope().steps.saved() {
+        parts.put(STEPS, steps.as_bytes());
+    }
     encode_whole(
         spec,
         &shared.values(),
@@ -324,8 +343,24 @@ pub fn save(spec: &Spec, shared: &Shared, keep: &Keep) -> Vec<u8> {
     )
 }
 
+/// A state with nothing in it of what its page could undo, nor the
+/// other of its A and B: for a preset, which is one set of settings
+/// and may be given to somebody.
+pub fn without_steps(bytes: &[u8]) -> Vec<u8> {
+    let Some(rows) = past_the_pairs(bytes) else {
+        return bytes.to_vec();
+    };
+    let mut parts = parts(bytes);
+    if steps_of(&mut parts).is_none() {
+        return bytes.to_vec();
+    }
+    let mut out = bytes[..bytes.len() - rows.len()].to_vec();
+    put_parts(&mut out, &parts);
+    out
+}
+
 /// A state with nothing in it of what was sent or whose sound was
-/// taken: for one that goes to another song, where neither is so. Of
+/// taken, nor of what its page could undo: for one that goes to another song, where neither is so. Of
 /// any plugin of ours, known here or not.
 pub fn without_sending(bytes: &[u8]) -> Vec<u8> {
     let Some(rows) = past_the_pairs(bytes) else {
@@ -864,6 +899,42 @@ mod tests {
 
     // A build from before parts reads past the pairs for controllers
     // and links, which is what `learnt` and `linked` still do.
+    #[test]
+    fn what_a_page_could_undo_is_in_a_project_and_in_no_preset() {
+        let spec = spec(&[MIX]);
+        let keep = Keep::new(|_| None);
+        keep.load(kept());
+        let shared = Shared::new(&spec);
+        let bare = save(&spec, &shared, &keep);
+        let steps = &shared.scope().steps;
+        steps.keep("all".into(), Some("{\"slot\":\"B\"}".into()));
+        let project = save(&spec, &shared, &keep);
+        assert_ne!(project, bare);
+        assert_eq!(without_steps(&project), bare);
+        assert_eq!(without_steps(&bare), bare);
+        assert_eq!(super::kept(&project), kept(), "no part of the plugin's");
+        assert_eq!(super::kept(&without_sending(&project)), kept());
+
+        let opened = |bytes: &[u8]| load(&spec, |_| None, bytes).unwrap();
+        let other = Shared::new(&spec);
+        let said = || other.scope().steps.kept();
+        take(&other, &keep, opened(&project));
+        assert_eq!(said().as_deref(), Some("{\"slot\":\"B\"}"));
+        assert_eq!(save(&spec, &other, &keep), project, "and saved again");
+        take(&other, &keep, opened(&bare));
+        assert!(said().is_some(), "a preset has none to put there");
+
+        // What a page has said since is newer than any project.
+        other.scope().steps.keep("mine".into(), None);
+        take(&other, &keep, opened(&project));
+        assert_eq!(said().as_deref(), Some("mine"));
+        assert_eq!(save(&spec, &other, &keep), bare);
+
+        let much = "x".repeat(crate::MOST_SAVED + 1);
+        other.scope().steps.keep("mine".into(), Some(much));
+        assert_eq!(save(&spec, &other, &keep), bare, "more than is saved");
+    }
+
     #[test]
     fn nothing_a_plugin_keeps_is_taken_for_a_controller_or_a_link() {
         let spec = spec(&[MIX, TONE, MODE]);

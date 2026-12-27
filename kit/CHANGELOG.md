@@ -4,6 +4,10 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- Teach your hardware once: in Settings, under Controllers, **Keep these** has every new instance of that plugin start with the controllers this one follows. **Use those** brings what you kept to an instance that has others, and **None** has new ones start with none. Songs you have saved keep their own.
+- A and B, and what you can undo, are saved with your project: open the song next week and B is still there, and so are the steps back. A preset saved from it has only what you hear.
+- **A sidechain with no track behind it:** Sent, in the Sidechain sheet, now offers a pulse at the tempo, as far apart and as long as you pick, and the notes played to the plugin. Both can be filtered and heard like any other, in every plugin with a sidechain.
+- **How loud a sidechain is taken** can be set in the plugin, by 24 dB either way, whether it is routed, sent, a pulse or notes.
 - **Hear a render before you make it, in every plugin that oversamples:** When playing, in Settings, has As rendered beside Light. It plays the steeper filters, the 16 times and the whole solve a render at Best gets, and a render is then what you heard. It is heavier and a little later, and starts at Light, as before.
 - **For plugins to come:** a pitch can be followed sooner (a note over 280 Hz in about 10 ms) and through a breathy voice, and moved with its throat left alone or moved by itself, 5 to 11 ms late. No plugin sounds different for it yet.
 - **Every instance shows how each one sounds:** a small live picture in every row, what goes in over what comes out, with its equaliser's curve where it has one, and beside its name the colour your host has its track in.

@@ -90,19 +90,21 @@
     {
       "id": "midi-learn",
       "what": "Binding a hardware control to a setting from inside the plugin",
-      "covers": [],
+      "covers": [
+        "startsWith"
+      ],
       "leaders": [
         {
           "who": "FabFilter Pro-Q 4",
-          "does": "MIDI Learn associates any MIDI controller with any parameter, shows every binding at once over the controls, and lists them to clear one or all",
+          "does": "MIDI Learn associates any MIDI controller with any parameter, shows every binding at once over the controls, and lists them to clear one or all; the mapping is saved as the plugin closes, and can be saved and gone back to",
           "source": "https://www.fabfilter.com/help/pro-q/using/midilearn"
         }
       ],
-      "ours": "\"Learn a controller\" in the menu of every setting, bypass, level matching, modes and switches among them: the setting waits, shown beside its name; move a knob and it is bound, shown as its number; \"Forget\" frees it; Escape stops the waiting. The controller moves the setting on the audio thread and the host hears it as a gesture. What was learned is saved with the project. A switch or a list can go on to its next with each press instead of following, for a button that sends its number only while it is held; it is chosen in the menu or in Settings, stays when another button is learned, and is saved, and an older version of the plugin opens such a song and follows. Settings lists what is bound, each with the way to let it go, and all at once. One controller to a setting and a setting to a controller; channel is ignored; plain 7-bit controllers only, no pitch bend, aftertouch or 14-bit. In VST3 a controller arrives as a hidden parameter standing in for it, so it needs a host that asks for the mapping and sends the plugin MIDI. Tested in both formats' test hosts; not yet tried with hardware in a real host.",
+      "ours": "\"Learn a controller\" in the menu of every setting, bypass, level matching, modes and switches among them: the setting waits, shown beside its name; move a knob and it is bound, shown as its number; \"Forget\" frees it; Escape stops the waiting. The controller moves the setting on the audio thread and the host hears it as a gesture. What was learned is saved with the project. A switch or a list can go on to its next with each press instead of following, for a button that sends its number only while it is held; it is chosen in the menu or in Settings, stays when another button is learned, and is saved, and an older version of the plugin opens such a song and follows. Settings lists what is bound, each with the way to let it go, and all at once. One controller to a setting and a setting to a controller; channel is ignored; plain 7-bit controllers only, no pitch bend, aftertouch or 14-bit. In VST3 a controller arrives as a hidden parameter standing in for it, so it needs a host that asks for the mapping and sends the plugin MIDI. Tested in both formats' test hosts; not yet tried with hardware in a real host. What an instance follows can be kept as what a new one of the same plugin starts with (kit::defaults::keep_map), beside the Controllers in Settings: kept, gone back to, or none again. A project keeps its own whatever is kept. What an instance follows can be kept as what a new one of the same plugin starts with (kit::defaults::keep_map), beside the Controllers in Settings: kept, gone back to, or none again. A project keeps its own whatever is kept.",
       "verdict": "meets",
-      "gap": "Not tried with hardware in a real host. One map to a song: no map that new instances start from.",
+      "gap": "Not tried with hardware in a real host.",
       "next": "Tried with hardware in a real host.",
-      "looked": "2026-12-26",
+      "looked": "2026-12-27",
       "proof": [
         "a setting learns a controller from its menu, and says so",
         "a setting says what it has learned, is waiting for, or is locked against",
@@ -119,7 +121,11 @@
         "a_press_of_a_controller_turns_a_choice_on_to_its_next",
         "a_number_follows_its_controller_whatever_is_asked_of_a_press",
         "a_press_is_kept_for_the_next_controller_and_goes_with_the_last",
-        "a_press_is_the_moment_it_goes_down"
+        "a_press_is_the_moment_it_goes_down",
+        "what is learned can be what a new one starts with",
+        "what a new one starts with is told beside what this one follows",
+        "a_new_one_starts_with_the_controllers_that_were_kept",
+        "the_page_has_a_new_one_start_with_what_this_one_follows"
       ]
     },
     {
@@ -141,9 +147,8 @@
           "source": "https://u-he.com/downloads/manuals/plugins/zebra3/Zebra3%20user%20guide.pdf"
         }
       ],
-      "ours": "Undo and redo by button and by Ctrl+Z, each step a proper gesture for the host; a preset loaded is one step, and so is a gesture that moves two settings; A and B, where B starts as a copy of A and each has its own steps to undo. What is a product's own and no setting of the host's (a step of a chain) is worked by the same controls (ownHandle), is a step in the same history (session.record with a put) and is kept by A and B too (session.also). A button copies the side that is on to the other, and so does a right-click on A and B where a header has no room for it; the copy is a step on the side it was made to, so undo there brings back what it was. The steps and both sides are kept by the instance while its editor is shut (Scope::steps) and are there when it is opened again, a product's own among them where it gives session.also a key.",
+      "ours": "Undo and redo by button and by Ctrl+Z, each step a proper gesture for the host; a preset loaded is one step, and so is a gesture that moves two settings; A and B, where B starts as a copy of A and each has its own steps to undo. What is a product's own and no setting of the host's (a step of a chain) is worked by the same controls (ownHandle), is a step in the same history (session.record with a put) and is kept by A and B too (session.also). A button copies the side that is on to the other, and so does a right-click on A and B where a header has no room for it; the copy is a step on the side it was made to, so undo there brings back what it was. The steps and both sides are kept by the instance while its editor is shut (Scope::steps) and are there when it is opened again, a product's own among them where it gives session.also a key. A project saves them too, by each setting's id and the newest steps first where there are more than 30,000 characters of them, so a song opened next week has its B and can be undone (state::save); a preset has neither.",
       "verdict": "meets",
-      "gap": "They last as long as the instance does and are not saved with the project.",
       "looked": "2026-12-26",
       "proof": [
         "undo and redo step through the page's own changes",
@@ -155,10 +160,13 @@
         "a drag that moves two settings is one step to undo",
         "A and B each undo only what was done to them",
         "one side is copied to the other, and undo there brings back what it was",
-        "undo, redo and both sides are there for the next page of the same instance",
+        "undo, redo and both sides are there for the next page of the same instance, and in its project",
         "steps are kept as plain data, a product's own by its name",
         "an_editor_opened_again_can_undo_what_was_done_before_it_closed",
-        "what_one_page_leaves_is_told_to_the_next_and_too_much_is_not_taken"
+        "what_one_page_leaves_is_told_to_the_next_and_too_much_is_not_taken",
+        "a page that nothing was done on leaves a project as it was",
+        "what_a_page_could_undo_is_in_a_project_and_in_no_preset",
+        "what_a_page_would_have_saved_is_the_project_s_and_the_first_page_s"
       ]
     },
     {
@@ -795,30 +803,52 @@
     },
     {
       "id": "sidechain",
-      "what": "Letting another track drive what an effect follows",
+      "what": "Letting something else than its own sound drive what an effect follows: another track, a pulse at the tempo, or notes",
       "covers": [
         "flag"
       ],
       "leaders": [
         {
           "who": "FabFilter Pro-C 3",
-          "does": "A side chain from inside or from another track, or triggered by a pulse at the tempo or a note of MIDI, with filters on it and a way to hear it",
+          "does": "A side chain from inside, from a track or bus the host routes to it, from a pulse at the tempo with a rate, a stretch of it and a length, or from MIDI, where a held note counts as full scale; a level and a meter for it, filters on it, and Audition, which its manual says works on the inside and the routed one only",
           "source": "https://www.fabfilter.com/help/pro-c/using/sidechainsection"
         },
         {
           "who": "oeksound soothe3",
-          "does": "An external sidechain input chosen in the plugin, so one track's spectrum sets what is taken from another",
-          "source": "https://oeksound.com/manuals/soothe3"
+          "does": "An external sidechain input chosen in the plugin, so one track's spectrum sets what is taken from another, routed as each host has it, with a way to listen to it",
+          "source": "https://oeksound.com/manuals/soothe3/"
         }
       ],
-      "ours": "A plugin sets Plugin::KEY_IN and both formats give it a second input: an Aux bus in VST3 and a second, non-main port in CLAP, off until the host routes a track to it, mono or stereo. Block::key reads it, silent when nothing is routed. kit::key(id) is the one Sidechain switch, off by default, the same in every plugin that has one. It can be heard alone from the plugin: see sidechain-filter. flag() draws any other switch as one pill among a foot's others. A plugin that needs more than one sets Plugin::KEYS: each is a bus of its own in both formats, read with Block::key_of, and a host that gives only the first leaves the rest silent. No real host has been tried with two.",
-      "verdict": "meets",
-      "looked": "2026-12-26",
+      "ours": "A plugin sets Plugin::KEY_IN and both formats give it a second input: an Aux bus in VST3 and a second, non-main port in CLAP, off until the host routes a track to it, mono or stereo. Block::key reads it, silent when nothing is routed. kit::key(id) is the one Sidechain switch, off by default, the same in every plugin that has one. It can be heard alone from the plugin: see sidechain-filter. flag() draws any other switch as one pill among a foot's others. A plugin that needs more than one sets Plugin::KEYS: each is a bus of its own in both formats, read with Block::key_of, and a host that gives only the first leaves the rest silent. No real host has been tried with two. The Sidechain sheet's third source, Sent, is the sound of any other plugin of ours that is open, with nothing routed (sent-sidechain), and since 27 December 2026 two that no plugin sends (kit/core/src/made.rs): a pulse at the song's tempo, eleven distances from a bar to a sixteenth triplet, on the beat or off it, each lasting a tenth to nine tenths of the way to the next, worked out from the song's place so it falls on the same sample in a loop, after a jump and in a render; and the notes played to the plugin, sounding while one is held and as loud as it was struck, in either format, for an effect that never asked for notes. What is made is a sweep with as much in every octave as in any other, so a filter in front of what is followed always finds something, and it goes where the host's sidechain would: every plugin with a sidechain is worked by it, and lets it be heard, to the last bit as by a routed one, and allocates nothing (the suite holds each to it). How loud a sidechain is taken is a setting for each, 24 dB either way, wherever it comes from, a straight line over a block when it is moved and to the bit nothing at 0 dB. Said plainly: the leader's pulse can be stretched to any share of its rate between half and twice, where ours has the dotted ones, the triplets and the off beat and nothing between; and nobody has tried notes into an effect in a real host.",
+      "verdict": "exceeds",
+      "looked": "2026-12-27",
       "proof": [
         "a_sidechain_arrives_on_its_own_input_and_is_silent_when_not_fed",
         "test_channels_past_the_input_are_the_sidechain",
         "conforms_as_a_vst3",
-        "a_second_sidechain_arrives_on_its_own_input_and_is_not_taken_for_the_first"
+        "a_second_sidechain_arrives_on_its_own_input_and_is_not_taken_for_the_first",
+        "a_pulse_falls_on_its_note_of_the_tempo_to_the_sample",
+        "a_pulse_lasts_as_much_of_its_step_as_was_asked",
+        "a_pulse_at_the_tempo_is_a_sidechain_with_no_track_behind_it",
+        "a_pulse_at_the_tempo_works_it_as_a_routed_one",
+        "what_one_sends_is_the_others_sidechain_at_the_same_moment",
+        "a_note_is_heard_while_it_is_held_and_as_hard_as_it_was_struck",
+        "notes_played_to_an_effect_that_takes_none_can_be_its_sidechain",
+        "it_is_as_loud_from_moment_to_moment_and_has_as_much_in_every_octave",
+        "a_sidechain_is_taken_as_loud_as_it_is_set_to_be_wherever_it_comes_from",
+        "a_project_keeps_what_is_made_here_and_an_older_release_hears_nobody",
+        "a sidechain can be a pulse at the tempo or the notes it is played",
+        "how loud a sidechain is taken is set beside where it comes from"
+      ],
+      "past": [
+        {
+          "what": "Any plugin of ours that is open can be the sidechain, picked by name, with nothing routed in the host, where both leaders' manuals have a person route a track in theirs",
+          "proof": "what_one_sends_is_the_others_sidechain_at_the_same_moment"
+        },
+        {
+          "what": "The pulse can be listened to as what is followed, through the filters, where the leader's Audition works on the inside and the routed sidechain only",
+          "proof": "a_pulse_at_the_tempo_works_it_as_a_routed_one"
+        }
       ]
     },
     {
@@ -2487,7 +2517,7 @@
     },
     {
       "id": "played-as-rendered",
-      "what": "The full path a render takes, played, for a plugin whose full path is not a rate",
+      "what": "The full path a render takes, played",
       "covers": [],
       "leaders": [
         {
@@ -2501,11 +2531,11 @@
           "source": "https://www.kvraudio.com/forum/viewtopic.php?p=8398813"
         }
       ],
-      "ours": "kit::play_best is a When playing setting beside When rendering in Settings: Light, where it starts, or As rendered. kit::takes_best says when the full path is taken: in a render at Best, and playing or rendering alike once As rendered is chosen, so that a render is then what was played (tested in every combination). It is for a full path that is something other than a rate, since a plugin that oversamples can be played at any rate its render takes. Brimful was the first with it, and from its 0.1.8 has the same choice on its own face in place of the kit's setting, as four depths for playing and for a file with a link between them (docs/limiter.md, On the face), which is that plugin's own way. Hindsight, Stillroom, Second Wind, Kit Room, Kit EQ and Kit Limiter ship the kit's setting, and the suite holds any plugin with it to three things: at As rendered it plays what a render at Best gets to the last bit, a render is then what was played whichever way When rendering is set, and the host is asked to start it again when it is moved (each tested on a plugin that gets it wrong). On a current Windows machine those five cost 1% to 11% of one core at 96 kHz played as rendered and are about a millisecond sooner or later at most (docs/performance.md, The full paths, played). Brimful's Pristine is what As rendered was: it plays the least-change ceiling a file gets, the work of each frame spread a few transforms a sample over the half frame after it (kit_dsp::LeastChange::spread, the same sound to the last bit, tested), 32 ms later at 48 kHz than playing light and told to the host. Under in one respect. Brimful's is heavy: on a sound over the ceiling all the time, which is the most it can cost, about 57% of one core of the daily machine at 48 kHz and half as much again over one core at 96 kHz, with the worst block about twice the mean, so at 96 kHz it will not play on a slow machine; the daily machine is a 2.1 GHz server core and a current desktop core is several times that, which is not measured.",
-      "verdict": "under",
-      "gap": "A plugin that oversamples cannot be heard quite as it will render: at the same 16 times, playing has the 80 dB filters and the shorter solve, and the 130 dB ones come only in a render. As rendered on Wound Bells costs a third of a core at 48 kHz and more than one at 192 kHz. And Brimful's is heavy: most of a slow core at 48 kHz and more than one at 96 kHz at its worst, not measured on a current desktop",
-      "next": "Best among the rates for playing. The late turns kept in the spectrum, which takes a quarter off; Brimful's cost on the owner's machine",
-      "looked": "2026-12-26",
+      "ours": "kit::play_best is a When playing setting beside When rendering in Settings: Light, where it starts, or As rendered. kit::takes_best says when the full path is taken: in a render at Best, and playing or rendering alike once As rendered is chosen, so that a render is then what was played (tested in every combination). Every plugin that oversamples has it too since 27 December 2026: at the same 16 times the rate, a render at Best has filters of 130 dB and the whole solve of a valve, and As rendered plays those, whatever Oversampling and Filters say. Brimful was the first with it, and from its 0.1.8 has the same choice on its own face in place of the kit's setting, as four depths for playing and for a file with a link between them (docs/limiter.md, On the face), which is that plugin's own way. Hindsight, Stillroom, Second Wind, Kit Room, Kit EQ and Kit Limiter ship the kit's setting, and the suite holds any plugin with it to three things: at As rendered it plays what a render at Best gets to the last bit, a render is then what was played whichever way When rendering is set, and the host is asked to start it again when it is moved (each tested on a plugin that gets it wrong). On a current Windows machine those five cost 1% to 11% of one core at 96 kHz played as rendered and are about a millisecond sooner or later at most (docs/performance.md, The full paths, played). Brimful's Pristine is what As rendered was: it plays the least-change ceiling a file gets, the work of each frame spread a few transforms a sample over the half frame after it (kit_dsp::LeastChange::spread, the same sound to the last bit, tested), 32 ms later at 48 kHz than playing light and told to the host. Under in one respect. Brimful's is heavy: on a sound over the ceiling all the time, which is the most it can cost, about 57% of one core of the daily machine at 48 kHz and half as much again over one core at 96 kHz, with the worst block about twice the mean, so at 96 kHz it will not play on a slow machine; the daily machine is a 2.1 GHz server core and a current desktop core is several times that, which is not measured. On a current Windows machine the oversampling plugins played as rendered cost 5% to 39% of one core at 48 kHz and are 26 samples later than playing light.",
+      "verdict": "meets",
+      "gap": "Heavy where the leaders' best is too, and said so in each manual: at 192 kHz three of the oversampling plugins need more than a core and three more can miss a block, and at 96 kHz Wound Bells' worst blocks do. Brimful's is most of a slow core at 48 kHz and more than one at 96 kHz at its worst, not measured on a current desktop.",
+      "next": "Brimful's cost on the owner's machine. The late turns kept in the spectrum, which takes a quarter off.",
+      "looked": "2026-12-27",
       "proof": [
         "playing_is_light_until_asked_and_as_rendered_takes_the_full_path_playing_or_rendering",
         "a_render_that_can_be_played_first_passes",

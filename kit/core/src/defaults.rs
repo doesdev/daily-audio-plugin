@@ -9,6 +9,7 @@
 //! it wins, and saying a default for all takes that key out of every
 //! plugin's file, so the last thing said is what holds.
 
+use crate::learn::{LEARNABLE, Map};
 use crate::{Shared, Spec};
 use std::path::{Path, PathBuf};
 
@@ -105,11 +106,45 @@ pub fn read(dir: &Path, spec: &Spec) -> Vec<(usize, f64)> {
     out
 }
 
-/// Starts a new instance's settings from what has been kept in `dir`.
+/// Starts a new instance's settings from what has been kept in `dir`,
+/// and the controllers they follow.
 pub fn apply(dir: &Path, shared: &Shared, spec: &Spec) {
     for (index, norm) in read(dir, spec) {
         shared.set(index, norm);
     }
+    let map = read_map(dir, spec);
+    let learn = &shared.scope().learn;
+    learn.take(&map);
+    learn.start_with(map);
+}
+
+// Which controllers a new instance of the plugin called `plugin`
+// follows: lines of a setting's key and its controller, with `PRESSES`.
+fn map_file(dir: &Path, plugin: &str) -> PathBuf {
+    dir.join(format!("{plugin}.controllers"))
+}
+
+/// Keeps `map` as what a new instance of `spec` starts with. With
+/// nothing in it a new one starts with none.
+pub fn keep_map(dir: &Path, spec: &Spec, map: &[(usize, u8)]) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let line = |&(index, cc): &(usize, u8)| {
+        let row = spec.params.get(index)?;
+        Some((row.key.to_string(), f64::from(cc)))
+    };
+    let lines: Vec<_> = map.iter().filter_map(line).collect();
+    write(&map_file(dir, spec.info.name), &lines)
+}
+
+/// The controllers a new instance of `spec` starts with.
+pub fn read_map(dir: &Path, spec: &Spec) -> Map {
+    let bound = |(key, cc): (String, f64)| {
+        let index = spec.params.iter().position(|p| p.key == key)?;
+        let whole = cc.fract() == 0.0 && (0.0..256.0).contains(&cc);
+        (whole && index < LEARNABLE).then_some((index, cc as u8))
+    };
+    let kept = lines(&map_file(dir, spec.info.name));
+    kept.into_iter().filter_map(bound).collect()
 }
 
 #[cfg(test)]
@@ -168,6 +203,36 @@ mod tests {
         let shared = Shared::new(spec);
         apply(dir, &shared, spec);
         spec.params[index].index(shared.value(index).unwrap())
+    }
+
+    #[test]
+    fn a_new_one_starts_with_the_controllers_that_were_kept() {
+        static ONE: Info = info("One");
+        static TWO: Info = info("Two");
+        let dir = fresh("map");
+        let (one, two) = (spec(&ONE), spec(&TWO));
+        let started = |spec: &Spec| {
+            let shared = Shared::new(spec);
+            apply(&dir, &shared, spec);
+            let learn = &shared.scope().learn;
+            assert_eq!(learn.map(), learn.starts());
+            learn.map()
+        };
+        assert_eq!(started(&one), []);
+        let map = [(0, 20 | crate::PRESSES), (1, 74)];
+        keep_map(&dir, &one, &map).unwrap();
+        // A default for every plugin is another thing and leaves it be.
+        keep(&dir, None, "oversampling", 2.0).unwrap();
+        assert_eq!(started(&one), map);
+        assert_eq!(started(&two), [], "each plugin has its own");
+
+        // A setting this build does not have, and what is no controller.
+        let text = "gone\t3\nbypass\t20\noversampling\t-4\nrender\t300\n";
+        std::fs::write(map_file(&dir, "One"), text).unwrap();
+        assert_eq!(started(&one), [(0, 20)]);
+        keep_map(&dir, &one, &[]).unwrap();
+        assert_eq!(started(&one), []);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // A render default kept from a plugin that oversamples, whose

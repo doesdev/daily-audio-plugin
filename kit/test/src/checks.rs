@@ -3,7 +3,9 @@
 
 use crate::budget::{self, allocations, cost};
 use crate::signals;
-use kit::{Board, Event, Keep, Named, Plugin, Role, Runner, Shared, Spec, Transport};
+use kit::{
+    Block, Board, Event, Info, Keep, Named, Param, Plugin, Role, Runner, Shared, Spec, Transport,
+};
 use std::sync::Arc;
 
 const RATE: f32 = 48_000.0;
@@ -1586,6 +1588,8 @@ fn song_at<P: Plugin>(
     let playing = Transport {
         playing: true,
         sample: Some(place),
+        tempo: Some(120.0),
+        beats: Some(place as f64 * 2.0 / f64::from(RATE)),
         ..Transport::default()
     };
     runner.run(
@@ -1838,6 +1842,96 @@ pub fn a_sent_sidechain_works_it_as_a_routed_one<P: Plugin>() {
     }
     assert_eq!(made, 0, "allocations or frees while it takes");
     assert!(want == out, "a sent sidechain is not what a routed one is");
+}
+
+// Puts out its sidechain and nothing else.
+struct Keyed;
+
+impl Plugin for Keyed {
+    const INFO: &'static Info = &Info {
+        name: "Keyed",
+        vendor: "kit",
+        url: "",
+        description: "",
+        version: "0.0.0",
+        clap_id: "dev.kit.keyed",
+        vst3_processor: [1, 2, 3, 5],
+        vst3_controller: [5, 6, 7, 9],
+        role: Role::Effect,
+        audio_in: 2,
+        audio_out: 2,
+        midi_in: false,
+        midi_out: false,
+        size: (400, 300),
+        min_size: (200, 100),
+    };
+    const PARAMS: &'static [Param] = &[];
+    const KEY_IN: u32 = 2;
+    fn new() -> Self {
+        Self
+    }
+    fn prepare(&mut self, _: f32, _: usize) {}
+    fn process(&mut self, block: &mut Block) {
+        for ch in 0..2 {
+            let (_, key, to) = block.keyed_io(ch);
+            to.copy_from_slice(key);
+        }
+    }
+}
+
+/// A plugin with a sidechain is worked by a pulse made for it
+/// (`kit::made`) exactly as by the same sound routed by the host, and
+/// Hear lets either be heard alike.
+pub fn a_pulse_at_the_tempo_works_it_as_a_routed_one<P: Plugin>() {
+    const BLOCK: usize = 256;
+    let spec = Spec::of::<P>();
+    let Some(sent) = setting::<P>(kit::send::SENT_KEYS[0]) else {
+        return;
+    };
+    let pulse = kit::made::all().pulses[3].1[4];
+    let input: Vec<Vec<f32>> = wide(RATE).into_iter().collect();
+    let n = input[0].len() / BLOCK * BLOCK;
+    let board = Arc::new(Board::own(4));
+    let choose = |taker: &Shared, k: usize| {
+        taker.scope().sends.choose(k, pulse, &taker.scope().links);
+    };
+    let own = setting::<Keyed>(kit::send::SENT_KEYS[0]).expect("a sidechain");
+    let (shared, mut keyed) = seated::<Keyed>(&board, &[(own, 1.0)], BLOCK);
+    choose(&shared, 0);
+    let mut key = [vec![0.0; n], vec![0.0; n]];
+    for start in (0..n).step_by(BLOCK) {
+        song(&mut keyed, &input, start, BLOCK, &[], &mut key);
+    }
+    assert!(key[0].iter().any(|x| *x != 0.0), "no pulse in it");
+    let input = &input[..P::INFO.audio_in as usize];
+    let keys = (0..spec.keys * spec.key_in).map(|ch| key[ch as usize % 2].clone());
+    let routed: Vec<Vec<f32>> = input.iter().cloned().chain(keys).collect();
+    let hear = setting::<P>(kit::KEY_HEAR);
+    for heard in [None, hear]
+        .into_iter()
+        .take(1 + usize::from(hear.is_some()))
+    {
+        let on: Vec<(usize, f64)> = setting::<P>("key")
+            .into_iter()
+            .chain(heard)
+            .map(|index| (index, 1.0))
+            .collect();
+        let (_a, mut by_host) = seated::<P>(&board, &on, BLOCK);
+        let sends = (0..spec.keys as usize).map(|k| (sent + k, 1.0));
+        let set = [on.clone(), sends.collect()].concat();
+        let (taker, mut by_pulse) = seated::<P>(&board, &set, BLOCK);
+        (0..spec.keys as usize).for_each(|k| choose(&taker, k));
+        let mut want = [vec![0.0; n], vec![0.0; n]];
+        let mut out = [vec![0.0; n], vec![0.0; n]];
+        let mut made = 0;
+        for start in (0..n).step_by(BLOCK) {
+            song(&mut by_host, &routed, start, BLOCK, &[], &mut want);
+            made += allocations(|| song(&mut by_pulse, input, start, BLOCK, &[], &mut out));
+        }
+        assert_eq!(made, 0, "allocations or frees while it is made");
+        let what = if heard.is_some() { "heard" } else { "followed" };
+        assert!(want == out, "{what}, a pulse is not what a routed one is");
+    }
 }
 
 /// A plugin with a sidechain told to wait for one that is sent

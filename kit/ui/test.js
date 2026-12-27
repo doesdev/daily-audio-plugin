@@ -14,7 +14,7 @@ import {
   ringArc, ringTurn, spectrum, steady, themeFor, undone, zoneFills, zoneOf,
   alikeOf, clippedSays, clippedSince, clips, fanClips, leansOf, leansSays,
   eased, peakDb, sidesOf, STEREO_FADES, stereoTrail, trailInk,
-  sweep, makeReadings, heardTo, foldsFor, packed, unpacked,
+  sweep, makeReadings, heardTo, foldsFor, packed, unpacked, startsWith,
   themeIn, furthest, furthestBands, roundOf, zoneAt, ALIKE_REMEMBERS, alikeTrace, bandSaid, borderAt, bordersFrom, fanOf, guardAt, spreadHz, spreadT,
   bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept,
   bandsMean, FOLLOW_FROM, FOLLOW_TO, followEdgeAt, followEdges, followHeight,
@@ -2519,6 +2519,29 @@ test('a picture has what it is wide enough for, and a little past its edge', (
   assert.deepEqual(heardTo([], 6, 4), [])
 })
 
+test('what a new one starts with is told beside what this one follows', (
+  assert
+) => {
+  const ways = (map, starts, presses = []) =>
+    startsWith({ map, starts, presses })?.ways.length ?? 0
+  // [follows, starts with, those pressed, how many ways there are on]
+  const cases = [
+    [{}, {}, [], 0],
+    [{ 4: 20 }, {}, [], 1],
+    [{ 4: 20 }, { 4: [20, false] }, [], 1],
+    [{ 4: 20 }, { 4: [20, true] }, [4], 1],
+    [{ 4: 20 }, { 4: [20, true] }, [], 3],
+    [{ 4: 21 }, { 4: [20, false] }, [], 3],
+    [{ 5: 20 }, { 4: [20, false] }, [], 3],
+    [{}, { 4: [20, false] }, [], 2]
+  ]
+  cases.forEach(([map, starts, presses, want]) =>
+    assert.is(ways(map, starts, presses), want))
+  // A host from before says nothing of it.
+  assert.is(startsWith({ map: { 4: 20 } }), null)
+  assert.is(startsWith(null), null)
+})
+
 test('steps are kept as plain data, a product\'s own by its name', (assert) => {
   const put = () => {}
   const lost = () => {}
@@ -2539,6 +2562,20 @@ test('steps are kept as plain data, a product\'s own by its name', (assert) => {
   assert.deepEqual(back(packed(history, nameOf), () => undefined),
     { past: [one, { ...one, index: 2 }], future: [one] })
   assert.deepEqual(unpacked(undefined, putOf), { past: [], future: [] })
+
+  // By their ids, for a build that has them in another order, or no
+  // longer has one.
+  const ids = [7, 8, 9]
+  const byId = packed(history, nameOf, Infinity, (index) => ids[index])
+  const later = [9, 6, 8]
+  assert.deepEqual(unpacked(byId, putOf, (id) => later.indexOf(id)), {
+    past: [{ ...one, index: 2 }, { batch: [{ ...one, index: 0 }, own] }, own],
+    future: [{ ...one, index: 2 }]
+  })
+  assert.deepEqual(unpacked(byId, putOf, (id) => [9].indexOf(id)), {
+    past: [{ batch: [{ ...one, index: 0 }, own] }, own],
+    future: []
+  })
 
   // The oldest go first where there is too much to keep.
   const many = {

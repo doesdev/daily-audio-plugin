@@ -378,28 +378,37 @@ export const redone = ({ past, future }) => future.length
 // back again. What is no setting's (`put`) is kept by the name it was
 // given, where it has one: `nameOf(put)`, and `putOf(name)` back. The
 // oldest steps go first where there are more than `most` characters.
-const packedMoves = (history, nameOf) => {
+// A setting is kept by its id where `idOf(index)` says it, and found
+// by `indexOf(id)`: a later build may have it in another place.
+const packedMoves = (history, nameOf, idOf) => {
+  const byId = ({ index, ...move }) => ({ id: idOf(index), ...move })
   const pack = (change) => movesOf(change).flatMap(({ put, ...move }) => {
     const own = put && nameOf(put)
-    return put ? (own ? [{ ...move, own }] : []) : [move]
+    if (put) return own ? [{ ...move, own }] : []
+    return [idOf ? byId(move) : move]
   })
   const steps = (all) => all.map(pack).filter((moves) => moves.length)
   return { past: steps(history.past), future: steps(history.future) }
 }
 
-export const packed = (history, nameOf, most = Infinity) => {
-  const all = packedMoves(history, nameOf)
+export const packed = (history, nameOf, most = Infinity, idOf = null) => {
+  const all = packedMoves(history, nameOf, idOf)
   while (all.past.length && JSON.stringify(all).length > most) {
     all.past = all.past.slice(Math.ceil(all.past.length / 2))
   }
   return JSON.stringify(all).length > most ? NO_HISTORY : all
 }
 
-export const unpacked = (kept, putOf) => {
+export const unpacked = (kept, putOf, indexOf = () => -1) => {
+  const setting = ({ id, ...move }) => {
+    if (id === undefined) return [move]
+    const index = indexOf(id)
+    return index < 0 ? [] : [{ index, ...move }]
+  }
   const step = (moves) => {
     const batch = moves.flatMap(({ own, ...move }) => {
       const put = own && putOf(own)
-      return own ? (put ? [{ ...move, put }] : []) : [move]
+      return own ? (put ? [{ ...move, put }] : []) : setting(move)
     })
     return batch.length === 1 ? batch[0] : { batch }
   }
@@ -2200,8 +2209,10 @@ export const reduce = (state, msg) => {
       learn: {
         waiting: msg.waiting,
         map: msg.map ?? {},
-        // Those a press of theirs turns over, where the host says.
-        ...(msg.presses ? { presses: msg.presses } : {})
+        // Those a press of theirs turns over, where the host says, and
+        // the controllers a new instance starts with.
+        ...(msg.presses ? { presses: msg.presses } : {}),
+        ...(msg.starts ? { starts: msg.starts } : {})
       }
     }
   }
@@ -2373,11 +2384,25 @@ const makeSession = (store) => {
   // the host may close this one for at any moment.
   const nameOf = (put) => [...others].find((one) => one.put === put)?.key
   const putOf = (name) => [...others].find((one) => one.key === name)?.put
-  const packedSide = (side) => side && {
-    values: side.values,
+  const idOf = (index) => store.get().params[index].id
+  const indexOf = (id) => store.get().params.findIndex((p) => p.id === id)
+  const packedSide = (side, most) => side && {
+    values: side.values.map((value, index) => [idOf(index), value]),
     more: Object.fromEntries([...side.more]
       .filter(([one]) => one.key).map(([one, was]) => [one.key, was])),
-    history: packed(side.history, nameOf, STEPS_KEPT)
+    history: packed(side.history, nameOf, most, idOf)
+  }
+  const left = (most) => ({
+    slot,
+    history: packed(history, nameOf, most, idOf),
+    other: packedSide(kept[slot === 'A' ? 'B' : 'A'], most)
+  })
+  // What a project saves of it: fewer steps, and nothing of a page
+  // that nothing was done on.
+  const saved = () => {
+    const { other, ...mine } = left(STEPS_SAVED)
+    const some = other || mine.history.past.length || mine.history.future.length
+    return some ? { ...mine, other } : null
   }
   let keeping = null
   const keep = () => {
@@ -2386,31 +2411,32 @@ const makeSession = (store) => {
     post({
       type: 'steps',
       data: {
-        slot,
-        history: packed(history, nameOf, STEPS_KEPT),
-        other: packedSide(kept[slot === 'A' ? 'B' : 'A']),
+        ...left(STEPS_KEPT),
         notes: Object.fromEntries(
           [...notes].map(([name, note]) => [name, note.now()]))
-      }
+      },
+      saved: saved()
     })
   }
   const keepSoon = () => { keeping ??= setTimeout(keep, KEEP_MS) }
-  // What an earlier page of this instance left, unless something has
-  // been done on this one already.
+  // What an earlier page of this instance left, or the project it was
+  // saved in, unless something has been done on this one already.
   const resume = (left) => {
     const touched = history !== NO_HISTORY || kept.A || kept.B
     if (touched || !['A', 'B'].includes(left?.slot)) return
-    history = unpacked(left.history, putOf)
+    history = unpacked(left.history, putOf, indexOf)
     slot = left.slot
     Object.entries(left.notes ?? {})
       .forEach(([name, was]) => notes.get(name)?.put(was))
     const { other } = left
-    if (other?.values?.length === store.get().values.length) {
+    if (other?.values) {
       const named = [...others].filter((one) => one.key in (other.more ?? {}))
+      const were = new Map(other.values)
       kept[slot === 'A' ? 'B' : 'A'] = {
-        values: other.values,
+        // One this build has and that did not is as it ships.
+        values: store.get().params.map((p) => were.get(p.id) ?? p.default),
         more: new Map(named.map((one) => [one, other.more[one.key]])),
-        history: unpacked(other.history, putOf)
+        history: unpacked(other.history, putOf, indexOf)
       }
     }
     listeners.forEach((fn) => fn())
@@ -2544,9 +2570,11 @@ const makeSession = (store) => {
 const RUN_MS = { wheel: 500, key: 1500 }
 
 // How soon after a step the plugin is told of it, and how many
-// characters of steps it is given for each of A and B.
+// characters of steps it is given for each of A and B: for the next
+// page, and for the project.
 const KEEP_MS = 100
 const STEPS_KEPT = 400000
+const STEPS_SAVED = 30000
 
 // A handle on one setting: what a control reads and how it moves it.
 const settingHandle = (store, session, index) => {
@@ -7177,6 +7205,38 @@ const qualityRows = (ui, kept) => {
   ]
 }
 
+// What a new instance of this plugin starts with, beside what this one
+// follows: `starts` is { id: [controller, whether it is pressed] }.
+// Nothing is said while neither has any.
+export const startsWith = (learn) => {
+  if (!learn?.starts) return null
+  const kept = Object.entries(learn.starts)
+  const mine = Object.entries(learn.map)
+  const same = kept.length === mine.length && kept.every(([id, [cc, press]]) =>
+    learn.map[id] === cc && press === !!learn.presses?.includes(Number(id)))
+  if (same) {
+    return kept.length
+      ? { says: 'Starts with these', ways: ['None'] }
+      : null
+  }
+  const keep = mine.length ? ['Keep these'] : []
+  return kept.length
+    ? { says: 'Starts with others', ways: [...keep, 'Use those', 'None'] }
+    : { says: 'Starts with none', ways: keep }
+}
+
+const MAPS = {
+  'Keep these': 'keep', 'Use those': 'use', 'None': 'drop'
+}
+
+const startRows = (ui) => {
+  const starts = startsWith(ui.store.get().learn)
+  return starts
+    ? [[`A new ${ui.name}`, starts.says, starts.ways, null,
+        (pick) => post({ type: 'map', to: MAPS[pick] })]]
+    : []
+}
+
 // The controllers this instance follows, where it can hear any, each
 // with the way to let it go.
 const boundRows = (ui) => {
@@ -7205,10 +7265,11 @@ const boundRows = (ui) => {
         ...(bound.length > 1
           ? [['Every one of them', 'Let go of all at once', ['Forget all'], null,
               () => bound.forEach(forget)]]
-          : [])
+          : []),
+        ...startRows(ui)
       ]
     : [['None yet', 'Right-click any setting and choose Learn a controller',
-        [], null]]
+        [], null], ...startRows(ui)]
 }
 
 // The theme that is on, where it is one of a person's own to change:
@@ -9597,7 +9658,8 @@ const sendSaid = (ui) => {
 const FOLLOWS = [
   'What it follows is the sound it works on.',
   'What it follows is what the host sends to its sidechain.',
-  'What it follows is what a plugin of ours sends, chosen from a list.'
+  'What it follows is what a plugin of ours sends, a pulse at the ' +
+    'tempo or the notes played to it, chosen from a list.'
 ]
 
 // The parts of a send, for a plugin that is one (Kit Send) to lay out
@@ -9679,13 +9741,13 @@ const sendersOf = (ui, k) => {
   const at = all.find(({ uid }) => uid === from.uid) ??
     all.find(({ id }) => id !== '0' && id === from.id)
   const label = at?.label ??
-    (from.name ? linkNames([from])[0].label : '')
+    (from.called || from.name ? linkNames([from])[0].label : '')
   return { all, from, at, label }
 }
 
 // How the taking stands, in words, or nothing while all is well.
 const TAKEN = {
-  unset: () => 'Choose a plugin to take its sound',
+  unset: () => 'Choose what it takes',
   away: (label) => (label
     ? `${label} is not here, so it hears silence`
     : 'Waiting for it to send'),
@@ -9693,8 +9755,11 @@ const TAKEN = {
   apart: (label) => `${label} is at a sample rate too far from this one`,
   taking: (_, late) => (late ? `${late} ms late` : 'On time')
 }
-export const takenSays = ({ stands, late }, label) =>
-  (TAKEN[stands] ?? TAKEN.unset)(label, late)
+export const takenSays = ({ stands, late, made }, label) => made
+  ? stands === 'quiet'
+      ? 'It beats while the song plays'
+      : 'Made here, with nothing routed'
+  : (TAKEN[stands] ?? TAKEN.unset)(label, late)
 
 // A step to undo, one with whatever has been done since `began`. The
 // one it took from until now can only be gone back to while it is here.
@@ -9712,6 +9777,19 @@ const takeFrom = (ui, k, uid, began) => {
   }
 }
 const SENT_KEYS = ['key_sent', 'key_sent_2', 'key_sent_3', 'key_sent_4']
+const LEVEL_KEYS =
+  ['key_taken', 'key_taken_2', 'key_taken_3', 'key_taken_4']
+
+// How loud a sidechain is taken, at the foot of the same list, for a
+// number that opens under the pill.
+const levelRow = (ui, k, el) => {
+  const level = ui.p[LEVEL_KEYS[k]]
+  if (!level) return []
+  return [['How loud it is taken', level.plain !== 0, () => floated(
+    h('div.kit-pop.kit-key-level', {
+      role: 'dialog', 'aria-label': level.row.title
+    }, value(level, { ui })), el()), level.text]]
+}
 
 // Whether what is sent is waited for, at the foot of the list of who
 // sends it: in a render, or always.
@@ -9724,6 +9802,37 @@ const waitRows = (ui) => {
     }, i ? 'later, on time' : ''])
 }
 
+// What can be taken that no plugin sends: the notes that are played to
+// this one, and a pulse at the tempo, which opens a list of its own for
+// how far apart, and another for how long once it is chosen.
+const madeRows = (ui, k, take, el) => {
+  const { made } = ui.store.get().sends ?? {}
+  if (!made) return []
+  const { from } = sendersOf(ui, k)
+  const using = ui.p[SENT_KEYS[k]].value > 0.5
+  const step = made.pulses.findIndex(({ ids }) => ids.includes(from.id))
+  const length = step < 0 ? 1 : made.pulses[step].ids.indexOf(from.id)
+  const mark = (on) => on && using ? 'chosen' : 'blank'
+  const list = (rows, first) => () => {
+    const box = el().getBoundingClientRect()
+    popup(rows, [box.left, box.bottom + 6], Math.max(0, first))
+  }
+  const rates = made.pulses.map(({ name, ids }, i) =>
+    [name, mark(i === step), '', () => take(ids[length])])
+  const lengths = made.lengths.map((name, i) =>
+    [name, mark(i === length), '', () => take(made.pulses[step].ids[i])])
+  return [
+    ['A pulse at the tempo', step >= 0 && using, list(rates, step),
+      step < 0 ? '' : made.pulses[step].name],
+    ...(step >= 0 && using
+      ? [['How long each pulse is', false, list(lengths, length),
+          made.lengths[length]]]
+      : []),
+    ['Notes played to it', from.id === made.notes && using,
+      () => take(made.notes)]
+  ]
+}
+
 // The pill that says whose sound a sidechain takes and opens the list
 // of them. `opts.routed` puts the host's own routing at the head of
 // the list, for a page with no other way to choose between the two.
@@ -9734,17 +9843,19 @@ export const senderPick = (ui, k = 0, opts = {}) => {
   const el = picker(title, {
     said: () => {
       if (opts.routed && sent.value <= 0.5) return 'Routed by the host'
-      return sendersOf(ui, k).label || 'Choose a plugin'
+      return sendersOf(ui, k).label || 'Choose one'
     },
     items: () => {
       const { all, at } = sendersOf(ui, k)
       const using = sent.value > 0.5
+      const take = (uid) => {
+        const began = ui.session.begun()
+        if (!using) sent.set(1)
+        takeFrom(ui, k, uid, began)
+      }
       const rows = all.map((one) => [
-        one.label, one === at && (using || !opts.routed), () => {
-          const began = ui.session.begun()
-          if (!using) sent.set(1)
-          takeFrom(ui, k, one.uid, began)
-        }, one.id === '0' ? 'will send' : ''
+        one.label, one === at && (using || !opts.routed),
+        () => take(one.uid), one.id === '0' ? 'will send' : ''
       ])
       return [
         ...(opts.routed
@@ -9754,7 +9865,9 @@ export const senderPick = (ui, k = 0, opts = {}) => {
         ...(rows.length
           ? []
           : [['No other DAP plugin is open', false, () => {}]]),
-        ...(using ? waitRows(ui) : [])
+        ...madeRows(ui, k, take, () => el),
+        ...(using || opts.routed ? levelRow(ui, k, () => el) : []),
+        ...(using && !sendersOf(ui, k).from.made ? waitRows(ui) : [])
       ]
     }
   })
@@ -9772,7 +9885,8 @@ export const senderPick = (ui, k = 0, opts = {}) => {
     return {
       title,
       text: opts.routed && sent.value <= 0.5
-        ? 'The track the host routes here, or another of our plugins.'
+        ? 'The track the host routes here, another of our plugins, a ' +
+          'pulse at the tempo or the notes played to it.'
         : `${takenSays(from, label)}.`
     }
   })
@@ -10950,8 +11064,9 @@ const SOURCES = [
   ['Its own input', 'Worked by the sound it is put on.'],
   ['The sidechain', 'Worked by the track the host routes to the ' +
     'sidechain. With nothing routed there it hears silence.'],
-  ['Sent by a plugin', 'Worked by the sound another of our plugins ' +
-    'sends. Nothing is routed in the host.']
+  ['Sent', 'Worked by the sound another of our plugins sends, by a ' +
+    'pulse at the tempo or by the notes played to it. No track is ' +
+    'routed in the host.']
 ]
 // The same sheet given to the bands: the kit's equaliser over what is
 // followed, made once and kept.
@@ -11013,6 +11128,7 @@ const followPanel = (ui, { own = '' } = {}) => () => {
       if (i === 2 && sendersOf(ui, 0).from.stands === 'unset') sender.click()
     }, '', FOLLOWS[i]))
   const sender = senderPick(ui)
+  const level = ui.p.key_taken && value(ui.p.key_taken, { ui })
   const said = h('span.kit-follow-said')
   const parts = partPills(ui)
   const ownNote = h('p.kit-follow-own', {}, own)
@@ -11036,6 +11152,7 @@ const followPanel = (ui, { own = '' } = {}) => () => {
     sources.forEach((el, i) =>
       el.setAttribute('aria-pressed', String(i === now())))
     if (sender) sender.hidden = now() !== 2
+    if (level) level.hidden = !keyed
     const { from: taken, label } = sendersOf(ui, 0)
     said.textContent = now() === 2
       ? takenSays(taken, label)
@@ -11062,8 +11179,8 @@ const followPanel = (ui, { own = '' } = {}) => () => {
           }))),
           sender)),
       of,
-      h('div.kit-values.kit-follow-more', { style: '--count: 2' },
-        value(from, { ui }), value(to, { ui }))),
+      h('div.kit-values.kit-follow-more', {},
+        value(from, { ui }), value(to, { ui }), level)),
     followStrip(ui, from, to))
   return [
     h('div.kit-panel-bar', {},

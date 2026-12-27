@@ -216,6 +216,36 @@ Measured on 24 December 2026, when Hindsight, Stillroom, Second Wind, Kit Room a
 
 In blocks of 64 the averages are within half a percent of a core of these but for Hindsight's at 192 kHz, 8.6% at Light and 14.2% As rendered, and the worst block is up to a third of the buffer, with one exception: the last row at 192 kHz, where a block took 107% of the time it had. Everything else plays on this machine with a great deal to spare. How late each is moves by about a millisecond at most: Second Wind and Hindsight are 1 ms sooner at 96 kHz, and Kit EQ as filters is 53 samples later at 44.1 and 48 kHz.
 
+Every plugin that oversamples has the setting too, from 27 December 2026: As rendered is sixteen times the rate and the 130 dB filters, which nothing played had before. Measured that night in a release build on the same machine, one instance over the suite's phrase in blocks of 512. Other builds were running beside some of it, so take a figure as good to about a fifth and a worst block as the most it can have been.
+
+| | Light, 48 kHz | As rendered, 48 kHz | Light, 96 kHz | As rendered, 96 kHz | Light, 192 kHz | As rendered, 192 kHz |
+| --- | --- | --- | --- | --- | --- | --- |
+| Ballast | 1.1% (2%) | 12.4% (14%) | 2.4% (3%) | 28.5% (32%) | 6.5% (8%) | 74.8% (127%) |
+| Bifilar | 1.8% (3%) | 18.9% (26%) | 3.2% (6%) | 38.6% (56%) | 5.7% (6%) | 78.8% (156%) |
+| Cleave | 1.5% (2%) | 11.6% (18%) | 2.8% (4%) | 22.7% (30%) | 5.1% (7%) | 45.5% (92%) |
+| Cone Rider | 0.4% (0%) | 5.8% (6%) | 0.8% (1%) | 10.7% (12%) | 2.5% (3%) | 22.2% (24%) |
+| Grit Iron | 1.0% (1%) | 9.8% (10%) | 1.2% (2%) | 19.3% (20%) | 3.9% (4%) | 38.5% (39%) |
+| Henry | 2.9% (5%) | 19.4% (20%) | 5.2% (12%) | 39.2% (40%) | 10.1% (22%) | 79.3% (83%) |
+| Inrush | 1.7% (2%) | 6.0% (8%) | 1.2% (2%) | 10.0% (16%) | 1.0% (2%) | 24.8% (32%) |
+| Ironside | 0.7% (1%) | 6.0% (6%) | 1.4% (1%) | 9.4% (12%) | 2.7% (3%) | 22.5% (24%) |
+| Kindling | 1.3% (2%) | 15.9% (24%) | 2.4% (4%) | 31.2% (48%) | 4.8% (8%) | 64.2% (100%) |
+| Kit Iron | 1.9% (3%) | 10.4% (12%) | 1.9% (4%) | 20.1% (23%) | 3.5% (7%) | 39.3% (48%) |
+| Kit Valve | 1.2% (3%) | 9.8% (13%) | 3.2% (7%) | 25.2% (27%) | 6.5% (15%) | 52.5% (54%) |
+| Lamina | 1.1% (1%) | 13.3% (14%) | 2.3% (2%) | 26.9% (27%) | 4.2% (4%) | 52.2% (55%) |
+| Lodestone | 1.2% (2%) | 12.3% (13%) | 1.8% (2%) | 25.1% (26%) | 4.1% (5%) | 47.3% (52%) |
+| Quench | 1.7% (5%) | 19.5% (33%) | 4.3% (12%) | 31.6% (68%) | 6.9% (19%) | 63.9% (162%) |
+| Rough Patch | 1.6% (4%) | 8.7% (10%) | 1.8% (4%) | 18.2% (21%) | 4.2% (9%) | 36.7% (41%) |
+| Shiver | 1.6% (2%) | 10.9% (12%) | 2.5% (3%) | 23.2% (25%) | 3.8% (5%) | 41.3% (50%) |
+| Small Hours | 3.1% (5%) | 30.3% (31%) | 6.1% (10%) | 60.0% (63%) | 10.6% (19%) | 122.3% (130%) |
+| Stillglow | 0.9% (1%) | 9.7% (10%) | 2.7% (4%) | 14.7% (19%) | 5.1% (8%) | 36.7% (39%) |
+| Switchgear | 1.3% (2%) | 13.4% (14%) | 3.5% (5%) | 24.7% (28%) | 7.0% (11%) | 51.6% (56%) |
+| Tickler | 0.9% (1%) | 11.2% (11%) | 1.8% (2%) | 22.0% (22%) | 3.6% (4%) | 43.2% (48%) |
+| Undertow | 0.7% (1%) | 4.8% (5%) | 0.7% (1%) | 9.4% (10%) | 2.2% (3%) | 17.4% (20%) |
+| Yoke EQ | 3.2% (3%) | 38.7% (42%) | 6.4% (7%) | 81.1% (89%) | 9.7% (13%) | 155.7% (161%) |
+| Wound Bells | 4.9% (7%) | 38.5% (57%) | 4.5% (7%) | 75.1% (109%) | 7.9% (13%) | 107.0% (186%) |
+
+All of them play as rendered at 48 kHz, for 5% to 39% of a core. At 96 kHz Wound Bells is over the time it has in its worst blocks and Yoke EQ is close to it. At 192 kHz Small Hours, Wound Bells and Yoke EQ need more than a core, and Ballast, Bifilar and Quench can miss a block (Kindling is at the edge). That is what the setting is for: a listen before a render, and Light to play by. Each is 26 samples later than Light.
+
 To see a plugin's own: `DAP_MEASURE=1 cargo test --release -p NAME what_playing_as -- --ignored --nocapture`. Kit EQ starts with no bands, so its figures are from its own test, `what_eight`.
 
 ## Where vectors will pay, and what comes next

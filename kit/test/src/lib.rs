@@ -180,6 +180,11 @@ macro_rules! suite {
         }
 
         #[test]
+        fn a_pulse_at_the_tempo_works_it_as_a_routed_one() {
+            $crate::checks::a_pulse_at_the_tempo_works_it_as_a_routed_one::<$plugin>();
+        }
+
+        #[test]
         fn a_sent_sidechain_works_it_as_a_routed_one() {
             $crate::checks::a_sent_sidechain_works_it_as_a_routed_one::<$plugin>();
         }

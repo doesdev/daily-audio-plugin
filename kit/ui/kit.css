@@ -214,6 +214,18 @@
   overflow: visible;
 }
 .kit-stands-panel .kit-title { color: var(--g-soft); }
+/* One number, opened from the list of what a sidechain takes. */
+.kit-pop.kit-key-level {
+  --ink: var(--g-ink);
+  --soft: var(--g-soft);
+  --track: var(--g-edge);
+  --touch: var(--g-touch);
+  --num: 26px;
+  min-width: 0;
+  width: 170px;
+  padding: 14px 16px 16px;
+}
+.kit-pop.kit-key-level span { flex: none; }
 .kit-stands-panel .kit-option {
   height: var(--target);
   padding: 0 14px;
@@ -3188,7 +3200,9 @@ div.kit-others {
 
 .kit-follow-row .kit-values {
   flex: 1 1 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   column-gap: 18px;
   align-items: end;
 }
@@ -3201,8 +3215,8 @@ div.kit-others {
    row of their own where there is not. */
 .kit-sheet[data-wide] .kit-follow-row { flex-wrap: wrap; row-gap: 14px; }
 .kit-sheet[data-wide] .kit-follow-row .kit-values {
-  flex-basis: 230px;
-  max-width: 360px;
+  flex-basis: 300px;
+  max-width: 480px;
 }
 
 .kit-follow-strip .kit-strip-room { height: 44px; }
@@ -3690,7 +3704,12 @@ div.kit-others {
   line-height: 24px;
 }
 [data-kit-home][data-full='true'] .kit-eq-values .kit-number { font-size: 22px; }
-[data-kit-home][data-full='true'] .kit-eq-values .kit-chooser {
+[data-kit-home][data-full='true'] .kit-eq-values > .kit-menu > .kit-chooser {
+  flex: none;
+  height: 31px;
+  min-height: 0;
+  margin-bottom: 0;
+  padding-bottom: 8px;
   font-size: 22px;
   border-bottom-width: 2px;
 }
