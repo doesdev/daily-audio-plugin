@@ -1561,6 +1561,7 @@ test('settings are chosen in the drawer and kept for every editor', async (asser
         before: 'Shown',
         grain: 'Fine',
         pace: 'Quick',
+        lows: 'Quick',
         piano: 'Shown',
         zoom: '1x',
         shown: 'In and out',
