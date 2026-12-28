@@ -345,7 +345,8 @@ impl Post {
 
 pub struct Stage {
     rate: f32,
-    seats: [Option<Seat>; SEATS],
+    // Off the stack, which the stage is handed about on.
+    seats: Box<[Option<Seat>]>,
     input: Arc<Ring>,
     key: Arc<Ring>,
     // What is played to it, and which keys that has down.
@@ -393,7 +394,7 @@ fn mix<'a>(
 // Where the audio thread finds what went by a joint.
 fn found<'a>(
     [input, key]: [&'a Ring; 2],
-    seats: &'a [Option<Seat>; SEATS],
+    seats: &'a [Option<Seat>],
 ) -> impl Fn(Joint) -> Option<&'a Ring> {
     move |joint| match joint {
         Joint::In => Some(input),
@@ -407,7 +408,7 @@ impl Stage {
     pub fn new(rate: f32, block: usize, back: usize) -> Self {
         Self {
             rate,
-            seats: std::array::from_fn(|_| None),
+            seats: (0..SEATS).map(|_| None).collect(),
             input: Ring::new(back, block),
             key: Ring::new(back, block),
             score: Score::new(),

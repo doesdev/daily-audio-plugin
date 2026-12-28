@@ -6,6 +6,7 @@
 - Fixed: one bad sample from the plugin before Kit Chain had the plugins in it left out until you tried them again. They carry on.
 - Fixed: a host that asked the CLAP for its editor's size, or closed the editor, while it was still opening could be brought down by it.
 - Fixed: the host could go down where Kit Chain was taken out, or its song shut, while the editor of a plugin in it was still opening.
+- Fixed: the host could go down as a chain was made ready, or as a copy of it was made to be tried, most of all with a large plugin in it, and the plugin was the one that was blamed. The chain filled nearly all the room a host has for this before the host had used any of it. It takes a quarter of what it did.
 
 ## 0.6.1 (2026-12-27)
 
