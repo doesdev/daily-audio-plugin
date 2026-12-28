@@ -3,7 +3,7 @@
 //! that room with nothing in front of it and nothing after, so it can
 //! be had on its own, and free. Its settings are the room's own: how
 //! big it is and how far off, how long it rings at each of up to ten
-//! pitches, where those stand and how far each reaches, how long it
+//! pitches, where those stand, how far each reaches and in what shape, how long it
 //! waits before it begins, how far its lines wander, how it keeps out
 //! of the way of what is played in it, and a freeze. And since a room is judged as much by
 //! what is let into it and what is let out, the kit's equaliser
@@ -19,7 +19,7 @@ use kit::{
 };
 use kit_dsp::{
     BandMix, Bands, Decay, ECHOES_LONGEST_S, Eq, EqBand, MakeWay, Match, Point, Reverb, Room,
-    Shape, Smooth, Style, Way,
+    Shape, Smooth, Stands, Style, Way,
 };
 use side::Rooms;
 
@@ -63,6 +63,8 @@ pub const ECHOES: usize = 316;
 // can be added to them: the four settings of each together.
 const USED: usize = 317;
 const MORE: usize = USED + TIMES;
+// And after all of those, the shape of each.
+const STANDS: usize = MORE + 4 * (POINTS - TIMES);
 /// The most points the room's decay can have.
 pub const POINTS: usize = 10;
 
@@ -73,6 +75,7 @@ pub struct PointAt {
     pub hz: usize,
     pub wide: usize,
     pub used: usize,
+    pub stands: usize,
 }
 
 /// Those of place `k`: the five it has always had, and then the rest.
@@ -83,6 +86,7 @@ pub const fn point_at(k: usize) -> PointAt {
             hz: PITCH + k,
             wide: WIDE + k,
             used: USED + k,
+            stands: STANDS + k,
         };
     }
     let first = MORE + 4 * (k - TIMES);
@@ -91,6 +95,7 @@ pub const fn point_at(k: usize) -> PointAt {
         hz: first + 1,
         wide: first + 2,
         used: first + 3,
+        stands: STANDS + k,
     }
 }
 
@@ -99,11 +104,7 @@ pub const fn point_at(k: usize) -> PointAt {
 /// added, those in use go by pitch. None at all is two seconds at every
 /// pitch.
 fn decay_of(at: impl Fn(usize) -> f32) -> Decay {
-    let mut points = [Point {
-        hz: 0.0,
-        secs: 0.0,
-        wide: 0.0,
-    }; POINTS];
+    let mut points = [Point::at(0.0, 0.0); POINTS];
     let mut count = 0;
     let mut five = true;
     for k in 0..POINTS {
@@ -121,6 +122,11 @@ fn decay_of(at: impl Fn(usize) -> f32) -> Decay {
                 wide
             } else {
                 0.0
+            },
+            stands: match at(from.stands).round() as usize {
+                1 => Stands::Notch,
+                2 => Stands::Shelf,
+                _ => Stands::Bell,
             },
         };
         count += 1;
@@ -207,12 +213,17 @@ const fn width(id: u32, key: &'static str, name: &'static str) -> Param {
         .step(0.05)
         .decimals(2)
         .floor("Auto")
-        .about("How far this time reaches either way, in octaves. Auto runs straight to the times beside it; narrow is a dip or a ring at one pitch")
+        .about("How far this time reaches either way, in octaves. Auto runs straight to the times beside it, or is half an octave for a notch and two for a shelf")
 }
 
 const fn used(id: u32, key: &'static str, name: &'static str, on: bool) -> Param {
     toggle(id, key, name, "Decay", on)
         .about("Whether this is one of the points the room rings by. Off, its time, pitch and width do nothing")
+}
+
+const fn stands(id: u32, key: &'static str, name: &'static str) -> Param {
+    list(id, key, name, "Decay", &["Bell", "Notch", "Shelf"], 0)
+        .about("How this time stands off the line. A bell is rounded, and a notch keeps to its width however deep it goes: one takes a ringing pitch out and leaves the rest. A shelf rings for one time across its width")
 }
 
 const ADDED: &str =
@@ -261,7 +272,7 @@ const EQ_SETTINGS: usize = EQ_EACH * EQ_BAND_SETTINGS;
 // from 300, twenty a band.
 // And last, what a render gets, what playing gets and the predelay, each
 // after every setting that shipped before it, so none of theirs moves.
-static ALL: [Param; 24 + 2 * EQ_SETTINGS + 46] = joined(
+static ALL: [Param; 24 + 2 * EQ_SETTINGS + 56] = joined(
     joined::<24, { 2 * EQ_SETTINGS }, { 24 + 2 * EQ_SETTINGS }>(
         OWN,
         joined::<EQ_SETTINGS, EQ_SETTINGS, { 2 * EQ_SETTINGS }>(
@@ -340,6 +351,16 @@ static ALL: [Param; 24 + 2 * EQ_SETTINGS + 46] = joined(
         pitch(70, "hz_10", "Pitch 10", 32.0),
         width(71, "wide_10", "Width 10"),
         used(72, "on_10", "Point 10", false),
+        stands(73, "stands_1", "Bass shape"),
+        stands(74, "stands_2", "Low mid shape"),
+        stands(75, "stands_3", "Middle shape"),
+        stands(76, "stands_4", "High mid shape"),
+        stands(77, "stands_5", "Top shape"),
+        stands(78, "stands_6", "Shape 6"),
+        stands(79, "stands_7", "Shape 7"),
+        stands(80, "stands_8", "Shape 8"),
+        stands(81, "stands_9", "Shape 9"),
+        stands(82, "stands_10", "Shape 10"),
     ],
 );
 

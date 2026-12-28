@@ -1,5 +1,11 @@
 # Kit Room: what changed
 
+## 0.13.0 (2026-12-28)
+
+- Give a dot a shape: right-click it, or open the Shape tab. A **Notch** takes out one ringing pitch and leaves the room round it alone, however deep you pull it. A **Shelf** rings for one time across a whole stretch. **Bell** is how every dot was, and still is.
+- Moving, adding or taking away a narrow dot while the room rings can no longer make a loud bang.
+- A room matched to a recording rings nearer to it. Plates came out about twice as long as they were, and big halls too long in the bass. A room you have matched already stays as it is: match it again to have the better times.
+
 ## 0.12.0 (2026-12-27)
 
 - Add dots to the line, up to ten: double-click where you want one. It goes on the line as it stands, so nothing changes until you drag it.

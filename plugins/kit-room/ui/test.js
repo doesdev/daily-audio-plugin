@@ -113,10 +113,11 @@ test('the line drawn is the time the room really takes', (assert) => {
   const read = (part) => part.trim().split(' ')
     .map((one) => one.split(':').map(Number))
 
-  assert.true(rooms.length >= 11)
+  assert.true(rooms.length >= 19)
   rooms.forEach((row) => {
     const [asked, does] = row.split('|').map(read)
-    const line = secondsAt(asked.map(([hz, secs, wide]) => ({ hz, secs, wide })))
+    const line = secondsAt(asked.map(([hz, secs, wide, stands = 0]) =>
+      ({ hz, secs, wide, stands })))
     // Two dots octaves apart: the room goes on a little past them the way
     // it was going, where the line is level.
     const near = asked.length < 3 ? 0.12 : 0.1
@@ -138,16 +139,33 @@ const TEN = [
 ]
 // All ten once some settings have been given to them.
 const worn = (all, plain) => all.map((point, i) => {
-  const [secs, hz, wide, on] = POINTS[i].map((key) => plain[key])
+  const [secs, hz, wide, on, stands] = POINTS[i].map((key) => plain[key])
   return {
     secs: secs ?? point.secs,
     hz: hz ?? point.hz,
     wide: wide ?? point.wide,
+    stands: stands ?? point.stands,
     on: on === undefined ? point.on : on === 1
   }
 })
 const lineOf = (all) => secondsAt(placed(inUse(all)))
 const BENT = TEN.map((point, i) => ({ ...point, secs: [1, 3, 2, 1.5, 0.7][i] ?? 1 }))
+
+test('a dot is met whatever its shape, and a new one is a bell', (assert) => {
+  ;[1, 2].forEach((stands) => {
+    ;[0.2, 0.5, 3].forEach((wide) => {
+      ;[0.15, 0.8, 6].forEach((secs) => {
+        const bent = BENT.map((point, i) =>
+          i === 2 ? { ...point, secs, wide, stands } : point)
+        const off = lineOf(bent)(1000) / secs - 1
+        assert.true(Math.abs(off) < 1e-6, `${stands}, ${wide}, ${secs}: ${off}`)
+      })
+    })
+  })
+  const was = worn(TEN, { stands_6: 2, wide_6: 3 })
+  const { plain } = withOne(was, 400)
+  assert.deepEqual([plain.stands_6, plain.wide_6], [0, 0.2])
+})
 
 test('the five keep their order, and any others go by pitch', (assert) => {
   const swapped = TEN.map((point, i) => i === 0 ? { ...point, hz: 900 } : point)
@@ -216,10 +234,11 @@ test('one put back is as a room begins, or on the line it was added to', (assert
   const raised = worn(BENT, { ...plain, decay_6: 9, wide_6: 2 })
 
   assert.deepEqual(backTo(TEN, 1, (key) => key),
-    { decay_250: 'decay_250', hz_2: 'hz_2', wide_2: 'wide_2' })
+    { decay_250: 'decay_250', hz_2: 'hz_2', wide_2: 'wide_2', stands_2: 'stands_2' })
   const back = backTo(raised, 5, () => null)
   assert.true(Math.abs(back.decay_6 / plain.decay_6 - 1) < 1e-9)
-  assert.deepEqual([back.wide_6, back.hz_6], [0.2, undefined])
+  assert.deepEqual([back.wide_6, back.hz_6, back.stands_6],
+    [0.2, undefined, 0])
 })
 
 test('by key the next dot goes beside the one held, where there is room', (assert) => {
@@ -635,6 +654,37 @@ test('a double press adds a dot, a right one takes it away, and both undo',
       assert.is(await dots(tab), 7)
       await does('key', 'z', { ctrl: true })
       assert.is(await dots(tab), 6)
+    })
+  })
+
+test('a right press on a dot gives it a shape, which is one step to undo',
+  async (assert) => {
+    await onPage(async ({ tab, set, does }) => {
+      await tab.evaluate(`import('./room.js').then(({ frameOf }) => {
+        window.roomFrame = (wide, high) => frameOf(wide, high, 0)
+      })`)
+      const said = () => tab.evaluate(
+        "[...document.querySelectorAll('.kit-pop button')].map((el) => el.textContent.trim())")
+      // Down over 1 kHz until the dot there is under the pointer.
+      const open = async (down = 20) => {
+        await pressed(tab, 'contextmenu', 1000, down)
+        if ((await said()).includes('Bell') || down > 400) return
+        await does('key', 'Escape')
+        return open(down + 10)
+      }
+      await open()
+      assert.deepEqual(await said(),
+        ['Bell', 'Notch', 'Shelf', 'Put it back', 'Take it away'])
+      await tab.evaluate("document.querySelectorAll('.kit-pop button')[2].click()")
+      await STEPS.wait(tab, [90])
+      assert.deepEqual(await set('stands_3'), [1])
+      await STEPS.click(tab, [{ sel: '[role="tab"]', text: 'Shape' }])
+      await STEPS.wait(tab, [90])
+      assert.deepEqual(await tab.evaluate(
+        "[...document.querySelectorAll('[role=tabpanel]:not([hidden]) .kit-chosen')].filter((el) => el.offsetParent).map((el) => el.textContent)"),
+      ['Bell', 'Bell', 'Shelf', 'Bell', 'Bell'])
+      await does('key', 'z', { ctrl: true })
+      assert.deepEqual(await set('stands_3'), [0])
     })
   })
 

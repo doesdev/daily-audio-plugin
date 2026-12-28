@@ -5,8 +5,8 @@
 // only just been made. Each dot is a time at a pitch: dragged up and
 // down for how long, across for where, and the wheel over one is how
 // far it reaches. There are five to begin with, a double-click on the
-// line adds one, up to ten, and a right-click takes one away. The sheet has the same as numbers, a tab for
-// each kind, with the way out always beside them. While there is a
+// line adds one, up to ten, and a right-click gives one a shape or takes
+// it away. The sheet has the same as numbers, a tab for each kind, with the way out always beside them. While there is a
 // predelay the room stands off the ground by as much, with the gap
 // empty under it, and the gap can be dragged too. Either side of the
 // room stands the kit's equaliser: one for what goes in and one for
@@ -30,10 +30,11 @@ import {
   BANDS, LONGEST, echoedFor, nearSaid, placeOf, settingsFor
 } from './capture.js'
 import {
-  ECHO_DB, ECHO_MS, FIVE, POINTS, TIMES, acrossOf, backTo, bouncesOf,
+  AUTO, BELL, ECHO_DB, ECHO_MS, FIVE, POINTS, TIMES, acrossOf, backTo,
+  bouncesOf,
   echoFrame, echoTall, floorOf, frameOf, gapBy, heldAt, inUse, liftOf,
   pitchAt, pitchSaid, placed, planOf, roomFor, secondsAt, sizeFrom, spotAt,
-  takenAt, topOf, withOne, without
+  takenAt, topOf, widthOf, withOne, without
 } from './room.js'
 
 // The times with a line across the picture, in seconds.
@@ -54,11 +55,12 @@ const chosenOf = ({ row, value }) =>
 
 // Every point as it is set, in Hz, seconds and octaves, and those in use
 // where the room has them.
-const pointsOf = (ui) => POINTS.map(([time, pitch, wide, on]) => ({
+const pointsOf = (ui) => POINTS.map(([time, pitch, wide, on, stands]) => ({
   secs: ui.p[time].plain,
   hz: ui.p[pitch].plain,
   wide: ui.p[wide].plain,
-  on: ui.p[on].plain === 1
+  on: ui.p[on].plain === 1,
+  stands: chosenAt(ui.p[stands])
 }))
 const usedOf = (ui) => placed(inUse(pointsOf(ui)))
 
@@ -226,7 +228,8 @@ const draw = (ui, capture, chosen) => (pen) => {
     i < 0 || done.includes(i) || !done.every((j) => clear(i, j))
       ? done
       : [...done, i], [])
-  points.forEach(({ hz, secs, wide, place }, i) => {
+  points.forEach((point, i) => {
+    const { hz, secs, stands, place } = point
     const held = i === heldOne
     const [px, py] = [x(acrossOf(hz)), y(tall(secs))]
     if (held) {
@@ -237,14 +240,24 @@ const draw = (ui, capture, chosen) => (pen) => {
       ctx.lineTo(Math.round(px) + 0.5, bottom)
       ctx.stroke()
     }
-    // How far one with a width of its own reaches: a bar through it.
-    if (wide > ui.p[POINTS[place][2]].row.lo) {
+    // How far one that stands off the line reaches: a bar through it, with
+    // an end to it where the shape has an edge there.
+    const wide = widthOf(point)
+    if (wide > AUTO) {
       const reach = 2 ** (wide / 2)
+      const ends = [hz / reach, hz * reach]
+        .map((at) => clamp(x(acrossOf(at)), left, right))
       ctx.strokeStyle = held ? pen.accent : pen.soft
       ctx.lineWidth = 2
       ctx.beginPath()
-      ctx.moveTo(clamp(x(acrossOf(hz / reach)), left, right), py)
-      ctx.lineTo(clamp(x(acrossOf(hz * reach)), left, right), py)
+      ctx.moveTo(ends[0], py)
+      ctx.lineTo(ends[1], py)
+      if (stands !== BELL) {
+        ends.forEach((at) => {
+          ctx.moveTo(at, py - 5)
+          ctx.lineTo(at, py + 5)
+        })
+      }
       ctx.stroke()
     }
     ctx.fillStyle = held ? pen.accent : pen.ink
@@ -503,7 +516,8 @@ const placeDragged = (ui, capture, isOpen) => (el) => {
 // how far it reaches. Press under the room and it is the predelay,
 // which goes from where it was. A double-click on a dot, or under the
 // room, puts what is there back, and anywhere else adds a dot; a
-// right-click has the same in words, and taking one away. The keys do
+// right-click has the same in words, with the shape of a dot and taking it
+// away. The keys do
 // all of it too: the arrows move the dot that is ringed, with Ctrl go to
 // the next one, Enter adds one and Delete takes it away.
 const dragged = (ui, chosen, isOpen) => (el) => {
@@ -557,6 +571,14 @@ const dragged = (ui, chosen, isOpen) => (el) => {
   }
   const back = (place) => wear(ui, backTo(pointsOf(ui), place, (key) =>
     plainOf(ui.p[key].row, ui.p[key].row.default)))
+  // The shapes one can be, the one it is marked.
+  const shapesFor = (place) => {
+    const handle = ui.p[POINTS[place][4]]
+    const { choices } = handle.row
+    return choices.map((name, i) =>
+      [name, i === chosenAt(handle) ? 'chosen' : 'blank', '',
+        () => handle.set(i / (choices.length - 1))])
+  }
   // What is said of the dot the keys are on, for one who hears the page.
   const tell = () => {
     if (!isOpen()) return
@@ -565,7 +587,7 @@ const dragged = (ui, chosen, isOpen) => (el) => {
     const one = all[at]
     el.setAttribute('aria-description', one
       ? `Dot ${at + 1} of ${all.length}: ${pitchSaid(one.hz)}, ` +
-        ui.p[POINTS[one.place][0]].text
+        ui.p[POINTS[one.place][0]].text + ['', ', a notch', ', a shelf'][one.stands]
       : 'No dots')
     el.refresh()
   }
@@ -638,6 +660,7 @@ const dragged = (ui, chosen, isOpen) => (el) => {
     const items = place === null
       ? [one && ['Add a dot here', 'plus', '', () => put(one)]]
       : [
+          ...shapesFor(place),
           ['Put it back', 'undo', '', () => back(place)],
           without(pointsOf(ui), place) &&
             ['Take it away', 'bin', '', () => away(place)]
@@ -656,7 +679,8 @@ const dragged = (ui, chosen, isOpen) => (el) => {
   }, { passive: false })
   el.addEventListener('pointerenter', () => isOpen() &&
     ui.hint?.('How long each pitch rings', 'Drag a dot to move it. ' +
-      'Double-click to add one. Right-click one to take it away.'))
+      'Double-click to add one. Right-click one for its shape, or to ' +
+      'take it away.'))
   el.addEventListener('pointerleave', () => ui.hint?.())
   const KEYS = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }
   el.addEventListener('keydown', (event) => {
@@ -818,7 +842,9 @@ const PRESETS = [
 
 // A number for one of the points, under the pitch it is at.
 const atPitch = (ui, handle, pitch) => {
-  const el = value(handle, { ui })
+  const el = handle.row.kind === 'list'
+    ? menu(handle, { ui })
+    : value(handle, { ui })
   const title = el.querySelector('.kit-title')
   const show = () => { title.textContent = pitchSaid(pitch.plain) }
   pitch.on(show)
@@ -833,9 +859,9 @@ const LABELS = {
     'more the room is ringing now. Each dot is a time at a pitch: ' +
     'drag one up or down for how long, across for where, and turn the ' +
     'wheel over it for how far it reaches. Double-click to add a dot, ' +
-    'and right-click one to take it away. By key, the arrows move the ' +
-    'ringed dot, Ctrl and an arrow goes to the next, Enter adds one and ' +
-    'Delete takes it away. While there is a ' +
+    'and right-click one for its shape or to take it away. By key, the ' +
+    'arrows move the ringed dot, Ctrl and an arrow goes to the next, ' +
+    'Enter adds one and Delete takes it away. While there is a ' +
     'predelay the room stands off the ground by as much: drag the ' +
     'gap to change it',
   place: 'The room from above: its walls, the sound as two dots, you as a ' +
@@ -971,8 +997,8 @@ mount((ui) => {
     dragged(ui, chosen, isShown('times'))(
       picture(ui, (pen) => drawings[shown](pen), { label: LABELS.times })))
   const of = (which) => POINTS.map((keys) => ui.p[keys[which]])
-  // The pitch a time or a width is at, for its name.
-  const pitches = new Map([0, 2].flatMap((which) =>
+  // The pitch a time, a width or a shape is at, for its name.
+  const pitches = new Map([0, 2, 4].flatMap((which) =>
     of(which).map((handle, i) => [handle, of(1)[i]])))
   // More of a kind than one row has room for: two rows, and smaller.
   const own = h('div.room-own')
@@ -982,7 +1008,7 @@ mount((ui) => {
   }
   of(3).forEach((handle) => handle.on(count))
   // Of each kind only those in use, in the order they stand in.
-  const kinds = [0, 1, 2].map((which) => of(which))
+  const kinds = [0, 1, 2, 4].map((which) => of(which))
   const uses = (handles) => kinds.some(([first]) => first === handles[0])
     ? inUse(pointsOf(ui)).map(({ place }) => handles[place])
     : handles
@@ -990,6 +1016,7 @@ mount((ui) => {
     { name: 'Time', handles: of(0) },
     { name: 'Pitch', handles: of(1) },
     { name: 'Width', handles: of(2) },
+    { name: 'Shape', handles: of(4) },
     { name: 'Room', handles: [ui.p.style, ui.p.predelay, ui.p.wander] },
     {
       name: 'Place',
@@ -1006,7 +1033,7 @@ mount((ui) => {
     uses,
     shown: (name) => {
       shown = name === 'Place' ? 'place' : 'times'
-      isKind = ['Time', 'Pitch', 'Width'].includes(name)
+      isKind = ['Time', 'Pitch', 'Width', 'Shape'].includes(name)
       count()
       room.setAttribute('aria-label', LABELS[shown])
       // The dots can be worked by key, and the plan by its numbers.

@@ -12,7 +12,7 @@ Put Kit Room on a track and bring **Mix** down until the sound sits in the room 
 
 Then set how long it rings. The five numbers at the left of the sheet are the time, in seconds, for the room to fall 60 dB at the pitch over each: 63 Hz, 250 Hz, 1 kHz, 4 kHz and 16 kHz to begin with. Drag one, or drag its dot on the glass.
 
-The settings stand under six tabs: **Time**, **Pitch** and **Width** for the dots on the line, **Room** for what the room is made of, **Place** for its walls and where you are in it, and **Ducking** for a room that makes way for the sound. Mix and Output are beside them whichever is open.
+The settings stand under seven tabs: **Time**, **Pitch**, **Width** and **Shape** for the dots on the line, **Room** for what the room is made of, **Place** for its walls and where you are in it, and **Ducking** for a room that makes way for the sound. Mix and Output are beside them whichever is open.
 
 ### The picture
 
@@ -20,7 +20,7 @@ The dark glass shows how long each pitch rings. Pitch runs along the bottom, fro
 
 Under the line the sound is drawn dying away: bright at the bottom, where it has only just been made, and fading up to the line. It is brighter the more the room is ringing now, so a room with nothing in it is dim.
 
-Drag a dot up or down to set that time, and across to move it to another pitch. Turn the wheel over a dot for how far it reaches: one with a width of its own has a bar through it that long. Double-click a dot to put its time, its pitch and its width back to their defaults.
+Drag a dot up or down to set that time, and across to move it to another pitch. Turn the wheel over a dot for how far it reaches: one with a width of its own has a bar through it that long. Right-click a dot for its shape: **Bell**, **Notch** or **Shelf**. The bar through a notch or a shelf has an end to it at each side, since those keep to their width. Double-click a dot to put its time, its pitch, its width and its shape back to their defaults.
 
 Double-click anywhere else over the room to add a dot at that pitch. It is put on the line as it stands, so nothing changes until you drag it. Right-click a dot and choose **Take it away** to be rid of it, or right-click the glass between dots for **Add a dot here**. There can be ten, and there is always one. Where two dots are too near for another between them, or all ten are in use, a double-click does nothing. Taking away or adding is one step to undo.
 
@@ -82,6 +82,16 @@ A dot you add has a time, a pitch and a width of its own: **Time 6**, **Time 7**
 
 ![A dip most of an octave wide at 1 kHz, under Width](images/width.png)
 
+**Bass shape**, **Low mid shape**, **Middle shape**, **High mid shape** and **Top shape**, under Shape, and **Shape 6**, **Shape 7**, **Shape 8**, **Shape 9** and **Shape 10** for the dots you add, are how each stands off the line. They open on **Bell**.
+
+- **Bell** is rounded, and the deeper it goes the wider it is heard.
+- **Notch** keeps to its width however deep it goes. It is for one pitch that a room rings at: pull it down there, and the pitches beside it ring on as they did. Pull it up, and that pitch alone rings on. With its width on Auto it is half an octave wide.
+- **Shelf** rings for one time across its whole width, with a step at each side: a middle that is short between a long bottom and a long top, say. With its width on Auto it is two octaves wide. One that is both narrow and very short beside what is round it is more than its filters can do, and is rounded as a bell is.
+
+![A notch at 95 Hz and a shelf at 1 kHz, under Shape](images/shapes.png)
+
+![The shelf being pulled down by its time](images/shapes-held.png)
+
 The room meets the time you ask at each dot, even ten times as long at one as at the next where there is room between them. Two times further apart than that (a tenth of a second beside thirty), or many dots close together with times far apart, are more than its filters can do, and it then gives the nearest it can: the long one shorter than asked.
 
 ### The room
@@ -139,7 +149,7 @@ What follows is this room, and every setting of it is yours to move: how long it
 
 ![The tone of that room by settings alone, as bands after it](images/captured-tone.png)
 
-Either way Style goes to Clean, the widths go to Auto, and there are five dots again; add more where you want them. Mix and the equaliser before the room stay as you left them, and so does a setting you have locked.
+Either way Style goes to Clean, and there are five dots again, each a Bell with its width on Auto; add more where you want them. Mix and the equaliser before the room stay as you left them, and so does a setting you have locked.
 
 The dotted line on the glass is how long each pitch of the recording rang. It has a gap where the recording's own noise hid it. Over it is how much of the recording is played, how far off your room's times are from those, as an average over every pitch, and by settings alone how much later it begins if it could not begin as soon.
 
