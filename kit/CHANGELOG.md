@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-28
 
+- **The notes a held plugin plays can be heard:** `runs.notes()` in `kit_hold` has what one played in the last block, a CLAP or a VST3 alike, as a keyboard would have sent it and with the sample each fell on. `held.gives_notes()` says whether it plays any and `held.is_note_effect()` whether that is what it is there for. Kit Chain hands them to those after it.
+- **A room can be as wide as you like, and narrow in its lows:** `Room { wide, lows, lows_under, .. }` sets how much of the reverb is in its sides, how much of that its lows have, and the pitch those are under. The middle is turned up by what the sides lose, so it is as loud, and the two are turned alike at every pitch. At the default the room is what it was, to the last bit. `likeness` reads a recording's width by pitch and sets all three, so a room set from a recording is no longer wide in the bass where the recording is nearly mono. Kit Room has them; Stillroom's room is the default one and sounds as it did.
 - **The other sounds in a folder are a press away:** the drawer of a sound brought in has arrows for the file before and after it, by name with numbers in their order. A file that has gone, or is no sound, is said to be and stepped over.
 - **A sound's file can be looked at closer:** the wheel over it, + and -, or the keys, down to a twentieth of a second across and drawn finely once it rests.
 - **A project opened again finds the file its sound was cut from:** where each was is written down on this computer and never in a project or a preset. The file is read again when the drawer is opened, and shown only if the part played is still in it.

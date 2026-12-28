@@ -243,8 +243,7 @@ fn a_step_heard_alone_is_as_late_as_the_whole() {
     let lates = [Some(5), Some(40), Some(7)];
     let seated = std::array::from_fn(|seat| Seated {
         late: lates.get(seat).copied().flatten(),
-        no_sooner: 0,
-        key: None,
+        ..Seated::default()
     });
     let places = [Place::Step(0), Place::Alike(vec![vec![1], vec![2]])];
     let plan = Plan::of(&places, &seated, 60);

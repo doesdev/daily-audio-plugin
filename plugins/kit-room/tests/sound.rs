@@ -2,10 +2,10 @@
 //! else. Written before the code that keeps each promise.
 
 use kit::{Param, Plugin, Runner};
-use kit_dsp::{Decay, Plan, Point, Reverb, Room, Shape, Stands, Style};
+use kit_dsp::{Decay, Plan, Point, Reverb, Room, Shape, Stands, Style, Svf};
 use kit_room::{BACK, DISTANCE, DUCK, GATE, PITCH, PLAYED, PREDELAY, RENDER, WIDE};
+use kit_room::{BREADTH, POINTS, point_at};
 use kit_room::{DECAY, FREEZE, KitRoom, MIX, OUTPUT, SHAPE, SIZE, STYLE, WALLS, WANDER};
-use kit_room::{POINTS, point_at};
 use kit_test::signals;
 
 const RATE: f32 = 48_000.0;
@@ -164,6 +164,47 @@ fn a_time_can_be_moved_to_another_pitch_and_made_narrow() {
         (beside / 30.0 - 1.0).abs() < 0.25,
         "at 700 Hz it fell {beside} dB in a second, not 30"
     );
+}
+
+// How much of the room is in its sides, the first tenth of a second left
+// out, as a share: with everything over `hz` out of it, or under it.
+fn sided(settings: &[(usize, f64)], hz: f32, over: bool) -> f32 {
+    let mut runner = with(settings);
+    let (l, r) = rung(&mut runner, &[0.5], 1.0);
+    let part = |sign: f32| {
+        let mut two = [Svf::new(RATE); 2];
+        two.iter_mut().for_each(|f| f.set(hz, 0.7));
+        let x = l.iter().zip(&r).map(|(l, r)| l + sign * r);
+        let x: Vec<f32> = x
+            .map(|x| {
+                two.iter_mut().fold(x, |x, f| {
+                    let y = f.next(x);
+                    if over { y.high } else { y.low }
+                })
+            })
+            .collect();
+        rms(&x[4800..]).powi(2)
+    };
+    let (mid, side) = (part(1.0), part(-1.0));
+    side / (mid + side)
+}
+
+#[test]
+fn its_lows_can_be_in_the_middle_while_the_rest_is_wide() {
+    let mix = (MIX, 100.0);
+    let narrow = [mix, (BREADTH + 1, 0.0), (BREADTH + 2, 400.0)];
+    for (settings, low, high) in [
+        (&[mix][..], 0.35..0.65, 0.35..0.65),
+        (&narrow, 0.0..0.03, 0.35..0.65),
+        (&[mix, (BREADTH, 0.0)], 0.0..0.001, 0.0..0.001),
+    ] {
+        let (is_low, is_high) = (sided(settings, 100.0, false), sided(settings, 1500.0, true));
+        assert!(low.contains(&is_low), "{settings:?}: {is_low} of the lows");
+        assert!(
+            high.contains(&is_high),
+            "{settings:?}: {is_high} of the top"
+        );
+    }
 }
 
 #[test]

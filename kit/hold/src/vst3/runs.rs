@@ -1,11 +1,11 @@
 //! The half of a held VST3 that plays.
 
-use super::changes::{Heedless, Notes, Object, Point, Said, Told};
+use super::changes::{Going, Object, Played, Point, Said, Told};
 use super::held::Made;
 use super::song;
 use super::values::Values;
 use crate::Song;
-use crate::runs::{MOST, Moved, Plays, Ports, Shape, What};
+use crate::runs::{MOST, Moved, Note, Notes, Plays, Ports, Shape, What};
 use ::vst3::Steinberg::Vst::ControllerNumbers_::{kAfterTouch, kCountCtrlNumber, kPitchBend};
 use ::vst3::Steinberg::Vst::*;
 use ::vst3::Steinberg::*;
@@ -30,8 +30,9 @@ pub struct Runs {
     outs: Vec<AudioBusBuffers>,
     told: Object<Told, IParameterChanges>,
     said: Object<Said, IParameterChanges>,
-    notes: Object<Notes, IEventList>,
-    heedless: Object<Heedless, IEventList>,
+    going_in: Object<Going, IEventList>,
+    played: Object<Played, IEventList>,
+    notes: Notes,
     moved: Vec<Moved>,
     // Whether it has been told that blocks are coming.
     going: bool,
@@ -82,8 +83,9 @@ impl Runs {
             outs: blank(&shape.outs),
             told: Told::new(MOST),
             said: Said::new(most),
-            notes: Notes::new(MOST),
-            heedless: Heedless::new(),
+            going_in: Going::new(MOST),
+            played: Played::new(),
+            notes: Notes::new(),
             moved: Vec::with_capacity(2 * MOST),
             going: false,
             frames: 0,
@@ -172,7 +174,7 @@ impl Plays for Runs {
                 return id.is_some_and(|id| self.told.tell(Point { id, at, value }));
             }
         };
-        self.notes.tell(Event {
+        self.going_in.tell(Event {
             busIndex: 0,
             sampleOffset: at,
             ppqPosition: 0.0,
@@ -184,6 +186,10 @@ impl Plays for Runs {
 
     fn moved(&self) -> &[Moved] {
         &self.moved
+    }
+
+    fn notes(&self) -> &[Note] {
+        self.notes.all()
     }
 
     fn block(
@@ -201,7 +207,7 @@ impl Plays for Runs {
             self.going = true;
         }
         self.told.deal(frames);
-        self.notes.within(frames);
+        self.going_in.within(frames);
         self.said.clear();
         let mut song = song.map(|song| song::write(song, self.rate, self.frames));
         let mode = match self.offline {
@@ -218,13 +224,14 @@ impl Plays for Runs {
             outputs: point(&mut self.outs, outs),
             inputParameterChanges: self.told.as_ptr(),
             outputParameterChanges: self.said.as_ptr(),
-            inputEvents: self.notes.as_ptr(),
-            outputEvents: self.heedless.as_ptr(),
+            inputEvents: self.going_in.as_ptr(),
+            outputEvents: self.played.as_ptr(),
             processContext: song.as_mut().map_or(std::ptr::null_mut(), |song| song),
         };
         let done = unsafe { self.made.sound.process(&mut data) };
         self.told.clear();
-        self.notes.clear();
+        self.going_in.clear();
+        self.played.take(frames, &mut self.notes);
         self.frames += frames as i64;
         for (id, value) in self.said.all() {
             let value = value.clamp(0.0, 1.0);

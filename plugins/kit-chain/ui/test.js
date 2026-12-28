@@ -90,7 +90,7 @@ test('a chain says the same however little of it is written', (assert) => {
   const others = [
     taken(told, 2), nudged(told, 1, 1), changed(told, 1, { on: false }),
     changed(told, 1, { trim: -0.5 }), besides(told, 1),
-    changed(told, 1, { notes: false }),
+    changed(told, 1, { notes: false }), changed(told, 1, { gives: 'too' }),
     changed(told, 1, { mix: { bands: 1, at: [], much: [0.5] } }),
     changed(told, 1, { vst3: 'AB' })
   ]
@@ -720,6 +720,50 @@ test('an instrument is said to be one, and which notes it hears is its own', (
   })
 })
 
+test('who hears the notes a step plays is picked for those that play', (
+  assert
+) => {
+  return onPage(async ({ tab, told, does, says }) => {
+    const text = (sel) => tab.evaluate(
+      `[...document.querySelectorAll('${sel}')].map((el) => el.textContent)`)
+    const { data } = readScenes('kit-chain')
+      .find(({ name }) => name === 'editor').steps
+      .filter(([verb]) => verb === 'tell')
+      .map(([, told]) => told).find(({ data }) => data.kind === 'chain')
+    await says({
+      ...data,
+      instruments: [3],
+      noted: [1, 2, 3],
+      players: { 1: 'instead', 3: 'nothing' }
+    })
+    const pick = async (now, to) => {
+      await does('click', { sel: '.chain-does .kit-picker', text: now })
+      await does('click', { sel: '[role=option], [role^=menuitem]', text: to })
+      return (await told('chain')).steps
+    }
+
+    // One that is there for its notes is said to be, and has them go on.
+    await does('click', nameAt(1))
+    assert.true((await text('.chain-head > span'))[0].startsWith('Plays notes'))
+    assert.deepEqual(await text('.chain-flags button'),
+      ['Plays', 'Hears the notes'])
+    const [first] = await pick('Only its notes go on', 'Those after it, with')
+    assert.is(first.gives, 'too')
+    // As it was to begin with, nothing is said of it.
+    const [again] = await pick('Its notes go on too', 'Those after it, and only')
+    assert.is(again.gives, undefined)
+
+    await does('click', nameAt(3))
+    const steps = await pick('Its notes are not heard', 'Those after it, and only')
+    assert.is(steps[2].gives, 'instead')
+
+    // One that plays none has nothing to pick.
+    await does('click', nameAt(2))
+    assert.false((await text('.chain-does .kit-picker')).join()
+      .includes('notes'))
+  })
+})
+
 test('an instrument is marked as one where it is picked', async (assert) => {
   await onPage(async ({ tab, does, says }) => {
     const rows = () => tab.evaluate(
@@ -727,13 +771,14 @@ test('an instrument is marked as one where it is picked', async (assert) => {
       '.map((row) => row.textContent)')
     const all = [
       { kind: 'ours', file: 'Shiver', clap: 'a', plugin: 'Low Tide', maker: 'M', instrument: true },
-      { kind: 'ours', file: 'Shiver', clap: 'b', plugin: 'Shiver', maker: 'M' }
+      { kind: 'ours', file: 'Shiver', clap: 'b', plugin: 'Shiver', maker: 'M' },
+      { kind: 'ours', file: 'Shiver', clap: 'c', plugin: 'Up', maker: 'M', player: true }
     ]
     await does('click', '.chain-gap')
     await says({ kind: 'there', all: THERE })
     await does('click', { sel: '.kit-drawer .kit-own-item', text: 'Shiver' })
     await says({ kind: 'picked', for: 'CLAP Shiver', all })
-    assert.deepEqual(await rows(), ['Low TideMInstrument', 'ShiverM'])
+    assert.deepEqual(await rows(), ['Low TideMInstrument', 'ShiverM', 'UpMPlays notes'])
     // And in the whole list, once it is known what is in the file.
     await does('click', { sel: '.kit-drawer button', text: 'Back' })
     assert.deepEqual(await rows(),

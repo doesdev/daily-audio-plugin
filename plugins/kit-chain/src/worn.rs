@@ -246,6 +246,12 @@ impl Plays for Worn {
         self.levers.gain.store(last.to_bits(), Ordering::Relaxed);
     }
 
+    fn said(&self, tell: &mut dyn FnMut(u32, [u8; 3])) {
+        if !self.levers.is_out() {
+            self.plays.said(tell);
+        }
+    }
+
     fn reset(&mut self) {
         self.plays.reset();
         self.dry.fill([0.0; 2]);

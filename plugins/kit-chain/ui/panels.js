@@ -50,7 +50,7 @@ export const adder = (ui, take, bring) => {
       }, 'The list of every plugin again.']])),
     ownList(seen.inside.map((one) => [
       nameOf(one), one.maker, false, () => use(one),
-      one.instrument ? 'Instrument' : null
+      one.instrument ? 'Instrument' : one.player ? 'Plays notes' : null
     ]), { label: seen.asked })
   ]
   const all = () => {

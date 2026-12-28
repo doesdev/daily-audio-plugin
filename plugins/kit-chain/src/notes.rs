@@ -6,7 +6,13 @@
 //! plugin that is made to wait longer hears nothing twice and misses
 //! nothing. Whoever comes in is first told how things stand: the keys
 //! that are down, the pedals and where each controller is.
+//!
+//! A plugin in the chain may play notes of its own. Those are kept in
+//! the same way, for each that does, by when in the song they are: so
+//! that whoever comes after may hear them with the sound of the same
+//! moment too, along with what is played to the chain or in its place.
 
+use crate::plan::{SOURCES, Source};
 use kit::Event;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, AtomicU64, AtomicUsize, Ordering};
@@ -61,6 +67,39 @@ impl Down {
 
     pub fn is_none(&self) -> bool {
         *self == Self::default()
+    }
+
+    // Whether `data` strikes a key, or puts down a pedal, that is down
+    // here: which is then no longer.
+    fn hands_over(&mut self, [status, a, b]: [u8; 3]) -> bool {
+        let channel = usize::from(status & 0x0F);
+        let key = 1u128 << (a & 0x7F);
+        let pedal = match (status & 0xF0, a) {
+            (0x90, _) if b > 0 => {
+                let has = self.keys[channel] & key != 0;
+                self.keys[channel] &= !key;
+                return has;
+            }
+            (0xB0, SUSTAIN) => 0,
+            (0xB0, SOSTENUTO) => 1,
+            _ => return false,
+        };
+        let is_down = b >= 64;
+        std::mem::take(&mut self.pedals[channel][pedal]) && is_down
+    }
+
+    fn join(&mut self, other: &Self) {
+        for (all, some) in self.keys.iter_mut().zip(other.keys) {
+            *all |= some;
+        }
+        for (all, some) in self
+            .pedals
+            .iter_mut()
+            .flatten()
+            .zip(other.pedals.iter().flatten())
+        {
+            *all |= some;
+        }
     }
 
     // What lets go of every key on `channel`.
@@ -156,6 +195,20 @@ impl Standing {
         }
     }
 
+    // Has this be how things stood at the sample `at`. Gives which of
+    // `score` comes after.
+    fn at(&self, score: &Score, at: usize) -> usize {
+        let count = score.count();
+        self.clear();
+        score.before.all(|data| self.follow(data));
+        let first = count.saturating_sub(KEPT);
+        let sooner = |k: &usize| score.at(*k, at).0 < at;
+        (first..count).take_while(sooner).fold(first, |_, k| {
+            self.follow(score.at(k, at).1);
+            k + 1
+        })
+    }
+
     // Everything that has been said, notes last: they are struck with
     // the rest as it is.
     fn all(&self, mut tell: impl FnMut([u8; 3])) {
@@ -208,6 +261,8 @@ fn unpacked(word: u64, now: usize) -> (usize, [u8; 3]) {
 /// Everything that has lately been played, and when. The audio thread
 /// writes it and never waits; anyone may read it.
 pub struct Score {
+    // No other has or ever had it.
+    id: u64,
     slots: Box<[AtomicU64]>,
     // How many have ever been written.
     count: AtomicUsize,
@@ -217,7 +272,9 @@ pub struct Score {
 
 impl Score {
     pub fn new() -> Arc<Self> {
+        static LAST: AtomicU64 = AtomicU64::new(0);
         Arc::new(Self {
+            id: LAST.fetch_add(1, Ordering::Relaxed),
             slots: (0..LONG).map(|_| AtomicU64::new(0)).collect(),
             count: AtomicUsize::new(0),
             before: Standing::new(),
@@ -247,17 +304,11 @@ impl Score {
     /// What was played from the sample `from` up to `to`, by when after
     /// `from` it was: with how things stood then first.
     pub fn between(&self, from: usize, to: usize) -> Vec<Event> {
-        let mut reads = Reads::new();
-        reads.catch_up(self, from);
-        let mut all: Vec<Event> = reads
-            .owed
-            .iter()
-            .map(|data| Event {
-                offset: 0,
-                data: *data,
-            })
-            .collect();
-        let rest = (reads.next.unwrap_or(0)..self.count()).map(|k| self.at(k, from));
+        let stands = Standing::new();
+        let next = stands.at(self, from);
+        let mut all = Vec::new();
+        stands.all(|data| all.push(Event { offset: 0, data }));
+        let rest = (next..self.count()).map(|k| self.at(k, from));
         let within = rest.take_while(|(at, _)| *at < to);
         all.extend(within.map(|(at, data)| Event {
             offset: at.saturating_sub(from) as u32,
@@ -267,10 +318,71 @@ impl Score {
     }
 }
 
-/// How far one plugin has heard, and what it is still to be told of
-/// what came before it did.
-pub struct Reads {
-    next: Option<usize>,
+/// What one plugin of the chain has played, for those after it to hear.
+pub struct Voice {
+    pub score: Arc<Score>,
+    down: Down,
+    // How late what it plays is against what it heard.
+    late: usize,
+    last: usize,
+}
+
+impl Voice {
+    pub fn new(late: usize) -> Self {
+        Self {
+            score: Score::new(),
+            down: Down::default(),
+            late,
+            last: 0,
+        }
+    }
+
+    /// Puts down what it played at the sample `at`, where the sound came
+    /// to it `late`.
+    pub fn play(&mut self, at: usize, late: usize, data: [u8; 3]) {
+        self.last = at.saturating_sub(late + self.late).max(self.last);
+        self.down.follow(data);
+        self.score.write(self.last, data);
+    }
+
+    /// Lets go of everything it has down.
+    pub fn let_go(&mut self) {
+        let (score, last) = (&self.score, self.last);
+        self.down.let_go(|data| score.write(last, data));
+    }
+}
+
+const STRAIGHT: [u8; 2] = [0, 64];
+
+// How far one plugin has heard one score, and what that has it hold.
+struct Reader {
+    from: u64,
+    next: usize,
+    down: Down,
+    // The channels it has bent, a bit for each.
+    bent: u16,
+}
+
+impl Reader {
+    fn follow(&mut self, data: [u8; 3]) {
+        self.down.follow(data);
+        if data[0] & 0xF0 == 0xE0 {
+            let on = 1 << (data[0] & 0x0F);
+            self.bent = match data[1..] == STRAIGHT {
+                true => self.bent & !on,
+                false => self.bent | on,
+            };
+        }
+    }
+}
+
+/// What one plugin hears: every score there is for it, how far it has
+/// got in each, and what it is still to be told of what came before.
+///
+/// Where it is to hear another in place of one, a key that both have
+/// down stays down: only the difference is told.
+pub struct Ears {
+    readers: Vec<Reader>,
     owed: Vec<[u8; 3]>,
     told: usize,
     hush: bool,
@@ -279,17 +391,27 @@ pub struct Reads {
     now: Vec<Event>,
 }
 
-impl Default for Reads {
+/// The scores one plugin is to hear, in the order that notes of the same
+/// moment are told.
+pub type Scores<'a> = [Option<&'a Score>; SOURCES];
+
+/// Those of `sources` that there are.
+pub fn scores<'a>(sources: &[Source], score: impl Fn(Source) -> Option<&'a Score>) -> Scores<'a> {
+    let mut all = sources.iter().filter_map(|from| score(*from));
+    std::array::from_fn(|_| all.next())
+}
+
+impl Default for Ears {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl Reads {
+impl Ears {
     pub fn new() -> Self {
         Self {
-            next: None,
-            owed: Vec::with_capacity(MOST_SAID),
+            readers: Vec::with_capacity(SOURCES),
+            owed: Vec::with_capacity(2 * MOST_SAID),
             told: 0,
             hush: false,
             stands: Standing::new(),
@@ -297,45 +419,100 @@ impl Reads {
         }
     }
 
-    // Finds how things stood at the sample `at`, and reads on from
-    // there.
-    fn catch_up(&mut self, score: &Score, at: usize) {
-        let count = score.count();
-        self.stands.clear();
-        self.told = 0;
-        score.before.all(|data| self.stands.follow(data));
-        let first = count.saturating_sub(KEPT);
-        let sooner = |k: &usize| score.at(*k, at).0 < at;
-        let next = (first..count).take_while(sooner).fold(first, |_, k| {
-            self.stands.follow(score.at(k, at).1);
-            k + 1
+    fn owe(owed: &mut Vec<[u8; 3]>, data: [u8; 3]) {
+        if owed.len() < owed.capacity() {
+            owed.push(data);
+        }
+    }
+
+    // Has `reader` read on from how things stood in `score` at the
+    // sample `at`, taking over what it can of what is `left`.
+    fn catch_up(&mut self, k: usize, score: &Score, at: usize, left: &mut (Down, u16)) {
+        let next = self.stands.at(score, at);
+        let (reader, owed) = (&mut self.readers[k], &mut self.owed);
+        (reader.down, reader.bent, reader.next) = (Down::default(), 0, next);
+        self.stands.all(|data| {
+            reader.follow(data);
+            if data[0] & 0xF0 == 0xE0 {
+                left.1 &= !(1 << (data[0] & 0x0F));
+            }
+            if !left.0.hands_over(data) {
+                Self::owe(owed, data);
+            }
         });
-        self.owed.clear();
-        self.stands.all(|data| self.owed.push(data));
-        self.next = Some(next);
+    }
+
+    fn let_go(&mut self, (mut down, bent): (Down, u16)) {
+        let owed = &mut self.owed;
+        down.let_go(|data| Self::owe(owed, data));
+        for channel in (0..CHANNELS as u8).filter(|channel| bent & 1 << channel != 0) {
+            Self::owe(owed, [0xE0 | channel, STRAIGHT[0], STRAIGHT[1]]);
+        }
+    }
+
+    // Has it hear `scores` and no others, as they stood at the sample
+    // `at` where it is new to one.
+    fn turn_to(&mut self, scores: &Scores, at: usize) {
+        let mut left = (Down::default(), 0);
+        self.readers.retain(|reader| {
+            let stays = scores.iter().flatten().any(|score| score.id == reader.from);
+            if !stays {
+                left.0.join(&reader.down);
+                left.1 |= reader.bent;
+            }
+            stays
+        });
+        for score in scores.iter().flatten() {
+            let known = self.readers.iter().position(|r| r.from == score.id);
+            let k = match known {
+                // It may have been too far behind to know what it missed.
+                Some(k) if score.count() - self.readers[k].next <= KEPT => continue,
+                Some(k) => {
+                    let reader = &mut self.readers[k];
+                    left.0.join(&reader.down);
+                    left.1 |= reader.bent;
+                    k
+                }
+                None => {
+                    self.readers.push(Reader {
+                        from: score.id,
+                        next: 0,
+                        down: Down::default(),
+                        bent: 0,
+                    });
+                    self.readers.len() - 1
+                }
+            };
+            self.catch_up(k, score, at, &mut left);
+        }
+        self.let_go(left);
     }
 
     /// Reads on from what is played from here on, and has all that is
     /// down let go of.
-    pub fn forget(&mut self, score: &Score) {
-        (self.next, self.told, self.hush) = (Some(score.count()), 0, true);
+    pub fn forget(&mut self, scores: &Scores) {
+        self.readers.clear();
+        for score in scores.iter().flatten() {
+            self.readers.push(Reader {
+                from: score.id,
+                next: score.count(),
+                down: Down::default(),
+                bent: 0,
+            });
+        }
+        (self.told, self.hush) = (0, true);
         self.owed.clear();
     }
 
-    /// What is to be heard in the `n` samples from `at` by one that the
-    /// sound comes to `late`, and whether it is first to let go of all
-    /// it has.
-    pub fn read(&mut self, score: &Score, at: usize, n: usize, late: usize) -> (&[Event], bool) {
-        let count = score.count();
-        match self.next {
-            Some(next) if count - next <= KEPT => (),
-            // It has been too far behind to know what it missed.
-            Some(_) => {
-                self.catch_up(score, at.saturating_sub(late));
-                self.hush = true;
-            }
-            None => self.catch_up(score, at.saturating_sub(late)),
+    /// What is to be heard of `scores` in the `n` samples from `at` by one
+    /// that the sound comes to `late`, and whether it is first to let go
+    /// of all it has.
+    pub fn read(&mut self, scores: &Scores, at: usize, n: usize, late: usize) -> (&[Event], bool) {
+        if self.told == self.owed.len() {
+            self.owed.clear();
+            self.told = 0;
         }
+        self.turn_to(scores, at.saturating_sub(late));
         self.now.clear();
         let owed = self.owed[self.told..].iter().take(AT_ONCE);
         self.now.extend(owed.map(|data| Event {
@@ -343,20 +520,33 @@ impl Reads {
             data: *data,
         }));
         self.told += self.now.len();
-        let mut next = self.next.unwrap_or(count);
-        while next < count && self.now.len() < AT_ONCE {
-            let (played, data) = score.at(next, at);
-            let comes = played + late;
-            if comes >= at + n {
-                break;
+        while self.now.len() < AT_ONCE {
+            // Whichever is next of them all.
+            let mut first: Option<(usize, usize, [u8; 3])> = None;
+            for score in scores.iter().flatten() {
+                let Some(k) = self.readers.iter().position(|r| r.from == score.id) else {
+                    continue;
+                };
+                let next = self.readers[k].next;
+                if next >= score.count() {
+                    continue;
+                }
+                let (played, data) = score.at(next, at);
+                let comes = played + late;
+                if comes < at + n && first.is_none_or(|(sooner, ..)| comes < sooner) {
+                    first = Some((comes, k, data));
+                }
             }
+            let Some((comes, k, data)) = first else {
+                break;
+            };
+            self.readers[k].next += 1;
+            self.readers[k].follow(data);
             self.now.push(Event {
                 offset: comes.saturating_sub(at) as u32,
                 data,
             });
-            next += 1;
         }
-        self.next = Some(next);
         (&self.now, std::mem::take(&mut self.hush))
     }
 }

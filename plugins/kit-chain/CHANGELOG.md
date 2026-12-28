@@ -1,5 +1,12 @@
 # Kit Chain: what changed
 
+## 0.7.0 (2026-12-28)
+
+- Notes a plugin in the chain plays can be heard by those after it: an arpeggiator, a chord maker or a sequencer in front of an instrument plays it. They come on time, however late the plugins between make the sound, and no note is left hanging when either is moved, rested or taken out.
+- Each plugin that plays notes says so on its sheet, with a button for who hears them: nobody, those after it along with what you play, or those after it in place of what you play.
+- Plugins that make notes and no sound can go in the chain, where they were refused. The sound goes by them as it came, and those after them hear their notes in place of yours from the start.
+- A plugin already in a chain of yours hands on no notes until you say so, so every song and preset plays as it did. An older version opens a chain with this set, and hands none on.
+
 ## 0.6.2 (2026-12-28)
 
 - Fixed: a plugin you had just put in the chain could say "NaN dB" under its name, where how much louder it makes the sound should be. It says the number.

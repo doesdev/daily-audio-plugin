@@ -655,3 +655,55 @@ fn an_instrument_plays_what_is_struck_at_the_sample_it_was_struck() {
         }
     }
 }
+
+#[test]
+fn what_a_plugin_plays_of_its_own_is_heard_as_a_keyboard_would_send_it() {
+    let seen = Arc::new(Seen::default());
+    assert!(!strict(&seen).unwrap().gives_notes());
+    seen.may_play.store(true, Ordering::Relaxed);
+    let mut held = strict(&seen).unwrap();
+    assert!(held.gives_notes());
+    let mut runs = held.start(RATE as f64, BLOCK).unwrap();
+    // Out of order, past the end, and what no keyboard sends.
+    *seen.plays.lock().unwrap() = vec![
+        Note::Own(ON, 2, 60, 1.0, 40),
+        Note::Own(OFF, 2, 60, 0.0, 9_000),
+        Note::Own(ON, 2, 61, 0.0, 5),
+        Note::Midi([0xB2, 1, 9], 6),
+        Note::Own(OFF, 2, -1, 0.0, 41),
+        Note::Midi([0xF8, 0, 0], 7),
+        Note::Own(ON, 2, -1, 1.0, 8),
+    ];
+    assert!(runs.block(BLOCK, None));
+    let got: Vec<_> = runs.notes().iter().map(|n| (n.at, n.data)).collect();
+    let wanted = [
+        (5, [0x92, 61, 1]),
+        (6, [0xB2, 1, 9]),
+        (40, [0x92, 60, 127]),
+        (41, [0xB2, 123, 0]),
+        (BLOCK as u32 - 1, [0x82, 60, 0]),
+    ];
+    assert_eq!(got, wanted);
+    runs.block(BLOCK, None);
+    assert!(runs.notes().is_empty(), "and only once");
+}
+
+#[test]
+fn notes_a_plugin_makes_of_those_played_to_it_come_back_from_either_format() {
+    for format in BOTH {
+        let library = Library::open_as(&built("kit-hold-octave"), format).unwrap();
+        let mut held = library.make(&library.plugins()[0].id).unwrap();
+        assert!(held.gives_notes() && held.takes_notes() && !held.is_instrument());
+        let mut runs = held.start(RATE as f64, BLOCK).unwrap();
+        runs.block(BLOCK, None);
+        let played = [(17, [0x91, 60, 90]), (90, [0x81, 60, 0])];
+        played.iter().for_each(|(at, data)| {
+            runs.midi(*data, *at);
+        });
+        assert!(runs.block(BLOCK, None));
+        let got: Vec<_> = runs.notes().iter().map(|n| (n.at, n.data)).collect();
+        let wanted = [(17, [0x91, 72, 90]), (90, [0x81, 72, 0])];
+        assert_eq!(got, wanted, "{format:?}");
+    }
+    assert!(!voice(Format::Clap).gives_notes());
+}

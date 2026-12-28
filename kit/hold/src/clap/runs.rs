@@ -3,7 +3,7 @@
 use super::held::Made;
 use super::song;
 use crate::Song;
-use crate::runs::{MOST, Moved, Plays, Ports, Shape, What};
+use crate::runs::{MOST, Moved, Note, Notes, Plays, Ports, Shape, What, let_go, struck};
 use clap_sys::audio_buffer::clap_audio_buffer;
 use clap_sys::events::*;
 use clap_sys::process::{CLAP_PROCESS_ERROR, clap_process};
@@ -51,6 +51,7 @@ pub struct Events(Box<Lists>);
 struct Lists {
     told: Vec<Told>,
     moved: Vec<Moved>,
+    notes: Notes,
 }
 
 impl Events {
@@ -58,11 +59,16 @@ impl Events {
         Self(Box::new(Lists {
             told: Vec::with_capacity(MOST),
             moved: Vec::with_capacity(MOST),
+            notes: Notes::new(),
         }))
     }
 
     pub fn moved(&self) -> &[Moved] {
         &self.0.moved
+    }
+
+    pub fn notes(&self) -> &[Note] {
+        self.0.notes.all()
     }
 
     // In after all that are not later: a plugin is told things in the
@@ -93,6 +99,7 @@ impl Events {
         f: impl FnOnce(*const clap_input_events, *const clap_output_events) -> T,
     ) -> T {
         self.0.moved.clear();
+        self.0.notes.clear();
         let ctx = &mut *self.0 as *mut Lists as *mut c_void;
         let ins = clap_input_events {
             ctx,
@@ -128,15 +135,18 @@ unsafe extern "C" fn push(
     list: *const clap_output_events,
     event: *const clap_event_header,
 ) -> bool {
-    let moved = unsafe { &mut *std::ptr::addr_of_mut!((*((*list).ctx as *mut Lists)).moved) };
+    let lists = unsafe { (*list).ctx as *mut Lists };
+    let moved = unsafe { &mut *std::ptr::addr_of_mut!((*lists).moved) };
+    let notes = unsafe { &mut *std::ptr::addr_of_mut!((*lists).notes) };
     let Some(head) = (unsafe { event.as_ref() }) else {
         return false;
     };
-    // What it makes of its own that a chain has no use for, notes for
-    // one, is taken and let go.
+    // What it makes of its own that a chain has no use for is taken and
+    // let go.
     if head.space_id != CLAP_CORE_EVENT_SPACE_ID {
         return true;
     }
+    let note = || unsafe { &*(event as *const clap_event_note) };
     let gesture = || unsafe { &*(event as *const clap_event_param_gesture) }.param_id;
     let one = match head.type_ {
         CLAP_EVENT_PARAM_VALUE => {
@@ -154,6 +164,19 @@ unsafe extern "C" fn push(
             id: gesture(),
             what: What::End,
         },
+        CLAP_EVENT_MIDI => {
+            let midi = unsafe { &*(event as *const clap_event_midi) };
+            return notes.add(head.time, midi.data);
+        }
+        CLAP_EVENT_NOTE_ON => {
+            let (channel, key) = (note().channel, note().key);
+            // It says of no one note that it is struck.
+            return key < 0 || notes.add(head.time, struck(channel.max(0), key, note().velocity));
+        }
+        CLAP_EVENT_NOTE_OFF | CLAP_EVENT_NOTE_CHOKE => {
+            let (channel, key) = (note().channel, note().key);
+            return notes.add(head.time, let_go(channel, key, note().velocity));
+        }
         _ => return true,
     };
     if moved.len() == moved.capacity() {
@@ -263,6 +286,10 @@ impl Plays for Runs {
         self.events.moved()
     }
 
+    fn notes(&self) -> &[Note] {
+        self.events.notes()
+    }
+
     fn block(
         &mut self,
         frames: usize,
@@ -298,6 +325,7 @@ impl Plays for Runs {
             };
             made.host.as_audio(|| unsafe { process(plugin, &block) })
         });
+        self.events.0.notes.within(frames);
         self.frames += frames as i64;
         done != CLAP_PROCESS_ERROR
     }

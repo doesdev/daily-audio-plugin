@@ -37,8 +37,7 @@ fn seat(late: usize, gain: f32) -> Option<Seat> {
 fn seated(lates: &[usize]) -> [Seated; SEATS] {
     std::array::from_fn(|i| Seated {
         late: lates.get(i).copied(),
-        no_sooner: 0,
-        key: None,
+        ..Seated::default()
     })
 }
 

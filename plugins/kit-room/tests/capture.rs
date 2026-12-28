@@ -80,6 +80,8 @@ fn hall() -> Room {
     Room {
         size: 0.8,
         decay: Decay::from([2.4, 2.2, 1.8, 1.3, 0.8]),
+        lows: 0.0,
+        lows_under: 600.0,
         ..Room::default()
     }
 }
@@ -108,6 +110,11 @@ fn a_recorded_room_comes_back_as_what_to_set() {
     assert!(now["out"].as_f64().unwrap() < 0.08, "{now}");
     assert!(now["rung"].as_array().unwrap().len() > 20);
     assert!(now["loud"].as_array().unwrap().len() > 20);
+
+    // As narrow in its lows, in the settings' own terms.
+    let [wide, lows, under] = [0, 1, 2].map(|k| now["breadth"][k].as_f64().unwrap());
+    assert!(wide > 85.0 && lows < 25.0, "{now}");
+    assert!((400.0..900.0).contains(&under), "{now}");
 
     // And what follows its own echoes, in the same terms.
     let after = &now["echoed"];

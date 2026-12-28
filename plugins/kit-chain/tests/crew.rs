@@ -8,7 +8,7 @@ use kit::{Event, Transport};
 use kit_chain::crew::{Crew, Shop, Stands};
 use kit_chain::layout::{Grip, Hears, Item, Layout, Parted, Split, Step, Which};
 use kit_chain::parts::Kind;
-use kit_chain::plan::STEPS;
+use kit_chain::plan::{Gives, STEPS};
 use kit_chain::stage::{Post, Song, Stage};
 use kit_chain::tripwire::Tripwire;
 use kit_chain::worn::Wear;
@@ -95,6 +95,7 @@ fn step(format: Format, key: u32) -> Step {
             ..Wear::default()
         },
         hears: Hears::Track,
+        gives: None,
         alone: false,
     }
 }
@@ -942,6 +943,68 @@ fn no_note_is_left_hanging_whatever_is_done_to_the_chain_it_plays_in() {
     }
 }
 
+// One that plays what is played to it an octave up, and nothing else.
+fn octave(format: Format, key: u32, gives: Option<Gives>) -> Step {
+    let id = match format {
+        Format::Clap => "dev.kit.held-octave",
+        Format::Vst3 => "11110911222209123333091344440914",
+    };
+    let mut step = step(format, key);
+    step.which.file = "Held Octave".into();
+    step.which.name = "Held Octave".into();
+    step.which.id = id.into();
+    Step { gives, ..step }
+}
+
+#[test]
+fn notes_a_held_plugin_plays_are_heard_after_it_as_a_person_has_it() {
+    for format in BOTH {
+        let folder = with_a_voice("pipes", format);
+        folder.has("Held Octave", "kit-chain-held-octave", format);
+        let mut set = Set::new(folder.shop());
+        let v = voice(format, 3);
+        let off = |mut one: Step| {
+            one.wear.on = false;
+            one
+        };
+        let deaf = |mut one: Step| {
+            one.wear.notes = false;
+            one
+        };
+        let maker = |gives| octave(format, 1, gives);
+        use Gives::*;
+        // How many keys the voice after it then has down for one struck.
+        let rows = [
+            (vec![maker(None), v.clone()], 1.0),
+            (vec![maker(Some(Too)), v.clone()], 2.0),
+            (vec![maker(Some(Instead)), v.clone()], 1.0),
+            (vec![deaf(maker(Some(Instead))), v.clone()], 0.0),
+            // One that is off is gone by.
+            (vec![off(deaf(maker(Some(Instead)))), v.clone()], 1.0),
+            (vec![maker(Some(Nothing)), v.clone()], 1.0),
+            // Only those after it hear it.
+            (vec![v.clone(), maker(Some(Too))], 1.0),
+            (vec![v.clone()], 1.0),
+        ];
+        for (k, (chain, keys)) in rows.iter().enumerate() {
+            set.lay(chain_of(chain.clone()));
+            set.strike(ON);
+            assert_eq!(set.over(), *keys, "{format:?} {k}, struck");
+            set.strike(OFF);
+            assert_eq!(set.over(), 0.0, "{format:?} {k}, let go");
+        }
+        assert_eq!(set.crew.gives(3), None, "{format:?}: it plays none");
+        // And from each to the next with the key down all along.
+        set.strike(ON);
+        for (k, (chain, keys)) in rows.iter().chain(&rows).enumerate() {
+            set.lay(chain_of(chain.clone()));
+            assert_eq!(set.over(), *keys, "{format:?} {k}, changed");
+        }
+        set.strike(OFF);
+        assert_eq!(set.over(), 0.0, "{format:?}, at last");
+    }
+}
+
 #[test]
 fn how_an_instrument_is_set_is_for_what_it_adds_and_never_for_what_reaches_it() {
     for format in BOTH {
@@ -987,8 +1050,11 @@ fn notes_played_to_a_chain_of_held_plugins_allocate_nothing() {
     for format in BOTH {
         let folder = with_a_voice("quietly", format);
         let mut set = Set::new(folder.shop());
-        set.lay(chain_of(vec![voice(format, 1), step(format, 2)]));
+        folder.has("Held Octave", "kit-chain-held-octave", format);
+        let pipes = octave(format, 3, Some(Gives::Too));
+        set.lay(chain_of(vec![pipes, voice(format, 1), step(format, 2)]));
         assert_eq!(set.crew.stands(1), Some(Stands::Plays));
+        assert_eq!(set.crew.stands(3), Some(Stands::Plays));
         let stage = set.stage.as_mut().unwrap();
         let events: Vec<Event> = (0..64)
             .map(|k| Event {

@@ -1022,6 +1022,10 @@ mount((ui) => {
       name: 'Place',
       handles: [ui.p.shape, ui.p.walls, ui.p.size, ui.p.distance]
     },
+    {
+      name: 'Sides',
+      handles: [ui.p.breadth, ui.p.breadth_lows, ui.p.breadth_under]
+    },
     { name: 'Ducking', handles: [ui.p.duck, ui.p.duck_back, ui.p.gate] }
   ], {
     render: (handle) => {

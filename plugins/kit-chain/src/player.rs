@@ -105,8 +105,8 @@ pub struct Wide {
     pub ins: usize,
     pub outs: usize,
     pub key: usize,
-    /// Whether it is an instrument, and what it gives is its own and
-    /// not the sound with something done to it.
+    /// Whether what it gives is its own and not the sound with something
+    /// done to it: it is an instrument, or gives none at all.
     pub adds: bool,
 }
 
@@ -121,6 +121,8 @@ pub struct Player {
     beside: Option<Beside>,
     // The keys it has been told are down.
     down: Down,
+    // Whether it played the last block.
+    played: bool,
 }
 
 impl Player {
@@ -133,6 +135,7 @@ impl Player {
             hands: [f32::NAN; HANDS],
             beside,
             down: Down::default(),
+            played: false,
         }
     }
 
@@ -219,7 +222,8 @@ impl Plays for Player {
         }
         // One that would not play leaves the sound as it was, and an
         // instrument makes none.
-        let played = runs.block(n, Some(&song)) && self.wide.outs > 0;
+        self.played = runs.block(n, Some(&song));
+        let played = self.played && self.wide.outs > 0;
         if !played && self.wide.adds {
             l.fill(0.0);
             r.fill(0.0);
@@ -238,6 +242,11 @@ impl Plays for Player {
             let room = MOST - from.len();
             from.extend(self.runs.moved().iter().take(room));
         }
+    }
+
+    fn said(&self, tell: &mut dyn FnMut(u32, [u8; 3])) {
+        let all = self.runs.notes().iter().filter(|_| self.played);
+        all.for_each(|note| tell(note.at, note.data));
     }
 
     fn reset(&mut self) {

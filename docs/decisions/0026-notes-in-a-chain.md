@@ -20,9 +20,20 @@ Kit Chain held effects and passed no notes on, so an instrument could not be put
 
 7. **What is an instrument is what says it is, with no sound going in.** One that says it is both an effect and an instrument is held as an effect.
 
+## Since then: notes made in the chain (2026-12-28)
+
+8. **What a plugin plays is kept as what the host plays is.** Each that makes notes has a ring of its own, written with when in the song each note is: the sample it played it at, less how late the sound came to it and how late it says it is itself. Whoever comes after reads it by the same rule as the host's, so a note is as late as the sound there and no later. One is never written sooner than the one before it, since a plugin that tells the wrong lateness would otherwise put a key up before it went down.
+
+9. **Each plugin has one ear for all of it.** It reads the host's ring and those of the plugins before it, its own place in each and its own list of what each has it hold, told in the order they fall, the host's first where two fall together. Where it is to hear one in place of another, a key both have down stays down: that is what lets a stand-in take over with nothing struck twice.
+
+10. **Who hears them is a choice, and it starts as it was.** Nobody, those after it as well as what is played, or those after it and only that. A plugin with a sound starts at nobody, so that no chain made before plays differently and a synth with a sequencer inside it does not play its neighbour unasked. One that is there for its notes, by its own word or because it gives no sound, starts at only that, since it would do nothing otherwise. Only what differs from that is written in a chain.
+
+11. **Notes go the way the sound goes.** Every lane starts with what reached the split, what is made in one is not heard in those beside it, and whatever comes after the lanes hears what came out of any of them. One that rests is gone by.
+
 ## What this gives up
 
-- Notes a held plugin makes go to nobody. They would have to be written beside the host's, each for those after it alone and with its lateness, so there would be a ring for each plugin that makes any and a reader for each pair. Nobody has asked for it, and it is next.
+- One plugin hears at most eight: the host, and the seven nearest before it that play notes. The furthest off go first.
+- A note comes back as a keyboard would have sent it: a pitch between two keys, or a pressure for each finger, that a format can carry and a keyboard cannot is not handed on.
 - Only an instrument's first output is heard.
 - A list of what is installed is made of names, with nothing opened (0019), so an instrument is marked in it only once it has been picked or is in the chain.
 - Kit Chain is an effect. A host that lets only instruments be played to cannot play it.

@@ -160,6 +160,17 @@ impl<M: Made> Drop for Owned<M> {
     }
 }
 
+/// What a plugin's maker says it is, of what makes a difference to
+/// whoever holds it.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) enum Kind {
+    #[default]
+    Other,
+    Instrument,
+    /// It is there for the notes it plays.
+    Notes,
+}
+
 /// A plugin, made and held. It stays on the thread that made it.
 pub struct Held {
     // Its editor, while that is open and after.
@@ -167,15 +178,15 @@ pub struct Held {
     within: Rc<Within>,
     // Let go of through `within`.
     inner: ManuallyDrop<Box<dyn Holds>>,
-    // Whether its maker lists it as an instrument.
-    played: bool,
+    // What its maker lists it as.
+    kind: Kind,
     _here: PhantomData<*const ()>,
 }
 
 impl Held {
-    pub(crate) fn new(inner: impl Holds + 'static, played: bool) -> Self {
+    pub(crate) fn new(inner: impl Holds + 'static, kind: Kind) -> Self {
         Self {
-            played,
+            kind,
             shown: RefCell::default(),
             within: Rc::default(),
             inner: ManuallyDrop::new(Box::new(inner)),
@@ -193,8 +204,8 @@ impl Held {
         make: impl FnOnce(*const clap_sys::host::clap_host) -> *const clap_sys::plugin::clap_plugin,
     ) -> Result<Self, Refused> {
         let held = clap::Held::new(false, make)?;
-        let played = held.is_listed_an_instrument();
-        Ok(Self::new(held, played))
+        let kind = held.listed_as();
+        Ok(Self::new(held, kind))
     }
 
     /// A VST3 of `class`, as `Listed::id` has it, from a factory rather
@@ -207,7 +218,7 @@ impl Held {
         class: &str,
         copy: bool,
     ) -> Result<Self, Refused> {
-        unsafe { vst3::of_factory(factory, class, copy) }.map(|held| Self::new(held, false))
+        unsafe { vst3::of_factory(factory, class, copy) }.map(|held| Self::new(held, Kind::Other))
     }
 
     /// The number one of ours goes by among the others while it lives,
@@ -226,14 +237,27 @@ impl Held {
     }
 
     /// Whether it makes a sound of its own from what is played to it:
-    /// it says so, or has nowhere for a sound to go in.
+    /// it says so, or has nowhere for a sound to go in and somewhere for
+    /// one to come out.
     pub fn is_instrument(&self) -> bool {
-        self.played || self.channels().0 == 0
+        self.kind == Kind::Instrument || self.channels().0 == 0 && self.channels().1 > 0
     }
 
     /// Whether notes and controllers can be played to it.
     pub fn takes_notes(&self) -> bool {
         self.inner.shape().midi
+    }
+
+    /// Whether it may play notes of its own, as an arpeggiator does:
+    /// `Runs::notes` has them.
+    pub fn gives_notes(&self) -> bool {
+        self.inner.shape().notes
+    }
+
+    /// Whether the notes it plays are what it is there for, in place of
+    /// those played to it: it is listed so, or gives no sound.
+    pub fn is_note_effect(&self) -> bool {
+        self.gives_notes() && (self.kind == Kind::Notes || self.channels().1 == 0)
     }
 
     /// How many channels each of its sidechains has.

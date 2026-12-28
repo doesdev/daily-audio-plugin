@@ -4,7 +4,7 @@ use super::editor;
 use super::host::{Host, WHO, Who};
 use super::library::said;
 use super::runs::{Events, Runs, Tongue};
-use crate::held::{Asked, Holds, Owned, Setting};
+use crate::held::{Asked, Holds, Kind, Owned, Setting};
 use crate::runs::{Moved, Plays, Shape};
 use crate::{Refused, marks, words};
 use clap_sys::ext::audio_ports::*;
@@ -96,9 +96,9 @@ impl Held {
         Ok(held)
     }
 
-    pub fn is_listed_an_instrument(&self) -> bool {
+    pub fn listed_as(&self) -> Kind {
         let words = unsafe { self.raw().desc.as_ref() };
-        words.is_some_and(|words| unsafe { said(words) }.is_instrument())
+        words.map_or(Kind::Other, |words| unsafe { said(words) }.kind())
     }
 
     fn made(&self) -> &Made {
@@ -142,14 +142,22 @@ impl Held {
         let ins = ports(true);
         // An effect whose maker forgot to say which is the main one has
         // it first all the same.
-        let no_main = ins.first().is_some_and(|(_, main)| !main) && self.is_listed_an_instrument();
+        let no_main =
+            ins.first().is_some_and(|(_, main)| !main) && self.listed_as() == Kind::Instrument;
         let channels = |ports: Vec<(usize, bool)>| ports.into_iter().map(|(n, _)| n).collect();
         Shape {
             ins: channels(ins),
             outs: channels(ports(false)),
             midi,
+            notes: self.gives_notes(),
             no_main,
         }
+    }
+
+    fn gives_notes(&self) -> bool {
+        let ext = self.extension::<clap_plugin_note_ports>(CLAP_EXT_NOTE_PORTS);
+        let count = ext.and_then(|ext| ext.count);
+        count.is_some_and(|count| unsafe { count(self.at(), false) } > 0)
     }
 
     // How it is told of notes, if it can be. Three bytes say more than

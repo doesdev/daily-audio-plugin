@@ -16,6 +16,13 @@ const pointsOf = (points) => Object.fromEntries(
         [stands, BELL], [on, 1]]
     : [[on, 0]]))
 
+// How wide it was, how wide in its lows and what those are under. A room
+// kept from before that was read is as wide as may be.
+const WHOLE = [100, 100, 300]
+const breadthOf = ({ breadth = WHOLE }) => Object.fromEntries(
+  ['breadth', 'breadth_lows', 'breadth_under'].map((key, i) =>
+    [key, breadth[i]]))
+
 // Every setting that makes the room ring as that one did with nothing of
 // the recording in it, by its key and in its own terms. `bands` give what comes out of ours the tone of
 // theirs, and `rows` is every setting there is: the equaliser after the
@@ -33,6 +40,7 @@ export const settingsFor = (now, bands, rows) => {
     ...cleared,
     ...placed,
     ...Object.entries(pointsOf(now.points)),
+    ...Object.entries(breadthOf(now)),
     ['echoes', 0],
     ['size', now.size],
     ['distance', now.distance],
@@ -46,8 +54,9 @@ export const settingsFor = (now, bands, rows) => {
 // And those that begin it with the recording's own first echoes, kept in
 // place `at` of the few there are, and have our room follow them. The
 // tone comes with the echoes, so the equaliser is the person's own.
-export const echoedFor = ({ echoed }, at) => ({
+export const echoedFor = ({ echoed, breadth }, at) => ({
   ...pointsOf(echoed.points),
+  ...breadthOf({ breadth }),
   echoes: at + 1,
   size: echoed.size,
   distance: 100,

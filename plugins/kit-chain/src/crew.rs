@@ -12,7 +12,7 @@ use crate::guests::{Beside, Seen};
 use crate::layout::{Hears, Item, Layout, Parted, Split, Step, Which};
 use crate::notes::Score;
 use crate::parts::{Kind, Parter};
-use crate::plan::{Joint, Place, Plan, SEATS, Seated};
+use crate::plan::{Gives, Joint, Place, Plan, SEATS, Seated, Source};
 use crate::player::{Held as Grip, Moves, Player, Wide};
 use crate::river::{self, Part};
 use crate::stage::{Change, Ends, Post, Ring, Seat, Song, Stage, Who, back_for, warm};
@@ -144,6 +144,8 @@ struct Taken {
     late: usize,
     came: Option<Arc<Ring>>,
     went: Vec<Arc<Ring>>,
+    // What it plays of its own.
+    voice: Option<Arc<Score>>,
 }
 
 enum Does {
@@ -180,6 +182,7 @@ struct Warm {
     plan: Plan,
     comes: Vec<(usize, Seat)>,
     rings: Vec<(usize, Vec<Arc<Ring>>)>,
+    voices: Vec<(usize, Arc<Score>)>,
     input: Arc<Ring>,
     key: Arc<Ring>,
     score: Arc<Score>,
@@ -218,7 +221,14 @@ impl Warm {
                 ..Song::default()
             };
             let span = (self.heard, to);
-            let score = &self.score;
+            let (host, voices) = (&self.score, &self.voices);
+            let score = |from: Source| match from {
+                Source::Host => Some(&**host),
+                Source::Seat(seat) => {
+                    let theirs = voices.iter().find(|(has, _)| *has == seat);
+                    theirs.map(|(_, score)| &**score)
+                }
+            };
             warm(
                 &self.plan,
                 &mut self.comes,
@@ -261,7 +271,7 @@ pub struct Crew {
     // heard, and as it was sent.
     plan: Plan,
     sent: Plan,
-    placed: (Vec<Place>, [Option<Joint>; SEATS]),
+    placed: Wanted,
     // How late the host has been told it is.
     told: usize,
     // Whether the host is to start it again before the next change.
@@ -290,6 +300,10 @@ pub struct Crew {
     copiers: Option<Copiers>,
 }
 
+// The places of a chain, what each sidechain hears, and what is heard
+// after each of the notes it plays.
+type Wanted = (Vec<Place>, [Option<Joint>; SEATS], [Gives; SEATS]);
+
 /// How each step is copied for a test of it alone.
 pub type Copiers = Box<dyn Fn(u32) -> Copier>;
 
@@ -316,7 +330,7 @@ impl Crew {
             seats: std::array::from_fn(|_| None),
             plan: Plan::default(),
             sent: Plan::default(),
-            placed: (Vec::new(), [None; SEATS]),
+            placed: (Vec::new(), [None; SEATS], [Gives::Nothing; SEATS]),
             told: 0,
             waits: false,
             turns: VecDeque::new(),
@@ -513,13 +527,18 @@ impl Crew {
         }
     }
 
+    // Whether it is left out for having given what was not sound.
+    fn is_out(&self, key: u32) -> bool {
+        self.taken(key).is_some_and(|taken| match &taken.does {
+            Does::Holds { levers, .. } => levers.is_out(),
+            Does::Parts(..) => false,
+        })
+    }
+
     /// How a step stands, or `None` where there is no such step.
     pub fn stands(&self, key: u32) -> Option<Stands> {
         self.layout.step(key)?;
-        let out = self.taken(key).is_some_and(|taken| match &taken.does {
-            Does::Holds { levers, .. } => levers.is_out(),
-            Does::Parts(..) => false,
-        });
+        let out = self.is_out(key);
         Some(match self.troubles.get(&key) {
             Some(why) => Stands::Not(why.clone()),
             None if out => Stands::Not("What it gave was not sound, so it is left out".into()),
@@ -676,6 +695,17 @@ impl Crew {
         self.with(key, Held::takes_notes) == Some(true)
     }
 
+    /// What is heard after a step of the notes it plays, unless a person
+    /// says otherwise. `None` for one that plays none.
+    pub fn gives(&self, key: u32) -> Option<Gives> {
+        self.with(key, |held| {
+            held.gives_notes().then(|| match held.is_note_effect() {
+                true => Gives::Instead,
+                false => Gives::Nothing,
+            })
+        })?
+    }
+
     /// What a step calls one of its settings that a Hand has hold of.
     pub fn title(&self, key: u32, id: u32) -> Option<&str> {
         self.titles.get(&(key, id)).map(String::as_str)
@@ -787,9 +817,18 @@ impl Crew {
         (fits && taken.plays).then_some(seat)
     }
 
-    fn wanted(&self) -> (Vec<Place>, [Option<Joint>; SEATS]) {
+    fn wanted(&self) -> Wanted {
         let mut keys = [None; SEATS];
+        let mut gives = [Gives::Nothing; SEATS];
         for step in self.layout.steps() {
+            // One that is off is gone by, by notes as by the sound.
+            if let Some(seat) = self.seat(step.key)
+                && let Some(usual) = self.gives(step.key)
+                && step.wear.on
+                && !self.is_out(step.key)
+            {
+                gives[seat] = step.gives.unwrap_or(usual);
+            }
             let has_one = self.with(step.key, |held| !held.keys().is_empty());
             if let Some(seat) = self.seat(step.key)
                 && has_one == Some(true)
@@ -801,7 +840,7 @@ impl Crew {
                 });
             }
         }
-        (self.layout.places(|key| self.seat(key)), keys)
+        (self.layout.places(|key| self.seat(key)), keys, gives)
     }
 
     fn lates(&self) -> [Option<usize>; SEATS] {
@@ -843,10 +882,10 @@ impl Crew {
                 // Asked once it is started: that is when one may turn
                 // out to have others than it had.
                 let (ins, outs) = held.channels();
-                if outs == 0 {
+                if outs == 0 && !held.gives_notes() {
                     return Err("It gives no sound out".into());
                 }
-                let adds = held.is_instrument();
+                let adds = held.is_instrument() || outs == 0;
                 let wide = Wide {
                     ins,
                     outs,
@@ -863,7 +902,16 @@ impl Crew {
                 Who::Plays(Box::new(if adds { worn.adding() } else { worn }))
             }
         };
+        let plays = match &taken.does {
+            Does::Holds { held, .. } if held.gives_notes() => Some(held.latency() as usize),
+            _ => None,
+        };
         let made = Seat::new(who, back, block);
+        let made = match plays {
+            Some(late) => made.that_plays(late),
+            None => made,
+        };
+        taken.voice = made.voice.as_ref().map(|voice| voice.score.clone());
         taken.came = Some(made.came.clone());
         taken.went = made.went.clone();
         taken.plays = true;
@@ -889,6 +937,7 @@ impl Crew {
             late: 0,
             came: None,
             went: Vec::new(),
+            voice: None,
         });
         Some(seat)
     }
@@ -1191,16 +1240,17 @@ impl Crew {
                 taken.plays = false;
             }
         }
-        let (places, keys) = self.wanted();
+        let (places, keys, gives) = self.wanted();
         let lates = self.lates();
         let seated = std::array::from_fn(|seat| Seated {
             late: lates[seat],
             no_sooner: self.plan.arrives[seat],
             key: keys[seat],
+            gives: gives[seat],
         });
         let left = Plan::of(&places, &seated, self.plan.late);
         self.turns.push_back(turn(silent(&left), again));
-        self.placed = (places, keys);
+        self.placed = (places, keys, gives);
         self.turn();
     }
 
@@ -1222,8 +1272,8 @@ impl Crew {
             return None;
         }
         let (plan, lates) = (self.plan.clone(), self.lates());
-        let (places, keys) = &wanted;
-        let edit = Edit::of(&plan, places, &lates, keys);
+        let (places, keys, gives) = &wanted;
+        let edit = Edit::of(&plan, places, &lates, keys, gives);
         if edit.late() > self.told {
             for (seat, who) in comes {
                 drop(who);
@@ -1277,6 +1327,7 @@ impl Crew {
             late: lates[seat].filter(|_| self.seats[seat].as_ref().is_some_and(|t| t.plays)),
             no_sooner: self.plan.arrives[seat],
             key: self.placed.1[seat],
+            gives: self.placed.2[seat],
         });
         self.plan = Plan::of(&self.placed.0, &seated, self.plan.late);
         let change = Change {
@@ -1295,10 +1346,13 @@ impl Crew {
         };
         let on_stage = self.seats.iter().enumerate();
         let rings = on_stage.filter_map(|(seat, t)| Some((seat, t.as_ref()?.went.clone())));
+        let on_stage = self.seats.iter().enumerate();
+        let voices = on_stage.filter_map(|(seat, t)| Some((seat, t.as_ref()?.voice.clone()?)));
         let mut warm = Warm {
             plan: turn.plan.clone(),
             comes,
             rings: rings.collect(),
+            voices: voices.collect(),
             input: input.clone(),
             key: key.clone(),
             score: score.clone(),
@@ -1389,6 +1443,7 @@ impl Crew {
             late: lates[seat],
             no_sooner: 0,
             key: self.placed.1[seat],
+            gives: self.placed.2[seat],
         });
         self.plan = Plan::of(&self.placed.0, &seated, told);
         self.told = self.plan.late;
@@ -1436,6 +1491,7 @@ impl Crew {
             late: lates[seat],
             no_sooner: 0,
             key: self.placed.1[seat],
+            gives: self.placed.2[seat],
         });
         self.plan = Plan::of(&self.placed.0, &seated, self.told);
         let mut seats: Vec<(usize, Option<Seat>)> = (0..SEATS).map(|seat| (seat, None)).collect();
