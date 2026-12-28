@@ -145,8 +145,9 @@ pub struct Tickler {
     // Whether what a render at Best gets is what is played, as that
     // setting stood then.
     played: bool,
-    // A tank a side, each run at whatever rate the valve needs.
-    sides: [Oversampled<ValveLoop>; 2],
+    // A tank a side, each run at whatever rate the valve needs. On the
+    // heap: they are large, and are made on a stack that is the host's.
+    sides: [Box<Oversampled<ValveLoop>>; 2],
     needs: [Need; 2],
     // The sound as it came, as late as the loop, for the Mix.
     waiting: [Delay; 2],
@@ -299,7 +300,11 @@ impl Plugin for Tickler {
             soon: false,
             played: false,
             sides: std::array::from_fn(|_| {
-                Oversampled::new(48_000.0, false, ValveLoop::new(48_000.0, 1))
+                Box::new(Oversampled::new(
+                    48_000.0,
+                    false,
+                    ValveLoop::new(48_000.0, 1),
+                ))
             }),
             needs: [Need::new(48_000.0); 2],
             waiting: std::array::from_fn(|_| Delay::new(1)),
@@ -339,11 +344,11 @@ impl Plugin for Tickler {
         // Each side hears its own hiss, so two sides set alike still
         // build a little apart until Tie joins them.
         self.sides = std::array::from_fn(|side| {
-            Oversampled::new(
+            Box::new(Oversampled::new(
                 rate,
                 filters,
                 ValveLoop::new(rate, 0x9E37_79B9u32.wrapping_mul(side as u32 + 1)),
-            )
+            ))
         });
         self.needs = [Need::new(rate); 2];
         let late = self.sides[0].delay();
