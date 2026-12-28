@@ -926,7 +926,7 @@ fn turned_back(of: &[[f64; MOST]; MOST], n: usize) -> [[f64; MOST]; MOST] {
     out
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct Loss {
     gain: f64,
     used: usize,
@@ -1460,8 +1460,8 @@ struct Tone {
 const TONE_UNDER: f32 = 6.0;
 
 impl Tone {
-    // One pair for these dB at `tone_hz`.
-    fn made(db: &[f32; TONES], rate: f32) -> [Loss; 2] {
+    // One for these dB at `tone_hz`.
+    fn made(db: &[f32; TONES], rate: f32) -> Loss {
         let points: [Point; TONES] = std::array::from_fn(|k| Point {
             hz: tone_hz(k),
             secs: 1.0,
@@ -1477,15 +1477,15 @@ impl Tone {
         let mut loss = Loss::default();
         loss.set(&want, &at, &solve(&small, &want, &at), &small);
         loss.gain *= 10f64.powf(over as f64 / 20.0);
-        [loss, loss]
+        loss
     }
 
-    fn set(&mut self, db: Option<&[f32; TONES]>, rate: f32, at_once: bool) {
+    fn set(&mut self, of: Option<&FirstEchoes>, rate: f32, at_once: bool) {
         // One that was still on its way is there now.
         if self.left > 0.0 {
             self.now = self.to.take();
         }
-        self.to = db.map(|db| Self::made(db, rate));
+        self.to = of.map(|of| [of.toned().at(of.tone(), rate); 2]);
         (self.left, self.pace) = (1.0, 1000.0 / (MOVE_MS * rate));
         if at_once {
             self.left = self.pace;
@@ -1519,6 +1519,23 @@ impl Tone {
         }
         let left = self.left * self.left * (3.0 - 2.0 * self.left);
         std::array::from_fn(|ch| to[ch] + (now[ch] - to[ch]) * left)
+    }
+}
+
+/// `Tone`'s filter at the rates a room mostly runs at, worked out when
+/// a recording is read and not when it is first played: it is a tenth
+/// of a small buffer.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Toned([(f32, Loss); 2]);
+
+impl Toned {
+    pub fn new(db: &[f32; TONES]) -> Self {
+        Self([44_100.0, 48_000.0].map(|rate| (rate, Tone::made(db, rate))))
+    }
+
+    fn at(&self, db: &[f32; TONES], rate: f32) -> Loss {
+        let known = self.0.iter().find(|(at, _)| *at == rate);
+        known.map_or_else(|| Tone::made(db, rate), |(_, loss)| *loss)
     }
 }
 
@@ -1700,13 +1717,12 @@ impl Reverb {
         };
         let at_once = self.lines.fresh == 0;
         if echoes.tend(want, at_once) {
-            let tone = want.map(FirstEchoes::tone);
-            self.tone.set(tone, self.rate, at_once);
+            self.tone.set(want, self.rate, at_once);
         }
         if self.echoed != want.is_some() {
             self.echoed = want.is_some();
             if let (Some(room), None) = (self.set, &self.next) {
-                self.made(&room);
+                self.dress(&room);
                 if at_once {
                     (self.near, self.walls) = (self.near_want, self.walls_want);
                 }
@@ -1813,18 +1829,6 @@ impl Reverb {
             );
         }
         (self.wander, self.frozen) = (room.wander.clamp(0.0, 1.0), room.frozen);
-        let nearer = match room.distance.is_finite() {
-            true => 1.0 - room.distance.clamp(0.0, 1.0),
-            false => 0.0,
-        };
-        // A room with walls has their echoes near by, and not its own,
-        // and one with a recording's has neither.
-        let shape = room.shape.filter(|_| !self.echoed);
-        let echoes = match shape.is_some() || self.echoed {
-            true => 0.0,
-            false => NEAR_ECHOES * nearer,
-        };
-        self.near_want = [echoes, 1.0 - nearer * (1.0 - NEAR_ROOM)];
         self.lines
             .ask(self.secs.map(|secs| (secs * size * rate).round().max(4.0)));
         // A line loses, each time round, 60 dB times the share the
@@ -1851,6 +1855,26 @@ impl Reverb {
                 break;
             }
         }
+        self.dress(room);
+    }
+
+    // What is heard before the room itself: its own first echoes, its
+    // walls, or a recording's.
+    fn dress(&mut self, room: &Room) {
+        let size = room.size.clamp(SIZE.0, SIZE.1);
+        let rate = self.rate;
+        let nearer = match room.distance.is_finite() {
+            true => 1.0 - room.distance.clamp(0.0, 1.0),
+            false => 0.0,
+        };
+        // A room with walls has their echoes near by, and not its own,
+        // and one with a recording's has neither.
+        let shape = room.shape.filter(|_| !self.echoed);
+        let echoes = match shape.is_some() || self.echoed {
+            true => 0.0,
+            false => NEAR_ECHOES * nearer,
+        };
+        self.near_want = [echoes, 1.0 - nearer * (1.0 - NEAR_ROOM)];
         let plan = shape.map(|shape| Plan::of(shape, size, 1.0 - nearer));
         self.walls_want = match room.walls.is_finite() {
             true => room.walls.clamp(0.0, MOST_WALLS),

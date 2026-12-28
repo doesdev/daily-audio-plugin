@@ -52,7 +52,7 @@ They are made from what is written about such things and what a plate's sums say
 
 **Begun with its own echoes.** The first fifth of a second says which room it is, and no setting of ours comes near it: a plain stone room worked out by mirrors, with flat walls and nothing in it, was 17 dB out moment by moment. So `Echoed` has that part as it was recorded (`FirstEchoes`), for `Reverb::set_echoes` to play in the place of walls, and a room to go with it. `docs/decisions/0028-what-is-kept-of-a-recorded-room.md` has what is kept and why.
 
-- **The echoes** begin 2.5 ms after the first arrival, so that the sound itself is not among them. Each is played by transform with its first part summed as it is, so nothing is late. They are heard as recorded at any rate, and changed for others with no click.
+- **The echoes** begin 2.5 ms after the first arrival, so that the sound itself is not among them. Each is played by transform with its first part summed as it is, so nothing is late. What has to be worked out for that is worked out as it plays, each part before its echo is due, so a song that has just been opened begins with them and no block pays for them all. They are heard as recorded at any rate, and changed for others with no click.
 - **The tail** is set to be as loud at each of nine octaves as the recording is from 150 ms on, by a filter on the way into the room, and its times are mended with the two heard together.
 - **Where the one gives way to the other** is not a moment. Ours, rung alone, says what share of its own fall it has gathered at each moment, and the recording what share it still stands over the fall it settles to; the echoes are turned down by the one, held up by the other, and gone by 200 ms.
 
@@ -68,7 +68,7 @@ How far off it is, moment by moment in every octave over the first 0.4 s, with e
 
 The times are as near either way. The last two have no echoes to tell apart, so there is little to gain.
 
-A sweep that has not been made into an impulse response, music and hiss are told from a room and turned down: in a room every pitch begins together and falls. It allocates and takes three to six seconds, so it is for a thread of a side's own, and `likeness_while` stops it when the plugin is closed.
+A sweep that has not been made into an impulse response, music and hiss are told from a room and turned down: in a room every pitch begins together and falls. It allocates and takes two to four seconds, so it is for a thread of a side's own, and `likeness_while` stops it when the plugin is closed.
 
 ## What it is measured by
 

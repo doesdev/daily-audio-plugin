@@ -10,7 +10,9 @@
 //! more than one.
 
 use crate::bands::{BETA, Bands, bessel};
+use crate::reverb::Toned;
 use std::f64::consts::PI;
+use std::sync::OnceLock;
 
 /// The rate they are kept at.
 pub const ECHOES_RATE: f32 = 48_000.0;
@@ -43,6 +45,7 @@ pub struct FirstEchoes {
     tone: [f32; TONES],
     // One number for all of it, by which another is told from it.
     mark: u64,
+    toned: Toned,
 }
 
 impl FirstEchoes {
@@ -67,11 +70,21 @@ impl FirstEchoes {
             });
         // Nought is none at all (`Echoes`).
         let mark = mark.max(1);
-        Some(Self { sides, tone, mark })
+        Some(Self {
+            sides,
+            toned: Toned::new(&tone),
+            tone,
+            mark,
+        })
     }
 
     pub fn sides(&self) -> [&[f32]; 2] {
         [&self.sides[0], &self.sides[1]]
+    }
+
+    // The filter for that, ready made.
+    pub(crate) fn toned(&self) -> &Toned {
+        &self.toned
     }
 
     /// In dB, at `tone_hz`.
@@ -134,49 +147,88 @@ impl FirstEchoes {
 const AROUND: usize = 32;
 const FINE: usize = 256;
 
-/// A sound read between its samples, for another rate.
+// The curve, from its middle out.
+fn curve() -> &'static [f32] {
+    static CURVE: OnceLock<Vec<f32>> = OnceLock::new();
+    CURVE.get_or_init(|| {
+        let of = |i: usize| {
+            let x = i as f64 / FINE as f64;
+            let along = (x / AROUND as f64).min(1.0);
+            let window = bessel(BETA * (1.0 - along * along).sqrt()) / bessel(BETA);
+            let turn = PI * x;
+            let sinc = if i == 0 { 1.0 } else { turn.sin() / turn };
+            (sinc * window) as f32
+        };
+        (0..=AROUND * FINE + 1).map(of).collect()
+    })
+}
+
+/// A sound read between its samples, for a rate `step` times as slow as
+/// its own, as loud a filter as it was.
 #[derive(Debug, Clone)]
 pub(crate) struct Between {
-    curve: Vec<f32>,
+    step: f64,
+    // How many samples either side are weighed: more going down in rate,
+    // since what is over the new top is left out.
+    reach: usize,
+    // The weights of all of them for a sample that falls so many
+    // `FINE`ths of the way from one to the next, one way after another.
+    weights: Vec<f32>,
 }
 
 impl Between {
-    pub fn new() -> Self {
-        let curve = (0..=AROUND * FINE + 1)
-            .map(|i| {
-                let x = i as f64 / FINE as f64;
-                let along = (x / AROUND as f64).min(1.0);
-                let window = bessel(BETA * (1.0 - along * along).sqrt()) / bessel(BETA);
-                let turn = PI * x;
-                let sinc = if i == 0 { 1.0 } else { turn.sin() / turn };
-                (sinc * window) as f32
-            })
-            .collect();
-        Self { curve }
-    }
-
-    /// `sound` where sample `n` is at a rate `step` times as slow as its
-    /// own, as loud a filter as it was.
-    pub fn at(&self, sound: &[f32], n: usize, step: f64) -> f32 {
-        if step == 1.0 {
-            return sound.get(n).copied().unwrap_or(0.0);
-        }
-        // Going down in rate, what is over the new top is left out.
+    pub fn new(step: f64) -> Self {
         let wide = step.max(1.0);
-        let at = n as f64 * step;
-        let reach = AROUND as f64 * wide;
-        let from = (at - reach).ceil().max(0.0) as usize;
-        let to = ((at + reach).floor() as usize + 1).min(sound.len());
-        let mut sum = 0.0;
-        for (i, x) in sound.iter().enumerate().take(to).skip(from) {
-            let along = ((i as f64 - at).abs() / wide) as f32 * FINE as f32;
-            let k = along as usize;
-            let (a, b) = (self.curve[k], self.curve[k + 1]);
-            sum += x * (a + (b - a) * (along - k as f32));
-        }
+        let reach = (AROUND as f64 * wide).ceil() as usize;
+        let curve = curve();
         // A filter's taps are each worth as long as a sample is, and one
         // that keeps out the top is a sum over that many more.
-        sum * (step / wide) as f32
+        let each = (step / wide) as f32;
+        let weights = (0..=FINE)
+            .flat_map(|k| (0..2 * reach).map(move |i| (k, i)))
+            .map(|(k, i)| {
+                let from = i as f64 - (reach - 1) as f64 - k as f64 / FINE as f64;
+                let along = from.abs() / wide * FINE as f64;
+                let at = along as usize;
+                match at < AROUND * FINE {
+                    true => {
+                        let (a, b) = (curve[at], curve[at + 1]);
+                        each * (a + (b - a) * (along - at as f64) as f32)
+                    }
+                    false => 0.0,
+                }
+            })
+            .collect();
+        Self {
+            step,
+            reach,
+            weights,
+        }
+    }
+
+    /// Sample `n` at that rate.
+    pub fn at(&self, sound: &[f32], n: usize) -> f32 {
+        if self.step == 1.0 {
+            return sound.get(n).copied().unwrap_or(0.0);
+        }
+        let at = n as f64 * self.step;
+        let base = at as usize;
+        let past = (at - base as f64) * FINE as f64;
+        let (k, share) = (past as usize, past.fract() as f32);
+        let many = 2 * self.reach;
+        // The first that is weighed, and how many are before there is
+        // any sound.
+        let from = (base + 1).saturating_sub(self.reach);
+        let before = self.reach.saturating_sub(base + 1);
+        let Some(sound) = sound.get(from..) else {
+            return 0.0;
+        };
+        let row = |k: usize| &self.weights[k * many + before..(k + 1) * many];
+        let mut sum = 0.0;
+        for ((x, a), b) in sound.iter().zip(row(k)).zip(row(k + 1)) {
+            sum += x * (a + (b - a) * share);
+        }
+        sum
     }
 }
 
@@ -189,15 +241,39 @@ const AT_A_GO: (usize, usize) = (64, 4096);
 // click.
 const LET_IN_MS: f32 = 30.0;
 
+// How many times a room halves the rate of its host, at the most.
+const HALVINGS: usize = 4;
+
+// How many of their samples go by in one at `rate`.
+fn step_of(rate: f32) -> f64 {
+    (ECHOES_RATE / rate) as f64
+}
+
+// How far those in use while they are worked out have got: whose are
+// next, how many there are of them, and how many samples until more are
+// due.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Early {
+    side: usize,
+    given: usize,
+    due: usize,
+}
+
 /// Plays one `FirstEchoes`, or none.
 pub(crate) struct Echoes {
     rate: f32,
     engines: [Bands; 2],
-    between: Between,
+    // For each rate it can be at.
+    between: Vec<Between>,
+    // The ones being worked out, as they are kept.
+    own: [Vec<f32>; 2],
     // The mark of the ones in use or being crossed to, nought for none,
     // and of those being worked out with how far that has got.
     has: u64,
     making: Option<(u64, usize)>,
+    // Those in use from the first sample on, while the rest of them is
+    // still worked out.
+    early: Option<Early>,
     // Whether there is anything to run for, and whether anything has
     // been heard since a reset.
     on: bool,
@@ -214,18 +290,25 @@ impl Echoes {
         // An engine reaches twice what it is told.
         let ms = (500.0 * ECHOES_LONGEST_S).ceil() as u32;
         let engine = || Bands::shaped(highest_rate, ms, |_| 0.0);
-        Self {
+        let mut echoes = Self {
             rate: highest_rate,
             engines: [engine(), engine()],
-            between: Between::new(),
+            between: (0..=HALVINGS)
+                .map(|k| Between::new(step_of(highest_rate / (1 << k) as f32)))
+                .collect(),
+            // Written to now, so that the memory is there.
+            own: [0, 1].map(|_| vec![0.0; LONGEST]),
             has: 0,
             making: None,
+            early: None,
             on: false,
             fresh: true,
             played: 0,
             open: 1.0,
             opens: 1000.0 / (LET_IN_MS * highest_rate),
-        }
+        };
+        echoes.apart();
+        echoes
     }
 
     /// Another rate, no higher than it was made for: what it had is to
@@ -239,6 +322,7 @@ impl Echoes {
         self.reset();
         // Not a mark that anything has.
         (self.has, self.making, self.on) = (u64::MAX, None, false);
+        self.early = None;
     }
 
     pub fn reset(&mut self) {
@@ -246,7 +330,16 @@ impl Echoes {
             return;
         }
         self.engines.iter_mut().for_each(Bands::reset);
+        self.apart();
         (self.fresh, self.open) = (true, 1.0);
+    }
+
+    // The right half a small block behind the left, so that no block of
+    // sound has the sums of both to do.
+    fn apart(&mut self) {
+        for _ in 0..self.engines[1].smallest() / 2 {
+            self.engines[1].next(0, 0.0, 0.0);
+        }
     }
 
     pub fn is_on(&self) -> bool {
@@ -266,14 +359,33 @@ impl Echoes {
             if mark == 0 && self.on && self.engines.iter().all(Bands::has_landed) {
                 self.on = false;
                 self.engines.iter_mut().for_each(Bands::reset);
+                self.apart();
             }
             return false;
         }
         if at_once {
-            self.fill(want, 0, self.engines[0].reach());
-            self.engines.iter_mut().for_each(Bands::reshape_now);
             (self.has, self.making, self.on) = (mark, None, mark != 0);
+            self.early = None;
+            match want {
+                Some(want) => {
+                    self.take(want);
+                    self.engines.iter_mut().for_each(Bands::reshape_early);
+                    let many = self.engines[0].smallest();
+                    self.more_early(0, 0, many);
+                    self.more_early(1, 0, many);
+                    // The right is half a block on, and is wanted first.
+                    self.early = self.early.map(|early| Early {
+                        side: 1,
+                        given: many,
+                        ..early
+                    });
+                }
+                None => self.engines.iter_mut().for_each(Bands::reshape_to_none),
+            }
             return true;
+        }
+        if self.early.is_some() {
+            return false;
         }
         let from = match self.making {
             Some((making, at)) if making == mark => at,
@@ -290,7 +402,14 @@ impl Echoes {
         if !self.on {
             (self.on, self.open) = (true, 0.0);
         }
-        self.fill(want, from, many);
+        if from == 0 {
+            match want {
+                Some(want) => self.take(want),
+                None => self.own.iter_mut().for_each(Vec::clear),
+            }
+        }
+        self.fill(0, from, many);
+        self.fill(1, from, many);
         let at = from + many;
         if at < self.engines[0].reach() {
             self.making = Some((mark, at));
@@ -301,19 +420,45 @@ impl Echoes {
         true
     }
 
-    // Taps `from` on, `many` of them, at the rate it runs at.
-    fn fill(&mut self, want: Option<&FirstEchoes>, from: usize, many: usize) {
-        let step = (ECHOES_RATE / self.rate) as f64;
-        for (ch, engine) in self.engines.iter_mut().enumerate() {
-            for first in (from..from + many).step_by(64) {
-                let taps: [f32; 64] = std::array::from_fn(|i| {
-                    want.map_or(0.0, |want| {
-                        self.between.at(&want.sides[ch], first + i, step)
-                    })
-                });
-                engine.reshape_fill_late(first, &taps[..(from + many - first).min(64)]);
-            }
+    fn take(&mut self, want: &FirstEchoes) {
+        for (own, side) in self.own.iter_mut().zip(&want.sides) {
+            own.clear();
+            own.extend_from_slice(side);
         }
+    }
+
+    // One side's taps `from` on, `many` of them, at the rate it runs at.
+    fn fill(&mut self, side: usize, from: usize, many: usize) {
+        let step = step_of(self.rate);
+        // One it was not made for is as near as there is.
+        let Some(between) = self
+            .between
+            .iter()
+            .min_by(|a, b| (a.step - step).abs().total_cmp(&(b.step - step).abs()))
+        else {
+            return;
+        };
+        let (own, engine) = (&self.own[side], &mut self.engines[side]);
+        for first in (from..from + many).step_by(64) {
+            let taps: [f32; 64] = std::array::from_fn(|i| between.at(own, first + i));
+            engine.reshape_fill_late(first, &taps[..(from + many - first).min(64)]);
+        }
+    }
+
+    // The next of those in use already, each before its echo is due: one
+    // side's, and then in a while the other's.
+    fn more_early(&mut self, side: usize, from: usize, many: usize) {
+        self.fill(side, from, many);
+        let engine = &mut self.engines[side];
+        if !engine.has_landed() {
+            engine.reshape_along(from + many);
+        }
+        let whole = self.engines.iter().all(Bands::has_landed);
+        self.early = (!whole).then_some(Early {
+            side: 1 - side,
+            given: from + if side == 0 { many } else { 0 },
+            due: self.engines[0].smallest() / 8 - 1,
+        });
     }
 
     /// A sample of each side in, and what comes back of it.
@@ -321,6 +466,15 @@ impl Echoes {
     pub fn next(&mut self, left: f32, right: f32) -> [f32; 2] {
         self.fresh = false;
         self.played += 1;
+        if let Some(early) = &mut self.early {
+            match early.due {
+                0 => {
+                    let Early { side, given, .. } = *early;
+                    self.more_early(side, given, self.engines[side].smallest());
+                }
+                _ => early.due -= 1,
+            }
+        }
         let (left, right) = match self.open < 1.0 {
             true => {
                 self.open = (self.open + self.opens).min(1.0);
@@ -430,11 +584,50 @@ mod tests {
     }
 
     #[test]
+    fn worked_out_as_it_plays_nothing_is_missed_of_a_sound_from_its_first_sample() {
+        // Whatever rate it is made for and at, and however it is cut.
+        let want = some(5, LONGEST);
+        for (highest, rate) in [
+            (48e3, 48e3),
+            (44_100.0, 44_100.0),
+            (96e3, 96e3),
+            (192e3, 48e3),
+        ] {
+            let sound: Vec<f32> = (0..(0.3 * rate) as usize).map(sung).collect();
+            let heard = |early: bool| -> Vec<f32> {
+                let mut echoes = Echoes::new(highest);
+                echoes.at_rate(rate);
+                echoes.tend(Some(&want), true);
+                if !early {
+                    // With silence before it all of it is worked out.
+                    for _ in 0..(0.3 * rate) as usize {
+                        echoes.next(0.0, 0.0);
+                    }
+                    assert_eq!(echoes.early, None);
+                    echoes.reset();
+                }
+                sound.iter().map(|x| echoes.next(*x, 0.0)[0]).collect()
+            };
+            let off = heard(true)
+                .iter()
+                .zip(heard(false))
+                .fold(0.0f32, |most, (a, b)| most.max((a - b).abs()));
+            assert!(off < 1e-6, "{highest} at {rate}: {off}");
+        }
+    }
+
+    #[test]
     fn at_any_rate_it_is_as_loud_at_every_pitch() {
         // By what it does to a tone, a thousandth of a second in.
         let want = some(11, 4800);
         let gain = |rate: f32, hz: f32| {
-            let mut echoes = Echoes::new(192_000.0);
+            // Whole, or halved once or more, as a room runs.
+            let whole = if rate % 11_025.0 == 0.0 {
+                176_400.0
+            } else {
+                192_000.0
+            };
+            let mut echoes = Echoes::new(whole);
             echoes.at_rate(rate);
             echoes.tend(Some(&want), true);
             let turn = 2.0 * PI * (hz / rate) as f64;
@@ -519,7 +712,7 @@ mod tests {
                 }
             }
         }
-        for _ in 0..400 {
+        for _ in 0..800 {
             echoes.tend(all.last(), false);
             for _ in 0..32 {
                 echoes.next(0.0, 0.0);

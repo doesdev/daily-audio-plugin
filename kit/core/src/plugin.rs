@@ -313,6 +313,8 @@ pub type Reopened = fn(&mut [f64], &Parts);
 pub struct Carries {
     /// Whether the part of this name is one, of all there are: a
     /// plugin that keeps several and plays one has only that go.
+    /// It is asked again of what went, when a preset is read back, so
+    /// whatever part it goes by has to go too.
     pub takes: fn(&str, &Parts) -> bool,
     /// What is in them, in a few words for a list of presets.
     pub words: fn(&Parts) -> String,

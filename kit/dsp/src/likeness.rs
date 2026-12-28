@@ -809,8 +809,7 @@ fn cut(theirs: &Heard, gathered: &[f64], gain: f64) -> [Vec<f32>; 2] {
         let begun = eased(secs / ARRIVAL_S - 0.5);
         begun * (1.0 - gathered).max(0.0).sqrt() * eased((last - secs) / AT_THE_END_S)
     };
-    let between = Between::new();
-    let step = theirs.rate / ECHOES_RATE as f64;
+    let between = Between::new(theirs.rate / ECHOES_RATE as f64);
     let many = ((last * ECHOES_RATE as f64) as usize).max(2);
     theirs.sides.each_ref().map(|side| {
         let short: Vec<f32> = side
@@ -819,7 +818,7 @@ fn cut(theirs: &Heard, gathered: &[f64], gain: f64) -> [Vec<f32>; 2] {
             .enumerate()
             .map(|(i, x)| (*x as f64 * gain * kept(i as f64 / theirs.rate)) as f32)
             .collect();
-        (0..many).map(|n| between.at(&short, n, step)).collect()
+        (0..many).map(|n| between.at(&short, n)).collect()
     })
 }
 
@@ -1200,12 +1199,12 @@ mod tests {
     #[test]
     fn the_echoes_are_the_same_whatever_rate_they_were_recorded_at() {
         let rung = made(&SMALL, 0.8, 12.0, -90.0, RATE);
-        let between = Between::new();
         let echoes = |rate: f32| {
             let step = (RATE / rate) as f64;
+            let between = Between::new(step);
             let sound = rung.each_ref().map(|side| {
                 (0..(0.8 * rate) as usize)
-                    .map(|n| between.at(side, n, step) / step.min(1.0) as f32)
+                    .map(|n| between.at(side, n) / step.min(1.0) as f32)
                     .collect::<Vec<f32>>()
             });
             let like = likeness([&sound[0], &sound[1]], rate, 5).unwrap();
