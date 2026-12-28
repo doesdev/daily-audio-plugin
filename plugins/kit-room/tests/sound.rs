@@ -4,8 +4,8 @@
 use kit::{Param, Plugin, Runner};
 use kit_dsp::{Decay, Plan, Point, Reverb, Room, Shape, Stands, Style, Svf};
 use kit_room::{BACK, DISTANCE, DUCK, GATE, PITCH, PLAYED, PREDELAY, RENDER, WIDE};
-use kit_room::{DECAY, FREEZE, KitRoom, MIX, OUTPUT, SHAPE, SIZE, STYLE, WALLS, WANDER};
 use kit_room::{BREADTH, POINTS, point_at};
+use kit_room::{DECAY, FREEZE, KitRoom, MIX, OUTPUT, SHAPE, SIZE, STYLE, WALLS, WANDER};
 use kit_test::signals;
 
 const RATE: f32 = 48_000.0;
