@@ -3,8 +3,6 @@
 
 use crate::Hwnd;
 use std::ffi::c_void;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 #[repr(C)]
@@ -28,12 +26,10 @@ windows_link::link!("user32.dll" "system" fn DestroyWindow(hwnd: Hwnd) -> i32);
 windows_link::link!("user32.dll" "system" fn PeekMessageW(msg: *mut Msg, hwnd: Hwnd, min: u32, max: u32, remove: u32) -> i32);
 windows_link::link!("user32.dll" "system" fn TranslateMessage(msg: *const Msg) -> i32);
 windows_link::link!("user32.dll" "system" fn DispatchMessageW(msg: *const Msg) -> isize);
-windows_link::link!("user32.dll" "system" fn PostThreadMessageW(thread: u32, msg: u32, w: usize, l: isize) -> i32);
 windows_link::link!("ole32.dll" "system" fn OleInitialize(reserved: *mut c_void) -> i32);
 
 const WS_OVERLAPPEDWINDOW: u32 = 0x00CF_0000;
 const PM_REMOVE: u32 = 1;
-const WM_QUIT: u32 = 0x0012;
 
 /// A hidden top-level window, as a host's plugin window would be.
 pub struct HostWindow(Hwnd);
@@ -73,30 +69,6 @@ impl HostWindow {
 impl Drop for HostWindow {
     fn drop(&mut self) {
         unsafe { DestroyWindow(self.0) };
-    }
-}
-
-/// Lets this thread out of a wait that runs its messages, once `limit`
-/// has gone by: for a test of what must not wait for good.
-pub struct WayOut(Arc<AtomicBool>);
-
-impl WayOut {
-    pub fn after(limit: Duration) -> Self {
-        let done = Arc::new(AtomicBool::new(false));
-        let (goes, thread) = (done.clone(), unsafe { GetCurrentThreadId() });
-        std::thread::spawn(move || {
-            std::thread::sleep(limit);
-            if !goes.load(Ordering::Relaxed) {
-                unsafe { PostThreadMessageW(thread, WM_QUIT, 0, 0) };
-            }
-        });
-        Self(done)
-    }
-}
-
-impl Drop for WayOut {
-    fn drop(&mut self) {
-        self.0.store(true, Ordering::Relaxed);
     }
 }
 

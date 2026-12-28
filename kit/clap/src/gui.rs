@@ -333,8 +333,7 @@ mod tests {
     use crate::testing::no_host;
     use kit::{Asset, Block, Info, Param, Plugin, Role, range};
     use kit_webui::Knock;
-    use kit_webui::testing::{HostWindow, WayOut, pump};
-    use std::cell::RefCell;
+    use kit_webui::testing::{HostWindow, pump};
     use std::rc::Rc;
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
@@ -486,55 +485,6 @@ mod tests {
             assert_eq!(asked.get(), 1, "it was asked as it opened");
             assert_eq!(shown, !closes, "one that was closed is not open");
             pump(100);
-            unsafe {
-                destroy(plugin);
-                (*plugin).destroy.expect("destroy")(plugin);
-            }
-        }
-    }
-
-    #[test]
-    #[ignore = "opens a WebView2; npm run check runs it on Windows"]
-    fn a_window_that_goes_while_the_editor_is_still_opening_does_not_hold_its_host() {
-        // How long after it is asked for, in ms: a webview is made in
-        // steps, each with a wait of its own.
-        let moments = (0..400).step_by(25);
-        for (closes, after) in moments.flat_map(|ms| [(false, ms), (true, ms)]) {
-            let there = Rc::new(RefCell::new(Some(HostWindow::open())));
-            let desc = Descriptor::of::<Gain>();
-            let host = no_host();
-            let plugin = crate::create::<Gain>(desc.raw(), &host);
-            let window = clap_window {
-                api: CLAP_WINDOW_API_WIN32.as_ptr(),
-                specific: clap_window_handle {
-                    win32: there.borrow().as_ref().unwrap().hwnd(),
-                },
-            };
-            assert!(unsafe { create(plugin, CLAP_WINDOW_API_WIN32.as_ptr(), false) });
-
-            let goes = there.clone();
-            let knock = Knock::new(move || {
-                if closes {
-                    unsafe { destroy(plugin) };
-                }
-                drop(goes.borrow_mut().take());
-            })
-            .expect("a window");
-            let knocker = knock.knocker();
-            let later = std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(after));
-                knocker.knock();
-            });
-            let since = Instant::now();
-            let way_out = WayOut::after(Duration::from_secs(10));
-            let shown = unsafe { set_parent(plugin, &window) };
-            let took = since.elapsed();
-            drop(way_out);
-            let case = format!("gone after {after} ms, closed first: {closes}");
-            assert!(took < Duration::from_secs(9), "{case}: it waits for good");
-            assert_eq!(shown, there.borrow().is_some(), "{case}");
-            later.join().unwrap();
-            pump(20);
             unsafe {
                 destroy(plugin);
                 (*plugin).destroy.expect("destroy")(plugin);

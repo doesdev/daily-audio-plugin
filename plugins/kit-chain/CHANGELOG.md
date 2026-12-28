@@ -7,7 +7,6 @@
 - Fixed: a host that asked the CLAP for its editor's size, or closed the editor, while it was still opening could be brought down by it.
 - Fixed: the host could go down where Kit Chain was taken out, or its song shut, while the editor of a plugin in it was still opening.
 - Fixed: Kit Chain could bring the host down when a plugin was put in it, or as a copy of the chain was made to be tried, most of all with a large plugin such as Kit Valve, which was the one that was blamed. The chain filled nearly all the room a host has for this before the host had used any of it. It takes a quarter of what it did.
-- Fixed: a host could stop answering where its window for the editor was shut while the editor was still opening.
 
 ## 0.6.1 (2026-12-27)
 

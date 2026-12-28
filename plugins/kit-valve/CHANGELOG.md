@@ -5,7 +5,6 @@
 - Lighter with Feedback turned up, for the same sound: with everything at its most it takes about a third less while playing, and a third of what it did in a render or with When playing As rendered, where at 96 kHz it could not keep up. Bias and Grid at their most are still the heaviest way to set it.
 - Fixed: one bad sample from the plugin before it left Kit Valve silent or broken until it was started again. It now carries on at once.
 - Fixed: a host that asked the CLAP for its editor's size, or closed the editor, while it was still opening could be brought down by it.
-- Fixed: a host could stop answering where its window for the editor was shut while the editor was still opening.
 - Fixed: Kit Valve could bring the host down when it was put in Kit Chain, or a copy of the chain was made to be tried. It took a third of all the room a host has for making plugins, and takes an eighth of what it did.
 
 ## 0.5.0 (2026-12-27)
