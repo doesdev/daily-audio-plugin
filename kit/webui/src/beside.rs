@@ -5,9 +5,10 @@
 //! the other writes to for as long as it is asked to, so nothing is
 //! routed and neither sounds or costs any different to the host.
 
-use crate::pitches::Pitches;
+use crate::lasting::Lasting;
+use crate::pitches::{Pitches, reach};
+use kit::Links;
 use kit::look::{HELD, Look};
-use kit::{Links, long_for};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -25,7 +26,7 @@ pub(crate) struct Beside {
     asked: Option<Instant>,
     // How much it had written, and when that was last seen to grow.
     written: Option<(u64, Instant)>,
-    sound: [Vec<f32>; 2],
+    sound: Lasting,
     levels: Vec<i32>,
     // Of its own: the two may be at rates of their own.
     pitches: Pitches,
@@ -34,8 +35,9 @@ pub(crate) struct Beside {
 impl Beside {
     /// What the page is told of the instance `uid`: who it is and, once
     /// it has answered, how loud it is at each pitch as `Pitches` has
-    /// it. `None` for nobody, which lets go of whoever it was.
-    pub(crate) fn told(&mut self, uid: u64, links: &Links) -> Option<Value> {
+    /// it, `finely` or not. `None` for nobody, which lets go of whoever
+    /// it was.
+    pub(crate) fn told(&mut self, uid: u64, links: &Links, finely: bool) -> Option<Value> {
         if uid != self.uid {
             *self = Self {
                 uid,
@@ -66,26 +68,22 @@ impl Beside {
             _ => Instant::now(),
         };
         self.written = Some((head, grew));
-        let long = long_for(rate);
+        let whole = reach(rate, finely);
         // Less than it keeps, so that what is read is not written over
-        // meanwhile: at the highest rates the oldest of it is left out.
-        let there = (long.min(HELD / 4 * 3) as u64).min(head) as usize;
-        for side in &mut self.sound {
-            side.clear();
-            side.resize(long, 0.0);
-        }
-        if grew.elapsed() < STOPS {
-            let [left, right] = &mut self.sound;
-            let whole = look.read(head - there as u64, there, |i, frame| {
-                left[long - there + i] = frame[2];
-                right[long - there + i] = frame[3];
+        // meanwhile.
+        self.sound
+            .more(head, whole, HELD / 4 * 3, |n, [left, right]| {
+                left.resize(n, 0.0);
+                right.resize(n, 0.0);
+                look.read(head - n as u64, n, |i, frame| {
+                    (left[i], right[i]) = (frame[2], frame[3]);
+                })
             });
-            // Nothing half read is shown: what it was stands.
-            if !whole && !self.levels.is_empty() {
-                return Some(json!({ "peer": who, "levels": self.levels }));
-            }
-        }
-        let [left, right] = &self.sound;
+        self.pitches.finely(finely);
+        let [left, right] = match grew.elapsed() < STOPS {
+            true => self.sound.last(whole),
+            false => [&[][..]; 2],
+        };
         self.pitches.levels(rate, left, right, &mut self.levels);
         Some(json!({ "peer": who, "levels": self.levels }))
     }

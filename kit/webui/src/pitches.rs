@@ -12,6 +12,10 @@
 //! lower in a stretch twice as long, comes down gradually and has no
 //! step in it.
 //!
+//! For who will wait for it there are two more, 0.7 and 1.4 s, read
+//! from 100 and from 50 Hz down (`finely`): there two notes a tone
+//! apart, or 5 Hz, are two.
+//!
 //! A longer stretch is not a longer transform. It is the same sound
 //! with its top taken off and every other sample left out, as often as
 //! it takes, so four short transforms do what one long one would and
@@ -34,8 +38,10 @@ pub const NONE: i32 = -1200;
 const LOWEST_HZ: f64 = 20.0;
 const SPAN: f64 = 1000.0;
 // How many lengths of stretch there are, and from what pitch up the
-// shortest is read alone.
+// shortest is read alone. And how many more there are for the lowest
+// notes read finely.
 const LENGTHS: usize = 4;
+const FINER: usize = 2;
 const QUICK_HZ: f64 = 1600.0;
 const LEAST_HALVED: f32 = 16_000.0;
 // The longest transform a stretch with its top taken off is given.
@@ -69,6 +75,7 @@ struct Step {
 
 struct Plan {
     rate: f32,
+    finely: bool,
     long: usize,
     stretches: Vec<Stretch>,
     steps: Vec<Step>,
@@ -77,6 +84,7 @@ struct Plan {
 /// Made once and kept: its tables are for one rate at a time.
 #[derive(Default)]
 pub struct Pitches {
+    finely: bool,
     plan: Option<Plan>,
     left: Vec<f32>,
     right: Vec<f32>,
@@ -85,13 +93,14 @@ pub struct Pitches {
 }
 
 impl Plan {
-    fn new(rate: f32) -> Self {
-        let long = long_for(rate);
-        let quick = long >> (LENGTHS - 1);
+    fn new(rate: f32, finely: bool) -> Self {
+        let lengths = LENGTHS + if finely { FINER } else { 0 };
+        let long = reach(rate, finely);
+        let quick = long >> (lengths - 1);
         // At a high rate the sound is halved once or twice before the
         // first of the longer stretches is read from it.
         let more = (quick / MOST).max(1).trailing_zeros() as usize;
-        let stretches: Vec<Stretch> = (0..LENGTHS)
+        let stretches: Vec<Stretch> = (0..lengths)
             .map(|k| {
                 let (size, halved) = match k {
                     0 => (quick, 0),
@@ -117,9 +126,9 @@ impl Plan {
                 let hz = edge(i as f64 + 0.5);
                 // At a rate too low to be halved without folding onto
                 // what is read, all of it is read from the first.
-                let most = if rate < LEAST_HALVED { 0 } else { LENGTHS - 1 };
+                let most = if rate < LEAST_HALVED { 0 } else { lengths - 1 };
                 let down = (QUICK_HZ / hz).log2().clamp(0.0, most as f64);
-                let from = (down as usize).min(LENGTHS - 2);
+                let from = (down as usize).min(lengths - 2);
                 let at = [from, from + 1].map(|k| {
                     let stretch = &stretches[k];
                     let own = rate as f64 / (1u32 << stretch.halved) as f64;
@@ -147,6 +156,7 @@ impl Plan {
             .collect();
         Self {
             rate,
+            finely,
             long,
             stretches,
             steps,
@@ -154,7 +164,18 @@ impl Plan {
     }
 }
 
+/// How many samples the longest stretch is at `rate`.
+pub fn reach(rate: f32, finely: bool) -> usize {
+    long_for(rate) << if finely { FINER } else { 0 }
+}
+
 impl Pitches {
+    /// Whether the lowest notes are read from more sound than the rest
+    /// from now on: `reach` says how much it then wants.
+    pub fn finely(&mut self, on: bool) {
+        self.finely = on;
+    }
+
     /// How loud the sound of `left` and `right` is at each step of
     /// pitch, in tenths of a dB under full scale, into `levels`. A
     /// tone reads its own level with both sides carrying it, and 3 dB
@@ -167,8 +188,10 @@ impl Pitches {
             levels.resize(STEPS, NONE);
             return;
         }
-        if self.plan.as_ref().is_none_or(|plan| plan.rate != rate) {
-            self.plan = Some(Plan::new(rate));
+        let finely = self.finely;
+        let stands = |plan: &Plan| plan.rate == rate && plan.finely == finely;
+        if !self.plan.as_ref().is_some_and(stands) {
+            self.plan = Some(Plan::new(rate, finely));
         }
         let Some(plan) = &mut self.plan else {
             return;
@@ -340,6 +363,35 @@ mod tests {
     }
 
     #[test]
+    fn read_finely_two_bass_notes_five_hertz_apart_are_told_apart() {
+        for rate in [44_100.0, 48_000.0, 96_000.0, 192_000.0] {
+            let turn = std::f64::consts::TAU / rate as f64;
+            let count = reach(rate, true);
+            // Lower than the picture can part without it, and higher,
+            // where it is as it was.
+            for (low, high) in [(30.0, 35.0), (40.0, 45.0), (70.0, 78.0), (400.0, 460.0)] {
+                for eighth in 0..8 {
+                    let from = eighth as f64 * std::f64::consts::FRAC_PI_4;
+                    let sound: Vec<f32> = (0..count)
+                        .map(|i| turn * i as f64)
+                        .map(|x| 0.5 * ((x * low).sin() + (x * high + from).sin()) as f32)
+                        .collect();
+                    let mut levels = Vec::new();
+                    let mut pitches = Pitches::default();
+                    pitches.finely(true);
+                    pitches.levels(rate, &sound, &sound, &mut levels);
+                    for hz in [low, high] {
+                        let level = levels[step(hz)];
+                        assert!((level + 60).abs() < 10, "{rate}, {hz} Hz: {level}");
+                    }
+                    let between = levels[step(low)..=step(high)].iter().min().unwrap();
+                    assert!(*between < -120, "{rate}, {low}, {eighth}: {between}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_tone_at_any_pitch_reads_its_own_level() {
         for rate in [44_100.0, 48_000.0, 96_000.0, 192_000.0] {
             let mut pitches = Pitches::default();
@@ -463,9 +515,11 @@ mod tests {
         if std::env::var_os("DAP_MEASURE").is_none() {
             return;
         }
-        for rate in [48_000.0, 96_000.0, 192_000.0] {
-            let (left, right) = (hiss(long_for(rate), 1), hiss(long_for(rate), 2));
+        let rates = [48_000.0, 96_000.0, 192_000.0];
+        for (rate, finely) in rates.into_iter().flat_map(|r| [(r, false), (r, true)]) {
+            let [left, right] = [1, 2].map(|seed| hiss(reach(rate, finely), seed));
             let (mut pitches, mut levels) = (Pitches::default(), Vec::new());
+            pitches.finely(finely);
             pitches.levels(rate, &left, &right, &mut levels);
             let mut took: Vec<_> = (0..400)
                 .map(|_| {
@@ -475,7 +529,10 @@ mod tests {
                 })
                 .collect();
             took.sort();
-            println!("{rate} Hz: {:?}, worst {:?}", took[200], took[399]);
+            println!(
+                "{rate} Hz, finely {finely}: {:?}, worst {:?}",
+                took[200], took[399]
+            );
         }
     }
 }

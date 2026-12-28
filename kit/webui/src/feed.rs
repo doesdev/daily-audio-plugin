@@ -3,7 +3,8 @@
 
 use crate::beside::Beside;
 use crate::bridge;
-use crate::pitches::Pitches;
+use crate::lasting::Lasting;
+use crate::pitches::{Pitches, reach};
 use crate::spread::{Spread, WIDE};
 use kit::send::Told;
 use kit::{EqSet, LONG, Scope, Spec, long_for};
@@ -393,13 +394,18 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                 let set = msg.get("set").and_then(|s| s.as_str());
                 scope.watch_eq(EqSet::ALL.into_iter().find(|one| Some(one.name()) == set));
             }
+            // Whether the lowest notes are told apart for a longer wait.
+            (Some("finely"), Some(scope), _) => {
+                let on = msg.get("on").and_then(|on| on.as_bool());
+                scope.look_finely(on == Some(true));
+            }
             // Whose sound is drawn beside this one's, or nobody's.
             (Some("beside"), Some(scope), _) => scope.stand_beside(peer.unwrap_or(0)),
             (
                 Some(
                     "learn" | "forget" | "press" | "map" | "tie" | "untie" | "alone" | "default"
                     | "rule" | "hear" | "borders" | "look-back" | "around" | "call" | "takes"
-                    | "watch" | "unwatch" | "put" | "beside",
+                    | "watch" | "unwatch" | "put" | "beside" | "finely",
                 ),
                 _,
                 _,
@@ -442,6 +448,9 @@ pub fn signal(link: ScopeLink) -> Feed {
     let pitches: RefCell<Option<Pitches>> = RefCell::new(None);
     let sides = RefCell::new(<[[Vec<f32>; 2]; 3]>::default());
     let beside = RefCell::new(Beside::default());
+    // The same three of each equaliser for as long as the lowest notes
+    // want, while they are looked at finely.
+    let lasting = RefCell::new(<[[Lasting; 3]; 3]>::default());
     // What goes into the guard for bass on the sides, and how much of it
     // had been written when it was last looked at.
     let guarded = RefCell::new((Vec::new(), Vec::new(), Vec::new()));
@@ -501,23 +510,44 @@ pub fn signal(link: ScopeLink) -> Feed {
         let mut sides = sides.borrow_mut();
         let [went_in, came_out, key] = &mut *sides;
         let rate = scope.rate();
+        let finely = scope.looks_finely();
+        let mut lasting = lasting.borrow_mut();
+        if !finely {
+            *lasting = Default::default();
+        }
         let around: Vec<_> = EqSet::ALL
             .into_iter()
             .filter(|set| scope.watches_eq(*set))
             .filter_map(|set| {
-                if !scope.heard_around(set, long_for(rate), went_in, came_out) {
+                let long = long_for(rate);
+                if !scope.heard_around_until(now, set, long, went_in, came_out) {
                     return None;
                 }
                 let mut pitches = pitches.borrow_mut();
                 let pitches = pitches.get_or_insert_with(Pitches::default);
+                pitches.finely(finely);
+                let kept = &mut lasting[set as usize];
                 // With what is on the sidechain after them, while there is
                 // anything, for a plugin that is one equaliser.
-                let keyed = set == EqSet::Main && scope.heard_key(long_for(rate), key);
+                let keyed = set == EqSet::Main && scope.heard_key_until(now, long, key);
                 let told = [Some(&*went_in), Some(&*came_out), keyed.then_some(&*key)]
                     .into_iter()
                     .flatten()
-                    .map(|[left, right]| {
+                    .zip(kept)
+                    .map(|(last, kept)| {
                         let mut levels = Vec::new();
+                        let [left, right] = match finely {
+                            false => last.each_ref().map(Vec::as_slice),
+                            true => {
+                                let whole = reach(rate, finely);
+                                kept.more(now, whole, long, |n, into| {
+                                    *into =
+                                        last.each_ref().map(|x| x[x.len().max(n) - n..].to_vec());
+                                    true
+                                });
+                                kept.last(whole)
+                            }
+                        };
                         pitches.levels(rate, left, right, &mut levels);
                         levels
                     })
@@ -527,7 +557,7 @@ pub fn signal(link: ScopeLink) -> Feed {
             .collect();
         // Let go of with no picture to be in.
         let uid = if around.is_empty() { 0 } else { scope.beside() };
-        let other = beside.borrow_mut().told(uid, &scope.links);
+        let other = beside.borrow_mut().told(uid, &scope.links, finely);
         scope.latest_wide(SHOWN, input, output, apart);
         Some(bridge::signal(
             scope.rate(),
@@ -1124,6 +1154,45 @@ mod tests {
         assert_eq!(at(&last), Some(crate::pitches::NONE as i64));
         assert!(hear(r#"{"type":"beside","peer":null}"#));
         assert_eq!(told(true), None);
+    }
+
+    #[test]
+    fn the_page_is_told_two_low_notes_apart_when_it_asks_for_them_finely() {
+        kit::send::alone();
+        let own = std::sync::Arc::new(kit::Shared::new(&Spec::of::<Halves<false>>()));
+        let link: ScopeLink = Rc::new(RefCell::new(Some(own.scope())));
+        let feed = signal(link.clone());
+        let hear = learner(Spec::of::<Halves<false>>(), link);
+        let mut ours = kit::Runner::<Halves<false>>::new(48_000.0, 512);
+        ours.watch(own.scope());
+        // 30 and 35 Hz, for longer than either way of looking wants.
+        let mut at = 0;
+        let mut plays = || {
+            let mut told = Value::Null;
+            for _ in 0..24 {
+                let sound: Vec<f32> = (at..at + 4_800)
+                    .map(|i| i as f64 * std::f64::consts::TAU / 48_000.0)
+                    .map(|x| 0.4 * ((x * 30.0).sin() + (x * 35.0).sin()) as f32)
+                    .collect();
+                at += 4_800;
+                ours.render(&[sound.clone(), sound], 4_800, 512);
+                told = serde_json::from_str(&feed().expect("a message")).unwrap();
+            }
+            told
+        };
+        // How far under the lower of the two the sound falls between
+        // them, in tenths of a dB: 30 Hz is step 9 and 35 is step 12.
+        let gap = |told: &Value| {
+            let levels = &told["around"]["eq"][1];
+            let at = |step: usize| levels[step].as_i64().expect("a level");
+            at(9).min(at(12)) - at(10).min(at(11))
+        };
+        let quick = gap(&plays());
+        assert!(hear(r#"{"type":"finely","on":true}"#));
+        let fine = gap(&plays());
+        assert!(quick < 40 && fine > 60, "{quick} and {fine}");
+        assert!(hear(r#"{"type":"finely","on":false}"#));
+        assert_eq!(gap(&plays()), quick);
     }
 
     #[test]

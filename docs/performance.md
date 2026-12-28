@@ -204,6 +204,8 @@ So it is dearer by up to twice where the plain rate did before and still does, a
 
 What the picture of an equaliser draws of the sound (`docs/eq.md`, "The sound behind the curve"), measured on 26 December 2026 in a release build on a current Windows machine that was busy with other builds, so these are on the high side. On the audio thread, copying what goes in and comes out into rings: 0.006% of a core for each equaliser at 48 kHz, with nothing allocated and nothing waited on. On the editor's thread, one reading of pitch is 0.19 to 0.25 ms at 48 kHz, 0.33 to 0.37 at 96 and 0.51 to 0.63 at 192; there are two for each picture, before and after, about thirty times a second, so about 1.2% of a core at 48 kHz while an editor is up and none otherwise. The page used to work out a coarser one itself, for the sound after alone, in 0.57 ms. The rings are 256 KB for each equaliser to 48 kHz, 512 at 96 and 1 MB at 192. An equaliser that is the whole plugin and has a sidechain has a third pair for that, half as much again, and one more reading a picture while there is sound on it.
 
+With **Lowest notes** at Fine, measured on 28 December 2026 on the same machine beside other builds, one reading is 0.31 ms at 48 kHz against 0.13 at Quick, 0.51 against 0.21 at 96 and 1.4 against 0.38 at 192, all on the editor's thread. The audio thread does nothing more. Another plugin drawn beside the sound is one more reading, and asks that plugin for the copying Kit Introspect asks of it.
+
 To see it again: `DAP_MEASURE=1 cargo test --release -p kit-webui what_a_reading -- --ignored --nocapture`.
 
 ## The full paths, played

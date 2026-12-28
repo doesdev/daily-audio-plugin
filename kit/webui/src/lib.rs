@@ -20,6 +20,7 @@ mod given;
 pub mod hosted;
 #[cfg(windows)]
 mod knock;
+mod lasting;
 pub mod listed;
 #[cfg(windows)]
 mod panel;

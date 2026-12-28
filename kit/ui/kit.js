@@ -915,6 +915,8 @@ export const PREFS = {
   // where it is; and the keys along the bottom of it.
   grain: ['Fine', 'Medium', 'Broad'],
   pace: ['Quick', 'Medium', 'Slow'],
+  // Whether its lowest notes are told apart, for a longer wait.
+  lows: ['Quick', 'Fine'],
   piano: ['Shown', 'Away'],
   // How close a limiter's picture is looked at (`limit.js`).
   zoom: ['1x', '2x', '4x'],
@@ -939,6 +941,7 @@ export const PREF_DEFAULTS = {
   before: 'Shown',
   grain: 'Fine',
   pace: 'Quick',
+  lows: 'Quick',
   piano: 'Shown',
   zoom: '1x',
   shown: 'In and out',
@@ -7665,6 +7668,8 @@ const settingsPanel = (ui) => () => {
               setPref('pace', pick)
               window.dispatchEvent(new Event('kit-touch'))
             }],
+          ['Lowest notes', 'Fine tells two a tone apart, a second later',
+            PREFS.lows, prefs.lows, (pick) => setPref('lows', pick)],
           ['Piano', 'The keys along the bottom of it', PREFS.piano,
             prefs.piano, (pick) => {
               setPref('piano', pick)
@@ -13354,6 +13359,17 @@ export const equaliser = (ui, opts = {}) => {
   const peakAt = ({ hz, db }, width, height) => [
     eqAcross(hz) * width, height * (1 - 0.8 * clamp(1 + db / SOUND_DB))
   ]
+
+  // The other end works the sound out, so it is told how finely, and
+  // each time: it may still have what an editor before this one said.
+  let lows = null
+  const tellLows = () => {
+    if (opts.sound || prefs.lows === lows) return
+    lows = prefs.lows
+    post({ type: 'finely', on: lows === 'Fine' })
+  }
+  window.addEventListener('kit-prefs', tellLows)
+  requestAnimationFrame(tellLows)
 
   // ---- the words over it: the sound held still, and one of its peaks
   // taken for a band. Ways of looking, so none of it is saved.

@@ -6033,6 +6033,20 @@ test('how fine and how quick the sound behind an equaliser is can be chosen', as
   })
 })
 
+test('the lowest notes behind an equaliser are asked for finely, and quickly again', async (assert) => {
+  const pick = (text) =>
+    ({ sel: '[data-setting="lowest-notes"] .kit-option', text })
+  await onEq([], async (tab) => {
+    await settle(tab)
+    await click(tab, '.kit-settings')
+    await click(tab, pick('Fine'))
+    await click(tab, pick('Quick'))
+    // Said as it opens too: an editor before it may have asked.
+    const asked = (await posted(tab)).filter((m) => m.type === 'finely')
+    assert.deepEqual(asked.map(({ on }) => on), [false, true, false])
+  })
+})
+
 test('the sidechain is drawn while a band that listens to it is chosen', async (assert) => {
   const said = '.kit-eq-said'
   const heard = noted(-120, -120,
