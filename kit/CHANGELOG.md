@@ -2,6 +2,12 @@
 
 What changed in the kit every plugin is built on, for whoever writes one. An entry a day, newest first. What a person using a plugin sees is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-28
+
+- **A point of a room's decay can be a notch or a shelf:** `Point.stands`. A **notch** keeps to its width however deep it goes, so one ringing pitch can be taken out and the rest left. A **shelf** rings for one time across the middle, with a step at each side. A **bell** is what every point was and still is, to the last bit. `Point::at(hz, secs)` makes one; a `Point` written out by hand now needs its `stands`.
+- **Points moved, added or taken away while a room rings no longer bang:** narrow ones thrown far could come out many times as loud as the room, for a moment. A dragged one crackles less too.
+- **A room matched to a real recording rings nearer to it:** plates came out twice as long as they were, for the hiss behind them, and halls half as long again in the lows. Both are within a tenth now. `cargo run --release -p kit-dsp --example likened -- FILE...` says how near any recording comes.
+
 ## 2026-12-27
 
 - **A room set to ring like one that was recorded:** `kit_dsp::likeness` is given an impulse response and says how to set `Reverb`: how long it rings and where the points go, how big it is, how far off, how late, and which walls if any. With it comes how loud each pitch is in the two, for an equaliser to make up (`heardAt` in `tone.js` turns that into something to match). It says no to a sweep, to music and to hiss. It takes a second or two, on a thread of a side's own. Kit Room is the first to have it.
