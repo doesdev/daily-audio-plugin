@@ -4,7 +4,8 @@
 
 import test from 'mvt'
 import {
-  caughtAt, harmonic, heardOff, overtones, path, pullAt, ratios, settleFor
+  PARTIALS, caughtAt, harmonic, heardOff, isNote, overtones, ownRatios, path,
+  pullAt, ratios, settleFor
 } from './ladder.js'
 
 const near = (a, b, by = 1e-5) => Math.abs(a - b) < by
@@ -59,4 +60,14 @@ test('a path runs from the body\'s pitch to its rung', (assert) => {
   assert.is(run.at(-1)[1], 3)
   // The fundamental is its own rung from the start.
   assert.is(overtones(at)[0].caught, 0)
+})
+
+test('a sound\'s overtones are those the sound strikes', (assert) => {
+  // The same numbers are in tests/sound.rs.
+  const modes = Array.from({ length: 14 }, (_, k) => [3.5 - 0.25 * k, 1, 1])
+  assert.deepEqual(ownRatios(modes),
+    Array.from({ length: PARTIALS }, (_, k) => 0.75 + 0.25 * k))
+  const own = overtones({ body: BOWL, own: [[2.3, 1, 1], [1, 1, 1]], pull: 1 })
+  assert.deepEqual(own.map(({ rung }) => rung), [1, 2])
+  assert.true(isNote(1.004) && !isNote(1.1))
 })

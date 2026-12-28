@@ -1,0 +1,29 @@
+# A spike, and so in no workspace but its own: nothing here ships and
+# `npm run check` does not build it. README.md says what it found.
+[workspace]
+
+[package]
+name = "seed-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+kit = { path = "../../kit/core" }
+kit-dsp = { path = "../../kit/dsp" }
+kit-test = { path = "../../kit/test" }
+drip-feed = { path = "../../plugins/drip-feed" }
+fall-in = { path = "../../plugins/fall-in" }
+wound-bells = { path = "../../plugins/wound-bells" }
+aftersound = { path = "../../plugins/aftersound" }
+well-timed = { path = "../../plugins/well-timed" }
+quench = { path = "../../plugins/quench" }
+inrush = { path = "../../plugins/inrush" }
+kindling = { path = "../../plugins/kindling" }
+roshambo = { path = "../../plugins/roshambo" }
+
+[profile.dev]
+opt-level = 2
+
+[profile.release]
+debug = 0

@@ -4,10 +4,12 @@
 //! them, a block of a thirtieth of a second at a time, playing a
 //! phrase.
 
-use inrush::{INRUSH, Inrush, MEMORY, RELEASE, SETTLE, TOUCH};
+use inrush::{FILL, INRUSH, Inrush, LOOSE, MEMORY, OWN, RELEASE, SETTLE, TOUCH};
 use kit::level::says;
-use kit::{Event, Plugin, Runner};
+use kit::{Event, Keep, Plugin, Runner};
+use kit_sound::{Sound, card, starter, starters};
 use std::fmt::Write;
+use std::sync::Arc;
 
 const RATE: f32 = 48_000.0;
 // The page keeps a meter reading for each thirtieth of a second, and
@@ -37,10 +39,24 @@ const AGAIN: &[Note] = &[
     (3.3, 45, 100, 0.6),
 ];
 
+// A gong struck on one key after another, each left to ring.
+const GONGS: &[Note] = &[
+    (0.3, 33, 120, 3.7),
+    (1.2, 45, 95, 2.8),
+    (2.1, 52, 90, 1.9),
+    (3.0, 57, 105, 1.0),
+];
+const GONG: &str = "gong";
+
 // The `tell` steps for the last four seconds of `notes` up to `until`
 // seconds, at `settings`.
-fn tells(notes: &[Note], until: f32, settings: &[(usize, f64)]) -> String {
+fn tells(notes: &[Note], until: f32, settings: &[(usize, f64)], sound: Option<&Sound>) -> String {
     let mut runner = Runner::<Inrush>::new(RATE, BLOCK);
+    if let Some(sound) = sound {
+        let keep = Arc::new(Keep::of::<Inrush>());
+        keep.load(sound.parts());
+        runner.keep(keep);
+    }
     for &(index, plain) in settings {
         runner.params[index] = Inrush::PARAMS[index].normalized(plain);
     }
@@ -83,8 +99,8 @@ fn tells(notes: &[Note], until: f32, settings: &[(usize, f64)]) -> String {
 }
 
 fn main() -> std::fmt::Result {
-    let line = tells(LINE, 4.1, &[]);
-    let growl = tells(LINE, 4.1, &[(INRUSH, 100.0), (SETTLE, 1500.0)]);
+    let line = tells(LINE, 4.1, &[], None);
+    let growl = tells(LINE, 4.1, &[(INRUSH, 100.0), (SETTLE, 1500.0)], None);
     let again = tells(
         AGAIN,
         4.0,
@@ -94,7 +110,23 @@ fn main() -> std::fmt::Result {
             (TOUCH, 0.0),
             (RELEASE, 40.0),
         ],
+        None,
     );
+    let gong = starter(GONG).expect("one of the kit's own").sound();
+    let set = [
+        (OWN, 1.0),
+        (INRUSH, 100.0),
+        (SETTLE, 1200.0),
+        (FILL, 50.0),
+        (RELEASE, 1200.0),
+        (LOOSE, 10.0),
+    ];
+    let side = serde_json::json!(["tell", { "type": "side", "data": { "sound": {
+        "now": card(GONG, &gong), "busy": false, "starters": starters(),
+    } } }]);
+    let gongs = format!("{side},{}", tells(GONGS, 4.1, &set, Some(&gong)));
+    let gong_values =
+        r#"{"own":true,"inrush":100,"settle":1200,"fill":50,"release":1200,"loose":10}"#;
     let scenes = [
         format!(r#"{{"name":"editor","values":{{}},"steps":[{line}]}}"#),
         format!(r#"{{"name":"light","theme":"light","values":{{}},"steps":[{line}]}}"#),
@@ -121,6 +153,10 @@ fn main() -> std::fmt::Result {
         r#"{"name":"plates","theme":"light","values":{},"steps":[["click",".kit-tab:nth-child(3)"],["hover","[data-key=\"loose\"] .kit-scrub"]],"crop":[".kit-sheet"]}"#.to_string(),
         r#"{"name":"plates-dark","values":{},"steps":[["click",".kit-tab:nth-child(3)"],["hover","[data-key=\"loose\"] .kit-scrub"]],"crop":[".kit-sheet"]}"#.to_string(),
         r#"{"name":"dense","theme":"light","values":{},"steps":[["click",".kit-density"],["click",".kit-density"],["away"]]}"#.to_string(),
+        format!(r#"{{"name":"gong","values":{gong_values},"steps":[{gongs}]}}"#),
+        format!(
+            r#"{{"name":"gong-light","theme":"light","values":{gong_values},"steps":[{gongs}]}}"#
+        ),
     ];
     let mut out = String::new();
     writeln!(out, "[")?;

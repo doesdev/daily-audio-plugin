@@ -1,5 +1,9 @@
 # Kit Send: what changed
 
+## 0.5.1 (2026-12-27)
+
+- Fixed: a picture or a preset dropped on a step of the chain goes to that step alone. It was tried as a preset of Kit Send as well.
+
 ## 0.5.0 (2026-12-27)
 
 - Works between programs at different sample rates or on different devices, and is heard when the host works tracks far ahead, where it was silent.

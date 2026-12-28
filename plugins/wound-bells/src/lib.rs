@@ -10,13 +10,21 @@
 //! same coil Yoke and Henry make their bands of, here rung by a strike
 //! and heard alone. They bend, so the whole bank runs through the
 //! kit's oversampler.
+//!
+//! A key can strike a sound someone brought in instead (`own`): its
+//! coil fills the core as ever, and the sound's overtones ride on it.
+
+mod own;
 
 use kit::level::{db_to_gain, to_fraction};
-use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
+use kit::{Asset, Block, Built, Carries, Info, Param, Parts, Plugin, Rate, Role, Side};
+use kit::{list, meter, quality, range, toggle};
 use kit_dsp::{
-    Bend, COIL_FLOOR, CoilBand, CoilKind, CoilShape, Filters, Inductor, Need, Oversampled, Smooth,
-    coil_fill, coil_push,
+    Bend, COIL_FLOOR, CoilBand, CoilKind, CoilShape, Filters, Inductor, Need, Oversampled, Ringing,
+    Smooth, coil_fill, coil_push,
 };
+use kit_sound::{Sound, Sounds};
+pub use own::{Own, RIDERS, Rider};
 
 // Indexes into PARAMS, for `Block`.
 pub const BODY: usize = 0;
@@ -33,6 +41,7 @@ pub const OVERSAMPLING: usize = 10;
 pub const RENDER: usize = 11;
 pub const PLAYED: usize = 12;
 pub const FILTERS: usize = 13;
+pub const OWN: usize = 14;
 // Indexes into METERS: the level, how full the core is, then each
 // voice's bend off its key, how loud it rings, how many coils are
 // ringing, and each voice's key.
@@ -101,6 +110,15 @@ const EVEN_S: f64 = 0.003;
 // no note is filled at twice another's pitch and pumped, and quick
 // beside a strike, so a pull is heard as the note lands.
 const SWUNG_S: f64 = 0.04;
+// How fast what rides on a key's coil goes where the core takes the
+// coil, in seconds: slow beside a low note's swing, which fills the
+// core twice a turn, and quick beside a strike. And how often it is
+// turned there, in times a second.
+const RIDES_S: f64 = 0.01;
+const TURNS: f32 = 3000.0;
+// The longest anything rings, in seconds: as long as Ring goes, which
+// is what the tail a host is told is worked out from.
+const LONGEST_S: f32 = 10.0;
 // How long a partial rings against its key: the higher, the shorter,
 // as a struck body's partials do, by the root of how much higher.
 const UPPER_RINGS: f32 = 0.5;
@@ -121,6 +139,12 @@ const SPENT: f32 = 1e-12;
 // `seconds` goes each sample.
 fn eased(seconds: f64, rate: f64) -> f32 {
     (1.0 - (-1.0 / (seconds * rate)).exp()) as f32
+}
+
+// How much higher a coil rings with its core `full`: all the way full,
+// its inductance is at its least.
+fn bent_by(full: f32) -> f32 {
+    (1.0 + (1.0 / COIL_FLOOR - 1.0) * full).sqrt()
 }
 
 /// The pitch a key rings at, quietly.
@@ -152,6 +176,14 @@ struct Bank {
     wound: [bool; VOICES * PARTIALS],
     takes: [f32; VOICES * PARTIALS],
     lifts: [f32; VOICES * PARTIALS],
+    // How loud each voice's own coil is heard: a body's is whole, and a
+    // sound's is as loud as the note was in it.
+    note: [f32; VOICES],
+    // What rides on it, how full its core has been to them, and how
+    // many samples until they are turned again.
+    riding: [Ringing; VOICES],
+    rides: [f32; VOICES],
+    until: [u32; VOICES],
     // How full each coil's core has lately been, eased.
     filled: [f32; VOICES * PARTIALS],
     // How hard each coil has lately swung its flux, as its square
@@ -168,6 +200,7 @@ struct Bank {
     // How much of the way `filled` and `swung` go each sample.
     even: f32,
     ease: f32,
+    ride: f32,
     share: f32,
     // Each voice's strike: how much of it is left, how long it is and
     // how tall, in seconds and on the coil's own scale.
@@ -193,6 +226,10 @@ impl Bank {
             wound: [false; VOICES * PARTIALS],
             takes: [0.0; VOICES * PARTIALS],
             lifts: [1.0; VOICES * PARTIALS],
+            note: [1.0; VOICES],
+            riding: [Ringing::NONE; VOICES],
+            rides: [0.0; VOICES],
+            until: [0; VOICES],
             filled: [0.0; VOICES * PARTIALS],
             swung: [0.0; VOICES * PARTIALS],
             spent: [false; VOICES * PARTIALS],
@@ -200,6 +237,7 @@ impl Bank {
             whole: false,
             even: eased(EVEN_S, rate as f64),
             ease: eased(SWUNG_S, rate as f64),
+            ride: eased(RIDES_S, rate as f64),
             share: 1.0,
             left: [0.0; VOICES],
             width: [1e-3; VOICES],
@@ -214,6 +252,8 @@ impl Bank {
 
     fn reset(&mut self) {
         self.coils.iter_mut().for_each(Inductor::reset);
+        self.riding.iter_mut().for_each(Ringing::reset);
+        self.rides = [0.0; VOICES];
         self.filled = [0.0; VOICES * PARTIALS];
         self.swung = [0.0; VOICES * PARTIALS];
         self.spent = [false; VOICES * PARTIALS];
@@ -236,6 +276,8 @@ impl Bank {
             self.spent[c] = false;
             self.heard[c] = 0.0;
         }
+        self.riding[voice] = Ringing::NONE;
+        (self.rides[voice], self.until[voice]) = (0.0, 0);
         (self.left[voice], self.last[voice]) = (0.0, 0.0);
         (self.since[voice], self.period[voice]) = (0.0, 0.0);
     }
@@ -245,6 +287,24 @@ impl Bank {
         self.left[voice] = width;
         self.width[voice] = width;
         self.tall[voice] = tall;
+    }
+
+    // What rides on voice `v`'s coil, one sample on: bent as far as the
+    // core has lately bent the coil.
+    #[inline]
+    fn ridden(&mut self, v: usize) -> f32 {
+        self.rides[v] += self.ride * (self.filled[v * PARTIALS] - self.rides[v]);
+        if !self.riding[v].is_live() {
+            return 0.0;
+        }
+        if self.until[v] == 0 {
+            let rate = self.rate as f32;
+            self.until[v] = (rate / TURNS).max(1.0) as u32;
+            self.riding[v].settle(self.whole);
+            self.riding[v].turn(bent_by(self.rides[v]), rate);
+        }
+        self.until[v] -= 1;
+        self.riding[v].ring()
     }
 
     #[inline]
@@ -319,8 +379,12 @@ impl Bank {
                     self.coils[c].reset();
                     (self.swung[c], self.heard[c]) = (0.0, 0.0);
                 }
-                voice += heard;
+                voice += match c == first {
+                    true => heard * self.note[v],
+                    false => heard,
+                };
             }
+            voice += self.ridden(v);
             self.rung[v] = self.rung[v].max(voice.abs());
             out += voice;
         }
@@ -336,7 +400,9 @@ impl Bend for Bank {
         self.rate = rate as f64;
         self.even = eased(EVEN_S, self.rate);
         self.ease = eased(SWUNG_S, self.rate);
+        self.ride = eased(RIDES_S, self.rate);
         self.coils.iter_mut().for_each(|c| c.retune(rate));
+        self.riding.iter_mut().for_each(|r| r.turn_again(rate));
     }
 }
 
@@ -348,12 +414,29 @@ struct Voice {
     released: bool,
     pedalled: bool,
     level: f32,
+    // The sound it was struck of, if it was not a body: it rings on as
+    // that whatever is brought in or taken out since.
+    own: Option<Own>,
+}
+
+// What a voice's coils and riders were last wound by.
+#[derive(Clone, Copy, PartialEq)]
+struct Winding {
+    key: u8,
+    body: usize,
+    ring: f32,
+    // The longest anything in it may ring.
+    most: f32,
+    coil: CoilShape,
+    share: f32,
 }
 
 /// The settings a strike and a block read, in their working terms.
 #[derive(Clone, Copy)]
 struct Settings {
     body: usize,
+    // The sound a key strikes in place of the body.
+    own: Option<Own>,
     ring: f32,
     mallet: f64,
     release: f32,
@@ -376,6 +459,7 @@ pub struct WoundBells {
     auto: usize,
     auto_for: Option<(usize, [u32; 4])>,
     voices: [Voice; VOICES],
+    winds: [Option<Winding>; VOICES],
     sustain: bool,
     output: Smooth,
     full: f32,
@@ -385,6 +469,7 @@ impl WoundBells {
     fn settings(block: &Block) -> Settings {
         Settings {
             body: block.choice(BODY).min(BODIES.len() - 1),
+            own: (block.kept::<Option<Own>>().copied().flatten()).filter(|_| block.on(OWN)),
             ring: block.value(RING),
             mallet: block.value(MALLET) as f64 * 1e-3,
             release: block.value(RELEASE),
@@ -399,18 +484,35 @@ impl WoundBells {
 
     // Winds and tunes voice `v`'s coils from the settings as they stand.
     fn tune(&mut self, v: usize, s: &Settings) {
-        let voice = self.voices[v];
+        let voice = &self.voices[v];
+        let most = match voice.released {
+            true => s.release,
+            false => LONGEST_S,
+        };
+        // A sound's own coil is the key alone: the rest rides on it.
+        let body = voice.own.map_or(s.body, |_| PLAIN);
+        let winding = Winding {
+            key: voice.key,
+            body,
+            ring: s.ring,
+            most,
+            coil: s.coil,
+            share: s.share,
+        };
+        // This is asked every block, and most of them nothing has moved.
+        if self.winds[v] == Some(winding) {
+            return;
+        }
+        self.winds[v] = Some(winding);
         let key_hz = hz_of(voice.key);
-        let (times, takes) = BODIES[s.body];
+        let (times, takes) = BODIES[body];
         let highest = HIGHEST * self.rate;
+        let note = voice.own.map_or(Rider::BODY, |own| own.note);
         let amp = 10f32.powf(LIFT_DB / 40.0);
         let bands: [(bool, CoilBand, f32, f32); PARTIALS] = std::array::from_fn(|p| {
             let hz = key_hz * times[p];
             let wound = takes[p] > 0.0 && hz < highest;
-            let mut ring = s.ring / times[p].powf(UPPER_RINGS);
-            if voice.released {
-                ring = ring.min(s.release);
-            }
+            let ring = (s.ring * note.ring / times[p].powf(UPPER_RINGS)).min(most);
             // A ring falls 60 dB in `ring` seconds when the band's
             // damping is this.
             let k = 13.8 / (2.0 * std::f32::consts::PI * hz * ring);
@@ -426,8 +528,16 @@ impl WoundBells {
         });
         let coil = s.coil;
         let share = s.share;
+        let own = voice.own;
         self.bank.each(|bank| {
             bank.share = share;
+            bank.note[v] = note.gain;
+            if let Some(own) = &own {
+                own.wind(&mut bank.riding[v], key_hz, highest, |r| {
+                    (s.ring * r).min(most)
+                });
+                bank.until[v] = 0;
+            }
             for (p, (wound, band, take, lift)) in bands.iter().enumerate() {
                 let c = v * PARTIALS + p;
                 if bank.wound[c] && !wound {
@@ -448,10 +558,12 @@ impl WoundBells {
     // along its swing; only a setting moved does it.
     fn auto_rate(&mut self, s: &Settings) -> usize {
         let held = [s.coil.drive, s.coil.size, s.coil.iron, s.share].map(f32::to_bits);
-        if self.auto_for == Some((s.body, held)) {
+        // What rides on a coil bends nothing, and wants no rate.
+        let body = s.own.map_or(s.body, |_| PLAIN);
+        if self.auto_for == Some((body, held)) {
             return self.auto;
         }
-        let (times, takes) = BODIES[s.body];
+        let (times, takes) = BODIES[body];
         let highest = HIGHEST * self.rate;
         let mut log2 = 0;
         for key in LOWEST_KEY..=HIGHEST_KEY {
@@ -465,11 +577,11 @@ impl WoundBells {
                 let push = coil_push(&s.coil, hz as f64) as f32;
                 let reach = STRIKE as f32 * push * (1.0 + s.share);
                 let full = coil_fill(reach, s.coil.iron);
-                let bent = hz * (1.0 + (1.0 / COIL_FLOOR - 1.0) * full).sqrt();
+                let bent = hz * bent_by(full);
                 log2 = log2.max(Need::wanted(self.rate, reach, bent.min(highest)));
             }
         }
-        self.auto_for = Some((s.body, held));
+        self.auto_for = Some((body, held));
         self.auto = log2;
         log2
     }
@@ -518,9 +630,12 @@ impl WoundBells {
         };
         let v = same.or_else(free).unwrap_or_else(quietest);
         // A key struck again strikes its own coils again, ringing as
-        // they are; a voice taken from another key starts empty.
-        if self.voices[v].key != key || !self.voices[v].sounding {
+        // they are; a voice taken from another key, or struck
+        // of something else, starts empty.
+        let was = &self.voices[v];
+        if was.key != key || !was.sounding || was.own != s.own {
             self.bank.each(|bank| bank.quiet(v));
+            self.winds[v] = None;
         }
         let velocity = velocity as f32 / 127.0;
         self.voices[v] = Voice {
@@ -529,6 +644,7 @@ impl WoundBells {
             released: false,
             pedalled: false,
             level: velocity,
+            own: s.own,
         };
         self.tune(v, s);
         // The strike's height, for the key's coil to swing to the
@@ -540,7 +656,15 @@ impl WoundBells {
         let reaches = mallet_reaches(hz, width).max(1.0 / MOST_MADE_UP);
         let area = 2.0 / std::f64::consts::PI * width;
         let tall = STRIKE * velocity as f64 / (2.0 * std::f64::consts::PI * hz * area * reaches);
-        self.bank.each(|bank| bank.strike(v, tall, width));
+        // A sound's overtones are struck as hard as the coil comes to
+        // swing: less than the velocity only where a long mallet was not
+        // made up for whole.
+        let made = mallet_reaches(hz, width) / reaches;
+        let rides = STRIKE as f32 * velocity * made as f32;
+        self.bank.each(|bank| {
+            bank.strike(v, tall, width);
+            own::strike(&mut bank.riding[v], rides, hz as f32, width as f32);
+        });
     }
 
     // A key let go: its coils are damped from that sample, not the
@@ -633,6 +757,8 @@ impl Plugin for WoundBells {
         // 12 to 38 are the meters'.
         kit::play_best(39),
         kit::filters(40),
+        toggle(41, "own", "Own", "Strike", false)
+            .about("Strikes the sound you bring in, in place of the body: every overtone of it, as loud and as long as it was, bent by the core as a body is"),
     ];
 
     const METERS: &'static [Param] = &[
@@ -665,6 +791,18 @@ impl Plugin for WoundBells {
         meter(38, "key8", "Key 8").fraction(),
     ];
 
+    const CARRIES: Option<Carries> = Some(kit_sound::CARRIES);
+
+    fn side() -> Option<Box<dyn Side>> {
+        Some(Box::new(Sounds::new()))
+    }
+
+    fn build(parts: &Parts) -> Option<Built> {
+        Some(Box::new(
+            Sound::kept(parts).map(|sound| Own::of(&sound.body.modes)),
+        ))
+    }
+
     const ASSETS: &'static [Asset] = &[
         ("/main.js", "text/javascript", include_str!("../ui/main.js")),
         ("/style.css", "text/css", include_str!("../ui/style.css")),
@@ -686,6 +824,7 @@ impl Plugin for WoundBells {
             auto: 0,
             auto_for: None,
             voices: [Voice::default(); VOICES],
+            winds: [None; VOICES],
             sustain: false,
             output: Smooth::new(1.0, EASE_MS, 48_000.0),
             full: 0.0,
@@ -723,6 +862,7 @@ impl Plugin for WoundBells {
         );
         self.auto_for = None;
         self.voices = [Voice::default(); VOICES];
+        self.winds = [None; VOICES];
         self.sustain = false;
         self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.full = 0.0;
@@ -741,6 +881,7 @@ impl Plugin for WoundBells {
     fn reset(&mut self) {
         self.bank.reset(Bank::reset);
         self.voices = [Voice::default(); VOICES];
+        self.winds = [None; VOICES];
         self.sustain = false;
         self.full = 0.0;
     }
@@ -790,14 +931,18 @@ impl Plugin for WoundBells {
             next_event += 1;
         }
         // What each voice rang at this block, read from the lane heard.
-        let inner = *self.bank.inner();
+        let inner = self.bank.inner();
+        let (rung, period, fullest) = (inner.rung, inner.period, inner.fullest);
+        let ringing = (0..VOICES * PARTIALS)
+            .filter(|&c| inner.wound[c] && !inner.spent[c])
+            .count();
         self.bank.each(|bank| {
             bank.rung = [0.0; VOICES];
             bank.fullest = 0.0;
         });
         for v in 0..VOICES {
             let voice = &mut self.voices[v];
-            let rung = inner.rung[v];
+            let rung = rung[v];
             if voice.sounding {
                 voice.level = rung;
                 if voice.released && rung < QUIET {
@@ -807,7 +952,7 @@ impl Plugin for WoundBells {
             }
             let (bend, ring, key) = match voice.sounding {
                 true => {
-                    let period = inner.period[v];
+                    let period = period[v];
                     let cents = match period > 0.0 {
                         true => 1200.0 * (1.0 / (period as f32 * hz_of(voice.key))).log2(),
                         false => 0.0,
@@ -823,10 +968,7 @@ impl Plugin for WoundBells {
             block.meter(KEYS_AT + v, key);
         }
         let falls = (-(block.frames() as f32) / (FILL_FALLS * self.rate)).exp();
-        self.full = inner.fullest.max(self.full * falls);
-        let ringing = (0..VOICES * PARTIALS)
-            .filter(|&c| inner.wound[c] && !inner.spent[c])
-            .count();
+        self.full = fullest.max(self.full * falls);
         block.meter(COILS, ringing as f64 / (VOICES * PARTIALS) as f64);
         block.meter(LEVEL, to_fraction(loudest));
         block.meter(CORE, self.full as f64);

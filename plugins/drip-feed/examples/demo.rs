@@ -5,11 +5,14 @@
 //! every drop falling evenly, and then with the Unrest that is shown.
 
 use drip_feed::{
-    APART, DripFeed, EIGHTH, GIVE, RATE, RING, RISE, SIXTEENTH, SPLASH, TOUCH, UNREST, WIDTH,
+    APART, DripFeed, EIGHTH, GIVE, RATE, RING, RISE, RUNG, SIXTEENTH, SLICED, SPLASH, TOUCH,
+    UNREST, VOICE, WIDTH,
 };
-use kit::{Event, Plugin, Runner, Transport};
+use kit::{Event, Keep, Plugin, Runner, Transport};
+use kit_sound::starter;
 use kit_test::wav;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 const HZ: f32 = 48_000.0;
 const BLOCK: usize = 512;
@@ -29,8 +32,13 @@ const CHORD: &[Note] = &[
 const SOFT_THEN_HARD: &[Note] = &[(0.0, 4.0, 62, 45), (4.5, 4.0, 62, 125)];
 const LOW: &[Note] = &[(0.0, 8.0, 45, 110), (0.0, 8.0, 52, 90)];
 
-fn played(settings: &[(usize, f64)], notes: &[Note]) -> [Vec<f32>; 2] {
+fn played(settings: &[(usize, f64)], notes: &[Note], sound: Option<&str>) -> [Vec<f32>; 2] {
     let mut runner = Runner::<DripFeed>::new(HZ, BLOCK);
+    if let Some(one) = sound.and_then(starter) {
+        let keep = Arc::new(Keep::of::<DripFeed>());
+        keep.load(one.sound().parts());
+        runner.keep(keep);
+    }
     for &(index, plain) in settings {
         runner.params[index] = DripFeed::PARAMS[index].normalized(plain);
     }
@@ -121,14 +129,35 @@ fn main() -> std::io::Result<()> {
         if beside {
             let mut even = settings.clone();
             even.push((UNREST, 0.0));
-            for (whole, x) in whole.iter_mut().zip(played(&even, notes)) {
+            for (whole, x) in whole.iter_mut().zip(played(&even, notes, None)) {
                 whole.extend(x);
             }
         }
-        for (whole, x) in whole.iter_mut().zip(played(&settings, notes)) {
+        for (whole, x) in whole.iter_mut().zip(played(&settings, notes, None)) {
             whole.extend(x);
         }
         let file = out.join(format!("{name}.wav"));
+        wav::write(&file, HZ as u32, &whole)?;
+        println!("{}", file.display());
+    }
+    // What the drops can be made of: the same keys as water, then as
+    // each of the kit's sounds rung, then in slices.
+    for one in &kit_sound::STARTERS {
+        let mut whole = [Vec::new(), Vec::new()];
+        for voice in [0, RUNG, SLICED] {
+            let settings = [
+                eighth,
+                (UNREST, 60.0),
+                (RING, 600.0),
+                (RISE, 0.0),
+                (VOICE, voice as f64),
+            ];
+            let made = played(&settings, SOFT_THEN_HARD, Some(one.key));
+            for (whole, x) in whole.iter_mut().zip(made) {
+                whole.extend(x);
+            }
+        }
+        let file = out.join(format!("water-then-{}.wav", one.key));
         wav::write(&file, HZ as u32, &whole)?;
         println!("{}", file.display());
     }

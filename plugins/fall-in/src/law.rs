@@ -2,6 +2,8 @@
 //! `ui/ladder.js` works the same sums for the picture, and a test on
 //! each side holds the two to the same numbers.
 
+use kit_dsp::Mode;
+
 /// Overtones a key strikes, the note itself among them.
 pub const PARTIALS: usize = 12;
 /// How much longer a strike at full force holds out at Hold's top.
@@ -48,6 +50,40 @@ pub fn ratios(body: usize) -> [f64; PARTIALS] {
             }
         }
     })
+}
+
+/// One overtone of a sound someone brought in: how loud it was, and
+/// how long it rang over how long the sound did.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Own {
+    pub ratio: f64,
+    pub gain: f64,
+    pub ring: f64,
+}
+
+/// The overtones a key strikes of a sound made of `modes`, which are in
+/// the order they are heard most of: as many of those as a key strikes,
+/// from the lowest up. Where there are fewer, the rest are silent.
+pub fn own(modes: &[Mode]) -> [Own; PARTIALS] {
+    let mut most: Vec<&Mode> = modes.iter().take(PARTIALS).collect();
+    most.sort_by(|a, b| a.ratio.total_cmp(&b.ratio));
+    std::array::from_fn(|k| match most.get(k) {
+        Some(m) => Own {
+            ratio: m.ratio,
+            gain: m.gain,
+            ring: m.ring,
+        },
+        None => Own {
+            ratio: 1.0,
+            gain: 0.0,
+            ring: 1.0,
+        },
+    })
+}
+
+/// Whether an overtone is the note itself, to half a semitone.
+pub fn is_note(ratio: f64) -> bool {
+    (ratio - 1.0).abs() < 0.03
 }
 
 /// The harmonic an overtone at `ratio` is pulled towards.

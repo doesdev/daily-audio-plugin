@@ -1,10 +1,18 @@
 //! What Fall In itself promises: written before the code that keeps
 //! each promise.
 
-use fall_in::law::{BAR, BOWL, DRUM, WIRE, caught_at, harmonic, heard_off, ratios};
-use fall_in::{BODY, DAMP, FallIn, HOLD, LOUD_AT, OFF_AT, PULL, RELEASE, SETTLE, STRAY, TOUCH};
-use kit::{Event, Param, Plugin, Runner, Transport};
+use fall_in::law::{BAR, BOWL, DRUM, PARTIALS, WIRE, caught_at, harmonic, heard_off, ratios};
+use fall_in::{
+    BODY, BRIGHT, DAMP, DECAY, FallIn, HOLD, LOUD_AT, OFF_AT, OWN, PULL, RELEASE, SETTLE, STRAY,
+    TOUCH,
+};
+use kit::{Event, Keep, Param, Plugin, Runner, Transport};
+use kit_sound::{STARTERS, Sound};
 use std::f64::consts::TAU;
+use std::sync::Arc;
+
+#[global_allocator]
+static COUNTING: kit_test::Counting = kit_test::Counting;
 
 const RATE: f32 = 48_000.0;
 const BLOCK: usize = 256;
@@ -325,4 +333,224 @@ fn the_picture_is_told_where_each_overtone_is() {
         let off = pulled.meters[OFF_AT + k] - 0.5;
         assert!(off.abs() < 1e-3, "{k}: {off}");
     }
+}
+
+// ---- a sound brought in
+
+// How tall the sound stands at `hz`, over a tenth of a second.
+fn height(x: &[f64], hz: f64, at: f64) -> f64 {
+    let run = during(x, at, at + 0.1);
+    let (mut re, mut im) = (0.0, 0.0);
+    for (j, x) in run.iter().enumerate() {
+        let window = 1.0 - (TAU * j as f64 / run.len() as f64).cos();
+        let (sn, c) = (TAU * hz * j as f64 / RATE as f64).sin_cos();
+        re += x * window * c;
+        im += x * window * sn;
+    }
+    (re * re + im * im).sqrt() / run.len() as f64
+}
+
+fn with(mut runner: Runner<FallIn>, sound: &Sound) -> Runner<FallIn> {
+    let keep = Arc::new(Keep::of::<FallIn>());
+    keep.load(sound.parts());
+    runner.keep(keep);
+    runner
+}
+
+// A second of tones that fall: each its pitch, how loud and the time
+// it takes to fall 60 dB.
+fn falling(tones: &[(f64, f64, f64)]) -> Sound {
+    let made: Vec<f64> = (0..48_000)
+        .map(|i| {
+            let t = i as f64 / 48_000.0;
+            let one = |&(hz, gain, ring): &(f64, f64, f64)| {
+                gain * (-6.907_755 * t / ring).exp() * (TAU * hz * t).sin()
+            };
+            tones.iter().map(one).sum()
+        })
+        .collect();
+    Sound::new("Made", &made).expect("a sound")
+}
+
+// On no harmonic of the first: 2.3 and 3.6 of it.
+fn odd() -> Sound {
+    falling(&[(500.0, 1.0, 1.0), (1150.0, 0.5, 0.5), (1800.0, 0.25, 1.0)])
+}
+
+// Bright and Damp where a sound keeps its own balance and its rings.
+const ITS_OWN: [(usize, f64); 3] = [(OWN, 1.0), (DAMP, 40.0), (PULL, 0.0)];
+
+#[test]
+fn own_strikes_the_body_while_there_is_no_sound() {
+    let of = |own: f64| play(&mut set(&[(OWN, own)]), &struck(100), 0.5).left;
+    assert!(of(0.0).iter().any(|x| *x != 0.0));
+    assert_eq!(of(1.0), of(0.0));
+}
+
+#[test]
+fn a_sound_changes_nothing_until_it_is_struck() {
+    let without = play(&mut set(&[]), &struck(100), 0.5).left;
+    let mut runner = with(set(&[]), &odd());
+    assert_eq!(play(&mut runner, &struck(100), 0.5).left, without);
+}
+
+#[test]
+fn a_sound_struck_has_its_own_pitches_and_levels_on_the_key() {
+    let mut runner = with(set(&ITS_OWN), &odd());
+    // As hard as a strike is that leaves Bright where it is.
+    let x = mono(&play(&mut runner, &struck(76), 1.0));
+    let first = height(&x, HZ, 0.05);
+    for (ratio, gain) in [(2.3, 0.5), (3.6, 0.25)] {
+        let heard = pitch_near(&x, ratio * HZ, 0.1);
+        assert!(
+            (heard / (ratio * HZ) - 1.0).abs() < 0.002,
+            "{ratio}: {heard} Hz"
+        );
+        let loud = 20.0 * (height(&x, ratio * HZ, 0.05) / first / gain).log10();
+        assert!(loud.abs() < 1.5, "{ratio}: {loud} dB from its own");
+    }
+}
+
+#[test]
+fn an_overtone_that_rang_half_as_long_does_when_it_is_struck() {
+    let more = [ITS_OWN.as_slice(), &[(DECAY, 2.0)]].concat();
+    let mut runner = with(set(&more), &odd());
+    let x = mono(&play(&mut runner, &struck(76), 1.2));
+    let fell = |ratio: f64| {
+        let at = |t: f64| height(&x, ratio * HZ, t);
+        20.0 * (at(0.1) / at(0.6)).log10()
+    };
+    // Half a second of a Decay of two is 15 dB of the 60.
+    for (ratio, want) in [(1.0, 15.0), (2.3, 30.0), (3.6, 15.0)] {
+        assert!(
+            (fell(ratio) - want).abs() < 1.5,
+            "{ratio}: {} dB",
+            fell(ratio)
+        );
+    }
+}
+
+#[test]
+fn a_sound_struck_falls_in_as_a_body_does() {
+    let more = [(OWN, 1.0), (PULL, 100.0), (SETTLE, 200.0), (HOLD, 0.0)];
+    let mut runner = with(set(&more), &odd());
+    let x = mono(&play(&mut runner, &struck(100), 1.5));
+    for rung in [2.0, 4.0] {
+        let heard = pitch_near(&x, rung * HZ, 1.0);
+        assert!(
+            (heard / (rung * HZ) - 1.0).abs() < 1e-3,
+            "{rung}: {heard} Hz"
+        );
+    }
+}
+
+#[test]
+fn bright_and_damp_still_shape_a_sound() {
+    let third = |more: &[(usize, f64)], at: f64| {
+        let more = [ITS_OWN.as_slice(), more].concat();
+        let x = mono(&play(&mut with(set(&more), &odd()), &struck(76), 1.0));
+        height(&x, 3.6 * HZ, at) / height(&x, HZ, at)
+    };
+    assert!(third(&[(BRIGHT, 100.0)], 0.05) > 1.5 * third(&[(BRIGHT, 20.0)], 0.05));
+    assert!(third(&[(DAMP, 0.0)], 0.8) > 1.2 * third(&[(DAMP, 100.0)], 0.8));
+}
+
+#[test]
+fn every_sound_struck_is_about_as_loud_as_a_bowl() {
+    let loud = |own: f64, sound: &Sound| {
+        let x = mono(&play(
+            &mut with(set(&[(OWN, own)]), sound),
+            &struck(100),
+            0.5,
+        ));
+        10.0 * power(during(&x, 0.01, 0.11)).log10()
+    };
+    for one in &STARTERS {
+        let sound = one.sound();
+        let by = loud(1.0, &sound) - loud(0.0, &sound);
+        println!("{}: {by:.1} dB", one.name);
+        assert!(by.abs() < 6.0, "{}: {by} dB", one.name);
+    }
+}
+
+#[test]
+fn the_page_takes_the_same_overtones_from_a_sound() {
+    // Heard most first, as a sound has them; the same numbers are in
+    // ui/test.js.
+    let mode = |ratio: f64| kit_dsp::Mode {
+        ratio,
+        gain: 1.0,
+        ring: 1.0,
+    };
+    let modes: Vec<_> = (0..14).map(|k| mode(3.5 - 0.25 * k as f64)).collect();
+    let own = fall_in::law::own(&modes);
+    assert_eq!(own.len(), PARTIALS);
+    let got = own.map(|one| one.ratio);
+    let want: [f64; PARTIALS] = std::array::from_fn(|k| 0.75 + 0.25 * k as f64);
+    assert_eq!(got, want);
+}
+
+#[test]
+fn a_note_rings_on_as_struck_when_the_sound_is_taken_out() {
+    let of = |taken: bool| {
+        let keep = Arc::new(Keep::of::<FallIn>());
+        keep.load(odd().parts());
+        let mut runner = set(&ITS_OWN);
+        runner.keep(keep.clone());
+        let mut all = play(&mut runner, &struck(100), 0.2).left;
+        if taken {
+            keep.remove(kit_sound::PART);
+        }
+        all.extend(play(&mut runner, &[], 0.3).left);
+        // The next key strikes the body, there being no sound now.
+        let next = play(&mut runner, &struck(100), 0.3).left;
+        (all, next)
+    };
+    let (kept, again) = of(false);
+    let (taken, body) = of(true);
+    assert!(kept.iter().any(|x| *x != 0.0));
+    assert_eq!(taken, kept);
+    assert_ne!(again, body);
+}
+
+// `keys` ringing at once, on a sound with as many overtones as a key
+// strikes.
+fn full(rate: f32, block: usize, keys: u8) -> Runner<FallIn> {
+    let sound = (STARTERS.iter().map(|one| one.sound()))
+        .max_by_key(|sound| sound.body.modes.len())
+        .expect("a sound");
+    assert!(sound.body.modes.len() >= PARTIALS);
+    let mut runner = Runner::<FallIn>::new(rate, block);
+    for (index, plain) in [(OWN, 1.0), (DECAY, 30.0), (STRAY, 100.0)] {
+        runner.params[index] = FallIn::PARAMS[index].normalized(plain);
+    }
+    let mut runner = with(runner, &sound);
+    for key in 0..keys {
+        let data = [ON, 36 + 2 * key, 100];
+        runner.push(Event { offset: 0, data });
+    }
+    runner
+}
+
+#[test]
+fn a_sound_struck_allocates_nothing() {
+    let mut runner = full(RATE, BLOCK, 12);
+    let mut left = 0;
+    let made = kit_test::allocations(|| {
+        for block in 0..200u32 {
+            if block % 20 == 0 {
+                let data = [ON, 40 + block as u8 / 4, 100];
+                runner.push(Event { offset: 3, data });
+            }
+            runner.run(
+                BLOCK,
+                Transport::default(),
+                |_, _, into| into.fill(0.0),
+                |_, _, from| left += from.len(),
+                |_| {},
+            );
+        }
+    });
+    assert!(left > 0);
+    assert_eq!(made, 0, "allocations or frees");
 }

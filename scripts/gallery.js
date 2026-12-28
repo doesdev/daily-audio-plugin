@@ -632,7 +632,7 @@ export const withGallery = async (fn) => {
   try {
     mkdirSync(join(site, 'kit'))
     const files = [
-      'kit.js', 'limit.js', 'sound-file.js', 'tone.js', 'page.css', 'kit.css',
+      'kit.js', 'limit.js', 'sound-file.js', 'sound.js', 'tone.js', 'page.css', 'kit.css',
       'look.css', 'fonts.css'
     ]
     files.forEach((file) =>
@@ -654,6 +654,52 @@ export const openGallery = (browser, site, scene) => {
   const url = writeScene(site, scene.name, said, scene.theme)
   return openScene(browser, `${url}?page=${scene.page ?? 'main'}`, scene, size)
 }
+
+// A sound as the side says it (`kit_sound::Sounds`): a struck glass,
+// and the kit's own.
+export const GLASS = {
+  id: 'glass',
+  name: 'Glass',
+  seconds: 1.5,
+  pitched: true,
+  root: 812,
+  ring: 1.8,
+  explained: 0.999,
+  modes: [
+    [1, 1, 1], [1.004, 0.6, 0.95], [2.331, 0.6, 0.61], [4.144, 0.4, 0.39],
+    [6.392, 0.25, 0.22], [9.004, 0.15, 0.14]
+  ],
+  shape: Array.from({ length: 160 }, (_, i) =>
+    Math.exp(-i / 42) * (0.86 + 0.14 * Math.cos(i / 4.5)))
+}
+// One cut out of a file of ten seconds: eight taps of a glass, the
+// second of them played.
+export const FILED = {
+  ...GLASS,
+  id: 'taps',
+  name: 'Taps on a glass',
+  file: {
+    seconds: 10,
+    from: 2,
+    long: 1.5,
+    shape: Array.from({ length: 960 }, (_, i) => {
+      const at = (i / 96 + 0.55) % 1.27
+      return Math.exp(-at * 4) * (0.55 + 0.4 * Math.sin(i / 130) ** 2)
+    })
+  }
+}
+export const soundTold = (more = {}) => ['tell', {
+  type: 'side',
+  data: {
+    sound: {
+      now: null,
+      busy: false,
+      starters: ['Glass', 'Gong', 'Wood', 'String', 'Voice', 'Snare']
+        .map((name) => ({ id: name.toLowerCase(), name })),
+      ...more
+    }
+  }
+}]
 
 // Ten seconds of a loud drum into a limiter, as a host says them, a
 // reading every 47 ms: what comes in on the input's meter and what goes
@@ -1556,6 +1602,42 @@ export const SCENES = [
         ]
       }]
     ]
+  },
+  // A sound brought in: none yet, one with what is in it, and one held
+  // over the editor.
+  {
+    name: 'sound-none',
+    page: 'sound',
+    steps: [soundTold(), ['click', '.kit-open-sound'], ['away']]
+  },
+  {
+    name: 'sound',
+    page: 'sound',
+    steps: [
+      soundTold({ now: GLASS }), ['click', '.kit-open-sound'], ['away']
+    ]
+  },
+  // One cut out of a longer file, which is drawn whole over it.
+  {
+    name: 'sound-file',
+    page: 'sound',
+    steps: [
+      soundTold({ now: FILED }), ['click', '.kit-open-sound'], ['away']
+    ]
+  },
+  // Its end with a hand on it.
+  {
+    name: 'sound-file-held',
+    page: 'sound',
+    steps: [
+      soundTold({ now: FILED }), ['click', '.kit-open-sound'],
+      ['pressAt', '.kit-sound-file', [0.35, 0.5], -30]
+    ]
+  },
+  {
+    name: 'sound-held',
+    page: 'sound',
+    steps: [soundTold({ now: GLASS }), ['holdFile']]
   },
   // A limiter's picture: as it opens, ten seconds long, and read at a
   // moment by pointing at it.

@@ -8,8 +8,9 @@
 
 import {
   mount, glass, header, stage, readouts, meter, picture, sheet, groups,
-  value, foot, TRAIL
+  value, flag, foot, TRAIL
 } from './kit/kit.js'
+import { soundOf, soundPick } from './kit/sound.js'
 import { FULL, SPAN, nameOf, pastFull, said, saidShort, stretchesOf } from
   './flux.js'
 
@@ -28,6 +29,10 @@ const REACH = 1.8
 const LABELS = 56
 // How far apart two names must be to stand on lines of their own.
 const ROW = 15
+// A key switched on nearer the peak than this hardly strikes a sound:
+// one let go of here brings Inrush up to where it is heard.
+const STRIKES = 50
+const WORST = 90
 
 const fontOf = () =>
   window.getComputedStyle(document.body).fontFamily || 'sans-serif'
@@ -190,10 +195,53 @@ const PRESETS = [
     name: 'Bright tight stack',
     tags: ['Guitar', 'Bright'],
     values: { stack: 6000, stack_decay: 12, loose: 0, fill: 80 }
+  },
+  {
+    name: 'Gong on the mains',
+    tags: ['Slow', 'Strong'],
+    values: {
+      own: true, inrush: 100, settle: 1200, fill: 50, release: 1200, loose: 10
+    },
+    holds: 'Gong',
+    brings: 'gong'
+  },
+  {
+    name: 'Glasses left humming',
+    tags: ['Gentle', 'Bright'],
+    values: { own: true, fill: 45, loose: 0, release: 800, ring: 150 },
+    holds: 'Glass',
+    brings: 'glass'
+  },
+  {
+    name: 'Blocks with a grudge',
+    tags: ['Percussion'],
+    values: {
+      own: true, inrush: 45, memory: 100, touch: 20, release: 60, loose: 0
+    },
+    holds: 'Wood',
+    brings: 'wood'
+  },
+  {
+    name: 'A choir over the substation',
+    tags: ['Slow'],
+    values: {
+      own: true, fill: 70, settle: 900, ring: 300, release: 900, loose: 0
+    },
+    holds: 'Voice',
+    brings: 'voice'
+  },
+  {
+    name: 'Snare with its wires loose',
+    tags: ['Percussion', 'Strong'],
+    values: {
+      own: true, fill: 85, loose: 80, stack: 3500, stack_decay: 40, release: 80
+    },
+    holds: 'Snare',
+    brings: 'snare'
   }
 ]
 
-mount((ui) => [
+const view = (ui, sound) => [
   glass(
     header(ui, { note: 'Every key switches a transformer on' }),
     stage(
@@ -217,12 +265,21 @@ mount((ui) => [
       },
       {
         name: 'Plates',
-        handles: [ui.p.stack, ui.p.stack_decay, ui.p.loose]
+        handles: [ui.p.stack, ui.p.stack_decay, ui.p.loose, ui.p.ring]
       }
     ], {
       render: (handle) => handle === ui.p.output
         ? value(handle, { ui, bipolar: true })
         : value(handle, { ui })
     }),
-    foot(ui))
-], { presets: PRESETS })
+    foot(ui, flag(ui.p.own, { ui }), soundPick(ui, sound)))
+]
+
+// A sound let go of is one to strike, and to be heard struck.
+const takes = (ui) => () => [
+  [ui.p.own, 1],
+  ...ui.p.inrush.plain < STRIKES ? [[ui.p.inrush, WORST]] : []
+]
+
+mount((ui) => view(ui, soundOf(ui, { takes: takes(ui) })),
+  { presets: PRESETS })

@@ -41,11 +41,11 @@
     },
     "character": {
       "verdict": "under",
-      "note": "The house look, and a sound none of the leaders has: notes bending each other. But four bodies of up to three partials each, where RipplerX has nine models of 64 partials and SWAM a network of resonators; no noise in the strike, no second resonator, and nobody has listened to it."
+      "note": "The house look, and a sound none of the leaders has: notes bending each other. Four bodies of up to three partials each, and a sound of a person's own with up to 24, which is as far from the bodies as whole instruments are from each other: the kit's six are 15.0 dB apart in tone on average, where the four bodies are 5.2. RipplerX has nine models of 64 partials and SWAM a network of resonators; there is no noise in the strike, no second resonator, and nobody has listened to it."
     },
     "presets": {
       "verdict": "under",
-      "note": "A handful that show what the core does. The leaders ship libraries of hundreds."
+      "note": "Eleven that show what the core does, five of them on a sound they bring. The leaders ship libraries of hundreds."
     }
   },
   "tools": {
@@ -65,6 +65,7 @@
     "dither": "An instrument starts a chain and does not end one: dither is done once, last of all, by whatever writes the file",
     "played": true,
     "send": true,
-    "sent": "What bends its notes is their own ringing on the one core, which is the instrument: there is no other sound for a sidechain to bring in"
+    "sent": "What bends its notes is their own ringing on the one core, which is the instrument: there is no other sound for a sidechain to bring in",
+    "brought": true
   }
 }

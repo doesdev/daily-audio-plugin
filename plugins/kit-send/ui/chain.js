@@ -259,9 +259,13 @@ export const chainTask = () => {
     body.querySelector('input')?.focus()
   }, 'One you describe yourself: its name, how it is set and how it looks.')
 
-  body.addEventListener('dragover', (event) => event.preventDefault())
+  body.addEventListener('dragover', (event) => {
+    event.dataTransfer.dropEffect = 'copy'
+  })
   body.addEventListener('drop', (event) => {
     event.preventDefault()
+    // The editor would try it as a preset.
+    event.stopPropagation()
     take(event.dataTransfer?.files[0])
   })
   document.addEventListener('paste', (event) => {

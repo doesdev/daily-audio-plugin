@@ -10,6 +10,8 @@ Play a chord softly and let it ring, then strike a low note hard under it: the c
 
 It plays the 88 keys of a piano, A0 to C8. Keys outside them make no sound. Eight notes ring at once; a ninth takes the quietest.
 
+What is struck can also be a sound of your own: see [Striking a sound](#striking-a-sound).
+
 ### The picture
 
 Time runs across, the last few seconds, with now at the right. Up is how far each ringing note stands off its own key: the dashed line is on its key, then a semitone sharp, then an octave. Each note is a line, heavier the louder it rings, and the notes ringing now are named at the right; names that would sit on each other share a line. A hard note starts high and comes down to the dashed line. When a loud note is struck, every line that is ringing jumps up with it.
@@ -28,9 +30,31 @@ Drag a number to change it, hold Shift for fine, double-click it to type one, or
 
 ![The dense layout](images/dense.png)
 
+### Striking a sound
+
+Let go of a sound file anywhere on the window, or press **Sound** at the foot to choose one. WAV, AIFF, FLAC, MP3, Ogg and M4A files can be read. It plays up to a second and a half, from where the sound starts.
+
+To play another part of the file, press **Sound**: the first minute of it is drawn there from end to end, with the part that is played marked. Drag that part along, or either end of it, or press where it is to begin; hold **Shift** to go finely. The arrow keys move it a hundredth of a second at a time, a thousandth with **Shift**, and where it begins and how long it is can be typed: double-click either. It is played once you let go, and each part you try is one step to undo. Only the part is kept in your project, so once the project has been closed, choose the file again to take another part of it.
+
+From then on a key strikes that sound in place of the body. Up to twenty-four overtones are found in it, and each is tuned to the key, as loud as it was and dying as soon as it did. The key's own coil fills the core as it does for a body, and all the other overtones ride on it: struck hard, the whole sound starts sharp and settles, and a loud note under it pulls it up. Where the sound has no overtone at its own note, the coil still fills the core and is not heard.
+
+![A gong brought in: a soft chord of it, lifted by a hard low note](images/gong.png)
+
+The **Own** pill at the foot goes between the two: on, a key strikes your sound; off, or with a body pressed, it strikes the body. It is switched on for you when you bring a sound in. With no sound in, it does nothing. A note already ringing goes on as it was struck.
+
+**Ring** is how long what is heard most of the sound takes to fall 60 dB, and the rest keep their lengths against it, up to ten seconds. **Mallet** at its default, 1.2 ms, leaves the sound's own balance alone, since it was struck by something once already; shorter brightens it and longer darkens it. **Release**, **Drive**, **Share** and the coil's window do what they do to a body.
+
+![The same in the light theme](images/gong-light.png)
+
+Press **Sound** to see it closer, with its note and how long it is; to choose a file; to take it out; or to have one of the six that come with Wound Bells: Glass, Gong, Wood, String, Voice and Snare. The sound that is played is kept in your project, and in a preset you save, so the file can be moved or thrown away. A preset made with no sound leaves the one you have where it is. Bringing a sound in is one step to undo, and **A** and **B** can each have their own.
+
+Five of the presets bring a sound with them: **Gong that leans on the chord**, **Glasses in one hand**, **Blocks that yelp**, **A choir pulled sharp** and **Strings over a full core**.
+
 ## The settings
 
 **Body** is what each key is: a **Bar**, whose three partials are those of a free bar, a **Bell**, with a bell's prime, tierce and nominal, a **Drum**, with a membrane's first three modes, or **Plain**, the key's own coil alone. Every partial is a coil of its own on the same core, so a key's partials bend each other too.
+
+**Own** strikes the sound you bring in, in place of the body. See [Striking a sound](#striking-a-sound).
 
 **Ring** is how long a held note takes to fall 60 dB, played quietly. Its higher partials ring shorter.
 
@@ -76,13 +100,17 @@ A character is a kind of core to start from; it sets those three. At rest puts t
 
 ## What it cannot do
 
-Its notes go up, as a coil does when its core fills; only steel dips a little first. Both sides of the stereo field get the same sound: the keys are not spread across it yet. Each key has at most three partials, and the strike is a mallet alone, with no noise of a hit and no second body for it to ring into. Bends move about as fast as a note settles: a strike lifts the others within a few hundredths of a second, not at once.
+Its notes go up, as a coil does when its core fills; only steel dips a little first. Both sides of the stereo field get the same sound: the keys are not spread across it yet. A body has at most three partials and a sound twenty-four, and the strike is a mallet alone, with no noise of a hit and no second body for it to ring into. Of a sound, only what rings is played: the hit it began with, and breath and hiss, are left out, so a snare loses its slap and a voice its words. Bends move about as fast as a note settles: a strike lifts the others within a few hundredths of a second, not at once.
 
 ## Troubleshooting
 
 **Nothing bends.** Turn Drive up, or play harder: the core only fills when a note rings loud enough.
 
 **Everything bends too far.** Turn Drive down, or lower Share so each key bends only itself.
+
+**I pressed Own and nothing changed.** There is no sound in it yet. The foot says **Sound None**: let go of a file on the window, or press it and take one of the six.
+
+**It sounds little like the file.** A sound is played as tones that fall. Bells, glasses, gongs, plucked strings and wood come back as themselves; what is mostly noise or speech does not.
 
 **A high note is quiet.** Shorten Mallet: a long mallet takes little of a high key's pitch.
 

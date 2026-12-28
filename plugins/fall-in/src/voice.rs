@@ -8,7 +8,7 @@
 //! greater than how far off it started it stands still behind its
 //! harmonic: caught. What is heard is the one turned back by the other.
 
-use crate::law::{PARTIALS, harmonic, pull_at, ratios, settle_for};
+use crate::law::{Own, PARTIALS, harmonic, is_note, pull_at, ratios, settle_for};
 use std::f64::consts::TAU;
 
 /// Below this a voice is done.
@@ -22,10 +22,18 @@ const FOLLOW_S: f64 = 0.03;
 const TOP: f64 = 0.45;
 /// How often, in samples, the phasors are put back to a length of one.
 const UNIT_EVERY: u64 = 64;
+/// Where a sound brought in keeps its own balance and its own rings:
+/// the tilt at Bright's default for a strike of middling force, and
+/// Damp's default. Either side of them the two do to it what they do to
+/// a body.
+const OWN_TILT: f64 = 1.18;
+const OWN_DAMP: f64 = 0.4;
 
 #[derive(Clone, Copy)]
 pub struct Shape {
     pub body: usize,
+    /// The sound struck in place of the body.
+    pub own: Option<[Own; PARTIALS]>,
     pub pull: f64,
     pub settle_s: f64,
     pub hold: f64,
@@ -129,30 +137,45 @@ impl Voice {
         let bright = (s.bright + 0.4 * (v - 0.6)).clamp(0.0, 1.0);
         let tilt = 2.2 * (1.0 - bright) + 0.3;
         let loud = 0.25 + 0.75 * v;
-        let ratios = ratios(s.body);
-        let total: f64 = ratios.iter().map(|r| r.powf(-tilt)).sum();
+        let ratios = match s.own {
+            Some(own) => own.map(|one| one.ratio),
+            None => ratios(s.body),
+        };
+        let weight = |k: usize| match s.own {
+            Some(own) => own[k].gain * ratios[k].max(1.0).powf(OWN_TILT - tilt),
+            None => ratios[k].powf(-tilt),
+        };
+        let damped = |ratio: f64, damp: f64| 1.0 + 0.5 * damp * (ratio - 1.0);
+        let ring_of = |k: usize| match s.own {
+            Some(own) => {
+                let ratio = ratios[k].max(1.0);
+                s.decay_s * own[k].ring * damped(ratio, OWN_DAMP) / damped(ratio, s.damp)
+            }
+            None => s.decay_s / damped(ratios[k], s.damp),
+        };
+        let total: f64 = (0..PARTIALS).map(weight).sum();
         for (k, (o, ratio)) in self.overtones.iter_mut().zip(ratios).enumerate() {
             let n = harmonic(ratio);
             // One past the top of the rate, where it is or where it is
             // pulled, is left out.
             let heard = ratio.max(n) * hz < TOP * self.rate;
             let w = TAU * n * hz / self.rate;
-            let ring_s = s.decay_s / (1.0 + 0.5 * s.damp * (ratio - 1.0));
+            let ring_s = ring_of(k);
             *o = Overtone {
                 at: (1.0, 0.0),
                 turn: (w.cos(), w.sin()),
                 lag: (1.0, 0.0),
                 off: n - ratio,
                 gain: match heard {
-                    true => loud * ratio.powf(-tilt) / total,
+                    true => loud * weight(k) / total,
                     false => 0.0,
                 },
                 fall: (-6.9 / (ring_s * self.rate)).exp(),
                 // The note itself in the middle, the rest each side by
                 // turns.
-                side: match k {
-                    0 => 0.0,
-                    _ if k % 2 == 1 => 1.0,
+                side: match k % 2 {
+                    _ if is_note(ratio) => 0.0,
+                    1 => 1.0,
                     _ => -1.0,
                 },
                 heard: -(n - ratio),

@@ -21,7 +21,7 @@
   "points": {
     "picture": {
       "verdict": "exceeds",
-      "note": "The ladder of the note's harmonics with each overtone's path onto its rung, drawn from the settings by the same rule the sound follows (a test on each side holds the two to the same numbers), how far the pull reaches about each rung, and each overtone of the last note struck where it is now, so what is caught and what never will be is seen before it is heard. Dragging it sets Settle across and Pull up. Harmor's feedback panel shows the partials going out; Chromaphone's pages describe no picture of its resonators."
+      "note": "The ladder of the note's harmonics with each overtone's path onto its rung, drawn from the settings by the same rule the sound follows (a test on each side holds the two to the same numbers), how far the pull reaches about each rung, and each overtone of the last note struck where it is now, so what is caught and what never will be is seen before it is heard. A sound brought in is drawn the same way. Dragging it sets Settle across and Pull up. Harmor's feedback panel shows the partials going out; Chromaphone's pages describe no picture of its resonators."
     },
     "precision": {
       "verdict": "meets",
@@ -45,7 +45,7 @@
     },
     "presets": {
       "verdict": "under",
-      "note": "Eight, each a different use of the pull, and a person's own are files to copy and share. Chromaphone ships over a thousand and Harmor several hundred. Next: more once a person has played it and said which they reach for."
+      "note": "Eleven, each a different use of the pull and three of them on a sound they bring, and a person's own are files to copy and share. Chromaphone ships over a thousand and Harmor several hundred. Next: more once a person has played it and said which they reach for."
     }
   },
   "tools": {
@@ -65,6 +65,7 @@
     "dither": "An instrument starts a chain and does not end one: dither is done once, last of all, by whatever writes the file",
     "played": "It makes nothing cheaper while playing, so what plays is already the whole of it",
     "send": true,
-    "sent": "What pulls each overtone is its own note: there is no sound in it that another track could stand in for"
+    "sent": "What pulls each overtone is its own note: there is no sound in it that another track could stand in for",
+    "brought": true
   }
 }

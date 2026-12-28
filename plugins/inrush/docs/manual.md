@@ -14,6 +14,8 @@ It plays the 88 keys of a piano, A0 to C8. Keys outside them make no sound. Eigh
 
 A held hum sits well under the growl it starts with, so the instrument is quiet at its defaults: turn **Output** up to taste.
 
+A sound of your own can be bolted to the iron as well: see [Striking a sound](#striking-a-sound).
+
 ### The picture
 
 Time runs across, the last few seconds, with now at the right. Up and down is each note's flux: the dashed line is the middle, and the two lines either side of it are where the core is full. Each note is a heavy line at the centre its flux swings about, with two thin lines for how far it swings either way. A note switched on at the worst moment starts with its centre high and its swing reaching up to full or past it; what reaches past full is drawn in columns, and that is what buzzes. As the note settles its centre drifts back to the middle. The notes sounding now are named at the right; names that would sit on each other share a line.
@@ -35,6 +37,26 @@ Drag a number to change it, hold Shift for fine, double-click it to type one, or
 ![The light theme](images/light.png)
 
 ![The dense layout](images/dense.png)
+
+### Striking a sound
+
+Let go of a sound file anywhere on the window, or press **Sound** at the foot to choose one. WAV, AIFF, FLAC, MP3, Ogg and M4A files can be read. It plays up to a second and a half, from where the sound starts.
+
+To play another part of the file, press **Sound**: the first minute of it is drawn there from end to end, with the part that is played marked. Drag that part along, or either end of it, or press where it is to begin; hold **Shift** to go finely. The arrow keys move it a hundredth of a second at a time, a thousandth with **Shift**, and where it begins and how long it is can be typed: double-click either. It is played once you let go, and each part you try is one step to undo. Only the part is kept in your project, so once the project has been closed, choose the file again to take another part of it.
+
+From then on it is bolted to every key's core. A core switched on off centre jumps, and the jump strikes the sound: up to twenty-four overtones are found in it, and each rings at the key, as loud as it was and for as long as it did. The hum is turned down beside it, and is what is left as the sound dies.
+
+![A gong on the iron](images/gong.png)
+
+How hard it is struck is how far off centre the flux starts. **Inrush** sets that: at 100% each key strikes as hard as it can, and at nothing, with no Memory, hardly anything is struck and there is only the hum. **Memory** makes the same key strike hard one time and softly the next, by how you let it go. **Fill** and **Touch** set how loud both are. **Release** lets the sound die with the hum. The plates are shaken as they were, so **Loose** rattles under a gong as it does under a hum; turn it down to hear the sound by itself.
+
+![The same in the light theme](images/gong-light.png)
+
+The **Own** pill at the foot takes the sound out of the way and puts it back. It is switched on for you when you bring a sound in, and if Inrush stands under 50% it is turned up to 90%, so that you hear what you let go of; one undo takes back all of it. With no sound in, Own does nothing. A note already sounding goes on as it was struck.
+
+Press **Sound** to see it closer, with its note and how long it is; to choose a file; to take it out; or to have one of the six that come with Inrush: Glass, Gong, Wood, String, Voice and Snare. The sound that is played is kept in your project, and in a preset you save, so the file can be moved or thrown away. A preset made with no sound leaves the one you have where it is. **A** and **B** can each have their own.
+
+Five of the presets bring a sound with them: **Gong on the mains**, **Glasses left humming**, **Blocks with a grudge**, **A choir over the substation** and **Snare with its wires loose**.
 
 ## The settings
 
@@ -72,6 +94,10 @@ Drag a number to change it, hold Shift for fine, double-click it to type one, or
 
 **Loose** is how loose the plates are: the gap a loose plate crosses before it rattles on its neighbour. A little and they buzz softly on almost anything; more and only the hardest starts throw them, and they strike hard.
 
+**Ring** is how long the sound you bring in rings, against how long it did: at 100% as long, at 50% half as long, and up to four times. None rings longer than ten seconds. It does nothing to the plates.
+
+**Own** strikes the sound you bring in. See [Striking a sound](#striking-a-sound).
+
 ![The plates](images/plates.png)
 
 ### Quality
@@ -86,7 +112,7 @@ Drag a number to change it, hold Shift for fine, double-click it to type one, or
 
 ## What it cannot do
 
-Both sides of the stereo field get the same sound. There is one stack of plates for every key, with no filter, envelope or effect past what the iron and the plates do, and nothing modulates a setting. The core is nickel, which holds straight and then turns; it has no hysteresis of its own, so what a key keeps is set by Memory and not by the iron's loop. A note's pitch is its key's exactly: the iron does not bend it.
+Both sides of the stereo field get the same sound. There is one stack of plates for every key and one sound at a time, with no filter, envelope or effect past what the iron and the plates do, and nothing modulates a setting. The core is nickel, which holds straight and then turns; it has no hysteresis of its own, so what a key keeps is set by Memory and not by the iron's loop. A note's pitch is its key's exactly: the iron does not bend it. Of a sound, only what rings is played: the hit it began with, and breath and hiss, are left out, so a snare loses its slap and a voice its words. The hum does not keep it ringing.
 
 ## Troubleshooting
 
@@ -97,6 +123,10 @@ Both sides of the stereo field get the same sound. There is one stack of plates 
 **Every start sounds the same.** Turn Memory up, and play the same key again.
 
 **It buzzes all the time.** Turn Fill or Loose down.
+
+**I pressed Own and nothing changed.** There is no sound in it yet. The foot says **Sound None**: let go of a file on the window, or press it and take one of the six.
+
+**My sound is hardly there.** Turn Inrush up, since that is what strikes it, or Loose down.
 
 ![Plates, dark](images/plates-dark.png)
 

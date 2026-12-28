@@ -60,6 +60,7 @@
     "dither": "An instrument starts a chain and does not end one: dither is done once, last of all, by whatever writes the file",
     "played": "It makes nothing cheaper while playing, so what plays is already the whole of it",
     "send": true,
-    "sent": "What steers the game is how hard each key was struck and which are held, which is the playing: there is no sound in it that another track could stand in for"
+    "sent": "What steers the game is how hard each key was struck and which are held, which is the playing: there is no sound in it that another track could stand in for",
+    "brought": "Each note's overtones take turns at the lead, which needs them to be the harmonics of the notes held: the overtones of a sound would clash where these meet"
   }
 }

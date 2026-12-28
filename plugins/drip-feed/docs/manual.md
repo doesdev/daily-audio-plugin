@@ -8,6 +8,8 @@ What decides when each drop falls is the tap itself. The drop hangs from its sur
 
 ![The editor at its defaults: dotted pairs](images/editor.png)
 
+The drops are water to begin with. They can be a sound of yours instead: see [Drops of a sound](#drops-of-a-sound).
+
 ## Getting started
 
 Put Drip Feed on an instrument track and hold a note. At the defaults the drops fall as a dotted eighth and a sixteenth, the long one and the short one, over and over. Then:
@@ -16,6 +18,7 @@ Put Drip Feed on an instrument track and hold a note. At the defaults the drops 
 - Hold a chord and raise **Apart**: each key's tap runs a little faster or slower than the next, and the drops drift apart and come back together.
 - Raise **Touch** and play softly, then hard: a harder key drips with more unrest.
 - Shape the drop itself with **Ring**, **Rise**, **Give** and **Splash**.
+- Let go of a sound file anywhere on the window, and every drop is made of it.
 
 ### The picture
 
@@ -32,6 +35,36 @@ The dark glass shows the tap's whole story.
 ![Unrest 40%, in the light theme: never alike twice](images/never-alike.png)
 
 ![No unrest: every drop on the Rate](images/steady.png)
+
+### Drops of a sound
+
+Let go of a sound file anywhere on the window, or press **Sound** at the foot to choose one. WAV, AIFF, FLAC, MP3, Ogg and M4A files can be read. It plays up to a second and a half, from where the sound starts.
+
+To play another part of the file, press **Sound**: the first minute of it is drawn there from end to end, with the part that is played marked. Drag that part along, or either end of it, or press where it is to begin; hold **Shift** to go finely. The arrow keys move it a hundredth of a second at a time, a thousandth with **Shift**, and where it begins and how long it is can be typed: double-click either. It is played once you let go, and each part you try is one step to undo. Only the part is kept in your project, so once the project has been closed, choose the file again to take another part of it.
+
+**Drops as** says what is made of it. These are the three pills at the foot:
+
+- **Water**: the drop as it always was. The sound waits.
+- **Body**: each drop rings with everything the sound rings with, tuned to the key. A glass rings as that glass, on every key, however long **Ring** is. This suits what is struck or plucked: bells, blocks, strings, drums, a tap on a table.
+- **Slices**: each drop is a piece of the sound itself, played at the key's pitch. A small drop is cut from near the start and a big one from later on. So a steady tap plays one piece again and again, pairs go between two pieces, and a tap that is never alike goes all over the sound. This suits what changes as it goes: a word, a phrase, a loop.
+
+A sound you bring in is heard at once: with **Water** chosen, bringing one in moves the choice to **Body**. With no sound in, all three play water.
+
+![A glass as a body: beside the tap, every pitch it rings at](images/rung.png)
+
+![A voice in slices, in the light theme: the two places a pair of drops is cut from](images/slices.png)
+
+Beside the tap the picture shows what the drops are made of. As a **Body** it is every pitch the sound rings at, low on the left: a tall line is a loud one and a faint line one that dies away soon. As **Slices** it is the sound's outline, with a mark under each place a drop of this pattern is cut from and what is heard from there lit.
+
+The other settings shape these drops too. **Ring** is how long the sound's main note rings, and what died away sooner in the sound still does. In slices it is how long each slice takes to fade. **Rise** and **Give** move the whole of it. **Splash** is the sound's own hit for a body, and the short hiss of water for slices.
+
+Press **Sound** to see it closer, with its note and how long it is; to choose a file; to take it out; or to have one of the six that come with Drip Feed: Glass, Gong, Wood, String, Voice and Snare.
+
+![The Sound drawer](images/sound.png)
+
+The sound that is played is kept in your project, and in a preset you save, so the file can be moved or thrown away. A preset made with no sound leaves the one you have where it is. Bringing a sound in is one step to undo, and **A** and **B** can each have their own.
+
+Not every sound has a note. Drums and noises are played as if their loudest pitch were the note, so a key may not come out as the note it names. Tune those by ear, with the key you play.
 
 ### Setting things
 
@@ -72,6 +105,15 @@ The menu at the top left of the glass holds Drip Feed's own presets and your own
 - **Rain on the roof**: sixteenths at nearly all the unrest, drops that climb and splash.
 - **Glass bells**: almost steady, long clean rings, no climb and no splash.
 
+These six bring a sound with them:
+
+- **Glasses under a leak**: dotted pairs on a struck glass, with a little of the tap of it.
+- **Slow gong, broken**: a gong a quarter apart, never alike, ringing for two seconds.
+- **Blocks in threes**: a dry wood block, long, short, short, its pitch moving with the drop.
+- **Plucked by water**: sixteenths in pairs on a string, the keys spread wide.
+- **A word in pieces**: slices of a voice, a different one each time.
+- **Snare come loose**: thirty-seconds cut from all over a snare. Play harder for more unrest.
+
 ### Size, density and theme
 
 The editor fills its window at any size and shape. The density button in the top row trades the size of the numbers for room on the glass.
@@ -104,7 +146,9 @@ The theme button switches the sheet between light and dark; the glass is dark in
 
 **Give** is how much lower a bigger drop sounds, and higher a smaller one, in cents for each doubling of its size, up to 200. Where the drops come in pairs, the two sizes sound two pitches; where they are never alike, every drop is tuned a little differently.
 
-**Splash** is how much of a short hiss each drop lands with, over its note, from 0 to 100%.
+**Splash** is how much of a short hiss each drop lands with, over its note, from 0 to 100%. A drop made of a sound's body lands with the sound's own hit instead.
+
+**Drops as** is what each drop is made of: **Water**, or a sound you bring in, as a **Body** or in **Slices**. See [Drops of a sound](#drops-of-a-sound). It is at the foot of the sheet on every tab.
 
 ### Level
 
@@ -116,6 +160,11 @@ The meter beside the picture is the peak level going out.
 
 ## Troubleshooting
 
+**I chose Body or Slices and it still plays water.** There is no sound in it yet. The foot says **Sound None**: let go of a file on the window, or press it and take one of the six.
+
+**It sounds little like the file.** A body is made of tones that fall, so breath, hiss and speech are mostly lost in it. Try **Slices**, which plays the file itself.
+
+
 **Every key drips at once, in step.** Keys struck together with Apart at 0% and Touch at 0% are the same tap. Raise Apart, or play them at different strengths with Touch up.
 
 **The drops do not land on the beat.** They keep the Rate on average, not the beat: the first drop falls when the key is struck, and the rest fall as the tap lets them. Strike the key on a beat for a pattern that starts there.
@@ -126,7 +175,7 @@ The meter beside the picture is the peak level going out.
 
 **The sustain pedal does nothing.** Some hosts do not pass controllers to a VST3 plugin yet. The CLAP version hears it.
 
-**What it costs.** Sixteen keys can drip at once, each with up to four drops ringing; a seventeenth takes the quietest. Measured on the machine it was built on: one key at the defaults costs about a third of a percent of a core at 48 kHz, and sixteen keys dripping thirty-second notes about 4% at 48 kHz and 8% at 96 kHz.
+**What it costs.** Sixteen keys can drip at once, each with up to four drops ringing; a seventeenth takes the quietest. Measured on the machine it was built on: one key at the defaults costs about a third of a percent of a core at 48 kHz, and sixteen keys dripping thirty-second notes about 4% at 48 kHz and 8% at 96 kHz. With a sound as a body, sixteen keys at once with the longest Ring cost up to about 8% at 48 kHz and 16% at 96 kHz; slices cost less than water does.
 
 ## Sending
 

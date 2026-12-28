@@ -149,7 +149,10 @@ export const TOOLS = {
   // plugin has it is that it is the kit's to run. Taking what is sent
   // comes with a sidechain in the same way.
   send: 'kit_vst3::export!(',
-  sent: 'const KEY_IN: u32'
+  sent: 'const KEY_IN: u32',
+  // A sound a person brings in, kept with the song: for a plugin with a
+  // voice of its own that a sound could be.
+  brought: 'kit_sound::CARRIES'
 }
 
 // A plugin says of each tool either `true`, and then its source has
@@ -225,6 +228,8 @@ const RUST = [
   'kit/vst3/src/connect.rs', 'kit/vst3/src/editor.rs',
   'kit/core/src/learn.rs', 'kit/core/src/state.rs',
   'kit/vst3/tests/host.rs', 'kit/clap/tests/host.rs',
+  'kit/dsp/src/body.rs', 'kit/sound/src/sound.rs', 'kit/sound/tests/side.rs',
+  'kit/webui/tests/dropped.rs',
   'kit/dsp/src/level_match.rs', 'kit/dsp/src/mid_side.rs',
   'kit/dsp/src/tube.rs', 'kit/dsp/src/transformer.rs',
   'kit/dsp/src/coupling.rs', 'kit/dsp/src/alone.rs',
@@ -267,7 +272,7 @@ export const allProblems = () => {
   const register = JSON.parse(read('kit/benchmarks.json'))
   const tests = [
     ...['kit/ui/test.js', 'kit/ui/limit.test.js', 'kit/ui/tone.test.js',
-      'kit/ui/sound-file.test.js',
+      'kit/ui/sound-file.test.js', 'kit/ui/sound.test.js',
       'kit/ui/gallery.test.js', 'scripts/benchmarks.test.js', 'plugins/kit-chain/ui/test.js',
       'plugins/kit-introspect/ui/test.js']
       .flatMap((file) => testNames(read(file))),
@@ -283,7 +288,8 @@ export const allProblems = () => {
   return {
     register,
     problems: [
-      ...registerProblems(register, ['kit/ui/kit.js', 'kit/ui/limit.js']
+      ...registerProblems(register, ['kit/ui/kit.js', 'kit/ui/limit.js',
+        'kit/ui/sound.js']
         .flatMap((file) => builders(read(file))), tests),
       ...sheets
     ]
