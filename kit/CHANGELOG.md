@@ -2,6 +2,10 @@
 
 What changed in the kit every plugin is built on, for whoever writes one. An entry a day, newest first. What a person using a plugin sees is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-28
+
+- **One bad sample no longer silences a plugin for good:** a sample that is no number, or is over a million times full scale, is silence before any plugin has it, from its input and from its sidechain. One of them, let slip by whatever plays before, used to stay in every filter that remembers what it heard, until the plugin was started again. There is nothing for a plugin to do.
+
 ## 2026-12-27
 
 - An instrument can be given a sound of your own: let go of a file anywhere on its editor, or choose one. It is kept whole in the project and in a preset, undone in one step, and A and B each have their own. `kit-sound` is the side, the keeping and six sounds the kit has already; `sound.js` is the page's half, with `soundOf(ui)` and `soundPick(ui, sound)`. Drip Feed, Fall In, Wound Bells and Inrush take one.
