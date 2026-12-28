@@ -2,6 +2,12 @@
 
 What changed in the kit every plugin is built on, for whoever writes one. An entry a day, newest first. What a person using a plugin sees is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-28
+
+- **A point of a room's decay can be a notch or a shelf:** `Point.stands`. A **notch** keeps to its width however deep it goes, so one ringing pitch can be taken out and the rest left. A **shelf** rings for one time across the middle, with a step at each side. A **bell** is what every point was and still is, to the last bit. `Point::at(hz, secs)` makes one; a `Point` written out by hand now needs its `stands`.
+- **Points moved, added or taken away while a room rings no longer bang:** narrow ones thrown far could come out many times as loud as the room, for a moment. A dragged one crackles less too.
+- **A room matched to a real recording rings nearer to it:** plates came out twice as long as they were, for the hiss behind them, and halls half as long again in the lows. Both are within a tenth now. `cargo run --release -p kit-dsp --example likened -- FILE...` says how near any recording comes.
+
 ## 2026-12-27
 
 - An instrument can be given a sound of your own: let go of a file anywhere on its editor, or choose one. It is kept whole in the project and in a preset, undone in one step, and A and B each have their own. `kit-sound` is the side, the keeping and six sounds the kit has already; `sound.js` is the page's half, with `soundOf(ui)` and `soundPick(ui, sound)`. Drip Feed, Fall In, Wound Bells and Inrush take one.

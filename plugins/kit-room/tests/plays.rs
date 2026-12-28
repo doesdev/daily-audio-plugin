@@ -149,6 +149,39 @@ fn ten_points_with_one_of_them_moving_in_every_block_are_within_the_budget() {
     assert!(over.is_empty(), "over:\n{}", over.join("\n"));
 }
 
+// All ten as shelves, which are two filters each and so the dearest a room
+// can be.
+fn shelves(rate: f32, block: usize, keep: &Arc<Keep>) -> Runner<KitRoom> {
+    let mut runner = ten(rate, block, keep);
+    for k in 0..POINTS {
+        runner.params[point_at(k).stands] = 1.0;
+    }
+    runner.settle();
+    runner
+}
+
+#[test]
+fn ten_shelves_with_one_of_them_moving_are_within_the_budget_too() {
+    let keep = kept();
+    let over = budget::over(|rate, block| {
+        budget::cost(
+            rate,
+            block,
+            &signals::sung(rate),
+            || (shelves(rate, block, &keep), 0),
+            |(runner, turn), chunk| {
+                if *turn > 0 {
+                    let secs = 0.3 + 0.2 * (*turn as f64 * 0.01).sin();
+                    runner.params[point_at(3).secs] = secs;
+                }
+                *turn += 1;
+                play(runner, chunk, &mut 0.0);
+            },
+        )
+    });
+    assert!(over.is_empty(), "over:\n{}", over.join("\n"));
+}
+
 #[test]
 fn points_come_and_go_and_cross_while_playing_and_nothing_is_allocated() {
     let sound = signals::sung(48_000.0);
@@ -161,6 +194,7 @@ fn points_come_and_go_and_cross_while_playing_and_nothing_is_allocated() {
                 let at = point_at(turn / 7 % POINTS);
                 runner.params[at.used] = 1.0 - runner.params[at.used];
                 runner.params[at.hz] = (turn as f64 * 0.37).fract();
+                runner.params[at.stands] = (turn / 7 % 3) as f64 / 2.0;
             }
             play(&mut runner, chunk, &mut most);
         }
@@ -173,6 +207,7 @@ fn points_come_and_go_and_cross_while_playing_and_nothing_is_allocated() {
 #[ignore = "says which blocks are the dearest"]
 fn which_blocks_are_dear() {
     let keep = kept();
+    const SHELVES: usize = POINTS + 1;
     let (rate, block) = (96_000.0, 16);
     let sound = signals::sung(rate);
     // How many points, whether one of them moves in every block, and
@@ -184,11 +219,14 @@ fn which_blocks_are_dear() {
         ("ten", POINTS, false, [0.0, 0.0]),
         ("five moving", 5, true, [0.0, 0.0]),
         ("ten moving", POINTS, true, [0.0, 0.0]),
+        ("ten shelves", SHELVES, false, [0.0, 0.0]),
+        ("ten shelves moving", SHELVES, true, [0.0, 0.0]),
     ] {
         let mut times = vec![vec![]; sound.len() / block];
         for _ in 0..9 {
             let mut runner = match points {
                 POINTS => ten(rate, block, &keep),
+                SHELVES => shelves(rate, block, &keep),
                 _ => playing(rate, block, &keep),
             };
             for (i, (chunk, times)) in sound.chunks_exact(block).zip(&mut times).enumerate() {

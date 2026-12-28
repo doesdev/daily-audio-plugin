@@ -2,7 +2,7 @@
 //! else. Written before the code that keeps each promise.
 
 use kit::{Param, Plugin, Runner};
-use kit_dsp::{Decay, Plan, Point, Reverb, Room, Shape, Style};
+use kit_dsp::{Decay, Plan, Point, Reverb, Room, Shape, Stands, Style};
 use kit_room::{BACK, DISTANCE, DUCK, GATE, PITCH, PLAYED, PREDELAY, RENDER, WIDE};
 use kit_room::{DECAY, FREEZE, KitRoom, MIX, OUTPUT, SHAPE, SIZE, STYLE, WALLS, WANDER};
 use kit_room::{POINTS, point_at};
@@ -581,6 +581,13 @@ fn put(k: usize, secs: f64, hz: f64, wide: f64) -> Vec<(usize, f64)> {
     ]
 }
 
+// The same with a shape of its own: 0 a bell, 1 a notch, 2 a shelf.
+fn shaped(k: usize, stands: usize) -> Vec<(usize, f64)> {
+    vec![(point_at(k).stands, stands as f64)]
+}
+
+const SHAPES: [Stands; 3] = [Stands::Bell, Stands::Notch, Stands::Shelf];
+
 fn away(k: usize) -> Vec<(usize, f64)> {
     vec![(point_at(k).used, 0.0)]
 }
@@ -588,16 +595,24 @@ fn away(k: usize) -> Vec<(usize, f64)> {
 // What comes out of the plugin set so, against the kit's room with these
 // points, as far apart as they ever are.
 fn off_the_kit_s(settings: &[(usize, f64)], points: &[(f32, f32, f32)]) -> f32 {
+    let points: Vec<Point> = points.iter().map(|p| point(*p)).collect();
+    off_the_kit_s_own(settings, &points)
+}
+
+fn point((hz, secs, wide): (f32, f32, f32)) -> Point {
+    Point {
+        wide,
+        ..Point::at(hz, secs)
+    }
+}
+
+fn off_the_kit_s_own(settings: &[(usize, f64)], points: &[Point]) -> f32 {
     let input = signals::sung(RATE);
     let all = [settings, &[(MIX, 100.0)]].concat();
     let (left, right) = rung(&mut with(&all), &input, 0.5);
-    let points: Vec<Point> = points
-        .iter()
-        .map(|&(hz, secs, wide)| Point { hz, secs, wide })
-        .collect();
     let mut reverb = Reverb::new(RATE);
     reverb.set(&Room {
-        decay: Decay::of(&points),
+        decay: Decay::of(points),
         ..Room::default()
     });
     (0..LEAD).for_each(|_| {
@@ -647,6 +662,44 @@ fn it_opens_with_the_five_it_always_had_and_the_rest_out_of_use() {
         .collect();
     ids.sort_unstable();
     assert_eq!(ids, (48..73).collect::<Vec<_>>());
+    // Their shapes came later still, and each is a bell as it was.
+    let shapes: Vec<(u32, f64)> = (0..POINTS)
+        .map(|k| &KitRoom::PARAMS[point_at(k).stands])
+        .map(|p| (p.id, p.default))
+        .collect();
+    assert_eq!(shapes, (73..83).map(|id| (id, 0.0)).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_dot_is_the_shape_it_is_set_to_and_as_wide() {
+    let of = |hz, secs, wide, stands| Point {
+        hz,
+        secs,
+        wide,
+        stands,
+    };
+    let five = |k: usize, point: Point| {
+        let mut points = FIVE.map(self::point).to_vec();
+        points[k] = point;
+        points
+    };
+    for (n, stands) in SHAPES.into_iter().enumerate() {
+        // One of the five, as wide as it comes and with a width.
+        let middle = [shaped(2, n), vec![(point_at(2).secs, 0.7)]].concat();
+        let auto = five(2, of(1000.0, 0.7, 0.0, stands));
+        let worst = off_the_kit_s_own(&middle, &auto);
+        assert!(worst < 1e-5, "{stands:?}: off by up to {worst}");
+        let wide = [middle, vec![(point_at(2).wide, 1.5)]].concat();
+        let points = five(2, of(1000.0, 0.7, 1.5, stands));
+        let worst = off_the_kit_s_own(&wide, &points);
+        assert!(worst < 1e-5, "{stands:?} set wide: off by up to {worst}");
+        // One that was added goes by its pitch with its shape.
+        let added = [put(7, 0.6, 500.0, 0.5), shaped(7, n)].concat();
+        let mut six = FIVE.map(self::point).to_vec();
+        six.insert(2, of(500.0, 0.6, 0.5, stands));
+        let worst = off_the_kit_s_own(&added, &six);
+        assert!(worst < 1e-5, "{stands:?} added: off by up to {worst}");
+    }
 }
 
 #[test]
@@ -738,7 +791,6 @@ fn a_point_added_on_the_line_leaves_the_room_as_it_rang() {
         });
         reverb.time_at(hz)
     };
-    let point = |(hz, secs, wide)| Point { hz, secs, wide };
     let five: Vec<Point> = FIVE.map(point).to_vec();
     for hz in [120.0f32, 500.0, 2200.0, 8000.0] {
         let above = five.iter().position(|p| p.hz > hz).unwrap();
@@ -798,6 +850,7 @@ fn the_figures_the_picture_is_held_to_are_what_the_room_does() {
                 hz: p[0],
                 secs: p[1],
                 wide: if p[2] > 0.2 { p[2] } else { 0.0 },
+                stands: SHAPES[p.get(3).map_or(0, |n| *n as usize)],
             })
             .collect();
         let mut reverb = Reverb::new(RATE);

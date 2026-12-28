@@ -40,6 +40,23 @@
   grid-column: span 2;
 }
 
+/* But a dot's shape is one short word, and there is one for each. */
+.room-own > .kit-values[role='tabpanel'] > .kit-menu[data-key^='stands'] {
+  grid-column: auto;
+}
+
+.room-own .kit-menu[data-key^='stands'] > .kit-chooser {
+  --num: 30px;
+  align-items: center;
+}
+
+/* In two rows it is as tall as the numbers are there. */
+.room-own[data-many='true'] .kit-menu[data-key^='stands'] > .kit-chooser {
+  --num: 25px;
+  min-height: 28px;
+  padding-bottom: 3px;
+}
+
 .room-own > .kit-values:last-child {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
 }

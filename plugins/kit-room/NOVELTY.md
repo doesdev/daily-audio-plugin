@@ -11,7 +11,7 @@ What it has that the nearest free ones do not is small and worth saying plainly:
 - [Valhalla Supermassive](https://valhalladsp.com/shop/reverb/valhalla-supermassive/): free, and the free reverb most lists put first. Many modes of feedback delay network for huge reverbs and delays, with Warp, Feedback, Density, modulation and high and low cut. Far wider in what it can be than Kit Room, which is one room; it does not set the time by pitch.
 - [TAL-Reverb-4](https://tal-software.com/products/tal-reverb-4): free, a plate with an eighties cast, a handful of controls. Faster to set than Kit Room and with a character of its own. Kit Room has a plate and an eighties box too, made from what is written of such things, and has not been set beside it.
 - [Dragonfly Reverb](https://michaelwillis.github.io/dragonfly-reverb/): free and open, four reverbs (hall, room, plate, early reflections) with many settings and a spectrogram of the tail. The nearest in aim: natural rooms, set in detail. It has early reflections apart from the tail, and Kit Room has five plans of its own, drawn from above and dragged.
-- FabFilter Pro-R 2: paid, and what setting decay by pitch is judged by. Its Decay Rate EQ is six bands drawn anywhere, each with a width. Kit Room has up to ten points that go anywhere and have a width each, but none of them is a notch or a shelf in the middle.
+- FabFilter Pro-R 2: paid, and what setting decay by pitch is judged by. Its Decay Rate EQ is six bands drawn anywhere, each with a width. Kit Room has up to ten points that have a width each and are bells, notches or shelves, a shelf in the middle among them, which its bands cannot be. They stand a third of an octave apart or more.
 
 ## Where I looked
 
@@ -25,7 +25,7 @@ Nothing would make it new. What would change whether it is worth giving away is 
 
 Against Supermassive, TAL-Reverb-4, Dragonfly and Pro-R 2, by `docs/design.md`'s seven:
 
-- The picture: ahead of the free ones for what it is about: the time by pitch, drawn and dragged, and the predelay under it. The dots can be moved across, widened, added and taken away, by hand or by key. Under Pro-R 2, whose bands have shapes to choose from, with a live spectrum behind them that falls as the room does. Here the sound under the line is a drawing lit by one meter, not a measurement.
+- The picture: ahead of the free ones for what it is about: the time by pitch, drawn and dragged, and the predelay under it. The dots can be moved across, widened, given a shape, added and taken away, by hand or by key. Under Pro-R 2 for its live spectrum behind them that falls as the room does. Here the sound under the line is a drawing lit by one meter, not a measurement.
 - Precision: every setting is a kit value: typed, stepped, fine with Shift. The times are in seconds and the room meets them.
 - Compare and recover: undo, redo, A/B and Match from the kit.
 - Explaining itself: every setting says what it does at the foot.
