@@ -12,9 +12,18 @@ use std::cell::Cell;
 use std::ffi::{CStr, c_char, c_void};
 use std::rc::Rc;
 
+/// The editor, from when the host asks for one until it lets it go.
+///
+/// What a window does runs messages, and from one of them the host may
+/// ask for something else of the editor, or close it. So nothing here is
+/// borrowed while a panel is opened, sized or let go of: a second borrow
+/// is a panic, which out of a call of the host's ends the host.
 pub struct Gui {
-    panel: Option<Panel>,
+    panel: Option<Rc<Panel>>,
     size: Size,
+    // Which of the editors asked for this is, for one that is closed,
+    // and maybe asked for again, while it opens.
+    which: Rc<()>,
 }
 
 impl Gui {
@@ -87,16 +96,25 @@ unsafe extern "C" fn create(
         return false;
     }
 
-    *core.gui.borrow_mut() = Some(Gui {
+    let gui = Gui {
         panel: None,
         size: Size::open(core.spec.info),
-    });
+        which: Rc::new(()),
+    };
+    let was = core.gui.borrow_mut().replace(gui);
+    drop(was);
     true
+}
+
+/// Lets the editor go, if there is one.
+pub fn close(core: &Core) {
+    let gui = core.gui.borrow_mut().take();
+    drop(gui);
 }
 
 unsafe extern "C" fn destroy(plugin: *const clap_plugin) {
     if let Some(core) = unsafe { Core::from(plugin) } {
-        core.gui.borrow_mut().take();
+        close(core);
     }
 }
 
@@ -184,13 +202,15 @@ unsafe extern "C" fn set_size(plugin: *const clap_plugin, width: u32, height: u3
     let Some(core) = (unsafe { Core::from(plugin) }) else {
         return false;
     };
-    let mut gui = core.gui.borrow_mut();
-    let Some(gui) = gui.as_mut() else {
+    let mut open = core.gui.borrow_mut();
+    let Some(gui) = open.as_mut() else {
         return false;
     };
 
     let keep = gui.size.resized((width, height));
-    if let Some(panel) = gui.panel.as_ref() {
+    let panel = gui.panel.clone();
+    drop(open);
+    if let Some(panel) = panel {
         panel.resize((width, height), keep);
     }
     true
@@ -206,8 +226,11 @@ unsafe extern "C" fn set_parent(plugin: *const clap_plugin, window: *const clap_
     }
 
     let parent = unsafe { window.specific.win32 };
-    let mut gui = core.gui.borrow_mut();
-    let Some(gui) = gui.as_mut() else {
+    let opens = core.gui.borrow_mut().as_mut().map(|gui| {
+        gui.size.shown();
+        (gui.which.clone(), gui.size.now())
+    });
+    let Some((which, (width, height))) = opens else {
         return false;
     };
 
@@ -230,9 +253,7 @@ unsafe extern "C" fn set_parent(plugin: *const clap_plugin, window: *const clap_
             cell.set(levels.read(i, now, Some(&scope)));
         }
     });
-    gui.size.shown();
-    let (width, height) = gui.size.now();
-    gui.panel = Panel::open(
+    let Some(panel) = Panel::open(
         core.spec,
         core.adopt,
         parent,
@@ -240,16 +261,31 @@ unsafe extern "C" fn set_parent(plugin: *const clap_plugin, window: *const clap_
         values,
         gestures(core),
         pull,
-    );
+    ) else {
+        return false;
+    };
+    let panel = Rc::new(panel);
     // The sound itself: here the editor and the audio thread share it.
-    if let Some(panel) = &gui.panel {
-        let scope = std::rc::Rc::new(std::cell::RefCell::new(Some(core.shared.scope())));
-        panel.feed(kit_webui::feed::live(core.spec, scope.clone()));
-        panel.side(scope.clone());
-        panel.hear(kit_webui::feed::learner(core.spec, scope));
-        panel.host_menu(Box::new(crate::menu::Menu::of(core)));
+    let scope = std::rc::Rc::new(std::cell::RefCell::new(Some(core.shared.scope())));
+    panel.feed(kit_webui::feed::live(core.spec, scope.clone()));
+    panel.side(scope.clone());
+    panel.hear(kit_webui::feed::learner(core.spec, scope));
+    panel.host_menu(Box::new(crate::menu::Menu::of(core)));
+
+    // It may have been closed while it opened, or given another size.
+    let mut open = core.gui.borrow_mut();
+    let Some(gui) = open.as_mut().filter(|gui| Rc::ptr_eq(&gui.which, &which)) else {
+        drop(open);
+        return false;
+    };
+    let was = gui.panel.replace(panel.clone());
+    let now = gui.size.now();
+    drop(open);
+    drop(was);
+    if now != (width, height) {
+        panel.resize(now, None);
     }
-    gui.panel.is_some()
+    true
 }
 
 unsafe extern "C" fn set_transient(_: *const clap_plugin, _: *const clap_window) -> bool {
@@ -296,7 +332,9 @@ mod tests {
     use crate::Descriptor;
     use crate::testing::no_host;
     use kit::{Asset, Block, Info, Param, Plugin, Role, range};
+    use kit_webui::Knock;
     use kit_webui::testing::{HostWindow, pump};
+    use std::rc::Rc;
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
@@ -406,6 +444,51 @@ mod tests {
             destroy(plugin);
             let free = (*plugin).destroy.expect("destroy");
             free(plugin);
+        }
+    }
+
+    // An editor takes a while to open, and the window's messages are run
+    // while it does: a host may ask about the editor, or close it, from
+    // one of them.
+    #[test]
+    #[ignore = "opens a WebView2; npm run check runs it on Windows"]
+    fn a_host_may_ask_and_close_while_the_editor_is_still_opening() {
+        for closes in [false, true] {
+            let window_host = HostWindow::open();
+            let desc = Descriptor::of::<Gain>();
+            let host = no_host();
+            let plugin = crate::create::<Gain>(desc.raw(), &host);
+            let window = clap_window {
+                api: CLAP_WINDOW_API_WIN32.as_ptr(),
+                specific: clap_window_handle {
+                    win32: window_host.hwnd(),
+                },
+            };
+            assert!(unsafe { create(plugin, CLAP_WINDOW_API_WIN32.as_ptr(), false) });
+
+            let asked = Rc::new(Cell::new(0));
+            let count = asked.clone();
+            let knock = Knock::new(move || unsafe {
+                let (mut w, mut h) = (0, 0);
+                get_size(plugin, &mut w, &mut h);
+                adjust_size(plugin, &mut w, &mut h);
+                set_size(plugin, 500, 320);
+                set_scale(plugin, 1.0);
+                if closes {
+                    destroy(plugin);
+                }
+                count.set(count.get() + 1);
+            })
+            .expect("a window");
+            knock.knocker().knock();
+            let shown = unsafe { set_parent(plugin, &window) };
+            assert_eq!(asked.get(), 1, "it was asked as it opened");
+            assert_eq!(shown, !closes, "one that was closed is not open");
+            pump(100);
+            unsafe {
+                destroy(plugin);
+                (*plugin).destroy.expect("destroy")(plugin);
+            }
         }
     }
 

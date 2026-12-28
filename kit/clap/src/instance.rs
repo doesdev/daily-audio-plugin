@@ -272,7 +272,7 @@ unsafe extern "C" fn destroy<P: Plugin>(plugin: *const clap_plugin) {
     // The scope may be held for longer than the host is there.
     this.core.shared.scope().on_later(None);
     #[cfg(windows)]
-    this.core.gui.borrow_mut().take();
+    crate::gui::close(&this.core);
     drop(unsafe { Box::from_raw(this as *const Instance<P> as *mut Instance<P>) });
 }
 

@@ -21,7 +21,7 @@ pub struct Editor {
     adopt: Adopt,
     values: Values,
     handler: Handler,
-    panel: RefCell<Option<Panel>>,
+    panel: RefCell<Option<Rc<Panel>>>,
     // Where the sound will be, once the processor has offered it.
     scope: RefCell<Option<ScopeLink>>,
     size: RefCell<Size>,
@@ -160,12 +160,16 @@ impl Editor {
             self.me.get(),
         )));
 
-        *self.panel.borrow_mut() = Some(panel);
+        let was = self.panel.borrow_mut().replace(Rc::new(panel));
+        drop(was);
         Some(())
     }
 
     fn close(&self) {
-        self.panel.borrow_mut().take();
+        // Not borrowed as it goes: its window runs messages, and the
+        // host may ask for the editor's size from one of them.
+        let panel = self.panel.borrow_mut().take();
+        drop(panel);
     }
 
     /// Runs `js` in the open page, for tests.
@@ -246,7 +250,8 @@ impl IPlugViewTrait for Editor {
         let length = |from: i32, to: i32| (to - from).max(0) as u32;
         let now = (length(size.left, size.right), length(size.top, size.bottom));
         let keep = self.size.borrow_mut().resized(now);
-        if let Some(panel) = self.panel.borrow().as_ref() {
+        let panel = self.panel.borrow().clone();
+        if let Some(panel) = panel {
             panel.resize(now, keep);
         }
         kResultOk
@@ -291,8 +296,8 @@ impl IPlugViewContentScaleSupportTrait for Editor {
         let mut rect = rect(self.size.borrow_mut().scaled(factor as f64));
 
         let open = self.panel.borrow().is_some();
-        let frame = self.frame.borrow();
-        match frame.as_ref() {
+        let frame = self.frame.borrow().clone();
+        match frame {
             Some(frame) if open && !self.me.get().is_null() => unsafe {
                 frame.resizeView(self.me.get(), &mut rect);
             },
