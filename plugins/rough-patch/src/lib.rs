@@ -6,10 +6,9 @@
 //! adds in level is taken off again after it: a sour chord comes out
 //! grittier, not louder. Loudness plays no part in the reading.
 
-mod rub;
 mod side;
 
-pub use rub::{Ear, MOST_PARTIALS, WORST, pair, roughness};
+pub use kit_dsp::{Ear, MOST_PARTIALS, WORST, pair, roughness};
 pub use side::{Desk, PICTURE_BYTES, picture_json, write_picture};
 
 use kit::level::{db_to_gain, peak, to_fraction};

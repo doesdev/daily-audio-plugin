@@ -46,6 +46,7 @@ mod partials;
 mod pitch;
 mod reverb;
 mod ringing;
+mod rub;
 mod shift;
 mod smooth;
 mod still_pitch;
@@ -113,6 +114,7 @@ pub use reverb::{
     Way,
 };
 pub use ringing::{RINGS, Ringing};
+pub use rub::{Ear, MOST_PARTIALS, RUB_BANDS, WORST, band_of, pair, roughness, roughness_by_band};
 pub use shift::{SHIFT, Shift};
 pub use smooth::Smooth;
 pub use still_pitch::{HEARS_CHORDS, HEARS_ONE, STRIKES_DB, StillPitch};

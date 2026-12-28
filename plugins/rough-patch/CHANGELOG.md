@@ -1,5 +1,9 @@
 # Rough Patch: what changed
 
+## 0.5.1 (2026-12-28)
+
+- Nothing you will hear: the ear Rough Patch listens with is now shared with Sore Spot, and reads every chord as it did, to the sample.
+
 ## 0.5.0 (2026-12-27)
 
 - The sidechain can be a pulse at the tempo or the notes played to Rough Patch, with no track behind it: pick either from the list under Sent. Both can be filtered and heard like any other.

@@ -1,0 +1,66 @@
+{
+  "plugin": "sore-spot",
+  "kind": "Multiband saturation: the sound cut into bands, each driven by its own stage",
+  "leaders": [
+    {
+      "who": "FabFilter Saturn 2",
+      "does": "Bands added by splitting where the pointer is on a large interactive display with a live analyser of the outgoing sound, crossovers dragged or typed with slopes of 6 to 48 dB an octave, each band its own distortion type, drive, feedback, dynamics, tone, level and mix, solo and mute on each band, modulation from XLFOs, envelope generators, envelope followers, MIDI and XY controllers of almost everything in the display, crossovers included, undo, redo and A/B, sizes and full screen, factory presets, and High Quality oversampling in two modes",
+      "source": "https://www.fabfilter.com/help/saturn/using/display"
+    },
+    {
+      "who": "iZotope Trash",
+      "does": "Low, mid and high bands, each with its own blend of distortion and convolution, over 60 distortion types blended four at a time on an XY pad and over 600 impulse responses, a self-oscillating low pass filter, an envelope follower, Randomize, and an automatic gain with a limiter, all on one screen",
+      "source": "https://www.izotope.com/community/blog/trash-is-back"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "The three bands across a line of pitch, the partials sounding now standing in them, a bow over each pair that rubs as tall as that pair is rough, and each band's push rising behind its partials, with the borders to drag. Saturn shows its bands over the spectrum and its modulation moving; Trash its bands and pads. Neither shows the harmony, so neither can show why a band's drive moved, and here a band's drive moves for no other reason."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: dragged with Shift for fine, wheel and arrows by a step, a default one double click away, typed with its unit, a border typed as a note; the one knob for the two levels. Saturn has more on each band and types its crossovers too."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit, as Saturn has. Match holds the level so the grit is heard and not the gain. Both are saved with the project."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot of the sheet as the pointer moves over it, and the glass says how rough each band reads and how hard that pushes it. Saturn has a help menu and its manual."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole to any window, three densities, and the bands drawn at whatever width the glass has. Saturn also has full screen, which the kit leaves to the host's window."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look: partials and bows in ink on the glass, the bands soft, purple only for what a held setting shapes."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Five of its own, each a use. Saturn ships a large curated library. Next: more, once a person has played the demos and said which uses they reach for. A band cannot be soloed or muted, which Saturn's can: next, a listen on each band."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "How rough a chord is belongs to its notes and not to where they sit in the field: both sides of a band share its one reading, and what is new is which band bites, not where",
+    "tube": true,
+    "transformer": "Its colour is a valve's, a band at a time; there is no transformer in it",
+    "quality": true,
+    "levels": true,
+    "stereo": "It never splits the sound into middle and side, so it has no listen pills and no Stereo sheet",
+    "bands": "It is already cut into three bands of its own, each driven by its own reading; a Mix by band at other borders would cut across them and blur which band was driven. Its one Mix is on the whole",
+    "follow": true,
+    "eq": "It drives valves by the harmony; shaping the tone before or after is an equaliser's work, and the kit's is a plugin of its own beside this one",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": true,
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
+    "played": true,
+    "send": true,
+    "sent": true,
+    "brought": "It is an effect: what it works on is the track, and there is no voice in it for a sound to be"
+  }
+}

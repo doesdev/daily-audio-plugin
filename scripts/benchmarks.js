@@ -229,6 +229,7 @@ const RUST = [
   'kit/core/src/learn.rs', 'kit/core/src/state.rs',
   'kit/vst3/tests/host.rs', 'kit/clap/tests/host.rs',
   'kit/dsp/src/body.rs', 'kit/sound/src/sound.rs', 'kit/sound/tests/side.rs',
+  'kit/dsp/src/rub.rs',
   'kit/webui/tests/dropped.rs',
   'kit/dsp/src/level_match.rs', 'kit/dsp/src/mid_side.rs',
   'kit/dsp/src/tube.rs', 'kit/dsp/src/transformer.rs',

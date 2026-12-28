@@ -58,6 +58,8 @@ export const OTHERS = [
   'GenericDrum', 'Synth Berry', 'Membrum', 'Physical Audio', 'Kawai',
   "Odin's Box", 'Pianobook', 'Kontakt', 'Eternal Research', 'Demon Box',
   'Rast Sound', 'Flux-Audio', 'MELTDOWN', 'Infamous Duffer',
+  'MIRtoolbox', 'Essentia', 'Nest Acoustics', 'Fuser', 'pure:unmask',
+  'TheMasker', 'NOVA-2000',
   'AIR Music Technology', 'TubeSynth', 'Knifonium', 'Klerhaim',
   'Cherry Audio', 'Atomika', 'Novachord', 'Buchla', 'Saphira',
   'CombOver', 'runagate', 'Praat', 'Harmonic Disperser',
