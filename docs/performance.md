@@ -311,6 +311,8 @@ The budget check never moves a setting. Kit Room's own test of ten decay points 
 
 What it costs is that a moved time is there a little later: 2 to 10 ms with five points, 9 to 18 with ten, and up to 35 with ten of which half are narrow, over two hundred rooms of each drawn by chance. One moved all the while goes from each room it is worked out for to the latest asked. Before anything has been heard, after a reset, and in a plugin that sets its room as it is prepared, it is there from the first sample. Kit Room does that last, which took its first block from 45% to about 20%.
 
+On CI's machine that was still over the budget's mean: 11.0% of a core with one of ten points moved in every block of 16 at 96 kHz, three times over. Two things brought it down, neither changing a bit of the sound (3,000 rooms compared, and each has its own test). A try works out what does not go by the pitch once and not at every pitch, and takes its filters side by side. And **a setting is worked out in its own terms only when it has moved** (`Runner`), where every one a plugin asks for took a power in every block: that is every plugin's gain, most at the smallest blocks and with the most settings. On the owner's machine, before and after within a minute of each other, 96 kHz in blocks of 16: ten points at rest 4.9% to 3.9%, one of them moving 7.0% to 5.6%.
+
 ## The ceiling and the ridden bands
 
 Brimful (9 December 2026) is the kit's ceiling (`kit_dsp::Ceiling`) after its three ridden bands (`kit_dsp::BandRide`). Its first check failed the budget at 96 kHz, 10% to 11% of a core in the check's own build. What took it to 4% to 8% there, each kept to the same sound by the kit's tests:

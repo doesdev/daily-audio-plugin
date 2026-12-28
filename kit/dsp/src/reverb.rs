@@ -961,11 +961,13 @@ impl Places {
     // What a line is to lose at a row, from what it is to lose at
     // each point. Between two narrow points, or past one, it may be
     // less than any of them asks, but never less than half that.
-    fn want(&self, row: &Row, at_points: &[f64; MOST]) -> f64 {
-        let asked = at_points.iter().take(self.count);
-        let least = asked.clone().fold(f64::MIN, |a, b| a.max(*b));
-        let of: f64 = row.of.iter().zip(asked).map(|(of, want)| of * want).sum();
-        of.min(least * 0.5)
+    fn wants<'a>(&self, at_points: &'a [f64; MOST]) -> impl Fn(&Row) -> f64 + 'a {
+        let asked = &at_points[..self.count];
+        let least = asked.iter().fold(f64::MIN, |a, b| a.max(*b));
+        move |row| {
+            let of: f64 = row.of.iter().zip(asked).map(|(of, want)| of * want).sum();
+            of.min(least * 0.5)
+        }
     }
 }
 
@@ -1058,6 +1060,45 @@ fn filter_db(c: &[f64; 5], phi: f64) -> f64 {
     10.0 * (power(c[0], c[1], c[2]) / power(1.0, c[3], c[4])).log10()
 }
 
+// The same of many filters at one pitch after another: what does not go by
+// the pitch is worked out once, and the filters stand side by side. To the
+// bit what `filter_db` says.
+struct Given {
+    over: [[f64; FILTERS]; 4],
+    under: [[f64; FILTERS]; 4],
+}
+
+impl Given {
+    fn by(filters: &[[f64; 5]; FILTERS]) -> Self {
+        let kept = |of: &dyn Fn(&[f64; 5]) -> [f64; 3]| {
+            let mut out = [[0.0; FILTERS]; 4];
+            for (k, filter) in filters.iter().enumerate() {
+                let [a, b, c] = of(filter);
+                let sum = a + b + c;
+                out[0][k] = sum * sum;
+                out[1][k] = a * b + 4.0 * a * c + b * c;
+                (out[2][k], out[3][k]) = (a, c);
+            }
+            out
+        };
+        Self {
+            over: kept(&|c| [c[0], c[1], c[2]]),
+            under: kept(&|c| [1.0, c[3], c[4]]),
+        }
+    }
+
+    fn at(&self, phi: f64, used: usize) -> [f64; FILTERS] {
+        let (once, twice) = (4.0 * phi, 16.0 * phi * phi);
+        let power = |[sum, mixed, a, c]: &[[f64; FILTERS]; 4]| -> [f64; FILTERS] {
+            std::array::from_fn(|k| sum[k] - once * mixed[k] + twice * a[k] * c[k])
+        };
+        let (over, under) = (power(&self.over), power(&self.under));
+        let mut db: [f64; FILTERS] = std::array::from_fn(|k| over[k] / under[k]);
+        db[..used].iter_mut().for_each(|db| *db = 10.0 * db.log10());
+        db
+    }
+}
+
 // What each filter gives at each row for each dB asked of it. The
 // line's own gain is the same at every pitch and is not kept here.
 type Shares = [[f64; FILTERS]; ROWS];
@@ -1080,11 +1121,12 @@ fn solve(shares: &Shares, want: &[f64; MOST], at: &Places) -> [f64; KNOBS] {
     let n = at.used;
     let knobs = n + 1;
     let mut m = [[0.0f64; KNOBS + 1]; KNOBS];
+    let wants = at.wants(want);
     for (row, share) in at.rows().iter().zip(shares) {
         if row.counts == 0.0 {
             continue;
         }
-        let per = row.counts / at.want(row, want);
+        let per = row.counts / wants(row);
         let mut line = [0.0; KNOBS + 1];
         (0..n).for_each(|k| line[k] = share[k] * per);
         line[n] = per;
@@ -1456,11 +1498,14 @@ impl Loss {
             least: f64::MIN,
             past: f64::MIN,
         };
+        let wants = at.wants(want);
+        let filters = Given::by(&self.filters);
         for (r, (row, share)) in at.rows().iter().zip(shares).enumerate() {
+            let all = filters.at(row.phi, at.used);
             let own = db[KNOBS - 1];
             let (mut given, mut meant) = (own, own);
             for k in 0..at.used {
-                let gives = filter_db(&self.filters[k], row.phi);
+                let gives = all[k];
                 given += gives;
                 meant += share[k] * db[k];
                 // Dividing by a hair says nothing, and a filter
@@ -1470,7 +1515,7 @@ impl Loss {
                     share[k] = gives / db[k];
                 }
             }
-            let wanted = at.want(row, want);
+            let wanted = wants(row);
             let astray = ((given - meant) / wanted).abs();
             // A try that is not a number anywhere is as far off as
             // can be: `max` alone would pass over it.
@@ -3553,6 +3598,27 @@ mod tests {
         // None at all, or more than ten, is still a room.
         assert_eq!(Decay::of(&[]).points().len(), 1);
         assert_eq!(Decay::of(&[point(100.0, 1.0); 14]).points().len(), MOST);
+    }
+
+    #[test]
+    fn many_filters_read_together_say_what_each_says_alone() {
+        let mut scatter = Scatter(5);
+        let filters: [[f64; 5]; FILTERS] = std::array::from_fn(|k| {
+            let turn = 0.003 * 2f64.powi(k as i32);
+            let db = 40.0 * scatter.next() as f64 - 20.0;
+            match k {
+                0 => Filter::Low { turn },
+                1 => Filter::High { turn },
+                _ => Filter::Bell { turn, sharp: 0.8 },
+            }
+            .made(db)
+        });
+        let all = Given::by(&filters);
+        for step in 0..50 {
+            let phi = (0.0005 * 1.17f64.powi(step)).sin().powi(2);
+            let each = filters.map(|filter| filter_db(&filter, phi).to_bits());
+            assert_eq!(all.at(phi, FILTERS).map(f64::to_bits), each, "at {phi}");
+        }
     }
 
     #[test]

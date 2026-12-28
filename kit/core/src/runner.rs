@@ -185,6 +185,7 @@ pub struct Block<'a> {
     key_in: usize,
     outs: &'a mut [Vec<f32>],
     params: &'a [f64],
+    read: &'a [(f64, f32)],
     spec: &'static [Param],
     out: &'a mut Vec<Event>,
     meters: &'a mut [f64],
@@ -427,9 +428,7 @@ impl Block<'_> {
 
     /// Setting `index` in its own terms.
     pub fn value(&self, index: usize) -> f32 {
-        self.spec
-            .get(index)
-            .map_or(0.0, |p| p.plain(self.norm(index)) as f32)
+        self.read.get(index).map_or(0.0, |(_, value)| *value)
     }
 
     /// Which choice a list is on.
@@ -473,6 +472,10 @@ pub struct Runner<P: Plugin> {
     outs: Vec<Vec<f32>>,
     /// Every setting, normalized; the host side writes, `run` reads.
     pub params: Vec<f64>,
+    // Each setting as it was last read, and what that is in its own terms:
+    // worked out again only when it has moved, since that takes a power
+    // and a plugin may have hundreds, asked for in every small block.
+    read: Vec<(f64, f32)>,
     pending: Vec<Event>,
     piece: Vec<Event>,
     sent: Vec<Event>,
@@ -637,6 +640,11 @@ impl<P: Plugin> Runner<P> {
             keys: buffers_of(Spec::of::<P>().key_in * Spec::of::<P>().keys, max),
             outs: buffers_of(P::INFO.audio_out, max),
             settled: Scope::asks(P::latency_key(&params), 0),
+            read: params
+                .iter()
+                .zip(Spec::of::<P>().params)
+                .map(|(norm, param)| (*norm, param.plain(*norm) as f32))
+                .collect(),
             params,
             pending: Vec::with_capacity(EVENTS),
             piece: Vec::with_capacity(EVENTS),
@@ -693,6 +701,16 @@ impl<P: Plugin> Runner<P> {
         self.rendering = on;
         self.plugin.rendering(on);
         self.settle();
+    }
+
+    // Any setting that has moved since the last block, in its own terms.
+    fn reread(&mut self) {
+        let settings = self.params.iter().zip(Spec::of::<P>().params);
+        for ((norm, param), read) in settings.zip(&mut self.read) {
+            if norm.to_bits() != read.0.to_bits() {
+                *read = (*norm, param.plain(*norm) as f32);
+            }
+        }
     }
 
     /// Prepares the plugin afresh for the settings as they are now in
@@ -1116,6 +1134,7 @@ impl<P: Plugin> Runner<P> {
         self.wait_for_the_key(n, fine);
         // Timed only while someone is looking.
         let began = self.scope.as_ref().and_then(|s| s.looks.clock());
+        self.reread();
         self.plugin.process(&mut Block {
             frames: n,
             ins: &self.ins,
@@ -1123,6 +1142,7 @@ impl<P: Plugin> Runner<P> {
             key_in: Spec::of::<P>().key_in as usize,
             outs: &mut self.outs,
             params: &self.params,
+            read: &self.read,
             spec: Spec::of::<P>().params,
             out: &mut self.sent,
             meters: &mut self.meters,
@@ -1572,6 +1592,24 @@ mod tests {
             at(None, four, Some(17.0), Some(18.5)).bar_start(),
             Some(17.0)
         );
+    }
+
+    #[test]
+    fn a_setting_moved_between_blocks_is_read_as_it_is_now() {
+        let mut runner = Runner::<Double>::new(48_000.0, 64);
+        let mut heard = |norm: f64| {
+            runner.params[0] = norm;
+            runner.render(&[vec![1.0; 4]], 4, 4)[0][3]
+        };
+        let fresh = |norm: f64| {
+            let mut runner = Runner::<Double>::new(48_000.0, 64);
+            runner.params[0] = norm;
+            runner.render(&[vec![1.0; 4]], 4, 4)[0][3]
+        };
+        for norm in [0.25, 0.25, 0.9, 0.0, 1.0, 0.25] {
+            assert_eq!(heard(norm), fresh(norm), "at {norm}");
+        }
+        assert_ne!(fresh(0.25), fresh(0.9));
     }
 
     #[test]
