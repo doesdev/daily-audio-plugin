@@ -356,6 +356,12 @@ Its parts on their own (25 December 2026), release build, the owner's Windows ma
 
 So past Light each costs about 4, 9 and 26 times Light at 48 kHz, which is what its face says; Brimful's multiples are smaller, 3, 5 and 13, as its bands are paid for at every depth. Kit Limiter on a made mix 9 dB over: 0.9% with Catch off, 1.0% by the samples and 2.6% by true peak at 48 kHz, and 2.0%, 2.1% and 3.5% at 96. Each is a single run of `what_each_way_costs_to_play` and `what_each_catch_costs_to_play`, best of the passes the budget takes. Kit Dither was held to the suite's budget and not timed apart.
 
+## An ear that only listens
+
+Sore Spot's worst block at 96 kHz in blocks of 16 read 47 to 110% of its length on Windows, over the half it is allowed about every other time it was measured, against a mean of 8%. It was not what it reads: finding the partials and adding up how they rub is about 10 of the block's 167 microseconds. It was the last window of the way back to sound, which the ear throws away: 128 kB written that the cache had let go of since the frame before. The first window came next, for the same reason.
+
+`Frames::listening` leaves out the way home and cuts each piece finer where the sound was halved in rate on its way there. The spectra are the same to the bit on the same samples, and the worst block reads 32 to 38% over five runs. The mean did not move by more than one run differs from the next: a valve a band a side is nearly all of it.
+
 ## Sending
 
 What it costs a plugin to send its sound to another (`docs/decisions/0017-sound-sent-from-plugin-to-plugin.md`), timed on Kit Send, which does nothing else: the best of seven passes over twenty seconds at 48 kHz, release build, on the owner's Windows machine, 25 December 2026, as a share of one core.
