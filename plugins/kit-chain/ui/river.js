@@ -194,10 +194,11 @@ export const flowed = (shown, joints) => Object.fromEntries(
 export const at = (shown, joint, or) => shown[nameOf(joint)] ?? or
 
 // How many dB louder `step` alone makes the sound, before it is
-// matched and trimmed.
+// matched and trimmed. One just put in the chain has no trim to say yet.
 export const louder = (step, from, to) => {
   if (!from || !to || Math.max(from.rms, to.rms) < -80) return null
-  const by = to.rms - from.rms - step.trim - (step.match ? to.up ?? 0 : 0)
+  const by = to.rms - from.rms - (step.trim ?? 0) -
+    (step.match ? to.up ?? 0 : 0)
   return Math.abs(by) < 0.05 ? 0 : by
 }
 

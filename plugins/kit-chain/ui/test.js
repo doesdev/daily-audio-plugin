@@ -324,6 +324,8 @@ test('how much louder a step makes it leaves its matching out', (assert) => {
   const joint = (rms, up) => ({ rms, up })
   const cases = [
     [{ trim: 0, match: true }, joint(-20), joint(-20, -6), 6, '+6.0 dB'],
+    // One just put in the chain says nothing of a trim yet.
+    [{ match: true }, joint(-20), joint(-20, -6), 6, '+6.0 dB'],
     [{ trim: 3, match: false }, joint(-20), joint(-15, 0), 2, '+2.0 dB'],
     [{ trim: 0, match: false }, joint(-20), joint(-23.5, 0), -3.5, '-3.5 dB'],
     [{ trim: 0, match: false }, joint(-20), joint(-20.01, 0), 0, '0.0 dB'],
