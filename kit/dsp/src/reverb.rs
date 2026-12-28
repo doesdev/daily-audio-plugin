@@ -417,7 +417,22 @@ pub struct Room {
     /// How loud those are, 1 being as loud against the sound as they
     /// would be there.
     pub walls: f32,
+    /// How unlike its two sides are, 0 to 1. At one they have nothing in
+    /// common, as in a large room, and at nought it is all in the middle.
+    /// It is as loud at each pitch either way. A recording's own first
+    /// echoes are as wide as they were.
+    pub wide: f32,
+    /// How much of that width there is in its lows, 0 to 1: at one as
+    /// much as anywhere, and at nought they are in the middle, as two
+    /// microphones near each other hear them in any room.
+    pub lows: f32,
+    /// The pitch those are under, `LOWS_UNDER.0` to `LOWS_UNDER.1` in
+    /// hertz: it is half way from the one width to the other there.
+    pub lows_under: f32,
 }
+
+/// The lowest and the highest a room's lows end, in hertz.
+pub const LOWS_UNDER: (f32, f32) = (40.0, 2000.0);
 
 impl Default for Room {
     fn default() -> Self {
@@ -430,7 +445,127 @@ impl Default for Room {
             style: Style::Clean,
             shape: None,
             walls: 1.0,
+            wide: 1.0,
+            lows: 1.0,
+            lows_under: 300.0,
         }
+    }
+}
+
+// How wide the room is, by pitch. Under a corner the sides are turned
+// down and the middle up, by filters that turn both alike at every pitch
+// (as in `SideCut`): two stages, of which what is over the corner and what
+// is under it are taken in different shares. So the room is as loud as it
+// was, but for 0.7 dB of it at most round the corner.
+#[derive(Debug, Clone)]
+struct Breadth {
+    now: Wide,
+    want: Wide,
+    low: [[f64; 2]; 2],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Wide {
+    // How much of all of it.
+    whole: f32,
+    // How much of that there is under the corner, how far a stage goes in
+    // a sample, and how much of the two is in the sound.
+    lows: f32,
+    go: f32,
+    is_in: f32,
+}
+
+impl Breadth {
+    fn new() -> Self {
+        let plain = Wide {
+            whole: 1.0,
+            lows: 1.0,
+            go: 0.0,
+            is_in: 0.0,
+        };
+        Self {
+            now: plain,
+            want: plain,
+            low: [[0.0; 2]; 2],
+        }
+    }
+
+    fn ask(&mut self, room: &Room, rate: f32) {
+        let share = |x: f32| {
+            if x.is_finite() {
+                x.clamp(0.0, 1.0)
+            } else {
+                1.0
+            }
+        };
+        let under = match room.lows_under.is_finite() {
+            true => room.lows_under.clamp(LOWS_UNDER.0, LOWS_UNDER.1),
+            false => LOWS_UNDER.0,
+        };
+        let g = (PI * under as f64 / rate as f64).tan();
+        let lows = share(room.lows);
+        self.want = Wide {
+            whole: share(room.wide),
+            lows,
+            go: (g / (1.0 + g)) as f32,
+            is_in: if lows < 1.0 { 1.0 } else { 0.0 },
+        };
+        // The corner has nowhere to come from until it is heard.
+        if self.now.is_in == 0.0 {
+            self.now.go = self.want.go;
+        }
+    }
+
+    fn reset(&mut self) {
+        self.now = self.want;
+        self.low = [[0.0; 2]; 2];
+    }
+
+    #[inline]
+    fn is_on(&self) -> bool {
+        self.now.is_in != 0.0 || self.now.whole != 1.0 || self.now != self.want
+    }
+
+    #[inline]
+    fn next(&mut self, left: f32, right: f32) -> (f32, f32) {
+        if self.now != self.want {
+            let (now, want) = (&mut self.now, self.want);
+            now.whole = nearer(now.whole, want.whole);
+            now.lows = nearer(now.lows, want.lows);
+            now.go = nearer(now.go, want.go);
+            now.is_in = nearer(now.is_in, want.is_in);
+        }
+        let Wide {
+            whole,
+            lows,
+            go,
+            is_in,
+        } = self.now;
+        let (whole, lows, go) = (whole as f64, lows as f64, go as f64);
+        let mut halves = [0.5 * (left + right) as f64, 0.5 * (left - right) as f64];
+        // What the middle has where the sides have `share`, for the two to
+        // come to what they did.
+        let middle = |share: f64| (2.0 - share * share).sqrt();
+        if is_in > 0.0 {
+            let shares = [middle(lows), lows];
+            for ((x, low), share) in halves.iter_mut().zip(&mut self.low).zip(shares) {
+                let mut stage = |x: f64, kept: usize| {
+                    let step = (x - low[kept]) * go;
+                    let under = step + low[kept];
+                    low[kept] = under + step;
+                    under
+                };
+                let once = stage(*x, 0);
+                let twice = stage(once, 1);
+                // All that is over the corner, and so much of what is under.
+                let narrowed = *x - 2.0 * once + twice - share * twice;
+                *x += (narrowed - *x) * is_in as f64;
+            }
+        } else {
+            self.low = [[0.0; 2]; 2];
+        }
+        let (mid, side) = (halves[0] * middle(whole), halves[1] * whole);
+        ((mid + side) as f32, (mid - side) as f32)
     }
 }
 
@@ -2141,6 +2276,7 @@ pub struct Reverb {
     early: Early,
     walls: f32,
     walls_want: f32,
+    breadth: Breadth,
     // A recorded room's first echoes in place of its own and of any
     // walls, for one made to have them (`with_echoes`), and whether it
     // has now.
@@ -2241,6 +2377,7 @@ impl Reverb {
             early: Early::new(rate),
             walls: 0.0,
             walls_want: 0.0,
+            breadth: Breadth::new(),
             echoes: None,
             tone: Tone::default(),
             echoed: false,
@@ -2335,6 +2472,7 @@ impl Reverb {
     fn emptied(&mut self) {
         self.near = self.near_want;
         self.walls = self.walls_want;
+        self.breadth.reset();
         self.early.reset();
         if let Some(echoes) = &mut self.echoes {
             echoes.reset();
@@ -2453,6 +2591,10 @@ impl Reverb {
         let times = [1000.0, 6000.0].map(|hz: f32| self.time_at(hz.min(0.4 * rate)));
         self.early
             .set(plan, |hz| if hz < 3000.0 { times[0] } else { times[1] });
+        self.breadth.ask(room, rate);
+        if self.lines.fresh == 0 {
+            self.breadth.reset();
+        }
     }
 
     // The fit seen through to the end, and the last that was asked.
@@ -2714,14 +2856,30 @@ impl Reverb {
         // the last bit.
         let [echoes, room] = self.near;
         if echoes == 0.0 && room == 1.0 && !self.is_dressed() {
-            return (out_l * level, out_r * level);
+            let (l, r) = (out_l * level, out_r * level);
+            return match self.breadth.is_on() {
+                true => self.breadth.next(l, r),
+                false => (l, r),
+            };
         }
         let out = [
             (out_l, at_once.0, first.0, walls[0]),
             (out_r, at_once.1, first.1, walls[1]),
         ];
-        let [l, r] = out.map(|(out, at_once, first, wall)| {
-            let y = ((out + at_once) * room + first * echoes) * level + wall;
+        // A recording's echoes are as wide as they were, and walls of ours
+        // as the room is.
+        let (own, theirs) = match self.has_echoes() {
+            true => (0.0, 1.0),
+            false => (1.0, 0.0),
+        };
+        let mut out = out.map(|(out, at_once, first, wall)| {
+            ((out + at_once) * room + first * echoes) * level + wall * own
+        });
+        if self.breadth.is_on() {
+            out = self.breadth.next(out[0], out[1]).into();
+        }
+        let [l, r] = std::array::from_fn(|ch| {
+            let y = out[ch] + walls[ch] * theirs;
             if self.make.words { worded(y) } else { y }
         });
         (l, r)
@@ -4541,6 +4699,135 @@ mod tests {
         let (l, r) = (&near.0[part.clone()], &near.1[part]);
         let alike = sum(l, r) / (sum(l, l) * sum(r, r)).sqrt();
         assert!(alike.abs() < 0.3, "alike by {alike}");
+    }
+
+    // How much of a room's power is in its sides from 80 ms on, and how
+    // loud it is in all, an octave at a time.
+    fn sided(room: &Room, hz: f32) -> (f64, f64) {
+        let (l, r) = rung(RATE, room, 2.0);
+        let part = |of: &dyn Fn(f32, f32) -> f32| -> f64 {
+            let x: Vec<f32> = l.iter().zip(&r).map(|(l, r)| of(*l, *r)).collect();
+            let mut band = [crate::Svf::new(RATE); 2];
+            band.iter_mut().for_each(|f| f.set(hz, 1.4));
+            let x = x
+                .iter()
+                .map(|x| band.iter_mut().fold(*x, |x, f| f.next(x).band));
+            x.skip(3840).map(|x| (x as f64).powi(2)).sum()
+        };
+        let mid = part(&|l, r| 0.5 * (l + r));
+        let side = part(&|l, r| 0.5 * (l - r));
+        (side / (mid + side), 10.0 * (mid + side).log10())
+    }
+
+    #[test]
+    fn a_room_is_as_narrow_in_the_lows_as_it_is_asked_and_no_quieter() {
+        let plain = Room::default();
+        for lows in [0.0f32, 0.4] {
+            let narrow = Room {
+                lows,
+                lows_under: 400.0,
+                ..plain
+            };
+            for hz in [50.0, 100.0, 200.0, 400.0, 800.0, 1600.0, 6400.0] {
+                let (was, loud) = sided(&plain, hz);
+                let (is, still) = sided(&narrow, hz);
+                // What two stages leave of the sides there.
+                let over = (hz as f64 / 400.0).powi(2);
+                let left = ((over + lows as f64) / (1.0 + over)).powi(2);
+                let wanted = was * left;
+                assert!((is - wanted).abs() < 0.09, "{hz} Hz: {is} for {wanted}");
+                assert!((still - loud).abs() < 1.5, "{hz} Hz: {still} for {loud} dB");
+            }
+        }
+        let mono = Room {
+            lows: 0.0,
+            lows_under: 400.0,
+            ..plain
+        };
+        let (lows, _) = sided(&mono, 50.0);
+        assert!(lows < 0.01, "{lows}");
+    }
+
+    #[test]
+    fn a_room_with_no_width_is_the_same_on_both_sides_and_as_loud() {
+        for style in Style::ALL {
+            let room = |wide: f32| Room {
+                wide,
+                style,
+                shape: Some(Shape::Box),
+                distance: 0.3,
+                ..Room::default()
+            };
+            let (l, r) = rung(RATE, &room(0.0), 1.0);
+            let apart = l.iter().zip(&r).map(|(l, r)| (l - r).abs());
+            let most = l.iter().fold(0.0f32, |most, x| most.max(x.abs()));
+            assert!(
+                apart.fold(0.0, f32::max) < 1e-6 * most.max(1.0),
+                "{style:?}"
+            );
+            for hz in [200.0, 2000.0] {
+                let (whole, half) = (sided(&room(1.0), hz), sided(&room(0.7), hz));
+                assert!(
+                    half.0 < 0.75 * whole.0,
+                    "{style:?} {hz}: {half:?} {whole:?}"
+                );
+                let off = sided(&room(0.0), hz).1 - whole.1;
+                assert!(off.abs() < 2.0, "{style:?} at {hz} Hz is {off} dB off");
+            }
+        }
+    }
+
+    #[test]
+    fn a_recordings_echoes_are_as_wide_as_they_were_however_narrow_the_room() {
+        let mut echoes = [vec![0.0f32; 4000], vec![0.0; 4000]];
+        (echoes[0][300], echoes[1][700]) = (0.5, -0.5);
+        let first = FirstEchoes::new(echoes, [0.0; TONES]).unwrap();
+        let rung = |wide: f32| {
+            let mut reverb = Reverb::new(RATE).with_echoes();
+            reverb.set_echoes(Some(&first));
+            rung_in(
+                reverb,
+                RATE,
+                &Room {
+                    wide,
+                    ..Room::default()
+                },
+                0.02,
+            )
+        };
+        let (whole, none) = (rung(1.0), rung(0.0));
+        let same = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-3);
+        assert!(same(&whole.0[..320], &none.0[..320]));
+        assert!(same(&whole.1[..720], &none.1[..720]));
+    }
+
+    #[test]
+    fn a_room_whose_width_is_moved_as_it_rings_does_not_click() {
+        // As with the distance: a low note, and what is over 5 kHz in it.
+        let top = |throws: bool| {
+            let mut reverb = Reverb::new(RATE);
+            let mut high = [crate::Svf::new(RATE); 2];
+            high.iter_mut().for_each(|f| f.set(5000.0, 0.7));
+            (0..RATE as usize * 2)
+                .map(|i| {
+                    if throws && i > 48_000 && i % 4800 == 0 {
+                        let on = i / 4800 % 2 == 0;
+                        reverb.set(&Room {
+                            wide: if on { 1.0 } else { 0.2 },
+                            lows: if on { 1.0 } else { 0.0 },
+                            lows_under: if on { 100.0 } else { 900.0 },
+                            ..Room::default()
+                        });
+                    }
+                    let x = (i as f32 * 80.0 * std::f32::consts::TAU / RATE).sin() * 0.5;
+                    let y = reverb.next(x, x).1;
+                    high.iter_mut().fold(y, |y, f| f.next(y).high).abs()
+                })
+                .skip(48_000)
+                .fold(0.0f32, f32::max)
+        };
+        let (still, moved) = (top(false), top(true));
+        assert!(moved < still + 0.001, "{moved} against {still}");
     }
 
     #[test]

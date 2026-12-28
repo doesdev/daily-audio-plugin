@@ -16,7 +16,7 @@
 //! closed must.
 
 use crate::echoes::{Between, ECHOES_LONGEST_S, ECHOES_RATE, FirstEchoes, TONES, tone_hz};
-use crate::reverb::SIZE;
+use crate::reverb::{LOWS_UNDER, SIZE};
 use crate::{Decay, Fft, PREDELAY_MS, Point, Reverb, Room, Shape};
 
 /// The shortest and longest a pitch may be set to ring, in seconds.
@@ -71,6 +71,16 @@ const WORTH_WALLS: f64 = 0.6;
 // How many pitches must be read for it to be a room.
 const LEAST_READ: usize = 6;
 
+// How wide a room is, is read once its first echoes are over, which are
+// from this side or that, and from as many moments as are clear of noise.
+const SIDED_FROM_S: f64 = 0.08;
+const SIDED_LEAST: usize = 4;
+// As wide as this and it is as wide as may be. And how much nearer lows of
+// their own width have to bring a room to the one recorded, as a share of
+// how far off it is and in all: one band alone is a chance.
+const WHOLE: f64 = 0.96;
+const WORTH_NARROW: (f64, f64) = (0.8, 0.08);
+
 /// How long a recorded room rings at one pitch.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rung {
@@ -88,6 +98,15 @@ pub struct Loud {
     pub ours: f32,
 }
 
+/// How much of a recorded room is in its sides at one pitch, once its
+/// first echoes are over: a half where its two sides have nothing in
+/// common, and nought where they are the same.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Sided {
+    pub hz: f32,
+    pub share: f32,
+}
+
 /// A room of ours that rings like one that was recorded.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Likeness {
@@ -97,6 +116,8 @@ pub struct Likeness {
     pub late_ms: f32,
     /// What was read of the recording, lowest first.
     pub rung: Vec<Rung>,
+    /// How wide it was, where that could be read, lowest first.
+    pub sided: Vec<Sided>,
     /// The two, side by side, wherever the recording has anything.
     pub loud: Vec<Loud>,
     /// How far our times are from those read, on average, as a share.
@@ -137,6 +158,9 @@ struct Heard {
     fft: usize,
     spectra: Vec<(Vec<f64>, Vec<f64>)>,
 }
+
+// A sound as it goes, and the same a quarter of a turn on.
+type Turning = (Vec<f64>, Vec<f64>);
 
 // One band of one: its power moment by moment.
 struct Band {
@@ -211,17 +235,71 @@ impl Heard {
         })
     }
 
-    // The power round `hz` over time. Only the band's own part of the
-    // transform is brought back, so it comes at a rate of its own.
+    // How much of what is round `hz` is in the sides, from when its first
+    // echoes are over to when its noise is near. Each moment counts as
+    // much as any other: by their power, the first would be all there is.
+    fn sided(&self, hz: f64) -> Option<f64> {
+        let (parts, step) = self.parts(hz);
+        let [(left, left_im), (right, right_im)] = &parts[..] else {
+            return None;
+        };
+        let powers: Vec<[f64; 2]> = (0..left.len())
+            .map(|i| {
+                let half = |sign: f64| {
+                    let re = left[i] + sign * right[i];
+                    let im = left_im[i] + sign * right_im[i];
+                    0.25 * (re * re + im * im)
+                };
+                [half(1.0), half(-1.0)]
+            })
+            .collect();
+        let span = ((0.03f64.max(3.0 / hz)) / step).ceil().max(1.0) as usize;
+        let evened: Vec<[f64; 2]> = powers
+            .chunks(span)
+            .map(|some| [0, 1].map(|k| some.iter().map(|p| p[k]).sum::<f64>() / some.len() as f64))
+            .collect();
+        let whole = |k: usize| evened[k][0] + evened[k][1];
+        let last = evened.len() - (evened.len() / 10).max(1)..evened.len();
+        let most = (0..evened.len()).map(whole).fold(0.0, f64::max);
+        let count = last.len() as f64;
+        let noise = (last.map(whole).sum::<f64>() / count).max(most * 1e-10);
+        let clear = noise * 10f64.powf(CLEAR_DB / 10.0);
+        let from = (SIDED_FROM_S / (span as f64 * step)).ceil() as usize;
+        let shares: Vec<f64> = (from..evened.len())
+            .take_while(|k| whole(*k) > clear)
+            .map(|k| evened[k][1] / whole(k))
+            .collect();
+        (shares.len() >= SIDED_LEAST).then(|| shares.iter().sum::<f64>() / shares.len() as f64)
+    }
+
+    // The power round `hz` over time.
     fn band(&self, hz: f64) -> Band {
+        let (parts, step) = self.parts(hz);
+        let mut power = vec![0.0f64; parts[0].0.len()];
+        for (re, im) in &parts {
+            for (sum, (re, im)) in power.iter_mut().zip(re.iter().zip(im)) {
+                *sum += (*re).powi(2) + (*im).powi(2);
+            }
+        }
+        // The transforms are unscaled, and each band's is its own size.
+        let scale = 2.0 * step / (self.fft as f64).powi(2);
+        power.iter_mut().for_each(|p| *p *= scale);
+        Band { power, step }
+    }
+
+    // Each side round `hz`, as it goes and a quarter of a turn on. Only
+    // the band's own part of the transform is brought back, so it comes
+    // at a rate of its own, which is given with it as a step.
+    fn parts(&self, hz: f64) -> (Vec<Turning>, f64) {
         let bin = self.rate / self.fft as f64;
         let first = ((hz * 2f64.powf(-REACH)) / bin).ceil().max(1.0) as usize;
         let last = ((hz * 2f64.powf(REACH)) / bin).floor() as usize;
         let last = last.min(self.fft / 2 - 1).max(first);
         let size = (last - first + 1).next_power_of_two().max(64);
         let plan = Fft::new(size);
-        let mut power = vec![0.0f64; size];
-        for (from_re, from_im) in &self.spectra {
+        let step = self.fft as f64 / self.rate / size as f64;
+        let there = ((self.len as f64 / self.rate / step) as usize).clamp(1, size);
+        let one = |(from_re, from_im): &(Vec<f64>, Vec<f64>)| {
             let mut re = vec![0.0f64; size];
             let mut im = vec![0.0f64; size];
             for (k, at) in (first..=last).enumerate() {
@@ -230,17 +308,11 @@ impl Heard {
                 (re[k], im[k]) = (from_re[at] * much, from_im[at] * much);
             }
             plan.run(&mut re, &mut im, true);
-            for (sum, (re, im)) in power.iter_mut().zip(re.iter().zip(&im)) {
-                *sum += (*re).powi(2) + (*im).powi(2);
-            }
-        }
-        let step = self.fft as f64 / self.rate / size as f64;
-        let there = ((self.len as f64 / self.rate / step) as usize).clamp(1, size);
-        power.truncate(there);
-        // The transforms are unscaled, and each band's is its own size.
-        let scale = 2.0 * step / (self.fft as f64).powi(2);
-        power.iter_mut().for_each(|p| *p *= scale);
-        Band { power, step }
+            re.truncate(there);
+            im.truncate(there);
+            (re, im)
+        };
+        (self.spectra.iter().map(one).collect(), step)
     }
 
     // How each pitch falls, or nothing if it was told to stop.
@@ -476,6 +548,56 @@ fn drawn(read: &[(f64, f64)], count: usize) -> Vec<(f64, f64)> {
     points.into_iter().map(|i| (read[i].0, secs[i])).collect()
 }
 
+// How wide a room of ours is to be, how much of that its lows are to be
+// and the pitch they are under, for its sides to have the share of it that
+// was read at each pitch.
+fn breadth(sided: &[Sided]) -> Room {
+    let plain = Room::default();
+    if sided.len() < LEAST_READ {
+        return plain;
+    }
+    // Half of all there is is in the sides where the two have nothing in
+    // common.
+    let shared = |hz: f64, under: f64, lows: f64| {
+        let over = (hz / under).powi(2);
+        0.5 * ((over + lows) / (1.0 + over)).powi(2)
+    };
+    let nearest = |(under, lows): (f64, f64)| {
+        let pairs = sided
+            .iter()
+            .map(|one| (shared(one.hz as f64, under, lows), one.share as f64));
+        let (both, own) = pairs
+            .clone()
+            .fold((0.0, 0.0), |(a, b), (x, y)| (a + x * y, b + x * x));
+        let much = (both / own.max(1e-12)).clamp(0.0, 1.0);
+        let off: f64 = pairs.map(|(x, y)| (y - much * x).powi(2)).sum();
+        let wide = much.sqrt();
+        let room = Room {
+            wide: if wide > WHOLE { 1.0 } else { wide } as f32,
+            lows: lows as f32,
+            lows_under: if lows < 1.0 {
+                under as f32
+            } else {
+                plain.lows_under
+            },
+            ..plain
+        };
+        (off, room)
+    };
+    let alike = nearest((300.0, 1.0));
+    let (least, most) = (LOWS_UNDER.0 as f64, LOWS_UNDER.1 as f64);
+    let best = (0..)
+        .map(|k| least * 2f64.powf(k as f64 / 6.0))
+        .take_while(|under| *under <= most)
+        .flat_map(|under| (0..20).map(move |k| (under, 0.05 * k as f64)))
+        .map(nearest)
+        .min_by(|a, b| a.0.total_cmp(&b.0));
+    match best {
+        Some(best) if best.0 < (WORTH_NARROW.0 * alike.0).min(alike.0 - WORTH_NARROW.1) => best.1,
+        _ => alike.1,
+    }
+}
+
 // The first moments of a room: when it begins after the first arrival,
 // in seconds, and how its power is shared out after that, in dB.
 const MOMENTS: [f64; 8] = [0.0, 0.01, 0.02, 0.04, 0.08, 0.16, 0.3, 0.5];
@@ -601,7 +723,18 @@ pub fn likeness_while(
     }
     let first = First::of(&theirs.sides, rate as f64, ARRIVAL_S).ok_or(Unlike::NotARoom)?;
     let asked = drawn(&read, points);
-    let plain = with(&Room::default(), &asked);
+    let mut sided = Vec::new();
+    for hz in pitches(rate as f64) {
+        if !wanted() {
+            return Err(Unlike::Stopped);
+        }
+        let share = theirs.sided(hz).map(|share| Sided {
+            hz: hz as f32,
+            share: share as f32,
+        });
+        sided.extend(share);
+    }
+    let plain = with(&breadth(&sided), &asked);
 
     // A room that rings for two seconds is about ours at its own size,
     // and one that rings for less is smaller. It counts for little where
@@ -740,6 +873,7 @@ pub fn likeness_while(
                 secs: fall.secs.map(|secs| secs as f32),
             })
             .collect(),
+        sided,
         loud: loud.collect(),
         out: out as f32,
         echoed,
@@ -1482,6 +1616,65 @@ mod tests {
             );
             assert!(like.out < 0.05, "times, {what}");
             assert_eq!(like.room.shape, None, "walls, {what}");
+        }
+    }
+
+    #[test]
+    fn a_room_as_narrow_as_one_of_ours_is_found_to_be() {
+        for (wide, lows, lows_under) in [
+            (1.0, 1.0, 300.0),
+            (1.0, 0.0, 250.0),
+            (1.0, 0.0, 900.0),
+            (1.0, 0.4, 900.0),
+            (0.6, 1.0, 300.0),
+        ] {
+            let room = Room {
+                wide,
+                lows,
+                lows_under,
+                ..Room::default()
+            };
+            let [l, r] = rung(&room, RATE, 3.0);
+            let like = likeness([&l, &r], RATE, 5).unwrap().room;
+            let off = (like.wide - wide).abs();
+            assert!(off < 0.12, "{wide}: {}", like.wide);
+            let off = (like.lows - lows).abs();
+            assert!(off < 0.21, "{lows} of {wide}: {}", like.lows);
+            let off = (like.lows_under / lows_under).log2().abs();
+            assert!(off < 0.6, "{lows_under}: {}", like.lows_under);
+        }
+    }
+
+    #[test]
+    fn how_wide_a_recording_is_goes_by_its_two_sides_and_not_by_how_loud_they_are() {
+        // Two sides with nothing in common, and then one side twice.
+        let sides = made(&HALL, 3.0, 4.0, -90.0, RATE);
+        let like = likeness([&sides[0], &sides[1]], RATE, 5).unwrap();
+        assert_eq!((like.room.wide, like.room.lows), (1.0, 1.0));
+        for Sided { hz, share } in &like.sided {
+            assert!((share - 0.5).abs() < 0.2, "{share} at {hz} Hz");
+        }
+        let like = likeness([&sides[0], &sides[0]], RATE, 5).unwrap();
+        assert!(like.room.wide < 0.01, "{}", like.room.wide);
+        assert_eq!(like.echoed.room.wide, like.room.wide);
+    }
+
+    #[test]
+    fn two_ears_near_each_other_hear_a_room_narrow_in_its_lows_and_so_is_ours() {
+        let sides = boxed([9.0, 7.0, 3.4], STONE, 1.6);
+        let like = likeness([&sides[0], &sides[1]], RATE, 5).unwrap();
+        let Room {
+            lows,
+            lows_under: under,
+            ..
+        } = like.room;
+        assert!(lows < 0.3, "{lows}");
+        assert!((200.0..=2000.0).contains(&under), "under {under} Hz");
+        let heard = rung(&like.room, RATE, 1.6);
+        let ours = Heard::of([&heard[0], &heard[1]], RATE as f64, false).unwrap();
+        for one in like.sided.iter().filter(|one| one.hz < 0.35 * under) {
+            let ours = ours.sided(one.hz as f64).unwrap();
+            assert!(ours < 0.12 && one.share < 0.2, "{one:?}, ours {ours}");
         }
     }
 

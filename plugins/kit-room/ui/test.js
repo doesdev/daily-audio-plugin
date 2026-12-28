@@ -358,6 +358,7 @@ const NOW = {
   predelay: 12,
   shape: 2,
   walls: 3,
+  breadth: [100, 45, 320],
   points: [[80, 2.41], [300, 2.2], [1100, 1.83], [3900, 1.3], [12000, 0.35]],
   late: 0,
   out: 0.024,
@@ -400,6 +401,11 @@ test('a recorded room is every setting that makes this one ring like it',
     assert.deepEqual([set.size, set.distance, set.predelay], [80, 70, 12])
     assert.deepEqual([set.style, set.shape, set.walls], [0, 2, 3])
     assert.is(set.echoes, 0)
+    assert.deepEqual([set.breadth, set.breadth_lows, set.breadth_under],
+      [100, 45, 320])
+    // One kept from before its width was read is as wide as it was.
+    const old = settingsFor({ ...NOW, breadth: undefined }, bands, rows)
+    assert.deepEqual([old.breadth, old.breadth_lows], [100, 100])
     // What is let in, the Mix and the rest are the person's own.
     const own = ['pre1_on', 'mix', 'wander', 'duck', 'freeze', 'output']
     assert.deepEqual(own.filter((key) => key in set), [])
@@ -414,6 +420,7 @@ test('one that begins with its own echoes has our room follow them',
     assert.deepEqual([set.hz_1, set.decay_63, set.wide_1], [100, 2.5, 0.2])
     assert.deepEqual([set.size, set.distance, set.predelay], [90, 100, 0])
     assert.deepEqual([set.style, set.shape, set.walls], [0, 0, 0])
+    assert.is(set.breadth_lows, 45)
     // Its tone comes with the echoes.
     assert.deepEqual(Object.keys(set).filter((key) => /^p(re|ost)/.test(key))
       .filter((key) => key !== 'predelay'), [])

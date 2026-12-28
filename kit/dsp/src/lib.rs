@@ -102,7 +102,8 @@ pub(crate) use lag::{Breaking, Breaks, Lag};
 pub use least::{Depth, LeastChange, TONE};
 pub use level_match::Match;
 pub use likeness::{
-    Echoed, LONGEST_S as LIKENESS_LONGEST_S, Likeness, Loud, Rung, Unlike, likeness, likeness_while,
+    Echoed, LONGEST_S as LIKENESS_LONGEST_S, Likeness, Loud, Rung, Sided, Unlike, likeness,
+    likeness_while,
 };
 pub use loudness::{Loudness, SILENT, SPREAD};
 pub use mid_side::{BOTH, MID, MidSide, SIDE, SideCut, decode, encode, leak_db, mid_side_gains};
@@ -110,8 +111,8 @@ pub use oversample::{Bend, FLOOR, Filters, Halved, MOST, Need, Oversampled, Reac
 pub use partials::{PartialShape, find_partials};
 pub use pitch::{Pitch, PitchRead};
 pub use reverb::{
-    DUCK_DB, Decay, MOST_WALLS, MakeWay, PREDELAY_MS, Point, Predelay, Reverb, Room, Stands, Style,
-    Way,
+    DUCK_DB, Decay, LOWS_UNDER, MOST_WALLS, MakeWay, PREDELAY_MS, Point, Predelay, Reverb, Room,
+    Stands, Style, Way,
 };
 pub use ringing::{RINGS, Ringing};
 pub use rub::{Ear, MOST_PARTIALS, RUB_BANDS, WORST, band_of, pair, roughness, roughness_by_band};

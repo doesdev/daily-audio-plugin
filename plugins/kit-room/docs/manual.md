@@ -12,7 +12,7 @@ Put Kit Room on a track and bring **Mix** down until the sound sits in the room 
 
 Then set how long it rings. The five numbers at the left of the sheet are the time, in seconds, for the room to fall 60 dB at the pitch over each: 63 Hz, 250 Hz, 1 kHz, 4 kHz and 16 kHz to begin with. Drag one, or drag its dot on the glass.
 
-The settings stand under seven tabs: **Time**, **Pitch**, **Width** and **Shape** for the dots on the line, **Room** for what the room is made of, **Place** for its walls and where you are in it, and **Ducking** for a room that makes way for the sound. Mix and Output are beside them whichever is open.
+The settings stand under eight tabs: **Time**, **Pitch**, **Width** and **Shape** for the dots on the line, **Room** for what the room is made of, **Place** for its walls and where you are in it, **Sides** for how wide it is, and **Ducking** for a room that makes way for the sound. Mix and Output are beside them whichever is open.
 
 ### The picture
 
@@ -133,6 +133,22 @@ These are under Place, and the glass shows them from above.
 
 ![A passage](images/passage.png)
 
+### The sides
+
+These are under Sides. They are about how unlike the room is on the left and on the right, which is what makes it wide; the Width tab is something else, how much of the line each dot moves.
+
+**Stereo width**, shown as Width, from 0 to 100%, is how wide the whole room is. At 100%, where it opens, the two sides have next to nothing in common. At 0% it is all in the middle, and as loud as it was.
+
+**Lows width**, shown as Lows, from 0 to 100%, is how much of that width the lows have. At 100%, where it opens, they are as wide as the rest. At 0% they are in the middle: the bass of the room stays put, and holds together on one speaker or a big system, while the rest of it is as wide as before. Two microphones near each other hear any room that way.
+
+**Lows under**, from 40 to 2000 Hz, is the pitch those lows are under. It is half way from the one width to the other there. While Lows width is at 100% it does nothing.
+
+The sound itself is as wide as it came: these are the room's alone.
+
+![Sides: the room's lows in the middle under 320 Hz](images/sides.png)
+
+![The same on the light sheet](images/sides-light.png)
+
 ### A recorded room
 
 An **impulse response** is a recording of a room answering a click: a balloon, a clap board, or a slow sweep made into a click afterwards. Drop one on the window, or press **Match a room** at the foot of the sheet and choose it. Kit Room listens to it for a few seconds, off to one side, while the sound goes on playing, and then begins as that room does and rings on as it did. It is all one step: undo takes it all back.
@@ -143,9 +159,9 @@ An **impulse response** is a recording of a room answering a click: a balloon, a
 
 ![The recording's own first echoes, under Place](images/captured-echoes.png)
 
-What follows is this room, and every setting of it is yours to move: how long it rings and at which pitches, **Size**, **Distance**, the ducking, Freeze. The echoes stay as they were recorded whatever you do to the rest. The tone of the recording comes with them, so the equaliser after the room is as you left it. Predelay goes to 0, since the echoes keep their own timing; turn it up and all of it waits. Choose a **Shape** other than None and its walls are heard instead of the echoes.
+What follows is this room, and every setting of it is yours to move: how long it rings and at which pitches, **Size**, **Distance**, how wide it is, the ducking, Freeze. It is set as wide as the recording was, and as narrow in its lows. The echoes stay as they were recorded whatever you do to the rest. The tone of the recording comes with them, so the equaliser after the room is as you left it. Predelay goes to 0, since the echoes keep their own timing; turn it up and all of it waits. Choose a **Shape** other than None and its walls are heard instead of the echoes.
 
-**By settings alone**, in the same list, has nothing of the recording in it. It sets the times, **Size**, **Distance**, **Predelay**, a **Shape** and its **Walls** if they bring it nearer, and up to eight bands in the equaliser after the room for its tone, in place of any you had there. It is a room like that one and further from it than with its echoes, and all of it moves together when you change the size. Go from the one to the other as you like: each is one step to undo.
+**By settings alone**, in the same list, has nothing of the recording in it. It sets the times, the width, **Size**, **Distance**, **Predelay**, a **Shape** and its **Walls** if they bring it nearer, and up to eight bands in the equaliser after the room for its tone, in place of any you had there. It is a room like that one and further from it than with its echoes, and all of it moves together when you change the size. Go from the one to the other as you like: each is one step to undo.
 
 ![The tone of that room by settings alone, as bands after it](images/captured-tone.png)
 
@@ -153,7 +169,7 @@ Either way Style goes to Clean, and there are five dots again, each a Bell with 
 
 The dotted line on the glass is how long each pitch of the recording rang. It has a gap where the recording's own noise hid it. Over it is how much of the recording is played, how far off your room's times are from those, as an average over every pitch, and by settings alone how much later it begins if it could not begin as soon.
 
-It is not the recording from end to end. After the first moments the room is this one, how wide the recording was after that is not read, and the five dots it is given cannot follow every turn it takes. To have the whole recording and nothing else, a convolution reverb is the thing.
+It is not the recording from end to end. After the first moments the room is this one. Its width follows the recording's with one turn, from the lows to the rest, and a recording whose width turns more often than that is met as near as one turn allows. The five dots it is given cannot follow every turn it takes. To have the whole recording and nothing else, a convolution reverb is the thing.
 
 **What a song keeps.** Those first echoes, a fifth of a second at most, are saved in your project, so it opens the same on another computer without the file. Nothing else of the recording is kept, and none of it is sent anywhere. The last four rooms you matched are kept, so that undo, and A and B, have the echoes they had. **Recorded echoes** is the setting that says which of the four is played, 1 to 4, or Off; your host has it in its list. A preset you save takes with it the one it plays. If you share a preset or a project, that piece of the recording goes with it, so mind whose it is.
 
