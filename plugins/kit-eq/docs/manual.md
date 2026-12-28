@@ -22,6 +22,10 @@ A piano stands along the bottom, each key at its own pitch, with the key nearest
 
 **Grab a peak** holds it too and rings the pitches that stand out, up to eight. Press a ring to put a narrow bell there and drag as you press to turn it up or down: one undo takes back both. With the keyboard, the arrows go from ring to ring and Enter takes one. Escape leaves it, and so does a press anywhere else.
 
+**Another track** draws the sound of another plugin over this one as a line, as it leaves that plugin. Press it and choose from the list: every other Daily Audio Plugin that is open is there, by its track where your host says it. The columns are lit where the two are about as loud as each other and neither is far down for itself. That is where one can hide the other, and where a cut in one makes room for the other. Nothing is routed and nothing of it is heard. The two are not lined up to the sample, so read it for tone and not for timing. It is a way of looking and not a setting: a project opened again starts with nothing beside it.
+
+![A bass on another track as a line, with the columns lit where it and this sound are as loud](images/beside.png)
+
 ![A band being dragged](images/held.png)
 
 While a dot is held it turns purple with its shape filled in, and a pill over it reads its pitch and gain. Hold Shift for a tenth of the speed, and Ctrl to keep the pitch and move the gain alone. The wheel over a dot is its width. Right-click a dot for its shape, or to take the band away. A double-click on a dot puts its gain back to nothing.
