@@ -39,6 +39,9 @@ pub struct Made {
     pub context: ComWrapper<Context>,
     /// Whether it is rendered to a file.
     pub offline: AtomicBool,
+    // Whether all its outputs are to be on, and whether they last were.
+    every: AtomicBool,
+    were: AtomicBool,
 }
 
 // What each thread may ask of it is kept to by the two halves.
@@ -148,6 +151,13 @@ impl crate::held::Made for Made {
                 self.component.activateBus(AUDIO, IN, k, 1);
             }
             self.component.activateBus(AUDIO, OUT, 0, 1);
+            // Said only where it is not as it is made, which is off.
+            let every = self.every.load(Ordering::Relaxed);
+            if self.were.swap(every, Ordering::Relaxed) || every {
+                for k in 1..self.buses(AUDIO, OUT) {
+                    self.component.activateBus(AUDIO, OUT, k, every.into());
+                }
+            }
             if self.buses(NOTES, IN) > 0 {
                 self.component.activateBus(NOTES, IN, 0, 1);
             }
@@ -255,6 +265,8 @@ impl Held {
             is_one,
             context,
             offline: AtomicBool::new(false),
+            every: AtomicBool::new(false),
+            were: AtomicBool::new(false),
         };
         if let Some(controller) = &made.controller {
             unsafe { controller.setComponentHandler(context::at(&made.context)) };
@@ -459,6 +471,19 @@ impl Holds for Held {
 
     fn shape(&self) -> Shape {
         self.shape.clone()
+    }
+
+    fn out_names(&self) -> Vec<String> {
+        let made = self.made();
+        let name = |k| {
+            made.bus(OUT, k)
+                .map_or(String::new(), |info| wide(&info.name))
+        };
+        (0..made.buses(AUDIO, OUT)).map(name).collect()
+    }
+
+    fn every_output(&self, on: bool) {
+        self.made().every.store(on, Ordering::Relaxed);
     }
 
     fn start(&mut self, rate: f64, block: usize) -> Result<Box<dyn Plays>, Refused> {

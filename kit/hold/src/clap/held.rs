@@ -197,6 +197,24 @@ impl Holds for Held {
         self.shape.clone()
     }
 
+    fn out_names(&self) -> Vec<String> {
+        let ext = self.extension::<clap_plugin_audio_ports>(CLAP_EXT_AUDIO_PORTS);
+        let get = ext.and_then(|ext| ext.get);
+        let name = |k| {
+            let mut info: clap_audio_port_info = unsafe { std::mem::zeroed() };
+            let has = get.is_some_and(|get| unsafe { get(self.at(), k, false, &mut info) });
+            if has {
+                words(&info.name)
+            } else {
+                String::new()
+            }
+        };
+        (0..self.shape.outs.len() as u32).map(name).collect()
+    }
+
+    // They are all on in this format, always.
+    fn every_output(&self, _on: bool) {}
+
     fn start(&mut self, rate: f64, block: usize) -> Result<Box<dyn Plays>, Refused> {
         self.owned.start(rate, block)?;
         let runs = Runs::new(self.owned.made().clone(), &self.shape, self.tongue, rate);

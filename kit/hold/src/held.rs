@@ -33,6 +33,14 @@ pub struct Setting {
     pub bypass: bool,
 }
 
+/// One of the places a plugin's sound comes out of.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Output {
+    /// What its maker calls it.
+    pub name: String,
+    pub channels: usize,
+}
+
 /// What a plugin has asked for since it was last tended.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Asked {
@@ -57,6 +65,9 @@ pub(crate) trait Holds {
     /// Tells it what to hold on to for as long as it lives.
     fn of_library(&mut self, lives: Arc<()>);
     fn shape(&self) -> Shape;
+    /// What each output is called, in the order `shape` has them.
+    fn out_names(&self) -> Vec<String>;
+    fn every_output(&self, on: bool);
     fn start(&mut self, rate: f64, block: usize) -> Result<Box<dyn Plays>, Refused>;
     fn tend(&self) -> Asked;
     fn uid(&self) -> Option<u64>;
@@ -234,6 +245,22 @@ impl Held {
         let shape = self.inner.shape();
         let first = |ports: &[usize]| ports.first().copied().unwrap_or(0);
         (first(&shape.ins[..shape.before_keys()]), first(&shape.outs))
+    }
+
+    /// Every place its sound comes out of, the main one first. Most have
+    /// one. An instrument may have one for each of its drums.
+    pub fn outputs(&self) -> Vec<Output> {
+        let all = self.inner.out_names().into_iter();
+        all.zip(self.inner.shape().outs)
+            .map(|(name, channels)| Output { name, channels })
+            .collect()
+    }
+
+    /// Whether it is told, from when it is next started, that all of
+    /// them are listened to and not its first alone. One that is told
+    /// may move to another what it would else play into its first.
+    pub fn every_output(&self, on: bool) {
+        self.inner.every_output(on);
     }
 
     /// Whether it makes a sound of its own from what is played to it:

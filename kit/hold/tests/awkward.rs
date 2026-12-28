@@ -449,6 +449,32 @@ fn one_that_will_only_be_one_channel_is() {
 }
 
 #[test]
+fn an_instruments_other_outputs_are_heard_only_once_they_are_asked_for() {
+    let seen = Arc::new(Seen::default());
+    seen.takes.store(NOTHING, Relaxed);
+    *seen.more.lock().unwrap() = vec![("Kick", 2), ("Hat", 1)];
+    let mut held = made(&seen).unwrap();
+    let named: Vec<_> = held.outputs();
+    let named: Vec<_> = named.iter().map(|o| (&o.name[..], o.channels)).collect();
+    assert_eq!(named, [("Main", 2), ("Kick", 2), ("Hat", 1)]);
+    // One may play into its first what nothing else is there to take, so
+    // the rest are off until somebody says, and can be off again.
+    for every in [false, true, false] {
+        held.every_output(every);
+        let mut runs = held.start(RATE, BLOCK).unwrap();
+        let on = if every { vec![0, 1, 2] } else { vec![0] };
+        assert_eq!(Vec::from_iter(seen.on_outs.lock().unwrap().clone()), on);
+        assert!(runs.block(BLOCK, None));
+        for (port, ch) in [(1, 0), (1, 1), (2, 0)] {
+            let want = if every { port as f32 } else { 0.0 };
+            let sound = runs.output_of(port, ch);
+            assert!(sound.iter().all(|x| *x == want), "{every}: {port}, {ch}");
+        }
+        assert!(runs.output(0).iter().all(|x| *x == 0.0));
+    }
+}
+
+#[test]
 fn a_block_allocates_nothing() {
     let mut held = {
         let library = Library::open_as(&built("kit-hold-held"), Format::Vst3).unwrap();
