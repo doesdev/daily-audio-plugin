@@ -3,6 +3,11 @@
 //! the format has each setting that moves be an object with a list of
 //! its own, and a block makes none.
 
+use crate::runs::{Notes, let_go, struck};
+use ::vst3::Steinberg::Vst::ControllerNumbers_::{
+    kAfterTouch as AFTERTOUCH, kCtrlPolyPressure as POLY_PRESSURE,
+    kCtrlProgramChange as PROGRAM_CHANGE, kPitchBend as PITCH_BEND,
+};
 use ::vst3::Steinberg::Vst::*;
 use ::vst3::Steinberg::*;
 use ::vst3::{Class, ComPtr, ComWrapper, Interface};
@@ -288,9 +293,9 @@ impl IParameterChangesTrait for Said {
 }
 
 /// The notes of a block, going in.
-pub struct Notes(RefCell<Vec<Event>>);
+pub struct Going(RefCell<Vec<Event>>);
 
-impl Notes {
+impl Going {
     pub fn new(most: usize) -> Object<Self, IEventList> {
         Object::new(ComWrapper::new(Self(RefCell::new(Vec::with_capacity(
             most,
@@ -319,11 +324,11 @@ impl Notes {
     }
 }
 
-impl Class for Notes {
+impl Class for Going {
     type Interfaces = (IEventList,);
 }
 
-impl IEventListTrait for Notes {
+impl IEventListTrait for Going {
     unsafe fn getEventCount(&self) -> i32 {
         self.0.borrow().len() as i32
     }
@@ -345,21 +350,66 @@ impl IEventListTrait for Notes {
     }
 }
 
-/// And what it plays of its own, which a chain has no use for: it is
-/// taken and let go.
-pub struct Heedless;
+/// And what it plays of its own.
+pub struct Played(RefCell<Notes>);
 
-impl Heedless {
+impl Played {
     pub fn new() -> Object<Self, IEventList> {
-        Object::new(ComWrapper::new(Self))
+        Object::new(ComWrapper::new(Self(RefCell::new(Notes::new()))))
+    }
+
+    /// What it played in a block of `frames`, put in `into` in place of
+    /// what was there.
+    pub fn take(&self, frames: usize, into: &mut Notes) {
+        std::mem::swap(&mut *self.0.borrow_mut(), into);
+        self.0.borrow_mut().clear();
+        into.within(frames);
     }
 }
 
-impl Class for Heedless {
+// One as a keyboard would send it, or `None` for what no keyboard does.
+fn as_sent(one: &Event) -> Option<[u8; 3]> {
+    use Event_::EventTypes_::*;
+    let body = &one.__field0;
+    let seven = |x: i8| x as u8 & 0x7F;
+    // Safety: which of them it is is what its kind says.
+    Some(match u32::from(one.r#type) {
+        kind if kind == kNoteOnEvent as u32 => {
+            let on = unsafe { body.noteOn };
+            struck(on.channel, on.pitch, f64::from(on.velocity))
+        }
+        kind if kind == kNoteOffEvent as u32 => {
+            let off = unsafe { body.noteOff };
+            let_go(off.channel, off.pitch.max(0), f64::from(off.velocity))
+        }
+        kind if kind == kPolyPressureEvent as u32 => {
+            let press = unsafe { body.polyPressure };
+            let [status, key, hard] =
+                let_go(press.channel, press.pitch.max(0), f64::from(press.pressure));
+            [status & 0x0F | 0xA0, key, hard]
+        }
+        kind if kind == kLegacyMIDICCOutEvent as u32 => {
+            let moved = unsafe { body.midiCCOut };
+            let on = moved.channel as u8 & 15;
+            let (first, second) = (seven(moved.value), seven(moved.value2));
+            match ControllerNumbers::from(moved.controlNumber) {
+                AFTERTOUCH => [0xD0 | on, first, 0],
+                PITCH_BEND => [0xE0 | on, first, second],
+                PROGRAM_CHANGE => [0xC0 | on, first, 0],
+                POLY_PRESSURE => [0xA0 | on, first, second],
+                0..128 => [0xB0 | on, moved.controlNumber, first],
+                _ => return None,
+            }
+        }
+        _ => return None,
+    })
+}
+
+impl Class for Played {
     type Interfaces = (IEventList,);
 }
 
-impl IEventListTrait for Heedless {
+impl IEventListTrait for Played {
     unsafe fn getEventCount(&self) -> i32 {
         0
     }
@@ -368,14 +418,104 @@ impl IEventListTrait for Heedless {
         kInvalidArgument
     }
 
-    unsafe fn addEvent(&self, _one: *mut Event) -> tresult {
-        kResultOk
+    unsafe fn addEvent(&self, one: *mut Event) -> tresult {
+        let Some(one) = (unsafe { one.as_ref() }) else {
+            return kInvalidArgument;
+        };
+        let at = one.sampleOffset.max(0) as u32;
+        let room = as_sent(one).is_none_or(|data| self.0.borrow_mut().add(at, data));
+        if room { kResultOk } else { kResultFalse }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_plugin_plays_is_what_a_keyboard_would_have_sent() {
+        use Event_::EventTypes_::*;
+        let moved = |channel, number: i32, value, value2| Event__type0 {
+            midiCCOut: LegacyMIDICCOutEvent {
+                controlNumber: number as u8,
+                channel,
+                value,
+                value2,
+            },
+        };
+        let on = |velocity| Event__type0 {
+            noteOn: NoteOnEvent {
+                channel: 3,
+                pitch: 61,
+                tuning: 0.0,
+                velocity,
+                length: 0,
+                noteId: -1,
+            },
+        };
+        let off = Event__type0 {
+            noteOff: NoteOffEvent {
+                channel: 3,
+                pitch: 61,
+                velocity: 1.0,
+                noteId: -1,
+                tuning: 0.0,
+            },
+        };
+        let press = Event__type0 {
+            polyPressure: PolyPressureEvent {
+                channel: 3,
+                pitch: 61,
+                pressure: 0.0,
+                noteId: -1,
+            },
+        };
+        let mut into = Notes::new();
+        let played = Played::new();
+        for (kind, body, wanted) in [
+            (kNoteOnEvent, on(1.0), Some([0x93, 61, 127])),
+            (kNoteOnEvent, on(0.0), Some([0x93, 61, 1])),
+            (kNoteOffEvent, off, Some([0x83, 61, 127])),
+            (kPolyPressureEvent, press, Some([0xA3, 61, 0])),
+            (
+                kLegacyMIDICCOutEvent,
+                moved(2, 7, 90, 0),
+                Some([0xB2, 7, 90]),
+            ),
+            (
+                kLegacyMIDICCOutEvent,
+                moved(2, PITCH_BEND as i32, 1, 64),
+                Some([0xE2, 1, 64]),
+            ),
+            (
+                kLegacyMIDICCOutEvent,
+                moved(2, AFTERTOUCH as i32, 5, 0),
+                Some([0xD2, 5, 0]),
+            ),
+            (
+                kLegacyMIDICCOutEvent,
+                moved(2, PROGRAM_CHANGE as i32, 5, 0),
+                Some([0xC2, 5, 0]),
+            ),
+            (kLegacyMIDICCOutEvent, moved(2, 132, 5, 0), None),
+            (kDataEvent, on(1.0), None),
+        ] {
+            let mut one = Event {
+                busIndex: 0,
+                sampleOffset: 900,
+                ppqPosition: 0.0,
+                flags: 0,
+                r#type: kind as u16,
+                __field0: body,
+            };
+            assert_eq!(unsafe { played.addEvent(&mut one) }, kResultOk);
+            played.take(64, &mut into);
+            let got = into.all().first().map(|note| (note.at, note.data));
+            assert_eq!(got, wanted.map(|data| (63, data)), "{kind}");
+        }
+        played.take(64, &mut into);
+        assert!(into.all().is_empty(), "and only once");
+    }
 
     fn read(told: &Object<Told, IParameterChanges>) -> Vec<(u32, Vec<(i32, f64)>)> {
         let queue = |k| unsafe { ::vst3::ComRef::from_raw(told.getParameterData(k)) }.unwrap();

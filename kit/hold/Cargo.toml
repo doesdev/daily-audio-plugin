@@ -31,6 +31,12 @@ name = "kit-hold-voice"
 path = "examples/voice.rs"
 crate-type = ["cdylib"]
 
+# One that plays notes of its own.
+[[example]]
+name = "kit-hold-octave"
+path = "examples/octave.rs"
+crate-type = ["cdylib"]
+
 # A library that is no plugin.
 [[example]]
 name = "kit-hold-plain"

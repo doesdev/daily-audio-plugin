@@ -87,6 +87,7 @@ impl Made {
             ins: self.channels(IN),
             outs: self.channels(OUT),
             midi: self.buses(NOTES, IN) > 0,
+            notes: self.buses(NOTES, OUT) > 0,
             no_main: self.has_no_main(),
         }
     }
@@ -149,6 +150,9 @@ impl crate::held::Made for Made {
             self.component.activateBus(AUDIO, OUT, 0, 1);
             if self.buses(NOTES, IN) > 0 {
                 self.component.activateBus(NOTES, IN, 0, 1);
+            }
+            if self.buses(NOTES, OUT) > 0 {
+                self.component.activateBus(NOTES, OUT, 0, 1);
             }
             went(self.component.setActive(1))
         }

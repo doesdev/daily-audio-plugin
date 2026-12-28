@@ -46,6 +46,10 @@ pub struct Seen {
     /// Where its editor is, and how large things are there.
     pub window: Mutex<(usize, f64)>,
     pub kind: Mutex<Kind>,
+    /// What it plays of its own in the next block.
+    pub plays: Mutex<Vec<Note>>,
+    /// Whether it says that it may.
+    pub may_play: AtomicBool,
     /// The notes in the last block, as it was given them.
     pub notes: Mutex<Vec<Note>>,
 }
@@ -170,6 +174,41 @@ impl Strict {
         }
     }
 
+    fn play(&self, to: *const clap_output_events) {
+        let header = |size: usize, type_: u16, time: u32| clap_event_header {
+            size: size as u32,
+            time,
+            space_id: CLAP_CORE_EVENT_SPACE_ID,
+            type_,
+            flags: 0,
+        };
+        let push = unsafe { (*to).try_push.unwrap() };
+        for one in self.seen.plays.lock().unwrap().drain(..) {
+            let pushed = match one {
+                Note::Midi(data, at) => {
+                    let event = clap_event_midi {
+                        header: header(size_of::<clap_event_midi>(), CLAP_EVENT_MIDI, at),
+                        port_index: 0,
+                        data,
+                    };
+                    unsafe { push(to, &event.header) }
+                }
+                Note::Own(kind, channel, key, velocity, at) => {
+                    let event = clap_event_note {
+                        header: header(size_of::<clap_event_note>(), kind, at),
+                        note_id: -1,
+                        port_index: 0,
+                        channel,
+                        key,
+                        velocity,
+                    };
+                    unsafe { push(to, &event.header) }
+                }
+            };
+            assert!(pushed);
+        }
+    }
+
     // Not for the audio thread's own calls: it takes a lock and grows.
     fn note(&self, what: &'static str) {
         let (main, audio) = self.told();
@@ -266,6 +305,7 @@ unsafe extern "C" fn process(
     assert_eq!(process.audio_inputs_count as usize, many, "as it said");
     assert_eq!(process.audio_inputs.is_null(), many == 0);
     this.tell(process.out_events);
+    this.play(process.out_events);
     CLAP_PROCESS_CONTINUE
 }
 
@@ -312,8 +352,11 @@ static NOTES: clap_plugin_note_ports = clap_plugin_note_ports {
 };
 
 unsafe extern "C" fn note_count(plugin: *const clap_plugin, is_input: bool) -> u32 {
-    let takes = unsafe { this(plugin) }.seen.kind.lock().unwrap().dialects != 0;
-    u32::from(is_input && takes)
+    let seen = &unsafe { this(plugin) }.seen;
+    match is_input {
+        true => u32::from(seen.kind.lock().unwrap().dialects != 0),
+        false => u32::from(seen.may_play.load(Ordering::Relaxed)),
+    }
 }
 
 unsafe extern "C" fn note_get(

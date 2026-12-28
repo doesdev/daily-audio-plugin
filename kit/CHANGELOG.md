@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-28
 
+- **The notes a held plugin plays can be heard:** `runs.notes()` in `kit_hold` has what one played in the last block, a CLAP or a VST3 alike, as a keyboard would have sent it and with the sample each fell on. `held.gives_notes()` says whether it plays any and `held.is_note_effect()` whether that is what it is there for. Kit Chain hands them to those after it.
+
 - **A new plugin's release goes out again:** its notes quoted everything the kit had ever changed, which had grown past what a release may hold, so it was refused, and every plugin after it and the setup waited too. A first release now says only what the plugin is; where an older plugin has too much of the kit to tell, the notes link to this page; and one release refused no longer holds up the others.
 - **How rough a sound is can be read a band at a time:** the ear Rough Patch was built on is the kit's now (`kit_dsp::Ear`, with `roughness` and `pair`), and `Ear::banded` reads it in three bands parted at `set_borders`. Each pair of partials counts in the band of its lower one, and each band is read against its own partials, so a quiet band that rubs is not hidden by a loud one that does not. Rough Patch reads the same as it did, to the sample.
 - **`npm run check` passes on Linux again:** a helper of `kit_hold`'s tests that only the editor's test uses, and that only runs on Windows, was refused off Windows as never used, and stopped the check at its lints.

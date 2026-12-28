@@ -14,6 +14,8 @@ pub(crate) struct Shape {
     pub ins: Vec<usize>,
     pub outs: Vec<usize>,
     pub midi: bool,
+    /// Whether it may play notes of its own.
+    pub notes: bool,
     /// Whether every one of `ins` is a sidechain, which is how an
     /// instrument that listens has it.
     pub no_main: bool,
@@ -41,6 +43,80 @@ pub enum What {
     To(f64),
     /// And let go.
     End,
+}
+
+/// A message a plugin made of its own, as a keyboard would send it, and
+/// the frame of the block it made it at.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Note {
+    pub at: u32,
+    pub data: [u8; 3],
+}
+
+/// The notes a plugin makes in a block, in the order they happen. It
+/// takes no more than it has room for and never grows.
+#[derive(Default)]
+pub(crate) struct Notes(Vec<Note>);
+
+impl Notes {
+    pub fn new() -> Self {
+        Self(Vec::with_capacity(MOST))
+    }
+
+    /// Whether there was room for it. What is no message to a channel
+    /// is let go, and that is no fault of whoever made it.
+    pub fn add(&mut self, at: u32, data: [u8; 3]) -> bool {
+        if !(0x80..0xF0).contains(&data[0]) {
+            return true;
+        }
+        if self.0.len() == self.0.capacity() {
+            return false;
+        }
+        let after = self.0.partition_point(|note| note.at <= at);
+        self.0.insert(after, Note { at, data });
+        true
+    }
+
+    /// None is past the end of a block of `frames`.
+    pub fn within(&mut self, frames: usize) {
+        let last = frames.saturating_sub(1) as u32;
+        self.0
+            .iter_mut()
+            .for_each(|note| note.at = note.at.min(last));
+    }
+
+    pub fn clear(&mut self) {
+        self.0.clear();
+    }
+
+    pub fn all(&self) -> &[Note] {
+        &self.0
+    }
+}
+
+// How hard, from nought to one, as a keyboard says it.
+fn hard(level: f64) -> u8 {
+    (level.clamp(0.0, 1.0) * 127.0).round() as u8
+}
+
+/// The message for a note struck this hard, from nought to one. One
+/// struck with no force at all is struck all the same: a keyboard means
+/// something else by none.
+pub(crate) fn struck(channel: i16, key: i16, level: f64) -> [u8; 3] {
+    [
+        0x90 | (channel & 15) as u8,
+        (key & 127) as u8,
+        hard(level).max(1),
+    ]
+}
+
+/// And for one let go of. With no key it is every one on the channel.
+pub(crate) fn let_go(channel: i16, key: i16, level: f64) -> [u8; 3] {
+    let channel = (channel.max(0) & 15) as u8;
+    match key {
+        0.. => [0x80 | channel, (key & 127) as u8, hard(level)],
+        _ => [0xB0 | channel, 123, 0],
+    }
 }
 
 /// One channel of sound for a block, with room to spare on both sides.
@@ -118,6 +194,7 @@ pub(crate) trait Plays {
     fn set(&mut self, id: u32, value: f64, at: u32) -> bool;
     fn midi(&mut self, data: [u8; 3], at: u32) -> bool;
     fn moved(&self) -> &[Moved];
+    fn notes(&self) -> &[Note];
     /// Plays `frames` of what is in `ins`, no more than it was started
     /// for, into `outs`, which is silent.
     fn block(
@@ -195,6 +272,12 @@ impl Runs {
     /// editor does: `Held::from_play` says where to.
     pub fn moved(&self) -> &[Moved] {
         self.plays.moved()
+    }
+
+    /// What the plugin played of its own in the last block, in the order
+    /// it did: notes, and whatever else a keyboard sends.
+    pub fn notes(&self) -> &[Note] {
+        self.plays.notes()
     }
 
     /// Plays `frames`, with where the song is if that is known.

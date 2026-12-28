@@ -11,6 +11,7 @@
 //! some have threads to stop, and take the whole process down as it
 //! ends if they were never told to.
 
+use crate::held::Kind;
 use crate::{Format, Held, Refused, clap, vst3};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -51,6 +52,20 @@ impl Listed {
             Format::Vst3 => "Instrument",
         };
         self.is(word) && !self.is_effect()
+    }
+
+    /// Whether it is there for the notes it makes of those played to it.
+    /// Only a CLAP can say so.
+    pub fn is_note_effect(&self) -> bool {
+        self.format == Format::Clap && self.is("note-effect")
+    }
+
+    pub(crate) fn kind(&self) -> Kind {
+        match () {
+            () if self.is_instrument() => Kind::Instrument,
+            () if self.is_note_effect() => Kind::Notes,
+            () => Kind::Other,
+        }
     }
 }
 
@@ -237,14 +252,14 @@ impl Library {
 
     fn made(&self, id: &str, copy: bool) -> Result<Held, Refused> {
         let listed = self.plugins.iter().find(|one| one.id == id);
-        let played = listed.ok_or(Refused::Unknown)?.is_instrument();
+        let kind = listed.ok_or(Refused::Unknown)?.kind();
         let lives = self.lives.clone();
         if self.left.load(Ordering::SeqCst) {
             return Err(Refused::WouldNotStart);
         }
         let mut held = match &self.inside {
-            Inside::Clap(inside) => Held::new(inside.make(id, copy)?, played),
-            Inside::Vst3(inside) => Held::new(inside.make(id, copy)?, played),
+            Inside::Clap(inside) => Held::new(inside.make(id, copy)?, kind),
+            Inside::Vst3(inside) => Held::new(inside.make(id, copy)?, kind),
         };
         held.of_library(lives);
         Ok(held)
