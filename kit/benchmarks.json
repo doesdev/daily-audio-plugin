@@ -2686,6 +2686,35 @@
       ]
     },
     {
+      "id": "roughness",
+      "what": "Hearing how rough a sound is, as an ear finds two close notes rough, as it plays: whole, or a band at a time",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Essentia (Dissonance)",
+          "does": "Gives one sensory dissonance for a frame's spectral peaks, from 0 for consonant to 1 for dissonant, summed over every pair of peaks on Plomp and Levelt's curves",
+          "source": "https://essentia.upf.edu/reference/std_Dissonance.html"
+        },
+        {
+          "who": "MIRtoolbox (mirroughness)",
+          "does": "Gives one roughness a frame (50 ms by default, half overlapped) from the peaks of its spectrum, each pair weighed by the product of their sizes on Sethares' fit of Plomp and Levelt, or by Vassilakis's weighting as an option",
+          "source": "https://code.soundsoftware.ac.uk/hg/camir-ismir2012/raw-annotate/tip/toolboxes/MIRtoolbox1.3.2/MIRToolbox/mirroughness.m"
+        }
+      ],
+      "ours": "kit_dsp::Ear reads a sound as it plays, in frames of 170 ms brought down to about 24 kHz, finds its 24 loudest partials up to 6 kHz (kit_dsp::find_partials) and sums Sethares' fit of Plomp and Levelt's curve over every pair, against the sound's power, so how loud it is plays no part: two pure tones as loud as each other at their roughest read one. It allocates nothing as it plays. It also reads the same a band at a time, in three bands parted where a plugin asks: each pair is counted in the band of its lower partial and each band against the power of its own partials, so a chord in one band reads there as it reads whole and the others read nought, and a quiet band that rubs is not hidden by a loud one that does not. Neither leader reads by band. Vassilakis's weighting is not offered, and a semitone under about 150 Hz is closer than a frame parts. Rough Patch reads it whole and Sore Spot by band.",
+      "verdict": "meets",
+      "looked": "2026-12-28",
+      "proof": [
+        "worst_is_the_top_of_the_curve",
+        "the_ear_reads_whole_what_it_read_before_it_read_by_band",
+        "a_chord_within_one_band_reads_there_as_it_does_whole_and_nought_elsewhere",
+        "a_pair_across_a_border_is_counted_in_the_band_of_its_lower_partial",
+        "a_quiet_band_that_rubs_is_not_hidden_by_a_loud_one_that_does_not",
+        "how_loud_the_sound_is_plays_no_part_in_any_band",
+        "the_ear_hears_a_whole_tone_low_down_in_the_low_band_and_a_lone_tone_up_high_as_smooth"
+      ]
+    },
+    {
       "id": "habit",
       "what": "Knowing what is usual at each place in the bar, and how far the sound now strays from it, for an effect that answers only what is out of the ordinary",
       "covers": [],

@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-28
 
+- **How rough a sound is can be read a band at a time:** the ear Rough Patch was built on is the kit's now (`kit_dsp::Ear`, with `roughness` and `pair`), and `Ear::banded` reads it in three bands parted at `set_borders`. Each pair of partials counts in the band of its lower one, and each band is read against its own partials, so a quiet band that rubs is not hidden by a loud one that does not. Rough Patch reads the same as it did, to the sample.
 - **`npm run check` passes on Linux again:** a helper of `kit_hold`'s tests that only the editor's test uses, and that only runs on Windows, was refused off Windows as never used, and stopped the check at its lints.
 - **One bad sample no longer silences a plugin for good:** a sample that is no number, or is over a million times full scale, is silence before any plugin has it, from its input and from its sidechain. One of them, let slip by whatever plays before, used to stay in every filter that remembers what it heard, until the plugin was started again. There is nothing for a plugin to do.
 - **The valve costs less for the same sound:** its feedback works its answer out in one reading of the curve where it took two, and stops looking once it has it. What comes out is the same to 140 dB down or better while playing, and to 300 in a render.
