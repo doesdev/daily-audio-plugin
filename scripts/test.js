@@ -22,7 +22,7 @@ import {
 } from './lib/plugins.js'
 import { classId, create, rewrite } from './new.js'
 import {
-  FORMATS, notes, releaseArgs, setupNotes, zip, zipEntries, zipName
+  FORMATS, notes, releaseArgs, releaseEach, setupNotes, zip, zipEntries, zipName
 } from './release.js'
 import { programOf } from './shots.js'
 
@@ -344,6 +344,17 @@ test('release notes say what it is, what is new and how to install', (assert) =>
   assert.deepEqual(args.slice(0, 4),
     ['release', 'create', 'tape-bloom-v0.1.0', 'o/a.zip'])
   assert.is(args[args.indexOf('--title') + 1], 'Tape Bloom 0.1.0')
+})
+
+test('a release that is refused does not hold up the ones after it', async (assert) => {
+  const [done, said] = [[], []]
+  const failed = await releaseEach(['a', 'b', 'c'], async (name) => {
+    if (name === 'b') throw new Error('the notes are too long')
+    done.push(name)
+  }, (line) => said.push(line))
+  assert.deepEqual(done, ['a', 'c'])
+  assert.deepEqual(failed, ['b'])
+  assert.deepEqual(said, ['release: b: the notes are too long'])
 })
 
 test('the browser is found, and its DevTools port read', (assert) => {

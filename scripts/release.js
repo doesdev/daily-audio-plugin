@@ -211,14 +211,29 @@ export const releaseArgs = ({ out, file, tag, name, version }) => [
   '--notes-file', join(out, 'NOTES.md')
 ]
 
+// Releases each in turn and gives back those that were refused: one
+// that is must not keep the rest, or the setup, from going out.
+export const releaseEach = async (names, release, say = console.error) => {
+  const failed = []
+  for (const name of names) {
+    try {
+      await release(name)
+    } catch (ex) {
+      failed.push(name)
+      say(`release: ${name}: ${ex.message}`)
+    }
+  }
+  return failed
+}
+
 const publish = async () => {
   const todo = waiting()
   if (!todo.length) console.log('release: nothing is waiting to be released')
-  for (const { name } of todo) {
+  const failed = await releaseEach(todo.map(({ name }) => name), async (name) => {
     const made = await dist(name)
     execFileSync('gh', releaseArgs(made), { cwd: ROOT, stdio: 'inherit' })
     console.log(`release: published ${made.tag}`)
-  }
+  })
   // The setup carries the latest of everything, so it is made again
   // whenever anything was released, and the first time it is missing.
   if (process.platform === 'win32' && (todo.length || !tags().includes(SETUP_TAG))) {
@@ -242,7 +257,8 @@ const publish = async () => {
     ], { cwd: ROOT, stdio: 'inherit' })
     console.log('release: published the setup')
   }
-  return 0
+  if (failed.length) console.error(`release: not out: ${failed.join(', ')}`)
+  return failed.length ? 1 : 0
 }
 
 const main = async ([command, plugin]) => {
