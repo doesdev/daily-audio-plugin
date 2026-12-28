@@ -400,7 +400,7 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                 scope.look_finely(on == Some(true));
             }
             // Whose sound is drawn beside this one's, or nobody's.
-            (Some("beside"), Some(scope), _) => scope.stand_beside(peer.unwrap_or(0)),
+            (Some("beside"), Some(scope), _) => scope.beside.choose(peer.unwrap_or(0)),
             (
                 Some(
                     "learn" | "forget" | "press" | "map" | "tie" | "untie" | "alone" | "default"
@@ -556,8 +556,9 @@ pub fn signal(link: ScopeLink) -> Feed {
             })
             .collect();
         // Let go of with no picture to be in.
-        let uid = if around.is_empty() { 0 } else { scope.beside() };
-        let other = beside.borrow_mut().told(uid, &scope.links, finely);
+        let whose = scope.beside.now(&scope.links);
+        let whose = whose.filter(|_| !around.is_empty());
+        let other = beside.borrow_mut().told(whose, &scope.links, finely);
         scope.latest_wide(SHOWN, input, output, apart);
         Some(bridge::signal(
             scope.rate(),
@@ -1154,6 +1155,89 @@ mod tests {
         assert_eq!(at(&last), Some(crate::pitches::NONE as i64));
         assert!(hear(r#"{"type":"beside","peer":null}"#));
         assert_eq!(told(true), None);
+    }
+
+    // Two of ours in one project, linked as a host has them, each as it
+    // was saved, and what the page of the first is told of the second.
+    fn beside_in(
+        saved: Option<&[Vec<u8>; 2]>,
+        chooses: bool,
+        mut done: impl FnMut(&Value, u64) -> bool,
+    ) -> [Vec<u8>; 2] {
+        let specs = [Spec::of::<Halves<false>>(), Spec::of::<Halves<true>>()];
+        let made = [0, 1].map(|k| {
+            let shared = std::sync::Arc::new(kit::Shared::new(&specs[k]));
+            let keep = std::sync::Arc::new(kit::Keep::new(|_| None));
+            shared.scope().looks.open(specs[k], &keep);
+            if let Some(saved) = saved {
+                let loaded = kit::state::load(&specs[k], |_| None, &saved[k]).expect("ours");
+                kit::state::take(&shared, &keep, loaded);
+            }
+            (shared, keep)
+        });
+        let _linked = [0, 1].map(|k| kit::link::start(&made[k].0, specs[k]).expect("a port"));
+        let [(own, _), (other, _)] = &made;
+        let uid = other.scope().links.own();
+        let link: ScopeLink = Rc::new(RefCell::new(Some(own.scope())));
+        let feed = signal(link.clone());
+        let hear = learner(specs[0], link);
+        let mut ours = kit::Runner::<Halves<false>>::new(48_000.0, 512);
+        let mut theirs = kit::Runner::<Halves<true>>::new(48_000.0, 512);
+        ours.watch(own.scope());
+        theirs.watch(other.scope());
+        let turn = std::f32::consts::TAU * 100.0 / 48_000.0;
+        let tone: Vec<f32> = (0..4_800).map(|i| (i as f32 * turn).sin()).collect();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        if chooses {
+            assert!(hear(&format!(r#"{{"type":"beside","peer":"{uid}"}}"#)));
+        }
+        loop {
+            ours.render(&[vec![0.0; 4_800], vec![0.0; 4_800]], 4_800, 512);
+            theirs.render(&[tone.clone(), tone.clone()], 4_800, 512);
+            let told: Value = serde_json::from_str(&feed().expect("a message")).unwrap();
+            // One that is looked at says the number it lasts by a moment
+            // after.
+            let peers = own.scope().links.peers();
+            let one = peers.iter().find(|p| p.uid == uid);
+            let known = one.is_some_and(|p| !chooses || p.id != 0);
+            if known && done(&told["beside"], uid) {
+                break;
+            }
+            assert!(std::time::Instant::now() < until, "{}", told["beside"]);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        [0, 1].map(|k| kit::state::save(&specs[k], &made[k].0, &made[k].1))
+    }
+
+    #[test]
+    fn a_project_opened_again_has_the_same_track_beside_it() {
+        kit::send::alone();
+        let heard = |told: &Value, uid: u64| {
+            told["peer"].as_str() == Some(&uid.to_string())
+                && told["levels"][37].as_i64() == Some(-60)
+        };
+        let mut first = 0;
+        let saved = beside_in(None, true, |told, uid| {
+            first = uid;
+            heard(told, uid)
+        });
+        let mut again = 0;
+        beside_in(Some(&saved), false, |told, uid| {
+            again = uid;
+            heard(told, uid)
+        });
+        assert!(first != again, "each has a number of its own every time");
+        // Without the other's project there is nobody who is it, and the
+        // page is told who it was.
+        let nobody = [
+            saved[0].clone(),
+            beside_in(None, false, |_, _| true)[1].clone(),
+        ];
+        beside_in(Some(&nobody), false, |told, _| {
+            assert_eq!(told["peer"], "0");
+            assert_eq!(told["away"]["name"], INFO.name);
+            true
+        });
     }
 
     #[test]

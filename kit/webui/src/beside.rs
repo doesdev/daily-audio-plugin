@@ -7,8 +7,9 @@
 
 use crate::lasting::Lasting;
 use crate::pitches::{Pitches, reach};
-use kit::Links;
+use kit::beside::Other;
 use kit::look::{HELD, Look};
+use kit::{Links, Named};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -33,11 +34,18 @@ pub(crate) struct Beside {
 }
 
 impl Beside {
-    /// What the page is told of the instance `uid`: who it is and, once
-    /// it has answered, how loud it is at each pitch as `Pitches` has
-    /// it, `finely` or not. `None` for nobody, which lets go of whoever
-    /// it was.
-    pub(crate) fn told(&mut self, uid: u64, links: &Links, finely: bool) -> Option<Value> {
+    /// What the page is told of the instance `whose`: who it is and,
+    /// once it has answered, how loud it is at each pitch as `Pitches`
+    /// has it, `finely` or not. One that a project was saved with and
+    /// that is not here is said by what it went by. `None` for nobody,
+    /// which lets go of whoever it was.
+    pub(crate) fn told(
+        &mut self,
+        whose: Option<Other>,
+        links: &Links,
+        finely: bool,
+    ) -> Option<Value> {
+        let uid = whose.as_ref().map_or(0, |other| other.uid);
         if uid != self.uid {
             *self = Self {
                 uid,
@@ -46,7 +54,13 @@ impl Beside {
             };
         }
         if uid == 0 {
-            return None;
+            let Named {
+                name,
+                track,
+                plugin,
+            } = whose?.named;
+            let went_by = json!({ "called": name, "track": track, "name": plugin });
+            return Some(json!({ "peer": "0", "away": went_by }));
         }
         let who = uid.to_string();
         let Some(look) = &self.look else {

@@ -6102,6 +6102,18 @@ test('another of our plugins can be drawn beside the sound, lit where the two ar
     assert.true((await inkAt(tab, 0.301, [0.2]))[0] > alone + 40, 'lit')
     await hearIt(tab, heard(-120))
     assert.is(await text(tab, said), 'Bass, Undertow is silent')
+    // A project opened before the other is says whose it waits for.
+    await hearIt(tab, noted(-48, -48, {
+      beside: { peer: '0', away: { called: '', track: 'Kick', name: 'Drum' } }
+    }))
+    assert.is(await text(tab, said), 'Kick, Drum is not open yet')
+    await click(tab, word)
+    assert.is(await tab.evaluate("[...document.querySelectorAll('.kit-pop " +
+      "button')].at(-1).textContent"), 'Kick, Drum, not open yet')
+    await click(tab, { sel: '.kit-pop button', text: 'Kick' })
+    assert.is((await posted(tab)).filter((m) => m.type === 'beside').length,
+      1, 'pressing it changes nothing')
+    await hearIt(tab, heard(-120))
     await click(tab, word)
     await click(tab, { sel: '.kit-pop button', text: 'Nothing beside it' })
     await hearIt(tab, noted(-48, -48))

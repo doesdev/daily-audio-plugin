@@ -829,7 +829,7 @@ impl Drop for Sends {
 }
 
 // A name on one line and no longer than there is room for.
-fn tidy(name: &str) -> String {
+pub(crate) fn tidy(name: &str) -> String {
     let name = name.replace(char::is_control, " ");
     let name = name.trim();
     let end = (0..=name.len().min(crate::board::NAME))
