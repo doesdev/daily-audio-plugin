@@ -58,3 +58,6 @@ serde_json = "1"
 [dev-dependencies]
 libloading = "0.8"
 kit-test = { workspace = true }
+# The largest of ours, for the tests to put in a chain from their files.
+kit-room = { path = "../kit-room" }
+kit-valve = { path = "../kit-valve" }
