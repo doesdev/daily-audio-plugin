@@ -81,6 +81,7 @@ test('preferences fall back to their defaults, one by one', (assert) => {
       before: 'Shown',
       grain: 'Fine',
       pace: 'Quick',
+      lows: 'Quick',
       piano: 'Shown',
       zoom: '1x',
       shown: 'In and out',
