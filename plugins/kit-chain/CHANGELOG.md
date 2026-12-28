@@ -1,5 +1,10 @@
 # Kit Chain: what changed
 
+## 0.8.0 (2026-12-28)
+
+- Every output of an instrument is heard: a drum kit with one each for its kick, snare and hats plays whole, where only its first output did. A button on its sheet opens them by name, each with a level and a switch to leave it out.
+- An instrument already in a chain of yours goes on with its first output alone, so every song and preset plays as it did. Its button says so, and has the rest for one press. An older version opens a chain with every output in it, and plays the first.
+
 ## 0.7.0 (2026-12-28)
 
 - Notes a plugin in the chain plays can be heard by those after it: an arpeggiator, a chord maker or a sequencer in front of an instrument plays it. They come on time, however late the plugins between make the sound, and no note is left hanging when either is moved, rested or taken out.

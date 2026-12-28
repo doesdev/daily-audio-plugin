@@ -2,10 +2,12 @@
 // put in, the settings of a step in its own words, and the Hands.
 
 import {
-  ago, drawer, ownFind, ownHandle, ownList, ownOptions, ownRow, tellSide
+  ago, drawer, flag, ownFind, ownHandle, ownList, ownOptions, ownRow, rows,
+  tellSide
 } from './kit/kit.js'
 import {
-  HANDS, channelsOf, gripped, itemOf, letGo, nameOf, onChannel
+  HANDS, changed, channelsOf, gripped, itemOf, letGo, nameOf, onChannel, outOf,
+  outsWith
 } from './chain.js'
 
 const has = (text, words) => words.toLowerCase().split(/\s+/)
@@ -157,6 +159,75 @@ export const adder = (ui, take, bring) => {
       }
     }
   }
+}
+
+// ---- where a step's sound comes out
+
+// Opens every output a step has, by what its maker calls it, each to be
+// turned or left out. `chain` is as it is for `inner`.
+export const outputs = (ui, chain, key, names) => {
+  const step = () => itemOf(chain.now(), key) ?? {}
+  const every = () => Boolean(step().outs)
+  const put = (outs) => changed(chain.now(), key, { outs })
+  const hear = (outs) => () => {
+    if (every() === Boolean(outs)) return
+    chain.change(put(outs))
+    again()
+  }
+  let again = () => {}
+  const level = (name, at) => ownHandle(ui.session, {
+    key: `out_${at}`,
+    title: name,
+    lo: -60,
+    hi: 12,
+    unit: 'dB',
+    decimals: 1,
+    default: 0
+  }, {
+    now: () => outOf(step(), at).level,
+    put: (level) => chain.put(put(outsWith(step(), at, { level }))),
+    on: (fn) => chain.on(fn)
+  })
+  const isOn = (name, at) => ownHandle(ui.session, {
+    key: `out_${at}_on`,
+    title: `${name} is heard`,
+    about: 'Off, it is left out, and is as loud as it was when it comes back',
+    kind: 'list',
+    choices: ['Off', 'On'],
+    default: 1
+  }, {
+    now: () => Number(outOf(step(), at).on),
+    put: (on) => chain.put(put(outsWith(step(), at, { on: Boolean(on) }))),
+    on: (fn) => chain.on(fn)
+  })
+  // Each on a row of its own, with whether it is heard beside how loud.
+  const levels = () => {
+    const all = [...rows(ui, names.map(level)).children]
+    all.forEach((row, at) => {
+      const heard = flag(isOn(names[at], at), { ui, title: 'Heard' })
+      heard.querySelector('button')
+        ?.setAttribute('aria-label', `${names[at]} is heard`)
+      row.classList.add('chain-out')
+      row.querySelector('.kit-prefs-name').after(heard)
+    })
+    return all
+  }
+  return drawer(ui, `Outputs of ${nameOf(step())}`, [{
+    name: 'Its outputs',
+    own: (redraw) => {
+      again = redraw
+      return [ownRow('What is heard of it',
+        'It fades out and in again as this changes',
+        ...ownOptions([
+          ['Every output', every(), hear([]),
+            'All of them, together, each as loud as you say.'],
+          ['Its first alone', !every(), hear(undefined),
+            'What it plays into any other is not heard. Some play all of ' +
+            'it into the first when nothing else is listened to.']
+        ])),
+      ...(every() ? levels() : [])]
+    }
+  }])()
 }
 
 // ---- a step's settings, and the Hands

@@ -27,8 +27,27 @@ const FRESH = {
   alone: false,
   notes: true,
   gives: null,
+  outs: null,
   mix: { bands: 1, at: [1000], much: [1] }
 }
+// How output `at` of a step is heard. One nothing is said of is as it
+// comes.
+export const outOf = (step, at) => ({ level: 0, on: true, ...step.outs?.[at] })
+
+// The outputs of a step with `more` said of the one at `at`.
+export const outsWith = (step, at, more) =>
+  Array.from({ length: Math.max(at + 1, step.outs?.length ?? 0) }, (_, i) =>
+    i === at ? { ...outOf(step, i), ...more } : outOf(step, i))
+
+// Those at the end that are as they come are as good as not there.
+const heardOf = (outs) => {
+  if (!outs) return null
+  const said = outs.map((_, i) => outOf({ outs }, i))
+    .map(({ level, on }) => [level, on])
+  const last = said.findLastIndex(([level, on]) => level !== 0 || !on)
+  return said.slice(0, last + 1)
+}
+
 // A chain in words that are the same for two that sound the same, but
 // for what is set inside each plugin: what a step does not say is as a
 // new one has it, and of a mix only the bands there are count.
@@ -36,10 +55,10 @@ export const wordsOf = ({ steps, hands }) => {
   const mix = ({ bands, at, much }) =>
     [bands, at.slice(0, bands - 1), much.slice(0, bands === 1 ? 1 : bands + 1)]
   const one = (step) => {
-    const { on, match, trim, hears, alone, notes, gives, ...rest } =
+    const { on, match, trim, hears, alone, notes, gives, outs, ...rest } =
       { ...FRESH, ...step }
     return [step.key, step.clap ?? step.vst3 ?? nameOf(step), on, match, trim,
-      hears, alone, notes, gives, mix(rest.mix)]
+      hears, alone, notes, gives, heardOf(outs), mix(rest.mix)]
   }
   const item = (it) => isSplit(it)
     ? [it.key, it.split, it.at, it.lanes.map((lane) => lane.steps.map(one))]

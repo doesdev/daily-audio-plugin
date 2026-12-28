@@ -1183,8 +1183,9 @@ dependencies = [
 
 [[package]]
 name = "kit-chain"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
+ "clap-sys",
  "kit",
  "kit-clap",
  "kit-dsp",
@@ -1196,6 +1197,7 @@ dependencies = [
  "kit-webui",
  "libloading",
  "serde_json",
+ "vst3",
 ]
 
 [[package]]

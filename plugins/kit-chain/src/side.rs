@@ -399,9 +399,12 @@ fn told(crew: &Crew) -> Value {
     // What is heard of the notes each plays where nobody has said.
     let keys = crew.layout().steps().map(|step| step.key);
     let players = keys.filter_map(|key| Some((key.to_string(), json!(crew.gives(key)?.word()))));
+    let keys = crew.layout().steps().map(|step| step.key);
+    let outputs = keys.filter_map(|key| Some((key.to_string(), json!(crew.outputs(key)?))));
     json!({
         "kind": "chain",
         "titles": titles,
+        "outputs": outputs.collect::<serde_json::Map<_, _>>(),
         "players": players.collect::<serde_json::Map<_, _>>(),
         "keyed": those(&|key| crew.is_keyed(key)),
         "edited": those(&|key| Windows::can_open(crew, key)),

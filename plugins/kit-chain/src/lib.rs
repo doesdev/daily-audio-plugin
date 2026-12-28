@@ -13,6 +13,7 @@ pub mod guests;
 pub mod layout;
 pub mod missed;
 pub mod notes;
+pub mod outs;
 pub mod parts;
 pub mod plan;
 pub mod player;

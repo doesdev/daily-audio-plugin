@@ -7,7 +7,7 @@ Several plugins as one: put them in any order, part the sound between them, and 
 - `src/lib.rs`: the spec, and what goes round the whole chain: its levels, Mix and Match.
 - `src/layout.rs`: a chain as a person lays it out, and as a project keeps it.
 - `src/plan.rs`, `src/parts.rs`, `src/stage.rs`: the half that plays: who plays when, the ways the sound is parted, and every road made as late as the longest.
-- `src/worn.rs`, `src/player.rs`: what is put round each plugin (its Mix, matching and trim), and the plugin itself.
+- `src/worn.rs`, `src/player.rs`, `src/outs.rs`: what is put round each plugin (its Mix, matching and trim), the plugin itself, and its outputs brought together.
 - `src/turns.rs`, `src/crew.rs`: how one arrangement becomes another while it plays, and who is held.
 - `src/copies.rs`, `src/missed.rs`: a second chain that nobody hears, for Kit Introspect to test and to find what would be missed.
 - `src/side.rs`, `src/river.rs`, `src/windows.rs`, `src/tripwire.rs`: what a project and the page can do, what the picture is drawn from, the held plugins' own editors, and what is remembered of one that brought a host down.

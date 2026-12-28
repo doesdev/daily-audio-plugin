@@ -30,11 +30,19 @@ Kit Chain held effects and passed no notes on, so an instrument could not be put
 
 11. **Notes go the way the sound goes.** Every lane starts with what reached the split, what is made in one is not heard in those beside it, and whatever comes after the lanes hears what came out of any of them. One that rests is gone by.
 
+## Since then: every output of an instrument (2026-12-28)
+
+12. **It is either the first alone or all of them, and a chain says which.** An instrument with an output for each drum may look at which are listened to, and play the rest into its first. So a held VST3 has only its first switched on until it is told otherwise, as it always had, and then has every one. A CLAP has them all on whatever is asked, and is only listened to. Turning from one to the other means starting the plugin again, which the chain does under a fade.
+
+13. **A chain from before plays as it did.** One that says nothing of outputs has the first alone, since an instrument that folds the rest into it would come back otherwise mixed, and one that does not would come back with sounds nobody had heard. An instrument put in from now on has all of them, since a kick that is missing is taken for a fault. An effect starts with its first, whatever else it has: the others are often the same sound another way.
+
+14. **Each has a level and can be left out, and they are one sound after that.** The levels are turned as it plays, with no restart. An output nobody has said anything of is as it comes, so what a chain keeps is only what was changed, and an instrument whose next version has more outputs is heard whole. One channel goes to both sides at its own level. As many as 64 are heard.
+
 ## What this gives up
 
 - One plugin hears at most eight: the host, and the seven nearest before it that play notes. The furthest off go first.
 - A note comes back as a keyboard would have sent it: a pitch between two keys, or a pressure for each finger, that a format can carry and a keyboard cannot is not handed on.
-- Only an instrument's first output is heard.
+- An instrument's outputs are mixed into the one sound that goes on. None of them can be sent down a lane of its own, or out to another track.
 - A list of what is installed is made of names, with nothing opened (0019), so an instrument is marked in it only once it has been picked or is in the chain.
 - Kit Chain is an effect. A host that lets only instruments be played to cannot play it.
 - 512 notes and moves of a controller fit in a block for each plugin. More than that waits for the next, in order.
