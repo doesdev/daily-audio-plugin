@@ -1641,6 +1641,46 @@ test('groups show one at a time, and every group\'s values in its tab', async (a
   })
 })
 
+test('a group shows those of its settings that are in use, in their order', async (assert) => {
+  // The titles as they stand across the sheet, and the first tab's bars.
+  const stand = `(() => {
+    const box = (el) => el.getBoundingClientRect()
+    const shown = [...document.querySelectorAll('.kit-setting')]
+      .filter((el) => box(el).width)
+      .sort((a, b) => box(a).top - box(b).top || box(a).left - box(b).left)
+    return {
+      titles: shown.map((el) => el.querySelector('.kit-title').textContent),
+      bars: document.querySelector('.kit-tab').querySelectorAll('i').length
+    }
+  })()`
+  await onGallery('some', [], async (tab) => {
+    const tell = async (at) => {
+      const values = PARAMS.map((row) => at[row.key] ?? row.default)
+      const texts = PARAMS.map(() => '1')
+      await STEPS.tell(tab, [{ type: 'state', values, texts }])
+      return tab.evaluate(stand)
+    }
+    const first = await tell({ drive: 1, mix: 0 })
+    assert.is(first.titles[0], 'Drive')
+    assert.false(first.titles.includes('Mix'))
+    assert.is(first.titles.length, first.bars)
+
+    const then = await tell({ drive: 0, mix: 1 })
+    assert.is(then.titles[0], 'Mix')
+    assert.false(then.titles.includes('Drive'))
+    assert.is(then.bars, first.bars)
+    assert.deepEqual(await tab.evaluate(spills), [])
+    // One that was out of sight could not be measured, so it is as it
+    // comes into it: as large as a page that began with it has it.
+    await STEPS.wait(tab, [90])
+    const fit = "document.querySelector('[data-key=mix] .kit-value').style.getPropertyValue('--fit')"
+    const now = await tab.evaluate(fit)
+    await tab.evaluate("window.dispatchEvent(new Event('resize')) ?? true")
+    await STEPS.wait(tab, [90])
+    assert.is(now, await tab.evaluate(fit))
+  })
+})
+
 test('a page is told which group is shown, the first one too', async (assert) => {
   await onGallery('groups', [], async (tab) => {
     const shown = 'document.body.dataset.shown'

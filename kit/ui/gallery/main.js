@@ -224,6 +224,23 @@ const PAGES = {
       }),
       foot(ui))
   ],
+  // A tab whose settings come and go: those over nought, highest first.
+  some: (ui) => {
+    const all = pick(ui, 'drive tone mix output cutoff resonance low high')
+    return [
+      glass(header(ui), stage(picture(ui, curve(ui)))),
+      sheet(
+        groups(ui, [
+          { name: 'Some', handles: all },
+          { name: 'Stereo', handles: pick(ui, 'mid side') }
+        ], {
+          on: all,
+          uses: (handles) => handles.filter(({ value }) => value > 0)
+            .sort((a, b) => b.value - a.value)
+        }),
+        foot(ui))
+    ]
+  },
   pairs: (ui) => [
     glass(
       header(ui),
