@@ -28,6 +28,10 @@ const FULL: f64 = 32_767.0;
 /// own: a sound read faster than it was made has tops with nowhere to
 /// go, and they fold back down as tones that were never in it.
 const HALVED: usize = 5;
+/// How far one sound may be from another and be the same one read
+/// again: 40 dB under it, and a hundredth of a second in how long.
+const LIKE: f64 = 1e-4;
+const LIKE_LONG: usize = 480;
 
 /// A sound that was brought in.
 #[derive(Debug, Clone, PartialEq)]
@@ -61,12 +65,7 @@ impl Sound {
         from: usize,
         long: usize,
     ) -> Result<Self, &'static str> {
-        let from = from.min(whole.len());
-        let to = whole.len().min(from + long);
-        let goes_on = |x: &[f64]| x.iter().any(|x| x.abs() > QUIET);
-        let (before, after) = (goes_on(&whole[..from]), goes_on(&whole[to..]));
-        let sound =
-            trimmed(&whole[from..to], before, after).ok_or("There is nothing to hear in it")?;
+        let sound = cut(whole, from, long).ok_or("There is nothing to hear in it")?;
         let body = Body::of(&sound, RATE).ok_or("It is too short to play with")?;
         let made = Self {
             name: named(name),
@@ -75,6 +74,19 @@ impl Sound {
             halves: Vec::new(),
         };
         Self::read(&made.written()).ok_or("It could not be kept")
+    }
+
+    /// Whether this is what `part_of` makes of the same part of `whole`,
+    /// but for the last few digits: a file is read again by a webview
+    /// that may be newer than the one that read it first.
+    pub fn is_part_of(&self, whole: &[f64], from: usize, long: usize) -> bool {
+        let Some(cut) = cut(whole, from, long) else {
+            return false;
+        };
+        let pairs = || cut.iter().zip(&self.samples);
+        let off: f64 = pairs().map(|(a, b)| (a - f64::from(*b)).powi(2)).sum();
+        let all: f64 = pairs().map(|(a, _)| a * a).sum();
+        cut.len().abs_diff(self.samples.len()) <= LIKE_LONG && off < LIKE * all
     }
 
     /// The one kept in `parts`, if there is one.
@@ -196,6 +208,15 @@ impl Sound {
             self.written().iter().fold(0xcbf2_9ce4_8422_2325, grown)
         )
     }
+}
+
+// `long` samples of `whole` from `from` on, as they are played.
+fn cut(whole: &[f64], from: usize, long: usize) -> Option<Vec<f64>> {
+    let from = from.min(whole.len());
+    let to = whole.len().min(from + long);
+    let goes_on = |x: &[f64]| x.iter().any(|x| x.abs() > QUIET);
+    let (before, after) = (goes_on(&whole[..from]), goes_on(&whole[to..]));
+    trimmed(&whole[from..to], before, after)
 }
 
 pub(crate) fn tallest(x: &[f32]) -> f32 {

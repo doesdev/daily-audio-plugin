@@ -36,7 +36,7 @@ use crate::look::{Copier, Guest};
 use crate::{Keep, Parts, Peer, Plugin, Shared};
 use std::cell::UnsafeCell;
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
@@ -50,6 +50,14 @@ pub trait Side: Send + 'static {
     /// page gave. Called on the host's own thread, which draws every
     /// window it has: answer quickly.
     fn hear(&mut self, _message: &str, _hand: &Hand) {}
+
+    /// Where a file is that a person has just given the page, let go of
+    /// on it or picked in its dialog. A page is told a file's name and
+    /// never where it is, so this comes from the window, ahead of
+    /// anything the page says of the file. It is not called for one
+    /// with no place of its own, or on a system whose webview does not
+    /// say. Called on the host's own thread.
+    fn came(&mut self, _file: &Path, _hand: &Hand) {}
 
     /// Something `process` sent back with `Block::send_back`, whole,
     /// in the order sent.
@@ -129,6 +137,9 @@ pub enum Ask {
     /// This file picked out in its folder, for whoever would sooner
     /// not drag.
     Show(PathBuf),
+    /// This file given to the page to read, as one let go of on it is
+    /// (`onGiven` in `kit.js`). Done is that it is on its way.
+    Give(PathBuf),
 }
 
 // How long an ask waits for a window to do it: long enough for one
@@ -586,6 +597,13 @@ impl Reach {
     pub fn hear(&self, message: &str) {
         if let Some(inner) = self.0.upgrade() {
             held(&inner.side).hear(message, &Hand(&inner));
+        }
+    }
+
+    /// Tells the side where a file is that a person gave the page.
+    pub fn came(&self, file: &Path) {
+        if let Some(inner) = self.0.upgrade() {
+            held(&inner.side).came(file, &Hand(&inner));
         }
     }
 
@@ -1081,6 +1099,10 @@ mod tests {
             });
         }
 
+        fn came(&mut self, file: &Path, hand: &Hand) {
+            hand.ask(Ask::Give(file.with_file_name("next.wav")));
+        }
+
         fn answered(&mut self, ask: &Ask, went: Result<(), String>, hand: &Hand) {
             hand.say(&format!("{ask:?} {went:?}"));
         }
@@ -1133,6 +1155,22 @@ mod tests {
             Ok(())
         });
         assert_eq!(inside, [Ask::Drag("c.mid".into()), Ask::Keyboard]);
+    }
+
+    #[test]
+    fn a_side_is_told_where_a_file_the_page_was_given_is_and_may_give_it_another() {
+        let shared = Arc::new(Shared::new(&spec()));
+        let keep = Arc::new(Keep::new(|_| None));
+        let desk = Desk::start(Box::new(Asker), &shared, &keep, 0);
+        let reach = desk.reach();
+        reach.came(Path::new("taps/first.wav"));
+        let mut asked = Vec::new();
+        reach.answer(|ask| {
+            asked.push(ask.clone());
+            Err("next.wav is gone".into())
+        });
+        assert_eq!(asked, [Ask::Give(Path::new("taps").join("next.wav"))]);
+        assert!(reach.all_said()[0].ends_with(r#"Err("next.wav is gone")"#));
     }
 
     #[test]

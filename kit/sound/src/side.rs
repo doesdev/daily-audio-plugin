@@ -11,12 +11,16 @@
 //! What is played and kept is a second and a half at most. The file it
 //! is a part of is held beside it while the instance is there, so that
 //! another part can be taken, by a window opened again as well, and is
-//! never written to a project.
+//! never written to a project. Where it was is written down on this
+//! computer (`places`), by which a project opened again finds it, and
+//! the others in its folder are a press away.
 
+use crate::places::{Place, Places, beside, called};
 use crate::sound::{shape, tallest};
 use crate::{LONGEST_S, PART, RATE, STARTERS, Sound, Starter, starter};
-use kit::{Hand, Parts, Side};
+use kit::{Ask, Hand, Parts, Side};
 use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError, channel};
 use std::time::Duration;
@@ -30,6 +34,8 @@ const FILE_SHAPE: usize = 960;
 /// The most of a file that is held, in seconds, and how many files.
 pub const FILE_S: f64 = 60.0;
 const FILES: usize = 4;
+/// How many files the page may be reading at once.
+const CAME: usize = 8;
 /// The least of one that is played, in seconds.
 pub const LEAST_S: f64 = 0.05;
 /// How loud a file is where it starts, against its loudest.
@@ -43,10 +49,14 @@ struct File {
     name: String,
     samples: Vec<f32>,
     shape: Vec<f32>,
+    // Where it is, if that is known, and every sound in its folder as
+    // it was read, itself among them.
+    at: Option<PathBuf>,
+    beside: Vec<PathBuf>,
 }
 
 impl File {
-    fn of(name: String, bytes: &[u8]) -> Self {
+    fn of(name: String, at: Option<PathBuf>, bytes: &[u8]) -> Self {
         let one = |b: &[u8; 2]| f32::from(i16::from_le_bytes(*b)) / 32_768.0;
         let samples: Vec<f32> = bytes.as_chunks().0.iter().map(one).collect();
         let shape = shape(&samples, FILE_SHAPE);
@@ -54,6 +64,8 @@ impl File {
             name,
             samples,
             shape,
+            beside: at.as_deref().map_or_else(Vec::new, beside),
+            at,
         }
     }
 
@@ -77,14 +89,33 @@ impl File {
     }
 
     fn sound(&self, at: Span) -> Result<Sound, &'static str> {
-        let whole: Vec<f64> = self.samples.iter().map(|x| f64::from(*x)).collect();
+        let (whole, from, long) = self.counted(at);
+        Sound::part_of(&self.name, &whole, from, long)
+    }
+
+    // Whether `sound` is what this makes of `at`.
+    fn has(&self, sound: &Sound, at: Span) -> bool {
+        let (whole, from, long) = self.counted(at);
+        sound.is_part_of(&whole, from, long)
+    }
+
+    fn counted(&self, at: Span) -> (Vec<f64>, usize, usize) {
+        let whole = self.samples.iter().map(|x| f64::from(*x)).collect();
         let count = |seconds: f64| (seconds * RATE).round() as usize;
-        Sound::part_of(&self.name, &whole, count(at.from), count(at.long))
+        (whole, count(at.from), count(at.long))
+    }
+
+    // How it goes over `at`, for one looking closer: no closer than a
+    // height a sample.
+    fn look(&self, at: Span) -> Vec<f32> {
+        let end = |seconds: f64| ((seconds * RATE) as usize).min(self.samples.len());
+        let part = &self.samples[end(at.from)..end(at.from + at.long)];
+        shape(part, FILE_SHAPE.min(part.len()).max(1))
     }
 }
 
 // Which part of a file, in seconds.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Span {
     from: f64,
     long: f64,
@@ -101,12 +132,14 @@ struct Known {
 }
 
 // What a person did to bring one in, which is a step to undo: let go of
-// a file, or took another part of one.
+// a file, or took another part of one. `Back` is the file of what is
+// played already, read again to be drawn, which is nobody's doing.
 #[derive(Clone, Copy, PartialEq)]
 enum Took {
     Nothing,
     AFile,
     APart,
+    Back,
 }
 
 // One being taken apart: what it will go by, and what a person did.
@@ -122,11 +155,28 @@ pub struct Sounds {
     known: Vec<Known>,
     now: Option<String>,
     coming: Option<Coming>,
+    places: Places,
+    // Where the last few files are that the page may be about to say it
+    // has read, the newest last: a person steps through a folder faster
+    // than some are read.
+    came: Vec<PathBuf>,
+    // Where the file of what is played was, for one that is not held,
+    // and whether that is being read again.
+    was: Option<Place>,
+    again: bool,
 }
 
 impl Sounds {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// One that keeps where files were in `list`, for a test.
+    pub fn listing_in(list: PathBuf) -> Self {
+        Self {
+            places: Places::at(list),
+            ..Self::default()
+        }
     }
 
     fn knows(&self, id: &str) -> Option<&Known> {
@@ -137,12 +187,26 @@ impl Sounds {
         self.knows(self.now.as_deref()?)
     }
 
+    // Looks up where the file is of what is played, if it is not held.
+    fn look_up(&mut self) {
+        self.again = false;
+        let lost = self.playing().filter(|known| known.of.is_none());
+        self.was = lost.and_then(|known| self.places.find(&known.id));
+    }
+
     // The newest last, so the one that goes is the one longest out. One
     // that is met again has the file it had.
     fn learn(&mut self, id: String, sound: Sound, of: Of) {
         let had = self.known.iter().position(|known| known.id == id);
         let had = had.map(|at| self.known.remove(at));
         let of = of.or_else(|| had.and_then(|known| known.of));
+        if let Some((file, at)) = &of
+            && let Some(place) = file.at.clone()
+        {
+            let (from, long) = (at.from, at.long);
+            let file = place;
+            self.places.keep(&id, &Place { file, from, long });
+        }
         let sound = Arc::new(sound);
         self.known.push(Known { id, sound, of });
         if self.known.len() > KNOWN {
@@ -193,6 +257,7 @@ impl Sounds {
                 self.now = None;
             }
         }
+        self.look_up();
     }
 
     fn come(&mut self, made: Made, hand: &Hand) {
@@ -201,12 +266,19 @@ impl Sounds {
         };
         let (sound, of) = match made {
             Ok(made) => made,
+            // The file is another now, or cannot be read: the sound is
+            // as it was, with no file, and nobody asked.
+            Err(_) if took == Took::Back => {
+                self.was = None;
+                return self.say(hand, json!({}));
+            }
             Err(why) => return self.say(hand, json!({ "trouble": why })),
         };
         let id = id.unwrap_or_else(|| sound.id());
         self.learn(id.clone(), sound, of);
         self.play(Some(id), hand);
-        let mut more = json!({ "took": took != Took::Nothing });
+        let steps = matches!(took, Took::AFile | Took::APart);
+        let mut more = json!({ "took": steps });
         if took == Took::APart {
             more["part"] = json!(true);
         }
@@ -231,17 +303,42 @@ impl Sounds {
     fn take(&mut self, asked: &Value, hand: &Hand) {
         const UNREAD: &str = "It could not be read";
         let name = asked["name"].as_str().unwrap_or_default().to_string();
+        // Only a file that was said to have come, by its name: one a
+        // webview could not place has none.
+        let is_it = |at: &&PathBuf| !name.is_empty() && called(at).starts_with(&name);
+        let at = self.came.iter().rev().find(is_it).cloned();
+        let again = asked["again"] == true && std::mem::take(&mut self.again);
+        let back = self.playing().zip(self.was.clone()).filter(|(_, was)| {
+            let is_it = at.as_deref() == Some(&*was.file);
+            again && is_it
+        });
+        let back = back.map(|(known, was)| (known.id.clone(), known.sound.clone(), was));
         let most = 2 * (FILE_S * RATE) as usize + 2;
         // A minute of it is some millions of letters, which are read on
         // the thread that takes it apart.
         let Some(data) = asked["data"].as_str().map(String::from) else {
             return self.say(hand, json!({ "trouble": UNREAD }));
         };
+        let read = move || {
+            let bytes = kit_probe::pictures::unpacked(&data).filter(|bytes| bytes.len() <= most);
+            Ok(File::of(name, at, &bytes.ok_or(UNREAD)?))
+        };
+        if let Some((id, sound, was)) = back {
+            self.start(Some(id), Took::Back, move || {
+                let file = read()?;
+                let part = Span {
+                    from: was.from,
+                    long: was.long,
+                };
+                match file.has(&sound, part) {
+                    true => Ok((Sound::clone(&sound), Some((Arc::new(file), part)))),
+                    false => Err(UNREAD),
+                }
+            });
+            return;
+        }
         self.start(None, Took::AFile, move || {
-            let bytes = kit_probe::pictures::unpacked(&data)
-                .filter(|bytes| bytes.len() <= most)
-                .ok_or(UNREAD)?;
-            let file = File::of(name, &bytes);
+            let file = read()?;
             let at = file.starts();
             let part = file.part(at, LONGEST_S.min(file.seconds() - at));
             Ok((file.sound(part)?, Some((Arc::new(file), part))))
@@ -263,17 +360,65 @@ impl Sounds {
         self.say(hand, json!({}));
     }
 
+    // Has the page read `file`, as one let go of is.
+    fn give(&mut self, file: PathBuf, hand: &Hand) {
+        self.expect(file.clone());
+        hand.ask(Ask::Give(file));
+    }
+
+    fn expect(&mut self, file: PathBuf) {
+        self.came.retain(|had| *had != file);
+        self.came.push(file);
+        self.came.drain(..self.came.len().saturating_sub(CAME));
+    }
+
+    // The one that is `at` in the folder of this, from 1.
+    fn step(&mut self, at: u64, hand: &Hand) {
+        let held = self.playing().and_then(|known| known.of.as_ref());
+        let at = usize::try_from(at).ok().and_then(|at| at.checked_sub(1));
+        let next = held.zip(at).and_then(|((file, _), at)| file.beside.get(at));
+        if let Some(next) = next.cloned() {
+            self.again = false;
+            self.give(next, hand);
+        }
+    }
+
+    // Has the file of what is played read again, to be drawn.
+    fn bring_back(&mut self, hand: &Hand) {
+        let Some(was) = &self.was else { return };
+        let file = was.file.clone();
+        self.again = true;
+        self.give(file, hand);
+    }
+
+    // Part of the file as it goes, for one looking closer at it.
+    fn look(&self, asked: &Value, hand: &Hand) {
+        let held = self.playing().and_then(|known| known.of.as_ref());
+        let Some((file, _)) = held else { return };
+        let number = |key: &str| asked[key].as_f64().unwrap_or(0.0);
+        let long = number("long").clamp(LEAST_S, FILE_S).min(file.seconds());
+        let from = number("from").min(file.seconds() - long).max(0.0);
+        let look = json!({
+            "from": short(from),
+            "long": short(long),
+            "shape": file.look(Span { from, long }).iter().map(tall).collect::<Vec<_>>(),
+        });
+        hand.say(&json!({ "sound": { "look": look } }).to_string());
+    }
+
     // What the page is told: the sound there is now, whether one is
     // coming, those the kit brings, and `more` of what has happened.
     fn say(&self, hand: &Hand, more: Value) {
         let now = self.playing().map(|known| {
             let mut now = card(&known.id, &known.sound);
             now["file"] = json!(known.of.as_ref().map(shown));
+            now["was"] = json!(self.was.is_some());
             now
         });
+        let coming = self.coming.as_ref();
         let mut said = json!({
             "now": now,
-            "busy": self.coming.is_some(),
+            "busy": coming.is_some_and(|coming| coming.took != Took::Back),
             "starters": starters(),
         });
         if let (Some(said), Some(more)) = (said.as_object_mut(), more.as_object()) {
@@ -295,10 +440,27 @@ fn short(x: f64) -> Value {
     json!((x * 1000.0).round() / 1000.0)
 }
 
-// A file and the part of it that is played, as a page draws them.
+fn tall(x: &f32) -> Value {
+    json!((f64::from(*x) * 100.0).round() / 100.0)
+}
+
+// A file and the part of it that is played, as a page draws them, and
+// where it stands among those in its folder, with the names of the two
+// on either side of it.
 fn shown((file, at): &(Arc<File>, Span)) -> Value {
-    let tall = |x: &f32| json!((f64::from(*x) * 100.0).round() / 100.0);
+    let here = file.at.as_ref();
+    let here = here.and_then(|at| file.beside.iter().position(|one| one == at));
+    let name = |at: Option<usize>| at.and_then(|at| file.beside.get(at)).map(|one| called(one));
+    let beside = here.map(|at| {
+        json!({
+            "at": at + 1,
+            "many": file.beside.len(),
+            "last": name(at.checked_sub(1)),
+            "next": name(Some(at + 1)),
+        })
+    });
     json!({
+        "beside": beside,
         "seconds": short(file.seconds()),
         "from": short(at.from),
         "long": short(at.long),
@@ -337,10 +499,40 @@ impl Side for Sounds {
         if let Some(part) = asked.get("part") {
             return self.part(part, hand);
         }
+        if let Some(at) = asked.get("step").and_then(Value::as_u64) {
+            return self.step(at, hand);
+        }
+        if let Some(at) = asked.get("look") {
+            return self.look(at, hand);
+        }
+        if asked.contains_key("again") {
+            return self.bring_back(hand);
+        }
         match asked.get("use") {
             Some(id) => self.asked(id.as_str().map(String::from), hand),
             None => self.say(hand, json!({})),
         }
+    }
+
+    fn came(&mut self, file: &Path, _hand: &Hand) {
+        self.expect(file.to_path_buf());
+        self.again = false;
+    }
+
+    // One that has gone from the folder is said to have.
+    fn answered(&mut self, ask: &Ask, went: Result<(), String>, hand: &Hand) {
+        let (Ask::Give(file), Err(why)) = (ask, went) else {
+            return;
+        };
+        if self.came.last() != Some(file) {
+            return;
+        }
+        self.came.pop();
+        if std::mem::take(&mut self.again) {
+            self.was = None;
+            return self.say(hand, json!({}));
+        }
+        self.say(hand, json!({ "trouble": why }));
     }
 
     fn tick(&mut self, hand: &Hand) {
@@ -363,11 +555,14 @@ impl Side for Sounds {
             self.now = Some(id.clone());
             self.learn(id, sound, None);
         }
+        self.came.clear();
+        self.look_up();
         self.say(hand, json!({}));
     }
 
     fn saving(&mut self, hand: &Hand) {
-        let Some(coming) = &self.coming else {
+        // A file only to be drawn is no part of what is saved.
+        let Some(coming) = self.coming.as_ref().filter(|one| one.took != Took::Back) else {
             return;
         };
         match coming.made.recv_timeout(WAITS) {

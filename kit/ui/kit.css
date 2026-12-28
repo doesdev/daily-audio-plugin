@@ -4248,9 +4248,31 @@ div.kit-others {
 .kit-sound-file path {
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.2;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
   opacity: 0.4;
 }
+
+/* Drawn whole it is a line a place; closer, those are wide apart. */
+.kit-sound-file[data-closer='true'] path:first-child,
+.kit-sound-file[data-closer='false'] path:last-child { display: none; }
+
+/* What is out of sight goes no further than its ends. */
+.kit-sound-file { overflow: clip; overflow-clip-margin: 2px; }
+
+/* Which part of the file is looked at, while it is not all of it. */
+.kit-sound-view {
+  position: absolute;
+  bottom: 0;
+  left: calc(var(--view-from) * 100%);
+  width: max(6px, var(--view-long) * 100%);
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.5;
+}
+
+.kit-sound-file[data-whole='true'] .kit-sound-view { display: none; }
 
 .kit-sound-file i { position: absolute; top: 0; bottom: 0; display: block; }
 
@@ -4281,12 +4303,49 @@ div.kit-others {
 .kit-sound-file[data-held='from'] .kit-sound-lo,
 .kit-sound-file[data-held='to'] .kit-sound-hi { background: var(--touch); }
 
+.kit-sound-under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 8px 0 0;
+}
+
 .kit-sound-where {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  margin: 6px 0 0;
+  margin-right: auto;
 }
+
+.kit-sound-folder, .kit-sound-looks {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.kit-sound-folder { flex: 1 0 100%; }
+.kit-sound-folder[hidden] { display: none; }
+.kit-sound-folder small:first-child { margin-right: auto; text-align: left; }
+
+.kit-sound-folder small {
+  min-width: 4.5em;
+  color: var(--soft);
+  font-size: 13px;
+  text-align: center;
+}
+
+.kit-sound-from .kit-sound-under .kit-option {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+
+.kit-sound-under .kit-icon { width: 17px; height: 17px; margin: 0; }
+
+.kit-sound-under .kit-option[aria-disabled='true'] { opacity: 0.35; }
 
 .kit-sound-where small { color: var(--soft); font-size: 13px; }
 

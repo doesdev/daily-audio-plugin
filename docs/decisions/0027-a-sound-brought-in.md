@@ -26,8 +26,19 @@ Every instrument here was one idea with one sound behind it. A spike (`spikes/se
 
 ## What this gives up
 
-- Once a project has been closed, its file is gone and another part of it cannot be taken until the file is chosen again. Only the first minute of a longer one is held.
-- The strip draws a minute across the width of the drawer, with nothing to look closer: a part is put to the millisecond by Shift, by the keys or by typing, and not by eye.
+- Only the first minute of a longer file is held.
 - A body is a poor likeness of what is not a body. About half of a sung note is explained by its modes, and the rest is lost where only the modes are played.
 - Taking a long ringing sound apart takes about a second, on a thread of its own. A save made in that second waits for it.
 - A and B, and undo, remember 32 sounds; past that the one put away longest ago is gone, and going back to it says so.
+
+## Since then
+
+2026-12-28
+
+10. **Where a file is, is known to the plugin and never to the page or the project.** A webview knows the place of a file a person let go of or picked, and says it only to the program that holds it. The window passes that to the side (`Side::came`), which writes it down in a list on this computer (`sounds.json`, beside what else is kept for every editor) under the sound's own id. Nothing of it goes in a project or a preset, for what is said above: a path breaks, and tells whoever is sent the song whose computer it was. So a project opened again on the same computer finds its file, and anywhere else is as it was before this.
+
+11. **The page reads what the side names.** To step through a folder, or to have a file again, the side asks the window to give the page that one file (`Ask::Give`), which the page reads as it reads one let go of on it. It is asked for by a number, so a page can have the file it was offered and no other.
+
+12. **A file read again is held to the sound.** It must make the very part that is played, to 40 dB, or it is another file under the same name and is not shown. This is done when somebody opens the drawer, not when the project opens, moves nothing, and says nothing where it fails.
+
+What it gives up: a folder is listed as it was when the sound was read, and a file put there since is not among them until the next one is played. A webview too old to say where a file is has none of this, and all that was there before.

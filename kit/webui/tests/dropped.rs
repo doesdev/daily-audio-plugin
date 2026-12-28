@@ -6,6 +6,7 @@ use kit::{Asset, Block, Info, Keep, Param, Plugin, Role, Shared, Spec, range};
 use kit_sound::{CARRIES, Sound, Sounds};
 use kit_webui::Panel;
 use kit_webui::testing::{HostWindow, drop_file, pump};
+use serde_json::json;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -86,6 +87,10 @@ fn eval(panel: &Panel, js: &str) -> Option<String> {
 
 // Half a second of a falling tone at 440 Hz, at 44.1 kHz, as a WAV.
 fn wav() -> Vec<u8> {
+    wav_at(440.0)
+}
+
+fn wav_at(hz: f64) -> Vec<u8> {
     let (rate, n) = (44_100u32, 22_050u32);
     let mut out = Vec::new();
     out.extend(b"RIFF");
@@ -100,7 +105,7 @@ fn wav() -> Vec<u8> {
     out.extend((2 * n).to_le_bytes());
     for i in 0..n {
         let t = f64::from(i) / f64::from(rate);
-        let x = (-9.0 * t).exp() * (std::f64::consts::TAU * 440.0 * t).sin();
+        let x = (-9.0 * t).exp() * (std::f64::consts::TAU * hz * t).sin();
         out.extend(((x * 20_000.0) as i16).to_le_bytes());
     }
     out
@@ -240,6 +245,64 @@ fn a_minute_of_a_longer_file_is_held_and_another_part_of_it_played() {
     });
 }
 
+// The side names a file in the folder and the page has it to read, by
+// the window; and says nothing it was not told. Where the first file is
+// comes from the window too, which here is said for it: a webview knows
+// the place only of a file that a person's own drag or dialog gave it.
+#[test]
+#[ignore = "opens a WebView2; npm run check runs it on Windows"]
+fn the_next_file_in_a_folder_is_read_by_the_page_and_played() {
+    editor(|panel, _, file, keep| {
+        let next = file.with_file_name("B tone.wav");
+        std::fs::write(&next, wav_at(660.0)).expect("a file");
+        panel.came(file);
+        let bytes = std::fs::read(file).expect("the file");
+        let js = format!("window.sound.take(new File([Uint8Array.from({bytes:?})], 'A tone.wav'))");
+        eval(panel, &js).expect("said to the page");
+        within(panel, "window.sound.among()?.next", "\"B tone.wav\"");
+
+        eval(panel, "window.sound.step(1)").expect("said to the page");
+        within(panel, "window.sound.card()?.name", "\"B tone\"");
+        within(panel, "window.sound.among()?.at", "2");
+        let kept = Sound::kept(&keep.parts()).expect("it is kept with the project");
+        assert!((kept.body.root_hz - 660.0).abs() < 0.5);
+
+        // Nothing is there to be read but what was named last.
+        let other = "fetch('/given/7').then(({ status }) => { window.got = status })";
+        eval(panel, other).expect("said to the page");
+        within(panel, "window.got", "404");
+
+        // One that has gone since is said to have, and nothing changes.
+        std::fs::remove_file(file).expect("gone");
+        eval(panel, "window.sound.step(-1)").expect("said to the page");
+        let gone = "\"A tone.wav is not there any more\"";
+        within(panel, "window.sound.trouble()", gone);
+        within(panel, "window.sound.card()?.name", "\"B tone\"");
+    });
+}
+
+// A file of a person's own, let go of on the page: the webview's own
+// tools drag it, so no pointer is moved and nothing else can be under
+// it. Where it is is asked of nobody here, so it is the webview's word.
+#[test]
+#[ignore = "opens a WebView2; npm run check runs it on Windows"]
+fn the_webview_says_where_a_file_let_go_of_is() {
+    editor(|panel, _, file, _| {
+        std::fs::write(file.with_file_name("B tone.wav"), wav_at(660.0)).expect("a file");
+        let data = json!({ "items": [], "files": [file], "dragOperationsMask": 1 });
+        for kind in ["dragEnter", "dragOver", "drop"] {
+            let about = json!({ "type": kind, "x": 200, "y": 200, "data": data });
+            assert!(
+                panel.tools("Input.dispatchDragEvent", &about),
+                "{kind} was refused"
+            );
+            pump(50);
+        }
+        within(panel, "window.sound.card()?.name", "\"A tone\"");
+        within(panel, "window.sound.among()?.next", "\"B tone.wav\"");
+    });
+}
+
 // A file let go of, by the system's own drag, which is what a file from a folder
 // or from a host's browser comes by. It shows a window under the
 // pointer for a few seconds, wherever that is, so it is run by hand:
@@ -251,5 +314,11 @@ fn a_file_the_system_drops_is_the_same() {
         println!("skipped: set DAP_DROP to have a window shown under the pointer");
         return;
     }
-    takes(|_, window, file| assert!(drop_file(window, file), "it was not taken"));
+    editor(|panel, window, file, _| {
+        std::fs::write(file.with_file_name("B tone.wav"), wav_at(660.0)).expect("a file");
+        assert!(drop_file(window, file), "it was not taken");
+        within(panel, "window.sound.card()?.name", "\"A tone\"");
+        // And where it is comes with it, from the webview itself.
+        within(panel, "window.sound.among()?.next", "\"B tone.wav\"");
+    });
 }

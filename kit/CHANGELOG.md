@@ -4,6 +4,10 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-28
 
+- **The other sounds in a folder are a press away:** the drawer of a sound brought in has arrows for the file before and after it, by name with numbers in their order. A file that has gone, or is no sound, is said to be and stepped over.
+- **A sound's file can be looked at closer:** the wheel over it, + and -, or the keys, down to a twentieth of a second across and drawn finely once it rests.
+- **A project opened again finds the file its sound was cut from:** where each was is written down on this computer and never in a project or a preset. The file is read again when the drawer is opened, and shown only if the part played is still in it.
+- **A plugin's side can be told where a file is, and have its page read one:** `Side::came` has the place of a file a person let go of or picked, and `Ask::Give` hands the page a file by a number, which it hears with `onGiven`. The page is never told where one is.
 - **A new plugin's release goes out again:** its notes quoted everything the kit had ever changed, which had grown past what a release may hold, so it was refused, and every plugin after it and the setup waited too. A first release now says only what the plugin is; where an older plugin has too much of the kit to tell, the notes link to this page; and one release refused no longer holds up the others.
 - **How rough a sound is can be read a band at a time:** the ear Rough Patch was built on is the kit's now (`kit_dsp::Ear`, with `roughness` and `pair`), and `Ear::banded` reads it in three bands parted at `set_borders`. Each pair of partials counts in the band of its lower one, and each band is read against its own partials, so a quiet band that rubs is not hidden by a loud one that does not. Rough Patch reads the same as it did, to the sample.
 - **`npm run check` passes on Linux again:** a helper of `kit_hold`'s tests that only the editor's test uses, and that only runs on Windows, was refused off Windows as never used, and stopped the check at its lints.

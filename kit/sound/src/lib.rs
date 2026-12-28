@@ -34,6 +34,7 @@
 //! and its page `soundPick(ui)`, from `kit/sound.js`.
 
 mod made;
+mod places;
 mod side;
 mod sound;
 
