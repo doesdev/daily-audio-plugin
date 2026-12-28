@@ -26,6 +26,7 @@ const FRESH = {
   hears: 0,
   alone: false,
   notes: true,
+  gives: null,
   mix: { bands: 1, at: [1000], much: [1] }
 }
 // A chain in words that are the same for two that sound the same, but
@@ -35,10 +36,10 @@ export const wordsOf = ({ steps, hands }) => {
   const mix = ({ bands, at, much }) =>
     [bands, at.slice(0, bands - 1), much.slice(0, bands === 1 ? 1 : bands + 1)]
   const one = (step) => {
-    const { on, match, trim, hears, alone, notes, ...rest } =
+    const { on, match, trim, hears, alone, notes, gives, ...rest } =
       { ...FRESH, ...step }
     return [step.key, step.clap ?? step.vst3 ?? nameOf(step), on, match, trim,
-      hears, alone, notes, mix(rest.mix)]
+      hears, alone, notes, gives, mix(rest.mix)]
   }
   const item = (it) => isSplit(it)
     ? [it.key, it.split, it.at, it.lanes.map((lane) => lane.steps.map(one))]

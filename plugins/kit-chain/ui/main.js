@@ -91,6 +91,8 @@ const HELP = {
     'to change how it parts, or how many lanes there are.',
   hears: 'What it listens to beside its own sound: the track\'s sidechain, ' +
     'what comes into the chain, or what comes out of a step before it.',
+  gives: 'It plays notes of its own. Those after it can hear them along ' +
+    'with what is played to the chain, or in its place, or not at all.',
   more: 'Part the sound here, keep a second copy of it from running or ' +
     'the notes from it, or take it out.',
   added: 'How much of what it plays is added to the sound that comes to it.',
@@ -110,6 +112,17 @@ const HELP = {
     'moves any settings of any steps, as far as you say.'
 }
 
+// By what is done with the notes a step plays: what the pill says, and
+// what it is called where it is picked.
+const GIVEN = {
+  nothing: ['Its notes are not heard', 'Nobody',
+    'Those after it hear only what they did'],
+  too: ['Its notes go on too', 'Those after it, with what is played',
+    'Both are heard: a harmony, or a part doubled'],
+  instead: ['Only its notes go on', 'Those after it, and only them',
+    'What it was played is heard no further']
+}
+
 mount((ui) => {
   const chain = chainOf(ui.session)
   ui.presets.carries(() => wordsOf(chain.now()))
@@ -122,6 +135,8 @@ mount((ui) => {
     // Which make a sound of what is played, and which can be played to.
     instruments: [],
     noted: [],
+    // What is heard of the notes each plays, where nobody has said.
+    players: {},
     // What went wrong with opening a step's own editor, if it did.
     shut: '',
     // What came of bringing a channel in, until the chain changes.
@@ -142,6 +157,8 @@ mount((ui) => {
   }
   const pickedItem = () => itemOf(chain.now(), seen.picked)
   const isPlayed = (key) => seen.instruments.includes(key)
+  // Whether it is there for the notes it makes of those it hears.
+  const isNotes = (key) => seen.players[key] === 'instead'
   const isOff = (key) => itemOf(chain.now(), key)?.on === false ||
     Boolean(seen.not[key])
 
@@ -563,6 +580,21 @@ mount((ui) => {
     })
   }
 
+  // What those after it hear of the notes it plays, said only where it
+  // is not as it is with one of its kind.
+  const givesPick = (key) => {
+    const usual = seen.players[key]
+    const now = () => itemOf(chain.now(), key)?.gives ?? usual
+    const give = (gives) => () => chain.change(changed(chain.now(), key,
+      { gives: gives === usual ? undefined : gives }))
+    return picker('Who hears the notes it plays', {
+      about: HELP.gives,
+      said: () => GIVEN[now()][0],
+      items: () => Object.entries(GIVEN).map(([gives, [, name, about]]) =>
+        [name, now() === gives, give(gives), about])
+    })
+  }
+
   const more = (key) => picker('What else can be done to it', {
     about: HELP.more,
     said: () => 'More',
@@ -582,7 +614,7 @@ mount((ui) => {
         ['Never run a copy of it', step.alone === true, () =>
           chain.change(changed(now, key, { alone: !step.alone })),
         'It fades when it is moved'],
-        ...(seen.noted.includes(key) && !isPlayed(key)
+        ...(seen.noted.includes(key) && !isPlayed(key) && !isNotes(key)
           ? [['Keep the notes from it', step.notes === false, () =>
               chain.change(changed(now, key, { notes: step.notes === false })),
             'No key or controller moves it']]
@@ -598,7 +630,8 @@ mount((ui) => {
   const stepSheet = (key) => {
     const step = pickedItem()
     const why = seen.not[key]
-    const under = [isPlayed(key) && 'Instrument', step.maker, step.version, step.vst3 && 'VST3']
+    const kind = isPlayed(key) ? 'Instrument' : isNotes(key) && 'Plays notes'
+    const under = [kind, step.maker, step.version, step.vst3 && 'VST3']
       .filter(Boolean).join(', ')
     const solo = starts('Solo', () => chain.change({
       ...chain.now(), solo: chain.now().solo === key ? null : key
@@ -615,7 +648,7 @@ mount((ui) => {
               'Off, the sound goes by it as it came'), { ui }),
           why
             ? null
-            : isPlayed(key)
+            : isPlayed(key) || isNotes(key)
               ? flag(onOff(key, 'notes', 'Hears the notes',
                 'Off, what is played to the chain is not played to it, and ' +
                 'what it holds is let go'), { ui })
@@ -649,6 +682,7 @@ mount((ui) => {
         seen.keyed.includes(key) && !step.hears
           ? senderPick(ui, 0, { routed: true, title: 'The track\'s sidechain' })
           : null,
+        !why && seen.players[key] ? givesPick(key) : null,
         more(key), starts('Whole chain', () => pick(null), HELP.whole)
       ]
     ]
@@ -800,6 +834,7 @@ mount((ui) => {
         edited: told.edited ?? [],
         instruments: told.instruments ?? [],
         noted: told.noted ?? [],
+        players: told.players ?? {},
         waits: told.waits
       })
       add.marks(stepsOf(told.chain)

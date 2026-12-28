@@ -3,7 +3,7 @@
 //! from the start would play.
 
 use kit_chain::plan::Place::{Alike, Parted, Step};
-use kit_chain::plan::{Joint, Place, Plan, SEATS, Seated};
+use kit_chain::plan::{Gives, Joint, Place, Plan, SEATS, Seated};
 use kit_chain::stage::{Change, Ends, Plays, Post, Ring, Seat, Song, Stage, Who, warm};
 use kit_chain::turns::{Edit, Turn, Waits};
 use std::collections::VecDeque;
@@ -13,6 +13,7 @@ const RATE: f32 = 48_000.0;
 const BLOCK: usize = 64;
 const QUIET: [f32; BLOCK] = [0.0; BLOCK];
 const NO_KEYS: [Option<Joint>; SEATS] = [None; SEATS];
+const SILENT: [Gives; SEATS] = [Gives::Nothing; SEATS];
 const BACK: usize = 96_000;
 const WAITS: Waits = Waits {
     enter: 4800,
@@ -97,8 +98,7 @@ impl Set {
         let lates = lates(&[]);
         let seated = std::array::from_fn(|seat| Seated {
             late: lates[seat],
-            no_sooner: 0,
-            key: None,
+            ..Seated::default()
         });
         let plan = Plan::of(places, &seated, told);
         let mut set = Self {
@@ -174,7 +174,7 @@ impl Set {
     fn edit(&mut self, places: &[Place], understudies: bool) -> (usize, Vec<usize>) {
         let now = self.plan.clone();
         let lates = lates(&[]);
-        let edit = Edit::of(&now, places, &lates, &NO_KEYS);
+        let edit = Edit::of(&now, places, &lates, &NO_KEYS, &SILENT);
         let mut moved = edit.moved.clone();
         let stand_ins: Vec<(usize, usize)> = match understudies {
             true => moved.iter().map(|seat| (*seat, seat + 10)).collect(),
@@ -197,11 +197,12 @@ impl Set {
                 Joint::After(seat) | Joint::Lane(seat, _) => self.rings[seat].as_deref(),
             };
             let from = to.saturating_sub(72_000);
+            let score = self.stage.score();
             warm(
                 &turn.plan,
                 &mut comes,
                 ring,
-                &self.stage.score(),
+                |_| Some(&*score),
                 (from, to),
                 BLOCK,
                 &Song::default(),
@@ -356,7 +357,10 @@ fn a_chain_held_later_than_it_need_be_makes_room_before_it_is_later() {
     // One there is no room for says so.
     let lates = lates(&[]);
     let places = [Step(1), Step(0), Step(2)];
-    assert_eq!(Edit::of(&set.plan, &places, &lates, &NO_KEYS).late(), 264);
+    assert_eq!(
+        Edit::of(&set.plan, &places, &lates, &NO_KEYS, &SILENT).late(),
+        264
+    );
 }
 
 #[test]
@@ -369,7 +373,7 @@ fn what_parts_the_sound_comes_and_goes_as_a_step_does() {
     let before = set.steepest(12_000);
     let now = set.plan.clone();
     let places = [Step(0), Parted(20, vec![vec![1], vec![]])];
-    let edit = Edit::of(&now, &places, &lates, &NO_KEYS);
+    let edit = Edit::of(&now, &places, &lates, &NO_KEYS, &SILENT);
     assert!(edit.moved.is_empty());
     let parts = Seat::new(
         Who::Parts(Box::new(parter), Arc::new(Ends::new(Kind::MidSide))),

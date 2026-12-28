@@ -6,9 +6,9 @@
 //! back in the same box to be let go of off the audio thread.
 
 use crate::layout::HANDS;
-use crate::notes::{Down, Reads, Score};
+use crate::notes::{Down, Ears, Score, Scores, Voice, scores};
 use crate::parts::{Kind, Parter};
-use crate::plan::{Joint, LANES, NOBODY, Plan, SEATS, Tap};
+use crate::plan::{Joint, LANES, NOBODY, Plan, SEATS, Source, Tap};
 use kit::{Event, Transport};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -47,6 +47,10 @@ pub trait Plays: Send {
     /// Puts `sound` through it, in place, with what its sidechain
     /// hears.
     fn play(&mut self, sound: [&mut [f32]; 2], key: [&[f32]; 2], song: &Song);
+
+    /// Tells what it played of its own in the block it last did, each
+    /// with when in it, in the order it happened.
+    fn said(&self, _tell: &mut dyn FnMut(u32, [u8; 3])) {}
 
     /// Has it forget what it has heard.
     fn reset(&mut self) {}
@@ -150,7 +154,9 @@ pub struct Seat {
     pub who: Who,
     pub came: Arc<Ring>,
     pub went: Vec<Arc<Ring>>,
-    reads: Reads,
+    ears: Ears,
+    /// What it plays of its own, if it does.
+    pub voice: Option<Voice>,
 }
 
 impl Seat {
@@ -166,7 +172,17 @@ impl Seat {
             // Only looked at, and never by the audio thread.
             came: Ring::new(back.min(LOOKED_AT), block),
             went: (0..lanes).map(|_| Ring::new(back, block)).collect(),
-            reads: Reads::new(),
+            ears: Ears::new(),
+            voice: None,
+        }
+    }
+
+    /// The same for one that plays notes of its own, `late` samples after
+    /// what it heard.
+    pub fn that_plays(self, late: usize) -> Self {
+        Self {
+            voice: Some(Voice::new(late)),
+            ..self
         }
     }
 
@@ -181,10 +197,18 @@ impl Seat {
 
     // Has them hear what was played as the sound was that now comes to
     // them, which is `late` samples ago.
-    fn hear(&mut self, score: &Score, at: usize, n: usize, late: usize) {
+    fn hear(&mut self, scores: &Scores, at: usize, n: usize, late: usize) {
         if let Who::Plays(plays) = &mut self.who {
-            let (notes, hush) = self.reads.read(score, at, n, late);
+            let (notes, hush) = self.ears.read(scores, at, n, late);
             plays.hear(notes, hush);
+        }
+    }
+
+    // Keeps what they played of their own in the block that began at
+    // `at`, when the sound came to them `late`.
+    fn tell(&mut self, at: usize, late: usize) {
+        if let (Who::Plays(plays), Some(voice)) = (&self.who, &mut self.voice) {
+            plays.said(&mut |offset, data| voice.play(at + offset as usize, late, data));
         }
     }
 
@@ -222,12 +246,13 @@ type Lanes = [[Vec<f32>; 2]; LANES];
 /// Has `comes` hear what they would have heard of the samples from
 /// `from` to `to`, had they been in `plan` all along: off the audio
 /// thread, as fast as it goes, out of what `ring` says went by each
-/// joint and `score` that was played. They run on from there as if they had been playing.
+/// joint and `score` that was played, to it and by those in it. They run
+/// on from there as if they had been playing.
 pub fn warm<'a>(
     plan: &Plan,
     comes: &mut [(usize, Seat)],
     ring: impl Fn(Joint) -> Option<&'a Ring>,
-    score: &Score,
+    score: impl Fn(Source) -> Option<&'a Score>,
     (from, to): (usize, usize),
     block: usize,
     song: &Song,
@@ -252,9 +277,28 @@ pub fn warm<'a>(
             };
             mix(theirs, &node.takes, at, &mut sound, n);
             mix(theirs, &node.keys, at, &mut key, n);
-            let who = &mut comes[which].1;
-            who.hear(score, at, n, plan.arrives[node.seat]);
+            let late = plan.arrives[node.seat];
+            // They hear others of those who come, and never themselves.
+            let (before, rest) = comes.split_at_mut(which);
+            let Some(((_, who), after)) = rest.split_first_mut() else {
+                continue;
+            };
+            let told = |from: Source| {
+                let Source::Seat(seat) = from else {
+                    return score(from);
+                };
+                match before
+                    .iter()
+                    .chain(&*after)
+                    .find(|(other, _)| *other == seat)
+                {
+                    Some((_, other)) => other.voice.as_ref().map(|voice| &*voice.score),
+                    None => score(from),
+                }
+            };
+            who.hear(&scores(&node.hears, told), at, n, late);
             who.run(at, &mut sound, &key, &mut lanes, n, song);
+            who.tell(at, late);
         }
     }
 }
@@ -403,6 +447,14 @@ fn found<'a>(
     }
 }
 
+// And where it finds what was played, to the chain or by those in it.
+fn told<'a>(host: &'a Score, seats: &'a [Option<Seat>]) -> impl Fn(Source) -> Option<&'a Score> {
+    move |from| match from {
+        Source::Host => Some(host),
+        Source::Seat(seat) => seats[seat].as_ref()?.voice.as_ref().map(|v| &*v.score),
+    }
+}
+
 impl Stage {
     /// Room for blocks of `block`, read up to `back` samples ago.
     pub fn new(rate: f32, block: usize, back: usize) -> Self {
@@ -486,8 +538,19 @@ impl Stage {
     pub fn reset(&mut self) {
         let (score, at) = (&self.score, self.at);
         self.down.let_go(|data| score.write(at, data));
+        let voices = self.seats.iter_mut().flatten();
+        voices
+            .filter_map(|who| who.voice.as_mut())
+            .for_each(Voice::let_go);
+        for node in &self.plan.nodes {
+            let Some(mut who) = self.seats[node.seat].take() else {
+                continue;
+            };
+            let told = told(&self.score, &self.seats);
+            who.ears.forget(&scores(&node.hears, told));
+            self.seats[node.seat] = Some(who);
+        }
         for who in self.seats.iter_mut().flatten() {
-            who.reads.forget(score);
             if let Who::Plays(plays) = &mut who.who {
                 plays.reset();
             }
@@ -560,10 +623,15 @@ impl Stage {
                 cross(&self.before, &mut self.keyed, self.faded, self.fade, n);
             }
             drop(ring);
-            if let Some(seat) = &mut self.seats[node.seat] {
-                seat.hear(&self.score, self.at, n, self.plan.arrives[node.seat]);
+            // Out of its seat while it hears those in the others.
+            if let Some(mut seat) = self.seats[node.seat].take() {
+                let late = self.plan.arrives[node.seat];
+                let told = told(&self.score, &self.seats);
+                seat.hear(&scores(&node.hears, told), self.at, n, late);
                 let (sound, lanes) = (&mut self.sound, &mut self.lanes);
                 seat.run(self.at, sound, &self.keyed, lanes, n, song);
+                seat.tell(self.at, late);
+                self.seats[node.seat] = Some(seat);
             }
         }
         let ring = found([&self.input, &self.key], &self.seats);

@@ -321,7 +321,8 @@ pub(crate) fn inside(crew: &Crew, name: &str, format: Format) -> Value {
         Err(why) => return json!({ "trouble": why.to_string() }),
     };
     let sounds = library.plugins().iter();
-    let sounds = sounds.filter(|one| one.is_effect() || one.is_instrument());
+    let sounds =
+        sounds.filter(|one| one.is_effect() || one.is_instrument() || one.is_note_effect());
     let all: Vec<Value> = sounds
         .filter(|one| !is_own(&one.id))
         .map(|one| {
@@ -336,6 +337,9 @@ pub(crate) fn inside(crew: &Crew, name: &str, format: Format) -> Value {
             });
             if one.is_instrument() {
                 row["instrument"] = json!(true);
+            }
+            if one.is_note_effect() {
+                row["player"] = json!(true);
             }
             row
         })
@@ -392,9 +396,13 @@ fn told(crew: &Crew) -> Value {
         let keys = crew.layout().steps().map(|step| step.key);
         keys.filter(|key| is(*key)).collect()
     };
+    // What is heard of the notes each plays where nobody has said.
+    let keys = crew.layout().steps().map(|step| step.key);
+    let players = keys.filter_map(|key| Some((key.to_string(), json!(crew.gives(key)?.word()))));
     json!({
         "kind": "chain",
         "titles": titles,
+        "players": players.collect::<serde_json::Map<_, _>>(),
         "keyed": those(&|key| crew.is_keyed(key)),
         "edited": those(&|key| Windows::can_open(crew, key)),
         "instruments": those(&|key| crew.is_instrument(key)),

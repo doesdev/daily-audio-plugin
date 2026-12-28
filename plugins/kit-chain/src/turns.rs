@@ -13,7 +13,7 @@
 //! person's hands on it. Where there is no understudy, the sound goes
 //! down for the moment it takes, and comes back.
 
-use crate::plan::{Joint, Node, Place, Plan, SEATS, Seated};
+use crate::plan::{Gives, Joint, Node, Place, Plan, SEATS, Seated};
 
 /// One change for the audio thread, and how long to leave it be.
 #[derive(Debug, Clone, PartialEq)]
@@ -41,6 +41,7 @@ pub struct Edit<'a> {
     places: &'a [Place],
     lates: &'a [Option<usize>; SEATS],
     keys: &'a [Option<Joint>; SEATS],
+    gives: &'a [Gives; SEATS],
     want: Plan,
     /// The seats of those who would hear another moment of the song,
     /// or run before one they ran after. Each wants an understudy.
@@ -105,16 +106,19 @@ fn both(first: &Plan, second: &Plan, heard: &Plan) -> Plan {
 
 impl<'a> Edit<'a> {
     /// To `places`, from what is `now` being played. `lates` is how late
-    /// whoever is in each seat is, and `keys` what their sidechains
-    /// hear. Of the ways to keep people in their
-    /// places it is the one that has the fewest change them.
+    /// whoever is in each seat is, `keys` what their sidechains hear and
+    /// `gives` what is heard of the notes they play. Of the ways to keep
+    /// people in their places it is the one that has the fewest change
+    /// them.
     pub fn of(
         now: &'a Plan,
         places: &'a [Place],
         lates: &'a [Option<usize>; SEATS],
         keys: &'a [Option<Joint>; SEATS],
+        gives: &'a [Gives; SEATS],
     ) -> Self {
-        let ways = [true, false].map(|first| Self::keeping(now, places, (lates, keys), first));
+        let ways =
+            [true, false].map(|first| Self::keeping(now, places, (lates, keys, gives), first));
         let [one, other] = ways;
         match other.moved.len() < one.moved.len() {
             true => other,
@@ -125,7 +129,11 @@ impl<'a> Edit<'a> {
     fn keeping(
         now: &'a Plan,
         places: &'a [Place],
-        (lates, keys): (&'a [Option<usize>; SEATS], &'a [Option<Joint>; SEATS]),
+        (lates, keys, gives): (
+            &'a [Option<usize>; SEATS],
+            &'a [Option<Joint>; SEATS],
+            &'a [Gives; SEATS],
+        ),
         first: bool,
     ) -> Self {
         let plan = |held: &dyn Fn(usize) -> bool| {
@@ -136,6 +144,7 @@ impl<'a> Edit<'a> {
                     false => 0,
                 },
                 key: keys[seat],
+                gives: gives[seat],
             });
             Plan::of(places, &seated, now.late)
         };
@@ -170,6 +179,7 @@ impl<'a> Edit<'a> {
             places,
             lates,
             keys,
+            gives,
             want,
             moved,
         }
@@ -208,6 +218,7 @@ impl<'a> Edit<'a> {
                 Joint::Lane(seat, lane) => Joint::Lane(who(seat), lane),
                 other => other,
             }),
+            gives: self.gives[seat],
         });
         for (real, other) in stand_ins {
             seated[*other] = seated[*real];

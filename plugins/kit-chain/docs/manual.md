@@ -67,6 +67,7 @@ A plugin that needs time to look ahead makes the chain later. Your host is told,
 - **Its editor**: the plugin's own window, where it has one. It floats over your host's and closes with Kit Chain's.
 - **Its settings**: everything it can be set to, in its own words. Type in the field to find one.
 - **Solo**: hear the sound as it leaves this plugin, with nothing that comes after it.
+- **Who hears its notes**: there only for a plugin that plays notes of its own, as described under Plugins that play notes.
 - **More**: part the sound here, never run a copy of it, keep the notes from it where it takes any, or take it out.
 
 ![The settings of a held plugin](images/settings.png)
@@ -86,9 +87,25 @@ With an instrument picked, the sheet says **Instrument** by its maker's name, an
 
 Other plugins may take notes too, and one of ours takes the controllers it has been taught. For those, **Keep the notes from it** is under **More**.
 
-Only the first of an instrument's outputs is heard. Notes that a plugin in the chain makes itself, an arpeggiator say, are not passed on to the others.
+Only the first of an instrument's outputs is heard.
 
-![The same in the light theme](images/instrument-light.png)
+![Wound Bells in the light theme](images/instrument-light.png)
+
+### Plugins that play notes
+
+![An arpeggiator before Wound Bells, with its notes going on along with what is played](images/notes.png)
+
+An arpeggiator, a chord maker or a sequencer plays notes of its own. With one picked, a button on its sheet says who hears them:
+
+- **Nobody**: those after it hear only what they did. This is how any plugin that also has a sound starts, so a synth with a sequencer in it does not play the one after it until you ask.
+- **Those after it, with what is played**: they hear both, for a harmony or a part doubled.
+- **Those after it, and only them**: what you play goes to this plugin and no further, and what it makes of it plays the rest. This is how one that is there only for its notes starts.
+
+They come to each plugin with the sound of the same moment, however late those between make it. In a chain with lanes, the notes a plugin plays are heard in its own lane and by whatever comes after the lanes meet, not in the lanes beside it. Rest the plugin and your own notes go by it as they came. One plugin hears at most eight at once: what you play, and the seven nearest before it that play notes.
+
+A plugin that makes notes and no sound can go in as well: the sound goes by it untouched. It needs to come before what it plays.
+
+![The same in the light theme](images/notes-light.png)
 
 ### What its sidechain hears
 

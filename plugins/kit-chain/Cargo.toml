@@ -1,6 +1,6 @@
 [package]
 name = "kit-chain"
-version = "0.6.2"
+version = "0.7.0"
 description = "Several plugins as one, in any order, changed as they play"
 edition.workspace = true
 license.workspace = true
@@ -44,6 +44,12 @@ crate-type = ["cdylib"]
 [[example]]
 name = "kit-chain-held-voice"
 path = "../../kit/hold/examples/voice.rs"
+crate-type = ["cdylib"]
+
+# And one that plays notes of its own, the same way.
+[[example]]
+name = "kit-chain-held-octave"
+path = "../../kit/hold/examples/octave.rs"
 crate-type = ["cdylib"]
 
 [dependencies]

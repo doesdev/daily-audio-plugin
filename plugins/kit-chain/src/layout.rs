@@ -5,7 +5,7 @@
 //! number, and never looked into.
 
 use crate::parts::Kind;
-use crate::plan::{LANES, Place, SPLITS, STEPS};
+use crate::plan::{Gives, LANES, Place, SPLITS, STEPS};
 use crate::worn::Wear;
 use kit_dsp::{BandMix, MOST_BANDS};
 use kit_hold::Format;
@@ -49,6 +49,9 @@ pub struct Step {
     pub which: Which,
     pub wear: Wear,
     pub hears: Hears,
+    /// What those after it hear of the notes it plays, or `None` for as
+    /// it is with a plugin of its kind.
+    pub gives: Option<Gives>,
     /// Whether it is never to be copied, not even to move it.
     pub alone: bool,
 }
@@ -163,6 +166,9 @@ fn read_step(value: &Value) -> Option<Step> {
             (_, 0) => Hears::Track,
             (_, step) => Hears::After(step),
         },
+        gives: Gives::ALL
+            .into_iter()
+            .find(|gives| value["gives"] == gives.word()),
         alone: value["alone"] == true,
     })
 }
@@ -225,6 +231,9 @@ fn write_step(step: &Step) -> Value {
     // said, so that a chain with none is written as it always was.
     if !wear.notes {
         words["notes"] = json!(false);
+    }
+    if let Some(gives) = step.gives {
+        words["gives"] = json!(gives.word());
     }
     words
 }

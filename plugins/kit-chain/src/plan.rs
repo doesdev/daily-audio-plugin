@@ -18,6 +18,44 @@ pub const SPLITS: usize = 4;
 /// steps change places.
 pub const SEATS: usize = 2 * (STEPS + SPLITS);
 
+/// The most that one plugin hears notes from: what is played to the
+/// chain, and those before it that play notes of their own.
+pub const SOURCES: usize = 8;
+
+/// Where notes come from.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Source {
+    /// What is played to the chain.
+    Host,
+    /// What the plugin in this seat plays of its own.
+    Seat(usize),
+}
+
+/// What those after a plugin hear of the notes it plays.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub enum Gives {
+    /// None of them.
+    #[default]
+    Nothing,
+    /// Them, and what it heard itself.
+    Too,
+    /// Them, and not what it heard.
+    Instead,
+}
+
+impl Gives {
+    pub const ALL: [Self; 3] = [Self::Nothing, Self::Too, Self::Instead];
+
+    /// What it is called where a chain is written.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Nothing => "nothing",
+            Self::Too => "too",
+            Self::Instead => "instead",
+        }
+    }
+}
+
 /// A stretch of the chain, as a person lays it out.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Place {
@@ -58,6 +96,8 @@ pub struct Node {
     pub takes: Vec<Tap>,
     /// What goes into its sidechain, at the same moment of the song.
     pub keys: Vec<Tap>,
+    /// Whose notes it hears.
+    pub hears: Vec<Source>,
 }
 
 /// How whoever is in a seat stands, for a plan to be made round it.
@@ -73,6 +113,8 @@ pub struct Seated {
     /// What its sidechain hears, if it has one: what comes in, or what
     /// comes after someone who runs before it.
     pub key: Option<Joint>,
+    /// What those after it hear of the notes it plays.
+    pub gives: Gives,
 }
 
 /// Every seat with nobody in it.
@@ -80,6 +122,7 @@ pub const NOBODY: [Seated; SEATS] = [Seated {
     late: None,
     no_sooner: 0,
     key: None,
+    gives: Gives::Nothing,
 }; SEATS];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -123,13 +166,14 @@ impl Plan {
             late: 0,
             gain: 1.0,
         }];
+        let mut notes = vec![Source::Host];
         for place in places {
             match place {
-                Place::Step(seat) => plan.step(*seat, seated, &mut roads),
+                Place::Step(seat) => plan.step(*seat, seated, &mut roads, &mut notes),
                 Place::Alike(lanes) if lanes.is_empty() => (),
                 Place::Parted(_, lanes) if lanes.is_empty() => (),
                 Place::Parted(seat, lanes) => {
-                    let Some(at) = plan.run(*seat, seated, &roads) else {
+                    let Some(at) = plan.run(*seat, seated, &roads, &[]) else {
                         continue;
                     };
                     let before = (0..lanes.len()).map(|lane| {
@@ -139,14 +183,14 @@ impl Plan {
                             gain: 1.0,
                         }]
                     });
-                    roads = plan.lanes(lanes, before.collect(), 1.0, seated);
+                    roads = plan.lanes(lanes, before.collect(), 1.0, seated, &mut notes);
                 }
                 Place::Alike(lanes) => {
                     // Each lane hears all of it, as loud as it is: what
                     // is in them may well care.
                     let share = 1.0 / lanes.len() as f64;
                     let before = vec![roads.clone(); lanes.len()];
-                    roads = plan.lanes(lanes, before, share, seated);
+                    roads = plan.lanes(lanes, before, share, seated, &mut notes);
                 }
             }
         }
@@ -156,19 +200,24 @@ impl Plan {
     }
 
     // Each lane from what comes into it, and `share` of all of them
-    // together.
+    // together. Every lane hears the same notes, and whoever comes after
+    // what comes out of any.
     fn lanes(
         &mut self,
         lanes: &[Vec<usize>],
         before: Vec<Vec<Road>>,
         share: f64,
         seated: &[Seated; SEATS],
+        notes: &mut Vec<Source>,
     ) -> Vec<Road> {
         let mut roads = Vec::new();
+        let all = std::mem::take(notes);
         for (lane, mut within) in lanes.iter().zip(before) {
+            let mut heard = all.clone();
             for seat in lane {
-                self.step(*seat, seated, &mut within);
+                self.step(*seat, seated, &mut within, &mut heard);
             }
+            heard.into_iter().for_each(|from| add(notes, from));
             for road in within {
                 let gain = road.gain * share;
                 join(&mut roads, Road { gain, ..road });
@@ -179,11 +228,18 @@ impl Plan {
 
     // Has whoever is in `seat` run on what comes by `roads`. How late
     // what it makes is, or `None` where nobody is there.
-    fn run(&mut self, seat: usize, seated: &[Seated; SEATS], roads: &[Road]) -> Option<usize> {
+    fn run(
+        &mut self,
+        seat: usize,
+        seated: &[Seated; SEATS],
+        roads: &[Road],
+        notes: &[Source],
+    ) -> Option<usize> {
         let Seated {
             late,
             no_sooner,
             key,
+            ..
         } = *seated.get(seat)?;
         let late = late?;
         let key = key.and_then(|from| {
@@ -203,13 +259,25 @@ impl Plan {
             seat,
             takes: taps(roads, at),
             keys: taps(key, at),
+            hears: notes.to_vec(),
         });
         self.arrives[seat] = at;
         Some(at + late)
     }
 
-    fn step(&mut self, seat: usize, seated: &[Seated; SEATS], roads: &mut Vec<Road>) {
-        if let Some(late) = self.run(seat, seated, roads) {
+    fn step(
+        &mut self,
+        seat: usize,
+        seated: &[Seated; SEATS],
+        roads: &mut Vec<Road>,
+        notes: &mut Vec<Source>,
+    ) {
+        if let Some(late) = self.run(seat, seated, roads, notes) {
+            match seated[seat].gives {
+                Gives::Nothing => (),
+                Gives::Too => add(notes, Source::Seat(seat)),
+                Gives::Instead => *notes = vec![Source::Seat(seat)],
+            }
             *roads = vec![Road {
                 from: Joint::After(seat),
                 late,
@@ -255,6 +323,18 @@ fn join(roads: &mut Vec<Road>, road: Road) {
         Some(known) => known.gain += road.gain,
         None => roads.push(road),
     }
+}
+
+// Where there are more than one plugin hears, the first to have been
+// added goes: it is the furthest from whoever is next.
+fn add(notes: &mut Vec<Source>, from: Source) {
+    if notes.contains(&from) {
+        return;
+    }
+    if notes.len() == SOURCES {
+        notes.remove(usize::from(notes[0] == Source::Host));
+    }
+    notes.push(from);
 }
 
 fn latest(roads: &[Road]) -> usize {
