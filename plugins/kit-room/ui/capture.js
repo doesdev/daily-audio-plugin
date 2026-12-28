@@ -9,8 +9,12 @@ export const LONGEST = 30
 // How many bands there are after the room.
 export const BANDS = 8
 
-// Every setting that makes the room ring as that one did, by its key and
-// in its own terms. `bands` give what comes out of ours the tone of
+const pointsOf = (points) => Object.fromEntries(
+  POINTS.flatMap(([time, pitch, wide], i) =>
+    [[pitch, points[i][0]], [time, points[i][1]], [wide, AUTO]]))
+
+// Every setting that makes the room ring as that one did with nothing of
+// the recording in it, by its key and in its own terms. `bands` give what comes out of ours the tone of
 // theirs, and `rows` is every setting there is: the equaliser after the
 // room is put back to how it starts first, so that a second room is not
 // set on top of the one before it. What is not here stays as it is.
@@ -22,13 +26,11 @@ export const settingsFor = (now, bands, rows) => {
   const placed = bands.flatMap((band, n) =>
     Object.entries({ on: 1, ...band })
       .map(([field, plain]) => [`post${n + 1}_${field}`, plain]))
-  const points = POINTS.flatMap(([time, pitch, wide], i) => [
-    [pitch, now.points[i][0]], [time, now.points[i][1]], [wide, AUTO]
-  ])
   return Object.fromEntries([
     ...cleared,
     ...placed,
-    ...points,
+    ...Object.entries(pointsOf(now.points)),
+    ['echoes', 0],
     ['size', now.size],
     ['distance', now.distance],
     ['predelay', now.predelay],
@@ -38,9 +40,34 @@ export const settingsFor = (now, bands, rows) => {
   ])
 }
 
+// And those that begin it with the recording's own first echoes, kept in
+// place `at` of the few there are, and have our room follow them. The
+// tone comes with the echoes, so the equaliser is the person's own.
+export const echoedFor = ({ echoed }, at) => ({
+  ...pointsOf(echoed.points),
+  echoes: at + 1,
+  size: echoed.size,
+  distance: 100,
+  predelay: 0,
+  style: 0,
+  shape: 0,
+  walls: 0
+})
+
+// Which of the recordings kept is this room's, by its place: the one it
+// begins with, and with none of them the last to have been matched.
+export const placeOf = ({ rooms, at }, echoes) => {
+  const place = echoes > 0 ? echoes - 1 : at
+  return rooms[place] ? place : null
+}
+
 // How near it came, for the glass: on average, over every pitch read.
 const LATE_MS = 5
-export const nearSaid = ({ name, out, late }) => {
+export const nearSaid = ({ name, out, late, echoed }, own = false) => {
+  if (own) {
+    return `${name}: its own first ${echoed.heard.length} ms, then times ` +
+      `${Math.max(1, Math.round(100 * echoed.out))}% off on average`
+  }
   const near = `${name}: times ${Math.max(1, Math.round(100 * out))}% off ` +
     'on average'
   return late < LATE_MS ? near : `${near}, begins ${late} ms later`

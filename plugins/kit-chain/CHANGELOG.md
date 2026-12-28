@@ -1,5 +1,9 @@
 # Kit Chain: what changed
 
+## 0.6.1 (2026-12-27)
+
+- Nothing you will hear or see: a line is written the way the kit now asks for, so that a plugin can choose what its presets take along. Kit Chain's take what they did.
+
 ## 0.6.0 (2026-12-27)
 
 - Instruments can go in the chain, CLAP or VST3. What one plays is added to the sound that reaches it, so nothing before it is lost and everything after it hears the two together.

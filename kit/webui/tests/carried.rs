@@ -50,7 +50,7 @@ impl Plugin for Pattern {
     };
     const PARAMS: &'static [Param] = &[range(10, "gain", "Gain", "Level", (0.0, 2.0, 1.0), "")];
     const CARRIES: Option<Carries> = Some(Carries {
-        takes: |name| name == "pattern",
+        takes: |name, _| name == "pattern",
         words: |parts| String::from_utf8_lossy(parts.get("pattern").unwrap_or_default()).into(),
     });
     const ASSETS: &'static [Asset] = &[(

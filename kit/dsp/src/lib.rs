@@ -26,6 +26,7 @@ mod course;
 mod delay;
 mod dither;
 mod early;
+mod echoes;
 mod eq;
 mod follow;
 mod follower;
@@ -73,6 +74,7 @@ pub use course::{COURSE_RATE, Course, Stretch};
 pub use delay::Delay;
 pub use dither::{DITHER_BITS, Dither, DitherShape};
 pub use early::{Plan, Shape};
+pub use echoes::{ECHOES_LONGEST_S, ECHOES_RATE, FirstEchoes, TONE_DB, TONES, tone_hz};
 pub use eq::{
     EQ_BAND_SETTINGS, EQ_GAIN, EQ_Q, EQ_Q_FLAT, EQ_SHAPED, EQ_SHELF_Q, EQ_STRAIGHT, EQ_WALL, Eq,
     EqBand, EqDynamic, EqMakeUp, EqStands, MOST_EQ_BANDS, Place as EqPlace, SLOPE_STEP, STEEPEST,
@@ -96,7 +98,7 @@ pub(crate) use lag::{Breaking, Breaks, Lag};
 pub use least::{Depth, LeastChange, TONE};
 pub use level_match::Match;
 pub use likeness::{
-    LONGEST_S as LIKENESS_LONGEST_S, Likeness, Loud, Rung, Unlike, likeness, likeness_while,
+    Echoed, LONGEST_S as LIKENESS_LONGEST_S, Likeness, Loud, Rung, Unlike, likeness, likeness_while,
 };
 pub use loudness::{Loudness, SILENT, SPREAD};
 pub use mid_side::{BOTH, MID, MidSide, SIDE, SideCut, decode, encode, leak_db, mid_side_gains};

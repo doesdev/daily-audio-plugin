@@ -156,6 +156,7 @@ Measured on 3 December 2026, when Stillroom put the kit's room in a plugin for t
 | Ten points | 2.2% | 2.5% |
 | Eight lines and a mix that scatters, five points | 0.9% | 1.1% |
 | The same with ten points | 1.35% | 1.5% |
+| Begun with a recording's own echoes (27 December, the owner's machine, busy: 0.8 to 0.9% and 1.1 to 1.6% without) | 1.7 to 2.2% | 1.9 to 2.8% |
 | Setting ten points | about 0.1 ms | the same |
 | Setting it (`Reverb::set`) | 10 to 22 microseconds | the same |
 | A reset, as built | | 0.26 to 0.30 ms |
@@ -170,6 +171,10 @@ Then the loop itself: sixteen lines through a plain mix became eight through a m
 The kit's pitch reading (`kit_dsp::Pitch`) costs in proportion to the square of the lowest note it listens for: at 80 Hz one reading took 72 microseconds here, 43% of a buffer of 16 at 96 kHz on its own, and at 100 Hz 35. It falls once every 5 ms, so its share of a core is small (about 1.8%), but it is the slowest single block a plugin that follows pitch has. Stillroom listens from 100 Hz for that, and sets its room half way between two readings, so the two costs never fall in the same small block.
 
 On 18 December 2026 that block stopped a check: on CI's Windows machine Cleave, which listens from E2, spent 52.6% of a buffer of 16 at 96 kHz on the one a reading fell in, over the half it may have. Nothing had changed in Cleave; the runner was slow that hour, and the block had been near the line all along. The reading now sums 32 lags side by side where it did one after another. A sum of floats must be added in its own order, so one lag's could not be hurried, but many lags' can be done in step, each still in its own order, and every reading is the same to the last bit (a test holds it to the plain sums). Here a reading from E2 went from 47 microseconds to 10 and from 70 Hz from 66 to 13, and the slowest block at 96 kHz in blocks of 16 from 37% to 8% for Cleave and from 40% to 10% for Pecking Order. Eight and sixteen lags gained far less: the compiler still did them one at a time.
+
+A recording's echoes cost most in a render that never halves the rate: 3.4 to 3.7% at 96 kHz and about 8% at 192 kHz, where the dearest block of 64 takes about a third of its own length (over half before the two sides were set apart, below). Measured while the machine was busy with other work, all of it came to twice that and the dearest block to more than its length, so played As rendered at 192 kHz with small buffers it is the first thing to look at.
+
+What the mean did not say is what one small block paid. As first built, a song that had just been opened worked the whole of a recording out in its first block: 6.7 ms at 44.1 kHz, eighteen times as long as a block of 16. An echo is not wanted until its time has come, so each part is now worked out a little ahead of that, and what is heard is the same to the sample. With that, the sums of the two sides set half a block apart, and the tone's filter fitted when the recording is read, no block of 16 at 44.1, 48 or 96 kHz takes over half its length, which is what the suite asks of a plugin and does not ask of one with a recording in it. `plugins/kit-room/tests/plays.rs` asks.
 
 The room is no longer the cost to chase: the velvet feedback matrix `docs/reverb.md` names was wanted to halve it, and it is under half already. The pitch reading's worst block is no longer near the line either; spreading one reading's sums over the samples of the 5 ms before it would bring it down again, if a plugin needs a lower note.
 

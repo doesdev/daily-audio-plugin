@@ -637,6 +637,9 @@ pub struct Bands {
     cut_at_once: usize,
     // Where the cutting of a piece too large for one go has got to.
     cut_at: (usize, usize),
+    // Which piece is next of a filter in use while it is given, from
+    // one, with the head at nought.
+    along: usize,
     // What is in use (or, while crossing, what is crossed to) was
     // made for this, and this is being worked out.
     made: BandMix,
@@ -723,6 +726,7 @@ impl Bands {
             fade_by: 1.0 / (FADE_MS * 0.001 * rate),
             cut_at_once: CUT_AT_ONCE * 2 * (rate / 750.0) as usize,
             cut_at: (0, 0),
+            along: 0,
             made: plain,
             job: Job::Idle,
             doing: plain,
@@ -802,6 +806,101 @@ impl Bands {
                 self.work[half + n] = value;
             }
         }
+    }
+
+    /// The same for a filter that is not alike either side of its
+    /// middle: tap `from` on, each by how many samples late it is, so
+    /// with nothing for the dry sound what comes out is `wet` through
+    /// them and no later. There is room for `reach` of them.
+    pub fn reshape_fill_late(&mut self, from: usize, taps: &[f32]) {
+        let into = self.work.iter_mut().skip(from);
+        for (to, tap) in into.zip(taps) {
+            *to = *tap as f64;
+        }
+    }
+
+    /// Begins a filter that is in use from here on and is still being
+    /// given: for before the sound starts, when tap `n` has nothing to
+    /// be of until `n` samples in. `reshape_along` has how soon each is
+    /// wanted. Whatever was in use or being crossed to is let go of.
+    pub fn reshape_early(&mut self) {
+        (self.job, self.cross) = (Job::Given, Cross::Rest);
+        (self.along, self.cut_at) = (0, (0, 0));
+    }
+
+    /// The next of it, a little at a time, of the `given` taps there are
+    /// so far. With `smallest` of them before the first sample, and then
+    /// as many again every quarter of as many samples, each piece is
+    /// there before it is wanted, half a block on or not. True once it
+    /// is whole.
+    pub fn reshape_along(&mut self, given: usize) -> bool {
+        let (into, len) = (self.cur, self.reach());
+        if self.along == 0 {
+            cut_head(&self.work, &mut self.taps[into]);
+            self.along = 1;
+        }
+        let (mut at, mut cut) = (0, 0);
+        for (n, tier) in self.tiers.iter().enumerate() {
+            for piece in 0..tier.pieces {
+                at += 1;
+                if at < self.along {
+                    continue;
+                }
+                let end = (tier.from + (piece + 1) * tier.size).min(len);
+                if given < end || cut >= self.cut_at_once {
+                    return false;
+                }
+                let which = (n, tier, piece);
+                let (taps, re, im) = (&mut self.taps[into], &mut self.re, &mut self.im);
+                if tier.quota > 0 {
+                    if cut > 0
+                        || !cut_part(
+                            &self.work,
+                            taps,
+                            which,
+                            (re, im),
+                            &mut self.cut_at,
+                            CUT_PART,
+                        )
+                    {
+                        return false;
+                    }
+                    cut = self.cut_at_once;
+                } else {
+                    cut_piece(&self.work, taps, which, re, im);
+                    cut += 2 * tier.size;
+                }
+                self.along = at + 1;
+            }
+        }
+        self.job = Job::Idle;
+        true
+    }
+
+    /// Nothing at all in use from here on: for before the sound starts.
+    pub fn reshape_to_none(&mut self) {
+        (self.job, self.cross) = (Job::Idle, Cross::Rest);
+        let taps = &mut self.taps[self.cur];
+        taps.head.fill(0.0);
+        for bins in taps.re.iter_mut().chain(&mut taps.im) {
+            bins.fill(0.0);
+        }
+    }
+
+    /// How many samples the smallest piece of a filter is.
+    pub fn smallest(&self) -> usize {
+        self.block
+    }
+
+    /// How many taps there are, the first of them no samples late.
+    pub fn reach(&self) -> usize {
+        2 * self.half + 1
+    }
+
+    /// Whether the last filter it was given is the one in use, with
+    /// nothing of the one before it left.
+    pub fn has_landed(&self) -> bool {
+        self.job == Job::Idle && self.cross == Cross::Rest
     }
 
     pub fn reshape_close(&mut self) {

@@ -251,3 +251,14 @@ export const takenAt = (floor, { corners, from }, x, y) => {
   }))
   return sound <= wall ? 'distance' : 'size'
 }
+
+// ---- a recording's own first echoes
+
+// As much of one as is kept, in thousandths of a second, and how many
+// decibels the picture of it is high: six of them over the loudest at 0.
+export const ECHO_MS = 200
+export const ECHO_DB = 48
+const OVER = 6
+export const echoTall = (db) => clamp((db + ECHO_DB - OVER) / ECHO_DB, 0, 1)
+export const echoFrame = (width, height) =>
+  ({ left: 16, right: width - 16, top: 18, ground: height - 44 })
