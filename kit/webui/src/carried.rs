@@ -67,7 +67,7 @@ mod tests {
 
     const PATTERNED: Spec = Spec {
         carries: Some(Carries {
-            takes: |name| name == "pattern",
+            takes: |name, _| name == "pattern",
             words: |_| "A pattern".into(),
         }),
         ..THING

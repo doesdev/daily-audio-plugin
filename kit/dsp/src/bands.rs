@@ -804,6 +804,35 @@ impl Bands {
         }
     }
 
+    /// The same for a filter that is not alike either side of its
+    /// middle: tap `from` on, each by how many samples late it is, so
+    /// with nothing for the dry sound what comes out is `wet` through
+    /// them and no later. There is room for `reach` of them.
+    pub fn reshape_fill_late(&mut self, from: usize, taps: &[f32]) {
+        let into = self.work.iter_mut().skip(from);
+        for (to, tap) in into.zip(taps) {
+            *to = *tap as f64;
+        }
+    }
+
+    /// What `reshape_fill_late` was given, in use at once and whole:
+    /// for before the sound starts, as `shape_now` is.
+    pub fn reshape_now(&mut self) {
+        self.cut_whole(self.cur);
+        (self.job, self.cross) = (Job::Idle, Cross::Rest);
+    }
+
+    /// How many taps there are, the first of them no samples late.
+    pub fn reach(&self) -> usize {
+        2 * self.half + 1
+    }
+
+    /// Whether the last filter it was given is the one in use, with
+    /// nothing of the one before it left.
+    pub fn has_landed(&self) -> bool {
+        self.job == Job::Idle && self.cross == Cross::Rest
+    }
+
     pub fn reshape_close(&mut self) {
         if self.job == Job::Given {
             self.doing = self.made;

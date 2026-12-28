@@ -642,7 +642,7 @@ mod tests {
     fn patterned() -> Spec {
         Spec {
             carries: Some(kit::Carries {
-                takes: |name| name == "pattern",
+                takes: |name, _| name == "pattern",
                 words: |parts| format!("{} steps", parts.get("pattern").unwrap_or(&[]).len()),
             }),
             ..spec()
