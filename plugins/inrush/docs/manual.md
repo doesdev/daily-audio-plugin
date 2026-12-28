@@ -42,7 +42,11 @@ Drag a number to change it, hold Shift for fine, double-click it to type one, or
 
 Let go of a sound file anywhere on the window, or press **Sound** at the foot to choose one. WAV, AIFF, FLAC, MP3, Ogg and M4A files can be read. It plays up to a second and a half, from where the sound starts.
 
-To play another part of the file, press **Sound**: the first minute of it is drawn there from end to end, with the part that is played marked. Drag that part along, or either end of it, or press where it is to begin; hold **Shift** to go finely. The arrow keys move it a hundredth of a second at a time, a thousandth with **Shift**, and where it begins and how long it is can be typed: double-click either. It is played once you let go, and each part you try is one step to undo. Only the part is kept in your project, so once the project has been closed, choose the file again to take another part of it.
+To play another part of the file, press **Sound**: the first minute of it is drawn there from end to end, with the part that is played marked. Drag that part along, or either end of it, or press where it is to begin; hold **Shift** to go finely. The arrow keys move it a hundredth of a second at a time, a thousandth with **Shift**, and where it begins and how long it is can be typed: double-click either. It is played once you let go, and each part you try is one step to undo. Only the part is kept in your project. When you open the project again on the same computer, the file is read from where it was, so you can still take another part of it; if it has been moved, changed or thrown away, the sound plays as before and you choose the file again to have it drawn.
+
+To look closer at the file, turn the wheel over it, or press **+**; **-** goes back out, and **Shift** with the wheel goes along it. With the keyboard on the part, **+**, **-** and **0** do the same, 0 showing all of it.
+
+To try the other sounds in the same folder, press the arrows at **In its folder**. They play the one before or after this one, by name, and each is one step to undo. A file that turns out to be no sound is said to be, and the next press goes past it.
 
 From then on it is bolted to every key's core. A core switched on off centre jumps, and the jump strikes the sound: up to twenty-four overtones are found in it, and each rings at the key, as loud as it was and for as long as it did. The hum is turned down beside it, and is what is left as the sound dies.
 

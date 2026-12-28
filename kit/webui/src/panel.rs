@@ -7,6 +7,7 @@ use crate::carried::{self, Shelves};
 use crate::choices::{self, Choice, Choices};
 use crate::drag;
 use crate::feed::{Feed, Hear, ScopeLink, SongFeed, before, said, steps};
+use crate::given::{self, Given};
 use crate::hosted::{self, HostMenu, Wish};
 use crate::presets::{self, Deleted};
 use crate::songs::Shelf;
@@ -17,7 +18,7 @@ use serde_json::Value;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::num::NonZeroIsize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Instant;
 use wry::dpi::{PhysicalPosition, PhysicalSize};
@@ -98,6 +99,8 @@ struct Link {
     // the presets deleted while this is open.
     shelves: Shelves,
     deleted: Deleted,
+    // The file the plugin's side has the page read.
+    given: Given,
 }
 
 impl Link {
@@ -143,6 +146,14 @@ impl Link {
         true
     }
 
+    // Tells the plugin's side where a file is that the page was given.
+    fn came(&self, file: &Path) {
+        let side = self.side.borrow().as_ref().and_then(way_to);
+        if let Some(side) = side {
+            side.came(file);
+        }
+    }
+
     // What the plugin's own side has asked of the window. A drag runs
     // its own message loop, so it starts here on the timer and not
     // inside the webview's message event, and with nothing borrowed:
@@ -157,6 +168,7 @@ impl Link {
             }
             Ask::Drag(file) => drag::drag(self.hwnd.get(), file).map(|_| ()),
             Ask::Show(file) => drag::reveal(file),
+            Ask::Give(file) => self.given.offer(file).map(|told| self.send(&told)),
         });
     }
 
@@ -411,6 +423,7 @@ impl Panel {
             shelf: Shelf::installed(spec, adopt),
             shelves: Shelves::installed(spec, adopt),
             deleted: Deleted::default(),
+            given: Given::default(),
         });
 
         // Each tick holds its own count on the link: a host closing the
@@ -427,9 +440,14 @@ impl Panel {
         )?;
         link.hwnd.set(hwnd);
         let ipc = Rc::downgrade(&link);
+        let given = link.given.clone();
         let mut context = WebContext::new(Some(data_dir(&spec)));
         let built = WebViewBuilder::new_with_web_context(&mut context)
-            .with_custom_protocol(SCHEME.into(), move |_, req| serve(&spec, req.uri().path()))
+            .with_asynchronous_custom_protocol(SCHEME.into(), move |_, req, to| {
+                if let Err(to) = given.serve(req.uri().path(), to) {
+                    to.respond(serve(&spec, req.uri().path()));
+                }
+            })
             .with_url(START)
             .with_bounds(bounds(size))
             .with_ipc_handler(move |req| {
@@ -486,6 +504,12 @@ impl Panel {
             return None;
         };
 
+        let files = Rc::downgrade(&link);
+        given::listen(&view, move |file| {
+            if let Some(link) = files.upgrade() {
+                link.came(file);
+            }
+        });
         *link.view.borrow_mut() = Some(view);
         Some(Self {
             link,
@@ -533,6 +557,22 @@ impl Panel {
         }
     }
 
+    /// Says where a file is that a test gives the page, as the webview
+    /// does of one a person gives it.
+    #[doc(hidden)]
+    pub fn came(&self, file: &Path) {
+        self.link.came(file);
+    }
+
+    /// Asks the webview's own developer tools for `method`, for a test of
+    /// what only a person's hand could do otherwise.
+    #[doc(hidden)]
+    pub fn tools(&self, method: &str, about: &Value) -> bool {
+        let view = self.link.view.borrow();
+        view.as_ref()
+            .is_some_and(|view| given::tools(view, method, about))
+    }
+
     /// Runs `js` in the page; `done` gets the result as JSON. For tests
     /// and tools: the page itself talks through the bridge.
     pub fn eval(&self, js: &str, done: impl Fn(String) + Send + 'static) -> bool {
@@ -548,6 +588,7 @@ impl Drop for Panel {
     // The webview goes first, then its window; the context after both.
     fn drop(&mut self) {
         self.link.keep_size(true);
+        self.link.given.end();
         self.link.view.borrow_mut().take();
         window::destroy(self.hwnd);
     }

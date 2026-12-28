@@ -1,5 +1,11 @@
 # Wound Bells: what changed
 
+## 0.7.0 (2026-12-28)
+
+- The other sounds in a file's folder are a press away: press **Sound**, then the arrows at **In its folder**, to play the one before or after it.
+- Look closer at the file a sound is cut from: the wheel over it, or **+** and **-**, down to a twentieth of a second across.
+- A project opened again has the file its sound was cut from, if it is still where it was, so another part of it can be taken without choosing it again.
+
 ## 0.6.1 (2026-12-28)
 
 - Takes less of the room a host has for making plugins, for the same sound, so there is more to spare inside a chain.

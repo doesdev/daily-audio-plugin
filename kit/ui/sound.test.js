@@ -4,7 +4,7 @@
 
 import test from 'mvt'
 import {
-  mixed, modePlace, noteOf, partMoved, partTyped, soundSaid
+  lookedAt, mixed, modePlace, noteOf, partMoved, partTyped, soundSaid
 } from './sound.js'
 import { nameOf } from './sound-file.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
@@ -367,6 +367,196 @@ test('a drag and words half typed are left alone by what is told, and it is ' +
       .startsWith('Taps')`)
   })
 })
+
+// The wheel over the strip, `part` of the way along it.
+const wheel = (tab, part, how) => tab.evaluate(`(() => {
+  const box = ${shown}.getBoundingClientRect()
+  return ${shown}.dispatchEvent(new WheelEvent('wheel', {
+    bubbles: true, cancelable: true, clientY: box.top + 20,
+    clientX: box.left + ${part} * box.width, ...${JSON.stringify(how)}
+  }))
+})()`)
+const said = (tab, key) => tab.evaluate(
+  `${sounds}.filter((one) => '${key}' in one).map((one) => one.${key})`)
+
+test('what is looked at of a file keeps in place what it is looked at by',
+  (assert) => {
+    const cases = [
+      ['half of it, by a quarter', [0, 60], 0.5, 15, [7.5, 30]],
+      ['by its start', [0, 60], 0.5, 0, [0, 30]],
+      ['all of it, from anywhere', [10, 2], Infinity, 11, [0, 60]],
+      ['out past its end', [50, 10], 2, 50, [40, 20]],
+      ['no closer than the least that is played', [0, 60], 1e-9, 30,
+        [29.975, 0.05]]
+    ]
+    cases.forEach(([name, [from, long], times, at, want]) => {
+      const got = lookedAt({ from, long }, times, at, 60)
+      assert.true(Math.abs(got.from - want[0]) < 1e-6 &&
+        Math.abs(got.long - want[1]) < 1e-6, `${name}: ${JSON.stringify(got)}`)
+    })
+  })
+
+test('the wheel looks closer at a file, which is drawn finely once it rests',
+  async (assert) => {
+    const steps = [soundTold({ now: FILED }), ['click', '.kit-open-sound']]
+    await onSound(steps, async (tab) => {
+      const whole = await partAt(tab)
+      // By where the part begins, which so stays where it is. The drawer
+      // does not roll meanwhile.
+      for (let k = 0; k < 5; k++) {
+        assert.false(await wheel(tab, 0.2, { deltaY: -100 }))
+      }
+      const close = await partAt(tab)
+      assert.true(Math.abs(close.lo - whole.lo) < 0.01, `${close.lo}`)
+      const long = 10 / 1.25 ** 5
+      assert.true(Math.abs(close.hi - close.lo - 1.5 / long) < 0.01)
+
+      // Asked for once, for what it came to.
+      await until(tab, `${sounds}.some(({ look }) => look)`)
+      const [look, ...more] = await said(tab, 'look')
+      assert.is(more.length, 0)
+      assert.true(about(look.long, long) && about(look.from, 2 - 0.2 * long))
+      await tab.evaluate(`window.kit.receive({ type: 'side', data: { sound: {
+        look: { ...${JSON.stringify(look)}, shape: Array(960).fill(0.5) }
+      } } })`)
+      assert.is(await tab.evaluate(`${shown}.dataset.closer`), 'true')
+
+      // A hand moves it by what is shown.
+      await dragFile(tab, 0.3, 0.4)
+      const [sent] = await tab.evaluate(parts)
+      assert.true(about(sent.from, 2 + 0.1 * long), JSON.stringify(sent))
+
+      // Along it with Shift, and out to all of it.
+      const { lo } = await partAt(tab)
+      await wheel(tab, 0.5, { deltaX: 100, shiftKey: true })
+      assert.true(Math.abs((await partAt(tab)).lo - (lo - 1 / 8)) < 0.01)
+      for (let k = 0; k < 9; k++) await wheel(tab, 0.5, { deltaY: 100 })
+      assert.is(await tab.evaluate(`${shown}.dataset.whole`), 'true')
+      assert.is(await tab.evaluate(`${shown}.dataset.closer`), 'false')
+    })
+  })
+
+test('the keys look closer too, and what they move is kept in sight',
+  async (assert) => {
+    const steps = [soundTold({ now: FILED }), ['click', '.kit-open-sound']]
+    await onSound(steps, async (tab) => {
+      const press = (el, key) => tab.evaluate(`(() => {
+        const el = document.querySelector('${el}')
+        el.focus()
+        return el.dispatchEvent(new KeyboardEvent('keydown',
+          { key: '${key}', bubbles: true, cancelable: true }))
+      })()`)
+      for (let k = 0; k < 2; k++) assert.false(await press('.kit-sound-lo', '+'))
+      const { lo, hi } = await partAt(tab)
+      assert.true(about(hi - lo, 0.6), `${lo} to ${hi}`)
+      await press('.kit-sound-part', 'End')
+      const end = await partAt(tab)
+      assert.true(end.lo >= -0.001 && end.hi <= 1.001, JSON.stringify(end))
+      await press('.kit-sound-lo', '0')
+      assert.is(await tab.evaluate(`${shown}.dataset.whole`), 'true')
+      // And two buttons, for a hand.
+      const looks = '.kit-sound-looks button'
+      await STEPS.click(tab, [`${looks}:last-child`])
+      assert.is(await tab.evaluate(`${shown}.dataset.whole`), 'false')
+      await STEPS.click(tab, [`${looks}:first-child`])
+      assert.is(await tab.evaluate(`${shown}.dataset.whole`), 'true')
+    })
+  })
+
+// The window giving the page a file, as it does one the side asked for.
+const give = (tab, name, body) => tab.evaluate(`window.kit.receive({
+  type: 'given',
+  name: ${JSON.stringify(name)},
+  at: URL.createObjectURL(new Blob([${body}]))
+})`)
+const folder = '.kit-sound-folder'
+const count = `${folder} button + small`
+
+test('the next sound in its folder is a press away, and one step to undo',
+  async (assert) => {
+    const steps = [soundTold({ now: FILED }), ['click', '.kit-open-sound']]
+    await onSound(steps, async (tab) => {
+      assert.is(await text(tab, count), '3 of 41')
+      const next = `${folder} button:last-child`
+      await STEPS.click(tab, [next])
+      await STEPS.click(tab, [next])
+      assert.deepEqual(await said(tab, 'step'), [4, 5])
+      assert.is(await text(tab, count), '5 of 41')
+
+      // The one before it, which came first, is let go of.
+      await give(tab, 'Taps on a tin.wav', TONE)
+      await give(tab, 'Taps on a tray.wav', TONE)
+      await until(tab, `${sounds}.some(({ take }) => take)`)
+      const takes = await said(tab, 'take')
+      assert.deepEqual(takes.map(({ name, again }) => [name, again]),
+        [['Taps on a tray', false]])
+      // What is played stays to be seen, with the button still held.
+      assert.is(await text(tab, '.kit-open-sound span'), 'Listening')
+      assert.true(await tab.evaluate(`document.activeElement ===
+        document.querySelector('${next}') && ${shown} !== null`))
+
+      const beside = { at: 41, many: 41, last: 'Taps on a tin.wav', next: null }
+      const now = {
+        ...FILED,
+        id: 'tray',
+        name: 'Taps on a tray',
+        file: { ...FILED.file, beside }
+      }
+      await say(tab, { now, took: true })
+      assert.is(await text(tab, count), '41 of 41')
+      // There is none after the last.
+      await STEPS.click(tab, [next])
+      assert.is((await said(tab, 'step')).length, 2)
+      await STEPS.key(tab, ['z', { ctrl: true }])
+      assert.deepEqual((await said(tab, 'use')).at(-1), 'taps')
+    })
+  })
+
+test('one in the folder that is no sound after all is said and stepped over',
+  async (assert) => {
+    const steps = [soundTold({ now: FILED }), ['click', '.kit-open-sound']]
+    await onSound(steps, async (tab) => {
+      const next = `${folder} button:last-child`
+      await STEPS.click(tab, [next])
+      await give(tab, 'Torn.wav', "'not a sound'")
+      await until(tab,
+        "document.querySelector('.kit-open-sound').dataset.trouble === 'true'")
+      assert.is(await text(tab, '.kit-open-sound span'), 'Taps on a glass')
+      assert.is(await text(tab, count), '4 of 41')
+      await STEPS.click(tab, [next])
+      assert.deepEqual(await said(tab, 'step'), [4, 5])
+    })
+  })
+
+test('a sound with no folder that is known has nothing to step through',
+  async (assert) => {
+    const now = { ...FILED, file: { ...FILED.file, beside: null } }
+    const steps = [soundTold({ now }), ['click', '.kit-open-sound']]
+    await onSound(steps, async (tab) => {
+      assert.true(await tab.evaluate(
+        `document.querySelector('${folder}').hidden`))
+    })
+  })
+
+test('the file of a sound in a project opened again is read again, unasked',
+  async (assert) => {
+    const now = { ...FILED, file: null, was: true }
+    await onSound([soundTold({ now })], async (tab) => {
+      // Not until somebody looks.
+      assert.is((await said(tab, 'again')).length, 0)
+      await STEPS.click(tab, ['.kit-open-sound'])
+      await say(tab, { now })
+      assert.deepEqual(await said(tab, 'again'), [true])
+      await give(tab, 'Taps on a glass.wav', TONE)
+      await until(tab, `${sounds}.some(({ take }) => take)`)
+      assert.true((await said(tab, 'take'))[0].again)
+      assert.is(await text(tab, '.kit-open-sound span'), 'Taps on a glass')
+      await say(tab, { now: FILED })
+      assert.true(await tab.evaluate(`${shown} !== null`))
+      assert.true(await tab.evaluate(
+        "document.querySelector('.kit-undo').disabled"))
+    })
+  })
 
 test('a sound whose file is not here is shown with nothing to drag',
   async (assert) => {

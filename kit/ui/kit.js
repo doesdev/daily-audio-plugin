@@ -2900,6 +2900,32 @@ export const onSide = (fn) => {
   return () => sideHeard.delete(fn)
 }
 
+// Files between a person's folders and that side, which knows them by
+// where they are, as a page never does. `tellFile` has it know where
+// one is that was let go of here or picked in a dialog, where the
+// webview can say: before anything is said of what is in it. `onGiven`
+// has `fn` called with each file the side has this page read
+// (`kit::Ask::Give`), as { name, blob }, a promise of what is in it.
+const filesGiven = new Set()
+export const tellFile = (file) => {
+  try {
+    window.chrome?.webview?.postMessageWithAdditionalObjects?.(
+      JSON.stringify({ type: 'came' }), [file])
+  } catch { /* One made on the page is nowhere, and may be refused. */ }
+}
+export const onGiven = (fn) => {
+  filesGiven.add(fn)
+  return () => filesGiven.delete(fn)
+}
+const hearGiven = ({ at, name }) => {
+  const blob = async () => {
+    const got = await window.fetch(at)
+    if (!got.ok) throw new Error('It could not be read')
+    return got.blob()
+  }
+  filesGiven.forEach((fn) => fn({ name, blob }))
+}
+
 // Says a choice to the host side, which keeps it where every editor
 // in every host finds it, if it has anywhere to.
 const say = (name, value) => post({ type: 'choice', key: name, value })
@@ -3260,6 +3286,7 @@ const join = (opts, made) => {
     if (msg.type === 'steps') return session.resume(msg.data)
     if (msg.type === 'before') return hearBefore(msg)
     if (msg.type === 'side') return sideHeard.forEach((fn) => fn(msg.data))
+    if (msg.type === 'given') return hearGiven(msg)
     store.receive(msg)
     opts.hear?.(msg)
   }
@@ -3472,6 +3499,7 @@ const alone = (opts) => {
     if (msg?.type === 'choices') return hearChoices(msg.values ?? {})
     if (msg?.type === 'themes') return hearThemes(msg)
     if (msg?.type === 'side') return sideHeard.forEach((fn) => fn(msg.data))
+    if (msg?.type === 'given') return hearGiven(msg)
     return opts.hear?.(msg)
   }
   window.kit = { receive, tellSide, onSide }
@@ -3616,6 +3644,7 @@ export const ICONS = {
   prev: 'M12.5 5 7.5 10l5 5',
   next: 'M7.5 5l5 5-5 5',
   plus: 'M10 4.5v11M4.5 10h11',
+  minus: 'M4.5 10h11',
   bin: 'M5 6.5h10M8 6.5V5h4v1.500M6.500 6.500l.6 9h5.800l.6-9',
   // A line that swings once: the phase of the equaliser.
   wave: 'M3 10h4c1.500 0 2-5 3-5s2 10 3 10 1.500-5 3-5h1',
@@ -3711,7 +3740,7 @@ const tipRound = (el) => {
   }
   return null
 }
-const tipped = (el, say) => {
+export const tipped = (el, say) => {
   tips.set(el, say)
   const open = () => {
     const help = document.documentElement.dataset.help === 'true'
