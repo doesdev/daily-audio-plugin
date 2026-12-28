@@ -1,5 +1,11 @@
 # Kit Valve: what changed
 
+## 0.5.1 (2026-12-28)
+
+- Lighter with Feedback turned up, for the same sound: with everything at its most it takes about a third less while playing, and a third of what it did in a render or with When playing As rendered, where at 96 kHz it could not keep up. Bias and Grid at their most are still the heaviest way to set it.
+- Fixed: one bad sample from the plugin before it left Kit Valve silent or broken until it was started again. It now carries on at once.
+- Fixed: a host that asked the CLAP for its editor's size, or closed the editor, while it was still opening could be brought down by it.
+
 ## 0.5.0 (2026-12-27)
 
 - When playing, in Settings, can be As rendered: you hear just what a render at Best makes before you make it. It is heavy, for a listen, and starts at Light.

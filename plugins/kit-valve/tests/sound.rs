@@ -262,3 +262,35 @@ fn what_the_valve_leaves_standing_is_taken_off() {
         (kit_valve::TUBE_BLOOM, 40.0),
     ]);
 }
+
+// Every setting of the valve at its most, as a track that crashed its
+// host had it, and pushed as far as the input goes.
+const ALL_THE_WAY: [(usize, f64); 9] = [
+    (GAIN_IN, 24.0),
+    (TUBE_STAGE, 1.0),
+    (TUBE_BIAS, 100.0),
+    (TUBE_GRID, 100.0),
+    (TUBE_BLOOM, 100.0),
+    (TUBE_FEEDBACK, 100.0),
+    (TUBE_SAG, 100.0),
+    (TUBE_GLOW, 100.0),
+    (OUTPUT, -24.0),
+];
+
+#[test]
+fn what_is_no_number_is_gone_as_soon_as_it_has_passed() {
+    // One sample of it, as a plugin before this one might let slip:
+    // what the valve remembers is made of all it has heard.
+    let sound = tone(0.125);
+    let last = sound.len() - 4_800;
+    let clean = settled(&mut with(&ALL_THE_WAY), &sound);
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 1e30] {
+        let mut spoiled = sound.clone();
+        spoiled[1_000] = bad;
+        let out = settled(&mut with(&ALL_THE_WAY), &spoiled);
+        let lost = out.iter().filter(|x| !x.is_finite()).count();
+        assert_eq!(lost, 0, "{bad}: {lost} of {} samples", out.len());
+        let off = rms(&out[last..]) / rms(&clean[last..]);
+        assert!((off - 1.0).abs() < 0.01, "{bad}: {off} times as loud after");
+    }
+}
