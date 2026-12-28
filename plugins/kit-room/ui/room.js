@@ -1,16 +1,21 @@
 // Where Kit Room's picture puts things, with nothing of the page in
 // it, so it can be tested without one.
 
-// The five points, lowest first: the settings of each one's time, its
-// pitch and how far it reaches.
-export const POINTS = [
-  ['decay_63', 'hz_1', 'wide_1'], ['decay_250', 'hz_2', 'wide_2'],
-  ['decay_1k', 'hz_3', 'wide_3'], ['decay_4k', 'hz_4', 'wide_4'],
-  ['decay_16k', 'hz_5', 'wide_5']
-]
+// The points there can be: the settings of each one's time, its pitch,
+// how far it reaches and whether it is in use. The first five are the
+// ones a room has to begin with, lowest first.
+export const FIVE = ['decay_63', 'decay_250', 'decay_1k', 'decay_4k',
+  'decay_16k']
+export const POINTS = [...FIVE, ...[6, 7, 8, 9, 10].map((n) => `decay_${n}`)]
+  .map((time, i) => [time, `hz_${i + 1}`, `wide_${i + 1}`, `on_${i + 1}`])
 export const TIMES = POINTS.map(([time]) => time)
 // The pitches the picture runs between.
 const HZ = [20, 20000]
+// The highest a point is put, and how long one can ring.
+const HIGHEST = 19200
+const SECONDS = [0.1, 30]
+// What a room with no points at all rings for, at every pitch.
+const NONE = 2
 // How near two points may stand, as the room keeps them: a third of an
 // octave.
 export const APART = 2 ** (1 / 3)
@@ -29,13 +34,24 @@ export const acrossOf = (hz) =>
   Math.log(hz / HZ[0]) / Math.log(HZ[1] / HZ[0])
 export const pitchAt = (share) => HZ[0] * (HZ[1] / HZ[0]) ** share
 
+// Of all the points those in use, each with its `place` among them all,
+// as the room takes them: the five a room begins with keep the order they
+// have, and any others go by pitch.
+export const inUse = (all) => {
+  const used = all.map((point, place) => ({ ...point, place }))
+    .filter(({ on }) => on)
+  const five = used.length === FIVE.length &&
+    used.every(({ place }, i) => place === i)
+  return five ? used : used.sort((a, b) => a.hz - b.hz)
+}
+
 // The points as the room places them, however they are asked for: in
 // order, a third of an octave apart or more, each given room for those
 // over it.
 export const placed = (points) => points.reduce((done, point, k) => {
   const floor = k ? done[k - 1].hz * APART : HZ[0]
   const over = points.length - 1 - k
-  const ceiling = Math.max(floor, 19200 / APART ** over)
+  const ceiling = Math.max(floor, HIGHEST / APART ** over)
   return [...done, { ...point, hz: clamp(point.hz, floor, ceiling) }]
 }, [])
 
@@ -84,6 +100,7 @@ const solved = (rows, want) => rows.reduce((left, _, col) => {
 // every one is to be met. `tests/figures.txt` is what the room really
 // does, and both are held to it.
 export const secondsAt = (points) => {
+  if (!points.length) return () => NONE
   const at = placed(points)
   const all = at.every(({ wide }) => wide > AUTO)
   const middle = Math.floor(at.length / 2)
@@ -102,6 +119,91 @@ export const secondsAt = (points) => {
   return (hz) => 1 / Math.max(least, shares(hz)
     .reduce((fall, share, k) => fall + share * heights[k], 0))
 }
+
+// ---- points added and taken away
+
+// Where one more could stand, as near `hz` as there is room for it
+// between the two it would be among, or null where there is none.
+const spotFor = (points, hz) => {
+  const next = points.findIndex((point) => point.hz > hz)
+  const [under, over] = next < 0
+    ? [points.at(-1)]
+    : [points[next - 1], points[next]]
+  const lo = Math.ceil(under ? under.hz * APART : HZ[0])
+  const hi = Math.floor(over ? over.hz / APART : HIGHEST)
+  return lo > hi ? null : clamp(Math.round(hz), lo, hi)
+}
+
+// The settings that leave every point where the room has it now, however
+// it was asked for: one more or fewer has them all go by pitch.
+const settled = (points) => Object.fromEntries(points
+  .map(({ place, hz }) => [POINTS[place][1], hz]))
+
+// The settings that add a point at `hz`, at the time the room has there
+// already, so that adding it moves nothing, and which place it has: null
+// if there is no room for it there, or all are in use. `isFree` says no
+// to a place that is not to be touched.
+export const withOne = (all, hz, isFree = () => true) => {
+  const now = placed(inUse(all))
+  const at = spotFor(now, hz)
+  const free = all.map((_, place) => place)
+    .filter((place) => !all[place].on && isFree(place))
+  // One of the five is named for a pitch, so it is the last to be used.
+  const place = free.find((k) => k >= FIVE.length) ?? free[0]
+  if (at === null || place === undefined) return null
+  const [time, pitch, wide, on] = POINTS[place]
+  return {
+    place,
+    plain: {
+      ...settled(now),
+      [time]: clamp(secondsAt(now)(at), ...SECONDS),
+      [pitch]: at,
+      [wide]: AUTO,
+      [on]: 1
+    }
+  }
+}
+
+// The settings that take one away: null for the last there is.
+export const without = (all, place) => {
+  const now = placed(inUse(all))
+  if (now.length < 2 || !all[place].on) return null
+  return { ...settled(now), [POINTS[place][3]]: 0 }
+}
+
+// The settings that put one back: the five to how a room begins, which
+// `rest(key)` says, and one that was added to where the line is without
+// it, at the pitch it has.
+export const backTo = (all, place, rest) => {
+  const [time, pitch, wide] = POINTS[place]
+  if (place < FIVE.length) {
+    return Object.fromEntries([time, pitch, wide].map((key) =>
+      [key, rest(key)]))
+  }
+  const now = placed(inUse(all))
+  const { hz } = now.find((point) => point.place === place)
+  const others = now.filter((point) => point.place !== place)
+  return {
+    [time]: clamp(secondsAt(others)(hz), ...SECONDS), [wide]: AUTO
+  }
+}
+
+// Where the next would go with no pointer to say: halfway to the one over
+// the `k`th, or to the one under it, or in the widest gap there is.
+export const gapBy = (points, k) => {
+  const ends = [HZ[0] / APART, ...points.map(({ hz }) => hz), HIGHEST * APART]
+  const gaps = ends.slice(1).map((hz, i) =>
+    ({ wide: hz / ends[i], hz: Math.sqrt(hz * ends[i]) }))
+  const widest = [...gaps].sort((a, b) => b.wide - a.wide)
+  return [gaps[k + 1], gaps[k], ...widest]
+    .find((gap) => gap && gap.wide >= APART ** 2 * 1.02)?.hz ?? null
+}
+
+// Which of some spots a pointer is on, or -1: `reach` is how far from the
+// middle of one still is.
+export const spotAt = (spots, [x, y], reach = 18) => spots
+  .map(([sx, sy], i) => [Math.hypot(sx - x, sy - y), i])
+  .reduce((a, b) => (b[0] < a[0] ? b : a), [reach, -1])[1]
 
 // Which of the points is nearest a place across.
 export const nearest = (points, share) => points
