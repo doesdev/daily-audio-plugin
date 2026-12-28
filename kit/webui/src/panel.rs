@@ -426,6 +426,11 @@ impl Panel {
             Box::new(move || shuts.wants_full.set(Some(false))),
         )?;
         link.hwnd.set(hwnd);
+        // A webview is waited for with the host's messages running, and
+        // if its window goes meanwhile the wait has no end. A host may
+        // shut its own window from any of them, so ours is not in it
+        // until there is a webview.
+        window::aside(hwnd);
         let ipc = Rc::downgrade(&link);
         let mut context = WebContext::new(Some(data_dir(&spec)));
         let built = WebViewBuilder::new_with_web_context(&mut context)
@@ -485,6 +490,12 @@ impl Panel {
             window::destroy(hwnd);
             return None;
         };
+        if !window::is_there(parent) {
+            drop(view);
+            window::destroy(hwnd);
+            return None;
+        }
+        window::uncover(hwnd, parent, size);
 
         *link.view.borrow_mut() = Some(view);
         Some(Self {

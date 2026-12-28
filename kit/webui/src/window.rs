@@ -66,6 +66,7 @@ windows_link::link!("user32.dll" "system" fn SetFocus(hwnd: Hwnd) -> Hwnd);
 windows_link::link!("user32.dll" "system" fn SetParent(hwnd: Hwnd, parent: Hwnd) -> Hwnd);
 windows_link::link!("user32.dll" "system" fn GetAncestor(hwnd: Hwnd, which: u32) -> Hwnd);
 windows_link::link!("user32.dll" "system" fn IsWindowVisible(hwnd: Hwnd) -> i32);
+windows_link::link!("user32.dll" "system" fn IsWindow(hwnd: Hwnd) -> i32);
 windows_link::link!("user32.dll" "system" fn MonitorFromWindow(hwnd: Hwnd, or: u32) -> *mut c_void);
 windows_link::link!("kernel32.dll" "system" fn GetModuleHandleExW(
     flags: u32, name: *const u16, module: *mut *mut c_void
@@ -225,6 +226,23 @@ pub fn resize(hwnd: Hwnd, width: i32, height: i32) {
 /// Whether a person can see `hwnd`: it and all it is in are shown.
 pub fn shown(hwnd: Hwnd) -> bool {
     unsafe { IsWindowVisible(hwnd) != 0 }
+}
+
+/// Takes `hwnd` out of the window it is in, unseen and belonging to
+/// nobody, so that it does not go when that does. `uncover` puts it
+/// back.
+pub fn aside(hwnd: Hwnd) {
+    unsafe {
+        // In this order: it is a child until it has no parent.
+        SetWindowLongPtrW(hwnd, GWL_STYLE, (WS_CHILD | WS_CLIPCHILDREN) as isize);
+        SetParent(hwnd, std::ptr::null_mut());
+        SetWindowLongPtrW(hwnd, GWL_STYLE, (WS_POPUP | WS_CLIPCHILDREN) as isize);
+    }
+}
+
+/// Whether there is such a window still.
+pub fn is_there(hwnd: Hwnd) -> bool {
+    unsafe { IsWindow(hwnd) != 0 }
 }
 
 /// Takes `hwnd` out of `parent` and over the whole of the screen that

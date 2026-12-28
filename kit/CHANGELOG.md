@@ -9,6 +9,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 - **A host may ask about an editor, or close it, while it is still opening:** in CLAP that ended the host. The same is mended in VST3 for an editor being given a size or closed.
 - **A held plugin let go of while its editor is opening is ended once that is done:** `kit_hold` ended it at once, with its own call still to come back to it, and the host went down with it. The same goes for one let go of while its editor is given a size or shut.
 - **A plugin takes far less of its host's stack as it is made ready:** the whole of it was carried about there, two and three times over. A host gives its own thread a megabyte on Windows, and a plugin that holds others spends it once for each of them that is being made. It is on the heap now: Kit Valve needs 196 KB where it needed 360.
+- **A host that shuts its window while an editor is still opening is let go on:** a webview whose window had gone was waited for without end, on the host's own thread. The editor is made out of the host's window now and put in it once it is there.
 
 ## 2026-12-27
 
