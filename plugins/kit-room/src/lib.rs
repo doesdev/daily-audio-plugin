@@ -18,8 +18,8 @@ use kit::{
     Side, eq_moves, joined, list, meter, range, toggle,
 };
 use kit_dsp::{
-    BandMix, Bands, Decay, ECHOES_LONGEST_S, Eq, EqBand, MakeWay, Match, Point, Reverb, Room,
-    Shape, Smooth, Stands, Style, Way,
+    BandMix, Bands, Decay, ECHOES_LONGEST_S, Eq, EqBand, LOWS_UNDER, MakeWay, Match, Point, Reverb,
+    Room, Shape, Smooth, Stands, Style, Way,
 };
 use side::Rooms;
 
@@ -67,6 +67,8 @@ const MORE: usize = USED + TIMES;
 const STANDS: usize = MORE + 4 * (POINTS - TIMES);
 /// The most points the room's decay can have.
 pub const POINTS: usize = 10;
+/// How wide the room is, how wide its lows are and what those are under.
+pub const BREADTH: usize = STANDS + POINTS;
 
 /// Where the settings of one point are.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -160,6 +162,9 @@ fn room_of(at: impl Fn(usize) -> f32) -> Room {
             n => Shape::ALL.get(n - 1).copied(),
         },
         walls: db_to_gain(at(WALLS)),
+        wide: at(BREADTH) / 100.0,
+        lows: at(BREADTH + 1) / 100.0,
+        lows_under: at(BREADTH + 2),
     }
 }
 
@@ -272,7 +277,7 @@ const EQ_SETTINGS: usize = EQ_EACH * EQ_BAND_SETTINGS;
 // from 300, twenty a band.
 // And last, what a render gets, what playing gets and the predelay, each
 // after every setting that shipped before it, so none of theirs moves.
-static ALL: [Param; 24 + 2 * EQ_SETTINGS + 56] = joined(
+static ALL: [Param; 24 + 2 * EQ_SETTINGS + 59] = joined(
     joined::<24, { 2 * EQ_SETTINGS }, { 24 + 2 * EQ_SETTINGS }>(
         OWN,
         joined::<EQ_SETTINGS, EQ_SETTINGS, { 2 * EQ_SETTINGS }>(
@@ -361,6 +366,19 @@ static ALL: [Param; 24 + 2 * EQ_SETTINGS + 56] = joined(
         stands(80, "stands_8", "Shape 8"),
         stands(81, "stands_9", "Shape 9"),
         stands(82, "stands_10", "Shape 10"),
+        range(83, "breadth", "Stereo width", "Sides", (0.0, 100.0, 100.0), "%")
+            .decimals(0)
+            .short("Width")
+            .about("How unlike the room is on its two sides. At 0% it is all in the middle, and as loud as it was. A recorded room's own first echoes stay as wide as they were"),
+        range(84, "breadth_lows", "Lows width", "Sides", (0.0, 100.0, 100.0), "%")
+            .decimals(0)
+            .short("Lows")
+            .about("How much of that width there is in the lows. At 0% they are in the middle, so the bass of the room stays put while the rest of it is wide"),
+        range(85, "breadth_under", "Lows under", "Sides", (LOWS_UNDER.0 as f64, LOWS_UNDER.1 as f64, 300.0), "Hz")
+            .skew(3.0)
+            .step(1.0)
+            .decimals(0)
+            .about("The pitch those lows are under. It is half way from the one width to the other there"),
     ],
 );
 

@@ -1,5 +1,10 @@
 # Kit Room: what changed
 
+## 0.14.0 (2026-12-28)
+
+- Set how wide the room is, on a new **Sides** tab. **Width** goes from all of it in the middle to as wide as it always was. **Lows** and **Lows under** put the bass of the room in the middle and leave the rest wide, so it holds together on one speaker.
+- A room matched to a recording is as wide as the recording was, and as narrow in its lows. Many recorded rooms are nearly mono down there, and ours came out wide. A room you have matched already stays as it is: match it again to have its width.
+
 ## 0.13.1 (2026-12-28)
 
 - Fixed: one bad sample from whatever plays before it could leave Kit Room silent or broken until it was started again. It now carries on at once.

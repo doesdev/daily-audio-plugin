@@ -416,6 +416,11 @@ fn told(name: &str, like: &Likeness) -> Value {
         "shape": shape,
         "walls": to(gain_to_db(like.room.walls), 1).clamp(lo, hi),
         "points": points(&like.room.decay),
+        "breadth": [
+            to(100.0 * like.room.wide, 0),
+            to(100.0 * like.room.lows, 0),
+            to(like.room.lows_under, 0),
+        ],
         "echoed": {
             "size": to(100.0 * like.echoed.room.size, 0),
             "points": points(&like.echoed.room.decay),
