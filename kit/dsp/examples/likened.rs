@@ -258,8 +258,17 @@ fn one(path: &str) -> String {
         .iter()
         .map(|r| format!("[{:.0},{}]", r.hz, number(r.secs.map(|s| s as f64))))
         .collect();
+    let sided: Vec<String> = like
+        .sided
+        .iter()
+        .map(|one| format!("[{:.0},{:.3}]", one.hz, one.share))
+        .collect();
     format!(
-        "{{\"name\":\"{name}\",\"rate\":{rate},\"length\":{:.2},\"took\":{took:.2},\"size\":{:.3},\"distance\":{:.2},\"walls\":\"{:?} {:.2}\",\"predelay\":{:.1},\"late_ms\":{:.1},\"out\":{:.4},\"echoed_out\":{:.4},\"rung\":[{}],\"theirs\":{},\"ours\":{},\"echoed\":{}}}",
+        "{{\"name\":\"{name}\",\"wide\":{:.2},\"lows\":{:.2},\"narrow_under\":{:.0},\"sided\":[{}],\"rate\":{rate},\"length\":{:.2},\"took\":{took:.2},\"size\":{:.3},\"distance\":{:.2},\"walls\":\"{:?} {:.2}\",\"predelay\":{:.1},\"late_ms\":{:.1},\"out\":{:.4},\"echoed_out\":{:.4},\"rung\":[{}],\"theirs\":{},\"ours\":{},\"echoed\":{}}}",
+        like.room.wide,
+        like.room.lows,
+        like.room.lows_under,
+        sided.join(","),
         sound[0].len() as f32 / rate,
         like.room.size,
         like.room.distance,
