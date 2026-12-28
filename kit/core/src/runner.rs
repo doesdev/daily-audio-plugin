@@ -464,8 +464,19 @@ impl Block<'_> {
     }
 }
 
+// A new plugin, off the stack. It is on it for a moment as it is made,
+// which is why this is never part of what calls it: one that holds
+// others makes them as it is prepared, each on what is left of the
+// host's stack, and all of them held there at once was more than a
+// host has.
+#[inline(never)]
+fn made<P: Plugin>() -> Box<P> {
+    Box::new(P::new())
+}
+
 pub struct Runner<P: Plugin> {
-    plugin: P,
+    // Off the stack: see `made`.
+    plugin: Box<P>,
     rate: f32,
     max: usize,
     ins: Vec<Vec<f32>>,
@@ -636,7 +647,7 @@ impl<P: Plugin> Runner<P> {
     /// with it (`Desk::common`), where it has a side that does.
     pub fn joined(rate: f32, max_block: usize, common: Option<&crate::Common>) -> Self {
         let max = max_block.max(1);
-        let mut plugin = P::new();
+        let mut plugin = made::<P>();
         if let Some(common) = common {
             plugin.join(common);
         }
@@ -1770,6 +1781,40 @@ mod tests {
                 assert_eq!(out[0][i], ramp[0][i - late as usize], "sample {i}");
             }
         }
+    }
+
+    // An eighth of a megabyte, which says how far down the stack it was
+    // made ready.
+    struct Large([f32; 1 << 15]);
+
+    fn here() -> usize {
+        let on_the_stack = 0u8;
+        std::hint::black_box(&raw const on_the_stack) as usize
+    }
+
+    impl Plugin for Large {
+        const INFO: &'static Info = Double::INFO;
+        const PARAMS: &'static [Param] = &[crate::bypass(0)];
+
+        fn new() -> Self {
+            Self([0.0; 1 << 15])
+        }
+
+        fn prepare(&mut self, _rate: f32, _max_block: usize) {
+            self.0[0] = f32::from_bits(here() as u32);
+        }
+
+        fn process(&mut self, _block: &mut Block) {}
+    }
+
+    // One that holds others makes them in its `prepare`, on what is left
+    // of the host's stack.
+    #[test]
+    fn a_large_plugin_is_off_the_stack_by_the_time_it_is_made_ready() {
+        let runner = Runner::<Large>::new(48_000.0, 64);
+        let deep = (here() as u32).wrapping_sub(runner.plugin.0[0].to_bits());
+        assert!(deep < 16 * 1024, "{deep} bytes down");
+        assert!(size_of::<Runner<Large>>() < 4096, "it is moved whole");
     }
 
     // A sound no single can hold: every sample has more to it than a

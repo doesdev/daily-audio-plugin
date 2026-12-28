@@ -8,6 +8,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 - **The valve costs less for the same sound:** its feedback works its answer out in one reading of the curve where it took two, and stops looking once it has it. What comes out is the same to 140 dB down or better while playing, and to 300 in a render.
 - **A host may ask about an editor, or close it, while it is still opening:** in CLAP that ended the host. The same is mended in VST3 for an editor being given a size or closed.
 - **A held plugin let go of while its editor is opening is ended once that is done:** `kit_hold` ended it at once, with its own call still to come back to it, and the host went down with it. The same goes for one let go of while its editor is given a size or shut.
+- **A plugin takes far less of its host's stack as it is made ready:** the whole of it was carried about there, two and three times over. A host gives its own thread a megabyte on Windows, and a plugin that holds others spends it once for each of them that is being made. It is on the heap now: Kit Valve needs 196 KB where it needed 360.
 
 ## 2026-12-27
 
