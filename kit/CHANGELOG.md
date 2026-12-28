@@ -122,6 +122,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 - One of A and B can be copied to the other, by a button beside them or by a right-click where the header is full, and undo on that side brings back what it was. Undo, redo and both sides are still there when an editor is opened again, for as long as the instance lives (`Scope::steps`). A page that keeps something of its own with them gives `session.also` a `key`.
 - What is usual at each place in the bar now says how far under it a moment falls (`Habit::under`), so a hit that was left out is told from the usual hit played softly, whatever the gain is asked to do. It also says whether a hit usually begins near a moment (`Habit::starting`), so what is played in a hit's place can begin where the hit would have.
 - **An effect that takes notes is timed as an effect:** the suite's check on what silence costs told an instrument by its notes, and now by its having no sound coming in. No other plugin's limit moved.
+- **A room's times can be moved as it plays without a dropout, however many there are:** `Reverb::set` works a sounding room out a little a sample and not all in one block, which with ten points could take 3 ms. It comes to the same room to the bit, 2 to 5 ms later with five points and up to 35 with ten, some of them narrow. Before anything is heard it is there at once, so a plugin that calls `set` in `prepare` has its first block cheap too.
 
 ## 2026-12-26
 

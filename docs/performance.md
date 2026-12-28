@@ -157,7 +157,7 @@ Measured on 3 December 2026, when Stillroom put the kit's room in a plugin for t
 | Eight lines and a mix that scatters, five points | 0.9% | 1.1% |
 | The same with ten points | 1.35% | 1.5% |
 | Begun with a recording's own echoes (27 December, the owner's machine, busy: 0.8 to 0.9% and 1.1 to 1.6% without) | 1.7 to 2.2% | 1.9 to 2.8% |
-| Setting ten points | about 0.1 ms | the same |
+| Setting ten points | about 0.1 ms, and up to 3 ms with narrow ones among them that cannot be met at first (a little a sample since 27 December, below) | the same |
 | Setting it (`Reverb::set`) | 10 to 22 microseconds | the same |
 | A reset, as built | | 0.26 to 0.30 ms |
 | A reset, marking the lines empty | microseconds | microseconds |
@@ -299,6 +299,17 @@ With the foretelling (`docs/transients.md`, "How the foretelling works") it is 6
 All of a frame's work once fell on the sample that completed the frame, and the slowest 16 samples took 150% of their time: a dropout at a small buffer. It is now dealt out evenly over the hop that follows, in the same steps as the kit's linear phase work (`Fft::part`), at the price of foretelling one hop further ahead, and the slowest 16 samples take 11% to 13%.
 
 What is left: the two readings could share their first filters' work where what is new is the sound itself, which is most of the time; the filters are in doubles, as `docs/quality.md` asks of every filter; the bands' running means are one chain a side and could run the two sides abreast. None tried.
+
+## A room whose times are moved as it plays
+
+The budget check never moves a setting. Kit Room's own test of ten decay points did (27 December 2026), and at 96 kHz in blocks of 16 a block in which one of ten was moved, two of them narrow, took 3.2 ms, 19 times as long as it lasts; one of five took the whole of it. A room was worked out in one go: up to six tries at each of eight lines, and with narrow points in up to five ways. It is now worked out a piece at a time as the room plays, a try every so many samples, and what it comes to is the same to the bit, over 3,000 rooms drawn by chance. Timed as the check times, in the check's build, on the owner's machine:
+
+| A time moved in every block of 16 at 96 kHz | Before, worst block | After |
+| --- | --- | --- |
+| Five points | 102% | 13% |
+| Ten, two of them narrow | 1,946% | 23% |
+
+What it costs is that a moved time is there a little later: 2 to 5 ms with five points, 9 to 18 with ten, and up to 35 with ten of which half are narrow, over two hundred rooms of each drawn by chance. One moved all the while goes from each room it is worked out for to the latest asked. Before anything has been heard, after a reset, and in a plugin that sets its room as it is prepared, it is there from the first sample. Kit Room does that last, which took its first block from 45% to about 20%.
 
 ## The ceiling and the ridden bands
 

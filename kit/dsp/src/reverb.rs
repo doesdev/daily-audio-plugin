@@ -1067,6 +1067,259 @@ struct Tried {
     past: f64,
 }
 
+// A line's gains on their way to what is wanted. `first` is the gains to
+// begin from, and `known` what the filters were found to give at gains
+// about like them: a filter's reach into its neighbours is not in
+// proportion to its gain once the gain is large, as a long line's is, so
+// each try measures what they really give and solves again with that.
+struct Going {
+    want: [f64; MOST],
+    db: [f64; KNOBS],
+    shares: Shares,
+    // The nearest try so far: how far off, its gains, and the least it
+    // loses within the points and past them. A room that asks a line for
+    // more than its filters can give (a fall much shorter than the line
+    // is long, beside a long one) is never met, and the tries then
+    // wander. The nearest is kept.
+    best: (f64, [f64; KNOBS], f64, f64),
+    tries: usize,
+}
+
+impl Going {
+    fn from(want: &[f64; MOST], first: &[f64; KNOBS], known: &Shares) -> Self {
+        Self {
+            want: *want,
+            db: *first,
+            shares: *known,
+            best: (f64::INFINITY, *first, 0.0, 0.0),
+            tries: 0,
+        }
+    }
+
+    // One try, with `loss` to try it on, and whether it was the last.
+    fn tried(&mut self, loss: &mut Loss, at: &Places) -> bool {
+        loss.put(&self.db, at);
+        let tried = loss.tried(&self.db, &self.want, at, &mut self.shares);
+        if tried.off < self.best.0 && self.db.iter().all(|d| d.is_finite()) {
+            self.best = (tried.off, self.db, tried.least, tried.past);
+        }
+        self.tries += 1;
+        if tried.astray < NEAR || self.tries == TRIES {
+            return true;
+        }
+        // The whole way to the new answer at first, and then half:
+        // where the gains are large the whole way overshoots and
+        // the tries swing either side of it.
+        let next = solve(&self.shares, &self.want, at);
+        let step = if self.tries == 1 { 1.0 } else { 0.5 };
+        self.db
+            .iter_mut()
+            .zip(next)
+            .for_each(|(db, next)| *db += step * (next - *db));
+        false
+    }
+
+    // Leaves `loss` as it is to be. Gives back the gains it ended with
+    // and whether it came to what was asked with no need to be turned
+    // down.
+    fn ended(&self, loss: &mut Loss, at: &Places) -> ([f64; KNOBS], bool) {
+        // If no try came out a number, the line falls as asked in the
+        // middle at every pitch: a room, if not the one asked for.
+        let asked = &self.want[..at.count];
+        let shortest = asked.iter().fold(f64::MIN, |a, b| a.max(*b));
+        let (off, mut db, least, past) = match self.best.0.is_finite() {
+            true => self.best,
+            false => {
+                let mut flat = [0.0; KNOBS];
+                flat[KNOBS - 1] = self.want[at.count / 2];
+                (0.0, flat, flat[KNOBS - 1], flat[KNOBS - 1])
+            }
+        };
+        // The nearest try meets the points as nearly as it can, but
+        // between them or past the last it may lose less than any
+        // pitch asked, or nothing, and a line that loses nothing
+        // rings for ever and one that gains grows without end. Where
+        // it comes near that anywhere, the whole line is turned down
+        // until it loses the least that was asked and a little over,
+        // since what is looked at is a pitch here and there. A room
+        // that can be met never comes near.
+        let near = least > LEAST * shortest || past > LEAST_PAST * shortest;
+        let met = !near && off <= UNMET;
+        if !met {
+            let deepest = asked.iter().fold(0.0f64, |a, b| a.min(*b));
+            db[KNOBS - 1] += (shortest - least.max(past)).min(0.0) + OVER * deepest;
+        }
+        loss.put(&db, at);
+        (db, met)
+    }
+}
+
+// How much of a fit is done for each sample of the room while it sounds:
+// a try is a filter's gain worked out at every pitch it is looked at, so
+// many of those. It is a few in a hundred of a core for as long as it
+// takes, whatever the room: one of five points is there in two to five
+// thousandths of a second, one of ten in nine to eighteen, and one of ten
+// with narrow ones among them in up to thirty-five.
+const FITTED_A_SAMPLE: usize = 24;
+
+// What is next in a fit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Next {
+    Nothing,
+    // The points put where they go, one way of holding them.
+    Places,
+    // What their filters give, and the first line's first gains.
+    Shares,
+    // A try at a line.
+    Try,
+}
+
+// All eight lines' losses being worked out for a decay, a piece at a
+// time: ten points take as long as twenty of the smallest buffers a host
+// asks for. Which room it comes to does not go by how it was cut up.
+struct Fit {
+    next: Next,
+    decay: Decay,
+    rate: f32,
+    wants: [[f64; MOST]; N],
+    // Of the ways a room is held (`HOLDS`) which this is, and how many
+    // are tried.
+    way: usize,
+    ways: usize,
+    // How many of the lines are done.
+    done: usize,
+    met: bool,
+    at: Places,
+    small: Shares,
+    going: Going,
+    // The first line's gains, and what its filters were found to give:
+    // every other begins from those.
+    found: [f64; KNOBS],
+    known: Shares,
+    made: [Loss; N],
+    // As the first way had them, for a room that no way can meet.
+    first: [Loss; N],
+    // How many samples until the next piece.
+    wait: usize,
+}
+
+impl Fit {
+    fn new() -> Self {
+        let decay = Decay::default();
+        let none = [[0.0; FILTERS]; ROWS];
+        Self {
+            next: Next::Nothing,
+            decay,
+            rate: 0.0,
+            wants: [[0.0; MOST]; N],
+            way: 0,
+            ways: 1,
+            done: 0,
+            met: true,
+            at: Places::new(&decay, 48_000.0, &HOLDS[0]),
+            small: none,
+            going: Going::from(&[0.0; MOST], &[0.0; KNOBS], &none),
+            found: [0.0; KNOBS],
+            known: none,
+            made: [Loss::default(); N],
+            first: [Loss::default(); N],
+            wait: 0,
+        }
+    }
+
+    fn is_on(&self) -> bool {
+        self.next != Next::Nothing
+    }
+
+    fn begin(&mut self, decay: &Decay, rate: f32, wants: [[f64; MOST]; N]) {
+        (self.decay, self.rate, self.wants) = (*decay, rate, wants);
+        // With no narrow point every way of holding them is one.
+        self.ways = match decay.points().iter().any(|point| point.wide > 0.0) {
+            true => HOLDS.len(),
+            false => 1,
+        };
+        (self.way, self.wait, self.next) = (0, 1, Next::Places);
+    }
+
+    // The lines are alike but for their length, so the gains are found
+    // for the middle one, and each other begins from those in proportion,
+    // which is all but there.
+    fn line(&self) -> usize {
+        match self.done {
+            0 => N / 2,
+            n if n <= N / 2 => n - 1,
+            n => n,
+        }
+    }
+
+    // The next piece, and whether that was the last.
+    fn step(&mut self) -> bool {
+        match self.next {
+            Next::Nothing => return true,
+            Next::Places => {
+                self.at = Places::new(&self.decay, self.rate, &HOLDS[self.way]);
+                self.next = Next::Shares;
+            }
+            Next::Shares => {
+                self.small = shares(&self.at);
+                let middle = &self.wants[N / 2];
+                let begun = solve(&self.small, middle, &self.at);
+                self.going = Going::from(middle, &begun, &self.small);
+                (self.done, self.met, self.next) = (0, true, Next::Try);
+            }
+            Next::Try => {
+                let line = self.line();
+                if self.going.tried(&mut self.made[line], &self.at) {
+                    return self.lined(line);
+                }
+            }
+        }
+        false
+    }
+
+    // A line is done: the next one, or the next way, or the end.
+    fn lined(&mut self, line: usize) -> bool {
+        let (db, met) = self.going.ended(&mut self.made[line], &self.at);
+        if self.done == 0 {
+            (self.found, self.known) = (db, self.going.shares);
+        }
+        self.met &= met;
+        self.done += 1;
+        // The first way is seen through whatever comes of it, since it is
+        // what a room has that no way can meet. Of the rest, one line
+        // that cannot be met is enough to go on to the next.
+        if self.done < N && (self.met || self.way == 0) {
+            let want = &self.wants[self.line()];
+            let first = self.found.map(|db| db * want[0] / self.wants[N / 2][0]);
+            self.going = Going::from(want, &first, &self.known);
+            return false;
+        }
+        if self.way == 0 {
+            self.first = self.made;
+        }
+        if !self.met && self.way + 1 < self.ways {
+            (self.way, self.next) = (self.way + 1, Next::Places);
+            return false;
+        }
+        if !self.met {
+            self.made = self.first;
+        }
+        self.next = Next::Nothing;
+        true
+    }
+
+    // A sample has gone by, and whether the fit is done with it.
+    fn went_on(&mut self) -> bool {
+        self.wait -= 1;
+        if self.wait > 0 {
+            return false;
+        }
+        let done = self.step();
+        self.wait = (self.at.rows().len() * self.at.used).div_ceil(FITTED_A_SAMPLE);
+        done
+    }
+}
+
 impl Loss {
     // How many dB the line gives each time round, at `turn`.
     fn db_of(&self, turn: f64) -> f64 {
@@ -1084,6 +1337,11 @@ impl Loss {
         for ((new, filter), db) in new.iter_mut().zip(&at.filters).zip(db).take(at.used) {
             *new = filter.made(*db);
         }
+        self.take(new, at.used);
+    }
+
+    // These filters, and as many of them in use.
+    fn take(&mut self, new: [[f64; 5]; FILTERS], used: usize) {
         // What the filters remember was shaped by what they were,
         // and each by the ones before it. Set far from that (four
         // times either way is 12 dB) while the line is full of
@@ -1098,8 +1356,8 @@ impl Loss {
         self.filters = new;
         // With a filter more or fewer every one is another's, and
         // what one remembers is nothing to the next.
-        if self.used != at.used {
-            self.used = at.used;
+        if self.used != used {
+            self.used = used;
             self.z = [[0.0; 2]; FILTERS];
         }
     }
@@ -1156,73 +1414,11 @@ impl Loss {
     }
 
     // The line's loss each time round, to be `want` dB at each point
-    // and near a straight line between. `first` is the gains to
-    // begin from, and `known` what the filters were found to give at
-    // gains about like them: a filter's reach into its neighbours is
-    // not in proportion to its gain once the gain is large, as a long
-    // line's is, so each try measures what they really give and
-    // solves again with that. Gives back where it ended, and whether
-    // it came to what was asked with no need to be turned down.
-    fn set(
-        &mut self,
-        want: &[f64; MOST],
-        at: &Places,
-        first: &[f64; KNOBS],
-        known: &Shares,
-    ) -> ([f64; KNOBS], Shares, bool) {
-        let mut db = *first;
-        let mut shares = *known;
-        // The nearest try so far: a room that asks a line for more
-        // than its filters can give (a fall much shorter than the
-        // line is long, beside a long one) is never met, and the
-        // tries then wander. The nearest is kept.
-        let mut best = (f64::INFINITY, db, 0.0, 0.0);
-        for go in 0..TRIES {
-            self.put(&db, at);
-            let tried = self.tried(&db, want, at, &mut shares);
-            if tried.off < best.0 && db.iter().all(|d| d.is_finite()) {
-                best = (tried.off, db, tried.least, tried.past);
-            }
-            if tried.astray < NEAR {
-                break;
-            }
-            // The whole way to the new answer at first, and then half:
-            // where the gains are large the whole way overshoots and
-            // the tries swing either side of it.
-            let next = solve(&shares, want, at);
-            let step = if go == 0 { 1.0 } else { 0.5 };
-            db.iter_mut()
-                .zip(next)
-                .for_each(|(db, next)| *db += step * (next - *db));
-        }
-        // If no try came out a number, the line falls as asked in the
-        // middle at every pitch: a room, if not the one asked for.
-        let asked = &want[..at.count];
-        let shortest = asked.iter().fold(f64::MIN, |a, b| a.max(*b));
-        let (off, mut db, least, past) = match best.0.is_finite() {
-            true => best,
-            false => {
-                let mut flat = [0.0; KNOBS];
-                flat[KNOBS - 1] = want[at.count / 2];
-                (0.0, flat, flat[KNOBS - 1], flat[KNOBS - 1])
-            }
-        };
-        // The nearest try meets the points as nearly as it can, but
-        // between them or past the last it may lose less than any
-        // pitch asked, or nothing, and a line that loses nothing
-        // rings for ever and one that gains grows without end. Where
-        // it comes near that anywhere, the whole line is turned down
-        // until it loses the least that was asked and a little over,
-        // since what is looked at is a pitch here and there. A room
-        // that can be met never comes near.
-        let near = least > LEAST * shortest || past > LEAST_PAST * shortest;
-        let met = !near && off <= UNMET;
-        if !met {
-            let deepest = asked.iter().fold(0.0f64, |a, b| a.min(*b));
-            db[KNOBS - 1] += (shortest - least.max(past)).min(0.0) + OVER * deepest;
-        }
-        self.put(&db, at);
-        (db, shares, met)
+    // and near a straight line between (`Going`), all at once.
+    fn set(&mut self, want: &[f64; MOST], at: &Places, first: &[f64; KNOBS], known: &Shares) {
+        let mut going = Going::from(want, first, known);
+        while !going.tried(self, at) {}
+        going.ended(self, at);
     }
 
     #[inline]
@@ -1561,6 +1757,11 @@ pub struct Reverb {
     lines: Bank,
     secs: [f32; N],
     losses: [Loss; N],
+    // What they are to be, while that is being worked out, what was last
+    // asked of them, and whether that was after the fit began.
+    fit: Box<Fit>,
+    asked: Option<(Decay, [[f64; MOST]; N])>,
+    again: bool,
     // Where each wandering line is in its wander, and its pace.
     turn: [f32; N],
     pace: [f32; N],
@@ -1661,6 +1862,9 @@ impl Reverb {
             lines: Bank::new(room(LOOP_SECS.1) + samples(2.0 * MOST_WANDER_MS, rate)),
             secs,
             losses: [Loss::default(); N],
+            fit: Box::new(Fit::new()),
+            asked: None,
+            again: false,
             turn: [0.0; N],
             pace: [0.0; N],
             passed: [0.0; N],
@@ -1740,6 +1944,7 @@ impl Reverb {
             self.made(&room);
             self.emptied();
         }
+        self.fitted();
         self.veil = 1.0;
     }
 
@@ -1798,6 +2003,11 @@ impl Reverb {
     }
 
     /// The room as it is to be from here on. A change of size glides.
+    /// Before anything is heard its times are there at once, which takes
+    /// up to a few thousandths of a second with ten points; after that
+    /// they are worked out a little a sample, and are there in two to
+    /// five thousandths of a second with five points, and in up to
+    /// thirty-five with ten, some of them narrow.
     pub fn set(&mut self, room: &Room) {
         if self.set.as_ref() == Some(room) {
             return;
@@ -1817,6 +2027,8 @@ impl Reverb {
     fn made(&mut self, room: &Room) {
         if room.style != self.style {
             self.become_of(room.style);
+            // At another rate: what was being worked out is for nothing.
+            (self.fit.next, self.asked, self.again) = (Next::Nothing, None, false);
         }
         let size = room.size.clamp(SIZE.0, SIZE.1);
         let rate = self.rate;
@@ -1840,20 +2052,18 @@ impl Reverb {
                 .points
                 .map(|point| -60.0 * secs / (point.secs as f64).max(0.05))
         };
-        // The first way every line can be met, or if there is none the
-        // first of all. With no narrow point they are all one.
-        let was = self.losses;
-        let points = &room.decay.points[..room.decay.count];
-        let ways = match points.iter().any(|point| point.wide > 0.0) {
-            true => HOLDS.len(),
-            false => 0,
-        };
-        for hold in HOLDS[..ways].iter().chain(&HOLDS[..1]) {
-            self.losses = was;
-            let at = Places::new(&room.decay, rate, hold);
-            if self.lose(&rounds.map(want), &at) {
-                break;
+        let asked = (room.decay, rounds.map(want));
+        if self.asked != Some(asked) {
+            self.asked = Some(asked);
+            match self.fit.is_on() {
+                // One under way is seen through, or a room that is moved
+                // all the time would never be anywhere.
+                true => self.again = true,
+                false => self.fit.begin(&asked.0, rate, asked.1),
             }
+        }
+        if self.lines.fresh == 0 {
+            self.fitted();
         }
         self.dress(room);
     }
@@ -1885,20 +2095,36 @@ impl Reverb {
             .set(plan, |hz| if hz < 3000.0 { times[0] } else { times[1] });
     }
 
-    // Every line to lose what `wants` has for it, and whether all can.
-    fn lose(&mut self, wants: &[[f64; MOST]; N], at: &Places) -> bool {
-        // The lines are alike but for their length, so the gains are
-        // found for the middle one and each other begins from those
-        // in proportion, which is all but there.
-        let middle = &wants[N / 2];
-        let small = shares(at);
-        let begun = solve(&small, middle, at);
-        let (found, known, mut met) = self.losses[N / 2].set(middle, at, &begun, &small);
-        for i in (0..N).filter(|i| *i != N / 2) {
-            let first = found.map(|db| db * wants[i][0] / middle[0]);
-            met &= self.losses[i].set(&wants[i], at, &first, &known).2;
+    // The fit seen through to the end, and the last that was asked.
+    fn fitted(&mut self) {
+        while self.fit.is_on() {
+            while !self.fit.step() {}
+            self.landed();
         }
-        met
+    }
+
+    // What the fit came to is what the lines lose from here on.
+    fn landed(&mut self) {
+        for (loss, made) in self.losses.iter_mut().zip(&self.fit.made) {
+            loss.gain = made.gain;
+            loss.take(made.filters, made.used);
+        }
+        if let (true, Some((decay, wants))) = (self.again, self.asked) {
+            self.again = false;
+            self.fit.begin(&decay, self.rate, wants);
+        }
+        // What its walls take goes by how long it rings.
+        if let Some(room) = self.set {
+            self.dress(&room);
+        }
+    }
+
+    // A piece of the fit, if it is time for one.
+    #[cold]
+    fn fits(&mut self) {
+        if self.fit.went_on() {
+            self.landed();
+        }
     }
 
     /// The seconds the room as it is set takes to fall 60 dB at a
@@ -1949,7 +2175,10 @@ impl Reverb {
         let step = 1000.0 / (VEIL_MS * self.host_rate);
         let share = |veil: f32| veil * veil * (3.0 - 2.0 * veil);
         if self.next.is_none() {
-            self.veil = (self.veil + step).min(1.0);
+            // Not before it rings as it is to.
+            if self.veil > 0.0 || !self.fit.is_on() {
+                self.veil = (self.veil + step).min(1.0);
+            }
             let share = share(self.veil);
             return self.begun(left * share, right * share);
         }
@@ -2000,6 +2229,9 @@ impl Reverb {
     // One sample of the room at its own rate.
     #[inline]
     fn room(&mut self, left: f32, right: f32) -> (f32, f32) {
+        if self.fit.is_on() {
+            self.fits();
+        }
         // The sound goes into every channel, left and right by turns.
         let (left, right) = match self.frozen {
             true => (0.0, 0.0),
@@ -3760,6 +3992,142 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    // Rooms that are dear to work out: five points, ten, ten with narrow
+    // ones that no way can hold, and one alone.
+    fn dear() -> Vec<Decay> {
+        let ten = |wide: &dyn Fn(usize) -> f32| -> Vec<Point> {
+            (0..MOST)
+                .map(|k| Point {
+                    hz: 40.0 * 1.9f32.powi(k as i32),
+                    secs: [2.0, 0.6, 3.0][k % 3],
+                    wide: wide(k),
+                })
+                .collect()
+        };
+        vec![
+            [3.0, 1.0, 2.0, 0.7, 1.4].into(),
+            Decay::of(&ten(&|_| 0.0)),
+            Decay::of(&ten(&|k| [0.0, 0.5, 4.0][k % 3])),
+            Decay::of(&ten(&|_| 0.3)),
+            Decay::at(&[(1000.0, 1.7)]),
+        ]
+    }
+
+    #[test]
+    fn a_room_moved_while_it_sounds_comes_to_what_one_that_began_so_is() {
+        for rate in [48_000.0, 96_000.0] {
+            let mut reverb = Reverb::new(rate);
+            let mut scatter = Scatter(5);
+            let mut sound = |reverb: &mut Reverb, secs: f32| {
+                for _ in 0..(rate * secs) as usize {
+                    let x = scatter.next() - 0.5;
+                    let (l, r) = reverb.next(x, -x);
+                    assert!(l.abs() < 8.0 && r.abs() < 8.0, "{l} {r}");
+                }
+            };
+            sound(&mut reverb, 0.3);
+            for (n, decay) in dear().into_iter().enumerate() {
+                for (style, size) in [
+                    (Style::Clean, 1.0),
+                    (Style::Clean, 0.4),
+                    (Style::Plate, 1.0),
+                ] {
+                    let room = Room {
+                        decay,
+                        size,
+                        style,
+                        ..Room::default()
+                    };
+                    // Others on the way there, none of which it stops at.
+                    for away in dear() {
+                        reverb.set(&Room {
+                            decay: away,
+                            ..room
+                        });
+                        sound(&mut reverb, 0.0004);
+                    }
+                    reverb.set(&room);
+                    sound(&mut reverb, 0.2);
+                    let mut fresh = Reverb::new(rate);
+                    fresh.set(&room);
+                    let told = |reverb: &Reverb| {
+                        reverb
+                            .losses
+                            .map(|loss| (loss.gain, loss.used, loss.filters))
+                    };
+                    assert!(
+                        told(&reverb) == told(&fresh),
+                        "{rate}, room {n}, {style:?}, size {size}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_moved_time_is_there_within_hundredths_of_a_second() {
+        let took = |decay: &Decay| {
+            let mut reverb = Reverb::new(RATE);
+            reverb.next(0.1, 0.1);
+            reverb.set(&Room {
+                decay: *decay,
+                ..Room::default()
+            });
+            let mut n = 0;
+            while reverb.fit.is_on() {
+                reverb.next(0.0, 0.0);
+                n += 1;
+            }
+            assert!(n > 0, "{decay:?}: all at once");
+            n as f32 / RATE
+        };
+        // Rooms drawn by chance, times from a third of a second to nine:
+        // five points and ten, and ten of which half are narrow.
+        let mut scatter = Scatter(41);
+        for (count, narrow, most) in [(5, 0.0, 0.0075), (MOST, 0.0, 0.02), (MOST, 0.5, 0.08)] {
+            let mut all: Vec<f32> = (0..200)
+                .map(|_| {
+                    let points: Vec<Point> = (0..count)
+                        .map(|k| Point {
+                            hz: 30.0 * 2f32.powf(9.0 * (k as f32 + scatter.next()) / count as f32),
+                            secs: 0.33 * 27f32.powf(scatter.next()),
+                            wide: match scatter.next() < narrow {
+                                true => 0.25 * 16f32.powf(scatter.next()),
+                                false => 0.0,
+                            },
+                        })
+                        .collect();
+                    took(&Decay::of(&points))
+                })
+                .collect();
+            all.sort_by(f32::total_cmp);
+            println!(
+                "{count}, {narrow} narrow: {} s, at most {}",
+                all[100], all[199]
+            );
+            assert!(all[199] < most, "{count} points: {} s", all[199]);
+        }
+    }
+
+    #[test]
+    fn a_reset_has_the_room_that_was_asked_for_from_the_first_sample() {
+        let mut reverb = Reverb::new(RATE);
+        reverb.next(0.1, 0.1);
+        let room = Room {
+            decay: dear()[2],
+            ..Room::default()
+        };
+        reverb.set(&room);
+        reverb.reset();
+        let mut fresh = Reverb::new(RATE);
+        fresh.set(&room);
+        fresh.reset();
+        for i in 0..4800 {
+            let x = if i == 0 { 1.0 } else { 0.0 };
+            assert_eq!(reverb.next(x, x), fresh.next(x, x), "at {i}");
         }
     }
 
