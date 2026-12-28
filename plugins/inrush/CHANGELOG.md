@@ -1,5 +1,10 @@
 # Inrush: what changed
 
+## 0.6.1 (2026-12-28)
+
+- Fixed: a host that asked the CLAP for its editor's size, or closed the editor, while it was still opening could be brought down by it.
+- Takes less of the room a host has for making plugins, for the same sound, so there is more to spare inside a chain.
+
 ## 0.6.0 (2026-12-27)
 
 - Bolt a sound of your own to the iron. Let go of a file anywhere on the window, or press Sound to choose one, and switching a key on strikes it: up to twenty-four overtones of it, at the key, each as loud and as long as it was. As it dies the hum is what is left.

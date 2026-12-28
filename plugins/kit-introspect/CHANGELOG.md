@@ -1,5 +1,12 @@
 # Kit Introspect: what changed
 
+## 0.4.1 (2026-12-28)
+
+- Fixed: one bad sample from whatever plays before it could leave Kit Introspect silent or broken until it was started again. It now carries on at once.
+- Fixed: a host that asked the CLAP for its editor's size, or closed the editor, while it was still opening could be brought down by it.
+- Fixed: with Kit Introspect in your song and inside Kit Chain as well, taking one of them out could keep the other's editor from opening again.
+- Takes less of the room a host has for making plugins, for the same sound, so there is more to spare inside a chain.
+
 ## 0.4.0 (2026-12-27)
 
 - Looks at any plugin inside a Kit Chain, whoever made it, with silent tests and what it costs.

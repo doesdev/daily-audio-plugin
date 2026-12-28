@@ -1,5 +1,11 @@
 # Understudy: what changed
 
+## 0.2.1 (2026-12-28)
+
+- Fixed: one bad sample from whatever plays before it could leave Understudy silent or broken until it was started again. It now carries on at once.
+- Fixed: a host that asked the CLAP for its editor's size, or closed the editor, while it was still opening could be brought down by it.
+- Takes less of the room a host has for making plugins, for the same sound, so there is more to spare inside a chain.
+
 ## 0.2.0 (2026-12-27)
 
 - A setting chosen from a list, standing among numbers, has its line and its words on a level with theirs, and keeps to one line, a little smaller where its words are long.

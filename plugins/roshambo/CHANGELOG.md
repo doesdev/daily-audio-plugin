@@ -1,5 +1,11 @@
 # Roshambo: what changed
 
+## 0.5.1 (2026-12-28)
+
+- Fixed: a host that asked the CLAP for its editor's size, or closed the editor, while it was still opening could be brought down by it.
+- Fixed: with Roshambo in your song and inside Kit Chain as well, taking one of them out could keep the other's editor from opening again.
+- Takes less of the room a host has for making plugins, for the same sound, so there is more to spare inside a chain.
+
 ## 0.5.0 (2026-12-27)
 
 - The presets Roshambo comes with are tagged by what they are for, and your own can be sorted into folders on disk. Rename a preset of your own where you tag it, and its tags go with its file when you send it to someone. Copy all the settings from the menu on the preset's name and paste them into another Roshambo, or drop a preset's file on the editor.

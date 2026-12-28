@@ -1,5 +1,10 @@
 # Drip Feed: what changed
 
+## 0.4.1 (2026-12-28)
+
+- Fixed: a host that asked the CLAP for its editor's size, or closed the editor, while it was still opening could be brought down by it.
+- Takes less of the room a host has for making plugins, for the same sound, so there is more to spare inside a chain.
+
 ## 0.4.0 (2026-12-27)
 
 - Drops can be made of a sound of your own. Let go of a file anywhere on the window, or press Sound to choose one. As a **Body** each drop rings with everything the sound rings with, on the key you play. As **Slices** each drop is a piece of the sound itself, from later in it the bigger the drop, so the tap's rhythm also picks which piece comes next.

@@ -1,5 +1,11 @@
 # Kit Room: what changed
 
+## 0.13.1 (2026-12-28)
+
+- Fixed: one bad sample from whatever plays before it could leave Kit Room silent or broken until it was started again. It now carries on at once.
+- Fixed: a host that asked the CLAP for its editor's size, or closed the editor, while it was still opening could be brought down by it.
+- Takes less of the room a host has for making plugins, for the same sound, so there is more to spare inside a chain.
+
 ## 0.13.0 (2026-12-28)
 
 - Give a dot a shape: right-click it, or open the Shape tab. A **Notch** takes out one ringing pitch and leaves the room round it alone, however deep you pull it. A **Shelf** rings for one time across a whole stretch. **Bell** is how every dot was, and still is.

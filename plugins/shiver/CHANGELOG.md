@@ -1,5 +1,13 @@
 # Shiver: what changed
 
+## 0.6.1 (2026-12-28)
+
+- Lighter with the valve's Feedback turned up, for the same sound.
+- Fixed: one bad sample from whatever plays before it could leave Shiver silent or broken until it was started again. It now carries on at once.
+- Fixed: a host that asked the CLAP for its editor's size, or closed the editor, while it was still opening could be brought down by it.
+- Fixed: with Shiver in your song and inside Kit Chain as well, taking one of them out could keep the other's editor from opening again.
+- Takes less of the room a host has for making plugins, for the same sound, so there is more to spare inside a chain.
+
 ## 0.6.0 (2026-12-27)
 
 - The sidechain can be a pulse at the tempo or the notes played to Shiver, with no track behind it: pick either from the list under Sent. Both can be filtered and heard like any other.
