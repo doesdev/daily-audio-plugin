@@ -1,5 +1,22 @@
 # Kit Room: what changed
 
+## 0.13.0 (2026-12-28)
+
+- Give a dot a shape: right-click it, or open the Shape tab. A **Notch** takes out one ringing pitch and leaves the room round it alone, however deep you pull it. A **Shelf** rings for one time across a whole stretch. **Bell** is how every dot was, and still is.
+- Moving, adding or taking away a narrow dot while the room rings can no longer make a loud bang.
+- A room matched to a recording rings nearer to it. Plates came out about twice as long as they were, and big halls too long in the bass. A room you have matched already stays as it is: match it again to have the better times.
+
+## 0.12.0 (2026-12-27)
+
+- Add dots to the line, up to ten: double-click where you want one. It goes on the line as it stands, so nothing changes until you drag it.
+- Take one away with a right-click, down to a single dot for a room that rings the same at every pitch.
+- A double-click now puts a dot back only when it is on the dot. It used to take the nearest, however far.
+- Work the picture by key: Tab to it, arrows to move the ringed dot, Ctrl and an arrow for the next one, Enter to add, Delete to take away.
+- The sheet lists the dots in order of pitch, in two rows when there are more than five.
+- A room asked to ring long at one pitch and very short at the next now does. It could be cut far shorter everywhere than you asked. A song with times that far apart will ring longer than it did; any other sounds the same.
+- Moving a time while the room rings can no longer crackle at small buffer sizes. The new time is there up to a hundredth of a second later, or a little more with ten dots.
+- The first moment of playing takes less of the processor.
+
 ## 0.11.0 (2026-12-27)
 
 - A room you match now begins with the recording's own first echoes, up to a fifth of a second of them, and then rings on as this room, set to follow. It sounds far more like the place that was recorded, and you can still move everything after those first moments.

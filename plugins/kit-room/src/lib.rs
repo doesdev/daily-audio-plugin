@@ -2,8 +2,8 @@
 //! puts a sound in a room does it with `kit_dsp::Reverb`; this is
 //! that room with nothing in front of it and nothing after, so it can
 //! be had on its own, and free. Its settings are the room's own: how
-//! big it is and how far off, how long it rings at each of five
-//! pitches, where those stand and how far each reaches, how long it
+//! big it is and how far off, how long it rings at each of up to ten
+//! pitches, where those stand, how far each reaches and in what shape, how long it
 //! waits before it begins, how far its lines wander, how it keeps out
 //! of the way of what is played in it, and a freeze. And since a room is judged as much by
 //! what is let into it and what is let out, the kit's equaliser
@@ -19,7 +19,7 @@ use kit::{
 };
 use kit_dsp::{
     BandMix, Bands, Decay, ECHOES_LONGEST_S, Eq, EqBand, MakeWay, Match, Point, Reverb, Room,
-    Shape, Smooth, Style, Way,
+    Shape, Smooth, Stands, Style, Way,
 };
 use side::Rooms;
 
@@ -59,6 +59,110 @@ pub const SHAPE: usize = 314;
 pub const WALLS: usize = 315;
 // Which recording's first echoes it begins with, or none.
 pub const ECHOES: usize = 316;
+// Whether each of the five is in use, and after those the points that
+// can be added to them: the four settings of each together.
+const USED: usize = 317;
+const MORE: usize = USED + TIMES;
+// And after all of those, the shape of each.
+const STANDS: usize = MORE + 4 * (POINTS - TIMES);
+/// The most points the room's decay can have.
+pub const POINTS: usize = 10;
+
+/// Where the settings of one point are.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PointAt {
+    pub secs: usize,
+    pub hz: usize,
+    pub wide: usize,
+    pub used: usize,
+    pub stands: usize,
+}
+
+/// Those of place `k`: the five it has always had, and then the rest.
+pub const fn point_at(k: usize) -> PointAt {
+    if k < TIMES {
+        return PointAt {
+            secs: DECAY + k,
+            hz: PITCH + k,
+            wide: WIDE + k,
+            used: USED + k,
+            stands: STANDS + k,
+        };
+    }
+    let first = MORE + 4 * (k - TIMES);
+    PointAt {
+        secs: first,
+        hz: first + 1,
+        wide: first + 2,
+        used: first + 3,
+        stands: STANDS + k,
+    }
+}
+
+/// The room's decay as the settings have it. The five keep the order they
+/// have, as they always did; with any of them out of use, or another
+/// added, those in use go by pitch. None at all is two seconds at every
+/// pitch.
+fn decay_of(at: impl Fn(usize) -> f32) -> Decay {
+    let mut points = [Point::at(0.0, 0.0); POINTS];
+    let mut count = 0;
+    let mut five = true;
+    for k in 0..POINTS {
+        let from = point_at(k);
+        let used = at(from.used) >= 0.5;
+        five &= used == (k < TIMES);
+        if !used {
+            continue;
+        }
+        let wide = at(from.wide);
+        points[count] = Point {
+            hz: at(from.hz),
+            secs: at(from.secs),
+            wide: if wide > WIDE_AUTO as f32 + 0.01 {
+                wide
+            } else {
+                0.0
+            },
+            stands: match at(from.stands).round() as usize {
+                1 => Stands::Notch,
+                2 => Stands::Shelf,
+                _ => Stands::Bell,
+            },
+        };
+        count += 1;
+    }
+    if !five {
+        // In place, and two at one pitch stay as they were.
+        for k in 1..count {
+            for i in (1..=k).rev() {
+                if points[i].hz >= points[i - 1].hz {
+                    break;
+                }
+                points.swap(i, i - 1);
+            }
+        }
+    }
+    Decay::of(&points[..count])
+}
+
+// The room as the settings have it.
+fn room_of(at: impl Fn(usize) -> f32) -> Room {
+    let chosen = |i: usize| at(i).round() as usize;
+    Room {
+        size: at(SIZE) / 100.0,
+        decay: decay_of(&at),
+        wander: at(WANDER) / 100.0,
+        distance: at(DISTANCE) / 100.0,
+        frozen: chosen(FREEZE) == 1,
+        style: Style::ALL[chosen(STYLE).min(Style::ALL.len() - 1)],
+        shape: match chosen(SHAPE) {
+            0 => None,
+            n => Shape::ALL.get(n - 1).copied(),
+        },
+        walls: db_to_gain(at(WALLS)),
+    }
+}
+
 /// How many bands each equaliser has.
 pub const EQ_EACH: usize = 8;
 /// The first setting of the equaliser before the room, and of the
@@ -100,7 +204,7 @@ const fn pitch(id: u32, key: &'static str, name: &'static str, hz: f64) -> Param
         .skew(3.0)
         .step(1.0)
         .decimals(0)
-        .about("The pitch this time stands at. The five keep their order, a third of an octave apart or more")
+        .about("The pitch this time stands at. Two stand a third of an octave apart or more, however near they are set")
 }
 
 const fn width(id: u32, key: &'static str, name: &'static str) -> Param {
@@ -109,8 +213,21 @@ const fn width(id: u32, key: &'static str, name: &'static str) -> Param {
         .step(0.05)
         .decimals(2)
         .floor("Auto")
-        .about("How far this time reaches either way, in octaves. Auto runs straight to the times beside it; narrow is a dip or a ring at one pitch")
+        .about("How far this time reaches either way, in octaves. Auto runs straight to the times beside it, or is half an octave for a notch and two for a shelf")
 }
+
+const fn used(id: u32, key: &'static str, name: &'static str, on: bool) -> Param {
+    toggle(id, key, name, "Decay", on)
+        .about("Whether this is one of the points the room rings by. Off, its time, pitch and width do nothing")
+}
+
+const fn stands(id: u32, key: &'static str, name: &'static str) -> Param {
+    list(id, key, name, "Decay", &["Bell", "Notch", "Shelf"], 0)
+        .about("How this time stands off the line. A bell is rounded, and a notch keeps to its width however deep it goes: one takes a ringing pitch out and leaves the rest. A shelf rings for one time across its width")
+}
+
+const ADDED: &str =
+    "How long the room rings at the pitch this point was added at: seconds to fall 60 dB there";
 
 // The lowest a width goes, where it is as its neighbours make it.
 const WIDE_AUTO: f64 = 0.2;
@@ -155,7 +272,7 @@ const EQ_SETTINGS: usize = EQ_EACH * EQ_BAND_SETTINGS;
 // from 300, twenty a band.
 // And last, what a render gets, what playing gets and the predelay, each
 // after every setting that shipped before it, so none of theirs moves.
-static ALL: [Param; 24 + 2 * EQ_SETTINGS + 21] = joined(
+static ALL: [Param; 24 + 2 * EQ_SETTINGS + 56] = joined(
     joined::<24, { 2 * EQ_SETTINGS }, { 24 + 2 * EQ_SETTINGS }>(
         OWN,
         joined::<EQ_SETTINGS, EQ_SETTINGS, { 2 * EQ_SETTINGS }>(
@@ -209,6 +326,41 @@ static ALL: [Param; 24 + 2 * EQ_SETTINGS + 21] = joined(
             .about("How loud those first reflections are, or a recorded room's own first echoes. At 0 dB they are as loud against the sound as they would be there"),
         list(47, "echoes", "Recorded echoes", "Place", &["Off", "1", "2", "3", "4"], 0)
             .about("Begins the room with a recorded one's own first echoes, of the last four that were matched, and has our room follow them in its tone. A Shape other than None has its walls instead"),
+        used(48, "on_1", "Bass point", true),
+        used(49, "on_2", "Low mid point", true),
+        used(50, "on_3", "Middle point", true),
+        used(51, "on_4", "High mid point", true),
+        used(52, "on_5", "Top point", true),
+        decay(53, "decay_6", "Time 6", 2.39, ADDED),
+        pitch(54, "hz_6", "Pitch 6", 125.0),
+        width(55, "wide_6", "Width 6"),
+        used(56, "on_6", "Point 6", false),
+        decay(57, "decay_7", "Time 7", 2.1, ADDED),
+        pitch(58, "hz_7", "Pitch 7", 500.0),
+        width(59, "wide_7", "Width 7"),
+        used(60, "on_7", "Point 7", false),
+        decay(61, "decay_8", "Time 8", 1.78, ADDED),
+        pitch(62, "hz_8", "Pitch 8", 2000.0),
+        width(63, "wide_8", "Width 8"),
+        used(64, "on_8", "Point 8", false),
+        decay(65, "decay_9", "Time 9", 1.07, ADDED),
+        pitch(66, "hz_9", "Pitch 9", 8000.0),
+        width(67, "wide_9", "Width 9"),
+        used(68, "on_9", "Point 9", false),
+        decay(69, "decay_10", "Time 10", 2.6, ADDED),
+        pitch(70, "hz_10", "Pitch 10", 32.0),
+        width(71, "wide_10", "Width 10"),
+        used(72, "on_10", "Point 10", false),
+        stands(73, "stands_1", "Bass shape"),
+        stands(74, "stands_2", "Low mid shape"),
+        stands(75, "stands_3", "Middle shape"),
+        stands(76, "stands_4", "High mid shape"),
+        stands(77, "stands_5", "Top shape"),
+        stands(78, "stands_6", "Shape 6"),
+        stands(79, "stands_7", "Shape 7"),
+        stands(80, "stands_8", "Shape 8"),
+        stands(81, "stands_9", "Shape 9"),
+        stands(82, "stands_10", "Shape 10"),
     ],
 );
 
@@ -251,6 +403,9 @@ pub struct KitRoom {
     // What the room was last set to: it is set again only when a
     // setting has moved.
     set: Option<Room>,
+    // And what it is as the plugin starts, so that working it out is no
+    // part of the first block.
+    began: Option<Room>,
     // The Mix, plain or by band, and what it was last settled to.
     bands: Bands,
     band_start: BandMix,
@@ -314,6 +469,7 @@ impl Plugin for KitRoom {
             after: Eq::new(rate),
             start: [[EqBand::default(); EQ_EACH]; 2],
             set: None,
+            began: None,
             bands: Bands::new(rate, 0),
             band_start: BandMix::plain(1.0),
             matcher: Match::new(rate),
@@ -360,8 +516,15 @@ impl Plugin for KitRoom {
             true => ECHOES_LONGEST_S,
             false => 0.0,
         };
-        let longest = (0..TIMES).map(|k| at(DECAY + k)).fold(0.0, f32::max);
+        let room = room_of(at);
+        let longest = room
+            .decay
+            .points()
+            .iter()
+            .map(|p| p.secs)
+            .fold(0.0, f32::max);
         self.tail_secs = longest + echoes + at(PREDELAY) * 0.001;
+        self.began = Some(room);
         self.start = [PRE, POST].map(|first| bands(at, first));
     }
 
@@ -395,7 +558,11 @@ impl Plugin for KitRoom {
             }
             eq.settle();
         }
-        self.set = None;
+        self.set = self.began;
+        if let Some(room) = &self.set {
+            self.reverb.set(room);
+            self.reverb.reset();
+        }
         self.bands = Bands::new(rate, self.band_start.latency_ms());
         self.bands.start(self.band_start);
         self.matcher = Match::new(rate);
@@ -418,32 +585,8 @@ impl Plugin for KitRoom {
         let output = db_to_gain(block.value(OUTPUT));
         let matching = block.choice(MATCH) == 1;
         // The room is set once a block, and only when a setting has
-        // moved: setting it works out sixteen filters.
-        let points: [Point; TIMES] = std::array::from_fn(|k| {
-            let wide = block.value(WIDE + k);
-            Point {
-                hz: block.value(PITCH + k),
-                secs: block.value(DECAY + k),
-                wide: if wide > WIDE_AUTO as f32 + 0.01 {
-                    wide
-                } else {
-                    0.0
-                },
-            }
-        });
-        let room = Room {
-            size: block.value(SIZE) / 100.0,
-            decay: Decay::of(&points),
-            wander: block.value(WANDER) / 100.0,
-            distance: block.value(DISTANCE) / 100.0,
-            frozen: block.on(FREEZE),
-            style: Style::ALL[block.choice(STYLE).min(Style::ALL.len() - 1)],
-            shape: match block.choice(SHAPE) {
-                0 => None,
-                n => Shape::ALL.get(n - 1).copied(),
-            },
-            walls: db_to_gain(block.value(WALLS)),
-        };
+        // moved.
+        let room = room_of(|i| block.value(i));
         let echoes = match room.shape {
             Some(_) => None,
             None => block

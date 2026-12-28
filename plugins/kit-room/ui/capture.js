@@ -2,16 +2,19 @@
 // (src/side.rs) made into settings, and said in words. Nothing here is
 // of the page, so it can be tested without one.
 
-import { AUTO, POINTS } from './room.js'
+import { AUTO, BELL, POINTS } from './room.js'
 
 // As much of a recording as is listened to, in seconds.
 export const LONGEST = 30
 // How many bands there are after the room.
 export const BANDS = 8
 
+// As many points as were found, and the rest out of use.
 const pointsOf = (points) => Object.fromEntries(
-  POINTS.flatMap(([time, pitch, wide], i) =>
-    [[pitch, points[i][0]], [time, points[i][1]], [wide, AUTO]]))
+  POINTS.flatMap(([time, pitch, wide, on, stands], i) => i < points.length
+    ? [[pitch, points[i][0]], [time, points[i][1]], [wide, AUTO],
+        [stands, BELL], [on, 1]]
+    : [[on, 0]]))
 
 // Every setting that makes the room ring as that one did with nothing of
 // the recording in it, by its key and in its own terms. `bands` give what comes out of ours the tone of

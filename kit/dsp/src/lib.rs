@@ -109,7 +109,8 @@ pub use oversample::{Bend, FLOOR, Filters, Halved, MOST, Need, Oversampled, Reac
 pub use partials::{PartialShape, find_partials};
 pub use pitch::{Pitch, PitchRead};
 pub use reverb::{
-    DUCK_DB, Decay, MOST_WALLS, MakeWay, PREDELAY_MS, Point, Predelay, Reverb, Room, Style, Way,
+    DUCK_DB, Decay, MOST_WALLS, MakeWay, PREDELAY_MS, Point, Predelay, Reverb, Room, Stands, Style,
+    Way,
 };
 pub use ringing::{RINGS, Ringing};
 pub use shift::{SHIFT, Shift};

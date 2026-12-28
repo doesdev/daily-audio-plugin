@@ -1,4 +1,4 @@
-/* Kit Room's own look, over the kit's. The five of a kind stand in one
+/* Kit Room's own look, over the kit's. Up to five of a kind stand in one
    row under their tabs, and the way out stands at the end of it whatever
    tab is open. */
 .room-own {
@@ -19,9 +19,42 @@
   font-size: calc(var(--num) * min(0.82, var(--fit, 1)));
 }
 
+/* More than five are two rows, in the height of the one: the numbers are
+   smaller, and the ends of a held one's range are not said. */
+.room-own[data-many='true'] > .kit-values[role='tabpanel'] {
+  --num: 18px;
+  --gap: 3px;
+  row-gap: 10px;
+}
+
+.room-own[data-many='true'] > .kit-values[role='tabpanel'] .kit-number {
+  font-size: calc(var(--num) * var(--fit, 1));
+}
+
+.room-own[data-many='true'] > .kit-values[role='tabpanel'] .kit-range {
+  display: none;
+}
+
 /* A list's words are longer than a number: it has the place of two. */
 .room-own > .kit-values[role='tabpanel'] > .kit-menu {
   grid-column: span 2;
+}
+
+/* But a dot's shape is one short word, and there is one for each. */
+.room-own > .kit-values[role='tabpanel'] > .kit-menu[data-key^='stands'] {
+  grid-column: auto;
+}
+
+.room-own .kit-menu[data-key^='stands'] > .kit-chooser {
+  --num: 30px;
+  align-items: center;
+}
+
+/* In two rows it is as tall as the numbers are there. */
+.room-own[data-many='true'] .kit-menu[data-key^='stands'] > .kit-chooser {
+  --num: 25px;
+  min-height: 28px;
+  padding-bottom: 3px;
 }
 
 .room-own > .kit-values:last-child {

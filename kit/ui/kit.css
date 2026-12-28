@@ -1394,6 +1394,11 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   flex: none;
 }
 
+/* More than fit at the width they are: thinner, and a little further. */
+.kit-bars[data-many='true'] { gap: 2px; width: 58px; }
+
+.kit-values > [hidden] { display: none; }
+
 .kit-bars i {
   display: block;
   width: 6px;

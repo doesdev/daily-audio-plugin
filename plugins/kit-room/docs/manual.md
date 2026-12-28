@@ -2,7 +2,7 @@
 
 Kit Room is a reverb on its own. It is the room every Daily Audio Plugin that puts a sound in a room is built on (Stillroom's), with nothing put in front of it and nothing after: the same room, set by the room's own settings. It is free, and it stays free.
 
-What it lets you set that most free reverbs do not is how long the room rings at each of five pitches, in seconds, and where those pitches are. A real room does not ring as long at the top as in the bass, and what makes one room dark and another bright is mostly that. Here it is five numbers, and a picture of them.
+What it lets you set that most free reverbs do not is how long the room rings at each of up to ten pitches, in seconds, and where those pitches are. A real room does not ring as long at the top as in the bass, and what makes one room dark and another bright is mostly that. Here it is five numbers to begin with, and a picture of them.
 
 ![The editor at its defaults](images/editor.png)
 
@@ -12,15 +12,23 @@ Put Kit Room on a track and bring **Mix** down until the sound sits in the room 
 
 Then set how long it rings. The five numbers at the left of the sheet are the time, in seconds, for the room to fall 60 dB at the pitch over each: 63 Hz, 250 Hz, 1 kHz, 4 kHz and 16 kHz to begin with. Drag one, or drag its dot on the glass.
 
-The settings stand under six tabs: **Time**, **Pitch** and **Width** for the five, **Room** for what the room is made of, **Place** for its walls and where you are in it, and **Ducking** for a room that makes way for the sound. Mix and Output are beside them whichever is open.
+The settings stand under seven tabs: **Time**, **Pitch**, **Width** and **Shape** for the dots on the line, **Room** for what the room is made of, **Place** for its walls and where you are in it, and **Ducking** for a room that makes way for the sound. Mix and Output are beside them whichever is open.
 
 ### The picture
 
-The dark glass shows how long each pitch rings. Pitch runs along the bottom, from 20 Hz to 20 kHz, and seconds up the side, to 30. The line is where the room has fallen 60 dB: high where a pitch rings long, low where it dies soon. The five dots on it are the five times. Between two dots the room's time runs smoothly from one to the other. The line is worked out from the settings and not measured as you play; it is within a tenth of what the room does, and mostly within a twentieth.
+The dark glass shows how long each pitch rings. Pitch runs along the bottom, from 20 Hz to 20 kHz, and seconds up the side, to 30. The line is where the room has fallen 60 dB: high where a pitch rings long, low where it dies soon. Each dot on it is a time at a pitch: five to begin with, and up to ten. Between two dots the room's time runs smoothly from one to the other. The line is worked out from the settings and not measured as you play; it is within a tenth of what the room does, and mostly within a twentieth.
 
 Under the line the sound is drawn dying away: bright at the bottom, where it has only just been made, and fading up to the line. It is brighter the more the room is ringing now, so a room with nothing in it is dim.
 
-Drag a dot up or down to set that time, and across to move it to another pitch. Turn the wheel over a dot for how far it reaches: one with a width of its own has a bar through it that long. Double-click near a dot to put its time, its pitch and its width back to their defaults.
+Drag a dot up or down to set that time, and across to move it to another pitch. Turn the wheel over a dot for how far it reaches: one with a width of its own has a bar through it that long. Right-click a dot for its shape: **Bell**, **Notch** or **Shelf**. The bar through a notch or a shelf has an end to it at each side, since those keep to their width. Double-click a dot to put its time, its pitch, its width and its shape back to their defaults.
+
+Double-click anywhere else over the room to add a dot at that pitch. It is put on the line as it stands, so nothing changes until you drag it. Right-click a dot and choose **Take it away** to be rid of it, or right-click the glass between dots for **Add a dot here**. There can be ten, and there is always one. Where two dots are too near for another between them, or all ten are in use, a double-click does nothing. Taking away or adding is one step to undo.
+
+![Eight dots: three added to the five, and their times in two rows](images/added.png)
+
+It can all be done by key too. Press Tab until a dot has a ring round it. The arrows move that dot, up and down for its time and left and right for its pitch, finely with Shift. Ctrl with an arrow goes to the next dot. Enter adds one beside it, and Delete takes it away.
+
+![A dot added by key, with the ring round it](images/by-key.png)
 
 ![The dots moved, with a narrow dip in the middle, and the second pitch being dragged](images/moved.png)
 
@@ -56,21 +64,35 @@ Drag the window's corner to make the whole editor bigger or smaller. Every setti
 
 ## The settings
 
-### The five times
+### The times
 
 **Bass time**, **Low mid time**, **Middle time**, **High mid time** and **Top time** are each how long the room rings at one pitch: the seconds it takes to fall 60 dB there, from 0.10 to 30.00, in hundredths. Under the Time tab each is named by the pitch it stands at. They open at 2.60, 2.20, 2.00, 1.60 and 0.80 s, which is a hall: the bass rings longest and the top dies first, as it does in air.
 
-All five alike is a room that rings the same at every pitch, which no real room does and which sounds bright and a little metallic. The top two shorter than the rest is a dark room. The top two longer is nothing that was ever built.
+All of them alike is a room that rings the same at every pitch, which no real room does and which sounds bright and a little metallic. The top two shorter than the rest is a dark room. The top two longer is nothing that was ever built.
 
 ![A small bright room: every pitch about half a second](images/small.png)
 
-**Bass pitch**, **Low mid pitch**, **Middle pitch**, **High mid pitch** and **Top pitch**, under Pitch, are where the five stand, from 20 Hz to 20 kHz. They open two octaves apart, at 63 Hz, 250 Hz, 1 kHz, 4 kHz and 16 kHz. They keep their order and at least a third of an octave between them: set two closer and the room moves them apart. Below the lowest and above the highest the room rings as long as it does there.
+**Bass pitch**, **Low mid pitch**, **Middle pitch**, **High mid pitch** and **Top pitch**, under Pitch, are where those five stand, from 20 Hz to 20 kHz. They open two octaves apart, at 63 Hz, 250 Hz, 1 kHz, 4 kHz and 16 kHz. They keep their order and at least a third of an octave between them: set two closer and the room moves them apart. Below the lowest and above the highest the room rings about as long as it does there.
+
+A dot you add has a time, a pitch and a width of its own: **Time 6**, **Time 7**, **Time 8**, **Time 9** and **Time 10**, **Pitch 6**, **Pitch 7**, **Pitch 8**, **Pitch 9** and **Pitch 10**, **Width 6**, **Width 7**, **Width 8**, **Width 9** and **Width 10**. They open at 2.39, 2.10, 1.78, 1.07 and 2.60 s, and 125 Hz, 500 Hz, 2 kHz, 8 kHz and 32 Hz, though one added on the glass takes its time and its pitch from where you add it. The sheet has them in order of pitch among the others. With more than five dots the numbers stand in two rows. For your host each of the ten has a setting that says whether it is in use: **Bass point**, **Low mid point**, **Middle point**, **High mid point** and **Top point**, which open on, and **Point 6**, **Point 7**, **Point 8**, **Point 9** and **Point 10**, which open off. Once a dot has been added or taken away they no longer keep the order of their names: they go by pitch, and can be dragged only as far as the ones beside them.
+
+![The same eight under Pitch, one of the added ones being moved](images/added-pitch.png)
 
 **Bass width**, **Low mid width**, **Middle width**, **High mid width** and **Top width**, under Width, are how far each one reaches, from a quarter of an octave to four. On **Auto**, where they open, the time runs straight from one dot to the next. With a width of its own a dot is a dip or a ring round its pitch, and the line goes straight from the dot before it to the one after. Narrow takes out one boom that a room makes too much of; wide is a gentle hill. One that stands close to another reaches less far than you ask, so that both can be met.
 
 ![A dip most of an octave wide at 1 kHz, under Width](images/width.png)
 
-The room meets the time you ask at each of the five pitches. Two times far apart side by side (a tenth of a second beside thirty) are more than its filters can do, and it then gives the nearest it can: the long one shorter than asked.
+**Bass shape**, **Low mid shape**, **Middle shape**, **High mid shape** and **Top shape**, under Shape, and **Shape 6**, **Shape 7**, **Shape 8**, **Shape 9** and **Shape 10** for the dots you add, are how each stands off the line. They open on **Bell**.
+
+- **Bell** is rounded, and the deeper it goes the wider it is heard.
+- **Notch** keeps to its width however deep it goes. It is for one pitch that a room rings at: pull it down there, and the pitches beside it ring on as they did. Pull it up, and that pitch alone rings on. With its width on Auto it is half an octave wide.
+- **Shelf** rings for one time across its whole width, with a step at each side: a middle that is short between a long bottom and a long top, say. With its width on Auto it is two octaves wide. One that is both narrow and very short beside what is round it is more than its filters can do, and is rounded as a bell is.
+
+![A notch at 95 Hz and a shelf at 1 kHz, under Shape](images/shapes.png)
+
+![The shelf being pulled down by its time](images/shapes-held.png)
+
+The room meets the time you ask at each dot, even ten times as long at one as at the next where there is room between them. Two times further apart than that (a tenth of a second beside thirty), or many dots close together with times far apart, are more than its filters can do, and it then gives the nearest it can: the long one shorter than asked.
 
 ### The room
 
@@ -121,17 +143,17 @@ An **impulse response** is a recording of a room answering a click: a balloon, a
 
 ![The recording's own first echoes, under Place](images/captured-echoes.png)
 
-What follows is this room, and every setting of it is yours to move: how long it rings and at which five pitches, **Size**, **Distance**, the ducking, Freeze. The echoes stay as they were recorded whatever you do to the rest. The tone of the recording comes with them, so the equaliser after the room is as you left it. Predelay goes to 0, since the echoes keep their own timing; turn it up and all of it waits. Choose a **Shape** other than None and its walls are heard instead of the echoes.
+What follows is this room, and every setting of it is yours to move: how long it rings and at which pitches, **Size**, **Distance**, the ducking, Freeze. The echoes stay as they were recorded whatever you do to the rest. The tone of the recording comes with them, so the equaliser after the room is as you left it. Predelay goes to 0, since the echoes keep their own timing; turn it up and all of it waits. Choose a **Shape** other than None and its walls are heard instead of the echoes.
 
 **By settings alone**, in the same list, has nothing of the recording in it. It sets the times, **Size**, **Distance**, **Predelay**, a **Shape** and its **Walls** if they bring it nearer, and up to eight bands in the equaliser after the room for its tone, in place of any you had there. It is a room like that one and further from it than with its echoes, and all of it moves together when you change the size. Go from the one to the other as you like: each is one step to undo.
 
 ![The tone of that room by settings alone, as bands after it](images/captured-tone.png)
 
-Either way Style goes to Clean and the widths to Auto. Mix and the equaliser before the room stay as you left them, and so does a setting you have locked.
+Either way Style goes to Clean, and there are five dots again, each a Bell with its width on Auto; add more where you want them. Mix and the equaliser before the room stay as you left them, and so does a setting you have locked.
 
 The dotted line on the glass is how long each pitch of the recording rang. It has a gap where the recording's own noise hid it. Over it is how much of the recording is played, how far off your room's times are from those, as an average over every pitch, and by settings alone how much later it begins if it could not begin as soon.
 
-It is not the recording from end to end. After the first moments the room is this one, how wide the recording was after that is not read, and five dots cannot follow every turn it takes. To have the whole recording and nothing else, a convolution reverb is the thing.
+It is not the recording from end to end. After the first moments the room is this one, how wide the recording was after that is not read, and the five dots it is given cannot follow every turn it takes. To have the whole recording and nothing else, a convolution reverb is the thing.
 
 **What a song keeps.** Those first echoes, a fifth of a second at most, are saved in your project, so it opens the same on another computer without the file. Nothing else of the recording is kept, and none of it is sent anywhere. The last four rooms you matched are kept, so that undo, and A and B, have the echoes they had. **Recorded echoes** is the setting that says which of the four is played, 1 to 4, or Off; your host has it in its list. A preset you save takes with it the one it plays. If you share a preset or a project, that piece of the recording goes with it, so mind whose it is.
 

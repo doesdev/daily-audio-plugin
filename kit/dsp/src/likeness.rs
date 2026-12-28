@@ -36,9 +36,12 @@ const REACH: f64 = 0.75;
 // What follows the first arrival by less than this is that arrival.
 const ARRIVAL_S: f64 = 0.0025;
 // The slope is read from 5 dB under where it starts, over 30 dB if there
-// are as many clear of the noise and no fewer than 15.
+// are as many clear of the noise and no fewer than 15. Where that is no
+// straight line, which of a real room is common, over 20: what is heard of
+// it, and what the standard asks for.
 const FROM_DB: f64 = 5.0;
-const OVER_DB: f64 = 30.0;
+const OVER_DB: [f64; 2] = [30.0, 20.0];
+const BENT_DB: f64 = 1.2;
 const LEAST_DB: f64 = 15.0;
 // How far over the noise a fall is still a fall.
 const CLEAR_DB: f64 = 8.0;
@@ -50,6 +53,11 @@ const STRAIGHT_DB: f64 = 2.5;
 const STRAIGHT_ENOUGH_DB: f64 = 0.4;
 // Where a fall is looked for from, in seconds after the first arrival.
 const STARTS_S: [f64; 7] = [0.0, 0.03, 0.06, 0.1, 0.16, 0.24, 0.35];
+// How much of a pitch may have gone by where its fall is read from, in dB.
+// Later than that it is what lies behind the room that is read.
+const GONE_DB: f64 = 8.0;
+// How many times as long as the pitch beside it one may ring.
+const LEAPS: f64 = 2.2;
 // The latest that a pitch may be at its loudest, in seconds. In a room
 // all of them begin together, and in a sweep one after another.
 const TOGETHER_S: f64 = 0.45;
@@ -237,11 +245,41 @@ impl Heard {
 
     // How each pitch falls, or nothing if it was told to stop.
     fn falls(&self, wanted: &impl Fn() -> bool) -> Option<Vec<(f64, Fall)>> {
-        pitches(self.rate)
+        let falls: Option<Vec<_>> = pitches(self.rate)
             .into_iter()
             .map(|hz| wanted().then(|| (hz, self.band(hz).fall(hz))))
-            .collect()
+            .collect();
+        falls.map(less_leaps)
     }
+}
+
+// Leaves unread a pitch that rings for so much longer or shorter than the
+// one beside it, going out from the middle, that it is no room's: where
+// there is little of the room, what is read is the rumble or hiss behind.
+fn less_leaps(mut falls: Vec<(f64, Fall)>) -> Vec<(f64, Fall)> {
+    let middle = falls.partition_point(|(hz, _)| *hz < 950.0);
+    let near = middle.saturating_sub(4)..(middle + 5).min(falls.len());
+    let mut usual: Vec<f64> = falls[near]
+        .iter()
+        .filter_map(|(_, fall)| fall.secs)
+        .collect();
+    usual.sort_by(f64::total_cmp);
+    let Some(usual) = usual.get(usual.len() / 2).copied() else {
+        return falls;
+    };
+    let keep = |last: &mut f64, fall: &mut Fall| {
+        let leaps = |secs: &f64| (secs / *last).ln().abs() > LEAPS.ln();
+        fall.secs = fall.secs.filter(|secs| !leaps(secs));
+        *last = fall.secs.unwrap_or(*last);
+    };
+    let (low, high) = falls.split_at_mut(middle);
+    let mut last = usual;
+    low.iter_mut()
+        .rev()
+        .for_each(|(_, fall)| keep(&mut last, fall));
+    last = usual;
+    high.iter_mut().for_each(|(_, fall)| keep(&mut last, fall));
+    falls
 }
 
 fn db(power: f64) -> f64 {
@@ -269,12 +307,12 @@ fn line(points: impl Iterator<Item = (f64, f64)> + Clone) -> Option<(f64, f64)> 
 impl Band {
     // Seconds to fall 60 dB by what is still to come from `from` on, and
     // how far that strays from a straight line.
-    fn slope(&self, to_come: &[f64], from: usize, rest: f64) -> Option<(f64, f64)> {
+    fn slope(&self, to_come: &[f64], from: usize, rest: f64, over: f64) -> Option<(f64, f64)> {
         let whole = db(*to_come.get(from)?);
         let under = |i: &usize| whole - db(to_come[*i]);
         let first = (from..to_come.len()).find(|i| under(i) >= FROM_DB)?;
         // As far as what is still to come was heard and not guessed.
-        let until = (FROM_DB + OVER_DB).min(whole - db(rest) - HEARD_DB);
+        let until = (FROM_DB + over).min(whole - db(rest) - HEARD_DB);
         if until - FROM_DB < LEAST_DB {
             return None;
         }
@@ -342,17 +380,28 @@ impl Band {
             // by, a room's first echoes stand over the rest of it, and
             // a large one is still gathering for a while.
             let mut read: Option<(f64, f64)> = None;
-            for late in STARTS_S {
-                let from =
-                    ((late / self.step) as usize).max(if late > 0.0 { start * span } else { 0 });
-                let Some(found) = self.slope(&to_come, from, rest / self.step) else {
-                    continue;
-                };
-                if read.is_none_or(|(_, off)| found.1 < 0.8 * off) {
-                    read = Some(found);
-                }
-                if found.1 < STRAIGHT_ENOUGH_DB {
+            for over in OVER_DB {
+                if read.is_some_and(|(_, off)| off < BENT_DB) {
                     break;
+                }
+                for late in STARTS_S {
+                    let from = ((late / self.step) as usize).max(if late > 0.0 {
+                        start * span
+                    } else {
+                        0
+                    });
+                    if from >= knee || db(to_come[0]) - db(to_come[from]) > GONE_DB {
+                        break;
+                    }
+                    let Some(found) = self.slope(&to_come, from, rest / self.step, over) else {
+                        continue;
+                    };
+                    if read.is_none_or(|(_, off)| found.1 < 0.8 * off) {
+                        read = Some(found);
+                    }
+                    if found.1 < STRAIGHT_ENOUGH_DB {
+                        break;
+                    }
                 }
             }
             let read = read
@@ -498,10 +547,9 @@ fn rung(room: &Room, rate: f32, secs: f32) -> [Vec<f32>; 2] {
 fn with(room: &Room, points: &[(f64, f64)]) -> Room {
     let points: Vec<Point> = points
         .iter()
-        .map(|(hz, secs)| Point {
-            hz: *hz as f32,
-            secs: secs.clamp(SECONDS.0, SECONDS.1) as f32,
-            wide: 0.0,
+        .map(|(hz, secs)| {
+            let secs = secs.clamp(SECONDS.0, SECONDS.1);
+            Point::at(*hz as f32, secs as f32)
         })
         .collect();
     Room {
@@ -1341,6 +1389,34 @@ mod tests {
                 let sure = under < -70.0 && name != "cellar";
                 let most = if sure { 0.07 } else { 0.1 };
                 assert!(mean < most, "{name}, {under} dB: {mean:.3} out on average");
+            }
+        }
+    }
+
+    #[test]
+    fn what_dies_away_behind_a_room_is_not_taken_for_the_room() {
+        // Real recordings have it: rumble that settles, or a hiss that
+        // fades. It is as straight a fall as any, and a long one, some
+        // 30 dB under the room all in all.
+        let (short, long) = ([0.3; 9], [5.0; 9]);
+        let low = [5.0, 5.0, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3];
+        for (name, times, behind, under) in [
+            ("a small room", short, long, 44.0),
+            ("one nearer to it", short, long, 40.0),
+            ("a rumble alone", short, low, 40.0),
+        ] {
+            let mut sound = made(&times, 4.0, 5.0, -120.0, RATE);
+            let more = made(&behind, 4.0, 5.0, -120.0, RATE);
+            let by = 10f32.powf(-under / 20.0);
+            for (x, y) in sound.iter_mut().flatten().zip(more.iter().flatten()) {
+                *x += by * y;
+            }
+            let theirs = Heard::of([&sound[0], &sound[1]], RATE as f64, true).unwrap();
+            let falls = theirs.falls(&|| true).unwrap();
+            let read = falls.iter().filter_map(|(hz, fall)| Some((hz, fall.secs?)));
+            assert!(read.clone().count() > 20, "{name}: {falls:?}");
+            for (hz, secs) in read {
+                assert!((0.2..0.7).contains(&secs), "{name}: {secs} s at {hz}");
             }
         }
     }

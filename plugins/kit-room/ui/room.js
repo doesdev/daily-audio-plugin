@@ -1,22 +1,34 @@
 // Where Kit Room's picture puts things, with nothing of the page in
 // it, so it can be tested without one.
 
-// The five points, lowest first: the settings of each one's time, its
-// pitch and how far it reaches.
-export const POINTS = [
-  ['decay_63', 'hz_1', 'wide_1'], ['decay_250', 'hz_2', 'wide_2'],
-  ['decay_1k', 'hz_3', 'wide_3'], ['decay_4k', 'hz_4', 'wide_4'],
-  ['decay_16k', 'hz_5', 'wide_5']
-]
+// The points there can be: the settings of each one's time, its pitch,
+// how far it reaches, whether it is in use and its shape. The first five
+// are the ones a room has to begin with, lowest first.
+export const FIVE = ['decay_63', 'decay_250', 'decay_1k', 'decay_4k',
+  'decay_16k']
+export const POINTS = [...FIVE, ...[6, 7, 8, 9, 10].map((n) => `decay_${n}`)]
+  .map((time, i) => [time, `hz_${i + 1}`, `wide_${i + 1}`, `on_${i + 1}`,
+    `stands_${i + 1}`])
 export const TIMES = POINTS.map(([time]) => time)
 // The pitches the picture runs between.
 const HZ = [20, 20000]
+// The highest a point is put, and how long one can ring.
+const HIGHEST = 19200
+const SECONDS = [0.1, 30]
+// What a room with no points at all rings for, at every pitch.
+const NONE = 2
 // How near two points may stand, as the room keeps them: a third of an
 // octave.
 export const APART = 2 ** (1 / 3)
 // A width at the lowest it goes is as its neighbours make it.
 export const AUTO = 0.2
 const NARROWEST = 0.25
+// How a point stands off the line, as the setting has them, and how wide
+// each is where its width is as it comes: a bell then is on the line.
+export const [BELL, NOTCH, SHELF] = [0, 1, 2]
+const OWN_WIDTH = { [NOTCH]: 0.5, [SHELF]: 2 }
+export const widthOf = ({ wide, stands }) =>
+  wide > AUTO ? wide : OWN_WIDTH[stands] ?? AUTO
 // The furthest one reaches, in ways to the nearest other.
 const WAYS = 1.6
 // How much of the picture's height the longest predelay takes.
@@ -29,13 +41,24 @@ export const acrossOf = (hz) =>
   Math.log(hz / HZ[0]) / Math.log(HZ[1] / HZ[0])
 export const pitchAt = (share) => HZ[0] * (HZ[1] / HZ[0]) ** share
 
+// Of all the points those in use, each with its `place` among them all,
+// as the room takes them: the five a room begins with keep the order they
+// have, and any others go by pitch.
+export const inUse = (all) => {
+  const used = all.map((point, place) => ({ ...point, place }))
+    .filter(({ on }) => on)
+  const five = used.length === FIVE.length &&
+    used.every(({ place }, i) => place === i)
+  return five ? used : used.sort((a, b) => a.hz - b.hz)
+}
+
 // The points as the room places them, however they are asked for: in
 // order, a third of an octave apart or more, each given room for those
 // over it.
 export const placed = (points) => points.reduce((done, point, k) => {
   const floor = k ? done[k - 1].hz * APART : HZ[0]
   const over = points.length - 1 - k
-  const ceiling = Math.max(floor, 19200 / APART ** over)
+  const ceiling = Math.max(floor, HIGHEST / APART ** over)
   return [...done, { ...point, hz: clamp(point.hz, floor, ceiling) }]
 }, [])
 
@@ -45,10 +68,55 @@ export const roomFor = (points, k) => [
   k < points.length - 1 ? points[k + 1].hz / APART : HZ[1]
 ]
 
+// The seconds a sound takes once round a room of the usual size, by which
+// a time is so many dB each way round, as its filters have it.
+const ROUND = 0.17
+const lost = (fall) => 60 * ROUND * fall
+
+// What a notch and a shelf are made of, as the room's own (`Filter` in
+// the kit's reverb): how many dB each gives where `x` is the pitch over
+// the one it stands at.
+const db = (over, under) => 10 * Math.log10(over / under)
+const bellGives = (gain, sharp) => (x) => {
+  const off = ((x - 1 / x) * sharp) ** 2
+  return db(off + gain, off + 1 / gain)
+}
+const STEP = 0.54
+const stepGives = (gain) => (x) => {
+  const a = Math.sqrt(gain)
+  const slope = 4 * STEP * STEP * a * x * x
+  return db((1 - a * x * x) ** 2 + slope, (a - x * x) ** 2 + slope) +
+    10 * Math.log10(gain)
+}
+// All but this of the line's own is gone by the edge of a notch, down or up.
+const EDGE = [0.33, 0.25]
+// A shelf deeper than this for each octave of it is rounded, as a bell is.
+const STEEPEST = 8
+
+// How much of what a notch or a shelf stands off the line a pitch has:
+// `off` is how many dB it does at its own, and `there` what the line has.
+const shapeOf = ({ hz, stands }, span, there, off) => {
+  const sharp = Math.sqrt(span) / (span - 1)
+  const least = 10 ** (-Math.abs(off) / 20)
+  if (stands === NOTCH) {
+    const [down, up] = EDGE.map((edge) => edge * there / Math.abs(off))
+    const rest = clamp(off < 0 ? down : up, 0.001, 0.5)
+    const edge = 10 ** (-rest * Math.abs(off) / 10)
+    const drawn = Math.sqrt((edge / least - least) / (1 - edge))
+    const gives = bellGives(10 ** (off / 20), sharp * drawn)
+    return (at) => gives(at / hz) / off
+  }
+  const half = Math.sqrt(span)
+  const gain = 10 ** (off / 20)
+  const [up, down] = [stepGives(gain), stepGives(1 / gain)]
+  const both = (x) => up(x * half) + down(x / half)
+  return (at) => both(at / hz) / both(1)
+}
+
 // How much of each point's own a pitch has: of those on the line, a
 // straight one over pitch from each to the next and level past the two
-// ends; of a narrow one, its bell.
-const sharesAt = (at, line, spans) => (hz) => {
+// ends; of one that stands off it, its shape.
+const sharesAt = (at, line, shapes) => (hz) => {
   const next = line.findIndex((k) => at[k].hz > hz)
   const [a, b] = next < 0
     ? [line[line.length - 1]]
@@ -56,13 +124,10 @@ const sharesAt = (at, line, spans) => (hz) => {
   const along = b === undefined
     ? 0
     : Math.log(hz / at[a].hz) / Math.log(at[b].hz / at[a].hz)
-  return at.map(({ hz: middle }, k) => {
+  return at.map((_, k) => {
     if (k === a) return 1 - along
     if (k === b) return along
-    if (!spans[k]) return 0
-    const off = (hz / middle - middle / hz) * Math.sqrt(spans[k]) /
-      (spans[k] - 1)
-    return 1 / (1 + off * off)
+    return shapes[k]?.(hz) ?? 0
   })
 }
 
@@ -77,31 +142,136 @@ const solved = (rows, want) => rows.reduce((left, _, col) => {
 
 // The seconds the room takes to fall 60 dB at a pitch. What is drawn
 // through the points is how fast the room falls, which is one over the
-// time. A point with a width of its own stands off the line the others
-// make (the middle one makes it if all have one), as a bell that goes
-// little further than the nearest point. How high the line and each bell
-// stand is solved for, since a bell reaches the points beside it and
+// time. A point with a width or a shape of its own stands off the line the
+// others make (the middle one makes it if all do), and goes little further
+// than the nearest point. How high the line and each of those
+// stand is solved for, since one reaches the points beside it and
 // every one is to be met. `tests/figures.txt` is what the room really
 // does, and both are held to it.
 export const secondsAt = (points) => {
+  if (!points.length) return () => NONE
   const at = placed(points)
-  const all = at.every(({ wide }) => wide > AUTO)
+  const all = at.every((point) => widthOf(point) > AUTO)
   const middle = Math.floor(at.length / 2)
-  const spans = at.map(({ hz, wide }, k) => {
+  const spans = at.map((point, k) => {
+    const { hz } = point
+    const wide = widthOf(point)
     if (wide <= AUTO || (all && k === middle)) return 0
     const near = [at[k - 1], at[k + 1]].filter(Boolean)
       .map((other) => Math.abs(Math.log2(hz / other.hz)) * WAYS)
     return 2 ** Math.min(Math.max(NARROWEST, wide), ...near)
   })
   const line = at.map((_, k) => k).filter((k) => !spans[k])
-  const shares = sharesAt(at, line, spans)
   const falls = at.map(({ secs }) => 1 / secs)
+  const along = sharesAt(at, line, [])
+  const shapes = at.map((point, k) => {
+    if (!spans[k]) return null
+    const there = lost(along(point.hz)
+      .reduce((fall, share, i) => fall + share * falls[i], 0))
+    const off = there - lost(falls[k])
+    const isRound = !point.stands || Math.abs(off) < 0.01 ||
+      (point.stands === SHELF &&
+        Math.abs(off) >= STEEPEST * Math.log2(spans[k]))
+    if (!isRound) return shapeOf(point, spans[k], there, off)
+    const sharp = Math.sqrt(spans[k]) / (spans[k] - 1)
+    return (hz) =>
+      1 / (1 + ((hz / point.hz - point.hz / hz) * sharp) ** 2)
+  })
+  const shares = sharesAt(at, line, shapes)
   const heights = solved(at.map(({ hz }) => shares(hz)), falls)
   // The room never falls slower than half as fast as its slowest.
   const least = Math.min(...falls) / 2
   return (hz) => 1 / Math.max(least, shares(hz)
     .reduce((fall, share, k) => fall + share * heights[k], 0))
 }
+
+// ---- points added and taken away
+
+// Where one more could stand, as near `hz` as there is room for it
+// between the two it would be among, or null where there is none.
+const spotFor = (points, hz) => {
+  const next = points.findIndex((point) => point.hz > hz)
+  const [under, over] = next < 0
+    ? [points.at(-1)]
+    : [points[next - 1], points[next]]
+  const lo = Math.ceil(under ? under.hz * APART : HZ[0])
+  const hi = Math.floor(over ? over.hz / APART : HIGHEST)
+  return lo > hi ? null : clamp(Math.round(hz), lo, hi)
+}
+
+// The settings that leave every point where the room has it now, however
+// it was asked for: one more or fewer has them all go by pitch.
+const settled = (points) => Object.fromEntries(points
+  .map(({ place, hz }) => [POINTS[place][1], hz]))
+
+// The settings that add a point at `hz`, at the time the room has there
+// already, so that adding it moves nothing, and which place it has: null
+// if there is no room for it there, or all are in use. `isFree` says no
+// to a place that is not to be touched.
+export const withOne = (all, hz, isFree = () => true) => {
+  const now = placed(inUse(all))
+  const at = spotFor(now, hz)
+  const free = all.map((_, place) => place)
+    .filter((place) => !all[place].on && isFree(place))
+  // One of the five is named for a pitch, so it is the last to be used.
+  const place = free.find((k) => k >= FIVE.length) ?? free[0]
+  if (at === null || place === undefined) return null
+  const [time, pitch, wide, on, stands] = POINTS[place]
+  return {
+    place,
+    plain: {
+      ...settled(now),
+      [time]: clamp(secondsAt(now)(at), ...SECONDS),
+      [pitch]: at,
+      [wide]: AUTO,
+      [stands]: BELL,
+      [on]: 1
+    }
+  }
+}
+
+// The settings that take one away: null for the last there is.
+export const without = (all, place) => {
+  const now = placed(inUse(all))
+  if (now.length < 2 || !all[place].on) return null
+  return { ...settled(now), [POINTS[place][3]]: 0 }
+}
+
+// The settings that put one back: the five to how a room begins, which
+// `rest(key)` says, and one that was added to where the line is without
+// it, at the pitch it has.
+export const backTo = (all, place, rest) => {
+  const [time, pitch, wide, , stands] = POINTS[place]
+  if (place < FIVE.length) {
+    return Object.fromEntries([time, pitch, wide, stands].map((key) =>
+      [key, rest(key)]))
+  }
+  const now = placed(inUse(all))
+  const { hz } = now.find((point) => point.place === place)
+  const others = now.filter((point) => point.place !== place)
+  return {
+    [time]: clamp(secondsAt(others)(hz), ...SECONDS),
+    [wide]: AUTO,
+    [stands]: BELL
+  }
+}
+
+// Where the next would go with no pointer to say: halfway to the one over
+// the `k`th, or to the one under it, or in the widest gap there is.
+export const gapBy = (points, k) => {
+  const ends = [HZ[0] / APART, ...points.map(({ hz }) => hz), HIGHEST * APART]
+  const gaps = ends.slice(1).map((hz, i) =>
+    ({ wide: hz / ends[i], hz: Math.sqrt(hz * ends[i]) }))
+  const widest = [...gaps].sort((a, b) => b.wide - a.wide)
+  return [gaps[k + 1], gaps[k], ...widest]
+    .find((gap) => gap && gap.wide >= APART ** 2 * 1.02)?.hz ?? null
+}
+
+// Which of some spots a pointer is on, or -1: `reach` is how far from the
+// middle of one still is.
+export const spotAt = (spots, [x, y], reach = 18) => spots
+  .map(([sx, sy], i) => [Math.hypot(sx - x, sy - y), i])
+  .reduce((a, b) => (b[0] < a[0] ? b : a), [reach, -1])[1]
 
 // Which of the points is nearest a place across.
 export const nearest = (points, share) => points

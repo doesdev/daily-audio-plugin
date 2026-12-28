@@ -2,9 +2,10 @@
 //! else. Written before the code that keeps each promise.
 
 use kit::{Param, Plugin, Runner};
-use kit_dsp::{Decay, Plan, Point, Reverb, Room, Shape, Style};
+use kit_dsp::{Decay, Plan, Point, Reverb, Room, Shape, Stands, Style};
 use kit_room::{BACK, DISTANCE, DUCK, GATE, PITCH, PLAYED, PREDELAY, RENDER, WIDE};
 use kit_room::{DECAY, FREEZE, KitRoom, MIX, OUTPUT, SHAPE, SIZE, STYLE, WALLS, WANDER};
+use kit_room::{POINTS, point_at};
 use kit_test::signals;
 
 const RATE: f32 = 48_000.0;
@@ -567,6 +568,264 @@ fn a_gate_leaves_a_frozen_room_open() {
     assert!(db(shut / first) < -60.0, "{} dB let go", db(shut / first));
 }
 
+// ---- points added and taken away
+
+// A point in use, as the settings of place `k`: seconds, Hz and octaves.
+fn put(k: usize, secs: f64, hz: f64, wide: f64) -> Vec<(usize, f64)> {
+    let at = point_at(k);
+    vec![
+        (at.secs, secs),
+        (at.hz, hz),
+        (at.wide, wide),
+        (at.used, 1.0),
+    ]
+}
+
+// The same with a shape of its own: 0 a bell, 1 a notch, 2 a shelf.
+fn shaped(k: usize, stands: usize) -> Vec<(usize, f64)> {
+    vec![(point_at(k).stands, stands as f64)]
+}
+
+const SHAPES: [Stands; 3] = [Stands::Bell, Stands::Notch, Stands::Shelf];
+
+fn away(k: usize) -> Vec<(usize, f64)> {
+    vec![(point_at(k).used, 0.0)]
+}
+
+// What comes out of the plugin set so, against the kit's room with these
+// points, as far apart as they ever are.
+fn off_the_kit_s(settings: &[(usize, f64)], points: &[(f32, f32, f32)]) -> f32 {
+    let points: Vec<Point> = points.iter().map(|p| point(*p)).collect();
+    off_the_kit_s_own(settings, &points)
+}
+
+fn point((hz, secs, wide): (f32, f32, f32)) -> Point {
+    Point {
+        wide,
+        ..Point::at(hz, secs)
+    }
+}
+
+fn off_the_kit_s_own(settings: &[(usize, f64)], points: &[Point]) -> f32 {
+    let input = signals::sung(RATE);
+    let all = [settings, &[(MIX, 100.0)]].concat();
+    let (left, right) = rung(&mut with(&all), &input, 0.5);
+    let mut reverb = Reverb::new(RATE);
+    reverb.set(&Room {
+        decay: Decay::of(points),
+        ..Room::default()
+    });
+    (0..LEAD).for_each(|_| {
+        reverb.next(0.0, 0.0);
+    });
+    let padded = input.iter().copied().chain(vec![0.0; RATE as usize / 2]);
+    padded
+        .zip(left.iter().zip(&right))
+        .map(|(x, (a, b))| {
+            let (l, r) = reverb.next(x, x);
+            (l - a).abs().max((r - b).abs())
+        })
+        .fold(0.0, f32::max)
+}
+
+const FIVE: [(f32, f32, f32); 5] = [
+    (63.0, 2.6, 0.0),
+    (250.0, 2.2, 0.0),
+    (1000.0, 2.0, 0.0),
+    (4000.0, 1.6, 0.0),
+    (16_000.0, 0.8, 0.0),
+];
+
+#[test]
+fn it_opens_with_the_five_it_always_had_and_the_rest_out_of_use() {
+    let used: Vec<f64> = (0..POINTS)
+        .map(|k| KitRoom::PARAMS[point_at(k).used].default)
+        .collect();
+    assert_eq!(used, [1., 1., 1., 1., 1., 0., 0., 0., 0., 0.]);
+    // The first five are the settings they were, and what came with the
+    // rest has ids of its own, one after another.
+    for k in 0..5 {
+        let at = point_at(k);
+        assert_eq!(
+            [at.secs, at.hz, at.wide],
+            [DECAY + k, PITCH + k, WIDE + k],
+            "{k}"
+        );
+    }
+    let mut ids: Vec<u32> = (0..POINTS)
+        .flat_map(|k| {
+            let at = point_at(k);
+            let all = [at.secs, at.hz, at.wide, at.used];
+            all.into_iter().skip(if k < 5 { 3 } else { 0 })
+        })
+        .map(|index| KitRoom::PARAMS[index].id)
+        .collect();
+    ids.sort_unstable();
+    assert_eq!(ids, (48..73).collect::<Vec<_>>());
+    // Their shapes came later still, and each is a bell as it was.
+    let shapes: Vec<(u32, f64)> = (0..POINTS)
+        .map(|k| &KitRoom::PARAMS[point_at(k).stands])
+        .map(|p| (p.id, p.default))
+        .collect();
+    assert_eq!(shapes, (73..83).map(|id| (id, 0.0)).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_dot_is_the_shape_it_is_set_to_and_as_wide() {
+    let of = |hz, secs, wide, stands| Point {
+        hz,
+        secs,
+        wide,
+        stands,
+    };
+    let five = |k: usize, point: Point| {
+        let mut points = FIVE.map(self::point).to_vec();
+        points[k] = point;
+        points
+    };
+    for (n, stands) in SHAPES.into_iter().enumerate() {
+        // One of the five, as wide as it comes and with a width.
+        let middle = [shaped(2, n), vec![(point_at(2).secs, 0.7)]].concat();
+        let auto = five(2, of(1000.0, 0.7, 0.0, stands));
+        let worst = off_the_kit_s_own(&middle, &auto);
+        assert!(worst < 1e-5, "{stands:?}: off by up to {worst}");
+        let wide = [middle, vec![(point_at(2).wide, 1.5)]].concat();
+        let points = five(2, of(1000.0, 0.7, 1.5, stands));
+        let worst = off_the_kit_s_own(&wide, &points);
+        assert!(worst < 1e-5, "{stands:?} set wide: off by up to {worst}");
+        // One that was added goes by its pitch with its shape.
+        let added = [put(7, 0.6, 500.0, 0.5), shaped(7, n)].concat();
+        let mut six = FIVE.map(self::point).to_vec();
+        six.insert(2, of(500.0, 0.6, 0.5, stands));
+        let worst = off_the_kit_s_own(&added, &six);
+        assert!(worst < 1e-5, "{stands:?} added: off by up to {worst}");
+    }
+}
+
+#[test]
+fn a_point_out_of_use_is_nothing_to_the_room_to_the_bit() {
+    let moved: Vec<(usize, f64)> = (5..POINTS)
+        .flat_map(|k| [put(k, 9.0, 700.0, 0.5), away(k)].concat())
+        .collect();
+    let input = signals::sung(RATE);
+    let out = |settings: &[(usize, f64)]| rung(&mut with(settings), &input, 0.5);
+    assert!(out(&moved) == out(&[]), "it was heard");
+}
+
+#[test]
+fn any_points_in_use_are_the_kit_s_room_with_those_points_lowest_first() {
+    let [bass, low, middle, high, top] = FIVE;
+    let cases = [
+        // One among the five, and one below them all.
+        (
+            [put(5, 3.0, 500.0, 0.2), put(9, 1.5, 30.0, 0.2)].concat(),
+            vec![
+                (30.0, 1.5, 0.0),
+                bass,
+                low,
+                (500.0, 3.0, 0.0),
+                middle,
+                high,
+                top,
+            ],
+        ),
+        // One of the five gone, and in its place a narrow one.
+        (
+            [away(2), put(7, 0.8, 1200.0, 0.5)].concat(),
+            vec![bass, low, (1200.0, 0.8, 0.5), high, top],
+        ),
+        // Only one left.
+        ([away(0), away(1), away(3), away(4)].concat(), vec![middle]),
+        // Added ones in no order, with the five moved among them.
+        (
+            [
+                put(5, 1.0, 9000.0, 0.2),
+                put(6, 2.0, 120.0, 0.2),
+                put(7, 1.4, 2000.0, 0.2),
+                put(8, 2.4, 500.0, 0.2),
+                put(9, 3.0, 31.0, 0.2),
+            ]
+            .concat(),
+            vec![
+                (31.0, 3.0, 0.0),
+                bass,
+                (120.0, 2.0, 0.0),
+                low,
+                (500.0, 2.4, 0.0),
+                middle,
+                (2000.0, 1.4, 0.0),
+                high,
+                (9000.0, 1.0, 0.0),
+                top,
+            ],
+        ),
+        // None at all, which only a host can ask for: two seconds at
+        // every pitch.
+        ((0..5).flat_map(away).collect(), vec![(1000.0, 2.0, 0.0)]),
+    ];
+    for (settings, points) in cases {
+        let worst = off_the_kit_s(&settings, &points);
+        assert!(worst < 1e-5, "{points:?}: off by up to {worst}");
+    }
+}
+
+#[test]
+fn the_five_alone_keep_their_order_as_they_did() {
+    // The second asked for over the third: the room has always moved the
+    // third up past it, and a song made so rings as it did.
+    let crossed = [(PITCH + 1, 1500.0)];
+    let mut points = FIVE;
+    points[1].0 = 1500.0;
+    let worst = off_the_kit_s(&crossed, &points);
+    assert!(worst < 1e-5, "off by up to {worst}");
+}
+
+#[test]
+fn a_point_added_on_the_line_leaves_the_room_as_it_rang() {
+    // Where the page puts a new one: at the time the line has there.
+    let at = |points: &[Point], hz: f32| {
+        let mut reverb = Reverb::new(RATE);
+        reverb.set(&Room {
+            decay: Decay::of(points),
+            ..Room::default()
+        });
+        reverb.time_at(hz)
+    };
+    let five: Vec<Point> = FIVE.map(point).to_vec();
+    for hz in [120.0f32, 500.0, 2200.0, 8000.0] {
+        let above = five.iter().position(|p| p.hz > hz).unwrap();
+        let (a, b) = (five[above - 1], five[above]);
+        let along = (hz / a.hz).ln() / (b.hz / a.hz).ln();
+        let secs = 1.0 / ((1.0 - along) / a.secs + along / b.secs);
+        let mut six = five.clone();
+        six.insert(above, point((hz, secs, 0.0)));
+        for step in 0..40 {
+            let there = 30.0 * 2f32.powf(step as f32 * 0.23);
+            let moved = at(&six, there) / at(&five, there) - 1.0;
+            // Under the lowest, where the room levels off, is the most.
+            assert!(
+                moved.abs() < 0.06,
+                "one at {hz} Hz moved {there} Hz by {moved}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_host_is_told_how_long_the_points_in_use_ring_and_no_other() {
+    let told = |settings: &[(usize, f64)]| {
+        let mut runner = with(settings);
+        runner.settle();
+        runner.tail() as f32 / RATE
+    };
+    let near = |got: f32, want: f32| assert!((got - want).abs() < 0.01, "{got}, not {want}");
+    near(told(&[]), 2.6);
+    near(told(&put(6, 7.5, 500.0, 0.2)), 7.5);
+    near(told(&[put(6, 7.5, 500.0, 0.2), away(6)].concat()), 2.6);
+    near(told(&away(0)), 2.2);
+    near(told(&(0..5).flat_map(away).collect::<Vec<_>>()), 2.0);
+}
+
 // ---- the picture
 
 #[test]
@@ -591,6 +850,7 @@ fn the_figures_the_picture_is_held_to_are_what_the_room_does() {
                 hz: p[0],
                 secs: p[1],
                 wide: if p[2] > 0.2 { p[2] } else { 0.0 },
+                stands: SHAPES[p.get(3).map_or(0, |n| *n as usize)],
             })
             .collect();
         let mut reverb = Reverb::new(RATE);
