@@ -5135,7 +5135,7 @@ const pasteValue = (handle) => {
 // scrolls.
 // `closed` is called as it goes, whichever way it went. More may be
 // put under what is there with `more`, below a line.
-const popup = (items, [x, y], first = 0, closed = () => {}) => {
+export const popup = (items, [x, y], first = 0, closed = () => {}) => {
   const app = homeEl()
   const close = () => {
     menu.remove()
@@ -7809,24 +7809,49 @@ export const helpFor = (row) => {
 // as bars, so nothing is hidden by being on another tab. `render` may
 // give several controls for one handle, in a row. `shown` is told the
 // name of the one that is shown, the first one too.
+// Where not every setting of a group is always there to be set, `uses`
+// is given its handles and gives back those that are, in the order they
+// are to stand in, and `on` is the handles that it goes by.
 export const groups = (ui, list, opts = {}) => {
   const render = opts.render ?? ((handle) => control(handle, { ui }))
+  const uses = opts.uses ?? ((handles) => handles.slice(0, 6))
   let at = opts.start ?? 0
   const body = h('div.kit-values', { role: 'tabpanel' })
-  const panels = list.map((group) =>
-    group.handles.flatMap((handle) => render(handle)))
+  const made = list.map((group) =>
+    group.handles.map((handle) => [handle, [render(handle)].flat()]))
+  const panels = made.map((group) => group.flatMap(([, els]) => els))
+  // Those not in use are out of sight, and the rest stand in the order
+  // they are used in, wherever they are on the page.
+  const lay = () => made.forEach((group, i) => {
+    const used = uses(list[i].handles)
+    group.forEach(([handle, els]) => els.forEach((el) => {
+      const place = used.indexOf(handle)
+      el.hidden = place < 0
+      el.style.order = Math.max(0, place)
+    }))
+  })
   const tabs = list.map((group, i) => {
-    const charted = group.handles.slice(0, 6)
-    const bars = charted.map(() => h('i'))
-    const draw = () => charted.forEach((handle, n) =>
-      bars[n].style.setProperty('--at', handle.value))
-    charted.forEach((handle) => handle.on(draw))
+    const bars = h('span.kit-bars', { 'aria-hidden': 'true' })
+    const draw = () => {
+      const charted = uses(group.handles)
+      if (bars.children.length !== charted.length) {
+        bars.replaceChildren(...charted.map(() => h('i')))
+        bars.dataset.many = charted.length > 6
+      }
+      charted.forEach((handle, n) =>
+        bars.children[n].style.setProperty('--at', handle.value))
+    }
+    new Set([...group.handles, ...opts.on ?? []])
+      .forEach((handle) => handle.on(draw))
     draw()
     return h('button.kit-tab', {
       type: 'button', role: 'tab', onclick: () => { at = i; show() }
-    }, h('span.kit-bars', { 'aria-hidden': 'true' }, bars),
-    h('span', {}, group.name))
+    }, bars, h('span', {}, group.name))
   })
+  if (opts.uses) {
+    opts.on?.forEach((handle) => handle.on(lay))
+    lay()
+  }
   const show = () => {
     tabs.forEach((tab, i) => tab.setAttribute('aria-selected', i === at))
     body.replaceChildren(...panels[at])
