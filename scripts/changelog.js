@@ -90,7 +90,7 @@ export const kitProblems = (text) => {
 export const unwritten = (changed) => {
   const touched = (file) => changed.includes(file)
   const code = (path) => /\/(src|ui)\//.test(path) &&
-    !/(^|\/)(tests?|gallery)\/|\.test\.js$/.test(path)
+    !/(^|\/)(tests?|gallery)\/|(\/|\.)test\.js$/.test(path)
   const names = [...new Set(changed
     .map((path) => path.match(/^plugins\/([^/]+)\//)?.[1])
     .filter(Boolean))]

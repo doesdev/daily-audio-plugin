@@ -65,6 +65,7 @@
     "dither": "It is Kit Limiter: the kit's dither on its own is Kit Dither, which goes last",
     "played": true,
     "send": true,
-    "sent": "It is worked by the sound it limits; a key from another track is a later stage of the limiter's plan (docs/limiter.md)"
+    "sent": "It is worked by the sound it limits; a key from another track is a later stage of the limiter's plan (docs/limiter.md)",
+    "brought": "It is an effect: what it works on is the track, and there is no voice in it for a sound to be"
   }
 }

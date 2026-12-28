@@ -8,9 +8,10 @@
 
 import {
   mount, glass, header, stage, readouts, meter, picture, sheet, groups,
-  value, choice, foot, column, listen
+  value, foot, column, listen
 } from './kit/kit.js'
-import { overtones, path, settleFor } from './ladder.js'
+import { isStruck, soundOf, soundOr, soundPick } from './kit/sound.js'
+import { isNote, overtones, path, settleFor } from './ladder.js'
 
 const BODIES = ['bar', 'bowl', 'drumhead', 'wire']
 // Rungs above this are not drawn: the overtones there are high and
@@ -24,6 +25,7 @@ const MOST_SINCE = 20
 const PLAYED = 100 / 127
 // Which settings shape which part: holding one turns that part purple.
 const PATHS = ['pull', 'settle', 'hold']
+const STRUCK = ['body', 'own']
 
 const fontOf = () =>
   window.getComputedStyle(document.body).fontFamily || 'sans-serif'
@@ -36,13 +38,18 @@ const roundUp = (s) => Math.ceil(s / stepOf(s)) * stepOf(s)
 
 const said = (s) => s < 10 ? `${s.toFixed(1)} s` : `${Math.round(s)} s`
 
-const settingsOf = (ui) => {
+// The sound a key strikes, or null while it strikes the body.
+const struckOf = (ui, sound) =>
+  isStruck(sound, ui.p.own) ? sound.card() : null
+
+const settingsOf = (ui, sound) => {
   const touch = ui.m.touch.value
   const velocity = touch > 0 ? touch : PLAYED
   const settle = settleFor(ui.p.settle.plain / 1000, ui.p.hold.plain / 100,
     velocity)
   return {
     body: Math.round(ui.p.body.plain),
+    own: struckOf(ui, sound)?.modes,
     pull: ui.p.pull.plain / 200,
     settle
   }
@@ -93,15 +100,15 @@ const endOf = (one, seconds) => {
   return one.caught <= seconds ? `in at ${said(one.caught)}` : ''
 }
 
-const draw = (ui) => (pen) => {
+const draw = (ui, sound) => (pen) => {
   const { ctx, width, height } = pen
   const font = fontOf()
-  const at = settingsOf(ui)
+  const at = settingsOf(ui, sound)
   // The note itself is its own rung from the start: each lane is one
-  // overtone above it.
+  // of the others.
   const shown = overtones(at)
     .map((one, k) => ({ ...one, k }))
-    .filter((one) => one.k > 0 && one.ratio <= MOST_RUNG)
+    .filter((one) => !isNote(one.ratio) && one.ratio <= MOST_RUNG)
     .slice(0, MOST_LANES)
   const seconds = roundUp(Math.max(1, at.settle * 1.25))
   const box = { left: 40, right: width - 104, top: 10, bottom: height - 56 }
@@ -134,7 +141,7 @@ const draw = (ui) => (pen) => {
     })
     ctx.stroke()
     // Where it starts, an open mark: the body's own pitch.
-    ctx.strokeStyle = touched === 'body' ? pen.accent : pen.soft
+    ctx.strokeStyle = STRUCK.includes(touched) ? pen.accent : pen.soft
     ctx.lineWidth = 1.5
     ctx.beginPath()
     ctx.arc(x(0), y(one.ratio - one.rung), 4, 0, Math.PI * 2)
@@ -177,11 +184,14 @@ const draw = (ui) => (pen) => {
   const last = Math.max(...shown.map((o) => o.caught ?? 0))
   ctx.font = `500 12px ${font}`
   ctx.fillStyle = pen.soft
-  ctx.fillText(`A ${BODIES[at.body]}: each overtone pulled to the ` +
-    'nearest harmonic', 2, height - 10)
-  const words = caught === shown.length
-    ? `All ${caught} in by ${said(last)}`
-    : `${caught} of ${shown.length} caught`
+  const what = struckOf(ui, sound)?.name ?? `A ${BODIES[at.body]}`
+  ctx.fillText(`${what}: each overtone pulled to the nearest harmonic`, 2,
+    height - 10)
+  const words = shown.length === 0
+    ? 'Only the note itself'
+    : caught === shown.length
+      ? `All ${caught} in by ${said(last)}`
+      : `${caught} of ${shown.length} caught`
   ctx.fillText(words, width - ctx.measureText(words).width - 2,
     height - 10)
 }
@@ -226,10 +236,44 @@ const PRESETS = [
     name: 'Quick and in tune',
     tags: ['Quick', 'Tuned'],
     values: { pull: 100, settle: 60, hold: 0, decay: 2.5, damp: 60 }
+  },
+  {
+    name: 'Gong comes to order',
+    tags: ['Slow', 'Wide'],
+    values: { own: true, pull: 100, settle: 5000, decay: 14, stray: 100 },
+    holds: 'Gong',
+    brings: 'gong'
+  },
+  {
+    name: 'Glass, a hair out',
+    tags: ['Tuned'],
+    values: { own: true, pull: 60, settle: 1200, decay: 5, stray: 80 },
+    holds: 'Glass',
+    brings: 'glass'
+  },
+  {
+    name: 'Blocks that find a note',
+    tags: ['Quick', 'Tuned'],
+    values: { own: true, pull: 100, settle: 350, decay: 1.6, bright: 75 },
+    holds: 'Wood',
+    brings: 'wood'
   }
 ]
 
-mount((ui) => [
+const pictureOf = (ui, sound) => {
+  const el = picture(ui, draw(ui, sound), {
+    label: 'The harmonics of a note as dashed rungs, and each ' +
+      'overtone of what is struck drawn from where it starts onto its ' +
+      'rung as the pull grows, or left beating beside it. Dots are the ' +
+      'overtones of the last note struck. Drag across for Settle, up ' +
+      'for Pull',
+    drag: { x: ui.p.settle, y: ui.p.pull }
+  })
+  sound.on(() => el.refresh())
+  return el
+}
+
+const page = (ui, sound) => [
   glass(
     header(ui, { note: 'Struck notes that tune themselves' }),
     stage(
@@ -238,14 +282,7 @@ mount((ui) => [
         readouts(
           meter(ui.m.mid, { title: 'Mid' }),
           meter(ui.m.side, { title: 'Side' }))),
-      picture(ui, draw(ui), {
-        label: 'The harmonics of a note as dashed rungs, and each ' +
-          'overtone of the body struck drawn from where the body puts it ' +
-          'onto its rung as the pull grows, or left beating beside it. ' +
-          'Dots are the overtones of the last note struck. Drag across ' +
-          'for Settle, up for Pull',
-        drag: { x: ui.p.settle, y: ui.p.pull }
-      }))),
+      pictureOf(ui, sound))),
   sheet(
     groups(ui, [
       {
@@ -265,5 +302,11 @@ mount((ui) => [
         ? value(handle, { ui, bipolar: true })
         : value(handle, { ui })
     }),
-    foot(ui, choice(ui.p.body, { ui })))
-], { presets: PRESETS })
+    foot(ui, ...soundOr(ui, sound, ui.p.body, ui.p.own),
+      soundPick(ui, sound)))
+]
+
+// A sound let go of is one to strike.
+const soundFor = (ui) => soundOf(ui, { takes: () => [[ui.p.own, 1]] })
+
+mount((ui) => page(ui, soundFor(ui)), { presets: PRESETS })

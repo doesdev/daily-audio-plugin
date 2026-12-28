@@ -100,60 +100,60 @@ The daily run does the same in step 2, "Repair first": if the kit has a tool som
 
 The line-up as it stands, by `tools` in each `benchmark.json`:
 
-| | Mix | Match | Mid/side | Tube | Transformer | Quality | Levels | Stereo | Bands | EQ | Coil | Render | Dither | Played | Sent |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Undertow | yes | yes | yes | yes | no | yes | yes | yes | yes | no | no | yes | no | no | yes |
-| Ironside | yes | yes | yes | no | yes | yes | yes | yes | yes | no | no | yes | no | no | yes |
-| Cone Rider | yes | yes | yes | no | no | yes | yes | yes | yes | no | no | yes | no | no | yes |
-| Lodestone | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no | yes |
-| Hand-Me-Down | yes | yes | yes | no | no | no | no | yes | yes | no | no | no | no | no | yes |
-| Aftersound | no | no | yes | no | no | no | no | yes | no | no | no | no | no | no | no |
-| Shiver | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no | no | yes |
-| Grit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no | yes |
-| Stillroom | yes | yes | no | no | no | no | no | no | yes | yes | no | yes | no | yes | yes |
-| Stillwide | yes | yes | yes | no | no | no | no | yes | yes | no | no | no | no | no | yes |
-| Kit Valve | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no | no | no |
-| Kit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no | no |
-| Kit Sides | no | no | yes | no | no | no | no | yes | no | no | no | no | no | no | no |
-| Kit Meters | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
-| Kit Room | yes | yes | no | no | no | no | no | no | yes | yes | no | yes | no | yes | no |
-| Kit EQ | no | yes | no | no | no | no | no | no | no | yes | no | yes | no | yes | yes |
-| Yoke | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no | no | no |
-| Quench | no | no | yes | yes | no | yes | no | yes | no | no | no | yes | no | no | no |
-| Stillglow | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no | no | yes |
-| Henry | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no | no | no |
-| Ballast | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no | no | yes |
-| Tickler | yes | yes | no | yes | no | yes | yes | no | no | no | no | yes | no | no | no |
-| Bifilar | yes | yes | yes | no | no | yes | yes | yes | no | no | yes | yes | no | no | no |
-| Small Hours | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no | no | no |
-| Second Wind | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no | yes | no |
-| Hindsight | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no | yes | yes |
-| Brimful | yes | yes | no | no | no | no | yes | no | yes | no | no | own | yes | own | no |
-| Lamina | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no | yes |
-| Wound Bells | no | no | no | no | no | yes | no | no | no | no | yes | yes | no | no | no |
-| Inrush | no | no | no | no | no | yes | no | no | no | no | no | yes | no | no | no |
-| Kindling | no | no | no | yes | no | yes | no | no | no | no | no | yes | no | no | no |
-| Cleave | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no | yes | no | no | yes |
-| Switchgear | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no | yes |
-| Pecking Order | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no | yes |
-| Slow Clap | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no | no |
-| Roshambo | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
-| Roundabout | yes | yes | yes | no | no | no | no | yes | yes | no | no | no | no | no | yes |
-| Well Timed | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
-| Force of Habit | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no | yes |
-| Fall In | no | no | yes | no | no | no | no | yes | no | no | no | no | no | no | no |
-| Rounds | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no | no |
-| Rough Patch | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no | no | yes |
-| Seating Plan | yes | yes | yes | no | no | no | no | yes | yes | no | no | no | no | no | no |
-| Kit Send | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
-| Kit Introspect | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
-| Kit Chain | yes | yes | no | no | no | no | yes | no | yes | no | no | no | no | no | yes |
-| Off Script | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no | yes |
-| Kit Limiter | yes | yes | no | no | no | no | yes | no | yes | no | no | yes | no | yes | no |
-| Kit Ceiling | no | yes | no | no | no | no | yes | no | no | no | no | own | no | own | no |
-| Kit Dither | no | no | no | no | no | no | no | no | no | no | no | no | yes | no | no |
-| Drip Feed | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
-| Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no | no |
+| | Mix | Match | Mid/side | Tube | Transformer | Quality | Levels | Stereo | Bands | EQ | Coil | Render | Dither | Played | Sent | Brought |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Undertow | yes | yes | yes | yes | no | yes | yes | yes | yes | no | no | yes | no | no | yes | no |
+| Ironside | yes | yes | yes | no | yes | yes | yes | yes | yes | no | no | yes | no | no | yes | no |
+| Cone Rider | yes | yes | yes | no | no | yes | yes | yes | yes | no | no | yes | no | no | yes | no |
+| Lodestone | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no | yes | no |
+| Hand-Me-Down | yes | yes | yes | no | no | no | no | yes | yes | no | no | no | no | no | yes | no |
+| Aftersound | no | no | yes | no | no | no | no | yes | no | no | no | no | no | no | no | no |
+| Shiver | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no | no | yes | no |
+| Grit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no | yes | no |
+| Stillroom | yes | yes | no | no | no | no | no | no | yes | yes | no | yes | no | yes | yes | no |
+| Stillwide | yes | yes | yes | no | no | no | no | yes | yes | no | no | no | no | no | yes | no |
+| Kit Valve | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no | no | no | no |
+| Kit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no | no | no |
+| Kit Sides | no | no | yes | no | no | no | no | yes | no | no | no | no | no | no | no | no |
+| Kit Meters | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
+| Kit Room | yes | yes | no | no | no | no | no | no | yes | yes | no | yes | no | yes | no | no |
+| Kit EQ | no | yes | no | no | no | no | no | no | no | yes | no | yes | no | yes | yes | no |
+| Yoke | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no | no | no | no |
+| Quench | no | no | yes | yes | no | yes | no | yes | no | no | no | yes | no | no | no | no |
+| Stillglow | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no | no | yes | no |
+| Henry | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no | no | no | no |
+| Ballast | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no | no | yes | no |
+| Tickler | yes | yes | no | yes | no | yes | yes | no | no | no | no | yes | no | no | no | no |
+| Bifilar | yes | yes | yes | no | no | yes | yes | yes | no | no | yes | yes | no | no | no | no |
+| Small Hours | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no | no | no | no |
+| Second Wind | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no | yes | no | no |
+| Hindsight | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no | yes | yes | no |
+| Brimful | yes | yes | no | no | no | no | yes | no | yes | no | no | own | yes | own | no | no |
+| Lamina | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no | yes | no |
+| Wound Bells | no | no | no | no | no | yes | no | no | no | no | yes | yes | no | no | no | yes |
+| Inrush | no | no | no | no | no | yes | no | no | no | no | no | yes | no | no | no | yes |
+| Kindling | no | no | no | yes | no | yes | no | no | no | no | no | yes | no | no | no | no |
+| Cleave | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no | yes | no | no | yes | no |
+| Switchgear | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no | yes | no |
+| Pecking Order | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no | yes | no |
+| Slow Clap | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no | no | no |
+| Roshambo | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
+| Roundabout | yes | yes | yes | no | no | no | no | yes | yes | no | no | no | no | no | yes | no |
+| Well Timed | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
+| Force of Habit | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no | yes | no |
+| Fall In | no | no | yes | no | no | no | no | yes | no | no | no | no | no | no | no | yes |
+| Rounds | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no | no | no |
+| Rough Patch | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no | no | yes | no |
+| Seating Plan | yes | yes | yes | no | no | no | no | yes | yes | no | no | no | no | no | no | no |
+| Kit Send | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
+| Kit Introspect | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
+| Kit Chain | yes | yes | no | no | no | no | yes | no | yes | no | no | no | no | no | yes | no |
+| Off Script | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no | yes | no |
+| Kit Limiter | yes | yes | no | no | no | no | yes | no | yes | no | no | yes | no | yes | no | no |
+| Kit Ceiling | no | yes | no | no | no | no | yes | no | no | no | no | own | no | own | no | no |
+| Kit Dither | no | no | no | no | no | no | no | no | no | no | no | no | yes | no | no | no |
+| Drip Feed | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no | yes |
+| Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no | no | no |
 
 A plugin that makes something cheaper while playing that is not a rate ships the kit's When playing setting with it, and its manual says how much more the full path costs played and how late it is, measured (`DAP_MEASURE=1 cargo test --release -p NAME what_playing_as -- --ignored --nocapture`).
 

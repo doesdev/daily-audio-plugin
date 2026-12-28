@@ -95,3 +95,14 @@ export const tree = (columns, n) =>
     const unrest = c / (columns - 1)
     return { unrest, gaps: pattern(unrest, n).gaps }
   })
+
+// ---- a sound for the drops
+
+// How far into a sound slices are taken from, and where in it the one
+// for a drop of `size` starts, both as shares of the whole, as the
+// plugin has them (src/cast.rs).
+export const reachOf = (shape) =>
+  Math.min(0.8, Math.max(0, shape.findLastIndex((x) => x > 0.125)) /
+    Math.max(1, shape.length))
+
+export const placeOf = (size, reach) => reach * clamp((size - 0.4) / 1.4, 0, 1)

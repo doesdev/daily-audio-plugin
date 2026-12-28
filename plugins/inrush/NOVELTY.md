@@ -4,6 +4,8 @@
 
 Inrush is an instrument whose every key switches a transformer on, and what is heard is the iron itself. Each key drives its own winding at half its pitch; the core stretches as it is magnetised, either way (magnetostriction, why a mains transformer hums at twice the mains), so its hum lands on the key, and the stretch rings a stack of plates the cores are bolted to, some of them loose enough to rattle. A key switched on near the moment its voltage crosses nought leaves the flux a whole swing off centre, so the core is driven past full for the first moments of the note: the inrush. The note starts with a growl an octave under itself, buzzing where the core is full, and settles onto its hum as the flux drifts back to the middle over Settle. How hard a key is played sets how full its core runs; Inrush sets how near the worst moment each key switches on; Memory is how much a key's core keeps of where its last note was cut off, so the same key played twice can start with a roar or with hardly any, depending on which way it was left.
 
+A sound of a person's own can be bolted to every key's core. A core switched on off centre jumps, and the jump strikes the sound at the key, so the inrush is the hammer: how hard it lands is how far off centre the flux starts, and with Memory up that depends on how the key was last let go. The hum is what is left as the sound dies.
+
 ## Nearest existing things
 
 - **Transformer hum, recorded.** Odin's Box (Pianobook, free) is three Kontakt instruments "created from a transformer with an audible hum", sampled with two microphones and then manipulated (https://www.pianobook.co.uk/packs/odins-box/). Nothing is modelled: no core, no switching on, and a key does not change how full the iron runs. Sound libraries of electrical hum are the same.
@@ -28,8 +30,8 @@ An instrument, a patch or a sample library whose notes are a modelled core switc
 
 The best of the field, physically modelled instruments that make a note from a modelled object rather than an oscillator: Applied Acoustics Systems' Chromaphone 3 (paid) and RipplerX (free); `benchmark.json` has each.
 
-- **The picture.** Every note's flux over the last four seconds: the centre it swings about and how far it swings, against the lines where the core is full. A note switched on at the worst moment starts with its swing hanging past the line, and is seen to drift back to the middle as it settles. None of the leaders draws what its object is doing over time like this. Under in that the plates themselves are not drawn.
+- **The picture.** Every note's flux over the last four seconds: the centre it swings about and how far it swings, against the lines where the core is full. A note switched on at the worst moment starts with its swing hanging past the line, and is seen to drift back to the middle as it settles. None of the leaders draws what its object is doing over time like this. Under in that the plates themselves are not drawn, nor a sound ringing on them.
 - **Precision, compare, explains, fits.** The kit's: typed values, fine drag, undo, A and B, every setting's line at the foot, resizing. A and B and the history are saved with the project.
-- **Character.** The house look, and a voice none of them has. Under: one object, where the leaders have many models and layers, no filter or envelope past what the iron does, and nobody has listened to it.
-- **Presets.** A handful that show the inrush and the memory. Under: the leaders ship hundreds.
+- **Character.** The house look, and a voice none of them has. With a sound of a person's own on the iron it is a struck instrument over a hum, with up to 24 overtones. Under: one object and one sound at a time, where the leaders have many models and layers, no filter or envelope past what the iron does, and nobody has listened to it.
+- **Presets.** Eleven that show the inrush and the memory, five of them on a sound they bring. Under: the leaders ship hundreds.
 - No modulation, which the kit has not got.

@@ -17,10 +17,19 @@
 //! where the core is full, and the note settles onto its hum as the
 //! flux drifts back. A core let go keeps some of the magnetisation it
 //! was cut off at, and the next note on that key starts from there.
+//!
+//! A sound someone brought in can be bolted to the cores as well
+//! (`own`): the jump of a core switched on strikes it at the key, and
+//! the hum is what is left as it dies.
+
+mod own;
 
 use kit::level::{db_to_gain, to_fraction};
-use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
-use kit_dsp::{Bend, Filters, Need, Oversampled, Smooth, iron_curve};
+use kit::{Asset, Block, Built, Carries, Info, Param, Parts, Plugin, Rate, Role, Side};
+use kit::{meter, quality, range, toggle};
+use kit_dsp::{Bend, Filters, Need, Oversampled, Ringing, Smooth, iron_curve};
+use kit_sound::{Sound, Sounds};
+pub use own::Own;
 
 // Indexes into PARAMS, for `Block`.
 pub const FILL: usize = 0;
@@ -38,6 +47,8 @@ pub const OVERSAMPLING: usize = 11;
 pub const RENDER: usize = 12;
 pub const FILTERS: usize = 13;
 pub const PLAYED: usize = 14;
+pub const OWN: usize = 15;
+pub const RING: usize = 16;
 // Indexes into METERS: the level, how full the fullest core is, then
 // each voice's flux: where its swing is centred, how far it swings,
 // and its key.
@@ -88,6 +99,12 @@ const PLATE_HOLD: f64 = 0.1;
 const LOOSE_SHARE: f64 = 0.3;
 /// The highest Stack, against the rate.
 const STACK_OF_RATE: f64 = 0.4;
+/// The highest overtone of a sound that is rung, against the host's
+/// rate, and the longest any rings held, in seconds.
+const HIGHEST_OF_RATE: f32 = 0.4;
+const LONGEST_S: f32 = 10.0;
+// How often what has rung down is looked for, in samples of the bank.
+const LOOKS: u32 = 64;
 
 // How fast a moved level is followed, in ms.
 const EASE_MS: f32 = 20.0;
@@ -202,6 +219,8 @@ struct Winding {
     magnetised: f64,
     // The stretch's own resting point.
     rest: f64,
+    // How loud its hum is heard: whole, but for one with a sound on it.
+    hum: f64,
 }
 
 impl Winding {
@@ -221,6 +240,12 @@ const STILL: f64 = 1e-7;
 struct Bank {
     rate: f64,
     windings: [Winding; VOICES],
+    // What rings of the sound on each core, how many samples until what
+    // has rung down is looked for, and whether it is all kept, as a
+    // render at Best has it.
+    ringing: [Ringing; VOICES],
+    until: u32,
+    whole: bool,
     // What a winding's resistance takes of its flux each second.
     settle: f64,
     rest_pole: f64,
@@ -250,6 +275,9 @@ impl Bank {
         let mut bank = Self {
             rate: rate as f64,
             windings: [Winding::default(); VOICES],
+            ringing: [Ringing::NONE; VOICES],
+            until: LOOKS,
+            whole: false,
             settle: 1.0 / 0.4,
             rest_pole: 0.0,
             release_s: 0.15,
@@ -273,6 +301,7 @@ impl Bank {
 
     fn reset(&mut self) {
         self.windings = [Winding::default(); VOICES];
+        self.ringing = [Ringing::NONE; VOICES];
         (self.at, self.speed, self.plate, self.plate_speed) = (0.0, 0.0, 0.0, 0.0);
         self.offsets = [0.0; VOICES];
         self.fullest = 0.0;
@@ -297,7 +326,7 @@ impl Bank {
         self.dt = 1.0 / (rate * self.steps as f64);
     }
 
-    fn switch_on(&mut self, v: usize, key: u8, swing: f64, offset: f64) {
+    fn switch_on(&mut self, v: usize, key: u8, swing: f64, offset: f64, hum: f64) {
         let rate = self.rate;
         let w = &mut self.windings[v];
         // Switched on where the voltage is a sine's `turned` along, so
@@ -315,6 +344,7 @@ impl Bank {
         w.flux = offset;
         w.magnetised = magnetised(offset);
         w.rest = stretch(offset) + 0.5 * swing * swing;
+        w.hum = hum;
     }
 
     // The key let go: its voltage falls to nought over Release.
@@ -335,6 +365,8 @@ impl Bank {
         let dt = 1.0 / self.rate;
         let settle = self.settle * dt;
         let mut pull = 0.0;
+        // How much of the hum is not heard, though it shakes the plates.
+        let mut hushed = 0.0;
         let mut fullest = self.fullest;
         for (v, w) in self.windings.iter_mut().enumerate() {
             if !w.on {
@@ -363,6 +395,7 @@ impl Bank {
             fullest = fullest.max(w.magnetised.abs());
             w.rest += (s - w.rest) * (1.0 - self.rest_pole);
             pull += s - w.rest;
+            hushed += (s - w.rest) * (1.0 - w.hum);
             self.offsets[v] = w.flux - w.driven * w.sin;
             // Let go, with its voltage gone and its stretch at rest,
             // it is still and no longer worked out. The turned sine
@@ -376,6 +409,19 @@ impl Bank {
             }
         }
         self.fullest = fullest;
+        // What rings of a sound is heard by itself, and shakes the
+        // plates less than the hum they are made for.
+        let mut rings = 0.0;
+        for ringing in self.ringing.iter_mut().filter(|r| r.is_live()) {
+            rings += ringing.ring() as f64;
+        }
+        pull += own::SHAKES * rings;
+        self.until -= 1;
+        if self.until == 0 {
+            self.until = LOOKS;
+            let whole = self.whole;
+            self.ringing.iter_mut().for_each(|r| r.settle(whole));
+        }
         let mut blows = 0.0;
         for _ in 0..self.steps {
             // The stack: a spring with a ring of its own, pulled by
@@ -404,7 +450,7 @@ impl Bank {
         // ring on it, and a strike as the blow itself.
         let rung = pull + (self.at - pull) * self.ring_share;
         let struck = blows / (self.steps as f64 * self.spring) * LOOSE_SHARE;
-        ((rung + struck) * HEARD) as f32
+        ((rung - hushed + (1.0 - own::SHAKES) * rings + struck) * HEARD) as f32
     }
 }
 
@@ -421,6 +467,9 @@ impl Bend for Bank {
             w.fading *= old / rate;
         }
         self.set_plates(self.plates);
+        self.ringing
+            .iter_mut()
+            .for_each(|r| r.turn_again(rate as f32));
     }
 }
 
@@ -433,6 +482,11 @@ struct Voice {
     pedalled: bool,
     // When it was switched on, in samples, for taking the oldest.
     since: u64,
+    // The sound it struck, if any: it rings on as that whatever is
+    // brought in or taken out since. And what it was last tuned by: how
+    // many times as long as it did it rings, and the most seconds.
+    own: Option<Own>,
+    tuned: (f32, f32),
 }
 
 /// The settings a note and a block read, in their working terms.
@@ -445,6 +499,9 @@ struct Settings {
     touch: f64,
     plates: Plates,
     release_s: f64,
+    ring: f32,
+    // The sound a key strikes, where there is one and it is on.
+    own: Option<Own>,
 }
 
 pub struct Inrush {
@@ -482,6 +539,8 @@ impl Inrush {
                 loose: block.value(LOOSE) as f64 / 100.0,
             },
             release_s: block.value(RELEASE) as f64 / 1000.0,
+            ring: block.value(RING) / 100.0,
+            own: (block.kept::<Option<Own>>().copied().flatten()).filter(|_| block.on(OWN)),
         }
     }
 
@@ -541,17 +600,53 @@ impl Inrush {
         }
         let swing = swing_of(s.fill, s.touch, velocity as f64 / 127.0);
         let offset = offset_at_switch(swing, s.inrush, self.kept[key as usize]);
+        // The same sound struck again on its key adds to what rings of
+        // it; anything else starts still.
+        let was = &self.voices[v];
+        let rings_on = was.sounding && was.key == key && was.own == s.own;
         self.voices[v] = Voice {
             key,
             sounding: true,
             released: false,
             pedalled: false,
             since: self.clock,
+            own: s.own,
+            tuned: (0.0, 0.0),
         };
         self.clock += 1;
+        let hum = s.own.map_or(1.0, |_| own::HUM);
         self.bank.each(|bank| {
             bank.quiet(v);
-            bank.switch_on(v, key, swing, offset);
+            bank.switch_on(v, key, swing, offset, hum);
+            if !rings_on {
+                bank.ringing[v] = Ringing::NONE;
+            }
+        });
+        self.tune(v, s);
+        if s.own.is_some() {
+            let blow = own::blow(magnetised(offset));
+            self.bank.each(|bank| bank.ringing[v].strike(|_| blow));
+        }
+    }
+
+    // Voice `v`'s sound rung for as long as Ring says, and once its key
+    // is let go for Release at most.
+    fn tune(&mut self, v: usize, s: &Settings) {
+        let voice = &mut self.voices[v];
+        let Some(own) = voice.own else { return };
+        let most = match voice.released {
+            true => s.release_s as f32,
+            false => LONGEST_S,
+        };
+        // This is asked every block, and most of them nothing has moved.
+        if voice.tuned == (s.ring, most) {
+            return;
+        }
+        voice.tuned = (s.ring, most);
+        let (hz, highest) = (hz_of(voice.key), HIGHEST_OF_RATE * self.rate);
+        self.bank.each(|bank| {
+            own.tune(&mut bank.ringing[v], hz, highest, s.ring, most);
+            bank.ringing[v].turn_again(bank.rate as f32);
         });
     }
 
@@ -566,13 +661,14 @@ impl Inrush {
         self.keep(v, s);
         self.voices[v].released = true;
         self.bank.each(|bank| bank.let_go(v));
+        self.tune(v, s);
     }
 
     // A key let go: its winding is switched off from that sample, not
     // the next block's, so the size of a block is never heard.
     fn lift(&mut self, key: u8, s: &Settings) {
         for v in 0..VOICES {
-            let voice = self.voices[v];
+            let voice = &self.voices[v];
             if !voice.sounding || voice.key != key || voice.released {
                 continue;
             }
@@ -664,6 +760,14 @@ impl Plugin for Inrush {
         kit::render_quality(12),
         kit::filters(39),
         kit::play_best(40),
+        toggle(41, "own", "Own", "Plates", false)
+            .about("Bolts the sound you bring in to every key's core: switching a key on strikes it at the key, the harder the further off centre the flux starts, and the hum is left as it dies"),
+        range(42, "ring", "Ring", "Plates", (10.0, 400.0, 100.0), "%")
+            .skew(2.0)
+            .step(1.0)
+            .decimals(0)
+            .about("How long the sound you bring in rings, against how long it did, up to ten seconds")
+            ,
     ];
 
     const METERS: &'static [Param] = &[
@@ -700,6 +804,18 @@ impl Plugin for Inrush {
         ("/style.css", "text/css", include_str!("../ui/style.css")),
         ("/flux.js", "text/javascript", include_str!("../ui/flux.js")),
     ];
+
+    const CARRIES: Option<Carries> = Some(kit_sound::CARRIES);
+
+    fn side() -> Option<Box<dyn Side>> {
+        Some(Box::new(Sounds::new()))
+    }
+
+    fn build(parts: &Parts) -> Option<Built> {
+        Some(Box::new(
+            Sound::kept(parts).map(|sound| Own::of(&sound.body)),
+        ))
+    }
 
     fn new() -> Self {
         let mut me = Self {
@@ -761,8 +877,9 @@ impl Plugin for Inrush {
     }
 
     fn tail(&self) -> u32 {
-        // The longest release and the plates' longest ring.
-        (2.6 * self.rate) as u32 + self.latency()
+        // The longest release, twice for a sound to be well under
+        // hearing, and the plates' longest ring.
+        (4.6 * self.rate) as u32 + self.latency()
     }
 
     fn reset(&mut self) {
@@ -783,14 +900,18 @@ impl Plugin for Inrush {
         )
         .as_rendered(self.played);
         let settle = 1.0 / s.settle_s.max(1e-3);
-        let (plates, release_s) = (s.plates, s.release_s);
+        let (plates, release_s, whole) = (s.plates, s.release_s, quality.best);
         self.bank.each(|bank| {
+            bank.whole = whole;
             bank.settle = settle;
             bank.release_s = release_s;
             if bank.plates != plates {
                 bank.set_plates(plates);
             }
         });
+        for v in 0..VOICES {
+            self.tune(v, &s);
+        }
         let log2 = match quality.rate {
             Rate::Fixed(log2) => log2,
             Rate::Auto => self.auto_rate(&s),
@@ -815,22 +936,25 @@ impl Plugin for Inrush {
             self.hear(data, &s);
             next_event += 1;
         }
-        let inner = *self.bank.inner();
+        let inner = self.bank.inner();
+        let (windings, offsets, fullest) = (inner.windings, inner.offsets, inner.fullest);
+        let rings = inner.ringing.each_ref().map(Ringing::is_live);
         self.bank.each(|bank| bank.fullest = 0.0);
         for v in 0..VOICES {
-            let w = inner.windings[v];
+            let w = windings[v];
             // A released winding whose voltage has fallen away is
             // free; the plates ring on without it.
-            // A let-go winding the bank has found still is free.
-            if self.voices[v].sounding && self.voices[v].released && !w.on {
+            // A let-go winding the bank has found still is free, once
+            // what it struck has rung down as well.
+            if self.voices[v].sounding && self.voices[v].released && !w.on && !rings[v] {
                 self.voices[v].sounding = false;
             }
-            let voice = self.voices[v];
+            let voice = &self.voices[v];
             // A note is drawn while its winding is driven; one let go
             // and fallen silent is not, though its stack rings on.
             let (offset, swing, key) = match voice.sounding && w.driven > 0.0 {
                 true => (
-                    (0.5 + inner.offsets[v] / (2.0 * SPAN)).clamp(0.0, 1.0),
+                    (0.5 + offsets[v] / (2.0 * SPAN)).clamp(0.0, 1.0),
                     (w.driven / SPAN).clamp(0.0, 1.0),
                     voice.key as f64 / KEYS,
                 ),
@@ -841,7 +965,7 @@ impl Plugin for Inrush {
             block.meter(KEYS_AT + v, key);
         }
         let falls = (-(block.frames() as f32) / (FILL_FALLS * self.rate)).exp();
-        self.full = (inner.fullest as f32).max(self.full * falls);
+        self.full = (fullest as f32).max(self.full * falls);
         block.meter(LEVEL, to_fraction(loudest));
         block.meter(CORE, self.full as f64);
     }

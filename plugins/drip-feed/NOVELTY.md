@@ -4,6 +4,8 @@
 
 Drip Feed is an instrument whose every key is a dripping tap. Each key held runs the dripping faucet as physicists model it, a hanging drop on a spring that water runs into, and every drop that falls sounds the key, as a bubble's ping that climbs a little as it rings. With plenty of water the drops fall evenly. With less, the water left swinging at the tap after each drop decides when the next one goes, and the drops fall long, short, short; then never alike; then in fives; then as a dotted note and the short one after it; then never alike again. One setting, Unrest, walks through all of them, and the faucet is hurried or slowed so that its drops still come at the song's Rate on average. A harder key can drip with more unrest, and each key can run at a pace a little its own, so a chord's taps drift apart. The rhythm is not drawn from a list or a random number: it is what a leaking tap does.
 
+The drops need not be water. Given a sound, each drop rings with every mode found in it, on the key; or it is a slice of the sound, from later in it the bigger the drop. So the tap decides not only when the next piece of a sound is heard but which piece it is, and one Unrest gives both the rhythm and the order.
+
 ## Nearest existing things
 
 - **Finneganeganegan Droplets** (https://www.kvraudio.com/product/droplets-by-finneganeganegan, review https://www.databroth.com/blog/droplets-review): a physics sequencer whose drippers let droplets fall onto bars that a person places, each bounce a note, the bar's size its pitch. The nearest in spirit and in name. Its drippers drip at an interval set by hand and the rhythm comes from where the drops bounce; nothing in it forms a drop, and nothing goes from steady to threes to never alike as the water runs slower. Drip Feed has no bars and no bounces: the timing is the tap's own.
@@ -34,13 +36,15 @@ An instrument or module that runs a dripping faucet's mass and spring, or any mo
 - **Explains itself**: meets, and the picture names the pattern.
 - **Fits the screen**: meets.
 - **Character**: meets: the house look, purple for what is held.
-- **Presets**: under. Eight, where Pendulate has over two hundred.
+- **Presets**: under. Fourteen, where Pendulate has over two hundred.
 
 Under the bar, as the kit is: there is no modulation.
 
 Under the bar in itself:
 
-- One voice for every drop, a sine that climbs; no body, no filter, no envelope of its own and no modulation.
+- With no sound brought in there is one voice for every drop, a sine that climbs. There is no filter, no envelope beyond Ring, and no modulation.
+- Where in a sound the slices are taken from follows the drop's size and nothing else: a person cannot set the first place, the last, or the points between as a slicer lets them, and a slice does not start on a hit of the sound's own.
+- A body is only as good as what falling tones can say of a sound. A bell, a string or a block of wood comes back as itself; a voice comes back as its vowel, and noise is mostly lost.
 - The rhythm keeps the Rate on average and is not held to the beat: drops drift against the bar, and a pattern does not start on a downbeat unless the key is struck on one.
 - Unrest walks the tree in the order the model gives it, threes before pairs, with windows where it breaks and windows where it settles into fives; a person cannot reorder them.
 - A key struck between the forty points the faucet is worked out at starts from the nearest point, so a pattern there takes a few drops to settle.

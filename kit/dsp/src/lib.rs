@@ -19,6 +19,7 @@
 mod alone;
 mod band_ride;
 mod bands;
+mod body;
 mod ceiling;
 mod correlation;
 mod coupling;
@@ -44,6 +45,7 @@ mod oversample;
 mod partials;
 mod pitch;
 mod reverb;
+mod ringing;
 mod shift;
 mod smooth;
 mod still_pitch;
@@ -67,6 +69,7 @@ pub use band_ride::{BandRide, RIDE_BANDS, RideShape};
 pub use bands::{
     BandMix, Bands, Fft, LANES, LATENCIES_MS, LOWEST_HZ, MOST_BANDS, NARROWEST_HZ, WAITS,
 };
+pub use body::{BODY_MODES, Body, Mode};
 pub use ceiling::{CEILING_MARGIN_DB, Ceiling, Release};
 pub use correlation::Correlation;
 pub use coupling::Coupling;
@@ -109,6 +112,7 @@ pub use reverb::{
     DUCK_DB, Decay, MOST_WALLS, MakeWay, PREDELAY_MS, Point, Predelay, Reverb, Room, Stands, Style,
     Way,
 };
+pub use ringing::{RINGS, Ringing};
 pub use shift::{SHIFT, Shift};
 pub use smooth::Smooth;
 pub use still_pitch::{HEARS_CHORDS, HEARS_ONE, STRIKES_DB, StillPitch};

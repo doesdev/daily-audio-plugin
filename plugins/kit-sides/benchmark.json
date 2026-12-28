@@ -60,6 +60,7 @@
     "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
     "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
     "send": true,
-    "sent": "It is worked by its settings alone: nothing in it follows a sound"
+    "sent": "It is worked by its settings alone: nothing in it follows a sound",
+    "brought": "It is an effect: what it works on is the track, and there is no voice in it for a sound to be"
   }
 }

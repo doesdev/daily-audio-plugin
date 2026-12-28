@@ -82,6 +82,9 @@ test('code that changed without a line in its changelog is caught', (assert) => 
     [['kit/ui/gallery.test.js', 'kit/vst3/tests/host.rs',
       'kit/ui/gallery/main.js', 'plugins/echo/docs/manual.md',
       'plugins/echo/tests/sound.rs', 'docs/kit.md'], []],
+    [['plugins/echo/ui/test.js'], []],
+    [['plugins/echo/ui/test.js', 'plugins/echo/ui/latest.js'],
+      ['echo changed and plugins/echo/CHANGELOG.md does not say how']],
     [['plugins/echo/src/lib.rs', 'plugins/tide/ui/main.js',
       'plugins/tide/CHANGELOG.md'], ['echo changed']],
     [[], []]

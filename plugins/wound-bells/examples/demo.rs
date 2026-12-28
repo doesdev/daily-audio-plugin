@@ -2,12 +2,16 @@
 //! `cargo run -p wound-bells --example wound-bells-demo -- OUT_DIR`
 //! writes one WAV a setting worth hearing. Each plays the same phrase
 //! twice: first with no drive, so every key rings at its pitch however
-//! hard it is struck, then with the settings that show the core.
+//! hard it is struck, then with the settings that show the core. Then
+//! one for each of the kit's sounds: the bars as it opens, the sound
+//! with no drive, and the sound on the core.
 
-use kit::{Event, Plugin, Runner};
+use kit::{Event, Keep, Plugin, Runner};
+use kit_sound::{STARTERS, starter};
 use kit_test::wav;
 use std::path::PathBuf;
-use wound_bells::{BELL, BODY, DRIVE, DRUM, IRON, MALLET, PLAIN, RING, SHARE, WoundBells};
+use std::sync::Arc;
+use wound_bells::{BELL, BODY, DRIVE, DRUM, IRON, MALLET, OWN, PLAIN, RING, SHARE, WoundBells};
 
 const RATE: f32 = 48_000.0;
 const BLOCK: usize = 512;
@@ -34,8 +38,13 @@ const PHRASE: &[Note] = &[
 ];
 const LENGTH: f32 = 12.0;
 
-fn render(settings: &[(usize, f64)]) -> Vec<Vec<f32>> {
+fn render(settings: &[(usize, f64)], sound: Option<&str>) -> Vec<Vec<f32>> {
     let mut runner = Runner::<WoundBells>::new(RATE, BLOCK);
+    if let Some(one) = sound.and_then(starter) {
+        let keep = Arc::new(Keep::of::<WoundBells>());
+        keep.load(one.sound().parts());
+        runner.keep(keep);
+    }
     for &(index, plain) in settings {
         runner.params[index] = WoundBells::PARAMS[index].normalized(plain);
     }
@@ -95,12 +104,26 @@ fn main() -> std::io::Result<()> {
 
     for (name, settings) in demos {
         let still = [settings, &[(DRIVE, 0.0)]].concat();
-        let (before, after) = (render(&still), render(settings));
+        let (before, after) = (render(&still, None), render(settings, None));
         let both: Vec<Vec<f32>> = (0..2)
             .map(|ch| before[ch].iter().chain(&after[ch]).copied().collect())
             .collect();
         let file = PathBuf::from(&out).join(format!("{name}.wav"));
         wav::write(&file, RATE as u32, &both)?;
+        println!("{}", file.display());
+    }
+    for one in &STARTERS {
+        let own = [(OWN, 1.0)];
+        let parts = [
+            render(&[], None),
+            render(&[own.as_slice(), &[(DRIVE, 0.0)]].concat(), Some(one.key)),
+            render(&own, Some(one.key)),
+        ];
+        let whole: Vec<Vec<f32>> = (0..2)
+            .map(|ch| parts.iter().flat_map(|p| p[ch].iter().copied()).collect())
+            .collect();
+        let file = PathBuf::from(&out).join(format!("bars-then-{}.wav", one.key));
+        wav::write(&file, RATE as u32, &whole)?;
         println!("{}", file.display());
     }
     Ok(())

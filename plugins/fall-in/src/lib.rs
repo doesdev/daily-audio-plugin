@@ -4,14 +4,19 @@
 //! harmonic nearest it, harder over Settle (`law`, `voice`): the near
 //! ones are caught first, the far ones later, and one too far off for
 //! the pull goes on beating. What is not yet caught stands to the sides.
+//!
+//! What is struck can be a sound someone brought in: its overtones as
+//! they were found, each as loud and as long as it was in the sound.
 
 pub mod law;
 mod voice;
 
 use kit::level::{db_to_gain, to_fraction};
-use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range};
+use kit::{Asset, Block, Built, Carries, Info, Param, Parts, Plugin, Role, Side};
+use kit::{list, meter, range, toggle};
 use kit_dsp::{MidSide, Smooth};
-use law::PARTIALS;
+use kit_sound::{Sound, Sounds};
+use law::{Own, PARTIALS};
 use voice::{Shape, Voice};
 
 // Indexes into PARAMS, for `Block`.
@@ -31,6 +36,7 @@ pub const LISTEN: usize = 12;
 pub const GUARD: usize = 13;
 pub const SLOPE: usize = 14;
 pub const SIDES_MAKEUP: usize = 15;
+pub const OWN: usize = 16;
 // Indexes into METERS: the level, the last note struck, and two for
 // each of its overtones.
 pub const LEVEL: usize = 0;
@@ -67,6 +73,8 @@ impl FallIn {
         let share = |i: usize| block.value(i) as f64 / 100.0;
         Shape {
             body: block.choice(BODY),
+            own: (block.kept::<Option<[Own; PARTIALS]>>().copied().flatten())
+                .filter(|_| block.on(OWN)),
             pull: share(PULL) * 0.5,
             settle_s: block.value(SETTLE) as f64 / 1000.0,
             hold: share(HOLD),
@@ -208,6 +216,8 @@ impl Plugin for FallIn {
         kit::sides_from(13),
         kit::sides_slope(14),
         kit::sides_makeup(15),
+        toggle(16, "own", "Own", "Strike", false)
+            .about("Strikes the sound you bring in, in place of the body: its overtones, each as loud and as long as it was"),
         // Ids 40 to 69 are the meters'.
     ];
 
@@ -243,6 +253,18 @@ impl Plugin for FallIn {
         meter(68, "mid", "Mid"),
         meter(69, "side", "Side"),
     ];
+
+    const CARRIES: Option<Carries> = Some(kit_sound::CARRIES);
+
+    fn side() -> Option<Box<dyn Side>> {
+        Some(Box::new(Sounds::new()))
+    }
+
+    fn build(parts: &Parts) -> Option<Built> {
+        Some(Box::new(
+            Sound::kept(parts).map(|sound| law::own(&sound.body.modes)),
+        ))
+    }
 
     const ASSETS: &'static [Asset] = &[
         ("/main.js", "text/javascript", include_str!("../ui/main.js")),

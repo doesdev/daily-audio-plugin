@@ -86,3 +86,128 @@ pub fn pump(ms: u64) {
         std::thread::sleep(Duration::from_millis(1));
     }
 }
+
+// ---- A file let go of over a window, as Explorer would
+
+#[repr(C)]
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+windows_link::link!("ole32.dll" "system" fn DoDragDrop(
+    data: *mut c_void, source: *mut c_void, allowed: u32, effect: *mut u32
+) -> i32);
+windows_link::link!("user32.dll" "system" fn GetCursorPos(at: *mut Point) -> i32);
+windows_link::link!("user32.dll" "system" fn GetGUIThreadInfo(thread: u32, info: *mut GuiThread) -> i32);
+windows_link::link!("user32.dll" "system" fn PostMessageW(hwnd: Hwnd, msg: u32, w: usize, l: isize) -> i32);
+windows_link::link!("kernel32.dll" "system" fn GetCurrentThreadId() -> u32);
+windows_link::link!("user32.dll" "system" fn SetWindowPos(
+    hwnd: Hwnd, after: isize, x: i32, y: i32, w: i32, h: i32, flags: u32
+) -> i32);
+
+// What a thread's windows are about: the drag's own window is the one
+// that has the pointer captured.
+#[repr(C)]
+struct GuiThread {
+    size: u32,
+    flags: u32,
+    active: Hwnd,
+    focus: Hwnd,
+    capture: Hwnd,
+    menu: Hwnd,
+    moving: Hwnd,
+    caret: Hwnd,
+    caret_at: [i32; 4],
+}
+
+const TOPMOST: isize = -1;
+const WM_MOUSEMOVE: u32 = 0x0200;
+const SWP_NOACTIVATE_SHOWWINDOW: u32 = 0x0010 | 0x0040;
+const COPY: u32 = 1;
+const S_DROP: i32 = 0x0004_0100;
+const S_USE_DEFAULT_CURSORS: i32 = 0x0004_0102;
+// How many times it is asked whether to go on before it is let go: a
+// target is told of what is over it first, and has to answer.
+const HOVERS: u32 = 30;
+
+// A drop source that lets go by itself. It is on the stack of
+// `drop_file` for as long as anything holds it, so nothing is counted.
+#[repr(C)]
+struct LetsGo {
+    vtbl: *const [usize; 5],
+    asked: u32,
+}
+
+unsafe extern "system" fn itself(
+    this: *mut c_void,
+    _iid: *const c_void,
+    out: *mut *mut c_void,
+) -> i32 {
+    unsafe { *out = this };
+    0
+}
+
+unsafe extern "system" fn uncounted(_this: *mut c_void) -> u32 {
+    1
+}
+
+unsafe extern "system" fn goes_on(this: *mut LetsGo, _esc: i32, _keys: u32) -> i32 {
+    unsafe {
+        (*this).asked += 1;
+        if (*this).asked > HOVERS { S_DROP } else { 0 }
+    }
+}
+
+unsafe extern "system" fn feedback(_this: *mut c_void, _effect: u32) -> i32 {
+    S_USE_DEFAULT_CURSORS
+}
+
+/// Shows `window` under the pointer, wherever that is, and drops
+/// `file` on it by the system's own drag. The pointer is not moved.
+/// Whether the window took it.
+pub fn drop_file(window: &HostWindow, file: &std::path::Path) -> bool {
+    let mut at = Point { x: 0, y: 0 };
+    unsafe {
+        GetCursorPos(&mut at);
+        let (x, y) = (at.x - 200, at.y - 150);
+        SetWindowPos(window.0, TOPMOST, x, y, 800, 600, SWP_NOACTIVATE_SHOWWINDOW);
+    }
+    pump(1500);
+    let data = crate::drag::DataObject::of(file).expect("a file to drop");
+    let vtbl = [
+        itself as *const () as usize,
+        uncounted as *const () as usize,
+        uncounted as *const () as usize,
+        goes_on as *const () as usize,
+        feedback as *const () as usize,
+    ];
+    let mut source = LetsGo {
+        vtbl: &vtbl,
+        asked: 0,
+    };
+    // The drag asks again at each word of the pointer, so it is told
+    // over and over that the pointer has moved, to where it is.
+    let done = std::sync::atomic::AtomicBool::new(false);
+    let mut effect = 0;
+    let mine = unsafe { GetCurrentThreadId() };
+    let hr = std::thread::scope(|threads| {
+        threads.spawn(|| {
+            while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                unsafe {
+                    let mut about: GuiThread = std::mem::zeroed();
+                    about.size = size_of::<GuiThread>() as u32;
+                    if GetGUIThreadInfo(mine, &mut about) != 0 && !about.capture.is_null() {
+                        PostMessageW(about.capture, WM_MOUSEMOVE, 1, 0);
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(30));
+            }
+        });
+        let source = (&raw mut source).cast();
+        let hr = unsafe { DoDragDrop(data.raw(), source, COPY, &mut effect) };
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        hr
+    });
+    hr == S_DROP && effect != 0
+}

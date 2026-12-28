@@ -4,6 +4,8 @@
 
 Wound Bells is an instrument whose every key is a struck coil and capacitor, and all its keys are wound on one core. A coil's core fills as it rings, and a fuller core makes every coil on it ring higher. So a note struck hard starts sharp and settles onto its pitch as it dies, a note struck soft hardly moves, and a loud new note pulls every note still ringing up with it for as long as it is loud: a chord is bent by whichever of its notes is loudest, and settles back together. How much of the one core the keys share is a setting, from each key on a core of its own (each note bends only itself) to all of them on one. What the core is made of decides how it bends: nickel holds and then gives at once, steel bends early, rings shorter as it fills, and dips a little flat before it rises.
 
+What is struck can be a sound of a person's own. Its overtones are found, each with its loudness and how long it rang, and all of them ride on the key's coil: a struck glass or a gong starts sharp and settles, and a chord of them is pulled up by a hard low note, as the bodies are.
+
 ## Nearest existing things
 
 - **A drum whose pitch rises with how hard it rings** (tension modulation). GenericDrum (ryukau, free) shortens the delays of its feedback network by how loud they ring, "more tension means higher pitch", so a hard hit starts sharp (https://ryukau.github.io/VSTPlugins/manual/GenericDrum/GenericDrum_en.html). It is one drum: its notes do not bend each other, and its two membranes share settings, not a nonlinearity. Wound Bells has the same rise on each note, made a different way, and what is new is that the rise is shared between keys. A drum that rises with level is old; that is "X". "With Y" is one core under every key.
@@ -28,6 +30,6 @@ The best of the field: SWAM Percussion Designer (paid), RipplerX (free) and Gene
 
 - **The picture.** Each note as a line at its pitch over the last four seconds, bending up and settling, with the core's fill beside them: the notes pulling on each other is what is drawn. None of the three draws a note's pitch moving. Under in that a picture of the struck body (the leaders' bars and plates) is not drawn at all.
 - **Precision, compare, explains, fits.** The kit's: typed values, fine drag, undo, A and B, every setting's line at the foot, resizing. A and B and the history are saved with the project.
-- **Character.** The house look. Under: a few struck bodies of three partials each, where the leaders have dozens of models and many partials.
-- **Presets.** A handful that show what the core does. Under: the leaders ship hundreds.
+- **Character.** The house look. Four struck bodies of three partials each, and a sound of a person's own with up to 24, where the leaders have dozens of models and up to 64 partials. Under still in models, and in the strike: the hit a sound began with, and its noise, are not played, so a drum loses its slap.
+- **Presets.** Eleven, five of them on a sound they bring, that show what the core does. Under: the leaders ship hundreds.
 - Not heard by a person, and no modulation, which the kit has not got.

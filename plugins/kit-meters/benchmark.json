@@ -60,6 +60,7 @@
     "dither": "It measures and changes nothing: dither is done once, last of all, by the last thing that changes the sound",
     "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
     "send": true,
-    "sent": "It is worked by its settings alone: nothing in it follows a sound"
+    "sent": "It is worked by its settings alone: nothing in it follows a sound",
+    "brought": "It measures what comes in and makes no sound"
   }
 }

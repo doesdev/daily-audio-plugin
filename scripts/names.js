@@ -36,7 +36,8 @@ export const OTHERS = [
   'Sonoris', 'T-RackS',
   'Celemony', 'Melodyne', 'Antares', 'Auto-Tune', 'Zynaptiq', 'UNMIX',
   'Newfangled', 'Punctuate', 'NoiseWorks', 'TranSplit', 'SPL',
-  'Transient Designer', 'XLN', 'RC-20', 'Xfer', 'Serum', 'u-he',
+  'Innexus', 'Krate Audio', 'Transient Designer', 'XLN', 'RC-20',
+  'Xfer', 'Serum', 'u-he',
   'Youlean', 'ZL Equalizer', 'Kirchhoff', 'Three-Body', 'Polyverse',
   'Image-Line', 'Modartt', 'Pianoteq', 'Chromaphone',
   'Applied Acoustics', 'AudioThing', 'Gong Amp', 'Blue Cat',
@@ -91,7 +92,7 @@ export const OTHERS = [
 // standard, a paper or its authors, a host, a framework.
 export const NOT_PRODUCTS = [
   /^ITU-R/, /DAFx/, /JAES/, /published/, /feedback delay network/,
-  /^Rnonlin/, /^JUCE$/, /Cubase/, /^Ableton Live$/, /^Logic Pro/,
+  /^Rnonlin/, /^JUCE$/, /Cubase/, /^Ableton (Live|Simpler)$/, /^Logic Pro/,
   /^Pro Tools$/, /^HAAQI$/,
   /^dime\[mb\]$/,
   // The authors of a paper are not a product.

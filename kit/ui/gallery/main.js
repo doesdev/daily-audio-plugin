@@ -14,8 +14,14 @@ import {
 import {
   dbOf, footWords, levelLane, limitPicture, takenHang, wordsAt
 } from './kit/limit.js'
+import { soundOf, soundOr, soundPick } from './kit/sound.js'
 
 const page = new URLSearchParams(window.location.search).get('page') ?? 'main'
+
+// One of a plugin's own that brings a sound with it.
+const GLASSY = {
+  name: 'Of glass', values: { drive: 6 }, holds: 'Glass', brings: 'glass'
+}
 
 // Enough of them to be worth narrowing, tagged as a plugin tags its own.
 const TAGGED = ['Bass', 'Drums', 'Voice'].flatMap((tag, i) =>
@@ -148,6 +154,26 @@ const PAGES = {
         value(ui.p.output, { ui, bipolar: true })),
       foot(ui, choice(ui.p.shape, { ui })))
   ],
+  sound: (ui) => {
+    window.sound = soundOf(ui, {
+      takes: () => ui.p.shape.plain ? [] : [[ui.p.shape, 1]]
+    })
+    return [
+      glass(header(ui), stage(picture(ui, curve(ui)))),
+      sheet(
+        values(value(ui.p.drive, { ui }), value(ui.p.tone, { ui })),
+        foot(ui, choice(ui.p.shape, { ui }), soundPick(ui, window.sound)))
+    ]
+  },
+  // A switch that puts the sound in place of what a list has.
+  struck: (ui) => {
+    const sound = soundOf(ui)
+    return [
+      glass(header(ui), stage(picture(ui, curve(ui)))),
+      sheet(foot(ui, ...soundOr(ui, sound, ui.p.shape, ui.p.freeze),
+        soundPick(ui, sound)))
+    ]
+  },
   limit: (ui) => [
     glass(
       header(ui, { note: 'A limiter\'s picture' }),
@@ -593,6 +619,7 @@ if (page === 'own') own()
 else if (page === 'placed') placed()
 else {
   mount(PAGES[page] ?? PAGES.main, {
-    presets: page === 'tagged' ? TAGGED : PRESETS, densities: CLOSE[page]
+    presets: { sound: [...PRESETS, GLASSY], tagged: TAGGED }[page] ?? PRESETS,
+    densities: CLOSE[page]
   })
 }

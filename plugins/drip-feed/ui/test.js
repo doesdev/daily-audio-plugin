@@ -3,7 +3,9 @@
 // change one and change the other.
 
 import test from 'mvt'
-import { flow, intervals, pattern, period, tree } from './faucet.js'
+import {
+  flow, intervals, pattern, period, placeOf, reachOf, tree
+} from './faucet.js'
 
 const near = (a, b, by = 1e-6) => Math.abs(a - b) < by
 
@@ -37,4 +39,16 @@ test('the tree has a column for each unrest, gaps about one', (assert) => {
     const mean = c.gaps.reduce((a, g) => a + g, 0) / c.gaps.length
     assert.true(near(mean, 1, 1e-9))
   })
+})
+
+test('a slice is taken from where the sound takes it', (assert) => {
+  // The same numbers are in tests/sound.rs.
+  const places = [[0.2, 0], [0.4, 0], [1, 0.342857], [3, 0.8]]
+  places.forEach(([size, want]) =>
+    assert.true(near(placeOf(size, 0.8), want, 1e-3), `${size}`))
+  const shapes = [
+    [[1, 1, 1, 1, 1], 0.8], [[1, 0.5, 0.2, 0.1, 0], 0.4], [[1, 0, 0, 0, 0], 0]
+  ]
+  shapes.forEach(([shape, want]) =>
+    assert.true(near(reachOf(shape), want), `${shape}`))
 })

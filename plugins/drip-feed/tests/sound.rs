@@ -3,9 +3,16 @@
 
 use drip_feed::faucet::{TABLE, flow, intervals};
 use drip_feed::{
-    APART, DripFeed, EIGHTH, GIVE, QUARTER, RATE, RING, RISE, SPLASH, SWELL, TOUCH, UNREST, WIDTH,
+    APART, DripFeed, EIGHTH, GIVE, QUARTER, RATE, RING, RISE, RUNG, SLICED, SPLASH, SWELL, TOUCH,
+    UNREST, VOICE, WATER, WIDTH, place_of, reach_of,
 };
-use kit::{Event, Param, Plugin, Runner, Transport};
+use kit::{Event, Keep, Param, Plugin, Runner, Transport};
+use kit_sound::{STARTERS, Sound, starter};
+use std::f64::consts::TAU;
+use std::sync::Arc;
+
+#[global_allocator]
+static COUNTING: kit_test::Counting = kit_test::Counting;
 
 const HZ: f32 = 48_000.0;
 const BLOCK: usize = 256;
@@ -411,5 +418,262 @@ fn the_page_works_the_faucet_out_to_the_same_numbers() {
         for (g, w) in got.iter().zip(want) {
             assert!((g - w).abs() < 1e-6, "unrest {u}: {got:?}");
         }
+    }
+}
+
+// ---- a sound brought in
+
+// `runner` with `sound` in it, as a project that has one opens.
+fn with(mut runner: Runner<DripFeed>, sound: &Sound) -> Runner<DripFeed> {
+    let keep = Arc::new(Keep::of::<DripFeed>());
+    keep.load(sound.parts());
+    runner.keep(keep);
+    runner
+}
+
+// One of the kit's own.
+fn kits(key: &str) -> Sound {
+    starter(key).expect("one of the kit's own").sound()
+}
+
+// A second of tones that fall: each its pitch, how loud and the time
+// it takes to fall 60 dB.
+fn falling(tones: &[(f64, f64, f64)]) -> Sound {
+    let made: Vec<f64> = (0..48_000)
+        .map(|i| {
+            let t = i as f64 / 48_000.0;
+            let one = |&(hz, gain, ring): &(f64, f64, f64)| {
+                gain * (-6.907_755 * t / ring).exp() * (TAU * hz * t).sin()
+            };
+            tones.iter().map(one).sum()
+        })
+        .collect();
+    Sound::new("Made", &made).expect("a sound")
+}
+
+// How much of `x` is at `hz`, as the height of a sine.
+fn at_hz(x: &[f64], hz: f64) -> f64 {
+    let (mut re, mut im, mut whole) = (0.0, 0.0, 0.0);
+    for (i, s) in x.iter().enumerate() {
+        let w = 0.5 - 0.5 * (TAU * i as f64 / x.len() as f64).cos();
+        let (sn, c) = (TAU * hz * i as f64 / HZ as f64).sin_cos();
+        re += w * s * c;
+        im += w * s * sn;
+        whole += w;
+    }
+    2.0 * (re * re + im * im).sqrt() / whole
+}
+
+fn db(a: f64) -> f64 {
+    20.0 * a.log10()
+}
+
+fn rms(x: &[f64]) -> f64 {
+    (x.iter().map(|s| s * s).sum::<f64>() / x.len() as f64).sqrt()
+}
+
+#[test]
+fn with_no_sound_brought_in_every_drop_is_water() {
+    let heard = |voice: usize| {
+        let mut runner = set(&[(VOICE, voice as f64), (SPLASH, 30.0), (RISE, 5.0)]);
+        play(&mut runner, &held(KEY), 1.5, 120.0).left
+    };
+    let water = heard(WATER);
+    assert!(water.iter().any(|x| *x != 0.0));
+    assert_eq!(heard(RUNG), water);
+    assert_eq!(heard(SLICED), water);
+}
+
+#[test]
+fn water_is_water_whatever_sound_is_there() {
+    let without = play(&mut set(&[]), &held(KEY), 1.5, 120.0).left;
+    let mut runner = with(set(&[]), &kits("gong"));
+    assert_eq!(play(&mut runner, &held(KEY), 1.5, 120.0).left, without);
+}
+
+#[test]
+fn a_rung_drop_has_every_mode_of_the_sound_on_the_key() {
+    let sound = falling(&[(500.0, 1.0, 0.8), (1350.0, 0.5, 0.8)]);
+    let long = [(VOICE, RUNG as f64), (RING, 1500.0), (UNREST, 0.0)];
+    let mut runner = with(set(&long), &sound);
+    // One drop in it.
+    let x = mono(&play(&mut runner, &held(KEY), 0.4, 30.0));
+    let of = |ratio: f64| at_hz(&x[480..], KEY_HZ * ratio);
+    let (own, second) = (of(1.0), of(2.7));
+    assert!(
+        (db(second / own) + 6.0).abs() < 1.0,
+        "{} dB",
+        db(second / own)
+    );
+    // The sound was at 500 Hz, and nothing is there now.
+    assert!(db(at_hz(&x[480..], 500.0) / own) < -40.0);
+}
+
+#[test]
+fn a_mode_that_rang_half_as_long_does_in_the_drop() {
+    let sound = falling(&[(500.0, 1.0, 1.0), (1350.0, 1.0, 0.5)]);
+    let long = [(VOICE, RUNG as f64), (RING, 600.0), (UNREST, 0.0)];
+    let mut runner = with(set(&long), &sound);
+    // One drop in two seconds.
+    let x = mono(&play(&mut runner, &held(KEY), 0.4, 30.0));
+    let fell = |ratio: f64| {
+        let part = |from: usize| at_hz(&x[from..from + 2400], KEY_HZ * ratio);
+        db(part(1200) / part(10_800))
+    };
+    // A fifth of a second: a third of the Ring is 20 dB of the 60.
+    assert!((fell(1.0) - 20.0).abs() < 1.5, "{} dB", fell(1.0));
+    assert!((fell(2.7) - 40.0).abs() < 3.0, "{} dB", fell(2.7));
+}
+
+#[test]
+fn a_rung_drop_lands_with_the_sounds_own_hit() {
+    let wood = kits("wood");
+    let of = |splash: f64| {
+        let more = [(VOICE, RUNG as f64), (SPLASH, splash), (RING, 20.0)];
+        let mut runner = with(set(&more), &wood);
+        mono(&play(&mut runner, &held(KEY), 0.1, 120.0))
+    };
+    let (plain, hit) = (of(0.0), of(100.0));
+    let own: Vec<f64> = hit.iter().zip(&plain).map(|(a, b)| a - b).collect();
+    // What Splash adds is the hit itself, not a hiss.
+    let want = &wood.body.hit;
+    let n = want.len().min(own.len());
+    let dot: f64 = own[..n].iter().zip(want).map(|(a, b)| a * b).sum();
+    let alike = dot / (rms(&own[..n]) * rms(&want[..n]) * n as f64);
+    assert!(alike > 0.99, "{alike}");
+}
+
+#[test]
+fn a_slice_is_the_sound_itself_on_the_key() {
+    // Held, so that one place in it is as loud as another.
+    let sound = falling(&[(440.0, 1.0, 60.0), (880.0, 0.3, 60.0)]);
+    for (key, hz) in [(69, 440.0), (81, 880.0), (57, 220.0)] {
+        let more = [(VOICE, SLICED as f64), (RING, 1500.0), (UNREST, 0.0)];
+        let mut runner = with(set(&more), &sound);
+        let x = mono(&play(&mut runner, &held(key), 0.2, 60.0));
+        let of = |ratio: f64| at_hz(&x[480..], hz * ratio);
+        let second = db(of(2.0) / of(1.0));
+        assert!((second - db(0.3)).abs() < 1.0, "key {key}: {second} dB");
+        assert!((pitch(&x[480..]) / hz - 1.0).abs() < 0.002, "key {key}");
+    }
+}
+
+#[test]
+fn a_bigger_drop_is_a_slice_from_later_in_the_sound() {
+    // A second tone that comes in slowly says where a slice is from.
+    let made: Vec<f64> = (0..72_000)
+        .map(|i| {
+            let t = i as f64 / 48_000.0;
+            (TAU * 440.0 * t).sin() + 0.6 * t * (TAU * 1320.0 * t).sin()
+        })
+        .collect();
+    let sound = Sound::new("Coming in", &made).expect("a sound");
+    let heard = |unrest: f64| {
+        let more = [(VOICE, SLICED as f64), (UNREST, unrest), (RING, 60.0)];
+        let mut runner = with(set(&more), &sound);
+        let x = mono(&play(&mut runner, &held(KEY), 3.0, 120.0));
+        let at = onsets(&x);
+        let of = |t: f64| {
+            let i = (t * HZ as f64) as usize + 48;
+            let part = &x[i..i + 1440];
+            at_hz(part, 1320.0) / at_hz(part, 440.0)
+        };
+        [2, 3, 4, 5].map(|k| of(at[k]))
+    };
+    // A steady tap's drops are all one size: one place in the sound.
+    let steady = heard(0.0);
+    assert!((steady[0] / steady[1] - 1.0).abs() < 0.05, "{steady:?}");
+    // In pairs there are two sizes, and two places turn about.
+    let pairs = heard(point(24));
+    assert!((pairs[0] / pairs[2] - 1.0).abs() < 0.05, "{pairs:?}");
+    assert!((pairs[1] / pairs[3] - 1.0).abs() < 0.05, "{pairs:?}");
+    let (more, less) = (pairs[0].max(pairs[1]), pairs[0].min(pairs[1]));
+    assert!(more / less > 1.5, "{pairs:?}");
+}
+
+#[test]
+fn the_page_takes_a_slice_from_the_same_place() {
+    // The same numbers are in ui/test.js.
+    for (size, want) in [(0.2, 0.0), (0.4, 0.0), (1.0, 0.342_857), (3.0, 0.8)] {
+        assert!((place_of(size, 0.8) - want).abs() < 1e-3, "{size}");
+    }
+    let shapes: [(&[f32], f64); 3] = [
+        (&[1.0, 1.0, 1.0, 1.0, 1.0], 0.8),
+        (&[1.0, 0.5, 0.2, 0.1, 0.0], 0.4),
+        (&[1.0, 0.0, 0.0, 0.0, 0.0], 0.0),
+    ];
+    for (shape, want) in shapes {
+        assert!((reach_of(shape) - want).abs() < 1e-9, "{shape:?}");
+    }
+}
+
+#[test]
+fn a_drop_of_any_sound_is_about_as_loud_as_one_of_water() {
+    let loud = |voice: usize, sound: &Sound| {
+        let more = [(VOICE, voice as f64), (RING, 300.0), (UNREST, 0.0)];
+        let mut runner = with(set(&more), sound);
+        let x = mono(&play(&mut runner, &held(60), 1.0, 120.0));
+        // The loudest twentieth of a second: a short sound is over
+        // sooner, which is not to be made up for.
+        x.chunks(2400).map(|run| db(rms(run))).fold(-99.0, f64::max)
+    };
+    for one in &STARTERS {
+        let sound = one.sound();
+        let water = loud(WATER, &sound);
+        for voice in [RUNG, SLICED] {
+            let by = loud(voice, &sound) - water;
+            println!("{} as {voice}: {by:.1} dB", one.name);
+            assert!(by.abs() < 5.0, "{} as {voice}: {by} dB", one.name);
+        }
+    }
+}
+
+#[test]
+fn taking_the_sound_out_while_it_plays_does_not_click() {
+    // A low steady tone, whose own steps are small.
+    let sound = falling(&[(110.0, 1.0, 60.0)]);
+    for voice in [RUNG, SLICED] {
+        let keep = Arc::new(Keep::of::<DripFeed>());
+        keep.load(sound.parts());
+        let more = [(VOICE, voice as f64), (RING, 2000.0), (UNREST, 0.0)];
+        let mut runner = set(&more);
+        runner.keep(keep.clone());
+        let low = held(45);
+        let before = mono(&play(&mut runner, &low, 0.1, 30.0));
+        keep.remove(kit_sound::PART);
+        let after = mono(&play(&mut runner, &[], 0.1, 30.0));
+        let all: Vec<f64> = before.into_iter().chain(after).collect();
+        let step = |x: &[f64]| x.windows(2).fold(0.0f64, |m, w| m.max((w[1] - w[0]).abs()));
+        let (own, there) = (step(&all[1000..4000]), step(&all[4700..4900]));
+        assert!(
+            there < 2.0 * own,
+            "{voice}: a step of {there}, its own {own}"
+        );
+    }
+}
+
+#[test]
+fn a_drop_of_a_sound_allocates_nothing() {
+    for voice in [RUNG, SLICED] {
+        let more = [(VOICE, voice as f64), (UNREST, 95.0), (SPLASH, 50.0)];
+        let mut runner = with(set(&more), &kits("gong"));
+        let mut left = 0;
+        let made = kit_test::allocations(|| {
+            for block in 0..200 {
+                if block % 20 == 0 {
+                    let data = [ON, 40 + block as u8 / 4, 100];
+                    runner.push(Event { offset: 3, data });
+                }
+                runner.run(
+                    BLOCK,
+                    at_tempo(120.0),
+                    |_, _, into| into.fill(0.0),
+                    |_, _, from| left += from.len(),
+                    |_| {},
+                );
+            }
+        });
+        assert!(left > 0);
+        assert_eq!(made, 0, "allocations or frees as {voice}");
     }
 }
