@@ -7,7 +7,7 @@ A valve that grits up where the notes rub. It hears how rough the sound is, as a
 - `NOVELTY.md`: what is new about it, and what was found looking for it elsewhere.
 - `benchmark.json`: how it stands against the best of its kind.
 - `src/lib.rs`: the spec (who it is, its settings and its meters) and the sound: the push the reading gives, and the valve.
-- `src/rub.rs`: the ear: the partials found a frame at a time, and how rough they are together.
+- The ear (the partials found a frame at a time, and how rough they are together) is the kit's, `kit_dsp::Ear`, which Sore Spot reads by band.
 - `src/side.rs`: the partials sent to the page.
 - `ui/main.js`, `ui/rub.js`, `ui/style.css`: the editor, built round the partials and the arches over those that rub.
 - `tests/suite.rs`: the checks every plugin is held to.
