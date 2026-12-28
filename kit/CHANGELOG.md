@@ -7,6 +7,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 - **One bad sample no longer silences a plugin for good:** a sample that is no number, or is over a million times full scale, is silence before any plugin has it, from its input and from its sidechain. One of them, let slip by whatever plays before, used to stay in every filter that remembers what it heard, until the plugin was started again. There is nothing for a plugin to do.
 - **The valve costs less for the same sound:** its feedback works its answer out in one reading of the curve where it took two, and stops looking once it has it. What comes out is the same to 140 dB down or better while playing, and to 300 in a render.
 - **A host may ask about an editor, or close it, while it is still opening:** in CLAP that ended the host. The same is mended in VST3 for an editor being given a size or closed.
+- **A held plugin let go of while its editor is opening is ended once that is done:** `kit_hold` ended it at once, with its own call still to come back to it, and the host went down with it. The same goes for one let go of while its editor is given a size or shut.
 
 ## 2026-12-27
 

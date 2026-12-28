@@ -406,6 +406,37 @@ fn what_is_installed_is_listed_by_name_and_not_opened() {
 }
 
 #[test]
+fn one_let_go_of_from_within_its_own_editor_is_ended_once_that_is_done() {
+    type Does = fn(kit_hold::Editor);
+    let cases: [(&str, Does); 3] = [
+        ("gui.set_parent is over", |editor| {
+            _ = editor.put_in(0x1234 as _)
+        }),
+        ("gui.set_size is over", |editor| {
+            _ = editor.resize((700, 500))
+        }),
+        ("gui.destroy is over", drop),
+    ];
+    for (over, does) in cases {
+        let seen = Arc::new(Seen::default());
+        let held = strict(&seen).unwrap();
+        let editor = held.editor(1.0).unwrap();
+        seen.calls.lock().unwrap().clear();
+        strict::MEANWHILE.set(Some(Box::new(move || drop(held))));
+        does(editor);
+
+        let calls: Vec<_> = seen.calls.lock().unwrap().iter().map(|c| c.0).collect();
+        let at = |what: &str| calls.iter().position(|call| *call == what);
+        assert!(at(over).is_some(), "{calls:?}");
+        assert!(at("destroy") > at(over), "{over}: {calls:?}");
+        assert_eq!(calls.last(), Some(&"destroy"), "and nothing is asked after");
+        let shut = calls.iter().filter(|call| **call == "gui.destroy").count();
+        assert_eq!(shut, 1, "{over}: {calls:?}");
+        assert_eq!(seen.destroyed.load(Ordering::Relaxed), 1);
+    }
+}
+
+#[test]
 fn an_editor_is_put_in_a_window_sized_and_goes_with_its_plugin() {
     let seen = Arc::new(Seen::default());
     let mut behind = std::ptr::null();

@@ -1,11 +1,12 @@
 //! One plugin, as the thread that made it has it, whatever format it
 //! is in.
 
-use crate::editor::{Editor, Shows};
+use crate::editor::{Editor, Shows, Within};
 use crate::runs::{Moved, Plays, Runs, Shape, What};
 use crate::{Refused, clap, vst3};
 use std::cell::RefCell;
 use std::marker::PhantomData;
+use std::mem::ManuallyDrop;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -163,7 +164,9 @@ impl<M: Made> Drop for Owned<M> {
 pub struct Held {
     // Its editor, while that is open and after.
     shown: RefCell<Option<Rc<dyn Shows>>>,
-    inner: Box<dyn Holds>,
+    within: Rc<Within>,
+    // Let go of through `within`.
+    inner: ManuallyDrop<Box<dyn Holds>>,
     // Whether its maker lists it as an instrument.
     played: bool,
     _here: PhantomData<*const ()>,
@@ -174,7 +177,8 @@ impl Held {
         Self {
             played,
             shown: RefCell::default(),
-            inner: Box::new(inner),
+            within: Rc::default(),
+            inner: ManuallyDrop::new(Box::new(inner)),
             _here: PhantomData,
         }
     }
@@ -344,7 +348,7 @@ impl Held {
         }
         let shown = self.inner.editor()?;
         *self.shown.borrow_mut() = Some(shown.clone());
-        let editor = Editor::new(shown);
+        let editor = Editor::new(shown, self.within.clone());
         editor.scaled(scale);
         Ok(editor)
     }
@@ -356,5 +360,8 @@ impl Drop for Held {
         if let Some(shown) = self.shown.take() {
             shown.close();
         }
+        // Safety: this is the last there is of `self`.
+        self.within
+            .let_go(unsafe { ManuallyDrop::take(&mut self.inner) });
     }
 }

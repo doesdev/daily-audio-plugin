@@ -17,6 +17,7 @@ use clap_sys::host::clap_host;
 use clap_sys::plugin::{clap_plugin, clap_plugin_descriptor};
 use clap_sys::process::{CLAP_PROCESS_CONTINUE, clap_process, clap_process_status};
 use clap_sys::version::CLAP_VERSION;
+use std::cell::RefCell;
 use std::ffi::{CStr, c_char, c_void};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -76,6 +77,23 @@ pub enum Note {
     /// Which kind of event, on which channel and key, how hard, and
     /// when.
     Own(u16, i16, i16, f64, u32),
+}
+
+thread_local! {
+    /// What the host does the next time an editor here is put in a
+    /// window, sized or let go of, from a message that is run as it is:
+    /// a webview runs them while it is made.
+    pub static MEANWHILE: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
+}
+
+// Does it, and writes down when what it was done under is over. The
+// plugin is not looked at after: it may have been ended.
+fn pump(this: &Strict, over: &'static str) {
+    let seen = this.seen.clone();
+    if let Some(does) = MEANWHILE.take() {
+        does();
+        seen.calls.lock().unwrap().push((over, true, false));
+    }
 }
 
 struct Strict {
@@ -378,7 +396,9 @@ unsafe extern "C" fn gui_create(p: *const clap_plugin, _: *const c_char, _: bool
 }
 
 unsafe extern "C" fn gui_destroy(p: *const clap_plugin) {
-    unsafe { this(p) }.note("gui.destroy");
+    let this = unsafe { this(p) };
+    this.note("gui.destroy");
+    pump(this, "gui.destroy is over");
 }
 
 unsafe extern "C" fn gui_scale(p: *const clap_plugin, scale: f64) -> bool {
@@ -401,7 +421,9 @@ unsafe extern "C" fn gui_adjust(_: *const clap_plugin, w: *mut u32, h: *mut u32)
 }
 
 unsafe extern "C" fn gui_resize(p: *const clap_plugin, w: u32, h: u32) -> bool {
-    *unsafe { this(p) }.seen.size.lock().unwrap() = (w, h);
+    let this = unsafe { this(p) };
+    *this.seen.size.lock().unwrap() = (w, h);
+    pump(this, "gui.set_size is over");
     true
 }
 
@@ -409,6 +431,7 @@ unsafe extern "C" fn gui_parent(p: *const clap_plugin, window: *const clap_windo
     let this = unsafe { this(p) };
     this.note("gui.set_parent");
     this.seen.window.lock().unwrap().0 = unsafe { (*window).specific.ptr } as usize;
+    pump(this, "gui.set_parent is over");
     true
 }
 
