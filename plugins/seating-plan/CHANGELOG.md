@@ -1,5 +1,12 @@
 # Seating Plan: what changed
 
+## 0.5.1 (2026-12-28)
+
+- Fixed: one bad sample from whatever plays before it could leave Seating Plan silent or broken until it was started again. It now carries on at once.
+- Fixed: a host that asked the CLAP for its editor's size, or closed the editor, while it was still opening could be brought down by it.
+- Fixed: with Seating Plan in your song and inside Kit Chain as well, taking one of them out could keep the other's editor from opening again.
+- Takes less of the room a host has for making plugins, for the same sound, so there is more to spare inside a chain.
+
 ## 0.5.0 (2026-12-27)
 
 - Frame, on the Notes tab: read the notes from a shorter or a longer stretch of the sound. 170 ms tells low notes apart an octave further down, for a chord low on a piano or a pad; 43 ms is 45 ms late in place of 91. It opens at 85 ms, as it always was.

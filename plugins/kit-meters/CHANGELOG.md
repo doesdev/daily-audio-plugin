@@ -1,5 +1,12 @@
 # Kit Meters: what changed
 
+## 0.5.1 (2026-12-28)
+
+- Fixed: one bad sample from whatever plays before it could leave Kit Meters silent or broken until it was started again. It now carries on at once.
+- Fixed: a host that asked the CLAP for its editor's size, or closed the editor, while it was still opening could be brought down by it.
+- Fixed: with Kit Meters in your song and inside Kit Chain as well, taking one of them out could keep the other's editor from opening again.
+- Takes less of the room a host has for making plugins, for the same sound, so there is more to spare inside a chain.
+
 ## 0.5.0 (2026-12-27)
 
 - Under the bars is the whole song so far: how the loudness went, with what is over your Target the brightest, and beside it how often each loudness was heard. Point at a place to read when it was and how loud. It is kept with the editor shut, so you can render a song and then look.

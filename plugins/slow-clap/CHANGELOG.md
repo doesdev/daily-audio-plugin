@@ -1,5 +1,12 @@
 # Slow Clap: what changed
 
+## 0.5.1 (2026-12-28)
+
+- Fixed: one bad sample from whatever plays before it could leave Slow Clap silent or broken until it was started again. It now carries on at once.
+- Fixed: a host that asked the CLAP for its editor's size, or closed the editor, while it was still opening could be brought down by it.
+- Fixed: with Slow Clap in your song and inside Kit Chain as well, taking one of them out could keep the other's editor from opening again.
+- Takes less of the room a host has for making plugins, for the same sound, so there is more to spare inside a chain.
+
 ## 0.5.0 (2026-12-27)
 
 - A setting chosen from a list, standing among numbers, has its line and its words on a level with theirs, and keeps to one line, a little smaller where its words are long.

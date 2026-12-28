@@ -1,5 +1,13 @@
 # Stillglow: what changed
 
+## 0.5.1 (2026-12-28)
+
+- Lighter with the valve's Feedback turned up, for the same sound.
+- Fixed: one bad sample from whatever plays before it could leave Stillglow silent or broken until it was started again. It now carries on at once.
+- Fixed: a host that asked the CLAP for its editor's size, or closed the editor, while it was still opening could be brought down by it.
+- Fixed: with Stillglow in your song and inside Kit Chain as well, taking one of them out could keep the other's editor from opening again.
+- Takes less of the room a host has for making plugins, for the same sound, so there is more to spare inside a chain.
+
 ## 0.5.0 (2026-12-27)
 
 - It can listen for chords as well as single notes: choose Chords at the foot, and a chord counts as held until the next one.

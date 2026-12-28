@@ -1,5 +1,12 @@
 # Hand-Me-Down: what changed
 
+## 0.8.1 (2026-12-28)
+
+- Fixed: one bad sample from whatever plays before it could leave Hand-Me-Down silent or broken until it was started again. It now carries on at once.
+- Fixed: a host that asked the CLAP for its editor's size, or closed the editor, while it was still opening could be brought down by it.
+- Fixed: with Hand-Me-Down in your song and inside Kit Chain as well, taking one of them out could keep the other's editor from opening again.
+- Takes less of the room a host has for making plugins, for the same sound, so there is more to spare inside a chain.
+
 ## 0.8.0 (2026-12-27)
 
 - Under Sides from in the Stereo sheet, Slope is how fast the sides fall away below it: 12, 24 or 48 dB an octave. Songs you have keep the 12.

@@ -1,5 +1,12 @@
 # Kit Limiter: what changed
 
+## 0.4.1 (2026-12-28)
+
+- Fixed: one bad sample from whatever plays before it could leave Kit Limiter silent or broken until it was started again. It now carries on at once.
+- Fixed: a host that asked the CLAP for its editor's size, or closed the editor, while it was still opening could be brought down by it.
+- Fixed: with Kit Limiter in your song and inside Kit Chain as well, taking one of them out could keep the other's editor from opening again.
+- Takes less of the room a host has for making plugins, for the same sound, so there is more to spare inside a chain.
+
 ## 0.4.0 (2026-12-27)
 
 - Look closer at the picture: the word at its foot goes from 1x to 2x and 4x, and stays as you leave it.

@@ -1,5 +1,12 @@
 # Stillroom: what changed
 
+## 0.8.2 (2026-12-28)
+
+- As the room grows longer or shorter it is worked out a little at a time and not all at once, so a small buffer has less to fear from it. It comes to the same room, a few thousandths of a second later.
+- Fixed: one bad sample from whatever plays before it could leave Stillroom silent or broken until it was started again. It now carries on at once.
+- Fixed: a host that asked the CLAP for its editor's size, or closed the editor, while it was still opening could be brought down by it.
+- Takes less of the room a host has for making plugins, for the same sound, so there is more to spare inside a chain.
+
 ## 0.8.1 (2026-12-27)
 
 - The room rings nearer to the times you set at the pitches between them, within about a twentieth, which an ear can hardly tell.
