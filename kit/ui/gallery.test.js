@@ -1670,6 +1670,14 @@ test('a group shows those of its settings that are in use, in their order', asyn
     assert.false(then.titles.includes('Drive'))
     assert.is(then.bars, first.bars)
     assert.deepEqual(await tab.evaluate(spills), [])
+    // One that was out of sight could not be measured, so it is as it
+    // comes into it: as large as a page that began with it has it.
+    await STEPS.wait(tab, [90])
+    const fit = "document.querySelector('[data-key=mix] .kit-value').style.getPropertyValue('--fit')"
+    const now = await tab.evaluate(fit)
+    await tab.evaluate("window.dispatchEvent(new Event('resize')) ?? true")
+    await STEPS.wait(tab, [90])
+    assert.is(now, await tab.evaluate(fit))
   })
 })
 

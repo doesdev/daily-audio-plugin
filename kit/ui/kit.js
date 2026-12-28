@@ -7821,15 +7821,22 @@ export const groups = (ui, list, opts = {}) => {
     group.handles.map((handle) => [handle, [render(handle)].flat()]))
   const panels = made.map((group) => group.flatMap(([, els]) => els))
   // Those not in use are out of sight, and the rest stand in the order
-  // they are used in, wherever they are on the page.
-  const lay = () => made.forEach((group, i) => {
-    const used = uses(list[i].handles)
-    group.forEach(([handle, els]) => els.forEach((el) => {
-      const place = used.indexOf(handle)
-      el.hidden = place < 0
-      el.style.order = Math.max(0, place)
-    }))
-  })
+  // they are used in, wherever they are on the page. A number that comes
+  // into sight could not be measured before, so it is then.
+  const lay = () => {
+    const els = panels.flat()
+    const shown = () => els.map((el) => el.hidden).join()
+    const before = shown()
+    made.forEach((group, i) => {
+      const used = uses(list[i].handles)
+      group.forEach(([handle, els]) => els.forEach((el) => {
+        const place = used.indexOf(handle)
+        el.hidden = place < 0
+        el.style.order = Math.max(0, place)
+      }))
+    })
+    if (shown() !== before) window.dispatchEvent(new Event('kit-panel'))
+  }
   const tabs = list.map((group, i) => {
     const bars = h('span.kit-bars', { 'aria-hidden': 'true' })
     const draw = () => {
