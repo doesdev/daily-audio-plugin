@@ -64,7 +64,7 @@ fn wide(path: &Path) -> Vec<u16> {
         .collect()
 }
 
-fn gone(path: &Path) -> String {
+pub(crate) fn gone(path: &Path) -> String {
     let name = path.file_name().unwrap_or(path.as_os_str());
     format!("{} is not there any more", name.to_string_lossy())
 }

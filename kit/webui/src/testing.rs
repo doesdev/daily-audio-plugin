@@ -99,12 +99,22 @@ windows_link::link!("ole32.dll" "system" fn DoDragDrop(
     data: *mut c_void, source: *mut c_void, allowed: u32, effect: *mut u32
 ) -> i32);
 windows_link::link!("user32.dll" "system" fn GetCursorPos(at: *mut Point) -> i32);
+windows_link::link!("user32.dll" "system" fn WindowFromPoint(at: Point) -> Hwnd);
+windows_link::link!("user32.dll" "system" fn GetAncestor(hwnd: Hwnd, which: u32) -> Hwnd);
+windows_link::link!("user32.dll" "system" fn GetLastInputInfo(last: *mut LastInput) -> i32);
+windows_link::link!("kernel32.dll" "system" fn GetTickCount() -> u32);
 windows_link::link!("user32.dll" "system" fn GetGUIThreadInfo(thread: u32, info: *mut GuiThread) -> i32);
 windows_link::link!("user32.dll" "system" fn PostMessageW(hwnd: Hwnd, msg: u32, w: usize, l: isize) -> i32);
 windows_link::link!("kernel32.dll" "system" fn GetCurrentThreadId() -> u32);
 windows_link::link!("user32.dll" "system" fn SetWindowPos(
     hwnd: Hwnd, after: isize, x: i32, y: i32, w: i32, h: i32, flags: u32
 ) -> i32);
+
+#[repr(C)]
+struct LastInput {
+    size: u32,
+    at: u32,
+}
 
 // What a thread's windows are about: the drag's own window is the one
 // that has the pointer captured.
@@ -126,6 +136,10 @@ const WM_MOUSEMOVE: u32 = 0x0200;
 const SWP_NOACTIVATE_SHOWWINDOW: u32 = 0x0010 | 0x0040;
 const COPY: u32 = 1;
 const S_DROP: i32 = 0x0004_0100;
+const S_CANCEL: i32 = 0x0004_0101;
+const ROOT: u32 = 2;
+/// How long nobody must have touched the computer for.
+const ALONE: Duration = Duration::from_secs(120);
 const S_USE_DEFAULT_CURSORS: i32 = 0x0004_0102;
 // How many times it is asked whether to go on before it is let go: a
 // target is told of what is over it first, and has to answer.
@@ -137,6 +151,25 @@ const HOVERS: u32 = 30;
 struct LetsGo {
     vtbl: *const [usize; 5],
     asked: u32,
+    on: Hwnd,
+}
+
+// Whether what is under the pointer is `window` or in it. A person can
+// move the pointer off it at any moment, and what is dropped on a
+// folder is copied there.
+fn is_under_pointer(window: Hwnd) -> bool {
+    let mut at = Point { x: 0, y: 0 };
+    unsafe { GetCursorPos(&mut at) != 0 && GetAncestor(WindowFromPoint(at), ROOT) == window }
+}
+
+// How long it is since anybody touched this computer.
+fn untouched() -> Duration {
+    let mut last = LastInput { size: 8, at: 0 };
+    let now = unsafe {
+        GetLastInputInfo(&mut last);
+        GetTickCount()
+    };
+    Duration::from_millis(u64::from(now.wrapping_sub(last.at)))
 }
 
 unsafe extern "system" fn itself(
@@ -155,6 +188,9 @@ unsafe extern "system" fn uncounted(_this: *mut c_void) -> u32 {
 unsafe extern "system" fn goes_on(this: *mut LetsGo, _esc: i32, _keys: u32) -> i32 {
     unsafe {
         (*this).asked += 1;
+        if !is_under_pointer((*this).on) {
+            return S_CANCEL;
+        }
         if (*this).asked > HOVERS { S_DROP } else { 0 }
     }
 }
@@ -165,8 +201,10 @@ unsafe extern "system" fn feedback(_this: *mut c_void, _effect: u32) -> i32 {
 
 /// Shows `window` under the pointer, wherever that is, and drops
 /// `file` on it by the system's own drag. The pointer is not moved.
-/// Whether the window took it.
+/// Whether the window took it. It is let go of over `window` or not at
+/// all, and not begun while anybody is at the computer.
 pub fn drop_file(window: &HostWindow, file: &std::path::Path) -> bool {
+    assert!(untouched() > ALONE, "somebody is at the computer");
     let mut at = Point { x: 0, y: 0 };
     unsafe {
         GetCursorPos(&mut at);
@@ -185,6 +223,7 @@ pub fn drop_file(window: &HostWindow, file: &std::path::Path) -> bool {
     let mut source = LetsGo {
         vtbl: &vtbl,
         asked: 0,
+        on: window.0,
     };
     // The drag asks again at each word of the pointer, so it is told
     // over and over that the pointer has moved, to where it is.

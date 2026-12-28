@@ -281,7 +281,8 @@
       "covers": [
         "foot",
         "tipFor",
-        "helped"
+        "helped",
+        "tipped"
       ],
       "leaders": [
         {
@@ -3498,11 +3499,11 @@
           "source": "https://rolandzwaga.github.io/krate-audio/innexus/manual.html"
         }
       ],
-      "ours": "A file let go of anywhere on the editor, or chosen from a dialog, is read (WAV, AIFF, FLAC, MP3, Ogg, M4A), and played from where it starts: the settings that make it heard move with it, and the two are one step to undo. A and B each have their own. The first minute of the file is drawn whole, with the part that is played (up to a second and a half) to drag along it, by either end, finely with Shift, by the arrow keys or by typing, and each part tried is one step to undo. The drawer draws the sound and every mode found in it, says its note, and has six sounds the instrument has already. What is played is kept in the project and in a preset, so neither ever asks where a file went. What is no sound, is silent or is too short is said in words and leaves what was there.",
-      "verdict": "under",
-      "gap": "The next file in a folder is not a press away, as it is by Hot-Swap on Simpler. The file is not drawn any closer than whole, and is not there to take another part of once a project has been closed.",
-      "next": "The files beside the last one chosen a press away, and the wheel to look closer at the one that is drawn.",
-      "looked": "2026-12-27",
+      "ours": "A file let go of anywhere on the editor, or chosen from a dialog, is read (WAV, AIFF, FLAC, MP3, Ogg, M4A), and played from where it starts: the settings that make it heard move with it, and the two are one step to undo. A and B each have their own. The first minute of the file is drawn whole, with the part that is played (up to a second and a half) to drag along it, by either end, finely with Shift, by the arrow keys or by typing, and each part tried is one step to undo. The drawer draws the sound and every mode found in it, says its note, and has six sounds the instrument has already. The wheel looks closer at it, about where the pointer is, down to a twentieth of a second across. The sounds before and after it in its folder are a press away, by name with numbers in their order, each one step to undo. A project opened again on the same computer has its file again, if the part that is played is still in it. What is played is kept in the project and in a preset, so neither ever asks where a file went. What is no sound, is silent or is too short is said in words and leaves what was there.",
+      "verdict": "meets",
+      "gap": "One sound at a time and one part of it: no slices found or placed, no set points and no crossfades, which Serum 2 draws on its sample and which our instruments, that take a sound apart or strike it, have nothing to do with yet. Only the first minute of a file. The browser of a host cannot be had opened at its folder, as Simpler's button does in Live: the folder is stepped through by name, without its list being shown. Where a file is comes from the webview, and dropping one from a host's own browser has not been tried in a real host.",
+      "next": "A look at it in Cubase, from its MediaBay and from Explorer.",
+      "looked": "2026-12-28",
       "proof": [
         "a file let go of anywhere on the editor is read and handed to the side",
         "a sound brought in is one step to undo, with what it moves",
@@ -3520,7 +3521,17 @@
         "where a part begins and how long it is are typed",
         "another_part_of_it_is_a_sound_of_its_own_and_undo_goes_back",
         "a_minute_of_a_longer_file_is_held_and_another_part_of_it_played",
-        "a_sound_is_kept_and_read_again_as_it_was"
+        "a_sound_is_kept_and_read_again_as_it_was",
+        "the next sound in its folder is a press away, and one step to undo",
+        "one in the folder that is no sound after all is said and stepped over",
+        "the wheel looks closer at a file, which is drawn finely once it rests",
+        "the keys look closer too, and what they move is kept in sight",
+        "the file of a sound in a project opened again is read again, unasked",
+        "the_files_beside_one_are_a_step_away_in_the_order_they_are_read_in",
+        "a_project_opened_again_finds_the_file_its_sound_was_cut_from",
+        "a_file_that_is_another_now_or_has_gone_leaves_the_sound_with_none",
+        "the_next_file_in_a_folder_is_read_by_the_page_and_played",
+        "the_webview_says_where_a_file_let_go_of_is"
       ]
     }
   ]

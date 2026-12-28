@@ -682,10 +682,31 @@ export const FILED = {
     seconds: 10,
     from: 2,
     long: 1.5,
+    beside: {
+      at: 3, many: 41, last: 'Taps on a cup.wav', next: 'Taps on a tin.wav'
+    },
     shape: Array.from({ length: 960 }, (_, i) => {
       const at = (i / 96 + 0.55) % 1.27
       return Math.exp(-at * 4) * (0.55 + 0.4 * Math.sin(i / 130) ** 2)
     })
+  }
+}
+// Its second tap looked at four times as close, as the side draws it.
+export const CLOSER = {
+  type: 'side',
+  data: {
+    sound: {
+      look: {
+        from: 2.0625,
+        long: 2.5,
+        shape: Array.from({ length: 960 }, (_, i) => {
+          const seconds = 2.0625 + i / 384
+          const at = (seconds + 0.55) % 1.27
+          return Math.exp(-at * 4) * (0.55 + 0.4 * Math.sin(seconds) ** 2) *
+            (0.7 + 0.3 * Math.abs(Math.sin(i / 3)))
+        })
+      }
+    }
   }
 }
 export const soundTold = (more = {}) => ['tell', {
@@ -1623,6 +1644,17 @@ export const SCENES = [
     page: 'sound',
     steps: [
       soundTold({ now: FILED }), ['click', '.kit-open-sound'], ['away']
+    ]
+  },
+  // The same looked at four times as close.
+  {
+    name: 'sound-file-closer',
+    page: 'sound',
+    steps: [
+      soundTold({ now: FILED }), ['click', '.kit-open-sound'],
+      ['click', '.kit-sound-looks button:last-child'],
+      ['click', '.kit-sound-looks button:last-child'],
+      ['wait', 150], ['tell', CLOSER], ['away']
     ]
   },
   // Its end with a hand on it.

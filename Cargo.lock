@@ -426,7 +426,7 @@ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
 name = "drip-feed"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -466,7 +466,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "fall-in"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1053,7 +1053,7 @@ dependencies = [
 
 [[package]]
 name = "inrush"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1411,6 +1411,8 @@ dependencies = [
  "kit",
  "kit-sound",
  "serde_json",
+ "webview2-com",
+ "windows-core",
  "windows-link",
  "wry",
 ]
@@ -3079,7 +3081,7 @@ dependencies = [
 
 [[package]]
 name = "wound-bells"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "kit",
  "kit-clap",
