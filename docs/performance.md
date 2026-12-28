@@ -268,6 +268,17 @@ How it will be written, following the survey the owner pointed to (Shnatsel, "Th
 
 What is not on the list: faster approximations of `tanh` and the like. They are where most plugins buy speed, and they are a trade of quality for it, which is not wanted here.
 
+## The valve with everything at its most
+
+Measured on 28 December 2026 in a release build, after a chain with Kit Valve set so was reported as heavy: Input at +24 dB, two valves strapped, and Bias, Grid, Bloom, Feedback, Sag and Glow at 100%. One stereo instance over three seconds of a glide from 20 Hz to 20 kHz, in blocks of 512, twice or more each way with other work on the machine, as a share of one core:
+
+| | Playing, 48 kHz | Rendering, 48 kHz | Playing, 96 kHz | Rendering, 96 kHz |
+| --- | --- | --- | --- | --- |
+| Before | 30 to 33% | 67 to 68% | 54 to 66% | 135% |
+| After | 21 to 23% | 20 to 24% | 40 to 46% | 42 to 48% |
+
+With bias and grid full the curve has a corner in it, and Auto goes to sixteen times the rate for nearly any sound: 1.5 MHz in a song at 96 kHz. On top of that, feedback looked for its answer three times a sample while playing and eight in a render, two readings of the curve each time. The slope now comes from the reading already made, and it stops once a turn moves the answer by less than a thousand millionth. The sound is the same to 142 dB down while playing and 300 in a render. With Feedback at nought, where the valve opens, none of this runs and the cost is what it was. What is left is the sixteen times. Holding it to eight in a song already at 96 kHz would halve it, and would change the sound a little, so it is not done.
+
 ## Quench, two valves a note
 
 Quench, measured on 5 December, is the dearest instrument so far, and every bit of it is the oscillators: each note runs two loops of a tank and a valve, and each loop is oversampled whole, since the valve is inside the loop and cannot be run at one rate and heard at another. Three notes held at 48 kHz in blocks of 64 cost 1.5% of a core with Oversampling Off, 3.3% at Auto (which takes most of them to twice the rate, as their reach asks), 4.2% at 2x and 7.7% at 4x. Its suite's phrase comes to 4.1% at 48 kHz, worst block 11% of its length. All eight notes at once at Auto would be about 9%, under the ceiling but not by much. Nothing was taken off the sound for it. What would pay, untried: running the two sides of a note abreast in one lane, as is said above of Aftersound's strings, and leaving a quenched oscillator at the plain rate while it sits at the hiss.
