@@ -5,6 +5,7 @@
 - Fixed: a plugin you had just put in the chain could say "NaN dB" under its name, where how much louder it makes the sound should be. It says the number.
 - Fixed: one bad sample from the plugin before Kit Chain had the plugins in it left out until you tried them again. They carry on.
 - Fixed: a host that asked the CLAP for its editor's size, or closed the editor, while it was still opening could be brought down by it.
+- Fixed: the host could go down where Kit Chain was taken out, or its song shut, while the editor of a plugin in it was still opening.
 
 ## 0.6.1 (2026-12-27)
 
