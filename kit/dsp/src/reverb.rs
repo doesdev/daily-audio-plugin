@@ -1510,10 +1510,13 @@ struct Fit {
 }
 
 impl Fit {
-    fn new() -> Self {
+    // Never a part of what calls it, whose stack it would stand on for as
+    // long as that goes on.
+    #[inline(never)]
+    fn new() -> Box<Self> {
         let decay = Decay::default();
         let none = [[0.0; FILTERS]; ROWS];
-        Self {
+        Box::new(Self {
             next: Next::Nothing,
             decay,
             rate: 0.0,
@@ -1529,7 +1532,7 @@ impl Fit {
             made: [Loss::default(); N],
             first: [Loss::default(); N],
             wait: 0,
-        }
+        })
     }
 
     fn is_on(&self) -> bool {
@@ -2104,10 +2107,12 @@ pub struct Reverb {
     scatter: Step,
     lines: Bank,
     secs: [f32; N],
-    losses: [Loss; N],
+    // On the heap, as the fit is: a room is made on a stack that is the
+    // host's, and handed about there.
+    losses: Box<[Loss; N]>,
     // What they were, and how much of that is left, for as long as they
     // are on their way from it.
-    leaving: [Loss; N],
+    leaving: Box<[Loss; N]>,
     left: f32,
     // What they are to be, while that is being worked out, what was last
     // asked of them, and whether that was after the fit began.
@@ -2213,10 +2218,10 @@ impl Reverb {
             scatter: within,
             lines: Bank::new(room(LOOP_SECS.1) + samples(2.0 * MOST_WANDER_MS, rate)),
             secs,
-            losses: [Loss::default(); N],
-            leaving: [Loss::default(); N],
+            losses: Box::new([Loss::default(); N]),
+            leaving: Box::new([Loss::default(); N]),
             left: 0.0,
-            fit: Box::new(Fit::new()),
+            fit: Fit::new(),
             asked: None,
             again: false,
             turn: [0.0; N],
@@ -2463,7 +2468,8 @@ impl Reverb {
         let pairs = || self.losses.iter().zip(&self.fit.made);
         let others = pairs().any(|(loss, made)| !loss.is_like(made));
         if others && self.lines.fresh > 0 {
-            (self.leaving, self.left) = (self.losses, 1.0);
+            *self.leaving = *self.losses;
+            self.left = 1.0;
         }
         for (loss, made) in self.losses.iter_mut().zip(&self.fit.made) {
             loss.take(made, others);
@@ -2677,7 +2683,7 @@ impl Reverb {
             match self.left > 0.0 {
                 true => self.crossed(&mut back),
                 false => {
-                    for (heard, loss) in back.iter_mut().zip(&mut self.losses) {
+                    for (heard, loss) in back.iter_mut().zip(self.losses.iter_mut()) {
                         *heard = loss.next(*heard);
                     }
                 }
@@ -3091,7 +3097,7 @@ mod tests {
         reverb
             .rounds()
             .iter()
-            .zip(&reverb.losses)
+            .zip(reverb.losses.iter())
             .map(|(want, loss)| -60.0 * (want / own) as f64 / loss.db_of(turn(hz as f64, own)))
             .fold((f64::MAX, f64::MIN), |(lo, hi), t| (lo.min(t), hi.max(t)))
     }
@@ -3136,7 +3142,7 @@ mod tests {
                     // above 64 kHz is a half or a quarter of the
                     // host's.
                     let own = reverb.rate;
-                    for (want, loss) in reverb.rounds().iter().zip(&reverb.losses) {
+                    for (want, loss) in reverb.rounds().iter().zip(reverb.losses.iter()) {
                         let secs = (want / own) as f64;
                         for (hz, want) in DECAY_AT.iter().zip(decay) {
                             let got = -60.0 * secs / loss.db_of(turn(*hz as f64, own));
@@ -3201,7 +3207,7 @@ mod tests {
                 let rates: Vec<f64> = reverb
                     .rounds()
                     .iter()
-                    .zip(&reverb.losses)
+                    .zip(reverb.losses.iter())
                     .map(|(want, loss)| loss.db_of(turn(hz, RATE)) / *want as f64)
                     .collect();
                 let (least, most) = rates
@@ -3607,7 +3613,7 @@ mod tests {
                         decay: decay.into(),
                         ..Room::default()
                     });
-                    for loss in &reverb.losses {
+                    for loss in reverb.losses.iter() {
                         let all = std::iter::once(loss.gain)
                             .chain(loss.filters.iter().flatten().copied());
                         assert!(
@@ -3668,7 +3674,7 @@ mod tests {
                         ..Room::default()
                     });
                     let own = reverb.rate;
-                    for (want, loss) in reverb.rounds().iter().zip(&reverb.losses) {
+                    for (want, loss) in reverb.rounds().iter().zip(reverb.losses.iter()) {
                         let secs = (want / own) as f64;
                         for (hz, want) in at.iter().zip(decay) {
                             let got = -60.0 * secs / loss.db_of(turn(*hz as f64, own));
@@ -3694,7 +3700,7 @@ mod tests {
             decay: Decay::at(&both(at, decay)),
             ..Room::default()
         });
-        for (want, loss) in reverb.rounds().iter().zip(&reverb.losses) {
+        for (want, loss) in reverb.rounds().iter().zip(reverb.losses.iter()) {
             let secs = (want / RATE) as f64;
             for k in 0..BANDS - 1 {
                 let (low, high) = (decay[k].min(decay[k + 1]), decay[k].max(decay[k + 1]));
@@ -4690,7 +4696,7 @@ mod tests {
                     for step in 0..=200 {
                         let hz = 5.0 * 4000f64.powf(step as f64 / 200.0);
                         let turn = turn(hz, reverb.rate);
-                        for loss in &reverb.losses {
+                        for loss in reverb.losses.iter() {
                             let gives = loss.db_of(turn);
                             assert!(
                                 gives < 0.0,
