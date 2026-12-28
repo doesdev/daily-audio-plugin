@@ -140,7 +140,7 @@ It costs about 0.9% of one core at 48 kHz on the daily run's machine with five p
 ## What is next, in order
 
 1. A person listens: the loop is a different loop from the one that was heard and passed, and the styles and the walls are new. `cargo run -p kit-test --example kit-demo -- OUT_DIR` renders the same five rooms on it, the three styles and the five plans.
-2. A tail as narrow in the lows as real ones are, and a recording's width read. Then the styles tried as the plans are when a room is matched.
+2. A recording's width read by pitch, and a tail that can be as narrow in the lows as some of them are. Then the styles tried as the plans are when a room is matched.
 3. The same for Stillroom, which has a room too.
 
 Done since this list was first written: the cost (4.0% to 0.9%: the lines kept as one, then eight lines and a mix that scatters in place of sixteen), decay points that can be moved, up to ten of them with widths of their own, as close as a third of an octave, and notches and shelves among them; a room set from recordings of real ones, and what it got wrong mended; the fall between points near a straight line; distance, ducking and a gate; a plate, two old boxes and walls; a room set from an impulse response, and begun with its own first echoes. The turning mix was weighed and left out.
