@@ -56,6 +56,7 @@ const METERS: &'static [Param] = &[
 | `sounds_at_its_defaults` | Silence out when a voice goes in, or when it is played |
 | `is_deterministic` | Two runs of the same input differing: seed anything random |
 | `runs_on_a_small_stack` | A plugin too large to make and run on half a megabyte of stack, which a host's thread on Windows may not have to spare: box what is large |
+| `lives_on_a_small_stack` | A plugin that takes over 256 KB of its host's stack to be made, opened with what was saved, started, played, reset, saved and let go of, as a CLAP or as a VST3. The host's thread has a megabyte on Windows, and another plugin may be holding this one |
 | `block_size_is_not_heard` | A bounce at blocks of 32 differing from one at 1024 |
 | `never_allocates` | Any allocation or free in `process` |
 | `is_within_budget` | Over 10% of a core on average (15% for Brimful and Kit Limiter, `docs/decisions/0013`), or a block over half its own length, each time it is measured: what is over is measured again, twice at most |

@@ -280,6 +280,52 @@ pub fn runs_on_a_small_stack<P: Plugin>() {
     assert!(ran.is_ok_and(|frames| frames > 0), "it did not run");
 }
 
+/// The stack a plugin's whole life is lived on in the check below. The
+/// thread a host makes plugins on has a megabyte on Windows, for the
+/// host itself, for whatever holds the plugin and for the plugin.
+pub const LIFE_STACK: usize = 256 * 1024;
+
+/// All that a host asks of a plugin on its own thread fits in a quarter
+/// of the stack that thread has, from the file that ships and in each
+/// format: it is made, opened with what was saved, started, played,
+/// reset, started again at another rate, saved and let go of. One that
+/// took more brought down a host that had it inside another plugin.
+pub fn lives_on_a_small_stack<P: Plugin>(package: &str) {
+    let file = library_of(package);
+    let [a, b, c, d] = P::INFO.vst3_processor;
+    let vst3 = format!("{a:08X}{b:08X}{c:08X}{d:08X}");
+    for (format, id) in [
+        (kit_hold::Format::Clap, P::INFO.clap_id.to_string()),
+        (kit_hold::Format::Vst3, vst3),
+    ] {
+        let file = file.clone();
+        let lived = std::thread::Builder::new()
+            .stack_size(LIFE_STACK)
+            .spawn(move || live(&file, format, &id))
+            .expect("a thread to live on")
+            .join();
+        assert!(lived.is_ok(), "{}: it did not", format.name());
+    }
+}
+
+fn live(file: &std::path::Path, format: kit_hold::Format, id: &str) {
+    const BLOCK: usize = 256;
+    let library = kit_hold::Library::open_as(file, format).expect("a plugin");
+    assert!(library.alone(), "it can be told to keep to itself");
+    let mut held = library.make(id).expect("it is made");
+    let saved = held.save().expect("it saves");
+    held.open(&saved).expect("it opens with what was saved");
+    for rate in [RATE as f64, 2.0 * RATE as f64] {
+        let mut runs = held.start(rate, BLOCK).expect("it starts");
+        assert!(runs.block(BLOCK, None), "it plays");
+        runs.reset();
+        assert!(runs.block(BLOCK, None), "and goes on");
+    }
+    held.rendering(true);
+    drop(held.start(RATE as f64, BLOCK).expect("it starts to render"));
+    held.save().expect("it saves again");
+}
+
 /// The same input gives the same output, sample for sample: anything
 /// random in it starts from the same seed every time.
 pub fn is_deterministic<P: Plugin>() {
