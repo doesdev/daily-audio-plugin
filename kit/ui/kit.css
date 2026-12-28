@@ -3669,8 +3669,12 @@ div.kit-others {
   line-height: 18px;
   color: var(--g-soft);
   white-space: nowrap;
+  max-width: 100%;
 }
+/* However long the name it says is. */
+.kit-eq-said { overflow: hidden; text-overflow: ellipsis; }
 .kit-eq-words button {
+  flex: none;
   position: relative;
   height: 18px;
   padding: 0;
@@ -3685,6 +3689,7 @@ div.kit-others {
 .kit-eq-words button:nth-child(1) { min-width: 37px; }
 .kit-eq-words button:nth-child(2) { min-width: 65px; }
 .kit-eq-words button:nth-child(3) { min-width: 66px; }
+.kit-eq-words button[aria-haspopup] { min-width: 76px; }
 .kit-eq-words button::before {
   content: '';
   position: absolute;

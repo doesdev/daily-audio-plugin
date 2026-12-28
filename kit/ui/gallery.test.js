@@ -6057,6 +6057,45 @@ test('the sidechain is drawn while a band that listens to it is chosen', async (
   })
 })
 
+test('another of our plugins can be drawn beside the sound, lit where the two are as loud', async (assert) => {
+  const said = '.kit-eq-said'
+  const word = { sel: '.kit-eq-words button', text: 'Another track' }
+  const peer = (uid, track) => ({ uid, name: 'Undertow', track, keys: {} })
+  const links = { type: 'links', me: '9', peers: [peer('1', 'Bass'), peer('2', 'Keys')] }
+  const levels = (db) => Array.from({ length: 160 }, () => db * 10)
+  // Ours stands half way up. The other end says who it is by its number.
+  const heard = (db) => noted(-48, -48, {
+    beside: { peer: '1', ...(db === null ? {} : { levels: levels(db) }) }
+  })
+  await onEq([], async (tab) => {
+    await tab.evaluate(`window.kit.receive(${JSON.stringify(links)}) ?? true`)
+    await hearIt(tab, noted(-48, -48))
+    const alone = (await inkAt(tab, 0.301, [0.2]))[0]
+    await click(tab, word)
+    await click(tab, { sel: '.kit-pop button', text: 'Bass, Undertow' })
+    const asked = (await posted(tab)).filter((m) => m.type === 'beside')
+    assert.deepEqual(asked.map((m) => m.peer), ['1'])
+    await hearIt(tab, heard(null))
+    assert.is(await text(tab, said), 'Waiting for Bass, Undertow')
+    await hearIt(tab, heard(-24))
+    assert.is(await text(tab, said), 'The line is Bass, Undertow')
+    // Its line stands over ours, which is as it was.
+    assert.true((await inkAt(tab, 0.301, [0.6]))[0] > 60, 'the line')
+    assert.true(Math.abs((await inkAt(tab, 0.301, [0.2]))[0] - alone) < 4)
+    for (let i = 0; i < 20; i++) await hearIt(tab, heard(-48))
+    assert.true((await inkAt(tab, 0.301, [0.2]))[0] > alone + 40, 'lit')
+    await hearIt(tab, heard(-120))
+    assert.is(await text(tab, said), 'Bass, Undertow is silent')
+    await click(tab, word)
+    await click(tab, { sel: '.kit-pop button', text: 'Nothing beside it' })
+    await hearIt(tab, noted(-48, -48))
+    assert.true(await tab.evaluate(
+      `document.querySelector('${said}').hidden`))
+    assert.is((await posted(tab)).filter((m) => m.type === 'beside')
+      .at(-1).peer, null)
+  })
+})
+
 // ---- a tone matched to another's
 
 // A quarter of a second of a sound going in and coming out, and what is

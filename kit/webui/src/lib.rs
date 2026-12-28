@@ -6,6 +6,7 @@
 
 #[cfg(windows)]
 pub mod apart;
+mod beside;
 pub mod bridge;
 pub mod carried;
 pub mod choices;

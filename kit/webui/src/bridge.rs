@@ -525,6 +525,7 @@ pub fn signal(
     spread: Option<Spread>,
     followed: Option<&[i32]>,
     around: &[(&str, Vec<Vec<i32>>)],
+    beside: Option<serde_json::Value>,
 ) -> String {
     let whole = |samples: &[f32]| -> Vec<i32> {
         samples
@@ -565,6 +566,9 @@ pub fn signal(
             .map(|(set, ways)| (set.to_string(), json!(ways)))
             .collect::<serde_json::Map<_, _>>()
             .into();
+    }
+    if let Some(beside) = beside {
+        told["beside"] = beside;
     }
     told.to_string()
 }

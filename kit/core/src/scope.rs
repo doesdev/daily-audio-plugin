@@ -148,6 +148,8 @@ pub struct Scope {
     /// Which of the two either side of what the plugin does the editor
     /// has open: `watch_eq`.
     watched: AtomicU32,
+    // Whose sound the editor has beside its own: `stand_beside`.
+    beside: AtomicU64,
     written: AtomicU64,
     rate: AtomicU32,
     // For a plugin whose latency follows its settings
@@ -339,6 +341,7 @@ impl Default for Scope {
             keyed: OnceLock::new(),
             key: Default::default(),
             watched: AtomicU32::new(0),
+            beside: AtomicU64::new(0),
             written: AtomicU64::new(0),
             rate: AtomicU32::new(0),
             wanted: AtomicU32::new(0),
@@ -449,6 +452,18 @@ impl Scope {
     pub fn watches_eq(&self, set: EqSet) -> bool {
         let open = self.watched.load(Ordering::Relaxed) >> set as u32 & 1 == 1;
         self.has_eq(set) && (open || set == EqSet::Main)
+    }
+
+    /// From the editor: the instance whose sound is drawn beside this
+    /// one's in an equaliser's picture, by the number links go by, or
+    /// nought for none. A way of looking and no setting: it stands for
+    /// as long as the plugin is open and is not saved.
+    pub fn stand_beside(&self, uid: u64) {
+        self.beside.store(uid, Ordering::Relaxed);
+    }
+
+    pub fn beside(&self) -> u64 {
+        self.beside.load(Ordering::Relaxed)
     }
 
     /// Where what goes either side of the equaliser `set` is written:

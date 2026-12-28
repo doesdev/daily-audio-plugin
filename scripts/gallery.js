@@ -919,6 +919,28 @@ export const SCENES = [
       ['away']
     ]
   },
+  // Another plugin's sound over this one, and lit where the two are
+  // about as loud; and the list it is chosen from.
+  {
+    name: 'eq-beside',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['tell', OTHERS.links],
+      ['sound', 0.3, 0.13, undefined, { beside: '1' }],
+      ['away']
+    ]
+  },
+  {
+    name: 'eq-beside-list',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['tell', OTHERS.links],
+      ['sound', 0.3, 0.13, undefined, { beside: '1' }],
+      ['click', { sel: '.kit-eq-words button', text: 'Another track' }]
+    ]
+  },
   // A tone being matched to what is on the sidechain: what is asked, and
   // the bands that come nearest, before they are placed. And then placed.
   ...['eq-tone', 'eq-toned'].map((name) => ({
