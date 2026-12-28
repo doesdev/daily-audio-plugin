@@ -290,8 +290,12 @@ test('any picture is seen closer by a box, by the wheel and by the keys',
       assert.false(await wholeShown(tab))
       const before = await words()
       assert.true(before.includes('50 Hz'))
+      // The picture is drawn again on the next frame, and says then
+      // whether it is seen closer.
       await tab.evaluate(`document.querySelector('${PICTURE}').dispatchEvent(
-        new PointerEvent('pointerup', { bubbles: true })) ?? true`)
+        new PointerEvent('pointerup', { bubbles: true })) &&
+        new Promise((resolve) => requestAnimationFrame(() =>
+          requestAnimationFrame(() => resolve(true))))`)
       assert.true(await wholeShown(tab))
       const closer = await words()
       assert.false(closer.includes('50 Hz') || closer.includes('10 kHz'))
