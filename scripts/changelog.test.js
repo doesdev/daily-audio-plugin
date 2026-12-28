@@ -1,6 +1,6 @@
 import test from 'mvt'
 import {
-  changes, entries, kitProblems, kitSince, pluginProblems, unwritten
+  changes, entries, kitProblems, pluginProblems, unwritten
 } from './changelog.js'
 
 const LOG = `# Echo
@@ -105,14 +105,24 @@ test('a release says what changed, and what the kit under it gained since', (ass
   assert.true(made.includes('A sidechain input.'))
   assert.false(made.includes('- The kit.'))
 
-  // A first release has everything the kit had by then.
-  assert.deepEqual(kitSince(KIT, undefined, '2026-11-25')
-    .map((entry) => entry.date), ['2026-11-25'])
+  // A first release has no version before it, so nothing in the kit
+  // changed under it: the whole of the kit's log is not its news, and
+  // is longer than a release's notes may be.
   const first = changes(LOG, KIT, '0.1.0')
   assert.true(first.includes('- First release.'))
-  assert.true(first.includes('- The kit.'))
-  assert.false(first.includes('sidechain'))
+  assert.false(first.includes('In the kit under it'))
+  assert.false(first.includes('- The kit.'))
   // A version the changelog does not have says nothing.
   assert.is(changes(LOG, KIT, '9.9.9'), '')
   assert.is(changes(null, null, '0.1.0'), '')
+})
+
+test('more of the kit than a release may hold is linked, not quoted', (assert) => {
+  const long = KIT.replace('- A sidechain input.',
+    `- A sidechain input.\n${'- One more thing.\n'.repeat(8000)}`)
+  const made = changes(LOG, long, '0.2.0')
+  assert.true(made.startsWith('## What changed in 0.2.0\n\n- Its tail'))
+  assert.true(made.length < 1000, `${made.length} characters`)
+  assert.true(made.includes('kit/CHANGELOG.md'))
+  assert.false(made.includes('- One more thing.'))
 })

@@ -113,22 +113,34 @@ export const kitSince = (kit, after, upTo) => entries(kit)
   .filter((entry) => DATE.test(entry.date ?? ''))
   .filter((entry) => (!after || entry.date > after) && entry.date <= upTo)
 
+// GitHub refuses a release whose notes are over 125,000 characters. A
+// plugin left alone for months may have more of the kit than that to
+// tell, and nobody reads it there: past this it is linked.
+const MOST_OF_THE_KIT = 60000
+const KIT_LOG = 'https://github.com/doesdev/daily-audio-plugin/blob/main/' +
+  'kit/CHANGELOG.md'
+
 // What a release says changed: the plugin's entry for `version`, and
-// what the kit under it gained since the version before. Empty for a
-// version the changelog does not have.
+// what the kit under it gained since the version before. A first
+// release has none before it, so nothing under it changed. Empty for
+// a version the changelog does not have.
 export const changes = (text, kit, version) => {
   const list = entries(text ?? '')
   const at = list.findIndex((entry) => entry.version === version)
   if (at < 0) return ''
   const [entry, before] = [list[at], list[at + 1]]
-  const under = kitSince(kit ?? '', before?.date, entry.date)
+  const under = before ? kitSince(kit ?? '', before.date, entry.date) : []
+  const told = under.map((day) => day.body).join('\n')
   return [
     `## What changed in ${version}`,
     '',
     entry.body,
     ...(under.length
       ? ['', '### In the kit under it', '',
-          under.map((day) => day.body).join('\n')]
+          told.length > MOST_OF_THE_KIT
+            ? `More than fits here since ${before.version}: [the kit's own ` +
+              `changelog](${KIT_LOG}) has all of it.`
+            : told]
       : [])
   ].join('\n')
 }
