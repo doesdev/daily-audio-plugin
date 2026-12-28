@@ -1,5 +1,9 @@
 # Tickler: what changed
 
+## 0.5.1 (2026-12-28)
+
+- Fixed: Tickler took so much of the room a host has for making plugins that it could bring the host down from inside a chain. It takes about a quarter of what it did, for the same sound.
+
 ## 0.5.0 (2026-12-27)
 
 - Tickler can keep time: Quench, on the Grid tab, cuts each pulse off by a clock, as often as you say or on a note of your song's tempo. When the pulses come is then the clock's, and how loud each one gets is how much of its note the track has. Two new presets show it.

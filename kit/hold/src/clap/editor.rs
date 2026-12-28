@@ -107,6 +107,10 @@ impl Shows for Shown {
         if !unsafe { set(self.plugin, &window) } {
             return Err(Refused::WouldNotShow);
         }
+        // It may have been let go of while it was put there.
+        if !self.is_open() {
+            return Err(Refused::NoEditor);
+        }
         // Some say no to this and are there to be seen all the same.
         if let Some(show) = self.ext().show {
             unsafe { show(self.plugin) };

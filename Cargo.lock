@@ -1183,13 +1183,15 @@ dependencies = [
 
 [[package]]
 name = "kit-chain"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "kit",
  "kit-clap",
  "kit-dsp",
  "kit-hold",
+ "kit-room",
  "kit-test",
+ "kit-valve",
  "kit-vst3",
  "kit-webui",
  "libloading",
@@ -1383,7 +1385,7 @@ dependencies = [
 
 [[package]]
 name = "kit-valve"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2493,7 +2495,7 @@ dependencies = [
 
 [[package]]
 name = "tickler"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -3065,7 +3067,7 @@ dependencies = [
 
 [[package]]
 name = "wound-bells"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "kit",
  "kit-clap",

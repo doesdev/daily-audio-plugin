@@ -60,6 +60,11 @@ macro_rules! suite {
         }
 
         #[test]
+        fn lives_on_a_small_stack() {
+            $crate::checks::lives_on_a_small_stack::<$plugin>(env!("CARGO_PKG_NAME"));
+        }
+
+        #[test]
         fn is_deterministic() {
             $crate::checks::is_deterministic::<$plugin>();
         }

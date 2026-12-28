@@ -463,8 +463,19 @@ impl Block<'_> {
     }
 }
 
+// A new plugin, off the stack. It is on it for a moment as it is made,
+// which is why this is never part of what calls it: one that holds
+// others makes them as it is prepared, each on what is left of the
+// host's stack, and all of them held there at once was more than a
+// host has.
+#[inline(never)]
+fn made<P: Plugin>() -> Box<P> {
+    Box::new(P::new())
+}
+
 pub struct Runner<P: Plugin> {
-    plugin: P,
+    // Off the stack: see `made`.
+    plugin: Box<P>,
     rate: f32,
     max: usize,
     ins: Vec<Vec<f32>>,
@@ -595,6 +606,24 @@ pub fn source(input: &[Vec<f32>], main: usize, ch: usize) -> Option<&Vec<f32>> {
     }
 }
 
+/// The loudest a sample that comes in is taken to mean anything: 120 dB
+/// over full scale.
+const LOUDEST: f32 = 1e6;
+
+// Not so of what is no number.
+fn is_sound(x: f32) -> bool {
+    x.abs() <= LOUDEST
+}
+
+// Has silence in place of every sample that is no number, or is past
+// all sense. One of them, from whatever plays before this, would stay
+// for good in all that remembers what it heard.
+fn only_sound(buf: &mut [f32]) {
+    for x in buf {
+        *x = if is_sound(*x) { *x } else { 0.0 };
+    }
+}
+
 // Swaps each block with what was put in its ring as long ago as the
 // ring is long.
 fn swap<T>(rings: &mut [Vec<T>], blocks: &mut [Vec<T>], from: usize, n: usize) {
@@ -621,7 +650,7 @@ impl<P: Plugin> Runner<P> {
     /// with it (`Desk::common`), where it has a side that does.
     pub fn joined(rate: f32, max_block: usize, common: Option<&crate::Common>) -> Self {
         let max = max_block.max(1);
-        let mut plugin = P::new();
+        let mut plugin = made::<P>();
         if let Some(common) = common {
             plugin.join(common);
         }
@@ -1017,8 +1046,12 @@ impl<P: Plugin> Runner<P> {
             let n = (frames - start).min(self.max);
             for (ch, (fine, buf)) in self.fine.iter_mut().zip(&mut self.ins).enumerate() {
                 read(ch, start, &mut fine[..n]);
-                for (single, x) in buf[..n].iter_mut().zip(&fine[..n]) {
+                for (single, x) in buf[..n].iter_mut().zip(&mut fine[..n]) {
                     *single = *x as f32;
+                    // The one goes out with the other's change in it.
+                    if !is_sound(*single) {
+                        *x = 0.0;
+                    }
                 }
             }
             let main = self.ins.len();
@@ -1073,6 +1106,9 @@ impl<P: Plugin> Runner<P> {
         send: &mut impl FnMut(Event),
     ) {
         let last = start + n >= frames;
+        self.ins
+            .iter_mut()
+            .for_each(|buf| only_sound(&mut buf[..n]));
         self.outs.iter_mut().for_each(|buf| buf[..n].fill(0.0));
 
         self.piece.clear();
@@ -1127,6 +1163,10 @@ impl<P: Plugin> Runner<P> {
             );
             post.level(n, &self.params, &mut self.keys, width);
         }
+        // Once all of it is there: another plugin may have sent it.
+        self.keys
+            .iter_mut()
+            .for_each(|buf| only_sound(&mut buf[..n]));
         // Notes played to an effect are for its sidechain alone.
         if !Spec::of::<P>().info.midi_in {
             self.piece.clear();
@@ -1534,6 +1574,60 @@ mod tests {
         }
     }
 
+    // Each sample and all those before it, and its sidechain: once it
+    // has heard what is no number, that is all it ever gives.
+    struct Sums([f32; 2]);
+
+    impl Plugin for Sums {
+        const INFO: &'static Info = &Info {
+            name: "Sums",
+            clap_id: "dev.kit.sums",
+            midi_in: false,
+            midi_out: false,
+            ..*Double::INFO
+        };
+        const PARAMS: &'static [Param] = &[];
+        const METERS: &'static [Param] = &[];
+        const KEY_IN: u32 = 2;
+
+        fn new() -> Self {
+            Self([0.0; 2])
+        }
+
+        fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+        fn process(&mut self, block: &mut Block) {
+            for (ch, sum) in self.0.iter_mut().enumerate() {
+                let (input, key, output) = block.keyed_io(ch);
+                for (i, out) in output.iter_mut().enumerate() {
+                    *sum += input[i] + key[i];
+                    *out = *sum;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn what_is_no_number_never_reaches_a_plugin_from_its_input_or_its_sidechain() {
+        let bad = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 1e30];
+        for (bad, ch) in bad.into_iter().flat_map(|bad| [(bad, 0), (bad, 2)]) {
+            let mut sound = vec![vec![1.0f32; 40]; 4];
+            sound[ch][20] = bad;
+            // That one sample is silence, and the rest as they came.
+            let want = |i: usize| 2.0 * (i + 1) as f32 - f32::from(i >= 20);
+            let out = Runner::<Sums>::new(48_000.0, 16).render(&sound, 40, 40);
+            assert_eq!(out[0], (0..40).map(want).collect::<Vec<_>>(), "{bad} {ch}");
+
+            let fine: Vec<Vec<f64>> = sound
+                .iter()
+                .map(|ch| ch.iter().map(|x| f64::from(*x)).collect())
+                .collect();
+            let out = Runner::<Sums>::new(48_000.0, 16).render_fine(&fine, 40, 40);
+            let want = (0..40).map(|i| f64::from(want(i))).collect::<Vec<_>>();
+            assert_eq!(out[0], want, "{bad} {ch} in doubles");
+        }
+    }
+
     #[test]
     fn a_later_piece_is_told_a_later_time_and_a_rate_as_it_runs() {
         let at = Transport {
@@ -1725,6 +1819,40 @@ mod tests {
                 assert_eq!(out[0][i], ramp[0][i - late as usize], "sample {i}");
             }
         }
+    }
+
+    // An eighth of a megabyte, which says how far down the stack it was
+    // made ready.
+    struct Large([f32; 1 << 15]);
+
+    fn here() -> usize {
+        let on_the_stack = 0u8;
+        std::hint::black_box(&raw const on_the_stack) as usize
+    }
+
+    impl Plugin for Large {
+        const INFO: &'static Info = Double::INFO;
+        const PARAMS: &'static [Param] = &[crate::bypass(0)];
+
+        fn new() -> Self {
+            Self([0.0; 1 << 15])
+        }
+
+        fn prepare(&mut self, _rate: f32, _max_block: usize) {
+            self.0[0] = f32::from_bits(here() as u32);
+        }
+
+        fn process(&mut self, _block: &mut Block) {}
+    }
+
+    // One that holds others makes them in its `prepare`, on what is left
+    // of the host's stack.
+    #[test]
+    fn a_large_plugin_is_off_the_stack_by_the_time_it_is_made_ready() {
+        let runner = Runner::<Large>::new(48_000.0, 64);
+        let deep = (here() as u32).wrapping_sub(runner.plugin.0[0].to_bits());
+        assert!(deep < 16 * 1024, "{deep} bytes down");
+        assert!(size_of::<Runner<Large>>() < 4096, "it is moved whole");
     }
 
     // A sound no single can hold: every sample has more to it than a

@@ -1,5 +1,9 @@
 # Wound Bells: what changed
 
+## 0.6.1 (2026-12-28)
+
+- Takes less of the room a host has for making plugins, for the same sound, so there is more to spare inside a chain.
+
 ## 0.6.0 (2026-12-27)
 
 - Strike a sound of your own. Let go of a file anywhere on the window, or press Sound to choose one, and each key strikes that: up to twenty-four overtones of it, each as loud and as long as it was. The core bends them all, so a hard strike starts sharp and settles, and a loud note pulls the rest up with it. The new Own pill goes between it and the bodies.

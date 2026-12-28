@@ -104,23 +104,38 @@ pub fn tube_curve(x: f32, grid: f32, stage: usize) -> f32 {
 // down (`docs/quality.md`, "Doubles").
 #[inline]
 fn curve(x: f64, grid: f64, stage: usize) -> f64 {
-    let x = match cutoff(stage) {
+    curve_and_slope(x, grid, stage).0
+}
+
+// The curve at `x` and how steep it is there. The slope comes of what
+// the curve has worked out already, so finding the feedback's answer
+// reads the curve once a turn and not twice.
+#[inline]
+fn curve_and_slope(x: f64, grid: f64, stage: usize) -> (f64, f64) {
+    let (x, steep) = match cutoff(stage) {
         Some(far) => {
             let far = far as f64;
             let up = (1.0 + x / far).max(0.0);
-            far / 1.5 * (up * up.sqrt() - 1.0)
+            let root = up.sqrt();
+            (far / 1.5 * (up * root - 1.0), root)
         }
-        None => x,
+        None => (x, 1.0),
     };
     let soft = x.tanh();
+    let soft_slope = 1.0 - soft * soft;
     if x <= 0.0 || grid <= 0.0 {
-        return soft;
+        return (soft, soft_slope * steep);
     }
     // The grid conducting: the same rise, and a ceiling that comes
     // down from 1 to two thirds as it hardens.
     let ceiling = 1.0 - grid / 3.0;
-    let hard = ceiling * (x / ceiling).tanh();
-    soft + (hard - soft) * grid
+    let bent = (x / ceiling).tanh();
+    let hard = ceiling * bent;
+    let hard_slope = 1.0 - bent * bent;
+    (
+        soft + (hard - soft) * grid,
+        (soft_slope + (hard_slope - soft_slope) * grid) * steep,
+    )
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -147,7 +162,7 @@ pub struct Tube {
     top_pole: Option<f32>,
     // What takes off the offset the curve leaves.
     coupling: Coupling,
-    // How many times the feedback's answer is looked for again.
+    // How many times the feedback's answer is looked for again, at most.
     turns: u8,
 }
 
@@ -161,6 +176,8 @@ const CONDUCTS: f32 = 0.5;
 /// playing, and when rendering, where time is not short.
 pub const PLAYING_TURNS: u8 = 3;
 pub const RENDERING_TURNS: u8 = 8;
+/// How little a turn moves the feedback's answer once it is found.
+const FOUND: f64 = 1e-9;
 /// How much of itself a fully unbypassed cathode feeds back: 12 dB.
 const LOOP: f32 = 3.0;
 
@@ -272,9 +289,14 @@ impl Tube {
         let mut y = self.last;
         for _ in 0..self.turns {
             let at = given - back * y;
-            let here = curve(at, grid, stage);
-            let slope = (curve(at + 1e-3, grid, stage) - here) * 1e3;
-            y -= (here - floor - y) / (-back * slope - 1.0);
+            let (here, slope) = curve_and_slope(at, grid, stage);
+            let off = (here - floor - y) / (-back * slope - 1.0);
+            y -= off;
+            // Each turn squares how far off it is, so the next would
+            // move it by less than the numbers can say.
+            if off.abs() < FOUND {
+                break;
+            }
         }
         self.last = y.clamp(-2.0, 2.0);
         self.last as f32
@@ -404,6 +426,51 @@ mod tests {
         sag: 0.0,
         glow: 0.0,
     };
+
+    #[test]
+    fn the_slope_the_feedback_s_answer_is_found_by_is_the_curve_s_own() {
+        for stage in [TRIODE, STRAPPED, PENTODE] {
+            for grid in [0.0, 0.3, 1.0] {
+                for k in -80..80 {
+                    // Never at the joins, where there is none.
+                    let x = k as f64 * 0.1 + 0.03;
+                    let d = 1e-5;
+                    let (here, slope) = curve_and_slope(x, grid, stage);
+                    let (over, under) = (curve(x + d, grid, stage), curve(x - d, grid, stage));
+                    let want = (over - under) / (2.0 * d);
+                    assert_eq!(here, curve(x, grid, stage));
+                    assert!((slope - want).abs() < 1e-6, "{stage} {grid} {x}: {slope}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_feedback_s_answer_is_where_what_goes_in_and_what_comes_out_agree() {
+        // As it is run: at a high rate, so each answer is near the last.
+        let hard = TubeShape {
+            stage: STRAPPED,
+            bias: 1.0,
+            grid: 1.0,
+            feedback: 1.0,
+            ..TubeShape::default()
+        };
+        for (turns, most) in [(PLAYING_TURNS, 1e-6), (RENDERING_TURNS, 1e-12)] {
+            let mut tube = Tube::new(768_000.0);
+            tube.set(hard);
+            tube.turns(turns);
+            let mut worst = 0.0f64;
+            for i in 0..20_000 {
+                let a = 4.0 * (i as f32 * std::f32::consts::TAU * 1_000.0 / 768_000.0).sin();
+                tube.bend(a, 1.0);
+                let back = LOOP as f64;
+                let at = a as f64 * (1.0 + back) + 1.0 - back * tube.last;
+                let made = curve(at, 1.0, STRAPPED) - curve(1.0, 1.0, STRAPPED);
+                worst = worst.max((made - tube.last).abs());
+            }
+            assert!(worst < most, "{turns} turns: off by {worst}");
+        }
+    }
 
     #[test]
     fn what_comes_out_stands_on_nought_however_the_valve_is_set() {

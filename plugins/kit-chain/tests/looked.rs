@@ -218,3 +218,22 @@ fn one_that_is_never_to_be_copied_is_not() {
     let why = said["trouble"].as_str().unwrap();
     assert!(why.contains("Old Faithful"), "{why}");
 }
+
+// A host's own thread has a megabyte on Windows, of which the host has
+// used some, and each plugin in the chain is made on what is left. A
+// chain that took more than half of it for itself went down in the
+// first large plugin it copied.
+#[test]
+fn a_chain_is_made_and_copied_on_a_quarter_of_a_hosts_stack() {
+    let ran = std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(|| {
+            let (mut open, chain) = opened(json!({}));
+            at_the_step(&mut open, &chain);
+            let (values, sound) = (open.values(), [0.1f32; 600]);
+            tried(&mut open, &chain, &values, [&sound, &sound]).is_some()
+        })
+        .expect("a thread to run it on")
+        .join();
+    assert!(ran.unwrap(), "it was not copied");
+}

@@ -53,7 +53,9 @@ pub struct KitValve {
     // Whether what a render at Best gets is what is played, as that
     // setting stood then.
     played: bool,
-    valves: [Oversampled<Tube>; 2],
+    // On the heap: each is 20 KB, and is made on a stack that is the
+    // host's.
+    valves: [Box<Oversampled<Tube>>; 2],
     needs: [Need; 2],
     // What the valve is mixed with waits as long as the valve is late.
     waiting: [Delay; 2],
@@ -158,7 +160,9 @@ impl Plugin for KitValve {
             rendering: false,
             soon: false,
             played: false,
-            valves: std::array::from_fn(|_| Oversampled::new(rate, false, Tube::new(rate))),
+            valves: std::array::from_fn(|_| {
+                Box::new(Oversampled::new(rate, false, Tube::new(rate)))
+            }),
             needs: [Need::new(rate); 2],
             waiting: std::array::from_fn(|_| Delay::new(1)),
             bands: Bands::new(rate, 0),
@@ -198,11 +202,11 @@ impl Plugin for KitValve {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
         self.valves = std::array::from_fn(|_| {
-            Oversampled::new(
+            Box::new(Oversampled::new(
                 rate,
                 Filters::of(self.rendering || self.played, self.soon),
                 Tube::new(rate),
-            )
+            ))
         });
         self.needs = [Need::new(rate); 2];
         let late = self.valves[0].delay();

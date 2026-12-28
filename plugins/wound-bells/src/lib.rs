@@ -454,7 +454,9 @@ pub struct WoundBells {
     // last started: what the filters were made for.
     render: usize,
     played: usize,
-    bank: Oversampled<Bank>,
+    // On the heap: it is large, and is made on a stack that is the
+    // host's.
+    bank: Box<Oversampled<Bank>>,
     // The rate Auto runs at, and the settings it was worked out from.
     auto: usize,
     auto_for: Option<(usize, [u32; 4])>,
@@ -820,7 +822,7 @@ impl Plugin for WoundBells {
             soon: false,
             render: 0,
             played: 0,
-            bank: Oversampled::new(48_000.0, false, Bank::new(48_000.0)),
+            bank: Box::new(Oversampled::new(48_000.0, false, Bank::new(48_000.0))),
             auto: 0,
             auto_for: None,
             voices: [Voice::default(); VOICES],
@@ -855,7 +857,7 @@ impl Plugin for WoundBells {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
         let steep = kit::takes_best(self.render, self.rendering, self.played);
-        self.bank = Oversampled::new(
+        *self.bank = Oversampled::new(
             rate,
             Filters::of(steep, self.soon && !self.rendering),
             Bank::new(rate),

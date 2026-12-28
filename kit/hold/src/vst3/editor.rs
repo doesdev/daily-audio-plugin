@@ -113,6 +113,12 @@ impl Shows for Shown {
         if unsafe { view.attached(window, kind) } != kResultOk {
             return Err(Refused::WouldNotShow);
         }
+        // It may have been let go of while it was put there, when it was
+        // in no window yet to be taken from.
+        if !self.is_open() {
+            unsafe { view.removed() };
+            return Err(Refused::NoEditor);
+        }
         self.is_in.set(true);
         // Some know how large they are only once they are in a window,
         // and say so only when they are asked.
