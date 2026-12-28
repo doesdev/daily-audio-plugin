@@ -2,10 +2,11 @@
 //! see it: what goes to the side and what it says back. What is read of
 //! one is `kit_dsp::likeness`'s to keep, and its own tests hold it.
 
-use kit::{Desk, Keep, Param, Plugin, Shared, Spec, state};
+use kit::{Desk, Keep, Param, Parts, Plugin, Runner, Shared, Spec, Transport, state};
 use kit_dsp::{Decay, Reverb, Room, Shape};
 use kit_probe::pictures::packed;
-use kit_room::{DECAY, KitRoom, TIMES};
+use kit_room::side::{ROOMS, Rooms};
+use kit_room::{DECAY, ECHOES, KitRoom, SHAPE, TIMES};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -88,13 +89,11 @@ fn a_recorded_room_comes_back_as_what_to_set() {
     let open = open();
     open.tell(json!({"take": {"name": "Hall", "channels": 2, "data": recorded(&hall(), 3.0)}}));
     let busy = open.next();
-    assert_eq!(
-        (&busy["busy"], &busy["now"]),
-        (&json!("Hall"), &Value::Null)
-    );
+    assert_eq!((&busy["busy"], &busy["at"]), (&json!("Hall"), &Value::Null));
     let came = open.next();
     assert_eq!((&came["took"], &came["busy"]), (&json!(true), &Value::Null));
-    let now = &came["now"];
+    assert_eq!(came["at"], 0);
+    let now = &came["rooms"][0];
     assert_eq!(now["name"], "Hall");
     assert!((now["size"].as_f64().unwrap() - 80.0).abs() < 16.0, "{now}");
     let points = now["points"].as_array().unwrap();
@@ -110,12 +109,208 @@ fn a_recorded_room_comes_back_as_what_to_set() {
     assert!(now["rung"].as_array().unwrap().len() > 20);
     assert!(now["loud"].as_array().unwrap().len() > 20);
 
+    // And what follows its own echoes, in the same terms.
+    let after = &now["echoed"];
+    assert_eq!(after["points"].as_array().unwrap().len(), TIMES);
+    assert!(after["out"].as_f64().unwrap() < 0.08, "{now}");
+    assert!((25.0..=120.0).contains(&after["size"].as_f64().unwrap()));
+    // How loud they are, a thousandth of a second at a time.
+    let heard = after["heard"].as_array().unwrap();
+    assert!((20..=200).contains(&heard.len()), "{}", heard.len());
+    let most = heard.iter().map(|x| x.as_i64().unwrap()).max();
+    assert_eq!(most, Some(0));
+
     // An editor opened later is told of it, and not to set it again.
     open.tell(json!({}));
     let again = open.next();
-    assert_eq!((&again["took"], &again["now"]), (&json!(false), now));
+    assert_eq!((&again["took"], &again["at"]), (&json!(false), &json!(0)));
+    assert_eq!(&again["rooms"][0], now);
+    // Let go of, it is still there for an undo to come back to.
     open.tell(json!({"drop": true}));
-    assert_eq!(open.next()["now"], Value::Null);
+    let gone = open.next();
+    assert_eq!((&gone["at"], &gone["rooms"][0]), (&Value::Null, now));
+}
+
+// The echoes the audio thread would play from what is kept now.
+fn built(parts: &Parts) -> Rooms {
+    let built = KitRoom::build(parts).expect("always something");
+    *built.downcast::<Rooms>().expect("the rooms")
+}
+
+fn uses(open: &Open, which: usize) {
+    let list = &KitRoom::PARAMS[ECHOES];
+    open.shared.set(ECHOES, list.normalized(which as f64));
+}
+
+#[test]
+fn a_song_opened_again_has_the_echoes_it_was_saved_with() {
+    let open = open();
+    open.tell(json!({"take": {"name": "Hall", "channels": 2, "data": recorded(&hall(), 3.0)}}));
+    open.next();
+    open.next();
+    uses(&open, 1);
+    let echoes = built(&open.keep.parts());
+    let first = echoes.of(1).expect("the first").clone();
+    assert!(first.sides()[0].len() > 1000);
+    let saved = state::save(&open.spec, &open.shared, &open.keep);
+    // Some forty thousand bytes, and not the recording.
+    assert!(saved.len() < 60_000, "{}", saved.len());
+
+    let again = self::open();
+    let loaded = state::load(&again.spec, KitRoom::adopt, &saved).unwrap();
+    state::take(&again.shared, &again.keep, loaded);
+    assert_eq!(built(&again.keep.parts()).of(1), Some(&first));
+    again.tell(json!({}));
+    let said = again.next();
+    assert_eq!((&said["at"], &said["took"]), (&json!(0), &json!(false)));
+    assert_eq!(said["rooms"][0]["name"], "Hall");
+}
+
+#[test]
+fn another_recording_leaves_the_one_in_use_for_an_undo() {
+    let open = open();
+    let data = recorded(&hall(), 1.5);
+    let mut last = Vec::new();
+    for turn in 0..ROOMS + 2 {
+        let name = format!("Room {turn}");
+        open.tell(json!({"take": {"name": name, "channels": 2, "data": data}}));
+        open.next();
+        let said = open.next();
+        let at = said["at"].as_u64().unwrap() as usize;
+        assert_eq!(said["rooms"][at]["name"], name.as_str());
+        // The three before it are where they were.
+        for (was, at) in last.iter().rev().take(ROOMS - 1) {
+            let name: &String = was;
+            let at: usize = *at;
+            assert_eq!(said["rooms"][at]["name"], name.as_str(), "{said}");
+        }
+        uses(&open, at + 1);
+        last.push((name, at));
+    }
+    // One gone back to is not the next to go.
+    let kept = last[last.len() - 3].1;
+    uses(&open, kept + 1);
+    for _ in 0..ROOMS {
+        open.tell(json!({"take": {"name": "New", "channels": 2, "data": data}}));
+        open.next();
+        assert_ne!(open.next()["at"], kept);
+    }
+}
+
+#[test]
+fn a_preset_brings_its_echoes_and_an_undo_has_the_old_ones_back() {
+    let theirs = open();
+    theirs.tell(json!({"take": {"name": "Hall", "channels": 2, "data": recorded(&hall(), 1.5)}}));
+    theirs.next();
+    theirs.next();
+    // One it does not play is no part of a preset.
+    let carried = || theirs.spec.carried(&theirs.desk.reach().kept().unwrap());
+    assert_eq!(carried(), None);
+    theirs.tell(json!({"take": {"name": "Other", "channels": 2, "data": recorded(&hall(), 1.0)}}));
+    theirs.next();
+    theirs.next();
+    uses(&theirs, 1);
+    let carried = carried().expect("the one it plays");
+    assert_eq!(theirs.spec.carried_words(&theirs.keep.parts()), "Hall");
+    assert!(carried.get("echoes-1").is_some() && carried.get("echoes-2").is_none());
+    // A preset's file is asked again what it carries when it is loaded.
+    assert_eq!(theirs.spec.carried(&carried), Some(carried.clone()));
+
+    let open = open();
+    let small = Room {
+        size: 0.4,
+        ..hall()
+    };
+    open.tell(json!({"take": {"name": "Mine", "channels": 2, "data": recorded(&small, 1.5)}}));
+    open.next();
+    open.next();
+    let mine = built(&open.keep.parts());
+    assert!(open.desk.reach().give(&carried));
+    let said = open.next();
+    let given = &said["given"];
+    assert_eq!(built(&open.keep.parts()), mine, "nothing is put yet");
+    for (which, name) in [("after", "Hall"), ("before", "Mine"), ("after", "Hall")] {
+        open.tell(json!({"lay": given[which]}));
+        assert_eq!(open.next()["rooms"][0]["name"], name);
+        let now = built(&open.keep.parts());
+        assert_eq!(now == mine, which == "before");
+    }
+    // One nobody was given is no harm.
+    open.tell(json!({"lay": "99"}));
+    assert_eq!(open.next()["rooms"][0]["name"], "Hall");
+}
+
+#[test]
+fn what_is_spoiled_in_a_song_is_no_echoes_and_no_harm() {
+    let whole = {
+        let open = open();
+        open.tell(json!({"take": {"name": "Hall", "channels": 2, "data": recorded(&hall(), 1.5)}}));
+        open.next();
+        open.next();
+        open.keep.get("echoes-1").unwrap()
+    };
+    for cut in [0, 3, 10, whole.len() / 2, whole.len() - 1] {
+        let mut parts = Parts::new();
+        parts.put("echoes-1", &whole[..cut]);
+        assert_eq!(built(&parts).of(1), None, "{cut}");
+    }
+    let mut parts = Parts::new();
+    parts.put("echoes-3", &whole);
+    assert!(built(&parts).of(3).is_some() && built(&parts).of(1).is_none());
+    assert_eq!(built(&parts).of(0), None);
+    assert_eq!(built(&parts).of(99), None);
+}
+
+#[test]
+fn the_setting_plays_them_and_a_shape_has_its_walls_instead() {
+    let open = open();
+    open.tell(json!({"take": {"name": "Hall", "channels": 2, "data": recorded(&hall(), 1.5)}}));
+    open.next();
+    open.next();
+    let echoes = built(&open.keep.parts()).of(1).unwrap().clone();
+    let list = |index: usize, which: f64| KitRoom::PARAMS[index].normalized(which);
+    // A click, wet alone, a hundredth of a second of what comes back,
+    // which is before the room itself has begun.
+    let heard = |which: f64, shape: f64| -> Vec<f32> {
+        let mut runner = Runner::<KitRoom>::new(RATE, 480);
+        runner.keep(open.keep.clone());
+        runner.params[ECHOES] = list(ECHOES, which);
+        runner.params[SHAPE] = list(SHAPE, shape);
+        runner.params[kit_room::MIX] = list(kit_room::MIX, 100.0);
+        runner.settle();
+        let mut out = Vec::new();
+        runner.run(
+            480,
+            Transport::default(),
+            |_, s, into| {
+                into.fill(0.0);
+                if s == 0 {
+                    into[0] = 1.0;
+                }
+            },
+            |ch, _, from| {
+                if ch == 0 {
+                    out.extend_from_slice(from);
+                }
+            },
+            |_| {},
+        );
+        out
+    };
+    let played = heard(1.0, 0.0);
+    let off = played
+        .iter()
+        .zip(echoes.sides()[0])
+        .fold(0.0f32, |most, (a, b)| most.max((a - b).abs()));
+    assert!(off < 1e-5, "{off}");
+    let quiet = |out: &[f32]| out.iter().all(|x| x.abs() < 1e-9);
+    assert!(quiet(&heard(0.0, 0.0)));
+    // An empty place is none.
+    assert!(quiet(&heard(2.0, 0.0)));
+    // A plan of ours has walls of its own, and these stand aside.
+    let walled = heard(1.0, 1.0);
+    let plain = heard(0.0, 1.0);
+    assert_eq!(walled, plain);
 }
 
 #[test]
@@ -123,7 +318,7 @@ fn what_is_no_room_is_said_in_words_and_changes_nothing() {
     let open = open();
     open.tell(json!({"take": {"name": "Hall", "channels": 2, "data": recorded(&hall(), 3.0)}}));
     open.next();
-    let was = open.next()["now"].take();
+    let was = open.next()["rooms"].take();
     let hum: Vec<u8> = (0..2 * RATE as usize)
         .flat_map(|i| (((i as f32 * 0.05).sin() * 9_000.0) as i16).to_le_bytes())
         .collect();
@@ -138,8 +333,8 @@ fn what_is_no_room_is_said_in_words_and_changes_nothing() {
         let said = open.next();
         assert!(said["trouble"].is_string(), "{what}: {said}");
         assert_eq!(
-            (&said["took"], &said["now"]),
-            (&json!(false), &was),
+            (&said["took"], &said["rooms"], &said["at"]),
+            (&json!(false), &was, &json!(0)),
             "{what}"
         );
     }
@@ -153,7 +348,9 @@ fn one_let_go_of_while_another_is_read_is_the_one_that_counts() {
         open.tell(json!({"take": {"name": name, "channels": 2, "data": data}}));
         assert_eq!(open.next()["busy"], name);
     }
-    assert_eq!(open.next()["now"]["name"], "Three");
+    let said = open.next();
+    assert_eq!(said["rooms"][0]["name"], "Three");
+    assert_eq!(said["rooms"][1], Value::Null);
     std::thread::sleep(Duration::from_millis(200));
     assert_eq!(open.desk.reach().said(), None);
 }
@@ -264,4 +461,22 @@ fn what_the_manual_shows() {
     open.tell(json!({"take": {"name": "Stone room", "channels": 2, "data": stone_room()}}));
     open.next();
     println!("TOLD {}", open.next());
+}
+
+#[test]
+fn an_undo_of_a_match_has_the_places_as_they_stood() {
+    let open = open();
+    open.tell(json!({}));
+    let empty = open.next()["stands"].take();
+    open.tell(json!({"take": {"name": "Hall", "channels": 2, "data": recorded(&hall(), 1.5)}}));
+    open.next();
+    let full = open.next()["stands"].take();
+    assert_ne!(empty, full);
+    open.tell(json!({"lay": empty}));
+    let back = open.next();
+    assert_eq!((&back["stands"], &back["at"]), (&empty, &Value::Null));
+    assert_eq!(back["rooms"], json!([null, null, null, null]));
+    open.tell(json!({"lay": full}));
+    let again = open.next();
+    assert_eq!((&again["stands"], &again["at"]), (&full, &json!(0)));
 }

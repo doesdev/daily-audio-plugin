@@ -15,6 +15,7 @@
 //! Whoever asks can have it stop (`likeness_while`), as a plugin that is
 //! closed must.
 
+use crate::echoes::{Between, ECHOES_LONGEST_S, ECHOES_RATE, FirstEchoes, TONES, tone_hz};
 use crate::reverb::SIZE;
 use crate::{Decay, Fft, PREDELAY_MS, Point, Reverb, Room, Shape};
 
@@ -92,6 +93,20 @@ pub struct Likeness {
     pub loud: Vec<Loud>,
     /// How far our times are from those read, on average, as a share.
     pub out: f32,
+    /// The same room begun with the recording's own first echoes.
+    pub echoed: Echoed,
+}
+
+/// The recording's own first echoes, and a room of ours to follow them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Echoed {
+    /// For `Reverb::set_echoes`. They begin as long after the sound as
+    /// they did there, so there is no predelay to go with them.
+    pub echoes: FirstEchoes,
+    pub room: Room,
+    /// How far the times of the two together are from those read, on
+    /// average, as a share.
+    pub out: f32,
 }
 
 /// Why a sound is not a room.
@@ -151,7 +166,11 @@ impl Heard {
     // `skip` leaves out the first arrival, which is the sound itself and
     // not the room.
     fn of(sides: [&[f32]; 2], rate: f64, skip: bool) -> Option<Self> {
-        let from = arrival(&sides)?;
+        Self::from(sides, arrival(&sides)?, rate, skip)
+    }
+
+    // The same, with where it begins known.
+    fn from(sides: [&[f32]; 2], from: usize, rate: f64, skip: bool) -> Option<Self> {
         let most = (LONGEST_S as f64 * rate) as usize;
         let sides = sides.map(|side| side[from..].iter().take(most).copied().collect::<Vec<_>>());
         let len = sides[0].len();
@@ -625,7 +644,7 @@ pub fn likeness_while(
     // out by what it came to.
     let longest = asked.iter().fold(0.0f64, |most, (_, secs)| most.max(*secs));
     let secs = (0.8 * longest).clamp(0.6, LONGEST_S as f64) as f32;
-    let mut points = asked;
+    let mut points = asked.clone();
     let mut found = None;
     for turn in 0..3 {
         let heard = rung(&room, rate, secs);
@@ -643,12 +662,7 @@ pub fn likeness_while(
         if turn == 2 || out < 0.01 {
             break;
         }
-        for (hz, secs) in &mut points {
-            // Of the pitches within half an octave of the point.
-            let near = both.iter().filter(|(at, _)| (at / *hz).log2().abs() < 0.5);
-            let (sum, n) = near.fold((0.0, 0.0), |(sum, n), (_, off)| (sum + off, n + 1.0));
-            *secs *= (sum / f64::max(n, 1.0)).clamp(-0.5, 0.5).exp();
-        }
+        mend(&mut points, &both);
         room = with(&room, &points);
     }
     let (out, room, ours) = found.ok_or(Unlike::NotARoom)?;
@@ -661,6 +675,12 @@ pub fn likeness_while(
         ours: db(b.energy / ours_most).max(-120.0) as f32,
     });
     let apart_ms = 1000.0 * (first.begins - begins);
+    let base = Room {
+        distance: 1.0,
+        size: best.1.size.min(LARGEST),
+        ..best.1
+    };
+    let echoed = echoed(&theirs, &falls, &asked, &base, &wanted)?;
     Ok(Likeness {
         room,
         predelay_ms: apart_ms.clamp(0.0, PREDELAY_MS as f64) as f32,
@@ -674,7 +694,254 @@ pub fn likeness_while(
             .collect(),
         loud: loud.collect(),
         out: out as f32,
+        echoed,
     })
+}
+
+// Where the room that follows a recording's echoes is held to be as loud
+// as it was there: from here, in seconds after the first arrival, over
+// this share of the time the pitch takes to fall 60 dB.
+const FOLLOWS_S: f64 = 0.15;
+const FOLLOWS_FOR: f64 = 0.35;
+// How finely the gathering of a room is followed, in seconds, and over
+// how many of those either side ours is evened and theirs, whose echoes
+// have gaps between them.
+const GATHER_S: f64 = 0.002;
+const GATHER_OVER: (usize, usize) = (3, 10);
+// The pitches it is followed at.
+const GATHER_HZ: (f64, f64) = (200.0, 8000.0);
+// The echoes are let go of once less than this share of them is left,
+// and whatever is left is gone over this long at the very end.
+const LET_GO: f64 = 0.02;
+const AT_THE_END_S: f64 = 0.03;
+// Times this near on average are not tried a third time.
+const AS_NEAR: f64 = 0.06;
+// The largest our room is to follow echoes: larger, and it is still
+// gathering when the last of them has to go.
+const LARGEST: f32 = 1.2;
+
+// How much of a pitch there is where the room is to follow, over the
+// noise that the last of it is taken for.
+fn follows(band: &Band, secs: f64, until: f64) -> f64 {
+    let n = band.power.len();
+    let last = &band.power[n - (n / 10).max(1)..];
+    let noise = last.iter().sum::<f64>() / last.len() as f64;
+    let at = |secs: f64| ((secs / band.step) as usize).min(n);
+    let some = &band.power[at(FOLLOWS_S)..at(until.min(FOLLOWS_S + FOLLOWS_FOR * secs))];
+    let whole: f64 = some.iter().map(|p| p - noise).sum();
+    whole.max(0.0) * band.step
+}
+
+// How loud a room is moment by moment against the fall it settles to,
+// taken back to its start: about one from when it has. Its pitches
+// together, each evened.
+fn settling(heard: &Heard, times: &[(f64, f64)]) -> Vec<f64> {
+    let moments = (ECHOES_LONGEST_S as f64 / GATHER_S) as usize;
+    let mut sum = vec![0.0; moments];
+    let mut count = 0.0;
+    let end = heard.len as f64 / heard.rate;
+    for (hz, secs) in times {
+        if !(GATHER_HZ.0..=GATHER_HZ.1).contains(hz) {
+            continue;
+        }
+        let band = heard.band(*hz);
+        let falls = 6.0 * std::f64::consts::LN_10 / secs;
+        let until = end.min(FOLLOWS_S + FOLLOWS_FOR * secs);
+        let whole = ((-falls * FOLLOWS_S).exp() - (-falls * until).exp()) / falls;
+        let first = follows(&band, *secs, end) / whole;
+        if first <= 0.0 {
+            continue;
+        }
+        count += 1.0;
+        for (k, sum) in sum.iter_mut().enumerate() {
+            let at = k as f64 * GATHER_S;
+            let i = ((at / band.step) as usize).min(band.power.len() - 1);
+            *sum += band.power[i] / first * (falls * at).exp();
+        }
+    }
+    sum.iter().map(|sum| sum / f64::max(count, 1.0)).collect()
+}
+
+// `of` evened over `many` moments either side.
+fn evened(of: &[f64], many: usize) -> Vec<f64> {
+    (0..of.len())
+        .map(|k| {
+            let near = &of[k.saturating_sub(many)..(k + many + 1).min(of.len())];
+            near.iter().sum::<f64>() / near.len() as f64
+        })
+        .collect()
+}
+
+// How much of theirs ours stands for by each moment, 0 to 1 and never
+// less than a moment before. As much as ours has gathered, and where
+// theirs is louder yet than the fall it settles to, less.
+fn gathered(ours: &[f64], theirs: &[f64]) -> Vec<f64> {
+    let mut most = 0.0f64;
+    evened(ours, GATHER_OVER.0)
+        .iter()
+        .zip(evened(theirs, GATHER_OVER.1))
+        .map(|(ours, theirs)| {
+            most = most.max((ours / theirs.max(1.0)).min(1.0));
+            most
+        })
+        .collect()
+}
+
+// The first of `theirs` as it is kept: `gain` times as loud, without the
+// sound itself, and with as much of its power let go of as our room has
+// gathered by then.
+fn cut(theirs: &Heard, gathered: &[f64], gain: f64) -> [Vec<f32>; 2] {
+    let ends = gathered
+        .iter()
+        .position(|g| 1.0 - g < LET_GO)
+        .unwrap_or(gathered.len()) as f64
+        * GATHER_S;
+    let last = ends.min(theirs.len as f64 / theirs.rate);
+    let eased = |along: f64| {
+        let along = along.clamp(0.0, 1.0);
+        along * along * (3.0 - 2.0 * along)
+    };
+    let kept = |secs: f64| {
+        let at = secs / GATHER_S;
+        let k = (at as usize).min(gathered.len() - 1);
+        let next = gathered[(k + 1).min(gathered.len() - 1)];
+        let gathered = gathered[k] + (next - gathered[k]) * (at - k as f64).min(1.0);
+        let begun = eased(secs / ARRIVAL_S - 0.5);
+        begun * (1.0 - gathered).max(0.0).sqrt() * eased((last - secs) / AT_THE_END_S)
+    };
+    let between = Between::new(theirs.rate / ECHOES_RATE as f64);
+    let many = ((last * ECHOES_RATE as f64) as usize).max(2);
+    theirs.sides.each_ref().map(|side| {
+        let short: Vec<f32> = side
+            .iter()
+            .take(((last + 0.01) * theirs.rate) as usize + 64)
+            .enumerate()
+            .map(|(i, x)| (*x as f64 * gain * kept(i as f64 / theirs.rate)) as f32)
+            .collect();
+        (0..many).map(|n| between.at(&short, n)).collect()
+    })
+}
+
+// What a room of ours gives back for a click with these first echoes.
+fn rung_after(room: &Room, echoes: &FirstEchoes, rate: f32, secs: f32) -> [Vec<f32>; 2] {
+    let mut reverb = Reverb::new(rate).with_echoes();
+    reverb.set(room);
+    reverb.set_echoes(Some(echoes));
+    reverb.reset();
+    let (left, right) = (0..(rate * secs) as usize)
+        .map(|i| {
+            let click = if i == 0 { 1.0 } else { 0.0 };
+            reverb.next(click, click)
+        })
+        .unzip();
+    [left, right]
+}
+
+// The recording's own first echoes, and `base` made to follow them: as
+// loud at every pitch as what followed them there, and ringing as long.
+fn echoed(
+    theirs: &Heard,
+    falls: &[(f64, Fall)],
+    asked: &[(f64, f64)],
+    base: &Room,
+    wanted: &impl Fn() -> bool,
+) -> Result<Echoed, Unlike> {
+    let rate = theirs.rate as f32;
+    let times: Vec<(f64, f64)> = falls
+        .iter()
+        .filter_map(|(hz, fall)| Some((*hz, fall.secs?)))
+        .collect();
+    let longest = times.iter().fold(0.0f64, |most, (_, secs)| most.max(*secs));
+    let secs = (0.8 * longest).clamp(0.6, LONGEST_S as f64);
+    let end = secs.min(0.9 * theirs.len as f64 / theirs.rate);
+    let loud: Vec<f64> = times
+        .iter()
+        .map(|(hz, secs)| follows(&theirs.band(*hz), *secs, end))
+        .collect();
+    let their_settling = settling(theirs, &times);
+    let mut points = asked.to_vec();
+    let mut tone = [0.0f32; TONES];
+    let mut found: Option<Echoed> = None;
+    for turn in 0..3 {
+        if !wanted() {
+            return Err(Unlike::Stopped);
+        }
+        let room = with(base, &points);
+        // Our room by itself, with the tone it has so far.
+        let hear = |tone: &[f32; TONES]| {
+            let silent = FirstEchoes::new([vec![0.0; 2], vec![0.0; 2]], *tone)?;
+            let [left, right] = rung_after(&room, &silent, rate, secs as f32);
+            Heard::from([&left, &right], 0, theirs.rate, false)
+        };
+        let ours = hear(&tone).ok_or(Unlike::NotARoom)?;
+        // How much louder theirs is at each pitch where ours follows.
+        let louder: Vec<(f64, f64)> = times
+            .iter()
+            .zip(&loud)
+            .filter(|(_, loud)| **loud > 0.0)
+            .map(|((hz, secs), loud)| (*hz, db(*loud) - db(follows(&ours.band(*hz), *secs, end))))
+            .collect();
+        let near = |hz: f64| {
+            // Those within half an octave, or the nearest there is.
+            let away = |at: f64| (at / hz).log2().abs();
+            let least = louder
+                .iter()
+                .map(|(at, _)| away(*at))
+                .fold(f64::MAX, f64::min);
+            let some = louder.iter().filter(|(at, _)| away(*at) <= least.max(0.4));
+            let (sum, n) = some.fold((0.0, 0.0), |(sum, n), (_, db)| (sum + db, n + 1.0));
+            sum / f64::max(n, 1.0)
+        };
+        let off: [f64; TONES] = std::array::from_fn(|k| near(tone_hz(k) as f64));
+        // Down where a small room has few pitches of its own, one alone
+        // is a chance.
+        let off: [f64; TONES] = std::array::from_fn(|k| match k {
+            0..3 => 0.5 * off[k] + 0.25 * (off[k.max(1) - 1] + off[k + 1]),
+            _ => off[k],
+        });
+        // Ours is as loud as it ever is, and the echoes are what is
+        // turned up or down to go with it.
+        let middle = off[2..7].iter().sum::<f64>() / 5.0;
+        for (tone, off) in tone.iter_mut().zip(off) {
+            *tone += (off - middle) as f32;
+        }
+        let gain = 10f64.powf(-middle / 20.0);
+        let gathered = gathered(&settling(&ours, &times), &their_settling);
+        let sides = cut(theirs, &gathered, gain);
+        let echoes = FirstEchoes::new(sides, tone).ok_or(Unlike::NotARoom)?;
+        let [left, right] = rung_after(&room, &echoes, rate, secs as f32);
+        let both = Heard::from([&left, &right], 0, theirs.rate, false).ok_or(Unlike::NotARoom)?;
+        let both = both.falls(wanted).ok_or(Unlike::Stopped)?;
+        let apart: Vec<(f64, f64)> = falls
+            .iter()
+            .zip(&both)
+            .filter_map(|((hz, a), (_, b))| Some((*hz, (a.secs? / b.secs?).ln())))
+            .collect();
+        let out = apart.iter().map(|(_, off)| off.abs()).sum::<f64>() / apart.len().max(1) as f64;
+        // The first is by a tone that has not been listened to yet.
+        if turn == 1 || found.as_ref().is_none_or(|found| out < found.out as f64) {
+            found = Some(Echoed {
+                echoes,
+                room,
+                out: out as f32,
+            });
+        }
+        if turn == 1 && out < AS_NEAR {
+            break;
+        }
+        mend(&mut points, &apart);
+    }
+    found.ok_or(Unlike::NotARoom)
+}
+
+// Each point's time put right by how far out the pitches within half an
+// octave of it came.
+fn mend(points: &mut [(f64, f64)], apart: &[(f64, f64)]) {
+    for (hz, secs) in points {
+        let near = apart.iter().filter(|(at, _)| (at / *hz).log2().abs() < 0.5);
+        let (sum, n) = near.fold((0.0, 0.0), |(sum, n), (_, off)| (sum + off, n + 1.0));
+        *secs *= (sum / f64::max(n, 1.0)).clamp(-0.5, 0.5).exp();
+    }
 }
 
 #[cfg(test)]
@@ -747,6 +1014,271 @@ mod tests {
     const HALL: [f64; 9] = [2.8, 2.5, 2.3, 2.1, 2.0, 1.8, 1.4, 1.0, 0.7];
     const SMALL: [f64; 9] = [0.6, 0.5, 0.45, 0.4, 0.4, 0.38, 0.35, 0.3, 0.25];
     const CELLAR: [f64; 9] = [1.2, 2.4, 3.0, 2.0, 1.2, 0.9, 0.7, 0.5, 0.4];
+
+    // A box of a room, worked out from where each of its echoes seems to
+    // come from, wall behind wall: real echoes that thicken as a room's
+    // do, and none of ours. `keeps` is what a wall gives back in ten
+    // bands from 63 Hz up. Two ears a hand's breadth apart.
+    fn boxed(size: [f64; 3], keeps: [f64; 9], secs: f64) -> [Vec<f32>; 2] {
+        let rate = RATE as f64;
+        let len = (secs * rate) as usize;
+        let from = [0.31, 0.42, 0.37].map(|x: f64| x);
+        let ear = |k: usize| [0.68 + 0.1 / size[0] * (k as f64 - 0.5), 0.61, 0.45];
+        let far = 343.0 * secs;
+        let fft = len.next_power_of_two();
+        let plan = Fft::new(fft);
+        [0, 1].map(|side| {
+            let mut bands = vec![vec![0.0f64; fft]; 9];
+            let ear = ear(side);
+            // One way along each length: how far, and off how many walls.
+            let along: [Vec<(f64, i32)>; 3] = std::array::from_fn(|d| {
+                let most = (far / size[d] / 2.0) as i32 + 1;
+                (-most..=most)
+                    .flat_map(|n| {
+                        [1.0, -1.0].map(|way| {
+                            let x = 2.0 * n as f64 * size[d] + way * from[d] * size[d];
+                            let walls = if way > 0.0 {
+                                2 * n.abs()
+                            } else {
+                                (2 * n - 1).abs()
+                            };
+                            (x - ear[d] * size[d], walls)
+                        })
+                    })
+                    .collect()
+            });
+            for (x, a) in &along[0] {
+                for (y, b) in &along[1] {
+                    let flat = x * x + y * y;
+                    if flat > far * far {
+                        continue;
+                    }
+                    for (z, c) in &along[2] {
+                        let away = (flat + z * z).sqrt();
+                        let at = away / 343.0 * rate;
+                        let i = at as usize;
+                        if i + 1 >= len {
+                            continue;
+                        }
+                        let part = at - i as f64;
+                        for (band, keeps) in bands.iter_mut().zip(keeps) {
+                            let gain = keeps.powi(a + b + c) / away;
+                            band[i] += gain * (1.0 - part);
+                            band[i + 1] += gain * part;
+                        }
+                    }
+                }
+            }
+            let mut out = vec![0.0f32; len];
+            for (k, mut re) in bands.into_iter().enumerate() {
+                let hz = 63.0 * 2f64.powi(k as i32);
+                let mut im = vec![0.0; fft];
+                plan.run(&mut re, &mut im, false);
+                for i in 0..fft {
+                    let bin = i.min(fft - i) as f64;
+                    let away = (bin.max(0.1) * rate / fft as f64 / hz).log2();
+                    let away = match k {
+                        0 => away.max(0.0),
+                        8 => away.min(0.0),
+                        _ => away,
+                    };
+                    let much = (0.5 * std::f64::consts::PI * away.clamp(-1.0, 1.0))
+                        .cos()
+                        .powi(2);
+                    (re[i], im[i]) = (re[i] * much, im[i] * much);
+                }
+                plan.run(&mut re, &mut im, true);
+                for (out, x) in out.iter_mut().zip(re) {
+                    *out += (x / fft as f64) as f32;
+                }
+            }
+            out
+        })
+    }
+
+    const STONE: [f64; 9] = [0.97, 0.97, 0.965, 0.96, 0.955, 0.95, 0.94, 0.91, 0.86];
+    const OFFICE: [f64; 9] = [0.9, 0.88, 0.86, 0.85, 0.84, 0.83, 0.81, 0.78, 0.7];
+
+    // How far one is from the other in how loud it is, moment by moment
+    // and octave by octave, in dB: over the first `secs`.
+    fn unlike(theirs: &Heard, ours: &Heard, secs: f64) -> (f64, Vec<f64>) {
+        let edges: Vec<f64> = (0..)
+            .map(|k| 0.005 + 0.015 * k as f64)
+            .take_while(|t| *t < secs)
+            .collect();
+        let levels = |heard: &Heard| -> Vec<Vec<f64>> {
+            [125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0]
+                .iter()
+                .map(|hz| {
+                    let band = heard.band(*hz);
+                    let at = |t: f64| ((t / band.step) as usize).min(band.power.len());
+                    edges
+                        .windows(2)
+                        .map(|two| {
+                            db(band.power[at(two[0])..at(two[1])].iter().sum::<f64>() * band.step)
+                        })
+                        .collect()
+                })
+                .collect()
+        };
+        let (a, b) = (levels(theirs), levels(ours));
+        // As loud as each other in each octave all in all: that is for
+        // an equaliser and the Mix to say.
+        let apart: Vec<Vec<f64>> = a
+            .iter()
+            .zip(&b)
+            .map(|(a, b)| {
+                let apart = a.iter().zip(b).map(|(a, b)| a - b);
+                let mean = apart.clone().sum::<f64>() / a.len() as f64;
+                apart.map(|x| x - mean).collect()
+            })
+            .collect();
+        let all = apart.iter().flatten();
+        let off = (all.clone().map(|x| x * x).sum::<f64>() / all.count() as f64).sqrt();
+        let by_moment = (0..edges.len() - 1)
+            .map(|k| apart.iter().map(|octave| octave[k]).sum::<f64>() / apart.len() as f64)
+            .collect();
+        (off, by_moment)
+    }
+
+    #[test]
+    fn a_rooms_own_echoes_bring_it_nearer_than_settings_alone() {
+        // Moment by moment for the first four tenths of a second.
+        for (name, sound, most, by) in [
+            ("stone", boxed([9.3, 6.1, 3.7], STONE, 1.2), 3.5, 0.4),
+            ("office", boxed([5.2, 4.1, 2.6], OFFICE, 0.6), 3.5, 0.5),
+        ] {
+            let like = likened(&sound).unwrap();
+            let from = arrival(&[&sound[0], &sound[1]]).unwrap();
+            let heard = |[l, r]: &[Vec<f32>; 2], from, skip| {
+                Heard::from([l, r], from, RATE as f64, skip).unwrap()
+            };
+            let theirs = heard(&sound, from, true);
+            let Echoed { echoes, room, out } = &like.echoed;
+            let ours = heard(&rung_after(room, echoes, RATE, 1.0), 0, false);
+            let (alone, _) = unlike(&theirs, &heard(&settled(&like), 0, false), 0.4);
+            let (off, moments) = unlike(&theirs, &ours, 0.4);
+            assert!(off < most && off < by * alone, "{name}: {off} from {alone}");
+            // No dip and no bump where the one gives way to the other.
+            let furthest = moments.iter().fold(0.0f64, |a, x| a.max(x.abs()));
+            assert!(furthest < 4.5, "{name}: {moments:.1?}");
+            assert!(*out < 0.13, "{name}: times {out} out");
+        }
+    }
+
+    #[test]
+    fn the_first_echoes_are_the_recordings_own_and_the_sound_itself_is_not() {
+        let sound = boxed([9.3, 6.1, 3.7], STONE, 1.2);
+        let echoes = likened(&sound).unwrap().echoed.echoes;
+        let from = arrival(&[&sound[0], &sound[1]]).unwrap();
+        for (kept, side) in echoes.sides().iter().zip(&sound) {
+            let theirs = &side[from..];
+            assert!(kept[..60].iter().all(|x| x.abs() < 1e-6));
+            // Over the first hundredths, before ours has begun, it is
+            // theirs at one loudness and nothing else.
+            let some = 200..960;
+            let (mut both, mut own) = (0.0f64, 0.0f64);
+            for i in some.clone() {
+                both += (kept[i] * theirs[i]) as f64;
+                own += (theirs[i] as f64).powi(2);
+            }
+            let gain = both / own;
+            let off = some.map(|i| (kept[i] as f64 - gain * theirs[i] as f64).powi(2));
+            assert!(off.sum::<f64>() < 0.001 * gain * gain * own, "{gain}");
+            // And it ends in nothing.
+            assert!(
+                kept.iter()
+                    .rev()
+                    .take(20)
+                    .all(|x| x.abs() < 1e-3 * gain as f32)
+            );
+        }
+        assert_ne!(echoes.sides()[0], echoes.sides()[1]);
+    }
+
+    #[test]
+    fn the_echoes_are_the_same_whatever_rate_they_were_recorded_at() {
+        let rung = made(&SMALL, 0.8, 12.0, -90.0, RATE);
+        let echoes = |rate: f32| {
+            let step = (RATE / rate) as f64;
+            let between = Between::new(step);
+            let sound = rung.each_ref().map(|side| {
+                (0..(0.8 * rate) as usize)
+                    .map(|n| between.at(side, n) / step.min(1.0) as f32)
+                    .collect::<Vec<f32>>()
+            });
+            let like = likeness([&sound[0], &sound[1]], rate, 5).unwrap();
+            like.echoed.echoes
+        };
+        let want = echoes(RATE);
+        for rate in [44_100.0, 96_000.0] {
+            let got = echoes(rate);
+            // By their loudness in the first thirty milliseconds.
+            let level = |echoes: &FirstEchoes| {
+                let some = &echoes.sides()[0][200..1440];
+                10.0 * some.iter().map(|x| x * x).sum::<f32>().log10()
+            };
+            assert!((level(&got) - level(&want)).abs() < 1.5, "{rate}");
+        }
+    }
+
+    #[test]
+    #[ignore = "says how near each way comes"]
+    fn how_near_the_echoes_bring_it() {
+        type Made = fn() -> [Vec<f32>; 2];
+        let rooms: [(&str, Made); 5] = [
+            ("stone", || boxed([9.3, 6.1, 3.7], STONE, 1.6)),
+            ("office", || boxed([5.2, 4.1, 2.6], OFFICE, 0.6)),
+            ("chapel", || boxed([19.0, 11.0, 8.0], STONE, 2.5)),
+            ("made hall", || made(&HALL, 4.0, 12.0, -80.0, RATE)),
+            ("made small", || made(&SMALL, 1.2, 5.0, -80.0, RATE)),
+        ];
+        std::thread::scope(|scope| {
+            for (name, room) in rooms {
+                scope.spawn(move || how_near(name, &room()));
+            }
+        });
+    }
+
+    fn how_near(name: &str, sound: &[Vec<f32>; 2]) {
+        let at = std::time::Instant::now();
+        let like = likened(sound).unwrap();
+        let took = at.elapsed();
+        let from = arrival(&[&sound[0], &sound[1]]).unwrap();
+        let theirs = Heard::from([&sound[0], &sound[1]], from, RATE as f64, true).unwrap();
+        let hear = |[l, r]: [Vec<f32>; 2]| Heard::from([&l, &r], 0, RATE as f64, false).unwrap();
+        let ours = hear(rung_after(
+            &like.echoed.room,
+            &like.echoed.echoes,
+            RATE,
+            1.0,
+        ));
+        let (a, _) = unlike(&theirs, &hear(settled(&like)), 0.4);
+        let (b, by) = unlike(&theirs, &ours, 0.4);
+        println!(
+            "{name}: settings {a:.1} dB off, times {:.3}; echoes {b:.1} dB, times {:.3}; {:.0} ms of them, size {:.2}, tone {:.1?}, {took:?}\n   {by:.1?}",
+            like.out,
+            like.echoed.out,
+            like.echoed.echoes.sides()[0].len() as f32 / 48.0,
+            like.echoed.room.size,
+            like.echoed.echoes.tone(),
+        );
+    }
+
+    // What the settings alone give back, for a second.
+    fn settled(like: &Likeness) -> [Vec<f32>; 2] {
+        let mut reverb = Reverb::new(RATE);
+        reverb.set(&like.room);
+        reverb.set_predelay(like.predelay_ms);
+        reverb.reset();
+        let (left, right) = (0..RATE as usize)
+            .map(|i| {
+                let click = if i == 0 { 1.0 } else { 0.0 };
+                reverb.next(click, click)
+            })
+            .unzip();
+        [left, right]
+    }
 
     fn time_near(times: &[f64; 9], hz: f64) -> f64 {
         let at = (hz / 63.0).log2().clamp(0.0, 8.0);

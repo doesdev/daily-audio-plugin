@@ -14,13 +14,14 @@ pub mod side;
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{
-    Asset, Block, EQ_BAND_SETTINGS, EQ_MOVED_DB, EqSet, Info, Param, Parts, Plugin, Role, Side,
-    eq_moves, joined, list, meter, range, toggle,
+    Asset, Block, Built, EQ_BAND_SETTINGS, EQ_MOVED_DB, EqSet, Info, Param, Parts, Plugin, Role,
+    Side, eq_moves, joined, list, meter, range, toggle,
 };
 use kit_dsp::{
-    BandMix, Bands, Decay, Eq, EqBand, MakeWay, Match, Point, Reverb, Room, Shape, Smooth, Style,
-    Way,
+    BandMix, Bands, Decay, ECHOES_LONGEST_S, Eq, EqBand, MakeWay, Match, Point, Reverb, Room,
+    Shape, Smooth, Style, Way,
 };
+use side::Rooms;
 
 // Indexes into PARAMS, for `Block`.
 pub const SIZE: usize = 0;
@@ -56,6 +57,8 @@ pub const WIDE: usize = 308;
 pub const STYLE: usize = 313;
 pub const SHAPE: usize = 314;
 pub const WALLS: usize = 315;
+// Which recording's first echoes it begins with, or none.
+pub const ECHOES: usize = 316;
 /// How many bands each equaliser has.
 pub const EQ_EACH: usize = 8;
 /// The first setting of the equaliser before the room, and of the
@@ -152,7 +155,7 @@ const EQ_SETTINGS: usize = EQ_EACH * EQ_BAND_SETTINGS;
 // from 300, twenty a band.
 // And last, what a render gets, what playing gets and the predelay, each
 // after every setting that shipped before it, so none of theirs moves.
-static ALL: [Param; 24 + 2 * EQ_SETTINGS + 20] = joined(
+static ALL: [Param; 24 + 2 * EQ_SETTINGS + 21] = joined(
     joined::<24, { 2 * EQ_SETTINGS }, { 24 + 2 * EQ_SETTINGS }>(
         OWN,
         joined::<EQ_SETTINGS, EQ_SETTINGS, { 2 * EQ_SETTINGS }>(
@@ -203,7 +206,9 @@ static ALL: [Param; 24 + 2 * EQ_SETTINGS + 20] = joined(
         range(46, "walls", "Walls", "Place", (-24.0, 12.0, 0.0), "dB")
             .step(0.5)
             .decimals(1)
-            .about("How loud those first reflections are. At 0 dB they are as loud against the sound as they would be there"),
+            .about("How loud those first reflections are, or a recorded room's own first echoes. At 0 dB they are as loud against the sound as they would be there"),
+        list(47, "echoes", "Recorded echoes", "Place", &["Off", "1", "2", "3", "4"], 0)
+            .about("Begins the room with a recorded one's own first echoes, of the last four that were matched, and has our room follow them in its tone. A Shape other than None has its walls instead"),
     ],
 );
 
@@ -318,6 +323,14 @@ impl Plugin for KitRoom {
         }
     }
 
+    const CARRIES: Option<kit::Carries> = Some(side::CARRIES);
+
+    // Always something, or the last recording would be played on after
+    // it was taken away.
+    fn build(parts: &Parts) -> Option<Built> {
+        Some(Box::new(Rooms::read(parts)))
+    }
+
     fn side() -> Option<Box<dyn Side>> {
         Some(Box::<side::Listener>::default())
     }
@@ -343,8 +356,12 @@ impl Plugin for KitRoom {
         self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]).round() as usize;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
+        let echoes = match at(ECHOES) >= 0.5 {
+            true => ECHOES_LONGEST_S,
+            false => 0.0,
+        };
         let longest = (0..TIMES).map(|k| at(DECAY + k)).fold(0.0, f32::max);
-        self.tail_secs = longest + at(PREDELAY) * 0.001;
+        self.tail_secs = longest + echoes + at(PREDELAY) * 0.001;
         self.start = [PRE, POST].map(|first| bands(at, first));
     }
 
@@ -364,7 +381,8 @@ impl Plugin for KitRoom {
         self.reverb = match kit::takes_best(self.render, self.rendering, self.played) {
             true => Reverb::whole(rate),
             false => Reverb::new(rate),
-        };
+        }
+        .with_echoes();
         self.way = MakeWay::new(rate);
         self.before = Eq::new(rate);
         self.after = Eq::new(rate);
@@ -426,6 +444,13 @@ impl Plugin for KitRoom {
             },
             walls: db_to_gain(block.value(WALLS)),
         };
+        let echoes = match room.shape {
+            Some(_) => None,
+            None => block
+                .kept::<Rooms>()
+                .and_then(|rooms| rooms.of(block.choice(ECHOES))),
+        };
+        self.reverb.set_echoes(echoes);
         if self.set != Some(room) {
             self.reverb.set(&room);
             self.set = Some(room);

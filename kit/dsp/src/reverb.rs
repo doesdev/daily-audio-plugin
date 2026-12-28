@@ -33,6 +33,7 @@
 
 use crate::Svf;
 use crate::early::{Early, Plan, Shape};
+use crate::echoes::{Echoes, FirstEchoes, TONES, tone_hz};
 use crate::oversample::{Half, PLAYING_DB, Taps, design};
 use std::f64::consts::PI;
 
@@ -925,7 +926,7 @@ fn turned_back(of: &[[f64; MOST]; MOST], n: usize) -> [[f64; MOST]; MOST] {
     out
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct Loss {
     gain: f64,
     used: usize,
@@ -1441,6 +1442,103 @@ fn samples(ms: f32, rate: f32) -> usize {
     (ms as f64 * 0.001 * rate as f64).round() as usize
 }
 
+// How loud each pitch is let into the room itself, where its first
+// echoes are a recording's: they have the tone of the place already and
+// this gives it to what follows. On the way in, so that a frozen room
+// keeps what it has, and faded from one to the next.
+#[derive(Debug, Clone, Default)]
+struct Tone {
+    now: Option<[Loss; 2]>,
+    to: Option<[Loss; 2]>,
+    // How much of the fade is left, and how much of it a sample is.
+    left: f32,
+    pace: f32,
+}
+
+// What the filters are asked for under what is wanted, in dB: they are
+// made to turn down, and are fitted by how far off they are as a share.
+const TONE_UNDER: f32 = 6.0;
+
+impl Tone {
+    // One for these dB at `tone_hz`.
+    fn made(db: &[f32; TONES], rate: f32) -> Loss {
+        let points: [Point; TONES] = std::array::from_fn(|k| Point {
+            hz: tone_hz(k),
+            secs: 1.0,
+            wide: 0.0,
+        });
+        let at = Places::new(&Decay::of(&points), rate, &HOLDS[0]);
+        let over = db.iter().fold(f32::MIN, |a, b| a.max(*b)) + TONE_UNDER;
+        let mut want = [0.0; MOST];
+        for (want, db) in want.iter_mut().zip(db) {
+            *want = (db - over) as f64;
+        }
+        let small = shares(&at);
+        let mut loss = Loss::default();
+        loss.set(&want, &at, &solve(&small, &want, &at), &small);
+        loss.gain *= 10f64.powf(over as f64 / 20.0);
+        loss
+    }
+
+    fn set(&mut self, of: Option<&FirstEchoes>, rate: f32, at_once: bool) {
+        // One that was still on its way is there now.
+        if self.left > 0.0 {
+            self.now = self.to.take();
+        }
+        self.to = of.map(|of| [of.toned().at(of.tone(), rate); 2]);
+        (self.left, self.pace) = (1.0, 1000.0 / (MOVE_MS * rate));
+        if at_once {
+            self.left = self.pace;
+        }
+    }
+
+    fn reset(&mut self) {
+        if self.left > 0.0 {
+            (self.now, self.left) = (self.to.take(), 0.0);
+        }
+        for loss in self.now.iter_mut().flatten() {
+            loss.z = [[0.0; 2]; FILTERS];
+        }
+    }
+
+    #[inline]
+    fn next(&mut self, x: [f32; 2]) -> [f32; 2] {
+        let through = |way: &mut Option<[Loss; 2]>| match way {
+            Some(way) => std::array::from_fn(|ch| way[ch].next(x[ch])),
+            None => x,
+        };
+        let now = through(&mut self.now);
+        if self.left == 0.0 {
+            return now;
+        }
+        let to = through(&mut self.to);
+        self.left -= self.pace;
+        if self.left <= 0.0 {
+            (self.now, self.left) = (self.to.take(), 0.0);
+            return to;
+        }
+        let left = self.left * self.left * (3.0 - 2.0 * self.left);
+        std::array::from_fn(|ch| to[ch] + (now[ch] - to[ch]) * left)
+    }
+}
+
+/// `Tone`'s filter at the rates a room mostly runs at, worked out when
+/// a recording is read and not when it is first played: it is a tenth
+/// of a small buffer.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Toned([(f32, Loss); 2]);
+
+impl Toned {
+    pub fn new(db: &[f32; TONES]) -> Self {
+        Self([44_100.0, 48_000.0].map(|rate| (rate, Tone::made(db, rate))))
+    }
+
+    fn at(&self, db: &[f32; TONES], rate: f32) -> Loss {
+        let known = self.0.iter().find(|(at, _)| *at == rate);
+        known.map_or_else(|| Tone::made(db, rate), |(_, loss)| *loss)
+    }
+}
+
 pub struct Reverb {
     predelay: Predelay,
     // The rate the room itself runs at: the host's, or a half or a
@@ -1485,6 +1583,12 @@ pub struct Reverb {
     early: Early,
     walls: f32,
     walls_want: f32,
+    // A recorded room's first echoes in place of its own and of any
+    // walls, for one made to have them (`with_echoes`), and whether it
+    // has now.
+    echoes: Option<Box<Echoes>>,
+    tone: Tone,
+    echoed: bool,
     // The room to be made once the one there is has gone, and how much
     // of it is left.
     next: Option<Room>,
@@ -1574,6 +1678,9 @@ impl Reverb {
             early: Early::new(rate),
             walls: 0.0,
             walls_want: 0.0,
+            echoes: None,
+            tone: Tone::default(),
+            echoed: false,
             next: None,
             veil: 1.0,
         };
@@ -1581,6 +1688,46 @@ impl Reverb {
         reverb.set(&Room::default());
         reverb.reset();
         reverb
+    }
+
+    /// The same room, able to have a recorded one's first echoes
+    /// (`set_echoes`). It is apart because it takes some hundreds of
+    /// kilobytes, which a plugin with no use for them does not spend.
+    /// Allocates.
+    pub fn with_echoes(mut self) -> Self {
+        // As high as it ever runs: each style's is its own.
+        let highest = halved(self.host_rate, self.most, &Style::Clean.make()).1;
+        let mut echoes = Echoes::new(highest.max(self.rate));
+        echoes.at_rate(self.rate);
+        self.echoes = Some(Box::new(echoes));
+        self
+    }
+
+    /// The first echoes it is to have from here on, a recording's own,
+    /// or none and its own again. Once a block, whether they have
+    /// changed or not. They take the place of its walls and are as loud
+    /// as `Room::walls` has them, and what follows takes their tone.
+    /// Before anything is heard they are there at once, and after that
+    /// they are worked out a little a block and faded to. Never
+    /// allocates. Does nothing in a room that was not made
+    /// `with_echoes`.
+    pub fn set_echoes(&mut self, want: Option<&FirstEchoes>) {
+        let Some(echoes) = &mut self.echoes else {
+            return;
+        };
+        let at_once = self.lines.fresh == 0;
+        if echoes.tend(want, at_once) {
+            self.tone.set(want, self.rate, at_once);
+        }
+        if self.echoed != want.is_some() {
+            self.echoed = want.is_some();
+            if let (Some(room), None) = (self.set, &self.next) {
+                self.dress(&room);
+                if at_once {
+                    (self.near, self.walls) = (self.near_want, self.walls_want);
+                }
+            }
+        }
     }
 
     /// Silence, with every length and the predelay where they are
@@ -1615,6 +1762,9 @@ impl Reverb {
             }
         }
         self.early.at_rate(rate);
+        if let Some(echoes) = &mut self.echoes {
+            echoes.at_rate(rate);
+        }
     }
 
     // Nothing left in it, and every length where it is wanted.
@@ -1622,6 +1772,10 @@ impl Reverb {
         self.near = self.near_want;
         self.walls = self.walls_want;
         self.early.reset();
+        if let Some(echoes) = &mut self.echoes {
+            echoes.reset();
+        }
+        self.tone.reset();
         self.steel.reset();
         self.tops.iter_mut().flatten().for_each(Svf::reset);
         let lines = self.make.wander.lines;
@@ -1675,16 +1829,6 @@ impl Reverb {
             );
         }
         (self.wander, self.frozen) = (room.wander.clamp(0.0, 1.0), room.frozen);
-        let nearer = match room.distance.is_finite() {
-            true => 1.0 - room.distance.clamp(0.0, 1.0),
-            false => 0.0,
-        };
-        // A room with walls has their echoes near by, and not its own.
-        let echoes = match room.shape {
-            Some(_) => 0.0,
-            None => NEAR_ECHOES * nearer,
-        };
-        self.near_want = [echoes, 1.0 - nearer * (1.0 - NEAR_ROOM)];
         self.lines
             .ask(self.secs.map(|secs| (secs * size * rate).round().max(4.0)));
         // A line loses, each time round, 60 dB times the share the
@@ -1711,7 +1855,27 @@ impl Reverb {
                 break;
             }
         }
-        let plan = room.shape.map(|shape| Plan::of(shape, size, 1.0 - nearer));
+        self.dress(room);
+    }
+
+    // What is heard before the room itself: its own first echoes, its
+    // walls, or a recording's.
+    fn dress(&mut self, room: &Room) {
+        let size = room.size.clamp(SIZE.0, SIZE.1);
+        let rate = self.rate;
+        let nearer = match room.distance.is_finite() {
+            true => 1.0 - room.distance.clamp(0.0, 1.0),
+            false => 0.0,
+        };
+        // A room with walls has their echoes near by, and not its own,
+        // and one with a recording's has neither.
+        let shape = room.shape.filter(|_| !self.echoed);
+        let echoes = match shape.is_some() || self.echoed {
+            true => 0.0,
+            false => NEAR_ECHOES * nearer,
+        };
+        self.near_want = [echoes, 1.0 - nearer * (1.0 - NEAR_ROOM)];
+        let plan = shape.map(|shape| Plan::of(shape, size, 1.0 - nearer));
         self.walls_want = match room.walls.is_finite() {
             true => room.walls.clamp(0.0, MOST_WALLS),
             false => 0.0,
@@ -1843,6 +2007,10 @@ impl Reverb {
         };
         let (left, right) = self.taken_in(left, right);
         let walls = self.off_the_walls(left, right);
+        let [left, right] = match self.echoes {
+            Some(_) => self.tone.next([left, right]),
+            None => [left, right],
+        };
         let mut x: [f32; N] = std::array::from_fn(|i| if i % 2 == 0 { left } else { right });
         let mut first = (0.0, 0.0);
         for (k, step) in self.steps[..self.make.steps].iter_mut().enumerate() {
@@ -1947,7 +2115,7 @@ impl Reverb {
     // Whether there is more to what comes out than the loop.
     #[inline]
     fn is_dressed(&self) -> bool {
-        self.make.steel || self.make.words || self.early.is_on()
+        self.make.steel || self.make.words || self.early.is_on() || self.has_echoes()
     }
 
     // The sound as this make of room takes it in.
@@ -1965,20 +2133,36 @@ impl Reverb {
         (x[0], x[1])
     }
 
-    // What comes back from the walls, where it has any.
+    #[inline]
+    fn has_echoes(&self) -> bool {
+        self.echoes.as_ref().is_some_and(|echoes| echoes.is_on())
+    }
+
+    // What comes back from the walls, where it has any, or from those of
+    // a recorded room.
     #[inline]
     fn off_the_walls(&mut self, left: f32, right: f32) -> [f32; 2] {
-        if !self.early.is_on() {
-            // Kept all the same: walls that are put up while the sound
-            // goes on have heard what came before.
-            self.early.hear(left, right);
-            return [0.0; 2];
-        }
-        if self.walls != self.walls_want {
+        let (walled, echoed) = (self.early.is_on(), self.has_echoes());
+        if (walled || echoed) && self.walls != self.walls_want {
             self.walls = nearer(self.walls, self.walls_want);
         }
         let level = self.walls;
-        self.early.next(left, right).map(|x| x * level)
+        let walls = match walled {
+            true => self.early.next(left, right).map(|x| x * level),
+            // Kept all the same: walls that are put up while the sound
+            // goes on have heard what came before.
+            false => {
+                self.early.hear(left, right);
+                [0.0; 2]
+            }
+        };
+        match &mut self.echoes {
+            Some(echoes) if echoed => {
+                let back = echoes.next(left, right);
+                std::array::from_fn(|ch| walls[ch] + back[ch] * level)
+            }
+            _ => walls,
+        }
     }
 }
 
@@ -4247,6 +4431,246 @@ mod tests {
                 assert_eq!(reverb.walls, walls, "{rate}: walls");
                 assert_eq!(reverb.near, reverb.near_want, "{rate}: echoes");
             }
+        }
+    }
+
+    // A recording's first echoes: some on each side in the first tenth
+    // of a second, and the tone of what follows.
+    fn first_echoes(tone: [f32; TONES]) -> FirstEchoes {
+        let mut chance = Scatter(77);
+        let mut side = |_: usize| {
+            let mut side = vec![0.0f32; 4800];
+            for k in 0..40 {
+                let at = 300 + k * 110 + (chance.next() * 60.0) as usize;
+                let gain = 0.2 * (-(k as f32) / 15.0).exp() * (chance.next() - 0.5);
+                // Each a few samples wide, as a wall gives one back.
+                for (i, share) in [0.25, 0.5, 0.25].into_iter().enumerate() {
+                    side[at + i] += gain * share;
+                }
+            }
+            side
+        };
+        let sides = [side(0), side(1)];
+        FirstEchoes::new(sides, tone).unwrap()
+    }
+
+    #[test]
+    fn able_to_have_a_recordings_echoes_and_with_none_it_is_what_it_was() {
+        for shape in [None, Some(Shape::Long)] {
+            let room = Room {
+                shape,
+                distance: 0.6,
+                ..Room::default()
+            };
+            for rate in [RATE, 96_000.0] {
+                let mut plain = Reverb::new(rate);
+                let mut able = Reverb::new(rate).with_echoes();
+                for i in 0..20_000 {
+                    if i % 64 == 0 {
+                        plain.set(&room);
+                        able.set(&room);
+                        able.set_echoes(None);
+                    }
+                    let x = (i as f32 * 0.05).sin() * if i < 9000 { 0.5 } else { 0.0 };
+                    assert_eq!(plain.next(x, -x), able.next(x, -x), "{i}, {shape:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_recordings_first_echoes_come_back_as_they_were_and_then_the_room() {
+        let want = first_echoes([0.0; TONES]);
+        for (rate, late) in [(RATE, 0.0), (RATE, 30.0), (96_000.0, 0.0)] {
+            // The room after them is our own: what is left when it is
+            // taken away is the echoes.
+            let run = |walls: f32| {
+                let mut reverb = Reverb::new(rate).with_echoes();
+                reverb.set_predelay(late);
+                reverb.set(&Room {
+                    walls,
+                    // Walls of its own are not heard beside them.
+                    shape: Some(Shape::Fan),
+                    ..Room::default()
+                });
+                reverb.set_echoes(Some(&want));
+                reverb.reset();
+                (0..(0.4 * rate) as usize)
+                    .map(|i| {
+                        let click = if i == 0 { 1.0 } else { 0.0 };
+                        reverb.next(click, click).0
+                    })
+                    .collect::<Vec<f32>>()
+            };
+            let (with, without) = (run(1.0), run(0.0));
+            let half = run(0.5);
+            assert!(without.iter().fold(0.0f32, |a, x| a.max(x.abs())) > 0.001);
+            let echoes: Vec<f32> = with.iter().zip(&without).map(|(a, b)| a - b).collect();
+            for ((all, half), none) in with.iter().zip(&half).zip(&without) {
+                assert!((0.5 * (all + none) - half).abs() < 1e-6);
+            }
+            if rate == RATE {
+                let from = (late * 0.001 * rate) as usize;
+                for (i, got) in echoes.iter().enumerate() {
+                    let at = i.checked_sub(from).and_then(|i| want.sides()[0].get(i));
+                    let at = at.copied().unwrap_or(0.0);
+                    assert!((got - at).abs() < 1e-6, "{late}, {i}: {got} for {at}");
+                }
+            } else {
+                // Half the rate and back: as much sound, a hair later.
+                let power = |x: &[f32]| x.iter().map(|x| (*x as f64).powi(2)).sum::<f64>();
+                let off = power(&echoes) / rate as f64 / (power(want.sides()[0]) / RATE as f64);
+                assert!((off * 4.0 - 1.0).abs() < 0.1, "{off}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_follows_them_has_the_tone_it_was_given() {
+        let tones = [
+            [0.0; TONES],
+            [-12.0, -6.0, 0.0, 0.0, 0.0, -3.0, -6.0, -12.0, -20.0],
+            [6.0, 3.0, 0.0, -6.0, 0.0, 4.0, 0.0, 0.0, -10.0],
+        ];
+        let loud = |tone: [f32; TONES]| {
+            let silent = FirstEchoes::new([vec![0.0; 9], vec![0.0; 9]], tone).unwrap();
+            let mut reverb = Reverb::new(RATE).with_echoes();
+            reverb.set_echoes(Some(&silent));
+            let (left, _) = rung_in(reverb, RATE, &Room::default(), 1.5);
+            [1, 2, 3, 4, 5, 6, 7].map(|k| {
+                let power: f64 = band(&left, RATE, tone_hz(k)).iter().sum();
+                10.0 * power.log10() as f32
+            })
+        };
+        let flat = loud(tones[0]);
+        for tone in tones {
+            for (k, (got, flat)) in loud(tone).into_iter().zip(flat).enumerate() {
+                let want = tone[k + 1];
+                // A band an octave wide hears its neighbours too.
+                assert!(
+                    (got - flat - want).abs() < 2.0,
+                    "{tone:?}, {k}: {}",
+                    got - flat
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_recording_put_in_and_taken_out_as_it_plays_makes_no_click() {
+        let (one, other) = (first_echoes([0.0; TONES]), first_echoes([-9.0; TONES]));
+        // How far the sound bends from one sample to the next, which a
+        // click does a good deal more than a low tone in a room.
+        let most = |asks: &[Option<&FirstEchoes>]| {
+            let mut reverb = Reverb::new(RATE).with_echoes();
+            reverb.set(&Room::default());
+            let (mut before, mut last, mut most) = (0.0f32, 0.0f32, 0.0f32);
+            for block in 0..2400 {
+                reverb.set_echoes(asks[(block / 200) % asks.len()]);
+                for i in 0..64 {
+                    let x = 0.5 * ((block * 64 + i) as f32 * 0.02).sin();
+                    let (y, _) = reverb.next(x, x);
+                    assert!(y.is_finite());
+                    if block > 20 {
+                        most = most.max((y - 2.0 * last + before).abs());
+                    }
+                    (before, last) = (last, y);
+                }
+            }
+            most
+        };
+        let still = most(&[Some(&one)]).max(most(&[None]));
+        let moved = most(&[None, Some(&one), Some(&other), None, Some(&other)]);
+        assert!(moved < 3.0 * still, "{moved} where unmoved it is {still}");
+    }
+
+    #[test]
+    fn frozen_with_a_recordings_echoes_it_holds_as_ever() {
+        let want = first_echoes([-3.0; TONES]);
+        let mut chance = Scatter(8);
+        let mut reverb = Reverb::new(RATE).with_echoes();
+        let mut level = |frozen: bool, blocks: usize| {
+            let room = Room {
+                frozen,
+                ..Room::default()
+            };
+            let mut sum = 0.0f64;
+            for _ in 0..blocks {
+                reverb.set(&room);
+                reverb.set_echoes(Some(&want));
+                for _ in 0..64 {
+                    let (l, r) = reverb.next(chance.next() - 0.5, chance.next() - 0.5);
+                    sum += (l * l + r * r) as f64;
+                }
+            }
+            10.0 * (sum / blocks as f64).log10()
+        };
+        level(false, 1500);
+        // The echoes of what was let in ring out, and the room stays.
+        level(true, 750);
+        let held = level(true, 750);
+        level(true, 5000);
+        let after = level(true, 750);
+        assert!((held - after).abs() < 0.3, "{held} then {after}");
+    }
+
+    #[test]
+    #[ignore = "says what they cost"]
+    fn what_a_recordings_echoes_cost() {
+        let long = || {
+            let mut chance = Scatter(5);
+            let side = |_: usize| (0..9600).map(|_| 0.01 * chance.next()).collect();
+            let sides = [0, 1].map(side);
+            FirstEchoes::new(sides, [-3.0; TONES]).unwrap()
+        };
+        for (rate, whole) in [
+            (48_000.0, false),
+            (96_000.0, false),
+            (96_000.0, true),
+            (192_000.0, true),
+        ] {
+            let want = long();
+            let mut costs = [0.0f64; 2];
+            let mut all = [Vec::new(), Vec::new()];
+            for (which, cost) in costs.iter_mut().enumerate() {
+                let new = if whole { Reverb::whole } else { Reverb::new };
+                let mut reverb = new(rate).with_echoes();
+                reverb.set(&Room::default());
+                let echoes = (which == 1).then_some(&want);
+                let at = std::time::Instant::now();
+                reverb.set_echoes(echoes);
+                if which == 1 {
+                    println!("{rate} {whole}: there at once in {:?}", at.elapsed());
+                }
+                let blocks = (4.0 * rate) as usize / 64;
+                for block in 0..blocks {
+                    let at = std::time::Instant::now();
+                    reverb.set_echoes(echoes);
+                    for i in 0..64 {
+                        let x = (i as f32 * 0.1).sin() * 0.3;
+                        std::hint::black_box(reverb.next(x, -x));
+                    }
+                    let took = at.elapsed().as_secs_f64();
+                    *cost += took;
+                    if block > 50 {
+                        all[which].push(took);
+                    }
+                }
+            }
+            let of = |secs: f64| 100.0 * secs / 4.0;
+            let block = 100.0 * rate as f64 / 64.0;
+            // Of a thousand blocks: the very worst is the machine's.
+            let worst = all.map(|mut all| {
+                all.sort_by(f64::total_cmp);
+                all[all.len() * 998 / 1000]
+            });
+            println!(
+                "{rate} {whole}: {:.2}% of a core without, {:.2}% with; worst block of 64 {:.0}% and {:.0}% of its length",
+                of(costs[0]),
+                of(costs[1]),
+                worst[0] * block,
+                worst[1] * block
+            );
         }
     }
 }

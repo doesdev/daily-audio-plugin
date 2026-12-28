@@ -13,7 +13,7 @@ pub const PART: &str = "sound";
 
 /// What a preset of a plugin that takes a sound carries.
 pub const CARRIES: Carries = Carries {
-    takes: |name| name == PART,
+    takes: |name, _| name == PART,
     words: |parts| Sound::kept(parts).map_or(String::new(), |sound| sound.name),
 };
 

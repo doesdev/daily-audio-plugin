@@ -250,7 +250,7 @@ fn part(key: u32) -> String {
 /// What a preset has beside the settings: the chain, and what each
 /// plugin in it saves.
 pub const CARRIES: Carries = Carries {
-    takes: |name| name == CHAIN || name.starts_with(STEP),
+    takes: |name, _| name == CHAIN || name.starts_with(STEP),
     words: |parts| {
         let (layout, _) = read(parts);
         let names = layout.steps().map(|step| step.which.name.as_str());

@@ -1,19 +1,27 @@
 //! Kit Room's side, off the audio thread: a recorded room the page was
-//! given, listened to on a thread of its own, since that takes a second
-//! or two and `hear` is on the thread that draws every window the host
+//! given, listened to on a thread of its own, since that takes some
+//! seconds and `hear` is on the thread that draws every window the host
 //! has. The page is told what was read and what to set, and sets it, so
-//! that it is one step to undo. The recording itself is let go of.
+//! that it is one step to undo.
+//!
+//! Of the recording its first echoes are kept, a fifth of a second at
+//! most, as a part of the project (`FirstEchoes`), and the rest is let
+//! go of. There is room for the last few, and a setting says which is
+//! played, so an undo, or A after B, has the echoes that went with it.
 //!
 //! It also marks what it saves as having times to a hundredth of a
 //! second, since they were once set in tenths: a song without the mark
 //! has each put on the tenth it was heard at (`reopened`).
 
-use crate::{DECAY, KitRoom, TIMES, WALLS};
+use crate::{DECAY, ECHOES, KitRoom, TIMES, WALLS};
 use kit::level::gain_to_db;
-use kit::{Hand, Parts, Plugin, Side};
-use kit_dsp::{LIKENESS_LONGEST_S, Likeness, Shape, Unlike, likeness_while};
+use kit::{Carries, Hand, Parts, Plugin, Side};
+use kit_dsp::{
+    Decay, ECHOES_RATE, FirstEchoes, LIKENESS_LONGEST_S, Likeness, Shape, Unlike, likeness_while,
+};
 use kit_probe::pictures::unpacked;
 use serde_json::{Value, json};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
@@ -22,8 +30,99 @@ use std::thread::JoinHandle;
 pub const RATE: f32 = 48_000.0;
 /// The part of a project that says its times are to a hundredth.
 pub const FINE: &str = "times";
+/// How many recordings' echoes are kept at once.
+pub const ROOMS: usize = 4;
+// What the name of a part starts with that is one's.
+const ECHO: &str = "echoes-";
+// The part that says which of them is played, for a preset to carry
+// that one and no other.
+const PLAYED: &str = "played";
 // The longest name of a file that is kept.
 const NAMED: usize = 120;
+// How many ways they have stood are held for an undo to go back to.
+const STOOD: usize = 64;
+
+fn part(at: usize) -> String {
+    format!("{ECHO}{}", at + 1)
+}
+
+// A recording as it is kept: how long the words are, what was read of it
+// as the page is told it, and its echoes.
+fn written(now: &Value, echoes: &FirstEchoes) -> Vec<u8> {
+    let words = now.to_string().into_bytes();
+    let mut out = (words.len() as u32).to_le_bytes().to_vec();
+    out.extend(words);
+    out.extend(echoes.bytes());
+    out
+}
+
+fn split(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+    let (len, rest) = bytes.split_first_chunk::<4>()?;
+    rest.split_at_checked(u32::from_le_bytes(*len) as usize)
+}
+
+fn words_of(bytes: &[u8]) -> Option<Value> {
+    let (words, echoes) = split(bytes)?;
+    FirstEchoes::read(echoes)?;
+    serde_json::from_slice(words).ok()
+}
+
+/// What the audio thread reads of the parts: each recording's echoes.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Rooms([Option<FirstEchoes>; ROOMS]);
+
+impl Rooms {
+    pub fn read(parts: &Parts) -> Self {
+        Self(std::array::from_fn(|at| {
+            FirstEchoes::read(split(parts.get(&part(at))?)?.1)
+        }))
+    }
+
+    /// The ones the setting asks for, which has none at nought.
+    pub fn of(&self, which: usize) -> Option<&FirstEchoes> {
+        self.0.get(which.checked_sub(1)?)?.as_ref()
+    }
+}
+
+/// What a preset has beside the settings: the echoes it plays.
+pub const CARRIES: Carries = Carries {
+    // The mark goes with it, or a preset could not be read back.
+    takes: |name, parts| {
+        let played = parts.get(PLAYED);
+        played.is_some_and(|played| name == PLAYED || name.as_bytes() == played)
+    },
+    words: |parts| {
+        let name = |at| {
+            Some(
+                words_of(parts.get(&part(at))?)?["name"]
+                    .as_str()?
+                    .to_string(),
+            )
+        };
+        (0..ROOMS).filter_map(name).collect::<Vec<_>>().join(", ")
+    },
+};
+
+// Every recording kept, as its part has it, and what was read of it.
+type Kept = [Option<Arc<(Vec<u8>, Value)>>; ROOMS];
+
+fn kept_in(parts: &Parts) -> Kept {
+    std::array::from_fn(|at| {
+        let bytes = parts.get(&part(at))?;
+        Some(Arc::new((bytes.to_vec(), words_of(bytes)?)))
+    })
+}
+
+// The same for the same recordings in the same places, for the page to
+// have them back by: a step to undo, and A and B, are kept there.
+fn mark(kept: &Kept) -> String {
+    let mut sum = DefaultHasher::new();
+    let bytes = kept
+        .each_ref()
+        .map(|kept| kept.as_ref().map(|kept| &kept.0));
+    bytes.hash(&mut sum);
+    format!("{:016x}", sum.finish())
+}
 
 type Read = Result<Likeness, Unlike>;
 
@@ -39,8 +138,19 @@ pub struct Listener {
     reading: Option<Reading>,
     // Those told to stop for another, until they have.
     ending: Vec<JoinHandle<Read>>,
-    // What was last read, as the page is told it.
-    now: Option<Value>,
+    kept: Kept,
+    // The one the page draws, and the last to have been read.
+    at: Option<usize>,
+    last: Option<usize>,
+    // As they have stood while this is open, by their marks, the latest
+    // last.
+    stood: Vec<(String, Kept)>,
+}
+
+// The one the settings play, if any.
+fn used(hand: &Hand) -> Option<usize> {
+    let which = KitRoom::PARAMS[ECHOES].plain(*hand.settings().get(ECHOES)?);
+    (which.round() as usize).checked_sub(1)
 }
 
 impl Listener {
@@ -78,9 +188,48 @@ impl Listener {
             "busy": self.reading.as_ref().map(|reading| &reading.name),
             "took": took,
             "trouble": trouble,
-            "now": self.now,
+            "stands": mark(&self.kept),
+            "at": self.at.filter(|at| self.kept[*at].is_some()),
+            "rooms": self.kept.each_ref().map(|kept| kept.as_ref().map(|kept| &kept.1)),
         }});
         hand.say(&told.to_string());
+    }
+
+    // Where the next goes: a place with nothing in it, or else the one
+    // after the last, and never the one that is played.
+    fn place(&self, hand: &Hand) -> usize {
+        let used = used(hand);
+        let from = self.last.map_or(0, |last| last + 1);
+        let order = || (0..ROOMS).map(|k| (from + k) % ROOMS);
+        order()
+            .find(|at| self.kept[*at].is_none())
+            .or_else(|| order().find(|at| Some(*at) != used))
+            .unwrap_or(0)
+    }
+
+    fn put(&mut self, kept: Kept, hand: &Hand) {
+        for (at, kept) in kept.iter().enumerate() {
+            let was = hand.keep().get(&part(at));
+            match kept {
+                Some(kept) if was.as_ref() != Some(&kept.0) => {
+                    hand.keep().put(&part(at), &kept.0);
+                }
+                None if was.is_some() => hand.keep().remove(&part(at)),
+                _ => {}
+            }
+        }
+        self.know(&self.kept.clone());
+        self.know(&kept);
+        self.kept = kept;
+    }
+
+    fn know(&mut self, kept: &Kept) {
+        let mark = mark(kept);
+        self.stood.retain(|(was, _)| *was != mark);
+        self.stood.push((mark, kept.clone()));
+        if self.stood.len() > STOOD {
+            self.stood.remove(0);
+        }
     }
 }
 
@@ -97,7 +246,12 @@ impl Side for Listener {
             trouble = self.take(&said["take"]).err();
         } else if said["drop"] == true {
             self.stop();
-            self.now = None;
+            self.at = None;
+        } else if let Some(was) = said["lay"].as_str() {
+            let stood = self.stood.iter().find(|(mark, _)| mark == was);
+            if let Some((_, kept)) = stood.cloned() {
+                self.put(kept, hand);
+            }
         }
         self.say(hand, false, trouble);
     }
@@ -113,14 +267,50 @@ impl Side for Listener {
         };
         match reading.thread.join().unwrap_or(Err(Unlike::NotARoom)) {
             Ok(like) => {
-                self.now = Some(told(&reading.name, &like));
+                let at = self.place(hand);
+                let now = told(&reading.name, &like);
+                let mut kept = self.kept.clone();
+                kept[at] = Some(Arc::new((written(&now, &like.echoed.echoes), now)));
+                self.put(kept, hand);
+                (self.at, self.last) = (Some(at), Some(at));
                 self.say(hand, true, None);
             }
             Err(why) => self.say(hand, false, Some(words(why))),
         }
     }
 
+    fn opened(&mut self, hand: &Hand) {
+        self.kept = kept_in(&hand.keep().parts());
+        self.know(&self.kept.clone());
+        self.at = used(hand).filter(|at| *at < ROOMS && self.kept[*at].is_some());
+        self.last = self.at;
+        self.say(hand, false, None);
+    }
+
+    fn given(&mut self, parts: &Parts, hand: &Hand) {
+        // Beside those that are here: A may play one while this is B's.
+        let mut after = self.kept.clone();
+        for (at, given) in after.iter_mut().zip(kept_in(parts)) {
+            *at = given.or(at.take());
+        }
+        self.know(&after);
+        let (before, after) = (mark(&self.kept), mark(&after));
+        let told = json!({"capture": {"given": {"before": before, "after": after}}});
+        hand.say(&told.to_string());
+    }
+
     fn saving(&mut self, hand: &Hand) {
+        let played = used(hand)
+            .map(part)
+            .filter(|name| hand.keep().get(name).is_some());
+        if hand.keep().get(PLAYED) != played.as_ref().map(|name| name.clone().into_bytes()) {
+            match played {
+                Some(name) => {
+                    hand.keep().put(PLAYED, name.as_bytes());
+                }
+                None => hand.keep().remove(PLAYED),
+            }
+        }
         if hand.keep().get(FINE).is_none() {
             hand.keep().put(FINE, b"hundredths");
         }
@@ -175,6 +365,22 @@ fn sides(data: &str, channels: usize) -> [Vec<f32>; 2] {
     })
 }
 
+// How loud the echoes are, in every thousandth of a second of them:
+// decibels under the loudest, for the page to draw.
+const QUIETEST: f64 = -60.0;
+fn heard(echoes: &FirstEchoes) -> Vec<i32> {
+    let step = (ECHOES_RATE / 1000.0) as usize;
+    let [left, right] = echoes.sides();
+    let power: Vec<f64> = left
+        .chunks(step)
+        .zip(right.chunks(step))
+        .map(|(l, r)| l.iter().chain(r).map(|x| f64::from(*x).powi(2)).sum())
+        .collect();
+    let loudest = power.iter().fold(1e-30, |most: f64, x| most.max(*x));
+    let under = |x: &f64| (10.0 * (x / loudest).max(1e-30).log10()).max(QUIETEST);
+    power.iter().map(|x| under(x).round() as i32).collect()
+}
+
 fn words(why: Unlike) -> &'static str {
     match why {
         Unlike::Nothing => "There is no room in that: it is silent, or too short",
@@ -198,7 +404,10 @@ fn told(name: &str, like: &Likeness) -> Value {
     let shape = like.room.shape.map_or(0, |shape| {
         1 + Shape::ALL.iter().position(|one| *one == shape).unwrap_or(0)
     });
-    let points = like.room.decay.points();
+    let points = |decay: &Decay| -> Vec<[f64; 2]> {
+        let points = decay.points().iter();
+        points.map(|p| [to(p.hz, 0), to(p.secs, 2)]).collect()
+    };
     json!({
         "name": name,
         "size": to(100.0 * like.room.size, 0),
@@ -206,7 +415,13 @@ fn told(name: &str, like: &Likeness) -> Value {
         "predelay": to(like.predelay_ms, 0),
         "shape": shape,
         "walls": to(gain_to_db(like.room.walls), 1).clamp(lo, hi),
-        "points": points.iter().map(|p| [to(p.hz, 0), to(p.secs, 2)]).collect::<Vec<_>>(),
+        "points": points(&like.room.decay),
+        "echoed": {
+            "size": to(100.0 * like.echoed.room.size, 0),
+            "points": points(&like.echoed.room.decay),
+            "out": to(like.echoed.out, 3),
+            "heard": heard(&like.echoed.echoes),
+        },
         "late": to(like.late_ms, 0),
         "out": to(like.out, 3),
         "rung": like.rung.iter()
