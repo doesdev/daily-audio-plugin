@@ -8,7 +8,7 @@ import { keptBrowser } from '../../../scripts/lib/browser.js'
 import {
   STEPS, openScene, readScenes, withSite, writeScene
 } from '../../../scripts/shots.js'
-import { nearSaid, settingsFor } from './capture.js'
+import { echoedFor, nearSaid, placeOf, settingsFor } from './capture.js'
 import {
   APART, POINTS, SHAPES, acrossOf, bouncesOf, floorOf, frameOf, heldAt,
   nearest, pitchAt, pitchSaid, placed, planOf, roomFor, secondsAt, sizeFrom,
@@ -233,8 +233,23 @@ const NOW = {
   rung: [[31.5, null], [63, 2.5], [250, 2.2], [1000, 1.9], [4000, 1.2],
     [16000, 0.3]],
   loud: [[31.5, -20, -9], [63, -6, -6], [250, 0, 0], [1000, 0, 0],
-    [4000, -6, 0], [16000, -24, -6]]
+    [4000, -6, 0], [16000, -24, -6]],
+  echoed: {
+    size: 90,
+    points: [[100, 2.5], [300, 2.2], [1100, 1.8], [3900, 1.3], [12000, 0.4]],
+    out: 0.031,
+    heard: [-60, -60, -4, 0, -12, -30, -22, -40]
+  }
 }
+// The side with it in the second of its places, and with nothing.
+const HELD = {
+  busy: null,
+  rooms: [null, NOW, null, null],
+  at: 1,
+  stands: 'after',
+  trouble: null
+}
+const EMPTY = { ...HELD, rooms: [null, null, null, null], at: null, stands: 'before' }
 
 test('a recorded room is every setting that makes this one ring like it',
   (assert) => {
@@ -253,6 +268,7 @@ test('a recorded room is every setting that makes this one ring like it',
     assert.deepEqual([set.hz_5, set.decay_16k], [12000, 0.35])
     assert.deepEqual([set.size, set.distance, set.predelay], [80, 70, 12])
     assert.deepEqual([set.style, set.shape, set.walls], [0, 2, 3])
+    assert.is(set.echoes, 0)
     // What is let in, the Mix and the rest are the person's own.
     const own = ['pre1_on', 'mix', 'wander', 'duck', 'freeze', 'output']
     assert.deepEqual(own.filter((key) => key in set), [])
@@ -260,11 +276,34 @@ test('a recorded room is every setting that makes this one ring like it',
     assert.false('walls' in settingsFor({ ...NOW, shape: 0 }, [], rows))
   })
 
+test('one that begins with its own echoes has our room follow them',
+  (assert) => {
+    const set = echoedFor(NOW, 1)
+    assert.is(set.echoes, 2)
+    assert.deepEqual([set.hz_1, set.decay_63, set.wide_1], [100, 2.5, 0.2])
+    assert.deepEqual([set.size, set.distance, set.predelay], [90, 100, 0])
+    assert.deepEqual([set.style, set.shape, set.walls], [0, 0, 0])
+    // Its tone comes with the echoes.
+    assert.deepEqual(Object.keys(set).filter((key) => /^p(re|ost)/.test(key))
+      .filter((key) => key !== 'predelay'), [])
+  })
+
+test('the recording it is matched to is the one it begins with', (assert) => {
+  const rooms = [NOW, null, NOW, null]
+  ;[
+    [2, 0, 2], [2, 1, 0], [null, 3, 2], [2, 2, null], [null, 0, null],
+    [1, 0, null]
+  ].forEach(([at, echoes, want]) =>
+    assert.is(placeOf({ rooms, at }, echoes), want))
+})
+
 test('how near it came is said, and when it could not begin in time', (assert) => {
   assert.is(nearSaid(NOW), 'Hall: times 2% off on average')
   assert.is(nearSaid({ ...NOW, out: 0.001 }), 'Hall: times 1% off on average')
   assert.is(nearSaid({ ...NOW, late: 14 }),
     'Hall: times 2% off on average, begins 14 ms later')
+  assert.is(nearSaid(NOW, true),
+    'Hall: its own first 8 ms, then times 3% off on average')
 })
 
 const { withBrowser, close } = keptBrowser()
@@ -350,24 +389,34 @@ test('a recording let go of on the glass is handed over, both its sides',
     })
   })
 
+// The setting for the echoes, as the host is told it.
+const ECHO = (n) => n / 4
+
 test('what was read sets the room as one step, and undo takes it all back',
   async (assert) => {
     await onPage(async ({ tab, says, does, set, button }) => {
-      const keys = ['decay_16k', 'size', 'shape', 'post1_on', 'hz_1']
+      const keys = ['decay_16k', 'size', 'echoes', 'hz_1', 'post1_on']
       const near = (values, want) => values.every((v, i) =>
         Math.abs(v - want[i]) < 1e-6)
-      await says({ busy: 'Hall', now: null, took: false, trouble: null })
+      const laid = () => tab.evaluate(`window.posted
+        .filter(({ type, data }) => type === 'side' && data.capture?.lay)
+        .at(-1)?.data.capture.lay ?? null`)
+      await says({ ...EMPTY, took: false })
+      await says({ ...EMPTY, busy: 'Hall', took: false })
       assert.is(await button(), 'Listening')
-      await says({ busy: null, now: NOW, took: true, trouble: null })
+      await says({ ...HELD, took: true })
       assert.is(await button(), 'Hall')
-      const [top, size, shape, on, hz] = await set(...keys)
-      assert.true(near([top], [((0.35 - 0.1) / 29.9) ** (1 / 3)]), `${top}`)
-      assert.true(near([size, shape, on], [55 / 175, 2 / 5, 1]))
+      const [top, size, echoes, hz, on] = await set(...keys)
+      assert.true(near([top], [((0.4 - 0.1) / 29.9) ** (1 / 3)]), `${top}`)
+      assert.true(near([size, echoes], [65 / 175, ECHO(2)]))
       assert.true(hz > 0)
+      // The equaliser is as it was: nobody touched it.
+      assert.is(on, null)
 
       await does('key', 'z', { ctrl: true })
       const back = await set(...keys)
-      assert.true(near(back.slice(1, 4), [75 / 175, 0, 0]), `${back}`)
+      assert.true(near(back.slice(1, 3), [75 / 175, 0]), `${back}`)
+      assert.is(await laid(), 'before')
       // It is all one step: there is nothing more to undo.
       const count = () => tab.evaluate(`window.posted
         .filter(({ type }) => type === 'set').length`)
@@ -377,12 +426,62 @@ test('what was read sets the room as one step, and undo takes it all back',
     })
   })
 
+test('settings alone have its walls and tone, and its echoes take them off',
+  async (assert) => {
+    await onPage(async ({ says, does, set, button }) => {
+      const choose = async (text) => {
+        await does('click', '.room-match')
+        await does('click', { sel: '.kit-pop button', text })
+      }
+      const keys = ['echoes', 'shape', 'post1_on']
+      await says({ ...EMPTY, took: false })
+      await says({ ...HELD, took: true })
+      await choose('By settings alone')
+      assert.deepEqual(await set(...keys), [0, 2 / 5, 1])
+      assert.is(await button(), 'Hall')
+      await choose('With its own first echoes')
+      assert.deepEqual(await set(...keys), [ECHO(2), 0, 0])
+      await choose('Let it go')
+      assert.deepEqual(await set('echoes'), [0])
+    })
+  })
+
 test('an editor opened again shows what was read and moves nothing',
   async (assert) => {
     await onPage(async ({ says, set, button }) => {
-      await says({ busy: null, now: NOW, took: false, trouble: null })
+      await says({ ...HELD, took: false })
       assert.is(await button(), 'Hall')
       assert.deepEqual(await set('size'), [null])
+    })
+  })
+
+test('its own echoes are drawn, and dragged for how loud they are',
+  async (assert) => {
+    await onPage(async ({ tab, says, does, set }) => {
+      await says({ ...EMPTY, took: false })
+      await says({ ...HELD, took: true })
+      await does('click', { sel: '[role="tab"]', text: 'Place' })
+      await tab.evaluate(`(() => {
+        const el = document.querySelector('.kit-picture')
+        const box = el.getBoundingClientRect()
+        const at = (y) => ({
+          clientX: box.left + box.width / 2,
+          clientY: box.top + y,
+          button: 0,
+          pointerId: 1,
+          bubbles: true
+        })
+        el.setPointerCapture = () => {}
+        const go = (type, y) => el.dispatchEvent(new PointerEvent(type, at(y)))
+        go('pointerdown', 60)
+        go('pointermove', 90)
+        go('pointerup', 90)
+      })()`)
+      const [walls, size] = await set('walls', 'size')
+      // 0 dB is where they were put, and down is quieter.
+      const zero = 24 / 36
+      assert.true(walls < zero - 0.02, `${walls}`)
+      assert.true(Math.abs(size - 65 / 175) < 1e-6)
     })
   })
 

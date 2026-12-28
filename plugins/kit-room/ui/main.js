@@ -24,11 +24,13 @@ import {
   packed, readSound, soundField, takesSounds
 } from './kit/sound-file.js'
 import { heardAt, toneBands, toneTarget } from './kit/tone.js'
-import { BANDS, LONGEST, nearSaid, settingsFor } from './capture.js'
 import {
-  POINTS, TIMES, acrossOf, bouncesOf, floorOf, frameOf, heldAt, liftOf,
-  pitchAt, pitchSaid, placed, planOf, roomFor, secondsAt, sizeFrom, takenAt,
-  topOf
+  BANDS, LONGEST, echoedFor, nearSaid, placeOf, settingsFor
+} from './capture.js'
+import {
+  ECHO_DB, ECHO_MS, POINTS, TIMES, acrossOf, bouncesOf, echoFrame, echoTall,
+  floorOf, frameOf, heldAt, liftOf, pitchAt, pitchSaid, placed, planOf,
+  roomFor, secondsAt, sizeFrom, takenAt, topOf
 } from './room.js'
 
 // The times with a line across the picture, in seconds.
@@ -41,7 +43,9 @@ const fontOf = () =>
 
 const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x))
 
-// The name of what a list is set to.
+// What a list is set to, by its place there and by its name.
+const chosenAt = ({ row, value }) =>
+  Math.round(value * (row.choices.length - 1))
 const chosenOf = ({ row, value }) =>
   row.choices[Math.round(value * (row.choices.length - 1))]
 
@@ -248,7 +252,46 @@ const planNow = (ui) => {
 
 const metres = (x) => x < 10 ? x.toFixed(1) : String(Math.round(x))
 
-const drawPlace = (ui) => (pen) => {
+// The recording's own first echoes, in the place of our walls: a line
+// for each thousandth of a second, as high as it is loud, and brighter
+// with what is coming in.
+const drawEchoes = (ui, heard) => (pen) => {
+  const { ctx, width, height } = pen
+  const { left, right, top, ground } = echoFrame(width, height)
+  const font = fontOf()
+  const held = pen.touched === 'walls'
+  const step = (right - left) / ECHO_MS
+  ctx.font = `11px ${font}`
+  ctx.lineWidth = 1
+  ;[0, 50, 100, 150, 200].forEach((ms) => {
+    const x = Math.round(left + ms * step) + 0.5
+    ctx.strokeStyle = pen.line
+    ctx.beginPath()
+    ctx.moveTo(x, top)
+    ctx.lineTo(x, ground)
+    ctx.stroke()
+    ctx.fillStyle = pen.soft
+    const said = ms === 200 ? '200 ms' : String(ms)
+    const wide = ctx.measureText(said).width
+    ctx.fillText(said, ms === 200 ? right - wide : x - (ms ? wide / 2 : 0),
+      ground + 16)
+  })
+  ctx.fillStyle = held ? pen.accent : pen.ink
+  ctx.globalAlpha = 0.6 + 0.4 * clamp(ui.m.input.value)
+  heard.forEach((under, ms) => {
+    const tall = echoTall(under + ui.p.walls.plain) * (ground - top)
+    ctx.fillRect(left + ms * step + 0.5, ground - tall,
+      Math.max(1, step - 1), tall)
+  })
+  ctx.globalAlpha = 1
+  ctx.fillStyle = held ? pen.accent : pen.soft
+  ctx.font = `500 11px ${font}`
+  ctx.fillText(`The recording's own first ${heard.length} ms, and then our room`,
+    left, height - 8)
+}
+
+const drawPlace = (ui, capture) => (pen) => {
+  if (capture.echoes) return drawEchoes(ui, capture.echoes)(pen)
   const { ctx, width, height } = pen
   const plan = planNow(ui)
   const { corners, from, to, long, walled } = plan
@@ -351,7 +394,7 @@ const drawPlace = (ui) => (pen) => {
 // The plan as a control: the sound is dragged nearer and further, and
 // anywhere else the walls out and in. The wheel is how loud they are,
 // and a double-click puts what is under it back to its default.
-const placeDragged = (ui, isOpen) => (el) => {
+const placeDragged = (ui, capture, isOpen) => (el) => {
   const where = (event) => {
     const box = el.getBoundingClientRect()
     const scale = box.width / el.offsetWidth || 1
@@ -359,6 +402,10 @@ const placeDragged = (ui, isOpen) => (el) => {
     const at = [(event.clientX - box.left) / scale,
       (event.clientY - box.top) / scale]
     const floor = floorOf(box.width / scale, box.height / scale, plan)
+    if (capture.echoes) {
+      const { top, ground } = echoFrame(box.width / scale, box.height / scale)
+      return { at, tall: ground - top, key: 'walls' }
+    }
     return { at, plan, floor, key: takenAt(floor, plan, ...at) }
   }
   let held = null
@@ -374,7 +421,12 @@ const placeDragged = (ui, isOpen) => (el) => {
   el.addEventListener('pointermove', (event) => {
     if (!held) return
     const { at } = where(event)
-    const { handle, plain, plan, floor } = held
+    const { handle, plain, plan, floor, tall } = held
+    if (tall) {
+      const to = plain + ECHO_DB * (held.at[1] - at[1]) / tall
+      const { row } = handle
+      return handle.move(normOf(row, clamp(to, row.lo, row.hi)))
+    }
     // The whole of the way it can go is so much of the room's length.
     const plainNow = held.key === 'distance'
       ? plain - 100 * (at[0] - held.at[0]) / (0.54 * plan.long * floor.scale)
@@ -638,7 +690,9 @@ const LABELS = {
     'ring, and the way each wall sends the one to the other, brighter ' +
     'the louder it comes. Drag the sound nearer or further, drag a wall ' +
     'for the size of the room, and turn the wheel for how loud the ' +
-    'walls are'
+    'walls are. Matched to a recorded room it is that room\'s own first ' +
+    'echoes instead, a line for each thousandth of a second, as high as ' +
+    'it is loud: drag up or down for how loud they are'
 }
 
 const SWEEP = 'An impulse response: a click in a room, or a sweep made into one'
@@ -651,26 +705,52 @@ const bandsFor = ({ loud }) => {
   return target ? toneBands(target, { most: BANDS }).bands : []
 }
 
+const NOTHING = { rooms: [], at: null, stands: null }
+
 // A recorded room, let go of on the editor or chosen from a dialog: the
-// side listens to it, and what it says is set as one step to undo.
-// `now` is what was last read, for the glass to draw.
+// side listens to it, and what it says is set as one step to undo. A
+// few are kept, for A and B and an undo to have the one they had.
 const captured = (ui, changed) => {
-  const state = { now: null, busy: null, trouble: '' }
+  const state = { ...NOTHING, busy: null, trouble: '' }
   const say = (more) => {
     Object.assign(state, more)
     button.refresh()
+    ui.presets.moved()
     changed()
   }
-  const wear = () => {
+  const own = () => chosenAt(ui.p.echoes) > 0
+  const place = () => placeOf(state, chosenAt(ui.p.echoes))
+  const now = () => state.rooms[place()] ?? null
+  const rows = () => Object.values(ui.p).map(({ row }) => row)
+  // The equaliser as the settings alone would have it is ours to put
+  // back, and any other is the person's.
+  const cleared = () => {
+    const alone = settingsFor(now(), bandsFor(now()), rows())
+    const after = Object.entries(alone)
+      .filter(([key]) => key.startsWith('post'))
+    const ours = after.every(([key, plain]) => {
+      const { row, value } = ui.p[key]
+      return Math.abs(normOf(row, plain) - value) < 1e-4
+    })
+    return ours
+      ? after.filter(([key]) => key.endsWith('_on')).map(([key]) => [key, 0])
+      : []
+  }
+  const lay = (stands) => { if (stands) tellSide({ capture: { lay: stands } }) }
+  const kept = { key: 'echoes', now: () => state.stands, put: lay }
+  ui.session.also(kept)
+  const wear = (plain, more = []) => {
     const values = [...ui.store.get().values]
-    const plain = settingsFor(state.now, bandsFor(state.now),
-      Object.values(ui.p).map(({ row }) => row))
     Object.entries(plain).forEach(([key, to]) => {
       const { index, row } = ui.p[key]
       values[index] = normOf(row, to)
     })
-    ui.session.apply(values)
+    ui.session.apply(values, more)
   }
+  const begun = (at, more) => wear({
+    ...Object.fromEntries(cleared()), ...echoedFor(state.rooms[at], at)
+  }, more)
+  const alone = () => wear(settingsFor(now(), bandsFor(now()), rows()))
   const take = async (file) => {
     say({ busy: file.name, trouble: '' })
     try {
@@ -685,38 +765,51 @@ const captured = (ui, changed) => {
   }
   const field = soundField(take)
   const button = picker('A recorded room', {
-    about: 'Sets this room to ring like one that was recorded: its times, ' +
-      `size, walls and tone. ${SWEEP}. Or drop the file on the window`,
+    about: 'Begins this room with the first echoes of one that was ' +
+      'recorded, and sets the rest to ring on as it did. Or sets it by ' +
+      `its settings alone. ${SWEEP}. Or drop the file on the window`,
     said: () => state.busy
       ? 'Listening'
-      : state.now?.name ?? 'Match a room',
+      : now()?.name ?? 'Match a room',
     items: () => [
-      [state.now ? 'Another recording' : 'Choose a recording', false,
-        field.open],
-      ...(state.now
+      [now() ? 'Another recording' : 'Choose a recording', false, field.open],
+      ...(now()
         ? [
-            ['Set the room from it again', false, wear],
-            ['Let it go', false, () => tellSide({ capture: { drop: true } })]
+            ['With its own first echoes', own(), () => begun(place())],
+            ['By settings alone', !own(), alone],
+            ['Let it go', false, () => {
+              if (own()) ui.p.echoes.set(0)
+              tellSide({ capture: { drop: true } })
+            }]
           ]
         : [])
     ]
   })
   button.classList.add('room-match')
+  ui.p.echoes.on(() => say({}))
+  ui.presets.carries(() => own() ? now()?.name ?? '' : '')
   onSide((said) => {
     if (!said?.capture) return
-    const { now, busy, trouble, took } = said.capture
-    say({ now, busy, trouble: trouble ?? '' })
-    if (took) wear()
+    const { given, took, trouble, ...more } = said.capture
+    if (given) return ui.presets.given({ ...given, put: lay })
+    const before = state.stands
+    say({ ...NOTHING, ...more, trouble: trouble ?? '' })
+    if (!took) return
+    begun(state.at, [{ before, after: state.stands, put: lay }])
   })
   takesSounds('Let go to match this room to it', take)
   tellSide({ capture: {} })
   return {
     button,
     field: field.el,
-    get now () { return state.now },
+    get now () { return now() },
+    // The echoes it begins with, where it is a recording's own.
+    get echoes () {
+      return own() && !chosenAt(ui.p.shape) ? now()?.echoed.heard ?? null : null
+    },
     words: () => state.busy
       ? `Listening to ${state.busy}`
-      : state.trouble || (state.now ? nearSaid(state.now) : '')
+      : state.trouble || (now() ? nearSaid(now(), own()) : '')
   }
 }
 
@@ -725,8 +818,8 @@ mount((ui) => {
   // Which of the two the glass shows: the tab that is open says.
   let shown = 'times'
   const isShown = (which) => () => shown === which
-  const drawings = { times: draw(ui, capture), place: drawPlace(ui) }
-  const room = placeDragged(ui, isShown('place'))(
+  const drawings = { times: draw(ui, capture), place: drawPlace(ui, capture) }
+  const room = placeDragged(ui, capture, isShown('place'))(
     dragged(ui, isShown('times'))(
       picture(ui, (pen) => drawings[shown](pen), { label: LABELS.times })))
   const of = (which) => POINTS.map((keys) => ui.p[keys[which]])

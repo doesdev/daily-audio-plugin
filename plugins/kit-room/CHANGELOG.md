@@ -1,5 +1,15 @@
 # Kit Room: what changed
 
+## 0.11.0 (2026-12-27)
+
+- A room you match now begins with the recording's own first echoes, up to a fifth of a second of them, and then rings on as this room, set to follow. It sounds far more like the place that was recorded, and you can still move everything after those first moments.
+- See those echoes under Place, a line for each thousandth of a second, and drag them up or down for how loud they are.
+- Prefer it as it was? Press the room's name at the foot and choose By settings alone. Nothing of the recording is in it then.
+- Your project now keeps that first fifth of a second, so it opens the same anywhere without the file. A preset you save takes it along too. Nothing else of the recording is kept.
+- The last four rooms you matched are kept, so undo, and A and B, have the echoes they had.
+- Matching takes a second or two longer than it did.
+- A song made before this sounds as it did.
+
 ## 0.10.0 (2026-12-27)
 
 - Set the room from a recorded one: drop an impulse response on the window, or press Match a room. Kit Room listens to it for a second or two, then sets how long each pitch rings, the size, the distance, the predelay, the walls and the tone to come as near as it can. It is one step to undo, and every setting is yours to move afterwards.
