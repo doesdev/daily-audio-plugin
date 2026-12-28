@@ -918,7 +918,9 @@ impl IPlugViewContentScaleSupportTrait for View {
 }
 
 impl Seen {
-    /// Has its editor ask to be another size.
+    /// Has its editor ask to be another size. Only the editor's test,
+    /// which runs where there are windows, asks.
+    #[cfg(windows)]
     pub fn asks_for_size(&self, w: i32, h: i32) {
         let frame = self.frame.lock().unwrap();
         let frame = frame.as_ref().expect("it has a frame");
