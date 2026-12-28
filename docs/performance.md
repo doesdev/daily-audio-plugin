@@ -309,7 +309,7 @@ The budget check never moves a setting. Kit Room's own test of ten decay points 
 | Five points | 102% | 13% |
 | Ten, two of them narrow | 1,946% | 23% |
 
-What it costs is that a moved time is there a little later: 2 to 5 ms with five points, 9 to 18 with ten, and up to 35 with ten of which half are narrow, over two hundred rooms of each drawn by chance. One moved all the while goes from each room it is worked out for to the latest asked. Before anything has been heard, after a reset, and in a plugin that sets its room as it is prepared, it is there from the first sample. Kit Room does that last, which took its first block from 45% to about 20%.
+What it costs is that a moved time is there a little later: 2 to 10 ms with five points, 9 to 18 with ten, and up to 35 with ten of which half are narrow, over two hundred rooms of each drawn by chance. One moved all the while goes from each room it is worked out for to the latest asked. Before anything has been heard, after a reset, and in a plugin that sets its room as it is prepared, it is there from the first sample. Kit Room does that last, which took its first block from 45% to about 20%.
 
 ## The ceiling and the ridden bands
 

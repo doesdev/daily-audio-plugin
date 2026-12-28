@@ -93,6 +93,7 @@ In `kit/dsp/src/reverb.rs`, each a test:
 | Any number of points from one to ten | The same; one point is one time at every pitch |
 | A point with a width of its own, half an octave to four | The points still met within a fiftieth, and the narrower it is the less of it is left half an octave away |
 | Ten points half an octave apart from 200 Hz, three shapes, three sizes | The time asked at every point, within a fiftieth, on every line |
+| Two to five points far apart in time (ten to one between neighbours) | The time asked within 3% at each. Of 414 steep rooms drawn by chance with two to five points and none narrow, up to twelve to one, 9 miss one by more than 5%, where 45 did; with eight or more, close together, two in five still do |
 | The fall between two points against a straight line from one to the other | Within 5% for ten points an octave apart, 3% closer than that, 5% for the hall at five |
 | Sixty narrow bands of a flat four second tail, 200 Hz to 8 kHz, at four sizes, still and wandering | Their fall over the same stretch spread by 0.7 to 1.15 dB (one standard deviation); the sixteen-line loop was 0.54 to 1.24 |
 | Pitches asked for too close, out of order or not numbers | Moved a third of an octave apart, in order, inside 20 Hz and what the rate carries; the room rings and dies |

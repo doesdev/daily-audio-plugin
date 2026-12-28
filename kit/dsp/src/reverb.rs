@@ -85,9 +85,9 @@ pub struct Point {
 /// A room's decay by pitch: one to `MOST` points, lowest first, and
 /// between them near a straight line, over pitch, in how fast it
 /// falls. Each is kept a third of an octave or more over the one
-/// before, the lowest at 20 Hz or over
-/// and the highest under what the rate can carry. Neighbours whose
-/// times are more than about four to one apart are met less closely.
+/// before, the lowest at 20 Hz or over and the highest under what the
+/// rate can carry. Neighbours an octave or less apart whose times are
+/// more than about four to one from each other are met less closely.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Decay {
     points: [Point; MOST],
@@ -616,36 +616,103 @@ const LEVELS: f64 = 1.2;
 // together, each reaching past the other, could not both be met. `end`
 // is how much an end of all pitch counts when the last point before it
 // is narrow: past that one nothing else says where the line goes, and
-// it could go on to gain.
+// it could go on to gain. `level` is whether the line is held level past
+// its two ends (`levelled`).
 #[derive(Debug, Clone, Copy)]
 struct Hold {
     ways: f64,
     end: f64,
+    level: bool,
 }
 // The first is how a room is fitted. One that cannot be met so (a line
 // would have to be turned down, and ring shorter than was asked) is
-// tried again with its points reaching less far.
-const HOLDS: [Hold; 4] = [
+// tried again with its points reaching less far, and then with its ends
+// held level: a steep line's shelves go on past its ends, and it would
+// have to be turned down at every pitch for what they come to there.
+const HOLDS: [Hold; 6] = [
     Hold {
         ways: 1.6,
         end: 1.0,
+        level: false,
     },
     Hold {
         ways: 1.0,
         end: 1.0,
+        level: false,
     },
     Hold {
         ways: 0.6,
         end: 1.0,
+        level: false,
     },
     Hold {
         ways: 0.6,
         end: 4.0,
+        level: false,
+    },
+    Hold {
+        ways: 1.6,
+        end: 1.0,
+        level: true,
+    },
+    Hold {
+        ways: 0.6,
+        end: 1.0,
+        level: true,
     },
 ];
 const CORNER: f64 = 0.48;
 const GENTLE: f64 = 0.9;
 const HIGHEST_OF_RATE: f64 = 0.4;
+
+// How far past its ends a line is held level, as a ratio. Looked for over
+// rooms drawn by chance: nearer leaves more of the climb past it, and
+// further is no better.
+const PAST: f64 = 3.0;
+
+// A decay with a point more past each of its ends, as long as the line is
+// there, and what each line is to lose at every point of it. As it was
+// where there is no room for either, and where every point is narrow,
+// which has no line to speak of.
+fn levelled(decay: &Decay, wants: &[[f64; MOST]; N], rate: f32) -> (Decay, [[f64; MOST]; N]) {
+    let hz = placed(decay, rate);
+    let count = decay.count;
+    let (lowest, highest) = (hz[0], hz[count - 1]);
+    let on = |k: &usize| {
+        let wide = decay.points[*k].wide;
+        !(wide.is_finite() && wide > 0.0)
+    };
+    let (Some(first), Some(last)) = ((0..count).find(on), (0..count).rfind(on)) else {
+        return (*decay, *wants);
+    };
+    let under = (lowest / PAST).max(LOWEST_HZ);
+    let over = (highest * PAST).min(rate as f64 * HIGHEST_OF_RATE);
+    // Highest first, so that the places of those under it stay.
+    let more = [
+        (count, last, over, over / highest),
+        (0, first, under, lowest / under),
+    ];
+    let (mut decay, mut wants) = (*decay, *wants);
+    for (k, like, hz, way) in more {
+        if way < APART || decay.count == MOST {
+            continue;
+        }
+        let point = Point {
+            hz: hz as f32,
+            secs: decay.points[like].secs,
+            wide: 0.0,
+        };
+        decay.points[k..].rotate_right(1);
+        decay.points[k] = point;
+        for want in &mut wants {
+            let lost = want[like];
+            want[k..].rotate_right(1);
+            want[k] = lost;
+        }
+        decay.count += 1;
+    }
+    (decay, wants)
+}
 
 // A decay's pitches, put where they can be met: each a number, a
 // third of an octave or more over the one before, the lowest at
@@ -1157,7 +1224,7 @@ impl Going {
 // How much of a fit is done for each sample of the room while it sounds:
 // a try is a filter's gain worked out at every pitch it is looked at, so
 // many of those. It is a few in a hundred of a core for as long as it
-// takes, whatever the room: one of five points is there in two to five
+// takes, whatever the room: one of five points is there in two to ten
 // thousandths of a second, one of ten in nine to eighteen, and one of ten
 // with narrow ones among them in up to thirty-five.
 const FITTED_A_SAMPLE: usize = 24;
@@ -1182,10 +1249,8 @@ struct Fit {
     decay: Decay,
     rate: f32,
     wants: [[f64; MOST]; N],
-    // Of the ways a room is held (`HOLDS`) which this is, and how many
-    // are tried.
+    // Of the ways a room is held (`HOLDS`) which this is.
     way: usize,
-    ways: usize,
     // How many of the lines are done.
     done: usize,
     met: bool,
@@ -1213,7 +1278,6 @@ impl Fit {
             rate: 0.0,
             wants: [[0.0; MOST]; N],
             way: 0,
-            ways: 1,
             done: 0,
             met: true,
             at: Places::new(&decay, 48_000.0, &HOLDS[0]),
@@ -1233,11 +1297,6 @@ impl Fit {
 
     fn begin(&mut self, decay: &Decay, rate: f32, wants: [[f64; MOST]; N]) {
         (self.decay, self.rate, self.wants) = (*decay, rate, wants);
-        // With no narrow point every way of holding them is one.
-        self.ways = match decay.points().iter().any(|point| point.wide > 0.0) {
-            true => HOLDS.len(),
-            false => 1,
-        };
         (self.way, self.wait, self.next) = (0, 1, Next::Places);
     }
 
@@ -1250,6 +1309,26 @@ impl Fit {
             n if n <= N / 2 => n - 1,
             n => n,
         }
+    }
+
+    // On to the next way of holding the room, if there is one unlike those
+    // tried. With no narrow point how far one reaches makes no difference.
+    fn another(&mut self) -> bool {
+        let narrow = self.decay.points().iter().any(|point| point.wide > 0.0);
+        for (way, hold) in HOLDS.iter().enumerate().skip(self.way + 1) {
+            if hold.level && !HOLDS[self.way].level {
+                let (decay, wants) = levelled(&self.decay, &self.wants, self.rate);
+                if decay == self.decay {
+                    return false;
+                }
+                (self.decay, self.wants) = (decay, wants);
+            } else if !narrow {
+                continue;
+            }
+            self.way = way;
+            return true;
+        }
+        false
     }
 
     // The next piece, and whether that was the last.
@@ -1297,8 +1376,8 @@ impl Fit {
         if self.way == 0 {
             self.first = self.made;
         }
-        if !self.met && self.way + 1 < self.ways {
-            (self.way, self.next) = (self.way + 1, Next::Places);
+        if !self.met && self.another() {
+            self.next = Next::Places;
             return false;
         }
         if !self.met {
@@ -2006,7 +2085,7 @@ impl Reverb {
     /// Before anything is heard its times are there at once, which takes
     /// up to a few thousandths of a second with ten points; after that
     /// they are worked out a little a sample, and are there in two to
-    /// five thousandths of a second with five points, and in up to
+    /// ten thousandths of a second with five points, and in up to
     /// thirty-five with ten, some of them narrow.
     pub fn set(&mut self, room: &Room) {
         if self.set.as_ref() == Some(room) {
@@ -3477,6 +3556,31 @@ mod tests {
     }
 
     #[test]
+    fn a_few_points_far_apart_in_time_are_met_too() {
+        // Eight or ten to one between neighbours, which a line of shelves
+        // that climb on past its ends could only meet by losing nothing
+        // there.
+        for points in [
+            [(1000.0, 5.0), (8000.0, 0.5)].as_slice(),
+            &[(1000.0, 0.5), (8000.0, 5.0)],
+            &[(100.0, 8.0), (300.0, 1.0)],
+            &[(3000.0, 1.0), (9000.0, 8.0)],
+            &[(200.0, 5.0), (1500.0, 0.5), (6000.0, 0.6)],
+        ] {
+            let points: Vec<Point> = points.iter().map(|(hz, secs)| point(*hz, *secs)).collect();
+            for at in &points {
+                let (least, most) = times(RATE, 1.0, &points, at.hz);
+                let want = at.secs as f64;
+                assert!(
+                    (least / want - 1.0).abs() < 0.03 && (most / want - 1.0).abs() < 0.03,
+                    "{points:?}: {least} to {most} s at {} Hz",
+                    at.hz
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_point_with_a_width_of_its_own_reaches_as_far_as_it_is_wide() {
         // Two seconds at every point but 250 Hz, which is one. Narrow,
         // the dip is over half an octave away; wide, it is not.
@@ -4087,7 +4191,7 @@ mod tests {
         // Rooms drawn by chance, times from a third of a second to nine:
         // five points and ten, and ten of which half are narrow.
         let mut scatter = Scatter(41);
-        for (count, narrow, most) in [(5, 0.0, 0.0075), (MOST, 0.0, 0.02), (MOST, 0.5, 0.08)] {
+        for (count, narrow, most) in [(5, 0.0, 0.012), (MOST, 0.0, 0.02), (MOST, 0.5, 0.08)] {
             let mut all: Vec<f32> = (0..200)
                 .map(|_| {
                     let points: Vec<Point> = (0..count)
