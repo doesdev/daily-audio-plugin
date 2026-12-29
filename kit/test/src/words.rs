@@ -10,7 +10,9 @@
 //! section as well, since that is how he judged.
 //!
 //! Nothing here is fitted to a listening test, and each has met one
-//! ear on one minute. They are for reading beside `heard`, which
+//! ear on one minute, and then three blind trials of it, where each
+//! was right more often than wrong and none often enough to say it was
+//! not luck (`docs/limiter.md`, "What the blind trials say of each"). They are for reading beside `heard`, which
 //! knows what the sound hides and these do not.
 //!
 //! It is a tool for tests: it makes room as it goes.
@@ -542,6 +544,45 @@ mod tests {
         let got = said(RATE, &x, &hissed);
         near(got.side_new_db, -20.0, 2.0, "hiss in the side");
         near(got.width_db, 0.04, 0.05, "width with hiss");
+    }
+
+    #[test]
+    fn what_is_new_in_the_top_of_the_sides_reads_as_sparkle_lost_and_what_is_new_under_it_does_not()
+    {
+        // Hiss in the side alone, over the top border or under it, as
+        // strong either way.
+        let x = music(6.0);
+        let side = |x: &[[f32; 2]]| {
+            let side = x.iter().map(|p| (p[0] - p[1]) as f64 * 0.5);
+            side.collect::<Vec<f64>>()
+        };
+        let of_the_side = power(&side(&x)).sqrt();
+        let mut next = crate::signals::noise(3);
+        let hiss: Vec<f64> = (0..x.len()).map(|_| next() as f64).collect();
+        let hissed = |high: bool| {
+            let border = if high { 8000.0 } else { 3000.0 };
+            let part = pass(&hiss, RATE, border, high);
+            let by = 0.05 * of_the_side / power(&part).sqrt();
+            let with = x.iter().zip(&part).map(|(p, h)| {
+                let h = (h * by) as f32;
+                [p[0] + h, p[1] - h]
+            });
+            said(RATE, &x, &with.collect::<Vec<_>>())
+        };
+        let (none, over, under) = (said(RATE, &x, &x), hissed(true), hissed(false));
+        near(
+            over.side_new_db,
+            under.side_new_db,
+            1.5,
+            "as much new in all",
+        );
+        assert!(
+            over.sparkle_new_db > under.sparkle_new_db + 20.0,
+            "over {:.1}, under {:.1}",
+            over.sparkle_new_db,
+            under.sparkle_new_db
+        );
+        assert!(none.sparkle_new_db < over.sparkle_new_db - 30.0);
     }
 
     #[test]
