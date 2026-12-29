@@ -1,5 +1,11 @@
 # Kit Chain: what changed
 
+## 0.9.0 (2026-12-29)
+
+- An instrument's outputs can go down lanes of their own: a compressor on the kick, a room on the snare, all from one drum plugin. Pick the instrument and press Give each output a lane under More, then put plugins in the lanes. Where each output goes is in the list of its outputs.
+- An instrument that plays into silence no longer says it makes the sound 75 dB louder.
+- What Kit Introspect shows of what your host has asked is in the order it asked, on a busy computer too.
+
 ## 0.8.3 (2026-12-29)
 
 - Fixed: an export made faster than real time could come out as silence, or lose everything after its first moment, with a plugin in the chain that is at its best only in a render: Kit Valve is one, as it comes. If you have exported with Kit Chain, in any version up to this one, listen to those files again. One exported in real time with 0.8.1 or 0.8.2 is right.

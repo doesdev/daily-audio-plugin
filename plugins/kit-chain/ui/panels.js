@@ -2,12 +2,12 @@
 // put in, the settings of a step in its own words, and the Hands.
 
 import {
-  ago, drawer, flag, ownFind, ownHandle, ownList, ownOptions, ownRow, rows,
-  tellSide
+  ago, drawer, flag, ownFind, ownHandle, ownList, ownOptions, ownRow, picker,
+  rows, tellSide
 } from './kit/kit.js'
 import {
-  HANDS, changed, channelsOf, gripped, itemOf, letGo, nameOf, onChannel, outOf,
-  outsWith
+  HANDS, changed, channelsOf, gripped, itemOf, laneName, laneSaid, letGo, nameOf,
+  onChannel, outOf, outsWith, splitAfter
 } from './chain.js'
 
 const has = (text, words) => words.toLowerCase().split(/\s+/)
@@ -166,7 +166,8 @@ export const adder = (ui, take, bring) => {
 // ---- where a step's sound comes out
 
 // Opens every output a step has, by what its maker calls it, each to be
-// turned or left out. `chain` is as it is for `inner`.
+// turned, left out or sent down a lane of its own where the sound parts
+// by output after it. `chain` is as it is for `inner`.
 export const outputs = (ui, chain, key, names) => {
   const step = () => itemOf(chain.now(), key) ?? {}
   const every = () => Boolean(step().outs)
@@ -202,15 +203,41 @@ export const outputs = (ui, chain, key, names) => {
     put: (on) => chain.put(put(outsWith(step(), at, { on: Boolean(on) }))),
     on: (fn) => chain.on(fn)
   })
+  // Which lane it goes down, by what else does.
+  const goes = (name, at, split) => {
+    const now = () => {
+      const { lane } = outOf(step(), at)
+      return lane < split.lanes.length ? lane : 0
+    }
+    const others = (lane) => {
+      const said = laneSaid(chain.now(), split, lane, { [key]: names })
+      return lane && said !== laneName(split, lane) ? `With ${said}` : ''
+    }
+    return picker(`Where ${name} goes`, {
+      about: 'Down a lane of its own, for what is there alone to be done to ' +
+        'it, or with the rest of the sound. It goes straight there, past ' +
+        'any step between.',
+      said: () => laneName(split, now()),
+      items: () => split.lanes.map((_, lane) => [
+        laneName(split, lane), now() === lane,
+        () => chain.change(put(outsWith(step(), at, { lane }))),
+        now() === lane ? '' : others(lane)
+      ])
+    })
+  }
   // Each on a row of its own, with whether it is heard beside how loud.
   const levels = () => {
+    const split = splitAfter(chain.now(), key)
     const all = [...rows(ui, names.map(level)).children]
     all.forEach((row, at) => {
       const heard = flag(isOn(names[at], at), { ui, title: 'Heard' })
       heard.querySelector('button')
         ?.setAttribute('aria-label', `${names[at]} is heard`)
       row.classList.add('chain-out')
-      row.querySelector('.kit-prefs-name').after(heard)
+      row.toggleAttribute('data-goes', Boolean(split))
+      row.querySelector('.kit-prefs-name').after(...(split
+        ? [goes(names[at], at, split), heard]
+        : [heard]))
     })
     return all
   }

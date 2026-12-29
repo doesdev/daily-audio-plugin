@@ -14,6 +14,7 @@ const BLOCK: usize = 64;
 const QUIET: [f32; BLOCK] = [0.0; BLOCK];
 const NO_KEYS: [Option<Joint>; SEATS] = [None; SEATS];
 const SILENT: [Gives; SEATS] = [Gives::Nothing; SEATS];
+const WHOLE: [usize; SEATS] = [0; SEATS];
 const BACK: usize = 96_000;
 const WAITS: Waits = Waits {
     enter: 4800,
@@ -174,7 +175,7 @@ impl Set {
     fn edit(&mut self, places: &[Place], understudies: bool) -> (usize, Vec<usize>) {
         let now = self.plan.clone();
         let lates = lates(&[]);
-        let edit = Edit::of(&now, places, &lates, &NO_KEYS, &SILENT);
+        let edit = Edit::of(&now, places, &lates, &NO_KEYS, &SILENT, &WHOLE);
         let mut moved = edit.moved.clone();
         let stand_ins: Vec<(usize, usize)> = match understudies {
             true => moved.iter().map(|seat| (*seat, seat + 10)).collect(),
@@ -358,7 +359,7 @@ fn a_chain_held_later_than_it_need_be_makes_room_before_it_is_later() {
     let lates = lates(&[]);
     let places = [Step(1), Step(0), Step(2)];
     assert_eq!(
-        Edit::of(&set.plan, &places, &lates, &NO_KEYS, &SILENT).late(),
+        Edit::of(&set.plan, &places, &lates, &NO_KEYS, &SILENT, &WHOLE).late(),
         264
     );
 }
@@ -373,7 +374,7 @@ fn what_parts_the_sound_comes_and_goes_as_a_step_does() {
     let before = set.steepest(12_000);
     let now = set.plan.clone();
     let places = [Step(0), Parted(20, vec![vec![1], vec![]])];
-    let edit = Edit::of(&now, &places, &lates, &NO_KEYS, &SILENT);
+    let edit = Edit::of(&now, &places, &lates, &NO_KEYS, &SILENT, &WHOLE);
     assert!(edit.moved.is_empty());
     let parts = Seat::new(
         Who::Parts(Box::new(parter), Arc::new(Ends::new(Kind::MidSide))),

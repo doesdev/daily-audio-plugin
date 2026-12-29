@@ -48,6 +48,12 @@ pub trait Plays: Send {
     /// hears.
     fn play(&mut self, sound: [&mut [f32]; 2], key: [&[f32]; 2], song: &Song);
 
+    /// What it made in the block it last did for `lane` alone, from one
+    /// on, and not in the sound it gave back. Nothing is silence.
+    fn apart(&self, _lane: usize) -> Option<[&[f32]; 2]> {
+        None
+    }
+
     /// Tells what it played of its own in the block it last did, each
     /// with when in it, in the order it happened.
     fn said(&self, _tell: &mut dyn FnMut(u32, [u8; 3])) {}
@@ -61,6 +67,8 @@ pub trait Plays: Send {
 /// a picture or to have an understudy hear what has been.
 pub struct Ring {
     sound: [Box<[AtomicU32]>; 2],
+    // How much of it, up to the last that was written, is silence.
+    still: AtomicUsize,
 }
 
 impl Ring {
@@ -70,7 +78,21 @@ impl Ring {
         let long = (back + block).next_power_of_two();
         Arc::new(Self {
             sound: std::array::from_fn(|_| (0..long).map(|_| AtomicU32::new(0)).collect()),
+            still: AtomicUsize::new(long),
         })
+    }
+
+    // Writes silence, and nothing once there is nothing else in it.
+    fn rest(&self, at: usize, n: usize) {
+        let still = self.still.load(Ordering::Relaxed);
+        if still >= self.sound[0].len() {
+            return;
+        }
+        for part in self.parts(at, n) {
+            let both = self.sound.iter().flat_map(|ring| &ring[part.clone()]);
+            both.for_each(|slot| slot.store(0, Ordering::Relaxed));
+        }
+        self.still.store(still + n, Ordering::Relaxed);
     }
 
     // The two stretches the `n` samples from `at` lie in.
@@ -82,6 +104,7 @@ impl Ring {
     }
 
     fn write(&self, at: usize, sound: [&[f32]; 2]) {
+        self.still.store(0, Ordering::Relaxed);
         let [first, rest] = self.parts(at, sound[0].len());
         for (ring, sound) in self.sound.iter().zip(sound) {
             let slots = ring[first.clone()].iter().chain(&ring[rest.clone()]);
@@ -93,6 +116,9 @@ impl Ring {
 
     // Adds `gain` of what was written from `at` on to `into`.
     fn add(&self, at: usize, gain: f32, into: [&mut [f32]; 2]) {
+        if self.still.load(Ordering::Relaxed) >= self.sound[0].len() {
+            return;
+        }
         let [first, rest] = self.parts(at, into[0].len());
         for (ring, into) in self.sound.iter().zip(into) {
             let was = ring[first.clone()].iter().chain(&ring[rest.clone()]);
@@ -149,7 +175,8 @@ pub enum Who {
 }
 
 /// Whoever is in it, and what lately went into them and came out: of a
-/// plugin one sound, and of what parts it as many as there are lanes.
+/// plugin one sound and what it plays apart from that for each lane, and
+/// of what parts it as many as there are lanes.
 pub struct Seat {
     pub who: Who,
     pub came: Arc<Ring>,
@@ -175,6 +202,12 @@ impl Seat {
             ears: Ears::new(),
             voice: None,
         }
+    }
+
+    /// The same for one that plays apart for `lanes`, from one on.
+    pub fn with_apart(mut self, lanes: usize, back: usize, block: usize) -> Self {
+        self.went.extend((0..lanes).map(|_| Ring::new(back, block)));
+        self
     }
 
     /// The same for one that plays notes of its own, `late` samples after
@@ -229,6 +262,12 @@ impl Seat {
                 let key = [&key[0][..n], &key[1][..n]];
                 plays.play([&mut l[..n], &mut r[..n]], key, song);
                 self.went[0].write(at, [&l[..n], &r[..n]]);
+                for (lane, went) in self.went.iter().enumerate().skip(1) {
+                    match plays.apart(lane) {
+                        Some([l, r]) => went.write(at, [&l[..n], &r[..n]]),
+                        None => went.rest(at, n),
+                    }
+                }
             }
             Who::Parts(parter, ends) => {
                 parter.turn(ends.turned(parter.kind()));

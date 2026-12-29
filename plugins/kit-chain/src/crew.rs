@@ -145,6 +145,8 @@ struct Taken {
     // Whether it is to be started again once a render is over.
     owes: bool,
     late: usize,
+    // For how many lanes it plays apart.
+    apart: usize,
     came: Option<Arc<Ring>>,
     went: Vec<Arc<Ring>>,
     // What it plays of its own.
@@ -624,6 +626,7 @@ impl Crew {
                 ring: input.clone(),
                 late: 0,
                 gain: 1.0,
+                to: 0,
             }];
             (rate, self.joints(come))
         });
@@ -646,14 +649,20 @@ impl Crew {
                 ring: taken.went.get(lane)?.clone(),
                 late: self.plan.arrives[seat] + taken.late,
                 gain: 1.0,
+                to: 0,
             };
             Some((part, taken))
         };
-        let step = |all: &mut Vec<river::Joint>, now: &mut Vec<Part>, key: u32| {
+        let step = |all: &mut Vec<river::Joint>, now: &mut Vec<Part>, key: u32, ahead: usize| {
             let Some((part, taken)) = went(key, 0) else {
                 return;
             };
-            *now = vec![part];
+            now.retain(|part| (1..ahead).contains(&part.to));
+            now.push(part);
+            now.extend((1..=taken.apart).filter_map(|to| {
+                let (part, _) = went(key, to)?;
+                Some(Part { to, ..part })
+            }));
             let levers = match &taken.does {
                 Does::Holds { levers, .. } => Some(levers.clone()),
                 Does::Parts(..) => None,
@@ -665,18 +674,45 @@ impl Crew {
         };
         let mut all = vec![joint(0, None, &come)];
         let mut now = come;
-        for item in &self.layout.items {
+        for (nth, item) in self.layout.items.iter().enumerate() {
+            // How many lanes the next split by output has, which what is
+            // for one of them goes straight to.
+            let next = self.layout.items[nth + 1..].iter();
+            let ahead = next.filter_map(|item| match item {
+                Item::Split(split) if split.parted == Parted::Outs => Some(split.lanes.len()),
+                _ => None,
+            });
+            let ahead = ahead.take(1).sum();
             let split = match item {
                 Item::Step(one) => {
-                    step(&mut all, &mut now, one.key);
+                    step(&mut all, &mut now, one.key, ahead);
                     continue;
                 }
                 Item::Split(split) => split,
             };
-            let (before, mut out) = (now.clone(), Vec::new());
+            let mut out = Vec::new();
+            if let Parted::By(_) = split.parted
+                && went(split.key, 0).is_some()
+            {
+                let goes_by = |part: &Part| (1..ahead).contains(&part.to);
+                out.extend(now.iter().filter(|part| goes_by(part)).cloned());
+            }
+            let before = now.clone();
             for (lane, steps) in split.lanes.iter().enumerate() {
                 let (mut goes, share) = match split.parted {
                     Parted::Alike => (before.clone(), 1.0 / split.lanes.len() as f32),
+                    Parted::Outs => {
+                        let to = |part: &Part| match part.to < split.lanes.len() {
+                            true => part.to,
+                            false => 0,
+                        };
+                        let theirs = before.iter().filter(|part| to(part) == lane);
+                        let theirs = theirs.map(|part| Part {
+                            to: 0,
+                            ..part.clone()
+                        });
+                        (theirs.collect(), 1.0)
+                    }
                     Parted::By(_) => match went(split.key, lane) {
                         Some((part, _)) => (vec![part], 1.0),
                         // Nothing parts it: all of it is in the first.
@@ -686,7 +722,7 @@ impl Crew {
                 };
                 all.push(joint(split.key, Some(lane), &goes));
                 for one in steps {
-                    step(&mut all, &mut goes, one.key);
+                    step(&mut all, &mut goes, one.key, ahead);
                 }
                 out.extend(goes.into_iter().map(|part| Part {
                     gain: part.gain * share,
@@ -868,11 +904,22 @@ impl Crew {
         std::array::from_fn(|seat| Some(self.seats[seat].as_ref()?.late))
     }
 
+    fn aparts(&self) -> [usize; SEATS] {
+        std::array::from_fn(|seat| self.seats[seat].as_ref().map_or(0, |taken| taken.apart))
+    }
+
     // `plan` with only the step a person would hear alone, if any.
     fn heard(&self, plan: &Plan) -> Plan {
         let alone = self.layout.solo.and_then(|key| self.seat(key));
-        match alone.and_then(|seat| Some((seat, self.seats[seat].as_ref()?.late))) {
-            Some((seat, late)) if !plan.gives.is_empty() => plan.alone(seat, late),
+        match alone.and_then(|seat| Some((seat, self.seats[seat].as_ref()?))) {
+            Some((seat, taken)) if !plan.gives.is_empty() => {
+                let there = Seated {
+                    late: Some(taken.late),
+                    apart: taken.apart,
+                    ..Seated::default()
+                };
+                plan.alone(seat, &there)
+            }
             _ => plan.clone(),
         }
     }
@@ -921,20 +968,26 @@ impl Crew {
                 let late = held.latency() as usize;
                 let guest = seen.as_ref().map(|seen| seen.guest.clone());
                 let beside = guest.map(|guest| Beside::new(guest, rate, late, block));
-                let given = (!mute).then(|| Given::new(outs.clone(), *every, &gives, rate));
-                let player = Player::new(runs, wide, given, moves.clone(), beside);
+                // One with a single output has nothing to keep apart, and
+                // what an effect gives is matched and mixed as one.
+                let how = (*every, adds && gives.len() > 1);
+                let given = || Given::new(outs.clone(), how, &gives, rate, block);
+                let given = (!mute).then(given);
+                taken.apart = given.as_ref().map_or(0, Given::apart);
+                let player = Player::new(runs, wide, given, moves.clone(), beside, block);
                 let player = Box::new(player);
                 (*waits, *since) = (levers.wear().mix.latency_ms(), None);
                 let worn = Worn::new(rate, player, late, levers.clone(), block);
                 taken.late = worn.late();
-                Who::Plays(Box::new(if adds { worn.adding() } else { worn }))
+                let apart = taken.apart;
+                Who::Plays(Box::new(if adds { worn.adding(apart) } else { worn }))
             }
         };
         let plays = match &taken.does {
             Does::Holds { held, .. } if held.gives_notes() => Some(held.latency() as usize),
             _ => None,
         };
-        let made = Seat::new(who, back, block);
+        let made = Seat::new(who, back, block).with_apart(taken.apart, back, block);
         let made = match plays {
             Some(late) => made.that_plays(late),
             None => made,
@@ -964,6 +1017,7 @@ impl Crew {
             plays: false,
             owes: false,
             late: 0,
+            apart: 0,
             came: None,
             went: Vec::new(),
             voice: None,
@@ -1283,12 +1337,13 @@ impl Crew {
             }
         }
         let (places, keys, gives) = self.wanted();
-        let lates = self.lates();
+        let (lates, aparts) = (self.lates(), self.aparts());
         let seated = std::array::from_fn(|seat| Seated {
             late: lates[seat],
             no_sooner: self.plan.arrives[seat],
             key: keys[seat],
             gives: gives[seat],
+            apart: aparts[seat],
         });
         let left = Plan::of(&places, &seated, self.plan.late);
         self.turns.push_back(turn(silent(&left), again));
@@ -1313,9 +1368,9 @@ impl Crew {
             }
             return None;
         }
-        let (plan, lates) = (self.plan.clone(), self.lates());
+        let (plan, lates, aparts) = (self.plan.clone(), self.lates(), self.aparts());
         let (places, keys, gives) = &wanted;
-        let edit = Edit::of(&plan, places, &lates, keys, gives);
+        let edit = Edit::of(&plan, places, &lates, keys, gives, &aparts);
         if edit.late() > self.told {
             for (seat, who) in comes {
                 drop(who);
@@ -1364,12 +1419,13 @@ impl Crew {
 
     // Has what is on the stage heard, after a silence.
     fn go_on(&mut self) {
-        let lates = self.lates();
+        let (lates, aparts) = (self.lates(), self.aparts());
         let seated = std::array::from_fn(|seat| Seated {
             late: lates[seat].filter(|_| self.seats[seat].as_ref().is_some_and(|t| t.plays)),
             no_sooner: self.plan.arrives[seat],
             key: self.placed.1[seat],
             gives: self.placed.2[seat],
+            apart: aparts[seat],
         });
         self.plan = Plan::of(&self.placed.0, &seated, self.plan.late);
         let change = Change {
@@ -1482,12 +1538,13 @@ impl Crew {
             }
         }
         self.placed = self.wanted();
-        let lates = self.lates();
+        let (lates, aparts) = (self.lates(), self.aparts());
         let seated = std::array::from_fn(|seat| Seated {
             late: lates[seat],
             no_sooner: 0,
             key: self.placed.1[seat],
             gives: self.placed.2[seat],
+            apart: aparts[seat],
         });
         self.plan = Plan::of(&self.placed.0, &seated, told);
         self.told = self.plan.late;
@@ -1534,12 +1591,13 @@ impl Crew {
         drop(self.post.take());
         let comes = self.hire();
         self.placed = self.wanted();
-        let lates = self.lates();
+        let (lates, aparts) = (self.lates(), self.aparts());
         let seated = std::array::from_fn(|seat| Seated {
             late: lates[seat],
             no_sooner: 0,
             key: self.placed.1[seat],
             gives: self.placed.2[seat],
+            apart: aparts[seat],
         });
         self.plan = Plan::of(&self.placed.0, &seated, self.told);
         let mut seats: Vec<(usize, Option<Seat>)> = (0..SEATS).map(|seat| (seat, None)).collect();

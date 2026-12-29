@@ -21,6 +21,8 @@ pub struct Part {
     pub ring: Arc<Ring>,
     pub late: usize,
     pub gain: f32,
+    /// The lane of the next split by output that it is for, or nought.
+    pub to: usize,
 }
 
 /// A joint to be looked at: after the step or the split it is named

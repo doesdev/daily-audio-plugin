@@ -223,6 +223,10 @@
    and the ways to part it are two to a row to leave them room. */
 .chain-wide:has(+ [data-many]) { width: 330px; }
 .chain-wide:has(+ [data-many]) .kit-options { flex-wrap: wrap; }
+/* With five of them there are three to a row. */
+.chain-wide[data-ways] { width: 480px; }
+.chain-wide[data-ways] .kit-options { flex-wrap: wrap; }
+.chain-wide[data-ways]:has(+ [data-many]) { width: 330px; }
 .chain-numbers[data-many] {
   --num: 27px;
   --gap: 5px;
@@ -272,3 +276,16 @@
   white-space: nowrap;
 }
 .chain-out .kit-row-value { flex: none; width: 56px; text-align: right; }
+
+/* With where it goes beside it, how loud it is has a line to itself. */
+.kit-drawer .chain-out[data-goes] { flex-wrap: wrap; row-gap: 0; }
+.chain-out[data-goes] .kit-prefs-name { flex-basis: 40%; }
+.kit-rows .chain-out[data-goes] .kit-slider-track,
+.chain-out[data-goes] .kit-slider-track { flex: 1 1 70%; }
+.chain-out .kit-picker {
+  height: 32px;
+  border: 1px solid var(--edge);
+  background: transparent;
+  color: var(--ink);
+}
+.chain-out .kit-picker:hover { border-color: currentColor; }
