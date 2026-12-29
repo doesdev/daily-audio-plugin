@@ -439,6 +439,39 @@ By the figures on the drums' stretch, where the export had won clearly: the tone
 
 On the hottest part that is the second trial turned round: there the tone-aware one was first of five, here it is second of two by a little. One each way, both times called close, is a tie within what his ear holds between sittings. On the drums it is a plain preference, on a stretch where the figures expected next to no difference. So the weighing wins one stretch and ties the other across the two trials, and loses the other by a little in this one taken alone. Whether that is enough to turn it on in Brimful is the owner's to say.
 
+## What the blind trials say of each, tallied 28 December
+
+The audit had it that every figure but Carried disagreed with him in the hottest stretch, and that those which did should be dropped. That was the first trial alone. The second had the same two files on the same stretch, played against the export, and he put them the other way round. So the trials are tallied here, each call against what the figures above said of the two files. A call he said was close counts as one all the same, and a figure not written down for a pair is left out.
+
+| Figure | The drums, first trial: the export over played | The hottest, first: played over the export | The hottest, second: the export over played | The drums, third: tone-aware over the export |
+|---|---|---|---|---|
+| Edge | with him | against | with him | says they are alike |
+| Moved | with him | against | with him | with him |
+| New in the sides | with him | against | with him | with him |
+| The same over 6 kHz | with him | against | with him | not written down |
+| Over the mask | with him | against | with him | not written down |
+| Carried | against | with him | against | with him |
+
+Each figure but Carried is right more often than wrong, and three of four is what a coin does five times in sixteen. So none has earned its place by this and none has lost it: none is dropped. Carried is right as often as wrong and is not to be steered by alone. What would settle it is more calls, on a second song.
+
+## Held to a leader's measure, 28 December
+
+`heard` had been set beside no measure fitted to listeners. One is free to run: HAAQI (Kates and Arehart, 2016), as its authors' project gives it in pyclarity 0.9.0, for a listener with no loss of hearing. Its nonlinear part leaves level and tone out, as ours does. The files he ranked are not on this machine, so it was run on sounds of our own: six pieces from the line-up's demos and a sum of three of them, 5 seconds of each, with eight kinds of damage (a clip, a soft bend, hiss, hum, coarse steps, pumping, dropouts and noise in the shape of the sound) at five grades each. Then seven other pieces and a sum of three of those with seven kinds, six of them new: a lopsided bend, crossover, a rate held low, hiss that falls with pitch, a limiter, a ring and the clip. 560 in all. How far two measures put them in one order, by rank, where one is wholly:
+
+| | First set | Second set | Within one piece, on average, first and second |
+|---|---|---|---|
+| The plain count of what is new | 0.53 | 0.25 | 0.61, 0.35 |
+| Over the mask, as it was | 0.74 | 0.56 | 0.79, 0.73 |
+| How much of the loudness is damage | 0.81 | 0.71 | 0.85, 0.86 |
+
+- **The mask earns its keep.** The plain count does worse on the same sounds.
+- **Loudness is a step on**, and is in `heard` now: what is new over what hides it, and the sound itself, each turned into loudness (its power to 0.23, from the books and not from these files) and added over the bands. It was picked from fifteen on the first set, and the second, with nothing changed, says the same.
+- **A tone credited with hiding less was no better**, by either of two published sizes of it: 0.68 and 0.70 for 0.74 on the first set, 0.51 for the 18 dB one against 0.56 on the second. It stays out of the measure. That is no word against it in the least change, where he heard it.
+- **Carried does not go with it at all** (-0.15).
+- **It is weakest where it matters here.** Across pieces, a limiter's work goes with HAAQI's order at only 0.27, the least of any kind, and 0.13 as it was. So it can say which of two settings hurts one piece more, and not which of two pieces is hurt more.
+
+What this is not: HAAQI is one model fitted to people rating music through hearing aids, reads nothing over 12 kHz and is not an ear. The test keeps 48 sounds the kit makes itself with HAAQI's own readings of them written down, and asks for 0.72 over both pieces and 0.77 in each.
+
 ## On the face: four depths, 13 December
 
 The owner, on the third trial: the tone-aware weighing is worth having, and how it is offered matters more than whether. It is a notable difference in some material, so it is not to be hidden behind a render setting; and a mastering chain is far more sensitive than a mix effect, so in this one plugin both choices, what is played and what goes in a file, go on the face with their cost named. Four layouts were drawn on the design canvas (`design/canvas/brimful`). He chose the third: two lines of four notches on the Ceiling tab, Playing and Rendering, with a link between them; a new Brimful linked, at Light; the words Light, Fair, Fine and Pristine, and Spare tones for the lever; and three depths of the least change kept, not one.
