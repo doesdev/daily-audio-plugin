@@ -6,6 +6,9 @@
 //! middle and put on the sides alone, so mono is the sound as it
 //! came in.
 
+/// The middle made into sides is the kit's, Stillwide's first.
+pub use kit_dsp::{SMEAR_STAGES as STAGES, SPREAD_MOST_MS, Smear};
+
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range};
 use kit_dsp::{
@@ -76,89 +79,6 @@ pub fn width_at(moving: f32, held: f32, still: f32) -> f32 {
 
 // How fast a moved setting is followed, in ms.
 const EASE_MS: f32 = 20.0;
-
-/// The four stages the sides are made through, as fractions of
-/// Spread: no two a whole ratio of another, so their echoes do not
-/// pile up on one pitch.
-pub const STAGES: [f64; 4] = [1.0, 0.732, 0.531, 0.377];
-// How much each stage sends round again. An all-pass keeps every
-// pitch at its level whatever this is; higher smears longer.
-const ROUND: f64 = 0.6;
-/// The longest Spread, in ms.
-pub const SPREAD_MOST_MS: f32 = 40.0;
-
-/// The middle made into sides: four all-passes one after another, so
-/// what comes out has every pitch of the middle at its own level but
-/// in a different order in time, and is heard apart from it. Kept in
-/// doubles, as anything a plugin keeps between samples is.
-///
-/// Each stage comes to rest on a whole number of samples: read
-/// between two samples, an all-pass loses a little of the top (a
-/// sixth of a dB at 3 kHz), so it only does that while Spread is
-/// moving, and is exact again once it has arrived.
-pub struct Smear {
-    lines: [Vec<f64>; 4],
-    at: usize,
-    // How far back each stage reads now, in samples, and how much of
-    // the way to where it is going it goes in a sample.
-    lengths: Option<[f64; 4]>,
-    ease: f64,
-}
-
-impl Smear {
-    /// Room for the longest Spread at `rate`. Allocates.
-    pub fn new(rate: f32) -> Self {
-        let most = (SPREAD_MOST_MS * 0.001 * rate) as usize + 4;
-        Self {
-            lines: std::array::from_fn(|_| vec![0.0; most]),
-            at: 0,
-            lengths: None,
-            ease: 1.0 - (-1.0 / (EASE_MS as f64 * 0.001 * rate as f64)).exp(),
-        }
-    }
-
-    pub fn reset(&mut self) {
-        self.lines.iter_mut().for_each(|l| l.fill(0.0));
-    }
-
-    /// One sample of the middle through the four, the first stage
-    /// going to `spread` samples long and the others to their share
-    /// of it.
-    #[inline]
-    pub fn next(&mut self, x: f64, spread: f64) -> f64 {
-        let n = self.lines[0].len();
-        let longest = (n - 2) as f64;
-        let want = STAGES.map(|k| (spread * k).round().clamp(1.0, longest));
-        let ease = self.ease;
-        let lengths = self.lengths.get_or_insert(want);
-        for (now, want) in lengths.iter_mut().zip(want) {
-            // Eased, and then exactly there.
-            *now += (want - *now) * ease;
-            if (want - *now).abs() < 1e-3 {
-                *now = want;
-            }
-        }
-        let at = self.at;
-        let out = self
-            .lines
-            .iter_mut()
-            .zip(*lengths)
-            .fold(x, |x, (line, back)| {
-                let whole = back as usize;
-                let part = back - whole as f64;
-                let a = line[(at + n - whole) % n];
-                let late = match part > 0.0 {
-                    true => a + (line[(at + n - whole - 1) % n] - a) * part,
-                    false => a,
-                };
-                let v = x + ROUND * late;
-                line[at] = v;
-                late - ROUND * v
-            });
-        self.at = (at + 1) % n;
-        out
-    }
-}
 
 pub struct Stillwide {
     rate: f32,

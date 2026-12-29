@@ -5,6 +5,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 ## 2026-12-29
 
 - **A held plugin says how late it is once:** one that is later than it was as it is started says so on the way, and `kit_hold::Held::tend` told of it again after, as if it had to be started again. It does not now: `Held::latency`, asked once it is started, is the whole of it.
+- **The middle made into sides is the kit's:** `kit_dsp::Smear`, Stillwide's four all-passes, which put a sound that has nothing on its sides out wide and leave it as it came in once summed to mono, with `SMEAR_STAGES` and `SPREAD_MOST_MS`. `Smear::new(rate)`, then `next(middle, spread_samples)` a sample, in doubles. Stillwide sounds as it did, to the sample; Out Wide is the second on it.
 - **`npm run check` agrees on Linux about how alike the sides are:** a test of the Stereo sheet's reading made its notes with the phase rounded to singles, which spread each as a hiss 90 dB under it, so a side meant to be silent was not, and on Linux it read 0.013 alike where it allows 0.01. The notes are made in doubles now and the test is as strict as it was. Nothing you see or hear changes.
 - **What a host asks is asked with its own thread coming round:** a plugin with a side of its own has what it was waiting to do on the host's thread done in the middle of each run in `comes_through_what_a_host_asks_of_it`, a render's among them, and has to sound the same to the bit as one that had nothing waiting. A chain of plugins that went silent in every fast export passed before.
 

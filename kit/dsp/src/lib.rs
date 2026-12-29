@@ -48,6 +48,7 @@ mod reverb;
 mod ringing;
 mod rub;
 mod shift;
+mod smear;
 mod smooth;
 mod still_pitch;
 mod stillness;
@@ -117,6 +118,7 @@ pub use reverb::{
 pub use ringing::{RINGS, Ringing};
 pub use rub::{Ear, MOST_PARTIALS, RUB_BANDS, WORST, band_of, pair, roughness, roughness_by_band};
 pub use shift::{SHIFT, Shift};
+pub use smear::{SPREAD_MOST_MS, STAGES as SMEAR_STAGES, Smear};
 pub use smooth::Smooth;
 pub use still_pitch::{HEARS_CHORDS, HEARS_ONE, STRIKES_DB, StillPitch};
 pub use stillness::{REST_HELD, REST_KEEP, REST_MOVING, STILL_SURE, Stillness};
