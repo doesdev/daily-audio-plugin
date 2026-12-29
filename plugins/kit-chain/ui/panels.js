@@ -130,6 +130,8 @@ export const adder = (ui, take, bring) => {
       Object.assign(seen, fresh)
       if (!here()) tellSide({ list: true, songs: true })
       show()
+      // It was opened to look for one.
+      here()?.querySelector('.kit-own-find')?.focus()
     },
     marks: (files) => files.forEach((file) => marked.add(file)),
     // What came of bringing a channel in, in the list it was picked

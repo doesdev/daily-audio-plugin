@@ -1,5 +1,10 @@
 # Kit Chain: what changed
 
+## 0.8.1 (2026-12-28)
+
+- Fixed: double-clicking a plugin in the chain opens its editor again. It only picked it and let it go.
+- The list of plugins opens with the cursor in its search, so you can type a name straight away.
+
 ## 0.8.0 (2026-12-28)
 
 - Every output of an instrument is heard: a drum kit with one each for its kick, snare and hats plays whole, where only its first output did. A button on its sheet opens them by name, each with a level and a switch to leave it out.

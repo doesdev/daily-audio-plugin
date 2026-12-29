@@ -988,9 +988,49 @@ test('a step opens its own editor, or its settings where it has none', async (
     await does('click', nameAt(1))
     await does('click', { sel: '.kit-starts', text: 'Its editor' })
     assert.is(await told('edit'), 1)
-    await tab.evaluate(`document.querySelector("[data-step='3']")
-      .dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`)
-    assert.is(await told('edit'), 3)
+    // With a real mouse, which stays where it was while the sheet of
+    // what it picked comes up: on one picked already, on another, and
+    // with none picked.
+    for (const [key, isBare] of [[1], [3], [2, true]]) {
+      if (isBare) await does('click', nameAt(3))
+      // Long enough that no press before this is one of the two.
+      await does('wait', 600)
+      await tab.evaluate('window.posted.length = 0')
+      const at = await tab.evaluate(`(() => {
+        const to = document.querySelector("${nameAt(key)}")
+          .getBoundingClientRect()
+        return { x: (to.left + to.right) / 2, y: (to.top + to.bottom) / 2 }
+      })()`)
+      for (const clickCount of [1, 2]) {
+        for (const type of ['mousePressed', 'mouseReleased']) {
+          await tab.send('Input.dispatchMouseEvent',
+            { type, ...at, button: 'left', clickCount })
+        }
+      }
+      await does('wait', 90)
+      assert.is(await told('edit'), key, `${key} opens`)
+      assert.is(await tab.evaluate(
+        "document.querySelector('.chain-stretch[aria-pressed=true]')" +
+        '?.dataset.step'), String(key), `${key} stays picked`)
+    }
+  })
+})
+
+test('what is typed as the list of plugins opens is looked for', async (
+  assert
+) => {
+  await onPage(async ({ tab, does, says }) => {
+    const all = ['Ballast', 'Kit Valve'].map((name) =>
+      ({ name, formats: ['VST3'] }))
+    await does('click', '.chain-gap')
+    await says({ kind: 'there', all })
+    await tab.send('Input.insertText', { text: 'valv' })
+    await does('wait', 90)
+    const names = await tab.evaluate(
+      "[...document.querySelectorAll('.kit-own-list [tabindex]')]" +
+      '.map((el) => el.textContent)')
+    assert.true(names.some((name) => name.includes('Kit Valve')))
+    assert.false(names.some((name) => name.includes('Ballast')))
   })
 })
 

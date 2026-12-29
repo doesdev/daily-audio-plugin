@@ -26,6 +26,8 @@ const MINE_MS = 700
 // How far a stretch is dragged before it moves, and pulled down before
 // it rests.
 const [ACROSS, DOWN] = [8, 46]
+// How soon a second press in the same place opens a step, in ms.
+const TWICE = 500
 // How near the end of the glass one in hand has the road go by, and how
 // fast.
 const [NEAR, GOES] = [40, 9]
@@ -252,6 +254,23 @@ mount((ui) => {
     show(key)
   }
 
+  // The last press that only picked: another there soon after opens the
+  // step. The browser's own double-click never comes, for the river is
+  // drawn afresh at the first press and the click is lost with it.
+  let pressed = null
+  const press = (key, { timeStamp: at, clientX: x, clientY: y }) => {
+    const was = pressed
+    pressed = null
+    if (was && at - was.at < TWICE &&
+      Math.hypot(x - was.x, y - was.y) < ACROSS) {
+      seen.picked = was.key
+      refresh()
+      return edit(was.key)
+    }
+    pressed = { key, at, x, y }
+    pick(seen.picked === key ? null : key)
+  }
+
   const holds = (el, key) => {
     let from = null
     el.addEventListener('pointerdown', (event) => {
@@ -306,7 +325,8 @@ mount((ui) => {
       tellHint()
       river.refresh()
       if (event.type === 'pointercancel') return
-      if (!held) return pick(seen.picked === key ? null : key)
+      if (!held) return press(key, event)
+      pressed = null
       if (held.pulled) {
         const { on } = itemOf(chain.now(), key)
         chain.change(changed(chain.now(), key, { on: !on }))
@@ -340,11 +360,6 @@ mount((ui) => {
         chain.change(KEYS[event.key](key))
         over.querySelector(`[data-step="${key}"]`)?.focus()
         show(key)
-      },
-      ondblclick: () => {
-        seen.picked = key
-        refresh()
-        edit(key)
       }
     }, h('span.chain-name', {}, name, by))
     // One with no room for its number says it here.
