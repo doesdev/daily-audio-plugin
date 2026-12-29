@@ -35,6 +35,14 @@ pub struct Waits {
     pub settle: usize,
 }
 
+// How whoever is in each seat stands, as `Edit::of` is told of them.
+type They<'a> = (
+    &'a [Option<usize>; SEATS],
+    &'a [Option<Joint>; SEATS],
+    &'a [Gives; SEATS],
+    &'a [usize; SEATS],
+);
+
 /// An edit worked out as far as who has to change places.
 pub struct Edit<'a> {
     now: &'a Plan,
@@ -42,6 +50,7 @@ pub struct Edit<'a> {
     lates: &'a [Option<usize>; SEATS],
     keys: &'a [Option<Joint>; SEATS],
     gives: &'a [Gives; SEATS],
+    apart: &'a [usize; SEATS],
     want: Plan,
     /// The seats of those who would hear another moment of the song,
     /// or run before one they ran after. Each wants an understudy.
@@ -106,19 +115,20 @@ fn both(first: &Plan, second: &Plan, heard: &Plan) -> Plan {
 
 impl<'a> Edit<'a> {
     /// To `places`, from what is `now` being played. `lates` is how late
-    /// whoever is in each seat is, `keys` what their sidechains hear and
-    /// `gives` what is heard of the notes they play. Of the ways to keep
-    /// people in their places it is the one that has the fewest change
-    /// them.
+    /// whoever is in each seat is, `keys` what their sidechains hear,
+    /// `gives` what is heard of the notes they play and `apart` for how
+    /// many lanes they play apart. Of the ways to keep people in their
+    /// places it is the one that has the fewest change them.
     pub fn of(
         now: &'a Plan,
         places: &'a [Place],
         lates: &'a [Option<usize>; SEATS],
         keys: &'a [Option<Joint>; SEATS],
         gives: &'a [Gives; SEATS],
+        apart: &'a [usize; SEATS],
     ) -> Self {
-        let ways =
-            [true, false].map(|first| Self::keeping(now, places, (lates, keys, gives), first));
+        let they = (lates, keys, gives, apart);
+        let ways = [true, false].map(|first| Self::keeping(now, places, they, first));
         let [one, other] = ways;
         match other.moved.len() < one.moved.len() {
             true => other,
@@ -129,11 +139,7 @@ impl<'a> Edit<'a> {
     fn keeping(
         now: &'a Plan,
         places: &'a [Place],
-        (lates, keys, gives): (
-            &'a [Option<usize>; SEATS],
-            &'a [Option<Joint>; SEATS],
-            &'a [Gives; SEATS],
-        ),
+        (lates, keys, gives, apart): They<'a>,
         first: bool,
     ) -> Self {
         let plan = |held: &dyn Fn(usize) -> bool| {
@@ -145,6 +151,7 @@ impl<'a> Edit<'a> {
                 },
                 key: keys[seat],
                 gives: gives[seat],
+                apart: apart[seat],
             });
             Plan::of(places, &seated, now.late)
         };
@@ -180,6 +187,7 @@ impl<'a> Edit<'a> {
             lates,
             keys,
             gives,
+            apart,
             want,
             moved,
         }
@@ -208,6 +216,7 @@ impl<'a> Edit<'a> {
                 Place::Step(seat) => Place::Step(who(*seat)),
                 Place::Alike(all) => Place::Alike(lanes(all)),
                 Place::Parted(seat, all) => Place::Parted(who(*seat), lanes(all)),
+                Place::Outs(all) => Place::Outs(lanes(all)),
             })
             .collect();
         let mut seated: [Seated; SEATS] = std::array::from_fn(|seat| Seated {
@@ -219,6 +228,7 @@ impl<'a> Edit<'a> {
                 other => other,
             }),
             gives: self.gives[seat],
+            apart: self.apart[seat],
         });
         for (real, other) in stand_ins {
             seated[*other] = seated[*real];

@@ -7,9 +7,10 @@ import {
   STEPS, crowded, openScene, readScenes, unhelped, withSite, writeScene
 } from '../../../scripts/shots.js'
 import {
-  EMPTY, MOST, MOST_LANES, added, before, besides, broughtSaid, changed,
-  channelsOf, followed, gripped, itemOf, joined, laneName, letGo, moved, nudged,
-  onChannel, parted, placeOf, since, stepsOf, taken, wordsOf
+  EMPTY, MOST, MOST_LANES, added, before, besides, broughtSaid, byOutput,
+  changed, channelsOf, followed, gripped, itemOf, joined, laneName, laneSaid,
+  letGo, moved, nudged, onChannel, outsApart, parted, placeOf, sendersOf, since,
+  splitAfter, stepsOf, taken, wordsOf
 } from './chain.js'
 import {
   LEAST, STREAMS, alongTo, bars, between, downOf, flowed, laid, louder,
@@ -188,13 +189,13 @@ test('a split has up to eight lanes, each with a name of its own', (
     'Deep lows, Lows, Low mids, Mids, High mids, Low highs, Highs, Top'
   ]
   for (let count = 2; count <= MOST_LANES; count += 1) {
-    for (const how of ['alike', 'pitch']) {
+    for (const how of ['alike', 'pitch', 'outputs']) {
       const item = itemOf(parted(split, key, how, count), key)
       assert.is(item.lanes.length, count)
       const names = item.lanes.map((_, lane) => laneName(item, lane))
       assert.is(new Set(names).size, count, `${names}`)
       assert.true(names.every(Boolean), `${names}`)
-      if (how === 'alike') continue
+      if (how !== 'pitch') continue
       assert.is(names.join(', '), pitches[count - 2])
       assert.is(item.at.length, count - 1)
       assert.deepEqual(item.at, [...item.at].sort((a, b) => a - b))
@@ -205,6 +206,74 @@ test('a split has up to eight lanes, each with a name of its own', (
   const full = moved(wide, 2, { split: key, lane: 7, at: 0 })
   assert.is(said(full), '[a|||||||b]')
   assert.is(said(parted(full, key, 'alike', 3)), '[a||b]')
+})
+
+const lanesOf = ({ outs }) => outs?.map(({ lane }) => lane ?? 0)
+
+test('each output of an instrument is given a lane, as far as they go', (
+  assert
+) => {
+  const chain = chainOf('drums', 'b')
+  const names = (count) => ({
+    1: Array.from({ length: count }, (_, i) => `Out ${i + 1}`)
+  })
+  for (const [count, lanes, goes] of [
+    [2, 2, [0, 1]],
+    [3, 3, [0, 1, 2]],
+    [8, 8, [0, 1, 2, 3, 4, 5, 6, 7]],
+    [10, 8, [0, 1, 2, 3, 4, 5, 6, 7, 0, 0]]
+  ]) {
+    const next = outsApart(chain, 1, names(count))
+    assert.is(said(next), `drums[${'|'.repeat(lanes - 1)}]b`)
+    assert.deepEqual(lanesOf(itemOf(next, 1)), goes)
+  }
+  // How loud each was is as it was.
+  const loud = changed(chain, 1, {
+    outs: [{ level: 0, on: true },
+      { level: -6, on: false }]
+  })
+  assert.deepEqual(itemOf(outsApart(loud, 1, names(2)), 1).outs,
+    [{ level: 0, on: true, lane: 0 }, { level: -6, on: false, lane: 1 }])
+  // One in a lane already has nowhere to part.
+  const inLane = besides(chain, 1)
+  assert.is(outsApart(inLane, 1, names(2)), inLane)
+})
+
+test('a lane is called by what plays into it, and nothing else plays there', (
+  assert
+) => {
+  const names = { 1: ['Main', 'Kick', 'Snare', 'Hat', 'Ride'] }
+  const next = outsApart(chainOf('drums', 'eq', 'b'), 1, names)
+  const { key } = next.steps[1]
+  const all = (chain) => itemOf(chain, key).lanes
+    .map((_, lane) => laneSaid(chain, itemOf(chain, key), lane, names))
+  assert.deepEqual(all(next), ['The rest', 'Kick', 'Snare', 'Hat', 'Ride'])
+  const to = (...lanes) => changed(next, 1, {
+    outs: lanes.map((lane) => ({ level: 0, on: true, lane }))
+  })
+  assert.deepEqual(all(to(0, 1, 1, 2, 9)),
+    ['The rest', 'Kick and Snare', 'Hat', 'Lane 4', 'Lane 5'])
+  assert.deepEqual(all(to(0, 1, 1, 1, 1)).slice(0, 3),
+    ['The rest', 'Kick and 3 more', 'Lane 3'])
+  // Only what is before it plays into it, and nothing before another.
+  assert.deepEqual(sendersOf(next, key).map(({ plugin }) => plugin), ['drums'])
+  assert.is(splitAfter(next, 1).key, key)
+  assert.is(splitAfter(next, 2), undefined)
+  const two = outsApart(next, 2, {})
+  assert.deepEqual(sendersOf(two, two.last).map(({ plugin }) => plugin), ['eq'])
+})
+
+test('one road again has every output with the rest', (assert) => {
+  const names = { 1: ['Main', 'Kick', 'Snare'] }
+  const next = outsApart(chainOf('drums', 'b'), 1, names)
+  const { key } = next.steps[1]
+  const full = added(next, { split: key, lane: 1, at: 0 }, step('eq'))
+  const whole = joined(full, key)
+  assert.is(said(whole), 'drumseqb')
+  assert.deepEqual(lanesOf(itemOf(whole, 1)), [0, 0, 0])
+  // Fewer lanes and more again leave each where it was said to go.
+  const less = byOutput(byOutput(full, key, names, 2), key, names, 3)
+  assert.deepEqual(lanesOf(itemOf(less, 1)), [0, 1, 2])
 })
 
 test('a sidechain can hear only what is before it', (assert) => {
@@ -344,7 +413,9 @@ test('how much louder a step makes it leaves its matching out', (assert) => {
     [{ trim: 3, match: false }, joint(-20), joint(-15, 0), 2, '+2.0 dB'],
     [{ trim: 0, match: false }, joint(-20), joint(-23.5, 0), -3.5, '-3.5 dB'],
     [{ trim: 0, match: false }, joint(-20), joint(-20.01, 0), 0, '0.0 dB'],
-    [{ trim: 0, match: true }, joint(-90), joint(-90, 4), null, '']
+    [{ trim: 0, match: true }, joint(-90), joint(-90, 4), null, ''],
+    // An instrument that plays into silence is not so much louder than it.
+    [{ trim: 0, match: false }, joint(-90), joint(-20, 0), null, '']
   ]
   cases.forEach(([one, from, to, want, words]) => {
     assert.is(louder(one, from, to), want)
@@ -812,18 +883,54 @@ test('every output of a step that has several is heard, each as it is set', (
     await does('key', 'ArrowDown')
     const { outs } = (await told('chain')).steps[2]
     assert.is(outs.length, 2)
-    assert.deepEqual(outs[0], { level: 0, on: true })
+    assert.deepEqual(outs[0], { level: 0, on: true, lane: 0 })
     assert.true(outs[1].level < 0 && outs[1].on)
     await does('key', 'z', { ctrl: true })
     assert.is((await told('chain')).steps[2].outs[1]?.level ?? 0, 0)
 
     await does('click', '.kit-drawer [aria-label="Hat is heard"]')
     const left = (await told('chain')).steps[2].outs
-    assert.deepEqual(left[2], { level: 0, on: false })
+    assert.deepEqual(left[2], { level: 0, on: false, lane: 0 })
 
     await does('click', { sel: '.kit-drawer button', text: 'Its first alone' })
     assert.is((await told('chain')).steps[2].outs, undefined)
     assert.is((await rows()).length, 1)
+  })
+})
+
+test('each output goes down a lane at a press, and into another by its row', (
+  assert
+) => {
+  return onPage(async ({ tab, told, does, says }) => {
+    const text = (sel) => tab.evaluate(
+      `[...document.querySelectorAll('${sel}')].map((el) => el.textContent)`)
+    const { data } = readScenes('kit-chain')
+      .find(({ name }) => name === 'editor').steps
+      .filter(([verb]) => verb === 'tell')
+      .map(([, told]) => told).find(({ data }) => data.kind === 'chain')
+    const outputs = { 3: ['Main', 'Kick', 'Hat'] }
+    await says({ ...data, instruments: [3], outputs })
+    await does('click', nameAt(3))
+    await does('click', '[aria-label="What else can be done to it"]')
+    await does('click',
+      { sel: '.kit-pop button', text: 'Give each output a lane' })
+    const parts = (await told('chain')).steps
+    const at = parts.findIndex(({ key }) => key === 3)
+    assert.is(parts[at + 1].split, 'outputs')
+    assert.is(parts[at + 1].lanes.length, 3)
+    assert.deepEqual(lanesOf(parts[at]), [0, 1, 2])
+
+    // The split is picked, and opens what plays into it.
+    await does('click', { sel: '.kit-starts', text: 'Outputs of' })
+    const goes = () => text('.kit-drawer .kit-picker')
+    assert.deepEqual(await goes(), ['The rest', 'Lane 2', 'Lane 3'])
+    await does('click', '.kit-drawer [aria-label="Where Hat goes"]')
+    assert.true((await text('.kit-pop')).join().includes('With Kick'))
+    await does('click', { sel: '.kit-pop button', text: 'Lane 2' })
+    assert.deepEqual(lanesOf((await told('chain')).steps[at]), [0, 1, 1])
+    assert.deepEqual(await goes(), ['The rest', 'Lane 2', 'Lane 2'])
+    await does('key', 'z', { ctrl: true })
+    assert.deepEqual(lanesOf((await told('chain')).steps[at]), [0, 1, 2])
   })
 })
 
@@ -856,6 +963,8 @@ test('chains that sound the same are in the same words, outputs and all', (
   assert.is(words([{ level: -3 }]), words([{ level: -3, on: true }, plain]))
   assert.true(words(undefined) !== words([]))
   assert.true(words([plain, { level: 0, on: false }]) !== words([]))
+  assert.is(words([{ ...plain, lane: 0 }]), words([]))
+  assert.true(words([plain, { ...plain, lane: 1 }]) !== words([]))
 })
 
 test('an instrument is marked as one where it is picked', async (assert) => {
