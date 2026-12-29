@@ -385,10 +385,13 @@ fn the_page_is_told_the_round_and_where_it_opened() {
     let (shared, desk, mut runner) = whole();
     let page = shared.scope().side().expect("the editor's way in");
     let (input, at) = with_a_fill(-12.0);
-    halves(&mut runner, &input[..at + 12_000]);
+    let mut played = at + 12_000;
+    halves(&mut runner, &input[..played]);
     // The fill's column, three quarters round, was put out wide. The
-    // side may still hold a picture from before it, so it is asked
-    // again until the latest has come.
+    // side keeps the latest picture it has read, and may not have read
+    // the last ones yet when it is first asked, so the song plays on a
+    // little (in silence, the fill's column still kept) and it is asked
+    // again until one with the fill has come.
     let column = COLUMNS * 3 / 4;
     let widest = |said: &str| {
         let value: serde_json::Value = serde_json::from_str(said).unwrap();
@@ -403,6 +406,14 @@ fn the_page_is_told_the_round_and_where_it_opened() {
             break said;
         }
         assert!(std::time::Instant::now() < until, "no picture of the fill");
+        // No further than a beat on, well before the round comes back
+        // to the fill's place and puts its column back in the middle.
+        if played < at + 2 * BEAT {
+            let from = played as f64 / BEAT as f64;
+            let quiet = vec![0.0; BLOCK * 4];
+            play_at(&mut runner, [&quiet, &quiet], &[], |b| song(from + b));
+            played += quiet.len();
+        }
         std::thread::sleep(std::time::Duration::from_millis(2));
     };
     assert!(said.contains("\"beats\":4"), "{said}");
