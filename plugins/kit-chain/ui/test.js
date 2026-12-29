@@ -12,8 +12,8 @@ import {
   onChannel, parted, placeOf, since, stepsOf, taken, wordsOf
 } from './chain.js'
 import {
-  LEAST, STREAMS, alongTo, between, downOf, flowed, laid, louder, louderSaid, muchOf,
-  nearest, spanOf, toneOf, topOf, wideFor, wideOf, withOthers
+  LEAST, STREAMS, alongTo, bars, between, downOf, flowed, laid, louder,
+  louderSaid, muchOf, nearest, spanOf, toneOf, topOf, wideFor, wideOf, withOthers
 } from './river.js'
 
 const step = (name) => ({
@@ -298,6 +298,21 @@ test('a stream is as wide as it is loud, and falls slower than it rises', (
   assert.is(flowed(less, [joint(-5)])['0:'].db[0], -5)
   assert.is(topOf(less), -16)
   assert.is(topOf({}), -48)
+})
+
+test('no bar is drawn over the words beside it, up or down', (assert) => {
+  const [boxes, words] = [[], []]
+  const ctx = {
+    fillRect: (x, y, w, h) => boxes.push([y, y + h]),
+    fillText: (text, x, y) => words.push([y - 10, y + 3]),
+    measureText: (text) => ({ width: text.length * 6 })
+  }
+  ;[[6, 6, 6], [-6, -6, -6], [200, -200, 0]].forEach((by) =>
+    bars({ ctx, width: 270, height: 110 }, by, 'sans-serif'))
+
+  assert.is(words.length, 12)
+  assert.deepEqual(boxes.filter(([top, end]) =>
+    words.some(([from, to]) => top < to && end > from)), [])
 })
 
 test('what a step does is told pitch by pitch, on the whole', (assert) => {

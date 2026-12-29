@@ -352,7 +352,9 @@ export const spanOf = (by) => {
   return SPANS.find((span) => most <= span) ?? SPANS.at(-1)
 }
 export const bars = ({ ctx, width, height, ink, soft, line }, by, font) => {
-  const [mid, tall] = [height / 2 - 8, height / 2 - 12]
+  // Under the words for how far they go, and over those for the pitch.
+  const [top, bottom] = [18, height - 16]
+  const [mid, tall] = [(top + bottom) / 2, (bottom - top) / 2]
   const wide = width / by.length
   const span = spanOf(by)
   ctx.fillStyle = line
