@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-28
 
+- **The least-change ceiling costs a third less for the same sound:** `LeastChange` and `Held` at Fair, Fine and Pristine give the same answer for about two thirds of the work, and no longer do a lump of it on one sample. On a current machine all three now play at 96 kHz in blocks of 16, where none did.
 - **How much of a sound's loudness is damage can be read:** `kit_test::heard` has a fifth figure, `loudness`. It puts damaged sounds in nearly the order a published measure fitted to listeners does, and nearer it than the figures before. It is for judging limiters and bends with, and nothing you hear changes.
 - **Another plugin's sound can be drawn over an equaliser's:** **Another track**, over the picture of every equaliser, lists our other plugins by name and track and draws the one chosen as a line, from wherever in the project it is, with nothing routed. The columns are lit where the two are about as loud as each other. There is nothing for a plugin to do. It is read as Kit Introspect reads one, and costs the other nothing it would not cost to be looked at.
 - **Bass notes close together can be told apart in an equaliser's picture:** Settings, Look, **Lowest notes** at Fine reads what is under about 100 Hz from as much as 1.4 seconds of sound, so 30 and 35 Hz are two notes and not one lump. It is for every editor on the machine, starts at Quick, and costs nothing until it is chosen.

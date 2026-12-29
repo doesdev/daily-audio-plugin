@@ -483,7 +483,7 @@ Built as Brimful 0.1.8:
 - When the file will not be what is heard, the Rendering line says so in yellow, and so do the ceiling's words on the picture, which name both depths whatever tab is open. Yellow is news (`docs/design.md`); nothing else on the face is.
 - **Spare tones** is `set_tone`, 0 to 18 dB, 18 where it starts: the figure he ranked. It stands under whichever line is past Light, where Ahead stands under a line at Light.
 - A project saved by 0.1.7 opens as it was: the two old settings kept their ids, and Best with Light reads as unlinked, Light and Pristine; As rendered reads as Pristine played.
-- The cost under each line is measured, as a multiple of Light's on a sound over the ceiling all the time: 3, 5 and 13 times (`docs/performance.md`).
+- The cost under each line is measured, as a multiple of Light's on a sound over the ceiling all the time: 2, 4 and 9 times in Brimful (`docs/performance.md`; 3, 5 and 13 until 28 December).
 
 What this gives up, said plainly. A new Brimful's file is Light, where the rule is that a file starts at the fullest path (`docs/quality.md`, "Rendering"): his choice, so that nothing is exported that was not heard, and the benchmark says so. The two settings have left Settings, and with them Keep as default for them. What Fair and Fine keep of the strikes and the sides is `kit_test::words` on his minute, taken before Spare tones was on. When this was built nobody had heard those two; he has since, and approved both (noted 24 December 2026).
 
