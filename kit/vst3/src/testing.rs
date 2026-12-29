@@ -7,6 +7,7 @@ use crate::{Factory, class_id};
 use kit::{Event as Midi, Plugin, Role, Spec};
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::rc::Rc;
 use std::sync::Arc;
 use vst3::Steinberg::Vst::ChannelContext::IInfoListenerTrait;
 use vst3::Steinberg::Vst::*;
@@ -973,6 +974,22 @@ impl Host {
     /// told of the value as well, on the host's own thread.
     pub fn tell_controller(&self, id: u32, norm: f64) {
         unsafe { self.controller.setParamNormalized(id, norm) };
+    }
+
+    /// As the editor does with a control that is moved: what the page
+    /// says, by way of the controller, with the host told. The host
+    /// here passes nothing on until `set` says it does.
+    pub fn edit(&self, id: u32, norm: f64) {
+        let id_of = |index: &i32| {
+            let mut info: ParameterInfo = unsafe { std::mem::zeroed() };
+            unsafe { self.controller.getParameterInfo(*index, &mut info) };
+            info.id
+        };
+        let count = unsafe { self.controller.getParameterCount() };
+        let index = (0..count).find(|index| id_of(index) == id).expect("an id");
+        let link = Rc::new(RefCell::new(Some(self.scope())));
+        crate::controller::edited(&link, index as usize, norm);
+        self.tell_controller(id, norm);
     }
 
     /// How many times the plugin has asked to be started again for a

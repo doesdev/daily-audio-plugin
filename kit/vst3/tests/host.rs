@@ -924,3 +924,39 @@ fn notes_played_to_an_effect_that_takes_none_can_be_its_sidechain() {
     host.block(64);
     assert!(host.output(0).iter().any(|x| *x != 0.0), "while it is held");
 }
+
+#[test]
+fn what_was_changed_with_no_sound_running_is_saved_and_heard() {
+    // (how it was changed, by whom)
+    type Change = fn(&Host);
+    let cases: [(&str, Change); 2] = [
+        ("in the editor", |host| host.edit(10, 0.25)),
+        ("by the host", |host| host.tell_controller(10, 0.25)),
+    ];
+    for (whose, change) in cases {
+        let mut host = Host::load::<Gain>(48_000.0, 64);
+        change(&host);
+        let saved = host.save();
+
+        let mut again = Host::load::<Gain>(48_000.0, 64);
+        assert!(again.restore(&saved));
+        assert_eq!(again.value(10), 0.25, "{whose}, opened again");
+        let tone = vec![0.5; 64];
+        let out = again.render(std::slice::from_ref(&tone), 64, 64);
+        assert_eq!(out[0][63], 0.25, "{whose}, heard once opened again");
+
+        host.restart();
+        let out = host.render(std::slice::from_ref(&tone), 64, 64);
+        assert_eq!(out[0][63], 0.25, "{whose}, heard once started");
+    }
+}
+
+#[test]
+fn an_edit_the_host_never_passes_on_is_heard_all_the_same() {
+    let mut host = Host::load::<Gain>(48_000.0, 64);
+    host.edit(10, 0.25);
+    let tone = vec![0.5; 48_000];
+    let out = host.render(std::slice::from_ref(&tone), 48_000, 64);
+    assert_eq!(out[0][63], 0.5, "the host has its chance first");
+    assert_eq!(out[0][47_999], 0.25, "as the editor shows it");
+}

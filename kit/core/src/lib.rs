@@ -44,6 +44,7 @@ mod side;
 pub mod song;
 pub mod state;
 mod typed;
+mod unheard;
 
 pub use board::{Board, Named, SLOTS};
 pub use eq::{
@@ -85,4 +86,5 @@ pub use scope::{
     long_for,
 };
 pub use shared::{BEGIN, END, SET, Shared};
+pub use unheard::Unheard;
 pub use side::{Ask, Back, Common, Desk, Hand, Main, Others, Reach, Side};

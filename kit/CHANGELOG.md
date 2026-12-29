@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-28
 
+- **What you change with no sound running is saved:** in a VST3, a setting moved while the host ran no sound, with no audio device or on a track it had put to sleep, was shown as you left it and saved as it was before, so the project opened again without it. It is now saved, and heard once sound runs. A CLAP always did. There is nothing for a plugin to do.
 - **Sore Spot and Rough Patch ask less of a small buffer:** at 96 kHz in blocks of 16, Sore Spot's dearest block took from half to all of the time there was, which could click, and now takes about a third. Every reading is the same to the bit. Stillglow, Stillroom and Stillwide listen for a held chord the same cheaper way.
 - **A project keeps whose sound an equaliser has beside it:** the plugin chosen under **Another track** is found again as the project opens, by a number of its own that its project keeps, and by its name and track where two have the same. The picture says whose it waits for until that one is open. A preset has none of it, and changing preset leaves it as it is.
 - **Every output of a held plugin can be heard:** `held.outputs()` in `kit_hold` names each place its sound comes out of and says how many channels it has, `held.every_output(true)` before it is started has them all listened to and not the first alone, and `runs.output_of(port, ch)` has what one gave. Until it is asked, a held plugin is as it was. Kit Chain mixes them.
