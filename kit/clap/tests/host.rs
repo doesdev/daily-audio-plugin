@@ -645,3 +645,41 @@ fn notes_played_to_an_effect_that_takes_none_can_be_its_sidechain() {
     host.block(64);
     assert!(host.output(0).iter().any(|x| *x != 0.0), "while it is held");
 }
+
+// What the host asked, a line to each, with the first number of it.
+fn asked(host: &Host) -> Vec<String> {
+    let line = |called: &kit::Called| format!("{} {}", called.call.word(), called.numbers[0]);
+    host.scope().calls.all().iter().map(line).collect()
+}
+
+#[test]
+fn what_the_host_asked_for_is_written_down_in_its_order() {
+    let mut host = Host::load::<Gain>(48_000.0, 64);
+    let quiet = vec![vec![0.0; 256]; 2];
+    host.render(&quiet, 256, 64);
+    let bytes = host.save();
+    host.offline(true);
+    host.render(&quiet, 256, 64);
+    host.offline(false);
+    host.restore(&bytes);
+    host.render(&quiet, 256, 64);
+    let play = ["processing 1", "blocks 4"];
+    let stop = ["processing 0", "active 0"];
+    let want = [
+        &["begin 0", "setup 48000"][..],
+        &play,
+        &["save 596"],
+        &stop,
+        &["render 1", "setup 48000"],
+        &play,
+        &stop,
+        &[
+            "render 0",
+            "setup 48000",
+            "processing 1",
+            "load 596",
+            "blocks 4",
+        ],
+    ];
+    assert_eq!(asked(&host), want.concat());
+}

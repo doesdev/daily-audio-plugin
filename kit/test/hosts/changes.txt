@@ -1,0 +1,64 @@
+dap-host-calls-1
+# A person who changes the size of the blocks, then the rate, then plays from
+# the top, over and over: set up again while it was playing, switched off and
+# on, stopped and started, asked for a block of one sample, and for settings
+# with no sound. Then ahead of time, as a host does with a track nobody plays
+# into.
+begin	sound			1
+begin	editor			1
+connect	sound			1
+connect	editor			1
+load	sound			1	1
+load-shown	editor			1	1
+arrange	sound			1	1	1
+setup	sound			1	48000	512
+active	sound			1	1
+latency	sound			1
+processing	sound			1	1
+blocks	sound			2	6	512	512
+flush	sound			2
+processing	sound			1	0
+active	sound			1	0
+setup	sound			1	48000	64
+active	sound			1	1
+latency	sound			1
+processing	sound			1	1
+blocks	sound			2	12	1	64
+processing	sound			1	0
+active	sound			1	0
+setup	sound			1	96000	64
+active	sound			1	1
+latency	sound			1
+processing	sound			1	1
+blocks	sound			2	12	64	64
+processing	sound			1	0
+processing	sound			1	1
+blocks	sound			3	12	64	64
+processing	sound			1	0
+active	sound			1	0
+active	sound			1	1
+latency	sound			1
+processing	sound			1	1
+blocks	sound			3	12	64	64
+save	sound			1
+processing	sound			1	0
+active	sound			1	0
+setup	sound			1	96000	2048	1
+active	sound			1	1
+latency	sound			1
+processing	sound			1	1
+blocks	sound			4	4	2048	2048
+processing	sound			1	0
+active	sound			1	0
+setup	sound			1	48000	512
+setup	sound			1	48000	512
+active	sound			1	1
+latency	sound			1
+processing	sound			1	1
+blocks	sound			2	6	512	512
+processing	sound			1	0
+active	sound			1	0
+disconnect	editor			1
+disconnect	sound			1
+end	editor			1
+end	sound			1

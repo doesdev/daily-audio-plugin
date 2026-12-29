@@ -3,14 +3,15 @@
 //! here touches the audio thread.
 
 use crate::controller::{Handler, Values};
-use kit::Spec;
 use kit::state::Adopt;
+use kit::{Call, Calls, Spec};
 use kit_webui::feed::ScopeLink;
 use kit_webui::sizes::Size;
 use kit_webui::{Action, OnAction, Panel};
 use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, c_void};
 use std::rc::Rc;
+use std::sync::Arc;
 use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
 use vst3::{Class, ComPtr, ComRef, ComWrapper};
@@ -24,6 +25,8 @@ pub struct Editor {
     panel: RefCell<Option<Rc<Panel>>>,
     // Where the sound will be, once the processor has offered it.
     scope: RefCell<Option<ScopeLink>>,
+    // Where what the host asks of it is written.
+    calls: RefCell<Arc<Calls>>,
     size: RefCell<Size>,
     frame: RefCell<Option<ComPtr<IPlugFrame>>>,
     // This view's own interface pointer, for `resizeView`. Not counted:
@@ -78,11 +81,13 @@ impl Editor {
         values: Values,
         handler: Handler,
         scope: ScopeLink,
+        calls: Arc<Calls>,
     ) -> *mut IPlugView {
         let Some((editor, view)) = Self::wrap(spec, adopt, values, handler) else {
             return std::ptr::null_mut();
         };
         *editor.scope.borrow_mut() = Some(scope);
+        *editor.calls.borrow_mut() = calls;
 
         view.into_raw()
     }
@@ -100,6 +105,7 @@ impl Editor {
             handler,
             panel: RefCell::new(None),
             scope: RefCell::new(None),
+            calls: RefCell::default(),
             size: RefCell::new(Size::open(spec.info)),
             frame: RefCell::new(None),
             me: Cell::new(std::ptr::null_mut()),
@@ -210,6 +216,8 @@ impl IPlugViewTrait for Editor {
             return kInvalidArgument;
         }
 
+        let calls = self.calls.borrow().clone();
+        let _going = calls.asked(Call::Attached, &[]);
         match self.open(parent) {
             Some(()) => kResultOk,
             None => kResultFalse,
@@ -217,6 +225,8 @@ impl IPlugViewTrait for Editor {
     }
 
     unsafe fn removed(&self) -> tresult {
+        let calls = self.calls.borrow().clone();
+        let _going = calls.asked(Call::Removed, &[]);
         self.close();
         kResultOk
     }
@@ -250,6 +260,10 @@ impl IPlugViewTrait for Editor {
 
         let length = |from: i32, to: i32| (to - from).max(0) as u32;
         let now = (length(size.left, size.right), length(size.top, size.bottom));
+        let (wide, high) = (f64::from(now.0), f64::from(now.1));
+        self.calls
+            .borrow()
+            .over_and_over(Call::Size, [wide, high, 0.0]);
         let keep = self.size.borrow_mut().resized(now);
         let panel = self.panel.borrow().clone();
         if let Some(panel) = panel {

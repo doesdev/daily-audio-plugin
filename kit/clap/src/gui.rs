@@ -5,7 +5,7 @@
 use crate::instance::Core;
 use clap_sys::ext::gui::*;
 use clap_sys::plugin::clap_plugin;
-use kit::{BEGIN, END, SET};
+use kit::{BEGIN, Call, END, SET};
 use kit_webui::sizes::Size;
 use kit_webui::{Action, OnAction, Panel, Values};
 use std::cell::Cell;
@@ -96,6 +96,7 @@ unsafe extern "C" fn create(
         return false;
     }
 
+    let _going = core.shared.calls().asked(Call::Editor, &[]);
     let gui = Gui {
         panel: None,
         size: Size::open(core.spec.info),
@@ -114,6 +115,7 @@ pub fn close(core: &Core) {
 
 unsafe extern "C" fn destroy(plugin: *const clap_plugin) {
     if let Some(core) = unsafe { Core::from(plugin) } {
+        let _going = core.shared.calls().asked(Call::Removed, &[]);
         close(core);
     }
 }
@@ -202,6 +204,10 @@ unsafe extern "C" fn set_size(plugin: *const clap_plugin, width: u32, height: u3
     let Some(core) = (unsafe { Core::from(plugin) }) else {
         return false;
     };
+    let (wide, high) = (f64::from(width), f64::from(height));
+    core.shared
+        .calls()
+        .over_and_over(Call::Size, [wide, high, 0.0]);
     let mut open = core.gui.borrow_mut();
     let Some(gui) = open.as_mut() else {
         return false;
@@ -226,6 +232,7 @@ unsafe extern "C" fn set_parent(plugin: *const clap_plugin, window: *const clap_
     }
 
     let parent = unsafe { window.specific.win32 };
+    let _going = core.shared.calls().asked(Call::Attached, &[]);
     let opens = core.gui.borrow_mut().as_mut().map(|gui| {
         gui.size.shown();
         (gui.which.clone(), gui.size.now())

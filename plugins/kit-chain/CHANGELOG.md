@@ -1,5 +1,9 @@
 # Kit Chain: what changed
 
+## 0.8.2 (2026-12-29)
+
+- Kit Introspect can show what your host has asked of it, in the order it asked, and a capture takes that along, so that what goes wrong in one host alone can be found.
+
 ## 0.8.1 (2026-12-28)
 
 - Fixed: in the VST3, an export, or a change of block size or sample rate, left every plugin in the chain out: the file had the sound as it came in, and each plugin then said it was already playing until you had it tried again. The chain is now in every export, and plays on after. If you have exported with Kit Chain before, listen to those files again.

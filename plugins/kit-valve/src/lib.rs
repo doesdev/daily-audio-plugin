@@ -220,6 +220,7 @@ impl Plugin for KitValve {
     }
 
     fn reset(&mut self) {
+        self.needs.iter_mut().for_each(Need::reset);
         self.valves.iter_mut().for_each(|v| v.reset(Tube::reset));
         self.waiting.iter_mut().for_each(Delay::reset);
         self.bands.reset();

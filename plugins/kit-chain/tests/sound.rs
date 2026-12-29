@@ -695,3 +695,12 @@ fn a_vst3_that_renders_and_then_plays_has_its_chain_in_both() {
     }
     assert_eq!(alive(), before, "none is left behind");
 }
+
+#[test]
+fn a_chain_comes_through_what_a_host_asks_of_it() {
+    let _one = alone();
+    let states = [state(&[(DRIVE, 3.0)]), state(&[(DRIVE, 1.5)])];
+    let before = alive();
+    kit_test::session::run::<KitChain>(Some(&project(&[], &states)));
+    assert_eq!(alive(), before, "none is left behind");
+}

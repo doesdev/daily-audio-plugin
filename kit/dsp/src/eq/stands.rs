@@ -56,6 +56,11 @@ struct Asks {
 // whole of one in some 7 ms, and nothing any buffer notices.
 const A_SAMPLE: usize = 2;
 
+// What a band has in it when it has nothing, in dB, and what is taken
+// for that.
+const NOTHING: f32 = f32::NEG_INFINITY;
+const HEARD_LEAST: f32 = -100.0;
+
 // One length of frame, and what each band has done in it.
 struct Lane {
     // The bins that are this lane's to look at, from the bottom.
@@ -75,6 +80,8 @@ struct Lane {
     range: Vec<f32>,
     // The most any bin is turned now, by band, in dB.
     moved: [f32; MOST_EQ_BANDS],
+    // The loudest pitch each band has in it, in dB as its threshold is.
+    heard: [f32; MOST_EQ_BANDS],
     power: Vec<f64>,
     // The same as levels, summed from the bottom: how loud it is round a
     // bin is two of them. Levels and not powers, so that another note near
@@ -131,6 +138,7 @@ impl Lane {
             depth: vec![0.0; bins * MOST_EQ_BANDS],
             range: vec![0.0; bins * MOST_EQ_BANDS],
             moved: [0.0; MOST_EQ_BANDS],
+            heard: [NOTHING; MOST_EQ_BANDS],
             power: vec![0.0; bins],
             sums: vec![0.0; bins + 1],
             level: vec![0.0; bins],
@@ -275,6 +283,14 @@ impl Lane {
             }
         }
         self.moved[n] = most;
+        let loudest = self.level[first..last]
+            .iter()
+            .fold(NOTHING, |a, b| a.max(*b));
+        let against = if set.relative { whole as f32 } else { 0.0 };
+        self.heard[n] = match loudest > HEARD_LEAST {
+            true => loudest - against,
+            false => NOTHING,
+        };
     }
 }
 
@@ -325,6 +341,7 @@ impl EqStands {
         for lane in [&mut self.long, &mut self.short] {
             lane.depth.fill(0.0);
             lane.moved = [0.0; MOST_EQ_BANDS];
+            lane.heard = [NOTHING; MOST_EQ_BANDS];
         }
     }
 
@@ -404,6 +421,14 @@ impl EqStands {
         } else {
             short
         }
+    }
+
+    /// How loud the loudest pitch band `index` has in it is, in dB as its
+    /// threshold is (`Eq::heard_db`), whether or not it stands out.
+    pub fn heard_db(&self, index: usize) -> Option<f32> {
+        let ask = self.asks.get(index)?;
+        let heard = self.long.heard[index].max(self.short.heard[index]);
+        (ask.on && heard > NOTHING).then_some(heard)
     }
 
     #[inline]
@@ -543,6 +568,23 @@ mod tests {
             let lost = rms_db(&alone) - rms_db(&hiss);
             assert!(lost.abs() < 0.3, "{hz} Hz: the hiss by {lost} dB");
         }
+    }
+
+    #[test]
+    fn a_band_says_how_loud_the_loudest_pitch_in_it_is() {
+        // Under the border, over it, and a louder one out of the band.
+        for hz in [300.0f32, 3000.0] {
+            let note = tone(hz, 0.1, 96_000);
+            let far = tone(hz * 8.0, 0.5, 96_000);
+            let sound: Vec<f32> = note.iter().zip(&far).map(|(a, b)| a + b).collect();
+            let narrow = EqBand { q: 4.0, ..bell(hz) };
+            let (_, stands) = through(&[narrow], &sound);
+            let said = stands.heard_db(0).unwrap();
+            assert!((said + 20.0).abs() < 1.0, "{hz} Hz: {said}");
+            assert_eq!(stands.heard_db(1), None);
+        }
+        let (_, silent) = through(&[bell(300.0)], &[0.0; 24_000]);
+        assert_eq!(silent.heard_db(0), None);
     }
 
     #[test]

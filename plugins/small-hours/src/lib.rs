@@ -228,6 +228,7 @@ impl Plugin for SmallHours {
     }
 
     fn reset(&mut self) {
+        self.needs.iter_mut().for_each(Need::reset);
         self.cores.iter_mut().for_each(|c| c.reset(Coils::reset));
         self.waiting.iter_mut().for_each(Delay::reset);
         self.full = 0.0;

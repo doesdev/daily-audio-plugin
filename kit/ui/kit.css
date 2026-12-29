@@ -656,6 +656,18 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   opacity: 0;
 }
 
+.kit-line i.kit-line-heard {
+  top: -4px;
+  left: calc(var(--heard) * 100%);
+  width: 3px;
+  height: 11px;
+  margin-left: -1.5px;
+  border-radius: 1.5px;
+  background: var(--soft);
+}
+.kit-line i.kit-line-heard[hidden] { display: none; }
+.kit-eq-finds { margin-left: 6px; font-variant-numeric: tabular-nums; }
+
 .kit-range {
   display: flex;
   justify-content: space-between;

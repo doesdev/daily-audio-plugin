@@ -1,6 +1,6 @@
 [package]
 name = "understudy"
-version = "0.2.2"
+version = "0.2.3"
 description = "Plays in a hit's place, when one that usually lands there is left out, what was played there last time"
 edition.workspace = true
 license.workspace = true

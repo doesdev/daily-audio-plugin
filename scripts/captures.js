@@ -134,6 +134,13 @@ export const briefOf = (said, words = false) => ({
   moves: (said.moves ?? [])
     .filter(({ uid }) => words || !strangersOf(said).includes(uid))
     .map(movedOf(whoseOf(said))),
+  host: said.host
+    ? {
+        host: said.host.host,
+        format: said.host.format,
+        record: said.host.record
+      }
+    : null,
   found: (said.found ?? []).map(({ kind, wrong, said }) =>
     ({ kind, wrong, said }))
 })
@@ -163,6 +170,11 @@ export const briefText = (brief) => {
         `- ${title}: ${text} (\`${key}\`)`)),
     ...section('The chain', (brief.chain ?? []).map(step)),
     ...section('What was moved', brief.moves.map(move)),
+    ...section('The host', brief.host
+      ? [`${brief.host.host || 'One that gives no name'}, which had it as a ` +
+          `${brief.host.format}. What it asked is in the readings, as a ` +
+          'script to run again.']
+      : []),
     ''
   ].join('\n')
 }

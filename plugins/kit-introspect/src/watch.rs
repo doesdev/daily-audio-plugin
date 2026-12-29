@@ -15,8 +15,8 @@ use crate::mine::{self, Coming, Mine};
 use crate::moves::{Listened, Moves, Stand};
 use crate::said;
 use crate::trials::{ALOUD, Copied, Deep, How, Job, Trials, all};
-use crate::{FOLLOW, HALVES, KitIntrospect, LEVELS, LOOK_BACK, TEST_LEVEL, TONE};
-use crate::{VIEW, WAVE};
+use crate::{CHANGES, FOLLOW, HALVES, KitIntrospect, LEVELS, LOOK_BACK, TEST_LEVEL, TONE};
+use crate::{VIEW, WAVE, asked};
 use kit::look::{About, Cost, Look};
 use kit::{Ask, Hand, Others, Peer, Plugin, Side, Wants};
 use kit_probe::chain::{Chain, End, Other, Ours, Step};
@@ -477,6 +477,9 @@ impl Eye {
         if self.last_live.elapsed() >= TELLS {
             self.last_live = Instant::now();
             self.tell_live(set(VIEW) as usize);
+            if set(VIEW) as usize == CHANGES {
+                self.tell_asked();
+            }
         }
         TURN
     }
@@ -561,7 +564,7 @@ impl Eye {
                 target.trials.stop();
             }
             self.target = (uid != 0).then(|| Target::new(uid)).flatten();
-            for kind in ["live", "test", "deep", "moves", "found", "mine"] {
+            for kind in ["live", "test", "deep", "moves", "asked", "found", "mine"] {
                 self.told.remove(kind);
             }
         }
@@ -1183,7 +1186,9 @@ impl Eye {
                 .late
                 .is_some_and(|late| late.sure > 0.7 && late.upside_down),
         });
-        found(&target.trials.readings, heard.as_ref())
+        let mut all = found(&target.trials.readings, heard.as_ref());
+        all.extend(target.look.record().iter().flat_map(asked::found));
+        all
     }
 
     fn tell_test(&mut self) {
@@ -1198,6 +1203,16 @@ impl Eye {
         let test = &self.target.as_ref().expect("as above").trials.readings;
         let deep = json!({ "map": said::map(&test.map), "scan": said::scan(&test.scan) });
         self.tell("deep", deep);
+    }
+
+    // Only while it is on the glass: it moves all the time.
+    fn tell_asked(&mut self) {
+        let Some(target) = &self.target else {
+            return;
+        };
+        let record = target.look.record();
+        let said = record.map_or_else(|| json!({ "calls": null }), |record| asked::told(&record));
+        self.tell("asked", said);
     }
 
     fn tell_moves(&mut self) {
@@ -1245,6 +1260,12 @@ impl Eye {
                 continue;
             }
             let plugin = capture::plain(&look.about().named.plugin);
+            if let Some(record) = look.record() {
+                states.push(State {
+                    file: format!("{}-{plugin}.calls.txt", i + 1),
+                    bytes: record.write().into_bytes(),
+                });
+            }
             let file = format!("{}-{plugin}.state", i + 1);
             files.insert(*uid, file.clone());
             states.push(State { file, bytes });
@@ -1345,6 +1366,12 @@ impl Eye {
             }),
             "held": self.held,
             "moves": moves,
+            // As text, to be run again as it is.
+            "host": target.look.record().map(|record| json!({
+                "host": record.host,
+                "format": record.format,
+                "record": record.write(),
+            })),
             "found": said::found(&self.found()),
         });
         let name = format!(

@@ -331,6 +331,7 @@ impl Plugin for Ballast {
     }
 
     fn reset(&mut self) {
+        self.needs.iter_mut().for_each(Need::reset);
         self.cores.iter_mut().for_each(|c| c.reset(Coils::reset));
         self.windings.iter_mut().for_each(Winding::reset);
         self.follow.reset();

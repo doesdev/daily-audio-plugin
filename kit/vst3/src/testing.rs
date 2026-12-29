@@ -332,6 +332,10 @@ pub struct Host {
     context: ProcessContext,
     rate: f32,
     promised: usize,
+    mode: i32,
+    // Switched on, and processing.
+    active: bool,
+    going: bool,
     asked: (ComWrapper<Asked>, ComPtr<IComponentHandler>),
 }
 
@@ -504,8 +508,28 @@ impl Host {
         Self::load_as::<P>(None, rate, promised, block)
     }
 
-    // One that goes by no name says nothing of itself at all.
     fn load_as<P: Plugin>(
+        name: Option<&'static str>,
+        rate: f32,
+        promised: usize,
+        block: usize,
+    ) -> Self {
+        let mut host = Self::make::<P>(name, rate, promised, block);
+        host.set_up(
+            ProcessModes_::kRealtime as i32,
+            SymbolicSampleSizes_::kSample32 as i32,
+        );
+        host
+    }
+
+    /// Makes plugin `P` and introduces its halves to each other, and
+    /// asks nothing more of it: `ask` does the rest.
+    pub fn made<P: Plugin>() -> Self {
+        Self::make::<P>(None, 48_000.0, 0, 0)
+    }
+
+    // One that goes by no name says nothing of itself at all.
+    fn make<P: Plugin>(
         name: Option<&'static str>,
         rate: f32,
         promised: usize,
@@ -520,12 +544,6 @@ impl Host {
         let controller: ComPtr<IEditController> = create(&factory, spec.info.vst3_controller);
         let proc = component.cast::<IAudioProcessor>().expect("a processor");
 
-        let mut setup = ProcessSetup {
-            processMode: ProcessModes_::kRealtime as i32,
-            symbolicSampleSize: SymbolicSampleSizes_::kSample32 as i32,
-            maxSamplesPerBlock: promised as i32,
-            sampleRate: rate as f64,
-        };
         let named = name.and_then(|name| ComWrapper::new(Name(name)).to_com_ptr::<FUnknown>());
         let host = named.map_or(std::ptr::null_mut(), |named| named.into_raw());
         unsafe {
@@ -541,9 +559,6 @@ impl Host {
                 assert_eq!(from.connect(to.as_ptr()), kResultOk);
                 assert_eq!(to.connect(from.as_ptr()), kResultOk);
             }
-            assert_eq!(proc.setupProcessing(&mut setup), kResultOk);
-            assert_eq!(component.setActive(1), kResultOk);
-            assert_eq!(proc.setProcessing(1), kResultOk);
         }
         let asked = ComWrapper::new(Asked(RefCell::default()));
         let asked = (asked.clone(), asked.to_com_ptr().expect("a handler"));
@@ -588,6 +603,9 @@ impl Host {
             context,
             rate,
             promised,
+            mode: ProcessModes_::kRealtime as i32,
+            active: false,
+            going: false,
             asked,
         }
     }
@@ -707,7 +725,7 @@ impl Host {
         self.changes_out.0.used.set(0);
         self.notes_out.0.0.borrow_mut().clear();
         let mut data = ProcessData {
-            processMode: ProcessModes_::kRealtime as i32,
+            processMode: self.mode,
             symbolicSampleSize: SymbolicSampleSizes_::kSample32 as i32,
             numSamples: frames as i32,
             numInputs: given,
@@ -844,13 +862,136 @@ impl Host {
             maxSamplesPerBlock: self.promised as i32,
             sampleRate: self.rate as f64,
         };
-        unsafe {
-            assert_eq!(self.proc.setProcessing(0), kResultOk);
-            assert_eq!(self.component.setActive(0), kResultOk);
-            assert_eq!(self.proc.setupProcessing(&mut setup), kResultOk);
-            assert_eq!(self.component.setActive(1), kResultOk);
-            assert_eq!(self.proc.setProcessing(1), kResultOk);
+        self.process(false);
+        self.activate(false);
+        self.mode = mode;
+        assert_eq!(unsafe { self.proc.setupProcessing(&mut setup) }, kResultOk);
+        self.activate(true);
+        self.process(true);
+    }
+
+    fn activate(&mut self, on: bool) {
+        if std::mem::replace(&mut self.active, on) != on {
+            let rc = unsafe { self.component.setActive(on.into()) };
+            assert_eq!(rc, kResultOk);
         }
+    }
+
+    fn process(&mut self, on: bool) {
+        if std::mem::replace(&mut self.going, on) != on {
+            let rc = unsafe { self.proc.setProcessing(on.into()) };
+            assert_eq!(rc, kResultOk);
+        }
+    }
+
+    /// Asks what a host was once written down as asking, here of this
+    /// plugin (`kit::Record`). What a CLAP's host says otherwise is
+    /// said as the format has it. Blocks, saving and loading are for
+    /// whoever has the sound and the bytes.
+    pub fn ask(&mut self, called: &kit::Called) {
+        let [a, b, c, d] = called.numbers;
+        let on = a != 0.0;
+        match called.call {
+            kit::Call::Setup => {
+                let mut setup = ProcessSetup {
+                    processMode: c as i32,
+                    symbolicSampleSize: SymbolicSampleSizes_::kSample32 as i32,
+                    maxSamplesPerBlock: b as i32,
+                    sampleRate: a,
+                };
+                self.has_room(b as usize);
+                (self.rate, self.promised, self.mode) = (a as f32, b as usize, c as i32);
+                self.context.sampleRate = a;
+                assert_eq!(unsafe { self.proc.setupProcessing(&mut setup) }, kResultOk);
+            }
+            kit::Call::Active => self.activate(on),
+            kit::Call::Processing => {
+                // A CLAP is on from when it is set up.
+                if on {
+                    self.activate(true);
+                }
+                self.process(on);
+            }
+            kit::Call::Reset => {
+                self.process(false);
+                self.process(true);
+            }
+            kit::Call::Arrange => self.arrange(),
+            kit::Call::Bus => {
+                let [media, dir, index] = [a, b, c].map(|n| n as i32);
+                let state = TBool::from(d != 0.0);
+                unsafe { self.component.activateBus(media, dir, index, state) };
+            }
+            kit::Call::Flush => self.block(0),
+            kit::Call::Latency => _ = self.latency(),
+            kit::Call::Disconnect if !called.shown => self.part(),
+            _ => {}
+        }
+    }
+
+    // As many channels everywhere as it says it has: a host that says
+    // so is agreed with.
+    fn arrange(&self) {
+        let is = |dir: BusDirections| -> Vec<SpeakerArrangement> {
+            let audio = MediaTypes_::kAudio as i32;
+            let count = unsafe { self.component.getBusCount(audio, dir as i32) };
+            let of = |index: i32| {
+                let mut arr = 0;
+                unsafe { self.proc.getBusArrangement(dir as i32, index, &mut arr) };
+                arr
+            };
+            (0..count).map(of).collect()
+        };
+        let mut ins = is(BusDirections_::kInput);
+        let mut outs = is(BusDirections_::kOutput);
+        let rc = unsafe {
+            self.proc.setBusArrangements(
+                ins.as_mut_ptr(),
+                ins.len() as i32,
+                outs.as_mut_ptr(),
+                outs.len() as i32,
+            )
+        };
+        assert_eq!(rc, kResultTrue, "it takes what it says it has");
+    }
+
+    fn part(&self) {
+        let ends = (
+            self.component.cast::<IConnectionPoint>(),
+            self.controller.cast::<IConnectionPoint>(),
+        );
+        if let (Some(from), Some(to)) = ends {
+            unsafe {
+                from.disconnect(to.as_ptr());
+                to.disconnect(from.as_ptr());
+            }
+        }
+    }
+
+    // Off the audio thread: blocks as long as this can be handed over.
+    fn has_room(&mut self, block: usize) {
+        for (bufs, ptrs) in [
+            (&mut self.input, &mut self.in_ptrs),
+            (&mut self.output, &mut self.out_ptrs),
+            (&mut self.key, &mut self.key_ptrs),
+        ] {
+            for (buf, ptr) in bufs.iter_mut().zip(ptrs) {
+                buf.resize(block.max(buf.len()), 0.0);
+                *ptr = buf.as_mut_ptr();
+            }
+        }
+    }
+
+    /// Hands what was saved to the half with the sound, or to the half
+    /// with the editor.
+    pub fn restore_half(&self, bytes: &[u8], shown: bool) -> bool {
+        let stream = ComWrapper::new(Stream::of(bytes, Manner::PLAIN));
+        let stream = stream.to_com_ptr::<IBStream>().expect("stream");
+        let rc = match shown {
+            true => unsafe { self.controller.setComponentState(stream.as_ptr()) },
+            false => unsafe { self.component.setState(stream.as_ptr()) },
+        };
+        rc == kResultOk
     }
 
     /// What the controller says the setting with `id` is, from 0 to 1.
@@ -980,6 +1121,13 @@ impl Host {
     /// says, by way of the controller, with the host told. The host
     /// here passes nothing on until `set` says it does.
     pub fn edit(&self, id: u32, norm: f64) {
+        self.edit_unanswered(id, norm);
+        self.tell_controller(id, norm);
+    }
+
+    /// The same in a host that says nothing back of it, which many do
+    /// not.
+    pub fn edit_unanswered(&self, id: u32, norm: f64) {
         let id_of = |index: &i32| {
             let mut info: ParameterInfo = unsafe { std::mem::zeroed() };
             unsafe { self.controller.getParameterInfo(*index, &mut info) };
@@ -989,7 +1137,6 @@ impl Host {
         let index = (0..count).find(|index| id_of(index) == id).expect("an id");
         let link = Rc::new(RefCell::new(Some(self.scope())));
         crate::controller::edited(&link, index as usize, norm);
-        self.tell_controller(id, norm);
     }
 
     /// How many times the plugin has asked to be started again for a
@@ -1008,21 +1155,19 @@ impl Host {
     /// As a host does when asked: stops the plugin, starts it again,
     /// and asks how late it now is.
     pub fn restart(&mut self) -> u32 {
-        unsafe {
-            assert_eq!(self.proc.setProcessing(0), kResultOk);
-            assert_eq!(self.component.setActive(0), kResultOk);
-            assert_eq!(self.component.setActive(1), kResultOk);
-            assert_eq!(self.proc.setProcessing(1), kResultOk);
-            self.proc.getLatencySamples()
-        }
+        self.process(false);
+        self.activate(false);
+        self.activate(true);
+        self.process(true);
+        self.latency()
     }
 }
 
 impl Drop for Host {
     fn drop(&mut self) {
+        self.process(false);
+        self.activate(false);
         unsafe {
-            self.proc.setProcessing(0);
-            self.component.setActive(0);
             self.controller.terminate();
             self.component.terminate();
         }

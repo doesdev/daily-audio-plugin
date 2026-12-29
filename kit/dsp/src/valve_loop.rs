@@ -128,6 +128,8 @@ pub struct ValveLoop {
     charge_s: f64,
     rest: f64,
     seed: u32,
+    // Where the hiss starts from.
+    first: u32,
     tube: Tube,
     // The most current the cathode can give, on the plate's own scale:
     // unbounded for a cathode at its working heat.
@@ -170,6 +172,7 @@ impl ValveLoop {
             charge_s: 0.002,
             rest: 0.0,
             seed: seed.max(1),
+            first: seed.max(1),
             tube: Tube::new(rate),
             emission: f64::INFINITY,
             plate: 0.0,
@@ -262,6 +265,13 @@ impl ValveLoop {
             self.tune();
         }
         self.tube.reset();
+    }
+
+    /// As it was when it was made, its hiss too. `reset` leaves the hiss
+    /// running, so that no two notes of an instrument start on the same.
+    pub fn restart(&mut self) {
+        self.reset();
+        self.seed = self.first;
     }
 
     // Each time the swing comes up through nought: how long the swing
@@ -528,6 +538,20 @@ mod tests {
             assert!(louder > 2.0 * quiet, "{hz} Hz: {louder} against {quiet}");
             assert!(quiet > 50.0 * far, "{hz} Hz: {quiet} against {far} far off");
         }
+    }
+
+    #[test]
+    fn started_again_it_is_a_new_one_and_only_then_is_its_hiss_the_same() {
+        let play = |tank: &mut ValveLoop| -> Vec<u64> {
+            let one = |_| tank.next(0.0, 1.2).to_bits();
+            (0..2000).map(one).collect()
+        };
+        let mut tank = ValveLoop::new(48_000.0, 7);
+        let first = play(&mut tank);
+        tank.reset();
+        assert_ne!(play(&mut tank), first, "each note has its own hiss");
+        tank.restart();
+        assert_eq!(play(&mut tank), first);
     }
 
     #[test]

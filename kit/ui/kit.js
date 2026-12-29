@@ -917,6 +917,9 @@ export const PREFS = {
   pace: ['Quick', 'Medium', 'Slow'],
   // Whether its lowest notes are told apart, for a longer wait.
   lows: ['Quick', 'Fine'],
+  // Whether what comes out of an equaliser is drawn as one sound, or as
+  // two: the middle and the sides, or the left and the right.
+  parts: ['Together', 'Middle, sides', 'Left, right'],
   piano: ['Shown', 'Away'],
   // How close a limiter's picture is looked at (`limit.js`).
   zoom: ['1x', '2x', '4x'],
@@ -942,6 +945,7 @@ export const PREF_DEFAULTS = {
   grain: 'Fine',
   pace: 'Quick',
   lows: 'Quick',
+  parts: 'Together',
   piano: 'Shown',
   zoom: '1x',
   shown: 'In and out',
@@ -1757,6 +1761,22 @@ export const eqColumns = (levels, count) => {
 // either is over 36 dB under its own loudest column.
 const CLASH_APART = 9 / SOUND_DB
 const CLASH_UNDER = 36 / SOUND_DB
+// Where a band's threshold goes for what it was heard to hear, `levels` in
+// dB with null for nothing: so that the loudest of it moves the band all
+// of its range and what is usual moves it not at all. For one that moves
+// for what is quiet it is the quietest. Null when it heard too little.
+const FOUND_LEAST = 15
+const FOUND_EDGE = 0.05
+export const eqFound = (levels, { reach, below }) => {
+  const heard = levels.filter((db) => db !== null).sort((a, b) => a - b)
+  if (heard.length < FOUND_LEAST) return null
+  const at = (part) => heard[Math.round(part * (heard.length - 1))]
+  const found = below
+    ? Math.min(at(0.5), at(FOUND_EDGE) + reach)
+    : Math.max(at(0.5), at(1 - FOUND_EDGE) - reach)
+  return Math.round(found * 10) / 10
+}
+
 export const eqClash = (ours, theirs) => {
   const [least, most] = [ours, theirs].map((columns) =>
     Math.max(0, ...columns) - CLASH_UNDER)
@@ -2189,12 +2209,17 @@ export const EMPTY = {
 
 // The levels either side of each equaliser as the host sends them, in
 // tenths of a dB and a floor for nothing, in dB with null for nothing.
-const aroundOf = (told) => Object.fromEntries(Object.entries(told)
-  .map(([set, ways]) => {
-    const [before, after, key] = ways.map((levels) =>
-      levels.map((v) => (v <= -1200 ? null : v / 10)))
-    return [set, { before, after, ...(key ? { key } : {}) }]
+// With them each of two parts of what comes out, where that was asked.
+const aroundOf = (told, parted = {}) => {
+  const inDb = (levels) => levels.map((v) => (v <= -1200 ? null : v / 10))
+  return Object.fromEntries(Object.entries(told).map(([set, ways]) => {
+    const [before, after, key] = ways.map(inDb)
+    const parts = parted[set]?.map(inDb)
+    return [set, {
+      before, after, ...(key ? { key } : {}), ...(parts ? { parts } : {})
+    }]
   }))
+}
 
 const besideOf = ({ peer, levels, away }) => ({
   peer,
@@ -2291,7 +2316,12 @@ export const reduce = (state, msg) => {
           : state.signal?.followed ? { followed: state.signal.followed } : {}),
         // How loud each step of pitch is going into each equaliser on
         // the page and coming out, in dB: { eq: { before, after } }.
-        ...(msg.around ? { around: aroundOf(msg.around) } : {})
+        ...(msg.around
+          ? { around: aroundOf(msg.around, msg.parted) }
+          : {}),
+        // How loud what one band listens to is, for the one whose level
+        // the page asked for: { set, band, db }, null for nothing.
+        ...(msg.level ? { level: msg.level } : {})
       }
     }
   }
@@ -3684,6 +3714,8 @@ export const ICONS = {
   bin: 'M5 6.5h10M8 6.5V5h4v1.500M6.500 6.500l.6 9h5.800l.6-9',
   // A line that swings once: the phase of the equaliser.
   wave: 'M3 10h4c1.500 0 2-5 3-5s2 10 3 10 1.500-5 3-5h1',
+  // Levels under a line, and one over it: a threshold found.
+  find: 'M3.5 9h13M6.5 16v-4M10 16V4M13.5 16v-3',
   match: 'M5 8h10M5 12h10',
   learn: 'M10 4.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M10 10l2.6-2.6',
   chosen: 'M5 10.5l3.2 3.2L15 7',
@@ -7672,6 +7704,8 @@ const settingsPanel = (ui) => () => {
             }],
           ['Lowest notes', 'Fine tells two a tone apart, a second later',
             PREFS.lows, prefs.lows, (pick) => setPref('lows', pick)],
+          ['Parts of the sound', 'The first as columns, the second dashed',
+            PREFS.parts, prefs.parts, (pick) => setPref('parts', pick)],
           ['Piano', 'The keys along the bottom of it', PREFS.piano,
             prefs.piano, (pick) => {
               setPref('piano', pick)
@@ -12747,7 +12781,9 @@ export const equaliser = (ui, opts = {}) => {
   // ---- the picture
   // How tall each column stands, of what goes in and what comes out,
   // and when they were last moved.
-  const columns = { before: [], after: [], beside: [], clash: [], at: 0 }
+  const columns = {
+    before: [], after: [], second: [], beside: [], clash: [], at: 0
+  }
   // The sound as it was when it was held still, or null while it goes
   // on; and while one of its peaks is being chosen, which they are and
   // which of them is pointed at.
@@ -12835,18 +12871,22 @@ export const equaliser = (ui, opts = {}) => {
     const since = time - columns.at
     columns.at = time
     const tall = (level) => level * height * 0.8
-    const stand = (way) => {
+    const stand = (way, levels) => {
       const was = columns[way]
       const kept = was.length === n
       // Held still they stand, and are measured again only when there
       // are more or fewer of them.
       if (!still || !kept) {
-        columns[way] = eqColumns(sound?.[way], n).map((level, i) =>
+        columns[way] = eqColumns(levels, n).map((level, i) =>
           eqGoes(prefs.pace, kept ? was[i] : undefined, level, since))
       }
       return columns[way].map(tall)
     }
-    const [came, goes] = [stand('before'), stand('after')]
+    // Told as two, the first of them is the columns and the second a
+    // dashed line over them. What went in was not told so, and is away.
+    const parts = sound?.parts
+    const came = stand('before', sound?.before)
+    const goes = stand('after', parts ? parts[0] : sound?.after)
     const bar = (i, from, to) => {
       if (to - from >= 1) {
         ctx.fillRect(i * wide + 1, height - to, wide - COLUMN_GAP,
@@ -12856,13 +12896,29 @@ export const equaliser = (ui, opts = {}) => {
     ctx.fillStyle = pen.ink
     ctx.globalAlpha = 0.16
     goes.forEach((top, i) => bar(i, 0, top))
-    if (prefs.before === 'Shown') {
+    if (prefs.before === 'Shown' && !parts) {
       ctx.globalAlpha = 0.06
       came.forEach((top, i) => bar(i, goes[i], top))
       ctx.globalAlpha = 0.3
       came.forEach((top, i) => { if (top > 2) bar(i, top - 1.5, top) })
     }
     ctx.globalAlpha = 1
+
+    // Along the tops of a sound's columns.
+    const along = (tops, much) => {
+      ctx.strokeStyle = pen.ink
+      ctx.lineWidth = 1.25
+      ctx.beginPath()
+      tops.forEach((up, i) => ctx.lineTo((i + 0.5) * wide, height - up))
+      ctx.globalAlpha = much
+      ctx.stroke()
+      ctx.globalAlpha = 1
+    }
+    if (parts && !tone?.open) {
+      ctx.setLineDash([5, 4])
+      along(stand('second', parts[1]), 0.8)
+      ctx.setLineDash([])
+    } else columns.second = []
 
     // Another plugin's sound beside it: a line along the tops of its
     // columns, and ours lit where the two are about as loud.
@@ -12884,13 +12940,7 @@ export const equaliser = (ui, opts = {}) => {
         if (much > 0.02) bar(i, 0, Math.min(goes[i], tops[i]))
       })
       ctx.globalAlpha = 1
-      ctx.strokeStyle = pen.ink
-      ctx.lineWidth = 1.25
-      ctx.beginPath()
-      tops.forEach((up, i) => ctx.lineTo((i + 0.5) * wide, height - up))
-      ctx.globalAlpha = 0.7
-      ctx.stroke()
-      ctx.globalAlpha = 1
+      along(tops, 0.7)
     } else [columns.beside, columns.clash] = [[], []]
 
     // What a chosen band listens to, where that is not this sound: in
@@ -13365,13 +13415,21 @@ export const equaliser = (ui, opts = {}) => {
   // The other end works the sound out, so it is told how finely, and
   // each time: it may still have what an editor before this one said.
   let lows = null
-  const tellLows = () => {
-    if (opts.sound || prefs.lows === lows) return
-    lows = prefs.lows
-    post({ type: 'finely', on: lows === 'Fine' })
+  let parted = null
+  const tellHow = () => {
+    if (opts.sound) return
+    if (prefs.lows !== lows) {
+      lows = prefs.lows
+      post({ type: 'finely', on: lows === 'Fine' })
+    }
+    if (prefs.parts !== parted) {
+      parted = prefs.parts
+      const of = { 'Middle, sides': 'sides', 'Left, right': 'ears' }[parted]
+      post({ type: 'parts', of: of ?? null })
+    }
   }
-  window.addEventListener('kit-prefs', tellLows)
-  requestAnimationFrame(tellLows)
+  window.addEventListener('kit-prefs', tellHow)
+  requestAnimationFrame(tellHow)
 
   // ---- the words over it: the sound held still, and one of its peaks
   // taken for a band. Ways of looking, so none of it is saved.
@@ -13431,6 +13489,14 @@ export const equaliser = (ui, opts = {}) => {
     away ? all.length + 1 : 1 + all.findIndex(({ uid }) => uid === chosen))
   })
   besider.setAttribute('aria-haspopup', 'menu')
+  // Which is which, of a sound that is told as two.
+  const partsSay = () => {
+    const sound = still ? still.sound : soundOf(store.get().signal)
+    if (!sound?.parts) return ''
+    return prefs.parts === 'Left, right'
+      ? 'The columns are the left, the dashes the right'
+      : 'The columns are the middle, the dashes the sides'
+  }
   const besideSays = () => {
     const beside = besideNow()
     if (!beside) return ''
@@ -13480,7 +13546,7 @@ export const equaliser = (ui, opts = {}) => {
       : grab
         ? (grab.peaks.length ? '' : 'No peak stands out')
         : (!listens
-            ? besideSays()
+            ? [partsSay(), besideSays()].filter(Boolean).join('. ')
             : (keyNow().some((db) => db !== null)
                 ? 'The stepped line is the sidechain'
                 : 'The sidechain is silent'))
@@ -13906,6 +13972,79 @@ export const equaliser = (ui, opts = {}) => {
       value(chosen(field), { ui, bipolar: field === 'range' })),
     over
   ]
+  // How loud what the band hears is now, as a mark on its threshold's
+  // line; and its threshold found from that, over some seconds of it.
+  const heardMark = h('i.kit-line-heard', { hidden: true })
+  level[0]?.querySelector('.kit-line').append(heardMark)
+  const FIND_TICKS = 180
+  let finding = null
+  const findSaid = h('span.kit-eq-finds')
+  const finder = helped(h('button.kit-bands-open.kit-eq-find', {
+    type: 'button',
+    'aria-label': 'Find threshold',
+    'aria-pressed': 'false',
+    onclick: () => (finding ? found() : find([]))
+  }, icon('find')), 'Find threshold', 'Listens to what this band hears for ' +
+    'six seconds, while the song plays, and puts Threshold where the ' +
+    'loudest of it moves the band all the way and what is usual does not ' +
+    'move it. For a band that moves under it, the quietest. Press again to ' +
+    'have it sooner.')
+  if (!opts.sound) level[0]?.querySelector('.kit-title').append(finder, findSaid)
+  const find = (levels) => {
+    finding = levels
+    finder.setAttribute('aria-pressed', String(Boolean(levels)))
+    const says = levels
+      ? `${Math.ceil((FIND_TICKS - levels.length) / 30)} s`
+      : ''
+    if (findSaid.textContent !== says) findSaid.textContent = says
+  }
+  const found = () => {
+    const threshold = eqFound(finding, {
+      reach: at(picked, 'reach').plain,
+      below: at(picked, 'below').plain === 1
+    })
+    find(null)
+    if (threshold === null) return
+    session.rest()
+    putAll([[picked, { threshold }]])
+  }
+  // The other end tells it of one band at a time, so it is asked again
+  // where it tells of another.
+  let asked = null
+  let waited = 0
+  const levelled = () => {
+    const band = picked >= 0 ? read(picked) : null
+    return canMove && view === 'level' && band?.on && band.follows &&
+      !band.bypass && pic.isConnected
+      ? picked + 1
+      : 0
+  }
+  const tellLevel = (again = false) => {
+    if (opts.sound || !canMove) return
+    const band = levelled()
+    if (band === asked && !again) return
+    if (band !== asked) find(null)
+    asked = band
+    waited = 0
+    post({ type: 'level', set, band })
+  }
+  store.on((state, prev) => {
+    if (state.signal === prev.signal || !canMove || !asked) return
+    const told = state.signal?.level
+    if (told?.set !== set || told.band !== asked) {
+      waited++
+      if (waited > 30 || !levelled()) tellLevel(true)
+      return
+    }
+    heardMark.hidden = told.db === null
+    if (told.db !== null) {
+      heardMark.style.setProperty('--heard',
+        clamp(normOf(chosen('threshold').row, told.db)))
+    }
+    if (!finding || told.db === null) return
+    find([...finding, told.db])
+    if (finding.length >= FIND_TICKS) found()
+  })
   const empty = h('p.kit-eq-empty', {},
     'No bands yet. Double-click the glass to add one where you click, ' +
     'or press the plus.')
@@ -14057,6 +14196,7 @@ export const equaliser = (ui, opts = {}) => {
     if (keyFlag) keyFlag.dataset.away = String(stands)
     if (keyFrom) keyFrom.dataset.away = String(!band?.keyed)
     follow.hidden = !canFollow
+    tellLevel()
   }
   watchers.add(show)
   // A band switched on or off, reshaped or set to follow from anywhere

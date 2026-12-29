@@ -372,7 +372,7 @@ impl Plugin for Tickler {
     fn reset(&mut self) {
         self.sides
             .iter_mut()
-            .for_each(|s| s.reset(ValveLoop::reset));
+            .for_each(|s| s.reset(ValveLoop::restart));
         self.needs.iter_mut().for_each(Need::reset);
         self.waiting.iter_mut().for_each(Delay::reset);
         self.ears.iter_mut().for_each(Svf::reset);

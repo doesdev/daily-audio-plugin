@@ -45,7 +45,8 @@ export const settingsFor = (now, bands, rows) => {
     ['size', now.size],
     ['distance', now.distance],
     ['predelay', now.predelay],
-    ['style', 0],
+    // One kept from before plates were known for what they are has none.
+    ['style', now.style || 0],
     ['shape', now.shape],
     ...(now.shape ? [['walls', now.walls]] : [])
   ])

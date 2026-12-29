@@ -100,7 +100,7 @@ fn plain(value: &mut Value) {
 // What the page was told, as it stands, for a scene to tell it again.
 fn told(looker: &Looker, but: &[&str]) -> Vec<Value> {
     [
-        "who", "chain", "held", "live", "test", "deep", "mine", "moves", "found",
+        "who", "chain", "held", "live", "test", "deep", "mine", "moves", "asked", "found",
     ]
     .iter()
     .filter(|kind| !but.contains(kind))
@@ -342,6 +342,42 @@ fn main() -> std::io::Result<()> {
         steps,
         away(),
     );
+    // A host that has just exported it, and gone back to playing.
+    let calls = warm.shared.calls();
+    calls.speaks("VST3");
+    let script = kit::Record::read(kit_test::session::SCRIPTS[0].1).expect("a script");
+    let is_sound = |called: &kit::Called| called.call == kit::Call::Blocks;
+    let is_end = |called: &kit::Called| called.call == kit::Call::End;
+    let end = script.calls.iter().position(is_end).expect("an end");
+    let last = script.calls[..end].iter().rposition(is_sound);
+    for called in &script.calls[..=last.expect("sound")] {
+        let n = called.numbers.map(|n| n as usize);
+        if called.call == kit::Call::Blocks {
+            let sort = match n[1] {
+                0..=512 => kit::Sort::Playing,
+                _ => kit::Sort::Rendering,
+            };
+            for _ in 0..n[0] * 80 {
+                calls.block(n[2], sort);
+                std::thread::sleep(std::time::Duration::from_micros(500));
+            }
+            continue;
+        }
+        drop(calls.asked(called.call, &called.numbers));
+    }
+    looker.seat.set(VIEW, 5.0);
+    rest(&mut looker, &mut at, &mut warm, 1.5);
+    while !looker.told("test")["now"].is_null() {
+        rest(&mut looker, &mut at, &mut warm, 0.2);
+    }
+    scene(
+        "asked",
+        "dark",
+        json!({ "view": "Changes" }),
+        told(&looker, &[]),
+        pick("Settings moved", "What the host asked"),
+    );
+    looker.seat.set(VIEW, 0.0);
 
     // And the chain it is in, tested out loud.
     looker.tells(json!({ "do": "hold" }));
