@@ -23,6 +23,7 @@
 //! and is trusted no further than its size.
 
 use crate::board::{Named, RING, Tape, now_ms};
+use crate::record::Record;
 use crate::{Keep, Kind, Param, Parts, Plugin, Runner, Shared, Spec, Transport, Wants, state};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering, fence};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
@@ -48,6 +49,11 @@ const WANTED_MS: u64 = 4_000;
 const HERE_MS: u64 = 3_000;
 // Changes whenever the shape of `Head` does.
 const CALLED: &str = "dap-look-1";
+// The most a record of what the host asked can be, what the memory it
+// is in goes by, and how often it is written afresh.
+const BOOK: usize = 128 << 10;
+const BOOK_CALLED: &str = "dap-calls-1";
+const BOOK_EVERY: Duration = Duration::from_millis(500);
 // How long the wish to hear only what it changes is believed.
 const DIFFERS_MS: u64 = 1_500;
 // How long going into and out of a trial played out loud takes.
@@ -178,6 +184,39 @@ impl<const LONG: usize> Page<LONG> {
 pub struct Room {
     base: *mut u8,
     keeps: Keeps,
+    // What the host asked of it. A piece of its own: the rest is read
+    // by its shape by what has shipped.
+    book: Option<Book>,
+}
+
+type Written = Page<BOOK>;
+
+enum Book {
+    Own(Box<Written>),
+    #[cfg(any(windows, unix))]
+    Machine(crate::board::machine::Map),
+}
+
+impl Book {
+    fn own() -> Self {
+        // Zeros are what every part of it starts from.
+        Self::Own(unsafe { Box::<Written>::new_zeroed().assume_init() })
+    }
+
+    #[cfg(any(windows, unix))]
+    fn of(uid: u64) -> Option<Self> {
+        let size = whole(size_of::<Written>());
+        let map = crate::board::machine::Map::open(&format!("{BOOK_CALLED}-{uid:x}"), size)?;
+        map.back(0, size).then_some(Self::Machine(map))
+    }
+
+    fn page(&self) -> &Written {
+        match self {
+            Self::Own(page) => page,
+            #[cfg(any(windows, unix))]
+            Self::Machine(map) => unsafe { &*map.base().cast() },
+        }
+    }
 }
 
 // Everything reached through `base` is an atomic.
@@ -209,6 +248,7 @@ impl Room {
         Self {
             base,
             keeps: Keeps::Own,
+            book: Some(Book::own()),
         }
     }
 
@@ -232,6 +272,7 @@ impl Room {
                 Arc::new(Self {
                     base: map.base(),
                     keeps: Keeps::Machine(map),
+                    book: Book::of(uid),
                 })
             })
         }
@@ -418,6 +459,8 @@ pub struct Looks {
 #[derive(Default)]
 pub(crate) struct Trying {
     said: Option<String>,
+    // When what the host asked was last written down for a looker.
+    booked: Option<Instant>,
     seen: u64,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -554,6 +597,12 @@ impl Looks {
             self.chain.lock().ok().and_then(|chain| chain.clone()),
         );
         self.says(head, said, trying);
+        let due = trying.booked.is_none_or(|at| at.elapsed() >= BOOK_EVERY);
+        if let Some(book) = room.book.as_ref().filter(|_| due) {
+            let record = Record::of(shared.calls()).write();
+            book.page().write(record.as_bytes());
+            trying.booked = Some(Instant::now());
+        }
         give_state(head, || {
             keep().map_or(Vec::new(), |keep| state::save(spec, shared, &keep))
         });
@@ -1435,6 +1484,14 @@ impl Look {
         held.1.clone()
     }
 
+    /// What the host has asked of it, as it stood within the last half
+    /// second: nothing for a plugin from before this was kept, or for
+    /// one of another maker's.
+    pub fn record(&self) -> Option<Record> {
+        let (_, bytes) = self.room.book.as_ref()?.page().read()?;
+        Record::read(&String::from_utf8_lossy(&bytes))
+    }
+
     /// The sample rate it runs at, or 0 before any sound has run.
     pub fn rate(&self) -> f32 {
         f32::from_bits(self.head().rate.load(Ordering::Relaxed))
@@ -1865,6 +1922,34 @@ mod tests {
         set.block();
         assert!(!set.look.here());
         assert_eq!(set.look.written(), N as u64);
+    }
+
+    #[test]
+    fn what_the_host_asked_can_be_read_by_whoever_looks() {
+        let mut set = Set::<false>::new();
+        assert_eq!(set.look.record(), None, "until it is looked at");
+        drop(set.shared.calls().asked(crate::Call::Setup, &[48_000.0]));
+        set.shared.scope().looks.wanted();
+        set.tend();
+        let record = set.look.record().expect("a record");
+        assert_eq!(
+            record,
+            Record::read(&Record::of(set.shared.calls()).write()).unwrap()
+        );
+        assert_eq!(record.calls.len(), 1);
+    }
+
+    #[test]
+    fn a_record_as_long_as_one_can_be_fits() {
+        let calls = crate::Calls::default();
+        let other = Arc::<crate::Calls>::default();
+        let long = [12_345_678.9, 1.0 / 3.0, 192_000.0];
+        for _ in 0..1000 {
+            drop(calls.asked(crate::Call::Processing, &long));
+            drop(other.asked(crate::Call::LoadShown, &long));
+        }
+        calls.join(other);
+        assert!(Record::of(&calls).write().len() < BOOK);
     }
 
     #[test]

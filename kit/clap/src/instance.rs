@@ -246,12 +246,19 @@ unsafe extern "C" fn init(plugin: *const clap_plugin) -> bool {
     if core.host_extension::<c_void>(crate::held::COPY).is_some() {
         core.shared.scope().links.keep_quiet();
     }
+    core.shared.calls().speaks("CLAP");
     if let Some(name) = unsafe { core.host.as_ref() }.map(|host| host.name)
         && !name.is_null()
     {
         let name = unsafe { std::ffi::CStr::from_ptr(name) };
         core.songs.is_held_by(&name.to_string_lossy());
-        core.shared.calls().is_held_by(&name.to_string_lossy());
+        let version = unsafe { (*core.host).version };
+        let version = match version.is_null() {
+            true => c"",
+            false => unsafe { std::ffi::CStr::from_ptr(version) },
+        };
+        let said = [name, version].map(std::ffi::CStr::to_string_lossy);
+        core.shared.calls().is_held_by(said.join(" ").trim());
     }
     core.linking
         .get_or_init(|| kit::link::start(&core.shared, core.spec));

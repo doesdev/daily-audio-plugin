@@ -125,6 +125,10 @@ pub struct Calls {
     run: AtomicU64,
     sort: AtomicU32,
     host: OnceLock<String>,
+    format: OnceLock<&'static str>,
+    // What plugin it is, and which version. The half with the editor
+    // is not told: its calls are the other's to tell of.
+    whose: OnceLock<[&'static str; 2]>,
     // What was last answered to what a host may ask at any time.
     answered: AtomicU64,
     // The half with the editor, where that is another object.
@@ -167,6 +171,8 @@ impl Default for Calls {
             run: AtomicU64::new(0),
             sort: AtomicU32::new(0),
             host: OnceLock::new(),
+            format: OnceLock::new(),
+            whose: OnceLock::new(),
             answered: AtomicU64::new(GOING),
             other: Mutex::default(),
         }
@@ -324,9 +330,28 @@ impl Calls {
         self.host.get().map(String::as_str)
     }
 
-    /// How many there have been, kept or not.
+    /// Which format it is asked in.
+    pub fn speaks(&self, format: &'static str) {
+        let _ = self.format.set(format);
+    }
+
+    pub fn format(&self) -> Option<&'static str> {
+        self.format.get().copied()
+    }
+
+    pub(crate) fn is_of(&self, plugin: &'static str, version: &'static str) {
+        let _ = self.whose.set([plugin, version]);
+    }
+
+    pub(crate) fn whose(&self) -> [&'static str; 2] {
+        self.whose.get().copied().unwrap_or_default()
+    }
+
+    /// How many there have been, kept or not, of both halves.
     pub fn count(&self) -> u64 {
-        self.next.load(Ordering::Acquire)
+        let other = self.other.lock().unwrap_or_else(|e| e.into_inner());
+        let shown = other.as_ref().map_or(0, |other| other.count());
+        self.next.load(Ordering::Acquire) + shown
     }
 
     /// All that is kept, in order. Allocates: not for the audio thread.
@@ -342,6 +367,20 @@ impl Calls {
     fn kept(&self, shown: bool) -> impl Iterator<Item = Called> {
         let whose = move |called| Called { shown, ..called };
         self.rows.iter().filter_map(read).map(whose)
+    }
+}
+
+impl Drop for Calls {
+    // For us, when we ask for it (`record::FOLDER`).
+    fn drop(&mut self) {
+        if self.format.get().is_some()
+            && self.whose.get().is_some()
+            && let Some(dir) = std::env::var_os(crate::record::FOLDER)
+            && !dir.is_empty()
+        {
+            // There is nobody to tell of one that cannot be written.
+            let _ = crate::record::leave(self, dir.as_ref());
+        }
     }
 }
 

@@ -468,6 +468,7 @@ impl<P: Plugin> IPluginBaseTrait for Processor<P> {
         if crate::held::is_copy(context) {
             self.shared.scope().links.keep_quiet();
         }
+        self.shared.calls().speaks("VST3");
         if let Some(name) = crate::held::name(context) {
             self.songs.is_held_by(&name);
             self.shared.calls().is_held_by(&name);

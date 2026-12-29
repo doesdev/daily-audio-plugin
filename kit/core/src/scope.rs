@@ -392,6 +392,7 @@ impl Scope {
         let _ = self.keyed.set(spec.key_in > 0 && self.has_eq(EqSet::Main));
         self.sends.know(spec);
         self.unheard.know(spec);
+        self.calls.is_of(spec.info.name, spec.info.version);
         self.past.know(spec.meters.len());
     }
 

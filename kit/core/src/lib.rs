@@ -36,6 +36,7 @@ mod param;
 pub mod past;
 mod plugin;
 mod recast;
+pub mod record;
 pub mod round;
 mod runner;
 mod scope;
@@ -79,6 +80,7 @@ pub use param::{
     tube_bloom, tube_feedback, tube_glow, tube_grid, tube_sag, tube_stage,
 };
 pub use plugin::{Adopted, Asset, Carries, Category, Info, OPENS_AT, Plugin, Role, Spec, opens_at};
+pub use record::Record;
 pub use runner::{
     Block, EVENTS, Event, Frames, HEARS_CHANGE, HEARS_GUARD, HEARS_KEY, HEARS_MIX, Runner, Sample,
     Scale, Transport, source,
