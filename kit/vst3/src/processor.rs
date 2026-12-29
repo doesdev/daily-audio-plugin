@@ -797,6 +797,12 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
         }
         let block = setup.maxSamplesPerBlock.max(1) as usize;
         let common = self.desk.as_ref().and_then(Desk::common);
+        // The one before goes first: what it holds, another plugin
+        // say, the new one can only have once it has let go.
+        match self.runner.lock() {
+            Ok(mut slot) => drop(slot.take()),
+            Err(_) => return kResultFalse,
+        }
         let mut runner = Runner::<P>::joined(setup.sampleRate as f32, block, common.as_ref());
         // A host says here whether it is rendering to a file, before
         // it asks how late the plugin is.
