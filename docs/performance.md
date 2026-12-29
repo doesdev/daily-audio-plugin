@@ -387,6 +387,10 @@ What it costs a plugin that another may look at it (`docs/decisions/0018-looking
 
 So it is about a hundredth of a percent for every instance, all the time, and what being looked at adds to that is too little to time this way. A test on a copy is work of its own, on a thread of its own, and is not in these figures; nor is Kit Introspect itself.
 
+## Writing down what the host asks
+
+Every instance keeps the first calls its host makes and the latest (`docs/decisions/0029-what-a-host-asks-of-a-plugin.md`), all the time. Ten million of them one after another, release build, on the owner's Windows machine, 28 December 2026: 32 nanoseconds for a block of sound that goes on from the last, and 56 for any other call. In blocks of 64 at 48 kHz that is 0.002% of a core, and it does not grow with what the plugin does. It is 40 KB an instance.
+
 ## A chain of plugins
 
 What Kit Chain costs beside the plugins in it (`docs/decisions/0021-changing-a-chain-as-it-plays.md`), timed with steps that do next to nothing, each from a file of its own: the best of nine passes over ten seconds at 48 kHz in blocks of 128, release build, on the owner's Windows machine, 25 December 2026, as a share of one core. Matching each step or not, and having the editor's picture drawn or not, made no difference that could be told from the noise.

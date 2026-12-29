@@ -3,7 +3,7 @@
 
 use crate::everywhere::Rule;
 use crate::link::Tied;
-use crate::{PRESSES, Scope, Spec};
+use crate::{Calls, PRESSES, Scope, Spec};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 
@@ -66,6 +66,11 @@ impl Shared {
     /// The sound itself, for the runner to write and an editor to draw.
     pub fn scope(&self) -> Arc<Scope> {
         self.scope.clone()
+    }
+
+    /// What the host has asked of this instance.
+    pub fn calls(&self) -> &Calls {
+        &self.scope.calls
     }
 
     pub(crate) fn scope_ref(&self) -> &Scope {

@@ -5,6 +5,7 @@
 //! two, which a picture does not show.
 
 use crate::beside::Beside;
+use crate::calls::Calls;
 use crate::look::Looks;
 use crate::past::Past;
 use crate::send::Sends;
@@ -121,6 +122,8 @@ pub struct Scope {
     pub past: Past,
     /// What has been changed and the sound has not been told of yet.
     pub unheard: Unheard,
+    /// What the host has asked of it, in the order it asked.
+    pub calls: Calls,
     /// Where the host's song is, for an editor that shows it.
     pub song: Song,
     // The way to the plugin's own side off the audio thread, for a
@@ -336,6 +339,7 @@ impl Default for Scope {
             steps: Steps::default(),
             past: Past::default(),
             unheard: Unheard::default(),
+            calls: Calls::default(),
             song: Song::default(),
             side: OnceLock::new(),
             levels: OnceLock::new(),

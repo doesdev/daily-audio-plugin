@@ -6,7 +6,7 @@ use crate::context::{self, Saved};
 use crate::events::{from_event, scale_of, to_event};
 use crate::strings::copy_wstring;
 use crate::{class_id, transport};
-use kit::{Desk, Keep, Plugin, Role, Runner, Sample, Scale, Shared, Spec, state};
+use kit::{Call, Desk, Keep, Plugin, Role, Runner, Sample, Scale, Shared, Sort, Spec, state};
 use kit_webui::songs::Keeper;
 use std::slice;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -203,11 +203,13 @@ impl<P: Plugin> IConnectionPointTrait for Processor<P> {
         let Some(other) = (unsafe { ComRef::from_raw(other) }) else {
             return kInvalidArgument;
         };
+        let _going = self.shared.calls().asked(Call::Connect, &[]);
         crate::connect::offer(&other, self.shared.scope());
         kResultOk
     }
 
     unsafe fn disconnect(&self, _other: *mut IConnectionPoint) -> tresult {
+        let _going = self.shared.calls().asked(Call::Disconnect, &[]);
         kResultOk
     }
 
@@ -462,11 +464,13 @@ impl<P: Plugin> Default for Processor<P> {
 
 impl<P: Plugin> IPluginBaseTrait for Processor<P> {
     unsafe fn initialize(&self, context: *mut FUnknown) -> tresult {
+        let _going = self.shared.calls().asked(Call::Begin, &[]);
         if crate::held::is_copy(context) {
             self.shared.scope().links.keep_quiet();
         }
         if let Some(name) = crate::held::name(context) {
             self.songs.is_held_by(&name);
+            self.shared.calls().is_held_by(&name);
         }
         self.linking
             .get_or_init(|| kit::link::start(&self.shared, self.spec));
@@ -474,6 +478,7 @@ impl<P: Plugin> IPluginBaseTrait for Processor<P> {
     }
 
     unsafe fn terminate(&self) -> tresult {
+        let _going = self.shared.calls().asked(Call::End, &[]);
         kResultOk
     }
 }
@@ -568,15 +573,18 @@ impl<P: Plugin> IComponentTrait for Processor<P> {
 
     unsafe fn activateBus(
         &self,
-        _media: MediaType,
-        _dir: BusDirection,
-        _index: i32,
-        _state: TBool,
+        media: MediaType,
+        dir: BusDirection,
+        index: i32,
+        state: TBool,
     ) -> tresult {
+        let numbers = [media, dir, index, i32::from(state)].map(f64::from);
+        let _going = self.shared.calls().asked(Call::Bus, &numbers);
         kResultOk
     }
 
     unsafe fn setActive(&self, state: TBool) -> tresult {
+        let _going = self.shared.calls().asked(Call::Active, &[f64::from(state)]);
         // A fresh start each time the host switches it on, and for
         // the settings as they are now: a host that was asked to
         // start the plugin again for a new latency does it here.
@@ -593,6 +601,7 @@ impl<P: Plugin> IComponentTrait for Processor<P> {
     }
 
     unsafe fn setState(&self, stream: *mut IBStream) -> tresult {
+        let going = self.shared.calls().asked(Call::Load, &[]);
         let Some(stream) = (unsafe { ComRef::from_raw(stream) }) else {
             return kInvalidArgument;
         };
@@ -601,6 +610,7 @@ impl<P: Plugin> IComponentTrait for Processor<P> {
             Ok(bytes) => bytes,
             Err(rc) => return rc,
         };
+        going.number(0, bytes.len() as f64);
         let Some(loaded) = state::load(&self.spec, P::adopt, &bytes) else {
             return kResultFalse;
         };
@@ -622,6 +632,7 @@ impl<P: Plugin> IComponentTrait for Processor<P> {
     }
 
     unsafe fn getState(&self, stream: *mut IBStream) -> tresult {
+        let going = self.shared.calls().asked(Call::Save, &[]);
         let Some(stream) = (unsafe { ComRef::from_raw(stream) }) else {
             return kInvalidArgument;
         };
@@ -633,6 +644,8 @@ impl<P: Plugin> IComponentTrait for Processor<P> {
         if saved == Saved::Other {
             bytes.clone_from(&alone);
         }
+        going.number(0, bytes.len() as f64);
+        going.number(1, f64::from(u8::from(saved == Saved::Other)));
         let rc = unsafe { write_all(&stream, &mut bytes) };
         if rc == kResultOk
             && let Saved::Project(song) = saved
@@ -702,6 +715,8 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
         outputs: *mut SpeakerArrangement,
         num_outs: i32,
     ) -> tresult {
+        let numbers = [num_ins, num_outs].map(f64::from);
+        let _going = self.shared.calls().asked(Call::Arrange, &numbers);
         let info = self.spec.info;
         let wants_in = i32::from(info.audio_in > 0);
         // A host may leave the sidechains out or name some or all.
@@ -784,7 +799,9 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
         // may ask how late it is before it stops it, or after: either
         // way the answer is for the settings as they are now.
         self.resettle();
-        self.latency.load(Ordering::Relaxed)
+        let late = self.latency.load(Ordering::Relaxed);
+        self.shared.calls().answered(late);
+        late
     }
 
     unsafe fn setupProcessing(&self, setup: *mut ProcessSetup) -> tresult {
@@ -792,6 +809,13 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
             return kInvalidArgument;
         };
 
+        let numbers = [
+            setup.sampleRate,
+            f64::from(setup.maxSamplesPerBlock),
+            f64::from(setup.processMode),
+            f64::from(setup.symbolicSampleSize),
+        ];
+        let _going = self.shared.calls().asked(Call::Setup, &numbers);
         if let Some(desk) = &self.desk {
             desk.reach().errands();
         }
@@ -837,6 +861,10 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
     // what the format has this for. It may be the audio thread that
     // says so, so nothing here waits.
     unsafe fn setProcessing(&self, state: TBool) -> tresult {
+        let _going = self
+            .shared
+            .calls()
+            .asked(Call::Processing, &[f64::from(state)]);
         if state == 0 {
             self.stopped.store(true, Ordering::Relaxed);
         } else if self.stopped.swap(false, Ordering::Relaxed)
@@ -852,6 +880,14 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
         let Some(data) = (unsafe { data.as_mut() }) else {
             return kInvalidArgument;
         };
+        let calls = self.shared.calls();
+        match (data.numSamples, data.processMode as ProcessModes) {
+            // Settings alone, which a host may send with no sound.
+            (..=0, _) => calls.over_and_over(Call::Flush, [0.0; 3]),
+            (n, ProcessModes_::kOffline) => calls.block(n as usize, Sort::Rendering),
+            (n, ProcessModes_::kPrefetch) => calls.block(n as usize, Sort::Ahead),
+            (n, _) => calls.block(n as usize, Sort::Playing),
+        }
         // The host says with every block which it is sending.
         match data.symbolicSampleSize == SymbolicSampleSizes_::kSample64 as i32 {
             true => unsafe { self.pass::<f64>(data) },

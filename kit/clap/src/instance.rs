@@ -20,7 +20,9 @@ use clap_sys::plugin::{clap_plugin, clap_plugin_descriptor};
 use clap_sys::process::{
     CLAP_PROCESS_CONTINUE, CLAP_PROCESS_ERROR, clap_process, clap_process_status,
 };
-use kit::{BEGIN, Desk, END, Event, Keep, Param, Plugin, Runner, SET, Sample, Shared, Spec};
+use kit::{
+    BEGIN, Call, Desk, END, Event, Keep, Param, Plugin, Runner, SET, Sample, Shared, Sort, Spec,
+};
 use kit_webui::songs::Keeper;
 use std::cell::UnsafeCell;
 use std::ffi::{CStr, c_char, c_void};
@@ -238,6 +240,7 @@ unsafe extern "C" fn init(plugin: *const clap_plugin) -> bool {
     let Some(core) = (unsafe { Core::from(plugin) }) else {
         return false;
     };
+    let _going = core.shared.calls().asked(Call::Begin, &[]);
     // Not before now: a copy says nothing to the others, and only here
     // may the host be asked whether it is one.
     if core.host_extension::<c_void>(crate::held::COPY).is_some() {
@@ -248,6 +251,7 @@ unsafe extern "C" fn init(plugin: *const clap_plugin) -> bool {
     {
         let name = unsafe { std::ffi::CStr::from_ptr(name) };
         core.songs.is_held_by(&name.to_string_lossy());
+        core.shared.calls().is_held_by(&name.to_string_lossy());
     }
     core.linking
         .get_or_init(|| kit::link::start(&core.shared, core.spec));
@@ -269,6 +273,7 @@ unsafe extern "C" fn destroy<P: Plugin>(plugin: *const clap_plugin) {
         return;
     };
 
+    drop(this.core.shared.calls().asked(Call::End, &[]));
     // The scope may be held for longer than the host is there.
     this.core.shared.scope().on_later(None);
     #[cfg(windows)]
@@ -279,13 +284,20 @@ unsafe extern "C" fn destroy<P: Plugin>(plugin: *const clap_plugin) {
 unsafe extern "C" fn activate<P: Plugin>(
     plugin: *const clap_plugin,
     rate: f64,
-    _min: u32,
+    min: u32,
     max: u32,
 ) -> bool {
     let Some(this) = (unsafe { Instance::<P>::from(plugin) }) else {
         return false;
     };
 
+    // As a VST3 says it, so that the two read alike.
+    let mode = match this.core.rendering.load(Ordering::Acquire) {
+        true => 2.0,
+        false => 0.0,
+    };
+    let numbers = [rate, f64::from(max), mode, f64::from(min)];
+    let _going = this.core.shared.calls().asked(Call::Setup, &numbers);
     if let Some(desk) = &this.core.desk {
         desk.reach().errands();
     }
@@ -328,21 +340,30 @@ unsafe extern "C" fn activate<P: Plugin>(
 
 unsafe extern "C" fn deactivate<P: Plugin>(plugin: *const clap_plugin) {
     if let Some(this) = unsafe { Instance::<P>::from(plugin) } {
+        let _going = this.core.shared.calls().asked(Call::Active, &[0.0]);
         this.core.active.store(false, Ordering::Release);
         unsafe { *this.runner.get() = None };
     }
 }
 
-unsafe extern "C" fn start_processing(_: *const clap_plugin) -> bool {
+unsafe extern "C" fn start_processing(plugin: *const clap_plugin) -> bool {
+    if let Some(core) = unsafe { Core::from(plugin) } {
+        drop(core.shared.calls().asked(Call::Processing, &[1.0]));
+    }
     true
 }
 
-unsafe extern "C" fn stop_processing(_: *const clap_plugin) {}
+unsafe extern "C" fn stop_processing(plugin: *const clap_plugin) {
+    if let Some(core) = unsafe { Core::from(plugin) } {
+        drop(core.shared.calls().asked(Call::Processing, &[0.0]));
+    }
+}
 
 unsafe extern "C" fn reset<P: Plugin>(plugin: *const clap_plugin) {
     if let Some(this) = unsafe { Instance::<P>::from(plugin) }
         && let Some(runner) = unsafe { (*this.runner.get()).as_mut() }
     {
+        let _going = this.core.shared.calls().asked(Call::Reset, &[]);
         runner.reset();
     }
 }
@@ -412,6 +433,10 @@ unsafe extern "C" fn set_render(plugin: *const clap_plugin, mode: clap_plugin_re
         return false;
     };
     let on = mode == CLAP_RENDER_OFFLINE;
+    let _going = core
+        .shared
+        .calls()
+        .asked(Call::Render, &[f64::from(u8::from(on))]);
     let was = core.rendering.swap(on, Ordering::AcqRel);
     if was != on
         && core.active.load(Ordering::Acquire)
@@ -435,7 +460,12 @@ unsafe extern "C" fn track_changed(plugin: *const clap_plugin) {
 }
 
 unsafe extern "C" fn latency(plugin: *const clap_plugin) -> u32 {
-    unsafe { Core::from(plugin) }.map_or(0, |core| core.latency.load(Ordering::Relaxed))
+    let Some(core) = (unsafe { Core::from(plugin) }) else {
+        return 0;
+    };
+    let late = core.latency.load(Ordering::Relaxed);
+    core.shared.calls().answered(late);
+    late
 }
 
 fn header<T>(time: u32, kind: u16) -> clap_event_header {
@@ -682,6 +712,13 @@ unsafe extern "C" fn process<P: Plugin>(
     };
 
     let core = &this.core;
+    let sort = match core.rendering.load(Ordering::Relaxed) {
+        true => Sort::Rendering,
+        false => Sort::Playing,
+    };
+    core.shared
+        .calls()
+        .block(process.frames_count as usize, sort);
     // A controller moves the setting that has learned it, before the
     // host is told what moved and the block reads its settings.
     for midi in keys(process.in_events).filter(|m| m.data[0] & 0xF0 == 0xB0) {

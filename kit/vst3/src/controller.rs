@@ -3,11 +3,12 @@
 
 use crate::processor::read_all;
 use crate::strings::{copy_wstring, read_wstring};
-use kit::{Spec, state};
+use kit::{Call, Calls, Spec, state};
 use kit_webui::feed::ScopeLink;
 use std::cell::{Cell, RefCell};
 use std::ffi::c_char;
 use std::rc::Rc;
+use std::sync::Arc;
 use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
 use vst3::{Class, ComPtr, ComRef};
@@ -120,6 +121,9 @@ pub struct Controller {
     // row of `PLAYED_KINDS` for each channel; empty for one that does
     // not.
     played: Rc<[Cell<f64>]>,
+    // What the host asks of this half. It may ask before the two are
+    // connected, so it is kept here and joined to the other's then.
+    calls: Arc<Calls>,
     // The track the host says this is on. It may say before the
     // processor has handed its scope over, so it is kept to pass on.
     track: RefCell<String>,
@@ -214,10 +218,12 @@ impl IMidiMappingTrait for Controller {
 // the controller does is take it.
 impl IConnectionPointTrait for Controller {
     unsafe fn connect(&self, _other: *mut IConnectionPoint) -> tresult {
+        let _going = self.calls.asked(Call::Connect, &[]);
         kResultOk
     }
 
     unsafe fn disconnect(&self, _other: *mut IConnectionPoint) -> tresult {
+        let _going = self.calls.asked(Call::Disconnect, &[]);
         kResultOk
     }
 
@@ -225,6 +231,7 @@ impl IConnectionPointTrait for Controller {
         match crate::connect::accept(message) {
             Some(scope) => {
                 self.stop_hearing();
+                scope.calls.join(self.calls.clone());
                 *self.scope.borrow_mut() = Some(scope);
                 self.tell_track();
                 self.hear_of_later();
@@ -299,6 +306,7 @@ impl Controller {
                     .collect(),
                 false => Rc::new([]),
             },
+            calls: Arc::default(),
             track: RefCell::default(),
             order: Cell::new(None),
             colour: Cell::new(None),
@@ -331,10 +339,12 @@ fn rest(kind: u32) -> f64 {
 
 impl IPluginBaseTrait for Controller {
     unsafe fn initialize(&self, _context: *mut FUnknown) -> tresult {
+        let _going = self.calls.asked(Call::Begin, &[]);
         kResultOk
     }
 
     unsafe fn terminate(&self) -> tresult {
+        let _going = self.calls.asked(Call::End, &[]);
         self.stop_hearing();
         self.handler.borrow_mut().take();
         kResultOk
@@ -344,6 +354,7 @@ impl IPluginBaseTrait for Controller {
 impl IEditControllerTrait for Controller {
     // The processor saved the values; mirror them here.
     unsafe fn setComponentState(&self, stream: *mut IBStream) -> tresult {
+        let going = self.calls.asked(Call::LoadShown, &[]);
         let Some(stream) = (unsafe { ComRef::from_raw(stream) }) else {
             return kInvalidArgument;
         };
@@ -352,6 +363,7 @@ impl IEditControllerTrait for Controller {
             Ok(bytes) => bytes,
             Err(rc) => return rc,
         };
+        going.number(0, bytes.len() as f64);
         // Read as the processor reads it, an older build's state
         // included, or the two would show different settings.
         let Some(loaded) = state::load(&self.spec, self.adopt, &bytes) else {
@@ -521,12 +533,14 @@ impl IEditControllerTrait for Controller {
             return std::ptr::null_mut();
         }
 
+        let _going = self.calls.asked(Call::Editor, &[]);
         crate::editor::Editor::create(
             self.spec,
             self.adopt,
             self.values.clone(),
             self.handler.clone(),
             self.scope.clone(),
+            self.calls.clone(),
         )
     }
 

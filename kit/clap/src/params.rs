@@ -12,7 +12,7 @@ use clap_sys::ext::state_context::{
 use clap_sys::id::clap_id;
 use clap_sys::plugin::clap_plugin;
 use clap_sys::stream::{clap_istream, clap_ostream};
-use kit::{Kind, Param, state};
+use kit::{Call, Kind, Param, state};
 use std::ffi::{CStr, c_char, c_void};
 
 fn flags(p: &Param) -> clap_param_info_flags {
@@ -141,6 +141,7 @@ unsafe extern "C" fn flush(
     out: *const clap_output_events,
 ) {
     if let Some(core) = unsafe { Core::from(plugin) } {
+        core.shared.calls().over_and_over(Call::Flush, [0.0; 3]);
         exchange(core, in_events, out);
     }
 }
@@ -172,12 +173,16 @@ unsafe extern "C" fn save_for(
         return false;
     };
 
+    let going = core.shared.calls().asked(Call::Save, &[]);
     let mut bytes = state::save(&core.spec, &core.shared, &core.keep);
     // A preset is one set of settings, and what a song used is too.
     let alone = state::without_steps(&bytes);
     if what_for == CLAP_STATE_CONTEXT_FOR_PRESET {
         bytes.clone_from(&alone);
     }
+    let preset = what_for == CLAP_STATE_CONTEXT_FOR_PRESET;
+    going.number(0, bytes.len() as f64);
+    going.number(1, f64::from(u8::from(preset)));
     let mut at = 0;
     while at < bytes.len() {
         let rest = &bytes[at..];
@@ -211,6 +216,7 @@ unsafe extern "C" fn load(plugin: *const clap_plugin, stream: *const clap_istrea
         return false;
     };
 
+    let going = core.shared.calls().asked(Call::Load, &[]);
     let mut bytes = Vec::new();
     let mut buf = [0u8; 256];
     loop {
@@ -225,6 +231,7 @@ unsafe extern "C" fn load(plugin: *const clap_plugin, stream: *const clap_istrea
         bytes.extend_from_slice(&buf[..(n as usize).min(buf.len())]);
     }
 
+    going.number(0, bytes.len() as f64);
     let Some(loaded) = state::load(&core.spec, core.adopt, &bytes) else {
         return false;
     };

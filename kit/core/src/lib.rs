@@ -16,6 +16,7 @@ pub mod beside;
 mod board;
 #[doc(hidden)]
 pub mod built;
+mod calls;
 pub mod defaults;
 pub mod denormal;
 mod eq;
@@ -47,6 +48,7 @@ mod typed;
 mod unheard;
 
 pub use board::{Board, Named, SLOTS};
+pub use calls::{Call, Called, Calls, Going, Sort};
 pub use eq::{
     EQ_AHEAD, EQ_AHEAD_MS, EQ_ATTACK, EQ_BAND_IDS, EQ_BAND_SETTINGS, EQ_BANDS, EQ_BELOW, EQ_BYPASS,
     EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_LENGTH, EQ_LENGTHS_MS, EQ_MORE, EQ_MOVED_DB, EQ_ON,
