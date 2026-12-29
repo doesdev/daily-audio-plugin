@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-29
 
+- **A song opened again goes by the preset it was set from:** the header said the preset a new instance opens with, marked as changed, whatever had been loaded before the song was saved. What `session.note` is given is saved in the project now, beside the steps, where only the next page of the same instance had it. A song last saved by an older build opens as it did.
 - **Undo brings back a preset's name too:** the header went on naming what had been loaded after the load was undone, from the presets, a song or the clipboard, and marked it as changed. The name is a part of the step now, forward again as well, and A and B each keep the one they were set from. `session.also` takes `along: true` for something that is no difference between A and B by itself, and `session.apply` a third argument for what belongs to a step only if there is one. Found in Cubase.
 - **A held plugin says how late it is once:** one that is later than it was as it is started says so on the way, and `kit_hold::Held::tend` told of it again after, as if it had to be started again. It does not now: `Held::latency`, asked once it is started, is the whole of it.
 - **A room begins in a render where it begins as it plays:** `Reverb::whole` waits as long as the filters of `Reverb::new` make it wait, 64 samples at 88.2 and 96 kHz and 146 at twice those. It began that much sooner, so a part exported fast lay apart from the same part in real time. Found in a real host's exports.
