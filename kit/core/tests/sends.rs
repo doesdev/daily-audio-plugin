@@ -765,6 +765,261 @@ fn a_render_is_on_time_from_its_start_though_the_host_works_tracks_ahead() {
     }
 }
 
+// A host that makes up for how late a track is by giving it its sound
+// that much sooner, and tells it so by its place in the song. `after`
+// is how late what follows each is on its track: the sender's, and the
+// taker's.
+struct Early {
+    after: [usize; 2],
+    taker_first: bool,
+    at: usize,
+    started: [usize; 2],
+}
+
+impl Early {
+    fn new(after: [usize; 2], taker_first: bool) -> Self {
+        Self {
+            after,
+            taker_first,
+            at: 0,
+            started: [0; 2],
+        }
+    }
+
+    fn give<P: Plugin>(&self, to: &mut Instance<P>, after: usize) {
+        to.count = self.at + to.runner.latency() as usize + after;
+        to.block(Some(to.count as i64), ramp);
+    }
+
+    // One block of each, and then what they ask for between two.
+    fn block<P: Plugin, T: Plugin>(&mut self, sender: &mut Instance<P>, taker: &mut Instance<T>) {
+        if self.taker_first {
+            self.give(taker, self.after[1]);
+        }
+        self.give(sender, self.after[0]);
+        if !self.taker_first {
+            self.give(taker, self.after[1]);
+        }
+        self.at += BLOCK;
+        if sender.is_started_again() {
+            self.started[0] += 1;
+        }
+        if taker.is_started_again() {
+            self.started[1] += 1;
+        }
+    }
+
+    // What should be on the right of a taker that is on time.
+    fn on_time(&self) -> Vec<f32> {
+        let from = self.at - BLOCK + self.after[1];
+        (from..from + BLOCK).map(|i| ramp(i) * 0.5).collect()
+    }
+}
+
+impl<P: Plugin> Instance<P> {
+    // As a host does when it is asked to.
+    fn is_started_again(&mut self) -> bool {
+        self.tend();
+        let due = self.shared.scope().restart_due();
+        if due {
+            self.runner.settle();
+        }
+        due
+    }
+}
+
+const WAITING: [(&str, f64); 3] = [("key", 1.0), ("key_sent", 1.0), ("key_wait", 2.0)];
+
+#[test]
+fn a_host_that_makes_up_for_a_late_track_by_starting_it_sooner_is_on_time_too() {
+    // How late what follows each is, how often each is started again
+    // at the most, and how late each then is.
+    for (after, started, late) in [
+        ([0, 0], [1, 0], [BLOCK, BLOCK]),
+        // Enough of its own: no more is asked of it than a block.
+        ([5 * BLOCK, 0], [1, 0], [BLOCK, BLOCK]),
+        // What follows the taker has it further ahead than either knew.
+        ([0, 600], [2, 1], [BLOCK + 600, BLOCK + 600]),
+    ] {
+        for taker_first in [true, false] {
+            let board = Arc::new(Board::own(4));
+            let mut sender = Instance::<Halves>::on(&board, &[("send", 1.0)]);
+            let mut taker = taking(Instance::<Beside>::on(&board, &WAITING), &sender);
+            taker.runner.settle();
+            let mut host = Early::new(after, taker_first);
+            let said = format!("{after:?} after, first {taker_first}");
+            for k in 0..6000 {
+                host.block(&mut sender, &mut taker);
+                if k > 4000 {
+                    assert_eq!(taker.right, host.on_time(), "{said}, block {k}");
+                }
+            }
+            for (is, most) in host.started.iter().zip(started) {
+                assert!(*is <= most, "{said}: started {:?}", host.started);
+            }
+            let is = [sender.runner.latency(), taker.runner.latency()];
+            for (is, most) in is.iter().zip(late) {
+                assert!(*is as usize <= most, "{said}: {is} late");
+            }
+            assert_eq!(taker.told().taken[0].late, 0, "{said}");
+        }
+    }
+}
+
+#[test]
+fn a_sender_that_does_not_hold_back_is_not_waited_for_longer_and_longer() {
+    let board = Arc::new(Board::own(4));
+    let mut sender = Instance::<Halves>::on(&board, &[("send", 1.0)]);
+    let mut taker = taking(Instance::<Beside>::on(&board, &WAITING), &sender);
+    taker.runner.settle();
+    let mut started = 0;
+    // One from before it could be asked to: it is never told.
+    for k in 0..40_000 {
+        let at = k * BLOCK;
+        taker.count = at + taker.runner.latency() as usize;
+        taker.block(Some(taker.count as i64), ramp);
+        sender.count = at;
+        sender.block(Some(at as i64), ramp);
+        started += taker.is_started_again() as usize;
+    }
+    assert!(started <= 1, "asked for {started} times");
+    assert!(taker.runner.latency() as usize <= 3 * BLOCK);
+    // It says how late it is, and does not say it is not.
+    assert_eq!(taker.told().taken[0].late as usize, BLOCK);
+    let from = 39_998 * BLOCK;
+    let late: Vec<f32> = (from..from + BLOCK).map(|i| ramp(i) * 0.5).collect();
+    assert_eq!(taker.right, late);
+}
+
+#[test]
+fn a_render_is_on_time_from_its_start_in_a_host_that_starts_a_late_track_sooner() {
+    for wait in [1.0, 2.0] {
+        let board = Arc::new(Board::own(4));
+        let mut sender = Instance::<Halves>::on(&board, &[("send", 1.0)]);
+        let set = [("key", 1.0), ("key_sent", 1.0), ("key_wait", wait)];
+        let mut taker = taking(Instance::<Beside>::on(&board, &set), &sender);
+        sender.tend();
+        sender.runner.set_rendering(true);
+        taker.runner.set_rendering(true);
+        let mut host = Early::new([0, 39], true);
+        for k in 0..600 {
+            host.block(&mut sender, &mut taker);
+            // The send fades in at the first of the song.
+            if k * BLOCK > 8192 + 480 {
+                assert_eq!(taker.right, host.on_time(), "wait {wait}, block {k}");
+            }
+        }
+        assert_eq!(host.started, [0, 0], "never in the middle of one");
+    }
+}
+
+#[test]
+fn a_sender_holds_back_only_while_it_is_waited_for() {
+    let board = Arc::new(Board::own(4));
+    let mut sender = Instance::<Halves>::on(&board, &[("send", 1.0)]);
+    let mut taker = taking(Instance::<Beside>::on(&board, &WAITING[..2]), &sender);
+    let mut host = Early::new([0, 0], false);
+    // What it is asked for when, and how late it then is.
+    for (wait, late) in [(0.0, 0), (1.0, 0), (2.0, BLOCK), (1.0, 0), (2.0, BLOCK)] {
+        taker.set("key_wait", wait);
+        (0..20).for_each(|_| host.block(&mut sender, &mut taker));
+        assert_eq!(sender.runner.latency() as usize, late, "wait {wait}");
+    }
+    // The taker has gone, with its plugin.
+    drop(taker);
+    sender.block(Some(0), ramp);
+    sender.is_started_again();
+    sender.block(Some(0), ramp);
+    sender.is_started_again();
+    assert_eq!(sender.runner.latency(), 0);
+}
+
+// Two sidechains, and nothing of its own to hear.
+struct Twice;
+
+impl Plugin for Twice {
+    const INFO: &'static Info = &info("Twice");
+    const PARAMS: &'static [Param] = &[key(5)];
+    const KEY_IN: u32 = 2;
+    const KEYS: u32 = 2;
+    fn new() -> Self {
+        Self
+    }
+    fn prepare(&mut self, _: f32, _: usize) {}
+    fn process(&mut self, _: &mut Block) {}
+}
+
+#[test]
+fn one_that_takes_from_two_has_both_hold_back() {
+    let board = Arc::new(Board::own(4));
+    let mut senders = [0, 1].map(|_| Instance::<Halves>::on(&board, &[("send", 1.0)]));
+    let taker = Instance::<Twice>::on(
+        &board,
+        &[("key_sent", 1.0), ("key_sent_2", 1.0), ("key_wait", 2.0)],
+    );
+    for (k, sender) in senders.iter().enumerate() {
+        let who = sender.shared.scope().links.uid();
+        let scope = taker.shared.scope();
+        scope.sends.choose(k, who, &scope.links);
+    }
+    taker.tend();
+    for sender in &mut senders {
+        assert_eq!(sender.told().taken_by.len(), 1);
+        assert!(sender.is_started_again());
+        assert_eq!(sender.runner.latency() as usize, BLOCK);
+    }
+    drop(taker);
+    for sender in &mut senders {
+        assert_eq!(sender.told().taken_by, []);
+    }
+}
+
+#[test]
+fn a_sender_that_holds_back_does_so_with_its_notes_and_to_the_bit_in_doubles() {
+    let board = Arc::new(Board::own(4));
+    let mut sender = Instance::<Beside>::on(&board, &[("send", 1.0)]);
+    let _taker = taking(Instance::<Beside>::on(&board, &WAITING), &sender);
+    sender.tend();
+    sender.runner.settle();
+    let held = sender.runner.latency() as usize;
+    assert_eq!(held, BLOCK);
+    sender.runner.push(Event {
+        offset: 10,
+        data: [0x90, 60, 100],
+    });
+    let first = sender.block(Some(0), |i| ramp(i) + 0.1);
+    assert_eq!(first, vec![0.0; BLOCK], "nothing yet");
+    assert!(sender.notes.is_empty(), "not before its sound");
+    let then = sender.block(Some(BLOCK as i64), ramp);
+    let want: Vec<f32> = (0..BLOCK).map(|i| ramp(i) + 0.1).collect();
+    assert_eq!(then, want);
+    let came: Vec<u32> = sender.notes.iter().map(|e| e.offset).collect();
+    assert_eq!(came, [10]);
+
+    let fine = |i: usize| (i as f64 * 0.37).sin() / 3.0;
+    let mut out = Vec::new();
+    for k in 0..4 {
+        sender.runner.run_fine(
+            BLOCK,
+            Transport::default(),
+            |_, s, into| {
+                let from = k * BLOCK + s;
+                into.iter_mut()
+                    .enumerate()
+                    .for_each(|(i, x)| *x = fine(from + i));
+            },
+            |ch, _, from| {
+                if ch == 0 {
+                    out.extend_from_slice(from);
+                }
+            },
+            |_| {},
+        );
+    }
+    let want: Vec<f64> = (0..3 * BLOCK).map(fine).collect();
+    assert_eq!(out[BLOCK..], want);
+}
+
 #[test]
 fn a_sender_that_comes_and_goes_does_not_have_a_taker_wait_longer() {
     let board = Arc::new(Board::own(4));

@@ -53,6 +53,20 @@ A sidechain has been the host's to route: a second input, fed from another track
 
 4. **How loud each sidechain is taken is a setting of the kit's** (`key_taken`), after all the others, 0 dB and to the bit what it was until it is moved. The leader has one, and a host's own fader for a routed track changes what everybody else hears of it.
 
+## Since, 2026-12-29
+
+Run in Cubase 16 at 96 kHz, with a compressor on one guitar listening to Kit Send on another and its sidechain exported to be measured against the track it came from. A fast export was 39 samples late, which is how late the compressor is by itself. An export in real time, which Cubase runs as it plays, was 2,087 late with waiting off, a block and those 39, and 1,895 late with it at Always, while the taker asked for 2,087 samples more every two seconds and never got nearer.
+
+1. **Waiting in the taker alone is no use where a host makes up for latency by starting a track sooner.** Cubase gives a track that is late its sound, and its place in the song, that much earlier. A taker that holds back 2,048 samples is started 2,048 samples sooner, and asks for sound its sender has not been given. What was decided on 26 December holds for a host that delays the others where they are mixed, which is the only kind our own tests had.
+
+2. **So the sender holds back too, after it has sent.** Then such a host starts the sender sooner, and what it sends is there in time. It was tried first with nothing of ours changed: a plugin 8,192 samples late put after Kit Send on its track, with waiting off, brought the sidechain to where it should be. The taker goes on holding back as well, since the other kind of host needs that and nobody tells a plugin which kind it is in. The two hold back the same, side by side and not one after the other, so the song is no later than with either.
+
+3. **The taker says how long.** It is what it waits, and what it is late by itself, since it is started sooner by that as well. It is written where it already says that it listens, on the board. What follows it on its track is known to nobody, so where that has it further ahead it finds out as it did, within two seconds, and asks once more.
+
+4. **What does not help is not asked for again.** If waiting longer brought it no nearer by half, it stops asking: a sender from before this cannot be told.
+
+5. **"In a render" does not reach an export in real time**, as Cubase tells no plugin that it is one. The manuals say to pick Always for it.
+
 ## Not done here
 
 macOS has a mapping of the same kind under another name, and the code is written for it, but it has been run on Windows and nowhere else until CI has.
