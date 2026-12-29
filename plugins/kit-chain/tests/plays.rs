@@ -103,7 +103,7 @@ fn noise(i: usize) -> f32 {
     ((x ^ (x >> 15)).wrapping_mul(0x85eb_ca6b) >> 8) as f32 / 8_388_608.0 - 1.0
 }
 
-use Place::{Alike, Parted, Step};
+use Place::{Alike, Outs, Parted, Step};
 
 fn chains() -> Vec<(&'static str, Vec<Place>, Vec<usize>)> {
     vec![
@@ -294,6 +294,167 @@ fn a_full_chain_never_takes_more_than_there_are_joints() {
     let plan = Plan::of(&places, &seated(&lates), 0);
     let most = plan.nodes.iter().map(|n| n.takes.len()).max().unwrap();
     assert!(most <= 1 + STEPS && plan.gives.len() <= 1 + STEPS, "{most}");
+}
+
+// Adds one to what comes to it, and has two more sounds of its own: twos
+// for the first lane but one and threes for the next.
+struct Drums {
+    kept: VecDeque<[f32; 2]>,
+    sounds: [Vec<f32>; 2],
+}
+
+impl Plays for Drums {
+    fn play(&mut self, [l, r]: [&mut [f32]; 2], _: [&[f32]; 2], _: &Song) {
+        for (l, r) in l.iter_mut().zip(r) {
+            self.kept.push_back([*l, *r]);
+            let [a, b] = self.kept.pop_front().unwrap_or_default();
+            (*l, *r) = (a + 1.0, b + 1.0);
+        }
+    }
+
+    fn apart(&self, lane: usize) -> Option<[&[f32]; 2]> {
+        let sound = self.sounds.get(lane.checked_sub(1)?)?;
+        Some([sound, sound])
+    }
+}
+
+// What comes out of `places` with the drums in seat 0, which are 40
+// samples late, and in the others what makes it as much louder.
+fn drummed(places: &[Place], who: &[(usize, f32)]) -> f32 {
+    let mut lates = vec![40];
+    lates.extend(who.iter().map(|w| w.0));
+    let mut seated = seated(&lates);
+    seated[0].apart = LANES - 1;
+    let plan = Plan::of(places, &seated, 0);
+    let mut stage = Stage::new(RATE, BLOCK, BACK);
+    let kept = VecDeque::from(vec![[0.0; 2]; 40]);
+    let sounds = [2.0, 3.0].map(|x| vec![x; BLOCK]);
+    let drums = Who::Plays(Box::new(Drums { kept, sounds }));
+    let mut seats = vec![(
+        0,
+        Seat::new(drums, BACK, BLOCK).with_apart(LANES - 1, BACK, BLOCK),
+    )];
+    for (at, (late, gain)) in who.iter().enumerate() {
+        seats.push((at + 1, seat(*late, *gain).expect("a seat")));
+    }
+    stage.put(plan, seats);
+    let mut last = 0.0;
+    for _ in 0..60 {
+        let (mut l, mut r) = ([0.0; BLOCK], [0.0; BLOCK]);
+        let sound = [&mut l[..], &mut r[..]];
+        stage.play(&Post::default(), sound, [&QUIET; 2], &Song::default());
+        assert_eq!(l, r);
+        last = l[BLOCK - 1];
+    }
+    last
+}
+
+// What it is, the chain, who is in it after the drums and what is heard.
+type Down = (&'static str, Vec<Place>, Vec<(usize, f32)>, f32);
+
+#[test]
+fn what_an_instrument_plays_into_a_lane_goes_there_and_is_lost_nowhere() {
+    let ten = (7, 10.0);
+    let empty = |lanes: usize| Outs(vec![vec![]; lanes]);
+    let cases: Vec<Down> = vec![
+        ("no split at all", vec![Step(0)], vec![], 6.0),
+        (
+            "lanes with nothing in them",
+            vec![Step(0), empty(3)],
+            vec![],
+            6.0,
+        ),
+        (
+            "each lane has its own",
+            vec![Step(0), Outs(vec![vec![], vec![1], vec![2]])],
+            vec![ten, (90, 100.0)],
+            1.0 + 20.0 + 300.0,
+        ),
+        (
+            "what has no lane there stays with the rest",
+            vec![Step(0), Outs(vec![vec![1], vec![]])],
+            vec![ten],
+            10.0 + 2.0 + 30.0,
+        ),
+        (
+            "a step before the split has only the rest",
+            vec![Step(0), Step(1), empty(3)],
+            vec![ten],
+            10.0 + 2.0 + 3.0,
+        ),
+        (
+            "a step with no split after it has all of it",
+            vec![Step(0), Step(1)],
+            vec![ten],
+            60.0,
+        ),
+        (
+            "nor is one that comes before the instrument one",
+            vec![empty(3), Step(0), Step(1)],
+            vec![ten],
+            60.0,
+        ),
+        (
+            "all of a lane goes through what is in it, and on as one",
+            vec![
+                Step(0),
+                Outs(vec![vec![], vec![1], vec![]]),
+                Step(2),
+                empty(3),
+            ],
+            vec![ten, (0, 2.0)],
+            2.0 * (1.0 + 20.0 + 3.0),
+        ),
+        (
+            "past other lanes on the way",
+            vec![Step(0), Alike(vec![vec![1], vec![], vec![]]), empty(3)],
+            vec![(7, 4.0)],
+            (4.0 + 1.0 + 1.0) / 3.0 + 2.0 + 3.0,
+        ),
+        (
+            "out of a lane itself",
+            vec![
+                Alike(vec![vec![0, 1], vec![]]),
+                Outs(vec![vec![], vec![2], vec![]]),
+            ],
+            vec![ten, (0, 100.0)],
+            (10.0 + 200.0 + 3.0) / 2.0,
+        ),
+    ];
+    for (what, places, who, wanted) in cases {
+        let heard = drummed(&places, &who);
+        assert!(
+            (heard - wanted).abs() < 1e-4,
+            "{what}: {heard} for {wanted}"
+        );
+    }
+}
+
+#[test]
+fn an_instrument_heard_alone_is_heard_whole() {
+    let mut seated = seated(&[40, 7]);
+    seated[0].apart = LANES - 1;
+    let places = [Step(0), Outs(vec![vec![], vec![1]])];
+    let plan = Plan::of(&places, &seated, 0).alone(0, &seated[0]);
+    let from: Vec<Joint> = plan.gives.iter().map(|tap| tap.from).collect();
+    let mut all = vec![Joint::After(0)];
+    all.extend((1..LANES).map(|lane| Joint::Lane(0, lane)));
+    assert_eq!(from, all);
+    assert!(
+        plan.gives
+            .iter()
+            .all(|tap| (tap.back, tap.gain) == (7, 1.0))
+    );
+}
+
+#[test]
+fn a_sidechain_hears_all_of_an_instrument_whatever_lanes_it_goes_down() {
+    let mut seated = seated(&[40, 7]);
+    seated[0].apart = LANES - 1;
+    seated[1].key = Some(Joint::After(0));
+    let places = [Step(0), Outs(vec![vec![1], vec![]])];
+    let plan = Plan::of(&places, &seated, 0);
+    assert_eq!(plan.nodes[1].keys.len(), LANES);
 }
 
 // What went through a split of this kind alone, left and right, with a

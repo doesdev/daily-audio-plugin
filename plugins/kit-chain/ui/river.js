@@ -78,8 +78,9 @@ export const downOf = ({ own }, pitch) => {
 // boxes of steps, `gaps` where something may be put, `splits` where
 // they part and what they are, and `runs` is the river itself: spans
 // from one joint to another, `key` the step that lies between them.
-// A joint is `{ after, lane }`.
-export const laid = (chain, width, height) => {
+// A joint is `{ after, lane }`. `nameIn(split, lane)` is what a lane is
+// called.
+export const laid = (chain, width, height, nameIn = laneName) => {
   const unit = width / Math.max(1, unitsOf(chain))
   const over = chain.steps.some(isSplit) ? OVER : 0
   const main = { y: over, h: height - over - NAMES, over: 0, under: NAMES }
@@ -141,7 +142,14 @@ export const laid = (chain, width, height) => {
       out.runs.push({
         x: x + wide - bend, w: bend, ...road, from: went, to: went, ends: main, meet
       })
-      return { lane, name: laneName(item, lane), ...road, x: x + bend }
+      return {
+        lane,
+        name: nameIn(item, lane),
+        // As far as the first step where it is on the steps' own line.
+        room: lead && steps.length ? lead + bend : wide - bend,
+        ...road,
+        x: x + bend
+      }
     })
     out.splits.push({
       key: item.key, x, w: wide, name: splitName(item), lanes: ends
@@ -194,9 +202,10 @@ export const flowed = (shown, joints) => Object.fromEntries(
 export const at = (shown, joint, or) => shown[nameOf(joint)] ?? or
 
 // How many dB louder `step` alone makes the sound, before it is
-// matched and trimmed. One just put in the chain has no trim to say yet.
+// matched and trimmed. One just put in the chain has no trim to say yet,
+// and one that plays into silence is not so much louder than anything.
 export const louder = (step, from, to) => {
-  if (!from || !to || Math.max(from.rms, to.rms) < -80) return null
+  if (!from || !to || from.rms < -80) return null
   const by = to.rms - from.rms - (step.trim ?? 0) -
     (step.match ? to.up ?? 0 : 0)
   return Math.abs(by) < 0.05 ? 0 : by

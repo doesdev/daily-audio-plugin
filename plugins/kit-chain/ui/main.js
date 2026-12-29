@@ -10,9 +10,10 @@ import {
   onSide, helped
 } from './kit/kit.js'
 import {
-  EMPTY, MOST, MOST_LANES, PARTED, added, before, besides, broughtSaid,
-  changed, followed, isSplit, itemOf, joined, moved, nameOf, nudged, parted,
-  placeOf, since, splitName, stepsOf, taken, wordsOf
+  EMPTY, MOST, MOST_LANES, MOST_SPLITS, PARTED, WIDE, added, before, besides,
+  broughtSaid, byOutput, changed, followed, isSplit, itemOf, joined, laneSaid,
+  moved, nameOf, nudged, outsApart, parted, placeOf, sendersOf, since,
+  splitName, splitsOf, stepsOf, taken, wordsOf
 } from './chain.js'
 import {
   LEAST, NAMES, WHOLE, alongTo, at, bars, between, flow, flowed, inWords, laid,
@@ -35,6 +36,14 @@ const NUMBERS_MS = 250
 // How wide a step in a lane of many is for its number to be beside its
 // name.
 const WITH_NUMBER = 160
+
+// As much of `text` as there is `room` for.
+const cut = (text, room, widthOf) => {
+  if (widthOf(text) <= room) return text
+  const most = [...text].findIndex((_, i) =>
+    widthOf(`${text.slice(0, i + 1)}...`) > room)
+  return `${text.slice(0, Math.max(1, most)).trimEnd()}...`
+}
 
 const fontOf = () => window.getComputedStyle(document.body).fontFamily
 
@@ -95,8 +104,10 @@ const HELP = {
     'what comes into the chain, or what comes out of a step before it.',
   gives: 'It plays notes of its own. Those after it can hear them along ' +
     'with what is played to the chain, or in its place, or not at all.',
+  apart: 'What each output it has plays, and which lane that goes down.',
   outs: 'It has more than one output. Every one can be heard, each as ' +
-    'loud as you like, or its first alone.',
+    'loud as you like and down a lane of its own if you like, or its ' +
+    'first alone.',
   more: 'Part the sound here, keep a second copy of it from running or ' +
     'the notes from it, or take it out.',
   added: 'How much of what it plays is added to the sound that comes to it.',
@@ -165,6 +176,11 @@ mount((ui) => {
   const isPlayed = (key) => seen.instruments.includes(key)
   // Whether it is there for the notes it makes of those it hears.
   const isNotes = (key) => seen.players[key] === 'instead'
+  // The outputs of those that can have a lane for each.
+  const outsOf = (key) => isPlayed(key) ? seen.outputs[key] : undefined
+  const named = () => Object.fromEntries(seen.instruments
+    .map((key) => [key, outsOf(key)]))
+  const nameIn = (split, lane) => laneSaid(chain.now(), split, lane, named())
   const isOff = (key) => itemOf(chain.now(), key)?.on === false ||
     Boolean(seen.not[key])
 
@@ -200,15 +216,17 @@ mount((ui) => {
 
   const draw = (pen) => {
     const lay = laid(chain.now(), wide(),
-      pen.height - (isLong() ? WHOLE : 0))
+      pen.height - (isLong() ? WHOLE : 0), nameIn)
     const { ctx } = pen
     ctx.translate(-seen.along, 0)
     flow(pen, lay, seen.shown,
       { rests: isOff, held: seen.held?.key, along: seen.along })
     ctx.font = `12px ${fontOf()}`
     ctx.fillStyle = pen.soft
-    lay.splits.flatMap(({ lanes }) => lanes).forEach(({ x, y, under, name }) =>
-      ctx.fillText(name, x + 2, y - (under ? 7 : 5)))
+    lay.splits.flatMap(({ lanes }) => lanes)
+      .forEach(({ x, y, under, name, room }) =>
+        ctx.fillText(cut(name, room - 6, (text) => ctx.measureText(text).width),
+          x + 2, y - (under ? 7 : 5)))
     if (!seen.to) return
     ctx.fillStyle = pen.accent
     ctx.fillRect(seen.to.x - 1.5, seen.to.y, 3, seen.to.h)
@@ -626,8 +644,15 @@ mount((ui) => {
       const step = itemOf(now, key)
       const free = !placeOf(now, key)?.split
       return [
+        ...(free && outsOf(key) && splitsOf(now).length < MOST_SPLITS
+          ? [['Give each output a lane', false, () => {
+              const next = outsApart(now, key, named())
+              chain.change(next)
+              pick(next.last)
+            }, 'For what is there alone to be done to it']]
+          : []),
         ...(free
-          ? PARTED.map(([how, name]) => [`Part the sound here: ${
+          ? PARTED.filter(([how]) => how !== 'outputs').map(([how, name]) => [`Part the sound here: ${
               name.toLowerCase()}`, false, () => {
             const next = besides(now, key, how)
             chain.change(next)
@@ -717,17 +742,24 @@ mount((ui) => {
 
   const splitSheet = (key) => {
     const now = pickedItem()
-    const kinds = PARTED.map(([how]) => how)
+    const senders = sendersOf(chain.now(), key)
+      .filter((one) => one.outs && outsOf(one.key))
+    // There is nothing to part by output where nothing has several.
+    const ways = PARTED.filter(([how]) =>
+      how !== 'outputs' || senders.length || now.split === how)
+    const kinds = ways.map(([how]) => how)
     const kind = on({
       key: 'split_kind',
       title: 'How it parts',
       about: 'What each lane is given of the sound',
       kind: 'list',
-      choices: PARTED.map(([, name]) => name)
+      choices: ways.map(([, name]) => name)
     }, () => kinds.indexOf(itemOf(chain.now(), key)?.split),
-    (k) => chain.put(parted(chain.now(), key, kinds[k],
-      itemOf(chain.now(), key).lanes.length)))
-    const wide = ['alike', 'pitch'].includes(now.split)
+    (k) => chain.put(kinds[k] === 'outputs'
+      ? byOutput(chain.now(), key, named())
+      : parted(chain.now(), key, kinds[k],
+        itemOf(chain.now(), key).lanes.length)))
+    const wide = WIDE.includes(now.split)
     const count = on({
       key: 'split_lanes',
       title: 'Lanes',
@@ -753,13 +785,17 @@ mount((ui) => {
     })))
     const isMany = now.at.length > 1 ? 'true' : null
     return [
-      h('div.chain-head.chain-wide', {},
+      h('div.chain-head.chain-wide', { 'data-ways': ways.length > 4 ? '' : null },
         h('b', {}, `The sound parts here: ${splitName(now).toLowerCase()}`),
         choice(kind, { ui })),
       h('div.kit-values.chain-numbers', { 'data-many': isMany },
         wide ? value(count, { ui }) : null,
         ...now.at.map(border).map((one) => value(one, { ui }))),
       [
+        ...(now.split === 'outputs'
+          ? senders.map((one) => starts(`Outputs of ${nameOf(one)}`, () =>
+            outputs(ui, chain, one.key, outsOf(one.key)), HELP.apart))
+          : []),
         starts('One road again', () => {
           chain.change(joined(chain.now(), key))
           pick(null)
@@ -811,6 +847,9 @@ mount((ui) => {
     const { hands } = now
     const what = JSON.stringify(item
       ? [item.key, item.split, item.lanes?.length, seen.not[item.key],
+          isSplit(item)
+            ? sendersOf(now, item.key).map(({ key, outs }) => [key, Boolean(outs)])
+            : [Boolean(item.outs), seen.outputs[item.key]],
           now.solo, seen.keyed.includes(item.key), item.hears,
           seen.edited.includes(item.key), isPlayed(item.key),
           placeOf(now, item.key)]

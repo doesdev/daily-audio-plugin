@@ -1167,10 +1167,13 @@ fn every_output_of_an_instrument_is_heard_once_it_is_asked_for_each_at_its_level
             assert!(steep < 0.05, "{format:?}: {steep}");
             over
         };
-        let at = |level: f32| Out { level, on: true };
+        let at = |level: f32| Out {
+            level,
+            ..Out::default()
+        };
         let off = Out {
-            level: 0.0,
             on: false,
+            ..Out::default()
         };
         let half = at(20.0 * 0.5f32.log10());
         // As every chain from before there was more than its first.
@@ -1192,6 +1195,69 @@ fn every_output_of_an_instrument_is_heard_once_it_is_asked_for_each_at_its_level
     }
 }
 
+// A split by output with `lanes`, the drums before it.
+fn drums_down(format: Format, outs: &[Out], lanes: Vec<Vec<Step>>) -> Layout {
+    let mut layout = chain_of(vec![drums(format, 1, Some(outs.to_vec()))]);
+    layout.items.push(Item::Split(Split {
+        key: 9,
+        parted: Parted::Outs,
+        lanes,
+    }));
+    layout
+}
+
+#[test]
+fn an_output_goes_down_a_lane_of_its_own_and_only_what_is_there_is_done_to_it() {
+    for format in BOTH {
+        let folder = Folder::new("down", format);
+        folder.has("Held Drums", "kit-chain-held-drums", format);
+        let mut set = Set::new(folder.shop());
+        set.lay(chain_of(vec![drums(format, 1, Some(vec![]))]));
+        assert_eq!(set.over(), 3.0, "{format:?}");
+        let mut heard = |layout: Layout| {
+            let from = set.heard.len();
+            set.lay(layout);
+            let over = set.over();
+            let steep = set.steepest(from.max(1));
+            assert!(steep < 0.05, "{format:?}: a step of {steep}");
+            over
+        };
+        let to = |lane: usize| Out {
+            lane,
+            ..Out::default()
+        };
+        // One is on the second of its outputs and two on the third. A
+        // split with nothing in it changes nothing, wherever each goes.
+        let nothing = || vec![vec![]; 3];
+        for lanes in [[0, 0, 0], [0, 1, 2], [0, 2, 1], [2, 1, 1], [0, 7, 7]] {
+            let layout = drums_down(format, &lanes.map(to), nothing());
+            assert_eq!(heard(layout), 3.0, "{format:?} {lanes:?}");
+        }
+        // With no sound let through a lane, what is sent there is gone.
+        let shut = |key: u32| {
+            let mut shut = step(format, key);
+            shut.wear.matched = false;
+            shut.wear.trim = -24.0;
+            shut
+        };
+        let less = kit::level::db_to_gain(-24.0);
+        for (lanes, wanted) in [
+            ([0, 0, 0], 3.0),
+            ([0, 1, 0], 2.0 + less),
+            ([0, 2, 1], 1.0 + 2.0 * less),
+            ([0, 1, 1], 3.0 * less),
+        ] {
+            let layout = drums_down(format, &lanes.map(to), vec![vec![], vec![shut(3)], vec![]]);
+            let over = heard(layout);
+            assert!((over - wanted).abs() < 2e-3, "{format:?} {lanes:?}: {over}");
+        }
+        // It is heard whole again with the split gone.
+        let gone = chain_of(vec![drums(format, 1, Some([0, 1, 2].map(to).to_vec()))]);
+        assert_eq!(heard(gone), 3.0, "{format:?}");
+        assert_eq!(set.restarts, 1, "the host is not troubled with it");
+    }
+}
+
 #[test]
 fn an_instrument_with_one_output_is_the_same_whether_all_are_asked_for_or_not() {
     for format in BOTH {
@@ -1201,7 +1267,10 @@ fn an_instrument_with_one_output_is_the_same_whether_all_are_asked_for_or_not() 
         set.strike(ON);
         assert_eq!(set.over(), 1.0);
         for (level, wanted) in [(0.0, 1.0), (20.0 * 0.25f32.log10(), 0.25)] {
-            let outs = Some(vec![Out { level, on: true }]);
+            let outs = Some(vec![Out {
+                level,
+                ..Out::default()
+            }]);
             let one = voice(format, 1);
             set.lay(chain_of(vec![Step { outs, ..one }]));
             set.strike(ON);
@@ -1218,13 +1287,25 @@ fn notes_played_to_a_chain_of_held_plugins_allocate_nothing() {
         folder.has("Held Octave", "kit-chain-held-octave", format);
         let pipes = octave(format, 3, Some(Gives::Too));
         folder.has("Held Drums", "kit-chain-held-drums", format);
-        let kit = drums(format, 4, Some(Vec::new()));
+        let apart = [0, 1, 2].map(|lane| Out {
+            lane,
+            ..Out::default()
+        });
+        let kit = drums(format, 4, Some(apart.to_vec()));
         set.lay(chain_of(vec![
             pipes,
             voice(format, 1),
             kit,
             step(format, 2),
         ]));
+        let mut layout = set.crew.layout().clone();
+        let own = step(format, 5);
+        layout.items.push(Item::Split(Split {
+            key: 9,
+            parted: Parted::Outs,
+            lanes: vec![vec![], vec![own], vec![]],
+        }));
+        set.lay(layout);
         assert_eq!(set.crew.stands(1), Some(Stands::Plays));
         assert_eq!(set.crew.stands(4), Some(Stands::Plays));
         assert_eq!(set.crew.stands(3), Some(Stands::Plays));

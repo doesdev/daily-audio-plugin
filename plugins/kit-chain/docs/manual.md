@@ -99,11 +99,29 @@ Some instruments have an output for each of their sounds: a drum kit with one fo
 - The line beside it is how loud that output is among the others, from -60 to +12 dB. Double-click the number to type it.
 - **Its first alone** listens to nothing but the first. Some instruments then play everything into that one, and others play only what belongs there. Changing between the two starts the plugin again, so it fades out and in and lets go of what it was playing.
 
-They come together into one sound, which goes on down the chain with the instrument's Mix and Trim round it. Up to 64 are heard, and one that is a single channel goes to both sides.
+Unless you give them lanes of their own, they come together into one sound, which goes on down the chain with the instrument's Mix and Trim round it. Up to 64 are heard, and one that is a single channel goes to both sides.
 
 An instrument that is already in a chain of yours has its first output alone, as it did when you saved it. The button then says **Its first output**: press it to have the rest. An effect with more than one output starts that way too.
 
 ![The same in the light theme](images/outputs-light.png)
+
+#### An output in a lane of its own
+
+![A drum kit with a compressor on its kick, a room on its snare and toms, and an equaliser on its hats](images/drums.png)
+
+To put a compressor on the kick and a room on the snare, pick the instrument and press **Give each output a lane** under **More**. The sound parts straight after it: the first output is **The rest**, and each of the others has a lane with its name on it, to put plugins in like any other. With nothing in the lanes you hear what you heard before. There are eight lanes at most, so any outputs past those are with the rest.
+
+![Where each output goes](images/drums-goes.png)
+
+**Outputs of** the instrument, on the sheet of the split or under **Every output** on its own, has a list beside each output that says where it goes. Send several down one lane to have them done together, or any of them back to the rest. Its Mix, its Trim and whether it plays are for all of it, whichever lanes it is in.
+
+What has a lane goes straight there, past any plugin you put between the instrument and the split: that one hears only the rest. With two instruments before the split, both can play into its lanes. **One road again** brings everything together, and so does moving the split to before the instrument.
+
+An effect with several outputs has them all in one sound.
+
+![The same in the light theme](images/drums-light.png)
+
+![Where each output goes, in the light theme](images/drums-goes-light.png)
 
 ### Plugins that play notes
 
@@ -141,8 +159,9 @@ Pick a plugin, press **More**, and choose a way to part the sound there. The riv
 | By pitch | Two to eight parts of the spectrum. **Border** is where one ends and the next begins |
 | Middle and sides | What the two speakers share, and what they do not |
 | Hits and the rest | The start of every hit, and all that goes on after it |
+| By output | What each output of the instruments before it plays, as described under An output in a lane of its own. It is there to pick once an instrument with several outputs comes before |
 
-Lanes with nothing in them add back to the sound that came in, closer than anyone could hear. Parting by pitch makes the chain about 5 ms late with its border at 900 Hz, more with one lower down or two close together, and hits and the rest about 4 ms. The other two add nothing.
+Lanes with nothing in them add back to the sound that came in, closer than anyone could hear. Parting by pitch makes the chain about 5 ms late with its border at 900 Hz, more with one lower down or two close together, and hits and the rest about 4 ms. The others add nothing.
 
 Press the line over the lanes to change how the sound parts, how many lanes there are and where the borders are. **One road again** puts all its plugins in one row. There can be four of these in a chain, one after another and not one inside another.
 

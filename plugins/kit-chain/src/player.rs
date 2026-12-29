@@ -122,6 +122,9 @@ pub struct Player {
     hands: [f32; HANDS],
     // Whoever looks at it, where it cannot show itself.
     beside: Option<Beside>,
+    // All that it gave, for whoever looks at it, where some of it is for
+    // a lane.
+    whole: [Vec<f32>; 2],
     // The keys it has been told are down.
     down: Down,
     // Whether it played the last block.
@@ -135,8 +138,11 @@ impl Player {
         given: Option<Given>,
         moves: Arc<Moves>,
         beside: Option<Beside>,
+        block: usize,
     ) -> Self {
+        let whole = if beside.is_some() { block } else { 0 };
         Self {
+            whole: std::array::from_fn(|_| vec![0.0; whole]),
             runs,
             wide,
             given,
@@ -242,7 +248,23 @@ impl Plays for Player {
             _ => (),
         }
         if let Some(beside) = &mut self.beside {
-            beside.after([l, r], place);
+            let given = self.given.as_mut().filter(|_| self.played);
+            match given.filter(|given| given.is_apart()) {
+                Some(given) => {
+                    let [wl, wr] = &mut self.whole;
+                    let (wl, wr) = (&mut wl[..n], &mut wr[..n]);
+                    given.all([&*l, &*r], [&mut *wl, &mut *wr]);
+                    beside.after([&mut *wl, &mut *wr], place);
+                    // Where it is to be heard as only what it changes, that
+                    // is of all of it, and goes down no lane.
+                    if !given.is_all([&*l, &*r], [&*wl, &*wr]) {
+                        l.copy_from_slice(wl);
+                        r.copy_from_slice(wr);
+                        given.rest();
+                    }
+                }
+                None => beside.after([l, r], place),
+            }
         }
         if !self.runs.moved().is_empty()
             && let Ok(mut from) = self.moves.from.try_lock()
@@ -250,6 +272,11 @@ impl Plays for Player {
             let room = MOST - from.len();
             from.extend(self.runs.moved().iter().take(room));
         }
+    }
+
+    fn apart(&self, lane: usize) -> Option<[&[f32]; 2]> {
+        let given = self.given.as_ref().filter(|_| self.played)?;
+        given.lane(lane)
     }
 
     fn said(&self, tell: &mut dyn FnMut(u32, [u8; 3])) {
