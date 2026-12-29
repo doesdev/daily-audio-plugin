@@ -1,0 +1,65 @@
+dap-host-calls-1
+# What Cubase 16 asked of Kit Chain 0.8.3 as a VST3 on 29 December 2026, with
+# nothing changed but what is left out: a project opened, played, exported
+# faster than real time, played again, its editor opened, saved and closed. It
+# sets a plugin up twice in a row each side of an export, promises 1024 and
+# gives 128 in the export, and asks how late it is once each time. The first
+# line of a run is when it began and how long it took, in millionths of a
+# second.
+host	Cubase
+format	VST3
+begin	sound	6179	352	1
+begin	editor	6674	0	1
+connect	sound	6690	1844	1
+connect	editor	8535	0	1
+save	sound	8537	930	1	1328
+load-shown	editor	9472	18	1	1328
+bus	sound	17413	0	1	1	0	0	1
+load	sound	17584	432	1	20816
+load-shown	editor	18048	150	1	20816
+setup	sound	28572	100196	1	96000	2048	0	1
+arrange	sound	128779	0	1	2	1
+arrange	sound	128780	0	1	2	1
+bus	sound	128795	0	1	0	0	0	1
+bus	sound	128796	0	1	0	1	0	1
+active	sound	129022	35	1	1
+latency	sound	129062	0	1	39
+processing	sound	1350646	0	1	1
+blocks	sound	1357400	68304045	5	3205	2048	2048	438
+processing	sound	69666954	0	1
+active	sound	69670928	0	1
+active	sound	69670928	42	1	1
+active	sound	69714689	0	1
+setup	sound	69714689	38421	1	96000	1024	2	1
+active	sound	69753167	14	1	1
+latency	sound	69753203	0	1	65
+active	sound	69796539	0	1
+setup	sound	69796540	39561	1	96000	1024	2	1
+active	sound	69836109	6	1	1
+processing	sound	69928052	76	1	1
+blocks	sound	69991645	8065837	1	16815	128	128	8396
+processing	sound	79080242	0	1
+active	sound	79084422	0	1
+active	sound	79084423	42	1	1
+active	sound	79122906	0	1
+setup	sound	79122906	20416	1	96000	2048	0	1
+active	sound	79143557	28	1	1
+latency	sound	79143607	0	1	39
+active	sound	79182411	0	1
+setup	sound	79182411	2208	1	96000	2048	0	1
+active	sound	79184620	29	1	1
+processing	sound	79237465	37	1	1
+blocks	sound	79245953	13855142	27	651	2048	2048	105
+editor	editor	460407881	6674	1
+size	editor	460429609	0	1	1200	816	0	1
+attached	editor	460432113	378082	1
+size	editor	460810199	0	1	1200	816	0	2
+save	sound	484911122	1598	1	19496
+blocks	sound	484928373	7486964	83	352	2048	2048	51
+processing	sound	492437076	0	1
+active	sound	492822963	0	1
+removed	editor	492823546	22256	1
+disconnect	sound	492850398	1	1
+disconnect	editor	492850402	0	1
+end	editor	492850411	834	1
+end	sound	492851339	0	1

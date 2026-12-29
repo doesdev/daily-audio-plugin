@@ -188,6 +188,8 @@ impl Default for Decay {
 // tenth of a core.
 const HIGHEST_OWN_RATE: f32 = 64_000.0;
 const PLAYING_HALVINGS: usize = 2;
+// More samples than those filters ever make it wait (`waits`).
+const LONGEST_HELD: usize = 256;
 // The most any style halves the rate it runs at, which one that ran
 // at less than half of ours does at 384 kHz.
 const MOST_HALVINGS: usize = 4;
@@ -2034,6 +2036,9 @@ pub struct Predelay {
     from: usize,
     to: usize,
     asked: usize,
+    // What a render holds the sound back by whatever was asked for,
+    // and is in all three.
+    held: usize,
     // How far the fade has come, 0 to 1, and how much of it a sample is.
     along: f32,
     pace: f32,
@@ -2041,7 +2046,7 @@ pub struct Predelay {
 
 impl Predelay {
     pub fn new(rate: f32) -> Self {
-        let room = (samples(PREDELAY_MS, rate) + 1).next_power_of_two();
+        let room = (samples(PREDELAY_MS, rate) + 1 + LONGEST_HELD).next_power_of_two();
         Self {
             line: vec![[0.0; 2]; room],
             mask: room - 1,
@@ -2051,6 +2056,7 @@ impl Predelay {
             from: 0,
             to: 0,
             asked: 0,
+            held: 0,
             along: 0.0,
             pace: 1000.0 / (MOVE_MS * rate),
         }
@@ -2062,11 +2068,19 @@ impl Predelay {
             true => 0.0,
             false => ms.clamp(0.0, PREDELAY_MS),
         };
-        self.asked = samples(ms, self.rate);
+        self.asked = samples(ms, self.rate) + self.held;
         // With nothing in it yet there is nothing to fade from.
         if self.fresh == 0 {
             self.land();
         }
+    }
+
+    // By this many samples more than it is asked for, from here on and
+    // at once.
+    fn hold(&mut self, held: usize) {
+        self.asked = self.asked - self.held + held;
+        self.held = held;
+        self.land();
     }
 
     // At once where it was last asked to be.
@@ -2302,8 +2316,9 @@ impl Reverb {
     }
 
     /// A room for a render, which has no hurry: it runs at the host's
-    /// own rate however high, with nothing over 24 kHz left out and no
-    /// filters to wait for.
+    /// own rate however high, with nothing over 24 kHz left out. It has
+    /// no filters to wait for and waits as long as if it had, so that
+    /// what is rendered lies where it was heard.
     pub fn whole(host_rate: f32) -> Self {
         Self::halving(host_rate, 0)
     }
@@ -2453,6 +2468,9 @@ impl Reverb {
     fn become_of(&mut self, style: Style) {
         (self.style, self.make) = (style, style.make());
         (self.halvings, self.rate) = halved(self.host_rate, self.most, &self.make);
+        let (playing, _) = halved(self.host_rate, PLAYING_HALVINGS, &self.make);
+        let wait = |halvings| waits(&self.taps, halvings);
+        self.predelay.hold(wait(playing) - wait(self.halvings));
         let (wander, rate) = (self.make.wander, self.rate);
         self.pace = std::array::from_fn(|i| wander.hz * wander.quicker.powi(i as i32) / rate);
         if self.make.steel {
@@ -3126,6 +3144,19 @@ impl MakeWay {
     }
 }
 
+// How many of the host's samples later the filters down and up again
+// make a room: the middle of each, both ways, at the rate it runs at,
+// and as many as are gathered for one of the room's.
+fn waits(taps: &[Taps; MOST_HALVINGS], halvings: usize) -> usize {
+    if halvings == 0 {
+        return 0;
+    }
+    let filters: usize = (0..halvings)
+        .map(|k| (2 * (2 * taps[k].m + 1)) << (halvings - 1 - k))
+        .sum();
+    filters + (1 << halvings)
+}
+
 // The host's samples down to one at the room's rate: a half-band a
 // halving, the one nearest the host's rate first.
 #[inline]
@@ -3656,8 +3687,7 @@ mod tests {
         // A render has no hurry: at 88.2, 96 and 192 kHz the room is
         // run at the host's own rate, and falls in the time asked at
         // each pitch, as loud as at the rate it runs at when playing
-        // within a decibel, and starts sooner than when playing, with
-        // no filters to wait for.
+        // within a decibel.
         let room = Room {
             decay: ROOMS[1].into(),
             wander: 0.0,
@@ -3694,16 +3724,54 @@ mod tests {
             }
             let db = 20.0 * (level(&left, rate) / level(&plain, own)).log10();
             assert!(db.abs() < 1.0, "{rate}: {db} dB from {own}");
-            // Within a millisecond of the room at its own rate, which
-            // is built in samples of that rate, and never later than
-            // the same room halved, which waits for its filters.
+            // As the same room halved, and that is within a millisecond
+            // and a half of the room at its own rate.
             let late = onset(&left, rate) - onset(&plain, own);
-            let (halved, _) = rung(rate, &room, 1.6);
-            let halved_late = onset(&halved, rate) - onset(&plain, own);
             assert!(
-                late.abs() < 0.001 && late < halved_late,
-                "{rate}: starts {late} s later, halved {halved_late}"
+                (0.0..0.0015).contains(&late),
+                "{rate}: starts {late} s later"
             );
+        }
+    }
+
+    // By how many samples `late` lies after `soon`, where the two are
+    // most alike.
+    fn lag(late: &[f32], soon: &[f32], most: isize) -> isize {
+        let alike = |by: isize| -> f64 {
+            let from = most as usize;
+            (from..soon.len() - from)
+                .map(|i| late[i.wrapping_add_signed(by)] as f64 * soon[i] as f64)
+                .sum()
+        };
+        (-most..=most)
+            .max_by(|a, b| alike(*a).total_cmp(&alike(*b)))
+            .unwrap_or(0)
+    }
+
+    #[test]
+    fn a_render_begins_where_playing_does() {
+        // A part bounced and the same part played live are laid side
+        // by side: the room is under both at the same moment, whether
+        // it runs at the host's rate or waits for its filters. In every
+        // style, and with a predelay as without.
+        for rate in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 176_400.0, 192_000.0] {
+            for style in Style::ALL {
+                for predelay in [0.0, 20.0] {
+                    let room = Room {
+                        style,
+                        wander: 0.0,
+                        ..Room::default()
+                    };
+                    let heard = |mut reverb: Reverb| {
+                        reverb.set_predelay(predelay);
+                        rung_in(reverb, rate, &room, 0.25).0
+                    };
+                    let by = lag(&heard(Reverb::new(rate)), &heard(Reverb::whole(rate)), 300);
+                    // A plate's steel is tuned a hair apart at each.
+                    let us = by as f32 * 1e6 / rate;
+                    assert!(us.abs() < 35.0, "{rate} {style:?} {predelay}: {us} us");
+                }
+            }
         }
     }
 
@@ -5205,9 +5273,12 @@ mod tests {
     fn with_no_predelay_the_room_is_the_room_to_the_last_bit() {
         // `begun` is the room with no predelay before it at all. Set,
         // moved, frozen, let go and reset, the room through a predelay
-        // of nought gives the very same bits.
+        // of nought gives the very same bits, a render's as many samples
+        // on as it waits, with nothing let in while it is frozen.
         for (name, rate, made) in rooms() {
             let (mut whole, mut bare) = (made(rate), made(rate));
+            let held = whole.predelay.held;
+            let mut waiting = std::collections::VecDeque::from(vec![(0.0, 0.0); held]);
             whole.set_predelay(0.0);
             let mut scatter = Scatter(5);
             let second = rate as usize;
@@ -5226,9 +5297,15 @@ mod tests {
                 if i == second * 9 / 10 {
                     whole.reset();
                     bare.reset();
+                    waiting.iter_mut().for_each(|x| *x = (0.0, 0.0));
                 }
                 let (x, y) = (scatter.next() - 0.5, scatter.next() - 0.5);
-                let (a, b) = (whole.next(x, y), bare.begun(x, y));
+                waiting.push_back(match held > 0 && whole.frozen {
+                    true => (0.0, 0.0),
+                    false => (x, y),
+                });
+                let (l, r) = waiting.pop_front().unwrap();
+                let (a, b) = (whole.next(x, y), bare.begun(l, r));
                 assert_eq!(bits(a), bits(b), "{name}: sample {i}");
             }
         }
@@ -5241,8 +5318,9 @@ mod tests {
         // the host's, whatever rate the room runs at inside.
         for (name, rate, made) in rooms() {
             for ms in [0.02, 1.0, 20.0, 123.4, PREDELAY_MS] {
-                let late = (ms as f64 * 0.001 * rate as f64).round() as usize;
                 let (mut set, mut bare) = (made(rate), made(rate));
+                let asked = (ms as f64 * 0.001 * rate as f64).round() as usize;
+                let late = asked + set.predelay.held;
                 set.set_predelay(ms);
                 let mut scatter = Scatter(9);
                 let sound: Vec<(f32, f32)> = (0..rate as usize / 2)

@@ -5,6 +5,10 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 ## 2026-12-29
 
 - **A held plugin says how late it is once:** one that is later than it was as it is started says so on the way, and `kit_hold::Held::tend` told of it again after, as if it had to be started again. It does not now: `Held::latency`, asked once it is started, is the whole of it.
+- **A room begins in a render where it begins as it plays:** `Reverb::whole` waits as long as the filters of `Reverb::new` make it wait, 64 samples at 88.2 and 96 kHz and 146 at twice those. It began that much sooner, so a part exported fast lay apart from the same part in real time. Found in a real host's exports.
+- **Every plugin is held to that:** `a_render_lies_where_playing_did`, in every suite, lines up what is played at Light with what is rendered at Best by the delay the plugin tells, and nothing else, at 48, 96 and 192 kHz.
+- **`Oversampled::delay_of_made`**, for an instrument: how late a sound is that begins inside, struck through `each`. It only goes down through the filters, 20 samples where `delay` says 39 and 33 where it says 65. Inrush, Kindling, Quench and Wound Bells told `delay`, and their notes lay early in a host. Found by the check above.
+- **A real host's session is one of those every plugin goes through:** `kit/test/hosts/cubase.txt` is what a host asked of a plugin while a project was opened, played, exported, saved and closed, as the plugin itself wrote it down. It sets a plugin up twice each side of an export, and promises 1,024 samples and gives 128.
 - **What a host asks is asked with its own thread coming round:** a plugin with a side of its own has what it was waiting to do on the host's thread done in the middle of each run in `comes_through_what_a_host_asks_of_it`, a render's among them, and has to sound the same to the bit as one that had nothing waiting. A chain of plugins that went silent in every fast export passed before.
 
 ## 2026-12-28

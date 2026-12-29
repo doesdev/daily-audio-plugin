@@ -24,6 +24,7 @@ pub const SCRIPTS: &[(&str, &str)] = &[
     ("export", include_str!("../hosts/export.txt")),
     ("no sound", include_str!("../hosts/no-sound.txt")),
     ("changes", include_str!("../hosts/changes.txt")),
+    ("cubase", include_str!("../hosts/cubase.txt")),
 ];
 
 // The most blocks of one run that are played: a host played thousands.
