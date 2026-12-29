@@ -8,7 +8,7 @@
 //! the host's sidechain would be.
 
 pub use crate::board::Named;
-use crate::board::{Board, now_ms};
+use crate::board::{Board, Hold, RING, now_ms, seat};
 use crate::level::db_to_gain;
 use crate::made::{self, Maker};
 use crate::recast::{Recast, reach};
@@ -50,6 +50,13 @@ const ALWAYS: f64 = 2.0;
 // hear that it is later, and a host may work some tracks well ahead of
 // others in one.
 const RENDER_WAITS: f32 = 0.2;
+// The longest anything is held back, in frames: what is waited for has
+// to be in the ring still.
+const LONGEST: u32 = RING as u32 / 4;
+
+fn ample(rate: f32) -> u32 {
+    (RENDER_WAITS * rate).min(RING as f32 / 8.0) as u32
+}
 
 /// The key of the switch that has a plugin send.
 pub const SEND_KEY: &str = "send";
@@ -183,7 +190,7 @@ pub(crate) const fn row(k: usize, sender: bool, keys: usize) -> Param {
                     &WAITS,
                     0,
                 )
-                .about("Holds the sound back until what is sent is there, so the two are on time whichever the host runs first. The host is told how long");
+                .about("Holds the sound back until what is sent is there, so the two are on time whichever the host runs first. The one that sends is held back as long. The host is told how long");
             }
             param::list(
                 SEND_IDS + 0x80 + input as u32,
@@ -292,7 +299,8 @@ struct Kept {
     waits: [u64; MOST_TAKEN],
     // Last written on the board.
     said: Option<Named>,
-    took: Option<(u64, Named)>,
+    // Who each sidechain was last said to take from.
+    took: [u64; MOST_TAKEN],
 }
 
 // Bands made for the runner and let go by it, both off its thread.
@@ -324,6 +332,8 @@ pub struct Sends {
     late: [AtomicU32; MOST_TAKEN],
     // How late the plugin is itself, and what its bands are made for.
     behind: AtomicU32,
+    // How late the plugin is with nothing held back for a sidechain.
+    own: AtomicU32,
     // How the sidechains are waited for: whether it is rendering, the
     // longest block it is given, how long it now has to wait and how
     // long it has been found to have to, by a host that runs a sender
@@ -332,6 +342,14 @@ pub struct Sends {
     block: AtomicU32,
     waits: AtomicU32,
     found_to_wait: AtomicU32,
+    // How long it waited when it last asked to wait longer and what was
+    // missing then, and whether that turned out to be no help.
+    asked_at: AtomicU32,
+    asked_for: AtomicU32,
+    in_vain: AtomicBool,
+    // How long its own sound is held back for those that wait for what
+    // it sends, once that is sent.
+    holds: AtomicU32,
     made_ms: AtomicU32,
     swap: Mutex<Swap>,
     hurry: AtomicBool,
@@ -409,7 +427,7 @@ impl Sends {
         let keys = self.keys.load(Ordering::Relaxed) as usize;
         let takes = |k: usize| k < keys && self.at(shared, SEND_ROWS + k) > 0.5;
         let any = (0..keys).any(|k| takes(k) && (kept.from[k].0 != 0 || kept.waits[k] != 0));
-        if !sends && !any && self.slot().is_none() && kept.took.is_none() {
+        if !sends && !any && self.slot().is_none() && kept.took == [0; MOST_TAKEN] {
             return;
         }
         let Some(board) = self.reach() else {
@@ -430,11 +448,13 @@ impl Sends {
             self.slot.store(0, Ordering::Release);
             board.leave(slot, me);
         }
-        self.look(board, &mut kept, me, &named, takes);
+        let rate = shared.scope().rate();
+        let wants = || self.wants(|k| self.at(shared, k), rate);
+        self.look(board, &mut kept, me, &named, takes, wants);
         // Let go of first: a host that is told may start the plugin
         // again, which comes here, before it answers.
         drop(kept);
-        if self.reckon(|k| self.at(shared, k), shared.scope().rate()) {
+        if self.reckon(|k| self.at(shared, k), rate) {
             shared.scope().tell_later();
         }
     }
@@ -455,11 +475,90 @@ impl Sends {
         when >= if rendering { ALWAYS - 1.0 } else { ALWAYS }
     }
 
-    // Works out how long it has to wait, and says whether that is more
-    // than it was. A block, for a host that runs the sender second, and
-    // as long as what is sent is late by its sender's own doing.
+    /// How long what goes out has to be held back for those that wait
+    /// for what is sent, in frames.
+    pub(crate) fn holds(&self) -> u32 {
+        self.holds.load(Ordering::Acquire)
+    }
+
+    /// What a new latency is told by besides the settings: whether
+    /// anything is held back at all. How long is told by itself.
+    pub(crate) fn holds_key(&self) -> u32 {
+        ((self.holds() > 0) as u32) << 30
+    }
+
+    // Works out how long it has to wait and to hold back, and says
+    // whether either is more than it was.
     fn reckon(&self, at: impl Fn(usize) -> f64, rate: f32) -> bool {
         let renders = self.renders.load(Ordering::Relaxed);
+        if !self.is_waiting(&at, false) {
+            self.ask_afresh();
+        }
+        let (waits, holds) = (self.needs(&at, rate, renders), self.owes(rate, renders));
+        let longer = self.waits.swap(waits, Ordering::AcqRel) < waits;
+        self.holds.swap(holds, Ordering::AcqRel) < holds || longer
+    }
+
+    // What it has the senders of its sidechains hold back: what it
+    // waits, and what it is late by itself, since a host that makes up
+    // for that by starting it sooner starts it that much further ahead
+    // of them.
+    fn wants(&self, at: impl Fn(usize) -> f64, rate: f32) -> Hold {
+        let playing = match self.is_waiting(&at, false) {
+            true => self.needs(&at, rate, false) + self.own.load(Ordering::Relaxed),
+            false => 0,
+        };
+        Hold::of(playing, rate, self.is_waiting(&at, true))
+    }
+
+    // How long it has to hold back what goes out for those that take
+    // what it sends.
+    fn owes(&self, rate: f32, renders: bool) -> u32 {
+        let (Some(board), Some(slot)) = (self.board(), self.slot()) else {
+            return 0;
+        };
+        let wanted = board.wanted(slot);
+        let most = match renders && wanted.rendering {
+            true => ample(rate),
+            false => 0,
+        };
+        wanted.frames(rate).max(most).min(LONGEST)
+    }
+
+    // From the audio thread: that what is taken has been `more` frames
+    // late for a while, waited for as it is for `waits`. Asked for once,
+    // and asked for again only if that brought it nearer: where the
+    // host starts it as much sooner for every frame it waits, and the
+    // sender is of a kind that cannot be asked, it never will.
+    fn ask_longer(&self, waits: u32, more: u32) {
+        if self.in_vain.load(Ordering::Relaxed) {
+            return;
+        }
+        let from = self.asked_at.load(Ordering::Relaxed);
+        if from > 0 && waits > from && more > self.asked_for.load(Ordering::Relaxed) / 2 {
+            // It goes on waiting as long: the sender may yet be started
+            // again by a host that takes its time.
+            self.in_vain.store(true, Ordering::Relaxed);
+            return;
+        }
+        self.asked_at.store(waits, Ordering::Relaxed);
+        self.asked_for.store(more, Ordering::Relaxed);
+        self.found_to_wait
+            .fetch_max(waits + more, Ordering::Relaxed);
+    }
+
+    fn ask_afresh(&self) {
+        self.asked_at.store(0, Ordering::Relaxed);
+        self.in_vain.store(false, Ordering::Relaxed);
+    }
+
+    // How long it has to wait. A block, for a host that runs the sender
+    // second, and as long as what is sent is late by its sender's own
+    // doing.
+    fn needs(&self, at: impl Fn(usize) -> f64, rate: f32, renders: bool) -> u32 {
+        if !self.is_waiting(&at, renders) {
+            return 0;
+        }
         let needs = |k: usize| {
             let slot = (self.found[k].load(Ordering::Acquire) as usize).checked_sub(1)?;
             let (_, sent_at, late) = self.board()?.sent(slot);
@@ -468,23 +567,13 @@ impl Sends {
             Some(step.ours(late as f64 + more as f64).ceil() as u32)
         };
         let keys = self.keys.load(Ordering::Relaxed) as usize;
-        let waits = match self.is_waiting(&at, renders) {
-            false => 0,
-            true => {
-                let sent = (0..keys).filter(|k| at(SEND_ROWS + k) > 0.5);
-                let late = sent.filter_map(needs).max().unwrap_or(0);
-                let block = self.block.load(Ordering::Relaxed);
-                // No longer than leaves what is waited for in the ring.
-                let ample = match renders {
-                    true => (RENDER_WAITS * rate).min(crate::board::RING as f32 / 8.0),
-                    false => 0.0,
-                };
-                (block + late)
-                    .max(ample as u32)
-                    .max(self.found_to_wait.load(Ordering::Relaxed))
-            }
-        };
-        self.waits.swap(waits, Ordering::AcqRel) < waits
+        let sent = (0..keys).filter(|k| at(SEND_ROWS + k) > 0.5);
+        let late = sent.filter_map(needs).max().unwrap_or(0);
+        let least = if renders { ample(rate) } else { 0 };
+        (self.block.load(Ordering::Relaxed) + late)
+            .max(least)
+            .max(self.found_to_wait.load(Ordering::Relaxed))
+            .min(LONGEST)
     }
 
     // Has room on the board and says so again.
@@ -524,13 +613,14 @@ impl Sends {
         me: u64,
         named: &Named,
         takes: impl Fn(usize) -> bool,
+        wants: impl Fn() -> Hold,
     ) {
         let keys = self.keys.load(Ordering::Relaxed) as usize;
         let all = match (0..keys).any(&takes) {
             true => board.senders(),
             false => Vec::new(),
         };
-        let mut from = 0;
+        let mut took = [0; MOST_TAKEN];
         for k in 0..keys {
             // One chosen before it was sending, and now it is.
             let come = all
@@ -551,17 +641,19 @@ impl Sends {
                 // another with its number.
                 kept.from[k].1 = named;
             }
-            if takes(k) && id != 0 && !made::is(id) && from == 0 {
-                from = id;
+            // A sender is told of a taker's first sidechain from it:
+            // which of several is not something it has a use for.
+            if takes(k) && !made::is(id) && !took.contains(&id) {
+                took[k] = id;
             }
         }
-        // A sender is told of a taker's first sidechain from it: which
-        // of several is not something it has a use for.
-        let took = (from != 0).then(|| (from, named.clone()));
-        match &took {
-            Some((id, named)) => board.takes(me, *id, named),
-            None if kept.took.is_some() => board.takes_nothing(me),
-            None => {}
+        let wants = wants();
+        for (k, id) in took.iter().enumerate() {
+            match *id {
+                0 if kept.took[k] == 0 => {}
+                0 => board.takes_nothing(seat(me, k)),
+                id => board.takes(seat(me, k), id, named, wants),
+            }
         }
         kept.took = took;
     }
@@ -642,7 +734,7 @@ impl Sends {
             }
         }
         if let Ok(mut now) = self.kept.lock() {
-            kept.took = now.took.take();
+            kept.took = now.took;
             *now = kept;
         }
     }
@@ -694,6 +786,7 @@ impl Sends {
             };
             (kept.waits[k], kept.from[k]) = (0, (owner, name));
             self.found_to_wait.store(0, Ordering::Relaxed);
+            self.ask_afresh();
             self.found[k].store(0, Ordering::Release);
             self.ids[k].store(owner, Ordering::Release);
             self.hurry.store(true, Ordering::Release);
@@ -708,6 +801,7 @@ impl Sends {
         };
         kept.waits[k] = 0;
         self.found_to_wait.store(0, Ordering::Relaxed);
+        self.ask_afresh();
         let sender = all.iter().find(|s| s.owner == owner && owner != 0);
         match sender {
             None if owner == 0 => kept.from[k] = (0, Named::default()),
@@ -823,7 +917,9 @@ impl Drop for Sends {
             if let Some(slot) = self.slot() {
                 board.leave(slot, me);
             }
-            board.takes_nothing(me);
+            for k in 0..*self.keys.get_mut() as usize {
+                board.takes_nothing(seat(me, k));
+            }
         }
     }
 }
@@ -887,15 +983,25 @@ impl Post {
     }
 
     /// Off the audio thread: how long what comes in has to be held back
-    /// for its sidechains, with the settings as they are.
-    pub fn reckon(&mut self, params: &[f64], rendering: bool, block: usize, sends: &Sends) -> u32 {
+    /// for its sidechains, with the settings as they are, and what goes
+    /// out for those that take what it sends. `own` is how late the
+    /// plugin is without either.
+    pub fn reckon(
+        &mut self,
+        params: &[f64],
+        rendering: bool,
+        block: usize,
+        own: u32,
+        sends: &Sends,
+    ) -> (u32, u32) {
+        sends.own.store(own, Ordering::Relaxed);
         sends.renders.store(rendering, Ordering::Relaxed);
         sends.block.store(block as u32, Ordering::Relaxed);
         sends.reckon(|k| self.at(params, k), self.rate);
         // Held back by another length, how far behind the song each has
         // had to fall is found out again.
         self.takes.iter_mut().for_each(|taking| taking.slot = None);
-        sends.waits()
+        (sends.waits(), sends.holds())
     }
 
     pub fn is_waiting(&self, params: &[f64], rendering: bool, sends: &Sends) -> bool {
@@ -984,8 +1090,8 @@ impl Post {
                 continue;
             };
             let stands = taking.take(board, slot, &here, into);
-            if let Some(waits) = taking.should_wait(waits) {
-                sends.found_to_wait.fetch_max(waits, Ordering::Relaxed);
+            if let Some(more) = taking.is_missing(waits) {
+                sends.ask_longer(waits as u32, more);
             }
             sends.stands[k].store(stands as u32, Ordering::Relaxed);
             sends.late[k].store(taking.behind, Ordering::Relaxed);
@@ -1169,6 +1275,8 @@ struct Taking {
     watched: u64,
     watch: u64,
     sure: u64,
+    // Whether it has caught up with a sender that it waits for.
+    caught: bool,
     drift: Drift,
     // For the page: how late it all is.
     behind: u32,
@@ -1215,6 +1323,7 @@ impl Taking {
             watched: 0,
             watch: (WATCHED_SECONDS * rate) as u64,
             sure: (SURE * rate) as u64,
+            caught: false,
             drift: Drift::NEW,
             behind: 0,
             maker: Maker::new(rate),
@@ -1314,7 +1423,7 @@ impl Taking {
             None => self.next as f64 + self.part,
         };
         // Too far back to be there still, or to be worth hearing.
-        let from = match head as f64 - from > crate::board::RING as f64 / 2.0 {
+        let from = match head as f64 - from > RING as f64 / 2.0 {
             true => {
                 self.lag = 0;
                 head.saturating_sub((n as f64 * by) as u64 + sent.hold as u64) as f64
@@ -1342,7 +1451,7 @@ impl Taking {
             // has stopped altogether is not fallen behind for again.
             self.fell = head;
             if song.is_some() {
-                self.lag = (self.lag + missing).min(crate::board::RING as u64 / 4);
+                self.lag = (self.lag + missing).min(RING as u64 / 4);
             }
         }
         // Never past what has been sent, which is how one that has begun
@@ -1352,9 +1461,22 @@ impl Taking {
         // Later than it has had to be for a good while: caught up.
         self.spare = self.spare.min(head.saturating_sub(ends));
         self.watched += n;
+        // The two are started again a moment apart when either asks for
+        // it, and how they stood in between says nothing.
+        let half = self.sure / 2;
+        if !self.caught && self.watched >= half && self.watched - n < half {
+            self.spare = u64::MAX;
+        }
+        // What it fell behind by before the sender began to hold back is
+        // made up at once: it is waited for so as to be on time.
+        let catches = !self.caught
+            && here.waits > 0
+            && (1..=self.spare).contains(&self.lag)
+            && self.watched >= self.sure;
+        self.caught |= catches;
         if missing > 0 {
             (self.spare, self.watched) = (u64::MAX, 0);
-        } else if self.watched >= self.watch {
+        } else if self.watched >= self.watch || catches {
             match song {
                 Some(_) => self.lag -= self.lag.min(self.spare),
                 // What is held back is meant to be there.
@@ -1385,7 +1507,7 @@ impl Taking {
         let (n, head) = (here.n as f64, sent.head);
         let came = head.saturating_sub(self.seen) as f64;
         let edge = (reach(sent.step.by) + 1) as f64;
-        if came < crate::board::RING as f64 / 4.0 {
+        if came < RING as f64 / 4.0 {
             self.drift.most = self.drift.most.max(came);
         }
         let most = self.drift.most.max(n * sent.step.by);
@@ -1411,7 +1533,7 @@ impl Taking {
         (self.next, self.part) = (next as u64, next.fract());
         let left = head as f64 - next - edge;
         // Run dry, or so far behind that it would never catch up.
-        self.drift.waits = there < here.n as u64 || left > wanted + crate::board::RING as f64 / 8.0;
+        self.drift.waits = there < here.n as u64 || left > wanted + RING as f64 / 8.0;
         self.drift.least = self.drift.least.min(left);
         self.drift.over += here.n as u64;
         if self.drift.over as f32 >= THINKS * here.rate {
@@ -1428,13 +1550,12 @@ impl Taking {
         there
     }
 
-    // How long the plugin's sound would have to be held back for this
-    // to be on time, where it is held back and that has not been long
-    // enough for some while.
-    fn should_wait(&self, waits: usize) -> Option<u32> {
+    // How late this is, where the plugin's sound is held back for it and
+    // that has not been long enough for some while.
+    fn is_missing(&self, waits: usize) -> Option<u32> {
         let sure = waits > 0 && self.watched >= self.sure;
         let more = self.lag.saturating_sub(self.spare);
-        (sure && more > 0).then(|| waits as u32 + (more as f64 / self.by).ceil() as u32)
+        (sure && more > 0).then(|| (more as f64 / self.by).ceil() as u32)
     }
 }
 

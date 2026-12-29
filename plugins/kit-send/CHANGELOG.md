@@ -1,5 +1,9 @@
 # Kit Send: what changed
 
+## 0.5.5 (2026-12-29)
+
+- When a plugin that takes this track's sound is set to wait for it, Kit Send now holds the track back as long, so that both come out together, and tells your host. In a host that starts a late track sooner, waiting could not help until now: the sidechain stayed late however long it was waited for. With nobody waiting there is no delay, as before.
+
 ## 0.5.4 (2026-12-29)
 
 - Kit Introspect can show what your host has asked of it, in the order it asked, and a capture takes that along, so that what goes wrong in one host alone can be found.

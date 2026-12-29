@@ -33,6 +33,12 @@ A preset is kept by someone who knew at the time that it was worth keeping. Most
 - What the meters read is not kept, so "how hard" is told by the settings and not by how many dB were taken off.
 - What a plugin keeps beyond its settings (a chain's plugins) is in the file, but our browser loads settings only.
 
+## Seen in Cubase 16, 2026-12-29
+
+Seven plugins of ours on three channels were filed under the right song and channel, those inside a Kit Chain numbered after it. What another channel was set to was found, loaded and undone. A whole channel came into a Kit Chain as it was set and in the order it stood in, for plugins just put in as for a song opened again, and one step took it out.
+
+Two things were not right. Cubase asks for a plugin's state at a change as well, for its undo, and says nothing to tell that from a save. So what is kept is sometimes newer than the last save, and a song shut without saving leaves it behind: a plugin put in and never saved was listed. And after a load is undone the header still has the name of what was loaded.
+
 ## Not known until it is run in a real host
 
-Whether Cubase hands over the project's path, what its window's title looks like in every version, and how its preset list shows folders within a plugin's own.
+What the window's title looks like in every version, and how a host's preset list shows folders within a plugin's own.
