@@ -12,8 +12,8 @@ import {
   onChannel, parted, placeOf, since, stepsOf, taken, wordsOf
 } from './chain.js'
 import {
-  LEAST, STREAMS, alongTo, between, downOf, flowed, laid, louder, louderSaid, muchOf,
-  nearest, spanOf, toneOf, topOf, wideFor, wideOf, withOthers
+  LEAST, STREAMS, alongTo, bars, between, downOf, flowed, laid, louder,
+  louderSaid, muchOf, nearest, spanOf, toneOf, topOf, wideFor, wideOf, withOthers
 } from './river.js'
 
 const step = (name) => ({
@@ -298,6 +298,21 @@ test('a stream is as wide as it is loud, and falls slower than it rises', (
   assert.is(flowed(less, [joint(-5)])['0:'].db[0], -5)
   assert.is(topOf(less), -16)
   assert.is(topOf({}), -48)
+})
+
+test('no bar is drawn over the words beside it, up or down', (assert) => {
+  const [boxes, words] = [[], []]
+  const ctx = {
+    fillRect: (x, y, w, h) => boxes.push([y, y + h]),
+    fillText: (text, x, y) => words.push([y - 10, y + 3]),
+    measureText: (text) => ({ width: text.length * 6 })
+  }
+  ;[[6, 6, 6], [-6, -6, -6], [200, -200, 0]].forEach((by) =>
+    bars({ ctx, width: 270, height: 110 }, by, 'sans-serif'))
+
+  assert.is(words.length, 12)
+  assert.deepEqual(boxes.filter(([top, end]) =>
+    words.some(([from, to]) => top < to && end > from)), [])
 })
 
 test('what a step does is told pitch by pitch, on the whole', (assert) => {
@@ -988,9 +1003,49 @@ test('a step opens its own editor, or its settings where it has none', async (
     await does('click', nameAt(1))
     await does('click', { sel: '.kit-starts', text: 'Its editor' })
     assert.is(await told('edit'), 1)
-    await tab.evaluate(`document.querySelector("[data-step='3']")
-      .dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`)
-    assert.is(await told('edit'), 3)
+    // With a real mouse, which stays where it was while the sheet of
+    // what it picked comes up: on one picked already, on another, and
+    // with none picked.
+    for (const [key, isBare] of [[1], [3], [2, true]]) {
+      if (isBare) await does('click', nameAt(3))
+      // Long enough that no press before this is one of the two.
+      await does('wait', 600)
+      await tab.evaluate('window.posted.length = 0')
+      const at = await tab.evaluate(`(() => {
+        const to = document.querySelector("${nameAt(key)}")
+          .getBoundingClientRect()
+        return { x: (to.left + to.right) / 2, y: (to.top + to.bottom) / 2 }
+      })()`)
+      for (const clickCount of [1, 2]) {
+        for (const type of ['mousePressed', 'mouseReleased']) {
+          await tab.send('Input.dispatchMouseEvent',
+            { type, ...at, button: 'left', clickCount })
+        }
+      }
+      await does('wait', 90)
+      assert.is(await told('edit'), key, `${key} opens`)
+      assert.is(await tab.evaluate(
+        "document.querySelector('.chain-stretch[aria-pressed=true]')" +
+        '?.dataset.step'), String(key), `${key} stays picked`)
+    }
+  })
+})
+
+test('what is typed as the list of plugins opens is looked for', async (
+  assert
+) => {
+  await onPage(async ({ tab, does, says }) => {
+    const all = ['Ballast', 'Kit Valve'].map((name) =>
+      ({ name, formats: ['VST3'] }))
+    await does('click', '.chain-gap')
+    await says({ kind: 'there', all })
+    await tab.send('Input.insertText', { text: 'valv' })
+    await does('wait', 90)
+    const names = await tab.evaluate(
+      "[...document.querySelectorAll('.kit-own-list [tabindex]')]" +
+      '.map((el) => el.textContent)')
+    assert.true(names.some((name) => name.includes('Kit Valve')))
+    assert.false(names.some((name) => name.includes('Ballast')))
   })
 })
 

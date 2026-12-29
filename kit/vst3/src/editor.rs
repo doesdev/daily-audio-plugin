@@ -61,6 +61,7 @@ fn gestures(spec: Spec, values: Values, handler: Handler, link: ScopeLink) -> On
             Action::Set(index, value) => {
                 if let (Some(id), Some(cell)) = (id(index), values.get(index)) {
                     cell.set(value);
+                    crate::controller::edited(&link, index, value);
                     unsafe { host.performEdit(id, value) };
                 }
             }
@@ -478,6 +479,21 @@ mod tests {
         assert_eq!(edits.borrow().len(), 3, "ignored");
 
         assert_eq!(unsafe { view.removed() }, kResultOk);
+    }
+
+    #[test]
+    fn what_the_page_moves_is_what_is_saved_before_the_host_passes_it_on() {
+        let (values, edits, handler) = fresh();
+        let shared = kit::Shared::new(&SPEC);
+        let link: ScopeLink = Rc::new(RefCell::new(Some(shared.scope())));
+
+        gestures(SPEC, values, handler, link)(Action::Set(0, 0.25));
+
+        assert_eq!(*edits.borrow(), vec![('p', GAIN, 0.25)], "the host is told");
+        let keep = kit::Keep::new(|_| None);
+        let saved = kit::state::save(&SPEC, &shared, &keep);
+        let saved = kit::state::load(&SPEC, |_| None, &saved).expect("a state");
+        assert_eq!(saved.values[0], 0.25);
     }
 
     #[test]

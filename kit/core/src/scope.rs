@@ -10,6 +10,7 @@ use crate::past::Past;
 use crate::send::Sends;
 use crate::side::Reach;
 use crate::song::Song;
+use crate::unheard::Unheard;
 use crate::{EqSet, Learn, Links, Param, Spec};
 use kit_dsp::Tap;
 use std::cell::Cell;
@@ -118,6 +119,8 @@ pub struct Scope {
     pub steps: Steps,
     /// What every meter was while no editor was open.
     pub past: Past,
+    /// What has been changed and the sound has not been told of yet.
+    pub unheard: Unheard,
     /// Where the host's song is, for an editor that shows it.
     pub song: Song,
     // The way to the plugin's own side off the audio thread, for a
@@ -332,6 +335,7 @@ impl Default for Scope {
             looks: Looks::default(),
             steps: Steps::default(),
             past: Past::default(),
+            unheard: Unheard::default(),
             song: Song::default(),
             side: OnceLock::new(),
             levels: OnceLock::new(),
@@ -383,6 +387,7 @@ impl Scope {
         }));
         let _ = self.keyed.set(spec.key_in > 0 && self.has_eq(EqSet::Main));
         self.sends.know(spec);
+        self.unheard.know(spec);
         self.past.know(spec.meters.len());
     }
 

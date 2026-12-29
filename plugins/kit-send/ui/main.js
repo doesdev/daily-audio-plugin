@@ -8,7 +8,7 @@ import {
   foot, h, linkNames, sendParts, spectrum
 } from './kit/kit.js'
 import {
-  STEPS, named, seats, sentDb, stepHz, stepsOf, tallOf
+  STEPS, cut, named, seats, sentDb, stepHz, stepsOf, tallOf
 } from './flow.js'
 import { chainTask } from './chain.js'
 
@@ -26,15 +26,6 @@ const lined = (ctx, words, room) => words.split(' ').reduce((lines, word) => {
     ? [...lines.slice(0, -1), longer]
     : [...lines, word]
 }, [])
-
-// `text` cut to `room`, with dots where it was.
-const cut = (ctx, text, room) => {
-  if (ctx.measureText(text).width <= room) return text
-  const short = text.slice(0, -1)
-  return short && ctx.measureText(`${short}...`).width > room
-    ? cut(ctx, short, room)
-    : `${short.trimEnd()}...`
-}
 
 const draw = (ui, { share, said }) => (pen) => {
   const { ctx, width, height } = pen
@@ -100,7 +91,8 @@ const draw = (ui, { share, said }) => (pen) => {
     ctx.beginPath()
     ctx.arc(into, y, 3.5, 0, Math.PI * 2)
     ctx.fill()
-    ctx.fillText(cut(ctx, names[i], width - into - 14), into + 12, y + 4.5)
+    ctx.fillText(cut(names[i], width - into - 14,
+      (text) => ctx.measureText(text).width), into + 12, y + 4.5)
   })
 }
 

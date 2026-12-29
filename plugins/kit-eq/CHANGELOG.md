@@ -1,5 +1,9 @@
 # Kit EQ: what changed
 
+## 0.11.1 (2026-12-28)
+
+- Fixed: in the VST3, a setting you moved while the host was running no sound, with no audio device or on a track it had put to sleep, was not saved with the project. It is now.
+
 ## 0.11.0 (2026-12-28)
 
 - **Another track**, at the top of the picture, draws the sound of any other Daily Audio Plugin in your project as a line over this one. Columns are lit where the two are about as loud as each other, which is where one can hide the other. Nothing needs routing. Your project keeps which one, and finds it again when it is opened.

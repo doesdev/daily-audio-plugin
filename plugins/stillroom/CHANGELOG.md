@@ -1,5 +1,9 @@
 # Stillroom: what changed
 
+## 0.8.3 (2026-12-28)
+
+- Fixed: in the VST3, a setting you moved while the host was running no sound, with no audio device or on a track it had put to sleep, was not saved with the project. It is now.
+
 ## 0.8.2 (2026-12-28)
 
 - As the room grows longer or shorter it is worked out a little at a time and not all at once, so a small buffer has less to fear from it. It comes to the same room, a few thousandths of a second later.

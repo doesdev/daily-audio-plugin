@@ -3,7 +3,7 @@
 import test from 'mvt'
 import { spectrum } from '../../../kit/ui/kit.js'
 import {
-  FLOOR_DB, STEPS, named, seats, sentDb, stepHz, stepsOf, tallOf
+  FLOOR_DB, STEPS, cut, named, seats, sentDb, stepHz, stepsOf, tallOf
 } from './flow.js'
 import {
   endSaid, isOpen, labelOf, moved, put, same, underOf, within, without
@@ -40,6 +40,19 @@ test('the names sit about the middle, and too many are counted', (assert) => {
   })
   assert.deepEqual(named(['a', 'b'], 5), ['a', 'b'])
   assert.deepEqual(named(['a', 'b', 'c', 'd'], 3), ['a', 'b', 'and 2 more'])
+})
+
+test('a name with no room for all of it ends in dots', (assert) => {
+  const wide = (text) => text.length
+  const cases = [
+    ['Bass, Ballast', 13, 'Bass, Ballast'],
+    ['Bass, Ballast', 12, 'Bass, Bal...'],
+    ['Bass, Ballast', 9, 'Bass,...'],
+    ['Bass', 3, '...'], ['Bass', 1, '...'], ['', 0, '']
+  ]
+
+  cases.forEach(([text, room, want]) =>
+    assert.is(cut(text, room, wide), want, `${text} in ${room}`))
 })
 
 const bass = {

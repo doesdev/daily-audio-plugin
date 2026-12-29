@@ -68,6 +68,10 @@ impl Shared {
         self.scope.clone()
     }
 
+    pub(crate) fn scope_ref(&self) -> &Scope {
+        &self.scope
+    }
+
     /// Setting `index`, normalized.
     pub fn value(&self, index: usize) -> Option<f64> {
         let slot = self.values.get(index)?;
@@ -79,6 +83,25 @@ impl Shared {
             slot.store(norm.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
             self.dirty.store(true, Ordering::Release);
         }
+    }
+
+    /// From the audio thread: the host has passed on that setting
+    /// `index` is now `norm`.
+    pub fn passed_on(&self, index: usize, norm: f64) {
+        self.set(index, norm);
+        self.scope.unheard.heard(index, norm);
+    }
+
+    /// From the audio thread, once a block of `frames`, after what the
+    /// host passed on (`Unheard::pass`).
+    pub fn catch_up(&self, frames: usize) {
+        self.scope.unheard.pass(self, frames);
+    }
+
+    /// Off the audio thread, as the sound is made ready to run: it
+    /// starts from whatever was changed while it was not.
+    pub fn start_from_unheard(&self) {
+        self.scope.unheard.put_in(self);
     }
 
     /// Every setting. Allocates: not for the audio thread.

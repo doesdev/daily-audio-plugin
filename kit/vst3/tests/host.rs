@@ -3,6 +3,7 @@
 
 use kit::{Block, Event, Info, Param, Plugin, Role, level, list, meter, range};
 use kit_vst3::testing::{Host, conforms};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const GAIN: usize = 0;
 const INVERT: usize = 1;
@@ -875,6 +876,59 @@ fn what_waits_for_the_hosts_thread_is_done_when_the_host_saves() {
     assert_eq!(host.restart(), 30);
 }
 
+// Holds something there is one of, from being made to being let go of,
+// as one that holds other plugins does.
+struct Holds {
+    has: bool,
+}
+
+static TAKEN: AtomicBool = AtomicBool::new(false);
+
+impl Plugin for Holds {
+    const INFO: &'static Info = &Info {
+        name: "Holds",
+        clap_id: "dev.kit.holds",
+        ..*Gain::INFO
+    };
+    const PARAMS: &'static [Param] = &[];
+
+    fn new() -> Self {
+        Self { has: false }
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {
+        self.has |= !TAKEN.swap(true, Ordering::AcqRel);
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        for ch in 0..block.outputs() {
+            block.output(ch).fill(f32::from(u8::from(self.has)));
+        }
+    }
+}
+
+impl Drop for Holds {
+    fn drop(&mut self) {
+        if self.has {
+            TAKEN.store(false, Ordering::Release);
+        }
+    }
+}
+
+#[test]
+fn set_up_again_the_one_before_has_let_go_of_what_it_held() {
+    let mut host = Host::load::<Holds>(48_000.0, 64);
+    let mut has = |now: &str, set: &dyn Fn(&mut Host)| {
+        set(&mut host);
+        host.block(64);
+        assert_eq!(host.output(0)[0], 1.0, "{now}");
+    };
+    has("loaded", &|_| ());
+    has("rendering", &|host| host.offline(true));
+    has("playing again", &|host| host.offline(false));
+    has("set up again", &Host::set_up_again);
+}
+
 // Takes no notes of its own, and puts out its sidechain.
 struct Deaf;
 
@@ -923,4 +977,40 @@ fn notes_played_to_an_effect_that_takes_none_can_be_its_sidechain() {
     assert!(host.output(0)[9] != 0.0, "on its own sample");
     host.block(64);
     assert!(host.output(0).iter().any(|x| *x != 0.0), "while it is held");
+}
+
+#[test]
+fn what_was_changed_with_no_sound_running_is_saved_and_heard() {
+    // (how it was changed, by whom)
+    type Change = fn(&Host);
+    let cases: [(&str, Change); 2] = [
+        ("in the editor", |host| host.edit(10, 0.25)),
+        ("by the host", |host| host.tell_controller(10, 0.25)),
+    ];
+    for (whose, change) in cases {
+        let mut host = Host::load::<Gain>(48_000.0, 64);
+        change(&host);
+        let saved = host.save();
+
+        let mut again = Host::load::<Gain>(48_000.0, 64);
+        assert!(again.restore(&saved));
+        assert_eq!(again.value(10), 0.25, "{whose}, opened again");
+        let tone = vec![0.5; 64];
+        let out = again.render(std::slice::from_ref(&tone), 64, 64);
+        assert_eq!(out[0][63], 0.25, "{whose}, heard once opened again");
+
+        host.restart();
+        let out = host.render(std::slice::from_ref(&tone), 64, 64);
+        assert_eq!(out[0][63], 0.25, "{whose}, heard once started");
+    }
+}
+
+#[test]
+fn an_edit_the_host_never_passes_on_is_heard_all_the_same() {
+    let mut host = Host::load::<Gain>(48_000.0, 64);
+    host.edit(10, 0.25);
+    let tone = vec![0.5; 48_000];
+    let out = host.render(std::slice::from_ref(&tone), 48_000, 64);
+    assert_eq!(out[0][63], 0.5, "the host has its chance first");
+    assert_eq!(out[0][47_999], 0.25, "as the editor shows it");
 }

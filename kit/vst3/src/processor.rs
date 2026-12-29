@@ -86,6 +86,7 @@ impl<P: Plugin> Processor<P> {
     unsafe fn pass<T: Sample>(&self, data: &mut ProcessData) -> tresult {
         unsafe { self.read_param_changes(data.inputParameterChanges) };
         let n = data.numSamples.max(0) as usize;
+        self.shared.catch_up(n);
         let ins = unsafe { channels::<T>(data.inputs, data.numInputs) };
         // The sidechains are the input buses after the first, as many
         // as the host gives of them.
@@ -342,7 +343,7 @@ impl<P: Plugin> Processor<P> {
                 self.shared
                     .controller(cc, (value.clamp(0.0, 1.0) * 127.0).round() as u8);
             } else if let Some(index) = self.spec.setting_of(id) {
-                self.shared.set(index, value);
+                self.shared.passed_on(index, value);
             }
         }
     }
@@ -580,6 +581,7 @@ impl<P: Plugin> IComponentTrait for Processor<P> {
         // the settings as they are now: a host that was asked to
         // start the plugin again for a new latency does it here.
         if state != 0 {
+            self.shared.start_from_unheard();
             self.resettle();
             if let Ok(mut slot) = self.runner.lock()
                 && let Some(runner) = slot.as_mut()
@@ -795,12 +797,19 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
         }
         let block = setup.maxSamplesPerBlock.max(1) as usize;
         let common = self.desk.as_ref().and_then(Desk::common);
+        // The one before goes first: what it holds, another plugin
+        // say, the new one can only have once it has let go.
+        match self.runner.lock() {
+            Ok(mut slot) => drop(slot.take()),
+            Err(_) => return kResultFalse,
+        }
         let mut runner = Runner::<P>::joined(setup.sampleRate as f32, block, common.as_ref());
         // A host says here whether it is rendering to a file, before
         // it asks how late the plugin is.
         // The settings a project was saved with may already be here:
         // the plugin is prepared for them, playing or rendering, and
         // not for its defaults.
+        self.shared.start_from_unheard();
         self.shared.scope().sends.tend(&self.shared);
         let offline = setup.processMode == ProcessModes_::kOffline as i32;
         self.shared.sounding(&mut runner.params, offline);

@@ -78,6 +78,17 @@ pub(crate) fn hold(link: &ScopeLink, on: bool) {
     }
 }
 
+/// From the editor: the setting at `index` has been moved to `norm`.
+/// The host is told as well, and passes it on with the next block of
+/// sound; until there is one, this is how it is known
+/// (`kit::Unheard`).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn edited(link: &ScopeLink, index: usize, norm: f64) {
+    if let Some(scope) = link.borrow().as_ref() {
+        scope.unheard.edited(index, norm);
+    }
+}
+
 /// On the host's own thread: if the settings now ask for another
 /// latency than the processor was last prepared with, and nothing is
 /// held, the host is asked to start the plugin again. It then asks
@@ -485,6 +496,11 @@ impl IEditControllerTrait for Controller {
         };
 
         cell.set(value.clamp(0.0, 1.0));
+        // A host with no sound running may never tell the processor.
+        if let (Some(index), Some(scope)) = (self.spec.setting_of(id), self.scope.borrow().as_ref())
+        {
+            scope.unheard.told(index, value);
+        }
         // A host playing automation with the editor shut says so
         // here, on its own thread: the moment to ask it to start the
         // plugin again if the latency is to change.

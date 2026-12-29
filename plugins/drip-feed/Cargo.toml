@@ -1,6 +1,6 @@
 [package]
 name = "drip-feed"
-version = "0.5.0"
+version = "0.5.1"
 description = "An instrument whose every key is a dripping tap"
 edition.workspace = true
 license.workspace = true

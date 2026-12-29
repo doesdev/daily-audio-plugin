@@ -308,6 +308,7 @@ pub fn kept(bytes: &[u8]) -> Parts {
 /// plugin's side, if it has one, before it returns (`Side::opened`).
 pub fn take(shared: &Shared, keep: &Keep, loaded: Loaded) {
     let put = || {
+        shared.scope().unheard.forget();
         shared.set_all(&loaded.values);
         shared.set_learnt(&loaded.learnt);
         shared.set_links(&loaded.links);
@@ -343,13 +344,10 @@ pub fn save(spec: &Spec, shared: &Shared, keep: &Keep) -> Vec<u8> {
     if let Some(steps) = shared.scope().steps.saved() {
         parts.put(STEPS, steps.as_bytes());
     }
-    encode_whole(
-        spec,
-        &shared.values(),
-        &shared.learnt(),
-        &shared.links(),
-        &parts,
-    )
+    // A setting moved with no sound running is still a setting moved.
+    let mut values = shared.values();
+    scope.unheard.over(&mut values);
+    encode_whole(spec, &values, &shared.learnt(), &shared.links(), &parts)
 }
 
 /// A state with nothing in it of what its page could undo, nor the

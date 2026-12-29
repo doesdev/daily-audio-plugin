@@ -1,5 +1,9 @@
 # Kit Room: what changed
 
+## 0.14.1 (2026-12-28)
+
+- Fixed: in the VST3, a setting you moved while the host was running no sound, with no audio device or on a track it had put to sleep, was not saved with the project. It is now.
+
 ## 0.14.0 (2026-12-28)
 
 - Set how wide the room is, on a new **Sides** tab. **Width** goes from all of it in the middle to as wide as it always was. **Lows** and **Lows under** put the bass of the room in the middle and leave the rest wide, so it holds together on one speaker.

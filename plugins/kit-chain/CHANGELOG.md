@@ -1,5 +1,13 @@
 # Kit Chain: what changed
 
+## 0.8.1 (2026-12-28)
+
+- Fixed: in the VST3, an export, or a change of block size or sample rate, left every plugin in the chain out: the file had the sound as it came in, and each plugin then said it was already playing until you had it tried again. The chain is now in every export, and plays on after. If you have exported with Kit Chain before, listen to those files again.
+- Fixed: in the VST3, a setting you moved while the host was running no sound, with no audio device or on a track it had put to sleep, was not saved with the project. It is now.
+- Fixed: double-clicking a plugin in the chain opens its editor again. It only picked it and let it go.
+- The list of plugins opens with the cursor in its search, so you can type a name straight away.
+- Fixed: in What it does by pitch, the bars no longer run over the words that say how far they go.
+
 ## 0.8.0 (2026-12-28)
 
 - Every output of an instrument is heard: a drum kit with one each for its kick, snare and hats plays whole, where only its first output did. A button on its sheet opens them by name, each with a level and a switch to leave it out.
