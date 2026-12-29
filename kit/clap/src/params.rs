@@ -72,7 +72,7 @@ unsafe extern "C" fn get_info(
     info.flags = flags(p);
     info.cookie = std::ptr::null_mut();
     copy(p.title, &mut info.name);
-    copy(p.group, &mut info.module);
+    copy(&p.path(), &mut info.module);
     info.min_value = p.plain(0.0);
     info.max_value = p.plain(1.0);
     info.default_value = p.default;

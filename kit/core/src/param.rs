@@ -38,6 +38,10 @@ pub struct Param {
     pub short: &'static str,
     /// Where the editor puts it.
     pub group: &'static str,
+    /// Which of several alike in that group it belongs to, one band of
+    /// an equaliser or one point of many, for a host to list by. Empty
+    /// where there is one of everything.
+    pub part: &'static str,
     /// One line on what it does, for the editor and the manual.
     pub about: &'static str,
     pub kind: Kind,
@@ -76,6 +80,7 @@ pub const fn range(
         title,
         short: title,
         group,
+        part: "",
         about: "",
         kind,
         default,
@@ -99,6 +104,7 @@ pub const fn list(
         title,
         short: title,
         group,
+        part: "",
         about: "",
         kind: Kind::List(choices),
         default: default as f64,
@@ -1045,6 +1051,7 @@ pub const fn meter(id: u32, key: &'static str, title: &'static str) -> Param {
         title,
         short: title,
         group: "",
+        part: "",
         about: "",
         kind: Kind::Level,
         default: 0.0,
@@ -1066,6 +1073,20 @@ impl Param {
     pub const fn short(mut self, short: &'static str) -> Self {
         self.short = short;
         self
+    }
+
+    /// Which of several alike in its group it belongs to.
+    pub const fn part(mut self, part: &'static str) -> Self {
+        self.part = part;
+        self
+    }
+
+    /// Where a host that lists settings in groups has it: its group,
+    /// and its part in there after a stroke. Empty for one in neither.
+    pub fn path(&self) -> String {
+        let named = [self.group, self.part].into_iter();
+        let named: Vec<&str> = named.filter(|name| !name.is_empty()).collect();
+        named.join("/")
     }
 
     pub const fn about(mut self, about: &'static str) -> Self {

@@ -3208,6 +3208,34 @@
       ]
     },
     {
+      "id": "settings-in-groups",
+      "what": "How a host lists a plugin's settings, for automation and its own controls: in named groups or in one long list",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "JUCE's VST3 wrapper, which most plugins are built on",
+          "does": "Tells a host each group of settings a plugin's maker has named as a unit, groups in groups too, each by a number made of its name",
+          "source": "https://raw.githubusercontent.com/juce-framework/JUCE/master/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp"
+        },
+        {
+          "who": "Steinberg's Retrologue and Voxengo's MSED",
+          "does": "Asked by our own host code on 29 December 2026: Retrologue has 290 of its settings in no group, with groups for MIDI controllers alone, and MSED has its 12 in none",
+          "source": "kit/hold, on the plugins as installed on the owner's machine"
+        }
+      ],
+      "ours": "Both formats tell a host the group each setting is in, and which of several alike in it: a band of an equaliser, a point of a decay. A VST3 has a unit for each, numbered by its path so that it is the same in every build, and a CLAP has the same path as the setting's module. A plugin has it from the groups its editor uses, and says only which part (`Param::part`). A chain that holds a plugin of either format reads them.",
+      "verdict": "meets",
+      "gap": "Read back by our own host code and not yet looked at in a real host's list. The meters, which a VST3 lists as settings nobody can move, are in no group.",
+      "next": "Look at Kit EQ's list in Cubase and Reaper.",
+      "looked": "2026-12-29",
+      "proof": [
+        "conforms_as_a_vst3",
+        "conforms_as_a_clap",
+        "every_setting_of_a_band_is_with_its_band_in_a_hosts_list",
+        "a_setting_is_named_and_read_in_the_plugins_own_words"
+      ]
+    },
+    {
       "id": "a-side-off-the-audio-thread",
       "what": "Where a plugin's work that is neither audio nor a setting lives, and how its page and its audio thread reach it",
       "covers": [],

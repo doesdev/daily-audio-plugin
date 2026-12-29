@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-29
 
+- **A VST3 tells its host the groups its settings are in:** ours gave one flat list, where a CLAP of the same plugin named the group of each. Every plugin has it from the groups its editor uses, with nothing to write (`kit/vst3/src/units.rs`), and `conforms` holds every plugin to it.
+- **`Param::part`** says which of several alike in a group a setting belongs to, one band of an equaliser or one point of many, and `Param::path` is the two together, which both formats now tell. Every setting of the kit's equaliser bands says its band, so Kit EQ's 528 are in 24 groups in a host and not in one. What a page is told is as it was.
 - **A held plugin says how late it is once:** one that is later than it was as it is started says so on the way, and `kit_hold::Held::tend` told of it again after, as if it had to be started again. It does not now: `Held::latency`, asked once it is started, is the whole of it.
 - **A room begins in a render where it begins as it plays:** `Reverb::whole` waits as long as the filters of `Reverb::new` make it wait, 64 samples at 88.2 and 96 kHz and 146 at twice those. It began that much sooner, so a part exported fast lay apart from the same part in real time. Found in a real host's exports.
 - **Every plugin is held to that:** `a_render_lies_where_playing_did`, in every suite, lines up what is played at Light with what is rendered at Best by the delay the plugin tells, and nothing else, at 48, 96 and 192 kHz.
