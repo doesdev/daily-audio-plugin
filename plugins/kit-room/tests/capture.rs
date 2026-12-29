@@ -3,7 +3,7 @@
 //! one is `kit_dsp::likeness`'s to keep, and its own tests hold it.
 
 use kit::{Desk, Keep, Param, Parts, Plugin, Runner, Shared, Spec, Transport, state};
-use kit_dsp::{Decay, Reverb, Room, Shape};
+use kit_dsp::{Decay, Reverb, Room, Shape, Style};
 use kit_probe::pictures::packed;
 use kit_room::side::{ROOMS, Rooms};
 use kit_room::{DECAY, ECHOES, KitRoom, SHAPE, TIMES};
@@ -56,13 +56,22 @@ impl Open {
 // A click in `room`, as it is recorded: the click itself, and what the
 // room makes of it, left and right in turn at 16 bits.
 fn recorded(room: &Room, secs: f32) -> String {
+    taken(room, secs, 0.5)
+}
+
+// The same with nothing of the click, as a plate's own pickups have it.
+fn wet(room: &Room, secs: f32) -> String {
+    taken(room, secs, 0.0)
+}
+
+fn taken(room: &Room, secs: f32, click: f32) -> String {
     let mut reverb = Reverb::new(RATE);
     reverb.set(room);
     let out: Vec<(f32, f32)> = (0..(secs * RATE) as usize)
         .map(|i| {
             let x = if i == 0 { 1.0 } else { 0.0 };
             let (l, r) = reverb.next(x, x);
-            (l + 0.5 * x, r + 0.5 * x)
+            (l + click * x, r + click * x)
         })
         .collect();
     let tall = out
@@ -136,6 +145,22 @@ fn a_recorded_room_comes_back_as_what_to_set() {
     open.tell(json!({"drop": true}));
     let gone = open.next();
     assert_eq!((&gone["at"], &gone["rooms"][0]), (&Value::Null, now));
+}
+
+#[test]
+fn a_recorded_plate_comes_back_as_one() {
+    let plate = Room {
+        style: Style::Plate,
+        size: 0.5,
+        ..Room::default()
+    };
+    for (room, style) in [(&plate, 1), (&hall(), 0)] {
+        let open = open();
+        open.tell(json!({"take": {"name": "It", "channels": 2, "data": wet(room, 3.0)}}));
+        open.next();
+        let came = open.next();
+        assert_eq!(came["rooms"][0]["style"], style, "{}", came["rooms"][0]);
+    }
 }
 
 // The echoes the audio thread would play from what is kept now.

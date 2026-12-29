@@ -17,7 +17,8 @@ use crate::{DECAY, ECHOES, KitRoom, TIMES, WALLS};
 use kit::level::gain_to_db;
 use kit::{Carries, Hand, Parts, Plugin, Side};
 use kit_dsp::{
-    Decay, ECHOES_RATE, FirstEchoes, LIKENESS_LONGEST_S, Likeness, Shape, Unlike, likeness_while,
+    Decay, ECHOES_RATE, FirstEchoes, LIKENESS_LONGEST_S, Likeness, Shape, Style, Unlike,
+    likeness_while,
 };
 use kit_probe::pictures::unpacked;
 use serde_json::{Value, json};
@@ -404,6 +405,7 @@ fn told(name: &str, like: &Likeness) -> Value {
     let shape = like.room.shape.map_or(0, |shape| {
         1 + Shape::ALL.iter().position(|one| *one == shape).unwrap_or(0)
     });
+    let style = Style::ALL.iter().position(|one| *one == like.room.style);
     let points = |decay: &Decay| -> Vec<[f64; 2]> {
         let points = decay.points().iter();
         points.map(|p| [to(p.hz, 0), to(p.secs, 2)]).collect()
@@ -413,6 +415,7 @@ fn told(name: &str, like: &Likeness) -> Value {
         "size": to(100.0 * like.room.size, 0),
         "distance": to(100.0 * like.room.distance, 0),
         "predelay": to(like.predelay_ms, 0),
+        "style": style.unwrap_or(0),
         "shape": shape,
         "walls": to(gain_to_db(like.room.walls), 1).clamp(lo, hi),
         "points": points(&like.room.decay),

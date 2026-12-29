@@ -2,6 +2,8 @@
 
 ## 0.15.0 (2026-12-28)
 
+- **Plate** sounds more like a sheet of steel. It comes up quickly and runs level, where it began with a lump and then a dip. A project that uses it will sound different, softer at the front.
+- A recording of a plate, matched by settings alone, is set to **Plate**. It was always set to Clean. A room you have matched already stays as it is: match it again to have it.
 - See how loud what a band hears is, as a mark on the line under **Threshold**, for a band that follows the level.
 - Let a band find its own threshold: press the button beside **Threshold** while the song plays. Six seconds later it is where the loud moments move the band all the way and the usual level leaves it be. One undo takes it back.
 - See the middle and the sides of the sound apart, or the left and the right: Settings, Look, **Parts of the sound**.

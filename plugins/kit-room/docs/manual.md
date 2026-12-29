@@ -165,7 +165,7 @@ What follows is this room, and every setting of it is yours to move: how long it
 
 ![The tone of that room by settings alone, as bands after it](images/captured-tone.png)
 
-Either way Style goes to Clean, and there are five dots again, each a Bell with its width on Auto; add more where you want them. Mix and the equaliser before the room stay as you left them, and so does a setting you have locked.
+With its own echoes **Style** goes to Clean. By settings alone it goes to Plate if what you gave it is a recording of one, and to Clean if not; a plate with hiss ahead of it can be missed, and then Style is yours to choose. Either way there are five dots again, each a Bell with its width on Auto; add more where you want them. Mix and the equaliser before the room stay as you left them, and so does a setting you have locked.
 
 The dotted line on the glass is how long each pitch of the recording rang. It has a gap where the recording's own noise hid it. Over it is how much of the recording is played, how far off your room's times are from those, as an average over every pitch, and by settings alone how much later it begins if it could not begin as soon.
 
