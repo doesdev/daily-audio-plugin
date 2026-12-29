@@ -1,0 +1,71 @@
+{
+  "plugin": "out-wide",
+  "kind": "A stereo widener, whose width is steered by what it hears",
+  "leaders": [
+    {
+      "who": "Softube Widener",
+      "does": "Five widening algorithms (Classic, Frequency Spread, Rotation, Ambience and Reflections) with one Amount for all, an output Width that gains the side, Mono Bass that high passes the side, a goniometer and a correlation meter, and input and output levels from Softube's shared Extended Features; no dry and wet, by design; its manual says nothing of A/B, undo, presets or resizing, and nothing in it moves the width with the sound",
+      "source": "https://softube.com/user-manuals/widener"
+    },
+    {
+      "who": "Cableguys WidthShaper 3",
+      "does": "Width in three bands moved by shapes a person draws, synced to beats and bars, by envelope followers that widen as the level rises, and by audio triggering that follows the rhythm of drums and loops; the shape is the person's and plays alike every bar or at every hit",
+      "source": "https://www.cableguys.com/widthshaper"
+    },
+    {
+      "who": "HoRNet ZeroWidth",
+      "does": "A Widening percentage from 0 to 100% with an Auto Side EQ learned per band over a learning pass, seven band gains by hand, real-time meters of input, output and correlation, a view of the learning's progress, a bypass to compare, and scalable graphics",
+      "source": "https://www.hornetplugins.com/plugins/hornet-zerowidth/"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "One time round the part seen from above: each moment of the bar standing on the centre line as far out as it was put, the groove a thin line down the middle and what strayed opening out and closing over Close, with Usual and Strays dashed either side, over a lane of how loud each place usually is and was this time, so why a moment opened is seen beside where it went. Softube Widener's goniometer and correlation meter show how wide the sound is now; WidthShaper draws the shape a person made; neither shows a moment against the bar it belongs to."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: drag with Shift for fine, wheel and arrows, a default one double-click away, typed values with units. WidthShaper's points are drawn by hand; Softube's manual says nothing of typing a value."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit, saved with the project; ZeroWidth offers a bypass to compare, and Softube's manual says nothing of either."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot of the sheet as the pointer moves, and the glass says in words what it has learned and how wide it is now. Neither leader's page tells of help inside the plugin."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole to any window and has three densities, as ZeroWidth's scalable graphics do."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look: ink on the glass, columns with gaps between, purple only for what the held setting shapes."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Six of its own that show what it is for (fills out wide, accents only, a wide groove with wider fills, a bloom that hangs, a bass, a two-bar phrase). WidthShaper ships a library of shapes. Next: more once a person has listened and said which uses they reach for."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": true,
+    "tube": "There is no valve in it",
+    "transformer": "There is no transformer in it",
+    "quality": "It bends nothing: the sides are made by all-passes at a width eased over milliseconds, which add no harmonics to fold back, so there is nothing to oversample",
+    "levels": "How hard the sound goes in changes nothing, since each place is measured against itself; Margin, Output and Match are the levels it needs, and nothing in it is driven harder by a louder input",
+    "stereo": true,
+    "bands": true,
+    "follow": true,
+    "eq": "It widens by what strays; shaping the tone before or after that is an equaliser's work, and the kit's is a plugin of its own beside this one",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": "It makes nothing cheaper while playing: the habit is learned and the sides made the same way in a render",
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
+    "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
+    "send": true,
+    "sent": true,
+    "brought": "It is an effect: what it works on is the track, and there is no voice in it for a sound to be"
+  }
+}
