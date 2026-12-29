@@ -66,6 +66,9 @@ pub enum Place {
     /// A part of the sound through each lane, and their sum after. The
     /// first is the seat of what parts it.
     Parted(usize, Vec<Vec<usize>>),
+    /// What the plugins before it play into each lane, and their sum
+    /// after. The first lane is everything else.
+    Outs(Vec<Vec<usize>>),
 }
 
 /// Where sound can be taken from.
@@ -77,7 +80,9 @@ pub enum Joint {
     Key,
     /// What the plugin in this seat makes.
     After(usize),
-    /// What whatever is in this seat gives for this lane.
+    /// What whatever is in this seat gives for this lane. Of a plugin
+    /// that is what it plays apart from the rest of its sound, for the
+    /// lanes from one on.
     Lane(usize, usize),
 }
 
@@ -115,6 +120,9 @@ pub struct Seated {
     pub key: Option<Joint>,
     /// What those after it hear of the notes it plays.
     pub gives: Gives,
+    /// For how many lanes, from one on, it keeps what it plays apart.
+    /// All of them and the rest of it are what it makes.
+    pub apart: usize,
 }
 
 /// Every seat with nobody in it.
@@ -123,6 +131,7 @@ pub const NOBODY: [Seated; SEATS] = [Seated {
     no_sooner: 0,
     key: None,
     gives: Gives::Nothing,
+    apart: 0,
 }; SEATS];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -143,6 +152,35 @@ struct Road {
     from: Joint,
     late: usize,
     gain: f64,
+    // The lane of a split by output that it is for, or nought.
+    to: usize,
+}
+
+impl Road {
+    fn new(from: Joint, late: usize) -> Self {
+        Self {
+            from,
+            late,
+            gain: 1.0,
+            to: 0,
+        }
+    }
+}
+
+// Which roads go to a lane of the next split by output, which has as
+// many as `ahead`. They go straight there, past whatever is between.
+fn passes(ahead: usize) -> impl Fn(&Road) -> bool {
+    move |road| (1..ahead).contains(&road.to)
+}
+
+// All that `seat` makes, which is `late`.
+fn made(seat: usize, apart: usize, late: usize) -> Vec<Road> {
+    let whole = std::iter::once(Road::new(Joint::After(seat), late));
+    let lane = |to: usize| Road {
+        to,
+        ..Road::new(Joint::Lane(seat, to), late)
+    };
+    whole.chain((1..=apart).map(lane)).collect()
 }
 
 impl Default for Plan {
@@ -161,36 +199,44 @@ impl Plan {
     /// the host has been told.
     pub fn of(places: &[Place], seated: &[Seated; SEATS], told: usize) -> Self {
         let mut plan = Self::default();
-        let mut roads = vec![Road {
-            from: Joint::In,
-            late: 0,
-            gain: 1.0,
-        }];
+        let mut roads = vec![Road::new(Joint::In, 0)];
         let mut notes = vec![Source::Host];
-        for place in places {
+        for (nth, place) in places.iter().enumerate() {
+            // How many lanes the next split by output has.
+            let ahead = places[nth + 1..].iter().find_map(|place| match place {
+                Place::Outs(lanes) => Some(lanes.len()),
+                _ => None,
+            });
+            let ahead = ahead.unwrap_or(0);
+            let within = (seated, ahead);
             match place {
-                Place::Step(seat) => plan.step(*seat, seated, &mut roads, &mut notes),
-                Place::Alike(lanes) if lanes.is_empty() => (),
-                Place::Parted(_, lanes) if lanes.is_empty() => (),
+                Place::Step(seat) => plan.step(*seat, within, &mut roads, &mut notes),
+                Place::Alike(lanes) | Place::Parted(_, lanes) | Place::Outs(lanes)
+                    if lanes.is_empty() => {}
                 Place::Parted(seat, lanes) => {
-                    let Some(at) = plan.run(*seat, seated, &roads, &[]) else {
+                    let (by, goes): (Vec<Road>, _) = roads.iter().partition(|r| passes(ahead)(r));
+                    let Some(at) = plan.run(*seat, seated, &goes, &[]) else {
                         continue;
                     };
-                    let before = (0..lanes.len()).map(|lane| {
-                        vec![Road {
-                            from: Joint::Lane(*seat, lane),
-                            late: at,
-                            gain: 1.0,
-                        }]
-                    });
-                    roads = plan.lanes(lanes, before.collect(), 1.0, seated, &mut notes);
+                    let lane = |lane| vec![Road::new(Joint::Lane(*seat, lane), at)];
+                    let before = (0..lanes.len()).map(lane).collect();
+                    roads = plan.lanes(lanes, before, 1.0, within, &mut notes);
+                    roads.extend(by);
+                }
+                Place::Outs(lanes) => {
+                    let mut before = vec![Vec::new(); lanes.len()];
+                    for road in roads {
+                        let lane = if road.to < lanes.len() { road.to } else { 0 };
+                        before[lane].push(Road { to: 0, ..road });
+                    }
+                    roads = plan.lanes(lanes, before, 1.0, within, &mut notes);
                 }
                 Place::Alike(lanes) => {
                     // Each lane hears all of it, as loud as it is: what
                     // is in them may well care.
                     let share = 1.0 / lanes.len() as f64;
                     let before = vec![roads.clone(); lanes.len()];
-                    roads = plan.lanes(lanes, before, share, seated, &mut notes);
+                    roads = plan.lanes(lanes, before, share, within, &mut notes);
                 }
             }
         }
@@ -207,18 +253,18 @@ impl Plan {
         lanes: &[Vec<usize>],
         before: Vec<Vec<Road>>,
         share: f64,
-        seated: &[Seated; SEATS],
+        within: (&[Seated; SEATS], usize),
         notes: &mut Vec<Source>,
     ) -> Vec<Road> {
         let mut roads = Vec::new();
         let all = std::mem::take(notes);
-        for (lane, mut within) in lanes.iter().zip(before) {
+        for (lane, mut road) in lanes.iter().zip(before) {
             let mut heard = all.clone();
             for seat in lane {
-                self.step(*seat, seated, &mut within, &mut heard);
+                self.step(*seat, within, &mut road, &mut heard);
             }
             heard.into_iter().for_each(|from| add(notes, from));
-            for road in within {
+            for road in road {
                 let gain = road.gain * share;
                 join(&mut roads, Road { gain, ..road });
             }
@@ -242,23 +288,23 @@ impl Plan {
             ..
         } = *seated.get(seat)?;
         let late = late?;
-        let key = key.and_then(|from| {
-            let late = match from {
-                Joint::In | Joint::Key => 0,
-                Joint::After(other) | Joint::Lane(other, _) => {
-                    self.nodes.iter().find(|node| node.seat == other)?;
-                    self.arrives[other] + seated[other].late?
-                }
-            };
-            let gain = 1.0;
-            Some(Road { from, late, gain })
+        let key = key.and_then(|from| match from {
+            Joint::In | Joint::Key => Some(vec![Road::new(from, 0)]),
+            Joint::After(other) | Joint::Lane(other, _) => {
+                self.nodes.iter().find(|node| node.seat == other)?;
+                let late = self.arrives[other] + seated[other].late?;
+                Some(match from {
+                    Joint::After(_) => made(other, seated[other].apart, late),
+                    _ => vec![Road::new(from, late)],
+                })
+            }
         });
-        let key = key.as_slice();
-        let at = latest(roads).max(latest(key)).max(no_sooner);
+        let key = key.unwrap_or_default();
+        let at = latest(roads).max(latest(&key)).max(no_sooner);
         self.nodes.push(Node {
             seat,
             takes: taps(roads, at),
-            keys: taps(key, at),
+            keys: taps(&key, at),
             hears: notes.to_vec(),
         });
         self.arrives[seat] = at;
@@ -268,34 +314,31 @@ impl Plan {
     fn step(
         &mut self,
         seat: usize,
-        seated: &[Seated; SEATS],
+        (seated, ahead): (&[Seated; SEATS], usize),
         roads: &mut Vec<Road>,
         notes: &mut Vec<Source>,
     ) {
-        if let Some(late) = self.run(seat, seated, roads, notes) {
+        let (by, goes): (Vec<Road>, Vec<Road>) = roads.iter().partition(|r| passes(ahead)(r));
+        if let Some(late) = self.run(seat, seated, &goes, notes) {
             match seated[seat].gives {
                 Gives::Nothing => (),
                 Gives::Too => add(notes, Source::Seat(seat)),
                 Gives::Instead => *notes = vec![Source::Seat(seat)],
             }
-            *roads = vec![Road {
-                from: Joint::After(seat),
-                late,
-                gain: 1.0,
-            }];
+            *roads = by;
+            roads.extend(made(seat, seated[seat].apart, late));
         }
     }
 
     /// The same, but with what comes out of `seat` to be heard, and
-    /// nothing after it: whoever sits there is `late` samples late.
-    pub fn alone(&self, seat: usize, late: usize) -> Self {
+    /// nothing after it: whoever sits there stands as `there`.
+    pub fn alone(&self, seat: usize, there: &Seated) -> Self {
         let mut plan = self.clone();
-        if self.nodes.iter().any(|node| node.seat == seat) {
-            plan.gives = vec![Tap {
-                from: Joint::After(seat),
-                back: self.late - (self.arrives[seat] + late),
-                gain: 1.0,
-            }];
+        if self.nodes.iter().any(|node| node.seat == seat)
+            && let Some(late) = there.late
+        {
+            let late = self.arrives[seat] + late;
+            plan.gives = taps(&made(seat, there.apart, late), self.late);
         }
         plan
     }
@@ -318,7 +361,7 @@ impl Plan {
 // Lanes that nothing is in carry the same sound: it is taken once, for
 // all of them, so there are never more roads than joints.
 fn join(roads: &mut Vec<Road>, road: Road) {
-    let same = |r: &&mut Road| r.from == road.from && r.late == road.late;
+    let same = |r: &&mut Road| (r.from, r.late, r.to) == (road.from, road.late, road.to);
     match roads.iter_mut().find(same) {
         Some(known) => known.gain += road.gain,
         None => roads.push(road),

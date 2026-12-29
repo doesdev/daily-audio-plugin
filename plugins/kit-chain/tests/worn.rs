@@ -1,7 +1,7 @@
 //! What each step has of its own, whatever is in it: on or off, a Mix
 //! by band, its loudness matched, a trim, and to be heard alone.
 
-use kit_chain::plan::{Joint, Place, Plan, Seated};
+use kit_chain::plan::{Joint, LANES, Place, Plan, Seated};
 use kit_chain::stage::{Plays, Song};
 use kit_chain::worn::{Levers, Wear, Worn};
 use kit_dsp::BandMix;
@@ -238,6 +238,115 @@ fn a_plugin_that_goes_wrong_is_left_out_and_says_so_until_tried_again() {
     }
 }
 
+// An instrument that plays ones on its own and twos down the third lane.
+struct Two([f32; 64]);
+
+impl Plays for Two {
+    fn play(&mut self, sound: [&mut [f32]; 2], _: [&[f32]; 2], _: &Song) {
+        sound.into_iter().for_each(|ch| ch.fill(1.0));
+    }
+
+    fn apart(&self, lane: usize) -> Option<[&[f32]; 2]> {
+        (lane == 2).then_some([&self.0; 2])
+    }
+}
+
+#[test]
+fn what_goes_down_a_lane_is_turned_mixed_and_rested_with_the_rest_of_it() {
+    let banded = BandMix {
+        count: 2,
+        mixes: [0.25; kit_dsp::MOST_BANDS],
+        ..BandMix::plain(1.0)
+    };
+    let quarter = 20.0 * 0.25f32.log10();
+    let cases = [
+        ("as it comes", Wear::default(), 1.0),
+        (
+            "turned down",
+            Wear {
+                trim: quarter,
+                ..Wear::default()
+            },
+            0.25,
+        ),
+        (
+            "half of it",
+            Wear {
+                mix: BandMix::plain(0.5),
+                ..Wear::default()
+            },
+            0.5,
+        ),
+        (
+            "a mix by band",
+            Wear {
+                mix: banded,
+                ..Wear::default()
+            },
+            0.25,
+        ),
+        (
+            "off",
+            Wear {
+                on: false,
+                ..Wear::default()
+            },
+            0.0,
+        ),
+    ];
+    for (what, wear, much) in cases {
+        let levers = Arc::new(Levers::new(wear));
+        let step = Worn::new(48_000.0, Box::new(Two([2.0; 64])), 0, levers.clone(), 64);
+        let mut step = step.adding(LANES - 1);
+        let mut play = |blocks: usize| {
+            let mut last = [0.0; 2];
+            for _ in 0..blocks {
+                let (mut l, mut r) = ([0.0; 64], [0.0; 64]);
+                step.play([&mut l, &mut r], [&[0.0; 64]; 2], &Song::default());
+                assert!(step.apart(1).is_none(), "{what}: nothing goes there");
+                last = [l[63], step.apart(2).map_or(0.0, |[l, _]| l[63])];
+            }
+            last
+        };
+        let [main, lane] = play(400);
+        assert!((main - much).abs() < 1e-3, "{what}: {main}");
+        assert!((lane - 2.0 * much).abs() < 2e-3, "{what}: {lane}");
+    }
+}
+
+// Goes wrong down a lane alone.
+struct Wrong([f32; 64]);
+
+impl Plays for Wrong {
+    fn play(&mut self, sound: [&mut [f32]; 2], _: [&[f32]; 2], _: &Song) {
+        sound.into_iter().for_each(|ch| ch.fill(1.0));
+    }
+
+    fn apart(&self, lane: usize) -> Option<[&[f32]; 2]> {
+        (lane == 1).then_some([&self.0; 2])
+    }
+}
+
+#[test]
+fn one_that_goes_wrong_in_a_lane_alone_is_left_out_whole() {
+    for bad in [f32::NAN, f32::INFINITY, 1e9] {
+        let levers = Arc::new(Levers::new(Wear::default()));
+        let mut sound = [0.5; 64];
+        sound[20] = bad;
+        let step = Worn::new(48_000.0, Box::new(Wrong(sound)), 0, levers.clone(), 64);
+        let mut step = step.adding(LANES - 1);
+        for _ in 0..200 {
+            let (mut l, mut r) = ([0.0; 64], [0.0; 64]);
+            step.play([&mut l, &mut r], [&[0.0; 64]; 2], &Song::default());
+            let lane = step
+                .apart(1)
+                .map_or([0.0; 64], |[l, _]| l.try_into().unwrap());
+            assert!(l.iter().chain(&lane).all(|x| x.abs() <= 1.0), "{bad}");
+        }
+        assert!(levers.is_out(), "{bad}");
+    }
+}
+
 #[test]
 fn a_step_heard_alone_is_as_late_as_the_whole() {
     let lates = [Some(5), Some(40), Some(7)];
@@ -248,7 +357,7 @@ fn a_step_heard_alone_is_as_late_as_the_whole() {
     let places = [Place::Step(0), Place::Alike(vec![vec![1], vec![2]])];
     let plan = Plan::of(&places, &seated, 60);
     for (seat, back) in [(0, 55), (1, 15), (2, 48)] {
-        let alone = plan.alone(seat, lates[seat].unwrap());
+        let alone = plan.alone(seat, &seated[seat]);
         assert!(alone.runs_as(&plan));
         assert_eq!(alone.late, 60);
         let [tap] = alone.gives[..] else {
@@ -259,5 +368,5 @@ fn a_step_heard_alone_is_as_late_as_the_whole() {
             (Joint::After(seat), back, 1.0)
         );
     }
-    assert_eq!(plan.alone(9, 0), plan, "nobody is there");
+    assert_eq!(plan.alone(9, &seated[9]), plan, "nobody is there");
 }

@@ -32,7 +32,8 @@ const FRESH = {
 }
 // How output `at` of a step is heard. One nothing is said of is as it
 // comes.
-export const outOf = (step, at) => ({ level: 0, on: true, ...step.outs?.[at] })
+export const outOf = (step, at) =>
+  ({ level: 0, on: true, lane: 0, ...step.outs?.[at] })
 
 // The outputs of a step with `more` said of the one at `at`.
 export const outsWith = (step, at, more) =>
@@ -43,8 +44,9 @@ export const outsWith = (step, at, more) =>
 const heardOf = (outs) => {
   if (!outs) return null
   const said = outs.map((_, i) => outOf({ outs }, i))
-    .map(({ level, on }) => [level, on])
-  const last = said.findLastIndex(([level, on]) => level !== 0 || !on)
+    .map(({ level, on, lane }) => [level, on, lane])
+  const last = said.findLastIndex(([level, on, lane]) =>
+    level !== 0 || !on || lane !== 0)
   return said.slice(0, last + 1)
 }
 
@@ -243,8 +245,12 @@ export const PARTED = [
     ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight']],
   ['pitch', 'By pitch', []],
   ['sides', 'Middle and sides', ['Middle', 'Sides']],
-  ['hits', 'Hits and the rest', ['Hits', 'What follows']]
+  ['hits', 'Hits and the rest', ['Hits', 'What follows']],
+  ['outputs', 'By output', ['The rest', 'Lane 2', 'Lane 3', 'Lane 4', 'Lane 5',
+    'Lane 6', 'Lane 7', 'Lane 8']]
 ]
+// Those that go as many ways as anyone likes.
+export const WIDE = ['alike', 'pitch', 'outputs']
 const kindOf = (how) => PARTED.find(([kind]) => kind === how) ?? PARTED[0]
 
 export const splitName = ({ split }) => kindOf(split)[1]
@@ -287,7 +293,7 @@ const lanesOf = (lanes, count) => {
 // How a split parts the sound, and into how many.
 export const parted = (chain, key, how, count = 2) => {
   const split = itemOf(chain, key)
-  const lanes = how === 'alike' || how === 'pitch'
+  const lanes = WIDE.includes(how)
     ? Math.max(2, Math.min(MOST_LANES, count))
     : 2
   return changed(chain, key, {
@@ -310,13 +316,82 @@ export const besides = (chain, key, how = 'alike') => {
   })
 }
 
-// The lanes of a split laid end to end where it was.
-export const joined = (chain, key) => ({
-  ...chain,
-  steps: chain.steps.flatMap((item) => item.key === key && isSplit(item)
-    ? item.lanes.flatMap(({ steps }) => steps)
-    : [item])
-})
+// ---- a split by output
+
+const isByOutput = (item) => isSplit(item) && item.split === 'outputs'
+
+// Those that can play into the lanes of the split `key`: every step
+// since the last one by output.
+export const sendersOf = (chain, key) => {
+  const at = chain.steps.findIndex((item) => item.key === key)
+  const from = chain.steps.slice(0, Math.max(0, at)).findLastIndex(isByOutput)
+  return stepsOf({ steps: chain.steps.slice(from + 1, Math.max(0, at)) })
+}
+
+// The split by output that a step plays into, if there is one.
+export const splitAfter = (chain, key) => chain.steps.find((item) =>
+  isByOutput(item) && sendersOf(chain, item.key).some((one) => one.key === key))
+
+// What plays into a lane of the split `key`, as `names` has the outputs
+// of each step by its number. The first lane is all the rest.
+export const intoLane = (chain, key, lane, names) =>
+  sendersOf(chain, key).flatMap((step) => (names[step.key] ?? [])
+    .filter((_, at) => step.outs && outOf(step, at).lane === lane))
+
+// The name of a lane of any split.
+export const laneSaid = (chain, split, lane, names) => {
+  if (!isByOutput(split) || !lane) return laneName(split, lane)
+  const all = intoLane(chain, split.key, lane, names)
+  return all.length < 3
+    ? all.join(' and ') || laneName(split, lane)
+    : `${all[0]} and ${all.length - 1} more`
+}
+
+// Every output of `step`, named `names`, in a lane of its own as far as
+// there are `lanes`: its first, and those past the last, are the rest.
+const spread = (step, names, lanes) => names.map((_, at) =>
+  ({ ...outOf(step, at), lane: at < lanes ? at : 0 }))
+
+// The same parted by output where nobody has said yet which goes where:
+// each of those of the nearest that has several goes down its own.
+export const byOutput = (chain, key, names, count) => {
+  const all = sendersOf(chain, key)
+  const step = all.findLast((one) => names[one.key])
+  const wanted = count ?? names[step?.key]?.length ?? 2
+  const next = parted(chain, key, 'outputs', wanted)
+  const isSaid = all.some(({ outs }) => outs?.some(({ lane }) => lane))
+  const { lanes } = itemOf(next, key)
+  return !step || isSaid
+    ? next
+    : changed(next, step.key,
+      { outs: spread(step, names[step.key], lanes.length) })
+}
+
+// A split by output straight after `key`, which is on the main road.
+export const outsApart = (chain, key, names) => {
+  const place = placeOf(chain, key)
+  if (!place || place.split || splitsOf(chain).length >= MOST_SPLITS) {
+    return chain
+  }
+  const next = added(chain, { at: place.at + 1 },
+    { kind: 'split', split: 'outputs', at: [], lanes: lanesOf([], 2) })
+  return byOutput(next, next.last, names)
+}
+
+// The lanes of a split laid end to end where it was. What played into
+// them is with the rest again, and into no other split's.
+export const joined = (chain, key) => {
+  const was = isByOutput(itemOf(chain, key) ?? {}) ? sendersOf(chain, key) : []
+  const whole = was.filter(({ outs }) => outs?.some(({ lane }) => lane))
+    .reduce((now, { key, outs }) => changed(now, key,
+      { outs: outs.map(({ lane, ...rest }) => rest) }), chain)
+  return {
+    ...whole,
+    steps: whole.steps.flatMap((item) => item.key === key && isSplit(item)
+      ? item.lanes.flatMap(({ steps }) => steps)
+      : [item])
+  }
+}
 
 // ---- hands
 

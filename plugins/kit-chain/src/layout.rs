@@ -65,6 +65,8 @@ pub struct Step {
 pub enum Parted {
     Alike,
     By(Kind),
+    /// By which lane each output before it is for (`Out::lane`).
+    Outs,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -150,6 +152,7 @@ fn read_out(value: &Value) -> Out {
     Out {
         level: within(&value["level"], lo, hi, fresh.level),
         on: value["on"].as_bool().unwrap_or(fresh.on),
+        lane: (whole(&value["lane"]) as usize).min(LANES - 1),
     }
 }
 
@@ -201,10 +204,11 @@ fn read_split(value: &Value) -> Option<Split> {
         }),
         "sides" => Parted::By(Kind::MidSide),
         "hits" => Parted::By(Kind::Hits),
+        "outputs" => Parted::Outs,
         _ => return None,
     };
     let lanes = match parted {
-        Parted::Alike => told.len().clamp(2, LANES),
+        Parted::Alike | Parted::Outs => told.len().clamp(2, LANES),
         Parted::By(kind) => kind.lanes(),
     };
     let steps = |lane: usize| -> Vec<Step> {
@@ -253,7 +257,13 @@ fn write_step(step: &Step) -> Value {
         words["gives"] = json!(gives.word());
     }
     if let Some(outs) = &step.outs {
-        let one = |out: &Out| json!({ "level": out.level, "on": out.on });
+        let one = |out: &Out| {
+            let mut words = json!({ "level": out.level, "on": out.on });
+            if out.lane > 0 {
+                words["lane"] = json!(out.lane);
+            }
+            words
+        };
         words["outs"] = outs.iter().map(one).collect();
     }
     words
@@ -265,6 +275,7 @@ fn write_split(split: &Split) -> Value {
         Parted::By(Kind::Pitch { bands, ends }) => ("pitch", ends[..bands - 1].to_vec()),
         Parted::By(Kind::MidSide) => ("sides", Vec::new()),
         Parted::By(Kind::Hits) => ("hits", Vec::new()),
+        Parted::Outs => ("outputs", Vec::new()),
     };
     let lane = |steps: &Vec<Step>| {
         let steps: Vec<Value> = steps.iter().map(write_step).collect();
@@ -499,6 +510,7 @@ impl Layout {
                 let lanes: Vec<Vec<usize>> = split.lanes.iter().map(lane).collect();
                 match (split.parted, seat(split.key)) {
                     (Parted::Alike, _) => vec![Place::Alike(lanes)],
+                    (Parted::Outs, _) => vec![Place::Outs(lanes)],
                     (Parted::By(_), Some(seat)) => vec![Place::Parted(seat, lanes)],
                     (Parted::By(_), None) => lanes[0].iter().copied().map(Place::Step).collect(),
                 }
@@ -546,6 +558,11 @@ mod tests {
                 Out {
                     level: -7.5,
                     on: false,
+                    lane: 0,
+                },
+                Out {
+                    lane: 3,
+                    ..Out::default()
                 },
             ],
         ];
@@ -563,9 +580,13 @@ mod tests {
         let outs = read.steps().next().and_then(|step| step.outs.clone());
         let loud = Out {
             level: LEVELS[1],
-            on: true,
+            ..Out::default()
         };
         assert_eq!(outs, Some(vec![Out::default(), loud]));
+        words["steps"][0]["outs"] = json!([{ "lane": 90 }]);
+        let read = Layout::read(&words);
+        let outs = read.steps().next().and_then(|step| step.outs.clone());
+        assert_eq!(outs.map(|outs| outs[0].lane), Some(LANES - 1));
     }
 
     // A split of `lanes`, by pitch or not, as a song has it.
@@ -584,7 +605,7 @@ mod tests {
     #[test]
     fn a_split_of_as_many_lanes_as_there_can_be_or_fewer_is_kept_as_it_was() {
         const { assert!(LANES == 8) }
-        for how in ["alike", "pitch"] {
+        for how in ["alike", "pitch", "outputs"] {
             for lanes in 2..=LANES {
                 let words = split(how, lanes);
                 assert_eq!(Layout::read(&words).write(), words, "{lanes} {how}");
