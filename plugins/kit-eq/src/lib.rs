@@ -453,6 +453,11 @@ impl Plugin for KitEq {
         }
         block.meter(INPUT, to_fraction(heard));
         block.meter(LEVEL, to_fraction(loudest));
+        if let Some(n) = block.levelled(EqSet::Main) {
+            // One that goes by what stands out is not `Eq`'s to move.
+            let stands = self.stands.as_ref().and_then(|s| s.heard_db(n));
+            block.heard_level(stands.or(self.eq.heard_db(n)));
+        }
         for n in 0..EQ_BANDS {
             let stands = self.stands.as_ref().map_or(0.0, |s| s.moved_db(n));
             let moved = (self.eq.moved_db(n) + stands) / (2.0 * EQ_MOVED_DB);

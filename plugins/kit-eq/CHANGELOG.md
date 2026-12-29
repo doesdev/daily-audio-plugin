@@ -1,8 +1,16 @@
 # Kit EQ: what changed
 
+## 0.12.0 (2026-12-28)
+
+- See how loud what a band hears is, as a mark on the line under **Threshold**, for a band that follows the level.
+- Let a band find its own threshold: press the button beside **Threshold** while the song plays. Six seconds later it is where the loud moments move the band all the way and the usual level leaves it be. One undo takes it back.
+- See the middle and the sides of the sound apart, or the left and the right: Settings, Look, **Parts of the sound**.
+- **Another track** is kept by your project, and found again when it is opened.
+- Fixed: in linear phase, a band that goes against the whole sound moved further than it was set to, sometimes all the way. It now moves as it does in the other modes. A project that has one will sound different: the band does less, so listen to it again.
+
 ## 0.11.0 (2026-12-28)
 
-- **Another track**, at the top of the picture, draws the sound of any other Daily Audio Plugin in your project as a line over this one. Columns are lit where the two are about as loud as each other, which is where one can hide the other. Nothing needs routing. Your project keeps which one, and finds it again when it is opened.
+- **Another track**, at the top of the picture, draws the sound of any other Daily Audio Plugin in your project as a line over this one. Columns are lit where the two are about as loud as each other, which is where one can hide the other. Nothing needs routing.
 - **Lowest notes**, in Settings under Look: at Fine, bass notes close together show as two where they were one lump. They take about a second longer to show.
 
 ## 0.10.1 (2026-12-28)

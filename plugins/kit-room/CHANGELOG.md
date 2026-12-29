@@ -1,5 +1,13 @@
 # Kit Room: what changed
 
+## 0.15.0 (2026-12-28)
+
+- See how loud what a band hears is, as a mark on the line under **Threshold**, for a band that follows the level.
+- Let a band find its own threshold: press the button beside **Threshold** while the song plays. Six seconds later it is where the loud moments move the band all the way and the usual level leaves it be. One undo takes it back.
+- See the middle and the sides of the sound apart, or the left and the right: Settings, Look, **Parts of the sound**.
+- **Another track**, at the top of an equaliser's picture, draws the sound of any other Daily Audio Plugin in your project as a line over this one. Columns are lit where the two are about as loud as each other, which is where one can hide the other. Nothing needs routing, and your project keeps which.
+- **Lowest notes**, in Settings under Look: at Fine, bass notes close together show as two where they were one lump. They take about a second longer to show.
+
 ## 0.14.0 (2026-12-28)
 
 - Set how wide the room is, on a new **Sides** tab. **Width** goes from all of it in the middle to as wide as it always was. **Lows** and **Lows under** put the bass of the room in the middle and leave the rest wide, so it holds together on one speaker.
