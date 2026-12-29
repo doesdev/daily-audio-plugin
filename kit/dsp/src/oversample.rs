@@ -809,7 +809,8 @@ impl<T: Bend> Oversampled<T> {
         f(&mut self.coming.inner);
     }
 
-    /// Forgets the sound so far. The rate stays.
+    /// Forgets the sound so far, and starts at the rate it is next asked
+    /// for.
     pub fn reset(&mut self, f: impl Fn(&mut T)) {
         let inner = self.now.inner;
         self.now = Lane::new(&self.set, self.now.log2, self.latest, self.rate, inner);
@@ -835,6 +836,11 @@ impl<T: Bend> Oversampled<T> {
         let log2 = log2.min(MOST);
         if self.fresh {
             self.fresh = false;
+            // With nothing heard yet there is nothing to fade from.
+            if log2 != self.now.log2 {
+                self.now = Lane::new(&self.set, log2, self.latest, self.rate, self.now.inner);
+                self.coming = self.now;
+            }
             self.beside.fill(side);
             self.now.side.fill(side);
             self.now.side_was = side;
@@ -1558,7 +1564,13 @@ mod tests {
         let run = |rendering: Filters, first: usize, to: usize| -> Vec<f32> {
             let mut over = Oversampled::new(RATE, rendering, bend);
             let out = input.iter().enumerate().map(|(i, x)| {
-                let log2 = if i < at { first } else { to };
+                // All from one start, so that what is ringing before the
+                // first sample is at one moment in every one.
+                let log2 = match i {
+                    0 => 0,
+                    i if i < at => first,
+                    _ => to,
+                };
                 over.next(*x, 0.0, log2, |bend, x, _| f(bend, x))
             });
             out.collect()
@@ -1647,6 +1659,29 @@ mod tests {
 
     // A setting that has stood at one since before the first sample is
     // one from the first sample, whatever the rate.
+    #[test]
+    fn it_starts_at_the_rate_it_is_asked_for_whatever_it_ran_at_before() {
+        let x = sine(3000.0, 2000);
+        let run = |bend: &mut Oversampled<Wire>, log2: usize| -> Vec<u32> {
+            let one = |x: &f32| bend.next(2.0 * x, 0.0, log2, |_, x, _| x.tanh()).to_bits();
+            x.iter().map(one).collect()
+        };
+        for (was, asked) in [(2, 2), (0, 2), (3, 1), (2, 0)] {
+            let made = || Oversampled::new(RATE, false, Wire);
+            let mut new = made();
+            let first = run(&mut new, asked);
+            assert_eq!(new.log2(), asked);
+            let mut again = made();
+            run(&mut again, was);
+            again.reset(|_| {});
+            assert_eq!(run(&mut again, asked), first, "{was} then {asked}");
+            // Nothing had been heard, so there was nothing to fade from.
+            let mut one = made();
+            one.next(0.0, 0.0, asked, |_, x, _| x);
+            assert_eq!(one.log2(), asked);
+        }
+    }
+
     #[test]
     fn what_goes_beside_the_sound_was_there_from_the_start() {
         for log2 in 0..=MOST {
