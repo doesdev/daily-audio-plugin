@@ -166,8 +166,47 @@ test('a preset loads as one step, names itself, and undoes as one', async (asser
     await STEPS.key(tab, ['z', { ctrl: true }])
     assert.is(await text(tab, `${key('drive')} .kit-value`), '12.0 dB')
     assert.is(await text(tab, '.kit-option[aria-pressed="true"]'), 'Soft')
+    // As it was called too, and that is what it is.
+    assert.is(await text(tab, '.kit-preset-at'), 'Init')
     assert.is(await tab.evaluate(
-      'document.querySelector(".kit-preset").dataset.changed'), 'true')
+      'document.querySelector(".kit-preset").dataset.changed'), 'false')
+    await STEPS.key(tab, ['z', { ctrl: true, shift: true }])
+    assert.is(await text(tab, '.kit-preset-at'), 'Broken radio')
+  })
+})
+
+test('A and B each go by the preset they were set from', async (assert) => {
+  await onGallery('main', [], async (tab) => {
+    const flip = () => tab.evaluate('window.kit.session.flip() ?? true')
+    const load = (name) => tab.evaluate(`window.kit.presets.load(
+      window.kit.presets.list().find((p) => p.name === '${name}')) ?? true`)
+    const at = () => text(tab, '.kit-preset-at')
+    const changed = () => tab.evaluate(
+      'document.querySelector(".kit-preset").dataset.changed')
+    const can = () => tab.evaluate('window.kit.session.canUndo')
+
+    // Loaded where nothing differs from it there is nothing to undo.
+    await load('Init')
+    assert.false(await can())
+    await flip()
+    assert.is(await at(), 'Init')
+    await load('Broken radio')
+    await flip()
+    assert.deepEqual([await at(), await changed()], ['Init', 'false'])
+    await flip()
+    assert.deepEqual([await at(), await changed()], ['Broken radio', 'false'])
+    await click(tab, '.kit-undo')
+    assert.is(await at(), 'Init')
+
+    // One changed by hand goes by its preset and says so, there and back.
+    await load('Broken radio')
+    await STEPS.dblclick(tab, ['[data-key="drive"] .kit-value'])
+    await STEPS.type(tab, ['6', 'Enter'])
+    assert.deepEqual([await at(), await changed()], ['Broken radio', 'true'])
+    await click(tab, '.kit-undo')
+    assert.deepEqual([await at(), await changed()], ['Broken radio', 'false'])
+    await click(tab, '.kit-undo')
+    assert.deepEqual([await at(), await changed()], ['Init', 'false'])
   })
 })
 
@@ -2351,6 +2390,51 @@ test('the arrows beside the preset load the one before and the next', async (ass
   })
 })
 
+test('undo names a preset as it is called now, and none that has gone', async (assert) => {
+  const list = ['Kick', 'Snare', 'Tom']
+    .map((name, i) => ({ name, values: { drive: 0.7 + i / 10 } }))
+  const steps = [['tell', { type: 'presets', list, dir: 'C:/Presets' }]]
+  await onGallery('main', steps, async (tab) => {
+    const presets = (does) =>
+      tab.evaluate(`(({ presets }) => ${does})(window.kit) ?? true`)
+    const load = (name) => presets(
+      `presets.load(presets.list().find((p) => p.name === '${name}'))`)
+    const at = () => text(tab, '.kit-preset-at')
+    await load('Kick')
+    await load('Snare')
+    await load('Tom')
+    await presets("presets.rename('Kick', 'Boom')")
+    await presets("presets.remove('Snare')")
+    await click(tab, '.kit-undo')
+    assert.is(await at(), 'Init')
+    assert.is(await tab.evaluate(DOT), 'true')
+    await click(tab, '.kit-undo')
+    assert.is(await at(), 'Boom')
+    assert.is(await tab.evaluate(DOT), 'false')
+  })
+})
+
+test('A and B with the same settings are the same, whatever they go by', async (assert) => {
+  const list = [{ name: 'Kick', values: { drive: 0.75 } }]
+  const steps = [['tell', { type: 'presets', list, dir: 'C:/Presets' }]]
+  await onGallery('main', steps, async (tab) => {
+    const apart = () => tab.evaluate('window.kit.session.apart')
+    await tab.evaluate(`window.kit.presets.load(
+      window.kit.presets.list().find((p) => p.name === 'Kick')) ?? true`)
+    await tab.evaluate('window.kit.session.flip() ?? true')
+    await tab.evaluate("window.kit.presets.save('Mine') && true")
+    assert.false(await apart())
+    // Made as this one is, the other goes by what this one does.
+    await click(tab, '.kit-undo')
+    assert.true(await apart())
+    await tab.evaluate('window.kit.session.copy() ?? true')
+    await tab.evaluate('window.kit.session.flip() ?? true')
+    assert.is(await text(tab, '.kit-preset-at'), 'Init')
+    await click(tab, '.kit-undo')
+    assert.is(await text(tab, '.kit-preset-at'), 'Kick')
+  })
+})
+
 test('any preset can be the one a new instance opens with', async (assert) => {
   const opens = (name) =>
     `[aria-label="Open new ones with ${name}"]`
@@ -2731,9 +2815,12 @@ test('a preset that carries more is loaded with it, and undone as one', async (a
     await click(tab, '.kit-undo')
     assert.is(await tab.evaluate(DRIVE_AT), PARAMS[0].default)
     assert.is(await tab.evaluate('window.chain'), 'One')
+    assert.is(await text(tab, '.kit-preset-at'), 'Init')
     await click(tab, '.kit-redo')
     assert.is(await tab.evaluate(DRIVE_AT), 0.75)
     assert.is(await tab.evaluate('window.chain'), 'Two, Three')
+    assert.is(await text(tab, '.kit-preset-at'), 'Thick')
+    assert.is(await tab.evaluate(DOT), 'false')
     // The dot is for what it carries as well.
     await tab.evaluate('window.chain = "Two"; window.kit.presets.moved()')
     assert.is(await tab.evaluate(DOT), 'true')
@@ -2873,6 +2960,12 @@ test('what a song used is loaded as a preset is, and undone as one', async (asse
       'document.querySelector(".kit-preset").dataset.changed'), 'false')
     await click(tab, '.kit-undo')
     assert.is(await tab.evaluate(drive), PARAMS[0].default)
+    assert.is(await text(tab, '.kit-preset-at'), 'Init')
+    // It is on no list, and is known again all the same.
+    await click(tab, '.kit-redo')
+    assert.is(await text(tab, '.kit-preset-at'), 'Bass, Slow Water')
+    assert.is(await tab.evaluate(
+      'document.querySelector(".kit-preset").dataset.changed'), 'false')
   })
 })
 
