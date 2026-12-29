@@ -210,6 +210,7 @@ impl Plugin for KitIron {
     }
 
     fn reset(&mut self) {
+        self.needs.iter_mut().for_each(Need::reset);
         self.cores
             .iter_mut()
             .for_each(|v| v.reset(Transformer::reset));

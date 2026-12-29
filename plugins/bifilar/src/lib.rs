@@ -331,6 +331,7 @@ impl Plugin for Bifilar {
     }
 
     fn reset(&mut self) {
+        self.needs.iter_mut().for_each(Need::reset);
         self.coils.iter_mut().for_each(|c| c.reset(Inductor::reset));
         self.waiting.iter_mut().for_each(Delay::reset);
         self.halves.reset();

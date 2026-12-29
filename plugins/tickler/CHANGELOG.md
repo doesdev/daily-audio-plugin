@@ -1,5 +1,11 @@
 # Tickler: what changed
 
+## 0.5.3 (2026-12-29)
+
+- Fixed: stopped and played again from the same place, it could sound a little different from the first time, for the first moments. It is now the same each time.
+- The first few milliseconds after it starts, in a render as well, are oversampled as much as the rest.
+- Kit Introspect can show what your host has asked of it, in the order it asked, and a capture takes that along, so that what goes wrong in one host alone can be found.
+
 ## 0.5.2 (2026-12-28)
 
 - Fixed: in the VST3, a setting you moved while the host was running no sound, with no audio device or on a track it had put to sleep, was not saved with the project. It is now.
