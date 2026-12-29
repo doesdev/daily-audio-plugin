@@ -14,6 +14,8 @@ pub const KEYED: u32 = 13;
 /// What of the song's place it gives in place of a sound, over a
 /// thousand: nought for the sound itself.
 pub const SAYS: u32 = 14;
+/// How much later than `LATE` it is in a render, in samples.
+pub const LATER: u32 = 15;
 pub const LOOP_START: f64 = 1.0;
 pub const LOOP_END: f64 = 2.0;
 pub const LOOPING: f64 = 3.0;

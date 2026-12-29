@@ -2,6 +2,11 @@
 
 What changed in the kit every plugin is built on, for whoever writes one. An entry a day, newest first. What a person using a plugin sees is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-29
+
+- **A held plugin says how late it is once:** one that is later than it was as it is started says so on the way, and `kit_hold::Held::tend` told of it again after, as if it had to be started again. It does not now: `Held::latency`, asked once it is started, is the whole of it.
+- **What a host asks is asked with its own thread coming round:** a plugin with a side of its own has what it was waiting to do on the host's thread done in the middle of each run in `comes_through_what_a_host_asks_of_it`, a render's among them, and has to sound the same to the bit as one that had nothing waiting. A chain of plugins that went silent in every fast export passed before.
+
 ## 2026-12-28
 
 - **Every plugin writes down what its host asks of it:** `kit::Calls`, on the scope of every instance and there from the moment it is made, has the first calls and the latest: which came, when, on which thread, how long it took, and the rate, block and size that came with it. `shared.calls().all()` reads both halves of a VST3 as one. `kit::Record` is one as text, to read by eye, write by hand or read back; `Look::record` has that of a plugin being looked at; and with `DAP_HOST_CALLS` naming a folder, every instance leaves its own there as it goes. It never holds a setting's value, a name or any sound, and costs a block 32 nanoseconds (`docs/decisions/0029-what-a-host-asks-of-a-plugin.md`).
