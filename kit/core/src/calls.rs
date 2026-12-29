@@ -357,11 +357,10 @@ impl Calls {
     /// All that is kept, in order. Allocates: not for the audio thread.
     pub fn all(&self) -> Vec<Called> {
         let other = self.other.lock().unwrap_or_else(|e| e.into_inner());
-        let shown = other.iter().flat_map(|other| other.kept(true));
-        let mut all: Vec<Called> = self.kept(false).chain(shown).collect();
-        // Two at the same moment are of two halves, or in their order.
-        all.sort_by_key(|called| (called.at, called.nth));
-        all
+        let shown = other.iter().flat_map(|other| in_turn(other.kept(true)));
+        let mut all: Vec<_> = in_turn(self.kept(false)).chain(shown).collect();
+        all.sort_by_key(|(at, _)| *at);
+        all.into_iter().map(|(_, called)| called).collect()
     }
 
     fn kept(&self, shown: bool) -> impl Iterator<Item = Called> {
@@ -382,6 +381,19 @@ impl Drop for Calls {
             let _ = crate::record::leave(self, dir.as_ref());
         }
     }
+}
+
+// The calls of one half in the order they came in, each with the moment
+// it goes by among the other half's. A turn is taken before the clock is
+// read, so one put aside between the two says later than those after it,
+// and they are put no sooner than it.
+fn in_turn(calls: impl Iterator<Item = Called>) -> impl Iterator<Item = (u64, Called)> {
+    let mut calls: Vec<Called> = calls.collect();
+    calls.sort_by_key(|called| called.nth);
+    calls.into_iter().scan(0, |latest, called| {
+        *latest = called.at.max(*latest);
+        Some((*latest, called))
+    })
 }
 
 // What a row holds, unless it was written over while it was read.
@@ -532,6 +544,24 @@ mod tests {
         });
         let nths: Vec<u64> = calls.all().iter().map(|called| called.nth).collect();
         assert_eq!(nths, (0..400).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn calls_are_in_the_order_they_came_in_whatever_the_clock_said() {
+        // A thread that is put aside between taking its turn and reading
+        // the clock has a later time than the one that came after it.
+        let (calls, other) = (Calls::default(), Arc::<Calls>::default());
+        for call in [Call::Begin, Call::Setup, Call::Active] {
+            drop(calls.asked(call, &[]));
+        }
+        drop(other.asked(Call::Editor, &[]));
+        calls.join(other.clone());
+        for (row, at) in calls.rows.iter().zip([10, 30, 20]) {
+            row.at.store(at, Ordering::Relaxed);
+        }
+        other.rows[0].at.store(40, Ordering::Relaxed);
+        let words: Vec<_> = calls.all().iter().map(|one| one.call.word()).collect();
+        assert_eq!(words, ["begin", "setup", "active", "editor"]);
     }
 
     #[test]
