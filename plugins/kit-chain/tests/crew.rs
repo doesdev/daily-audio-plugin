@@ -176,7 +176,11 @@ impl Set {
 
     // Plays on, as a host would, until the chain is what is wanted.
     fn settle(&mut self) {
-        let until = Instant::now() + Duration::from_secs(20);
+        // It goes by the song, which goes by as fast as this machine can
+        // play it: six seconds on two busy cores, and over twenty once on
+        // a slow one. One that is stuck plays on for ever.
+        let until = Instant::now() + Duration::from_secs(60);
+        let from = self.heard.len();
         // Once more after, for whatever only shows itself then.
         for _ in 0..2 {
             loop {
@@ -187,7 +191,12 @@ impl Set {
                 if self.crew.is_done() {
                     break;
                 }
-                assert!(Instant::now() < until, "it never got there");
+                assert!(
+                    Instant::now() < until,
+                    "it never got there in {} s of the song, waiting to be started again: {}",
+                    (self.heard.len() - from) as f32 / RATE,
+                    self.crew.waits()
+                );
                 std::thread::sleep(self.pace);
             }
         }
