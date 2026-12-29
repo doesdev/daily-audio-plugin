@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-28
 
+- **A reverb's plate comes up as a real one does:** `Style::Plate` began with a lump and a dip. Held to captures of two real plates, it now comes up over a few milliseconds and runs level. A project that uses it will sound different.
+- **A recording of a plate is matched with a plate:** `likeness` can give back `Style::Plate`, where every room was Clean. A plugin that sets a room from one has to set `style` too.
 - **A band that follows the level shows what it hears, and finds its own threshold:** `kit_dsp::Eq::heard_db` says how loud what a band listens to is, as its threshold has it. The page marks it on Threshold's line, and a button beside the name finds a threshold from six seconds of it. A plugin that has such bands tells it once a block: `if let Some(n) = block.levelled(set) { block.heard_level(eq.heard_db(n)) }`.
 - **Fixed: a band against the whole sound, in linear phase:** `Eq` measured the whole after the bands had turned it, so such a band pulled itself further than it was set to, up to all of its range. It measures what goes in now, as it does with filters. A project with one sounds different: the band moves less.
 - **An equaliser's picture can draw the middle and the sides apart:** Settings, Look, **Parts of the sound**, for every editor on the machine. Left and right too. There is nothing for a plugin to do.

@@ -17,7 +17,7 @@
 
 use crate::echoes::{Between, ECHOES_LONGEST_S, ECHOES_RATE, FirstEchoes, TONES, tone_hz};
 use crate::reverb::{LOWS_UNDER, SIZE};
-use crate::{Decay, Fft, PREDELAY_MS, Point, Reverb, Room, Shape};
+use crate::{Decay, Fft, PREDELAY_MS, Point, Reverb, Room, Shape, Style};
 
 /// The shortest and longest a pitch may be set to ring, in seconds.
 const SECONDS: (f64, f64) = (0.1, 30.0);
@@ -68,6 +68,25 @@ const UNUSUAL: f64 = 1.0;
 // how much nearer they must bring a room to be worth having.
 const WALLS: [f32; 5] = [0.25, 0.5, 1.0, 2.0, 4.0];
 const WORTH_WALLS: f64 = 0.6;
+// In steel a wave goes faster the higher it is, so the top of a sound is
+// across a plate before the bottom: the pitches that is read at, the
+// longest a plate can hold one of them back, how far out of their order
+// two may come, and when one has come, against the most there is of it.
+const ACROSS_HZ: [f64; 9] = [
+    250.0, 354.0, 500.0, 707.0, 1000.0, 1414.0, 2000.0, 2828.0, 4000.0,
+];
+const ACROSS_S: f64 = 0.3;
+const OUT_OF_ORDER_MS: f64 = 0.8;
+const COME: f64 = 0.1;
+// The plates that are tried, by size, and how much nearer one must be.
+// Set on 21 captures of plates and 178 of rooms: 19 of the one are taken
+// for a plate, and 2 of the other (docs/reverb.md, "Held to real
+// plates").
+const PLATES: [f64; 5] = [0.25, 0.35, 0.5, 0.7, 1.0];
+const WORTH_STEEL: f64 = 0.45;
+// The same for one whose pitches come out of order: small tiled rooms do
+// too, and come within half as much again of this.
+const WORTH_ANY_ORDER: f64 = 0.1;
 // How many pitches must be read for it to be a room.
 const LEAST_READ: usize = 6;
 
@@ -651,6 +670,65 @@ impl First {
     }
 }
 
+// How much later than the highest of `ACROSS_HZ` each of them comes, in
+// milliseconds.
+fn across(heard: &Heard) -> [f64; ACROSS_HZ.len()] {
+    let at = ACROSS_HZ.map(|hz| {
+        let Band { power, step } = heard.band(hz);
+        let some = &power[..power.len().min((ACROSS_S / step) as usize)];
+        let most = some.iter().copied().fold(0.0, f64::max);
+        let come = some.iter().position(|p| *p >= COME * most);
+        1000.0 * step * come.unwrap_or(0) as f64
+    });
+    at.map(|ms| ms - at[at.len() - 1])
+}
+
+// Whether they come highest first, as they do across steel.
+fn is_in_order(across: &[f64]) -> bool {
+    let mut least = f64::MAX;
+    // The lowest rings into itself, and may come sooner than it should.
+    across[1..].iter().all(|ms| {
+        least = least.min(*ms);
+        ms - least <= OUT_OF_ORDER_MS
+    })
+}
+
+// `room` made of steel instead, with when it begins, if that is a good
+// deal nearer to what was recorded: by its first moments, and by when
+// each pitch comes.
+fn steel(theirs: &Heard, first: &First, room: &Room, rate: f32) -> Option<(Room, f64)> {
+    let want = across(theirs);
+    if want[1] < OUT_OF_ORDER_MS {
+        return None;
+    }
+    let worth = match is_in_order(&want) {
+        true => WORTH_STEEL,
+        false => WORTH_ANY_ORDER,
+    };
+    let off = |room: &Room| {
+        let ring = rung(room, rate, 0.75);
+        let begins = First::of(&ring, rate as f64, 0.0)?;
+        let got = across(&Heard::of([&ring[0], &ring[1]], rate as f64, false)?);
+        let late = got.iter().zip(&want).map(|(a, b)| (a - b).powi(2));
+        let late = late.sum::<f64>() / want.len() as f64;
+        Some((first.off(&begins) + late, begins.begins))
+    };
+    let clean = off(room)?.0;
+    let plates = PLATES.iter().filter_map(|size| {
+        let plate = Room {
+            style: Style::Plate,
+            size: *size as f32,
+            distance: 1.0,
+            shape: None,
+            ..*room
+        };
+        let (off, begins) = off(&plate)?;
+        Some((off, plate, begins))
+    });
+    let (least, plate, begins) = plates.min_by(|a, b| a.0.total_cmp(&b.0))?;
+    (least < worth * clean).then_some((plate, begins))
+}
+
 // What our own room gives back for a click.
 fn rung(room: &Room, rate: f32, secs: f32) -> [Vec<f32>; 2] {
     let mut reverb = Reverb::new(rate);
@@ -816,10 +894,14 @@ pub fn likeness_while(
             }
         }
     }
-    let (_, mut room, begins) = match walled {
+    let (_, room, begins) = match walled {
         Some(walled) if walled.0 < WORTH_WALLS * best.0 => walled,
         _ => best,
     };
+    if !wanted() {
+        return Err(Unlike::Stopped);
+    }
+    let (mut room, begins) = steel(&theirs, &first, &room, rate).unwrap_or((room, begins));
 
     // Listen to ours as the recording was listened to, and mend what is
     // out by what it came to.
@@ -1616,6 +1698,62 @@ mod tests {
             );
             assert!(like.out < 0.05, "times, {what}");
             assert_eq!(like.room.shape, None, "walls, {what}");
+        }
+    }
+
+    // `sound` as it is after `far` metres of steel half a millimetre
+    // thick: each pitch as late as a wave of it takes.
+    fn after_steel(sound: &[Vec<f32>; 2], far: f64) -> [Vec<f32>; 2] {
+        let size = (sound[0].len() + 48_000).next_power_of_two();
+        let plan = Fft::new(size);
+        sound.each_ref().map(|side| {
+            let mut re: Vec<f64> = side.iter().map(|x| *x as f64).collect();
+            re.resize(size, 0.0);
+            let mut im = vec![0.0; size];
+            plan.run(&mut re, &mut im, false);
+            for k in 0..size {
+                let up = k.min(size - k) as f64;
+                let turn =
+                    far * (std::f64::consts::TAU * up * RATE as f64 / size as f64 / 0.764).sqrt();
+                let turn = if k > size / 2 { turn } else { -turn };
+                let (a, b) = (re[k], im[k]);
+                (re[k], im[k]) = (
+                    a * turn.cos() - b * turn.sin(),
+                    a * turn.sin() + b * turn.cos(),
+                );
+            }
+            plan.run(&mut re, &mut im, true);
+            re[..side.len()]
+                .iter()
+                .map(|x| (*x / size as f64) as f32)
+                .collect()
+        })
+    }
+
+    #[test]
+    fn what_has_been_across_steel_is_taken_for_a_plate_and_nothing_else_is() {
+        let bare = made(&HALL, 3.0, 0.0, -90.0, RATE);
+        for (name, sound, want) in [
+            ("bare", bare.clone(), Style::Clean),
+            // As far as holds 250 Hz back 8 ms, which an EMT 140 does.
+            ("across steel", after_steel(&bare, 1.2), Style::Plate),
+            ("a box", boxed([5.0, 7.0, 3.0], [0.9; 9], 1.5), Style::Clean),
+        ] {
+            let like = likened(&sound).unwrap();
+            assert_eq!(like.room.style, want, "{name}: {:?}", like.room);
+            assert!(like.out < 0.08, "{name}: {}", like.out);
+        }
+        // And a plate of our own, at any size.
+        for size in [0.35, 0.7] {
+            let room = Room {
+                style: Style::Plate,
+                size,
+                distance: 1.0,
+                ..Room::default()
+            };
+            let like = likened(&rung(&room, RATE, 3.0)).unwrap();
+            assert_eq!(like.room.style, Style::Plate, "{size}: {:?}", like.room);
+            assert_eq!(like.room.shape, None);
         }
     }
 

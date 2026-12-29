@@ -283,7 +283,7 @@ impl Style {
         match self {
             Self::Clean => clean,
             Self::Plate => Make {
-                spread: 0.3,
+                spread: 0.45,
                 steel: true,
                 ..clean
             },
@@ -318,6 +318,11 @@ const SECTIONS: usize = 48;
 // way and by the longest of the eight, in metres.
 const ACROSS: (f64, f64) = (0.45, 1.6);
 const STEEL_LOWEST_HZ: f64 = 30.0;
+// How loud the first time across is against each time round after it. It
+// comes all at once and they come one over another, so as loud as they
+// are it is a lump at the front: a real plate comes up over about 8 ms
+// and then runs level.
+const FIRST_PASS: f32 = 0.5;
 
 #[derive(Debug, Clone)]
 struct Steel {
@@ -2776,11 +2781,12 @@ impl Reverb {
             }
         }
         // A plate has no first echoes: what is spread is heard as it
-        // comes, as loud as each time round after it.
+        // comes.
         let mut at_once = (0.0, 0.0);
         if self.make.steel {
             x = self.steel.next(x);
-            at_once = sides(&x);
+            let (left, right) = sides(&x);
+            at_once = (left * FIRST_PASS, right * FIRST_PASS);
             first = at_once;
         }
         // Round the loop: what each line gave a length ago, less its
@@ -5543,6 +5549,47 @@ mod tests {
         let now = dense(Style::Plate, 15.0, 45.0);
         println!("dense from 15 ms: {now:.2}");
         assert!(now > 0.8);
+    }
+
+    #[test]
+    fn a_plate_comes_up_and_runs_level_as_a_real_one_does() {
+        // An EMT 140 at its middle damping: how long it rings at the
+        // room's own pitches, and how much of its first half second each
+        // stretch of it has, in dB (docs/reverb.md, "Held to real
+        // plates").
+        const MOMENTS: [f32; 8] = [0.0, 0.01, 0.02, 0.04, 0.08, 0.16, 0.3, 0.5];
+        const REAL: [f64; 7] = [-13.8, -10.8, -9.8, -8.2, -6.1, -6.4, -8.4];
+        for size in [0.25f32, 0.35, 0.5, 0.7, 0.85, 1.0] {
+            let room = Room {
+                size,
+                distance: 1.0,
+                decay: [3.3, 3.1, 2.66, 1.42, 0.6].into(),
+                ..styled(Style::Plate)
+            };
+            let (left, right) = rung(RATE, &room, 0.6);
+            let power = |i: usize| (left[i] as f64).powi(2) + (right[i] as f64).powi(2);
+            let short: Vec<f64> = (0..left.len() / 96)
+                .map(|k| (k * 96..(k + 1) * 96).map(power).sum())
+                .collect();
+            let most = short.iter().copied().fold(0.0, f64::max);
+            let begins = 96 * short.iter().position(|p| *p > 0.01 * most).unwrap();
+            let at = |secs: f32| begins + (secs * RATE) as usize;
+            let some = |from: f32, to: f32| (at(from)..at(to)).map(power).sum::<f64>();
+            let ours: Vec<f64> = MOMENTS
+                .windows(2)
+                .map(|w| 10.0 * (some(w[0], w[1]) / some(0.0, 0.5)).log10())
+                .collect();
+            let off = ours.iter().zip(REAL).map(|(a, b)| (a - b).powi(2));
+            let off = (off.sum::<f64>() / 7.0).sqrt();
+            println!("size {size}: {off:.1} dB off, {ours:.1?}");
+            assert!(off < 3.2, "size {size}: {off:.1} dB off, {ours:.1?}");
+            // And nowhere thin between what comes first and the tail.
+            for from in [0.0f32, 0.03, 0.06] {
+                let dense = density(&left[at(from)..at(from + 0.03)]);
+                println!("  from {from} s: {dense:.2}");
+                assert!(dense > 0.75, "size {size}, from {from} s: {dense:.2}");
+            }
+        }
     }
 
     // How loud a stretch is from one pitch up, in dB against all of it.
