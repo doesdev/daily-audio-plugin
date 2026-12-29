@@ -12,8 +12,8 @@ import { cost, dirt, level, powers, tone, wave } from './draw.js'
 import { map, pair, scan, shape } from './deep.js'
 import { handOver, isSound, stretchSaid } from './mine.js'
 import {
-  canDiffer, costSaid, dbSaid, hzSaid, msSaid, nth, shareSaid, standsSaid,
-  stepSaid
+  canDiffer, costSaid, dbSaid, hostSaid, hzSaid, msSaid, nth, shareSaid, standsSaid,
+  stepSaid, tookSaid
 } from './read.js'
 import { lens } from './zoom.js'
 
@@ -31,6 +31,10 @@ const BENDS = {
     'How strong what is added is, by pitch and level'],
   scan: ['All that comes out', 'Every pitch that comes out for every one ' +
     'that goes in']
+}
+// The two lists of what has happened to it.
+const HAPPENED = {
+  moves: 'Settings moved', asked: 'What the host asked'
 }
 const BEND_DRAWS = { dirt, powers, pair, map, scan }
 
@@ -157,6 +161,22 @@ const movesList = (seen) => {
   return el
 }
 
+// What the host has asked of it, the latest first.
+const askedList = (seen) => {
+  const el = h('ol.look-moves.look-asked', {
+    'aria-label': 'What the host asked', hidden: true
+  })
+  el.refresh = () => {
+    if (el.hidden) return
+    const calls = seen.asked?.calls ?? []
+    el.replaceChildren(...calls.map((one) => h('li', {},
+      h('span', {}, one.said),
+      h('span', {}, tookSaid(one)),
+      h('time', {}, ago(one.ago_ms)))))
+  }
+  return el
+}
+
 // One setting of what is looked at, tried at five places.
 const fanPicker = (seen) => picker('One setting, five ways', {
   about: 'Tests it with one of its settings at five places from lowest to ' +
@@ -196,6 +216,16 @@ const bendPicker = (place, changed) => picker('What is drawn of it', {
   items: () => Object.entries(BENDS).map(([key, [name]]) =>
     [name, key === place.bend, () => {
       place.bend = key
+      changed()
+    }])
+})
+const happenedPicker = (place, changed) => picker('Which list', {
+  about: 'The settings that were moved and what that did, or what your ' +
+    'host has asked of the plugin, in the order it asked.',
+  said: () => HAPPENED[place.happened],
+  items: () => Object.entries(HAPPENED).map(([key, name]) =>
+    [name, key === place.happened, () => {
+      place.happened = key
       changed()
     }])
 })
@@ -400,6 +430,7 @@ mount((ui) => {
     was: { reach: 0 },
     way: 'added',
     bend: 'dirt',
+    happened: 'moves',
     only: null,
     note: 4,
     // Whether what is read is read of a sound of the person's own.
@@ -417,6 +448,7 @@ mount((ui) => {
   const read = facts(seen)
   const found = foundList(seen, place)
   const moves = movesList(seen)
+  const asked = askedList(seen)
   const fan = fanPicker(seen)
   const { note, show, take } = captureParts(seen)
   const recount = h('button.look-again', {
@@ -432,6 +464,7 @@ mount((ui) => {
     refresh()
   })
   const only = onlyPicker(place, () => refresh())
+  const happened = happenedPicker(place, () => refresh())
   const noteOf = notePicker(seen, place, () => refresh())
   const mine = minePicker(seen, place, () => {
     tellOn()
@@ -553,11 +586,14 @@ mount((ui) => {
     const said = now === 'dirt' ? [BENDS[place.bend][1]] : CAPTIONS[now]
     const own = music() && ['tone', 'level', 'wave'].includes(now) &&
       place.reads && seen.mine?.read
+    const hosts = place.happened === 'asked'
     const running = test?.now ? `Testing: ${test.now.toLowerCase()}` : ''
     caption.textContent = running ||
-      (now === 'changes' && !seen.moves?.moves?.length
-        ? 'Move a setting of what is looked at, and what it did is said here'
-        : said[music() ? 0 : said.length - 1])
+      (now === 'changes' && hosts
+        ? hostSaid(seen.asked)
+        : now === 'changes' && !seen.moves?.moves?.length
+          ? 'Move a setting of what is looked at, and what it did is said here'
+          : said[music() ? 0 : said.length - 1])
     if (own && !running) {
       caption.textContent = `${said[0].replace(', from the music', '')}, ` +
         `from ${stretchSaid(seen.mine.mine)}`
@@ -569,7 +605,9 @@ mount((ui) => {
     none.replaceChildren(...(empty
       ? [h('b', {}, empty[0]), h('span', {}, empty[1])]
       : []))
-    moves.hidden = now !== 'changes' || Boolean(empty)
+    happened.hidden = now !== 'changes' || Boolean(empty)
+    moves.hidden = happened.hidden || hosts
+    asked.hidden = happened.hidden || !hosts
     glassPicture.hidden = now === 'changes' || Boolean(empty)
     if (empty && !running) caption.textContent = ''
     // With no picture on the glass there is nothing to see all of.
@@ -601,7 +639,7 @@ mount((ui) => {
     matched.setAttribute('aria-pressed', String(asLoud))
     aloud.textContent = test?.now ? 'Stop the test' : 'Test out loud'
     hold.textContent = held?.held ? 'Let them go' : 'Hold these lines'
-    ;[looks, chain, read, found, moves, fan, way, show, bend, only, noteOf,
+    ;[looks, chain, read, found, moves, asked, happened, fan, way, show, bend, only, noteOf,
       mine.button]
       .forEach((el) => el.refresh())
     recount.hidden = read.hidden
@@ -614,7 +652,7 @@ mount((ui) => {
     // Another is looked at: what was read of the last is not of it.
     if (said.kind === 'who' && said.picked?.uid !== seen.of) {
       seen.of = said.picked?.uid
-      ;['live', 'test', 'deep', 'moves', 'found']
+      ;['live', 'test', 'deep', 'moves', 'asked', 'found']
         .forEach((kind) => delete seen[kind])
       place.was.reach = 0
       differs = false
@@ -639,9 +677,9 @@ mount((ui) => {
       }),
       chain,
       h('div.look-over', {}, caption, differ, matched, again, aloud, whole, fan,
-        only, noteOf, bend, way),
+        only, noteOf, bend, happened, way),
       stage(
-        h('div.look-seen', {}, glassPicture, moves, none),
+        h('div.look-seen', {}, glassPicture, moves, asked, none),
         h('div.look-side', {}, read, recount, found))),
     sheet(
       h('div.look-choices', {},

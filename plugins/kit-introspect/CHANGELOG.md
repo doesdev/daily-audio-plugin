@@ -1,5 +1,11 @@
 # Kit Introspect: what changed
 
+## 0.5.0 (2026-12-29)
+
+- **Changes** has a second list, **What the host asked**: every call your host made to the plugin you look at, the latest first, with how long each took and how many blocks of sound it played between them. It is there for each of our plugins from this version on.
+- Says when a host asks for sound while it is still setting a plugin up, sends more of it at once than it said it would, or is kept waiting by the plugin for nearly half a second or more.
+- A capture holds what the host asked of each of our plugins, and which host it was. None of it is yours: no names, no sound, no files.
+
 ## 0.4.2 (2026-12-28)
 
 - Fixed: in the VST3, a setting you moved while the host was running no sound, with no audio device or on a track it had put to sleep, was not saved with the project. It is now.

@@ -116,6 +116,12 @@ Each setting that was moved while you watched, from what to what, and what that 
 
 ![Changes](images/changes.png)
 
+The list at the right above it has **What the host asked** too. Your host sets a plugin up, starts it, stops it, saves it and sends it sound in blocks, and each does so in an order of its own. Here is what yours has asked of the plugin you look at, the latest first: what it was, how long the plugin took over it, and how long ago. Blocks of sound in a row are one line. When a plugin plays well and goes wrong in an export, or comes back in a project other than you left it, this is where to look, and a capture takes it along.
+
+![What the host asked](images/asked.png)
+
+The first 128 calls and the last 384 are kept. It is there for our own plugins from 29 December 2026 on, and not for those of other makers. Nothing of yours is in it: no names, no sound, no files.
+
 ## Looking closer
 
 Drag a box on any picture but Cost and Changes to see that part of it as large as the whole. The mouse wheel goes closer and further about the pointer. Over the numbers at the side it does that up and down only, and over the ones along the foot only across. Shift and the wheel go along. From the keyboard, `+` and `-` go closer and further, the arrows go along and `0` is all of it. **Whole picture** above the glass, or a double-click on it, puts it back. The numbers beside the picture get finer as you go.

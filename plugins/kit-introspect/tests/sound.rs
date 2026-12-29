@@ -8,7 +8,7 @@ mod common;
 use common::{BLOCK, Looker, RATE, Seat, plays};
 use kit::look::{Guest, GuestIs, GuestSetting, Trial, Tried};
 use kit::{Block, Info, Param, Plugin, Role, Runner, Spec, Wants};
-use kit_introspect::KitIntrospect;
+use kit_introspect::{CHANGES, KitIntrospect, VIEW};
 use kit_test::signals;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -832,6 +832,19 @@ fn a_capture_holds_all_that_was_there_and_can_be_run_again() {
         |at, sound| other.run(at, sound),
         |l| l.told("moves")["moves"][0]["did"].is_object(),
     );
+    // What its host asked is told while that is on the glass.
+    let calls = other.shared.calls();
+    calls.is_held_by("A host 12");
+    drop(calls.asked(kit::Call::Setup, &[48_000.0, 512.0, 2.0]));
+    looker.seat.set(VIEW, CHANGES as f64);
+    let export = "Set it up to write a file at 48 kHz, up to 512 samples at once";
+    plays(
+        &mut looker,
+        &mut at,
+        |at, sound| other.run(at, sound),
+        |l| l.told("asked")["calls"][0]["said"] == export,
+    );
+    assert_eq!(looker.told("asked")["host"], "A host 12");
     looker.tells(json!({ "do": "capture", "note": "Louder is louder" }));
     plays(
         &mut looker,
@@ -882,6 +895,13 @@ fn a_capture_holds_all_that_was_there_and_can_be_run_again() {
     );
     let summary = std::fs::read_to_string(dir.join("summary.md")).unwrap();
     assert!(summary.contains("- Gain: 12.00 dB (`gain`)"), "{summary}");
+    assert!(summary.contains(&format!("- {export}")), "{summary}");
+    assert_eq!(said["host"]["host"], "A host 12");
+    // And the record is there as a script, to be run again.
+    let kept = std::fs::read_to_string(dir.join("1-Louder.calls.txt")).unwrap();
+    assert_eq!(said["host"]["record"], kept);
+    let record = kit::Record::read(&kept).expect("a record");
+    assert_eq!(record.calls.last().unwrap().call, kit::Call::Setup);
 
     // One of another maker's that is held is in it as what it is, with
     // what it would save, so nobody takes it for one of ours.

@@ -10,7 +10,8 @@ import { isSound, loudest, longest, packed, stretchSaid } from './mine.js'
 import {
   POINTS, acrossOf, alike, allHarmonics, canDiffer, clamp, costSaid, dbSaid,
   heightSaid, hzAt, hzSaid, msSaid, nearestOf, nth, pointAt, reachOf,
-  shareSaid, standsSaid, stepOf, stepSaid, steps, summedDb
+  hostSaid, shareSaid, standsSaid, stepOf, stepSaid, steps, summedDb,
+  tookSaid
 } from './read.js'
 import { ALL, cut, lens, nearer, pitchTicks, slid, ticks } from './zoom.js'
 
@@ -38,6 +39,23 @@ test('readings are said in words a person uses', (assert) => {
     [nth(0), '2nd'], [nth(5), '7th']
   ]
   cases.forEach(([is, want]) => assert.is(is, want))
+})
+
+test('what the host asked is said with who asked', (assert) => {
+  const calls = []
+  const cases = [
+    [hostSaid({ host: 'A host 12', format: 'VST3', calls }),
+      'What A host 12 has asked of this VST3, the latest first'],
+    [hostSaid({ host: '', format: 'CLAP', calls }),
+      'What your host has asked of this CLAP, the latest first'],
+    [tookSaid({ took_ms: 2.14 }), 'took 2.14 ms'],
+    [tookSaid({ took_ms: 0.01 }), ''],
+    [tookSaid({ took_ms: null }), 'Not over yet'],
+    [tookSaid({ blocks: true, took_ms: 61200 }), 'for 61 s'],
+    [tookSaid({ blocks: true, took_ms: 12 }), 'for under 1 s']
+  ]
+  cases.forEach(([is, want]) => assert.is(is, want))
+  assert.true(hostSaid({ calls: null }).startsWith('Nothing is known'))
 })
 
 test('a scale holds what is on it and does not jump back', (assert) => {
@@ -441,5 +459,33 @@ test('a file that is no sound says so and is not handed over',
       const said = await tab.evaluate(
         "document.querySelector('.look-side').textContent")
       assert.true(said.includes('broken.wav could not be read as a sound'))
+    })
+  })
+
+test('what the host asked is a list of its own beside what was moved',
+  async (assert) => {
+    await onPage('changes', async ({ tab, does }) => {
+      const shown = () => tab.evaluate(`[...document
+        .querySelectorAll('.look-moves')].filter((el) => !el.hidden)
+        .map((el) => el.className)`)
+      assert.deepEqual(await shown(), ['look-moves'])
+      await picks(does, 'Settings moved', 'What the host asked')
+      assert.deepEqual(await shown(), ['look-moves look-asked'])
+    })
+    await onPage('asked', async ({ tab, does }) => {
+      const text = await tab.evaluate(
+        'document.querySelector(\'.look-asked\').textContent')
+      assert.true(text.includes('to write a file at 48 kHz'), text)
+      assert.true(/Played \d+ blocks of \d+/.test(text), text)
+      const over = await tab.evaluate(
+        'document.querySelector(\'.look-caption\').textContent')
+      assert.true(over.startsWith('What your host has asked'), over)
+      // One of another maker's says nothing of its host.
+      await does('tell', {
+        type: 'side', data: { kind: 'asked', calls: null }
+      })
+      const none = await tab.evaluate(
+        'document.querySelector(\'.look-caption\').textContent')
+      assert.true(none.startsWith('Nothing is known'), none)
     })
   })

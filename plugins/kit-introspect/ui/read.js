@@ -122,3 +122,22 @@ export const heightSaid = (v) => {
   const most = Math.abs(v)
   return `${+v.toFixed(most >= 0.1 ? 2 : most >= 0.01 ? 3 : 4)}`
 }
+
+// Over the list of what the host asked: who that is, or why there is
+// no list.
+export const hostSaid = (asked) => {
+  if (!asked) return 'Finding what the host has asked of it'
+  if (!asked.calls) {
+    return 'Nothing is known of what the host asked: it is another ' +
+      'maker\'s, or from before we kept it'
+  }
+  const who = asked.host || 'your host'
+  return `What ${who} has asked of this ${asked.format}, the latest first`
+}
+
+// How long the host waited for one, where that is any time at all.
+export const tookSaid = ({ blocks, took_ms: ms }) => {
+  if (ms === null) return 'Not over yet'
+  if (blocks) return `for ${ms < 1000 ? 'under 1' : Math.round(ms / 1000)} s`
+  return ms < 0.1 ? '' : `took ${msSaid(ms)}`
+}

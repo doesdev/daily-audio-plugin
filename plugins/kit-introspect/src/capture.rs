@@ -197,6 +197,25 @@ pub fn summary(said: &Value) -> String {
             })
             .collect(),
     );
+    let host = &said["host"];
+    let record = kit::Record::read(host["record"].as_str().unwrap_or(""));
+    section(
+        "What the host asked of it, the latest last",
+        record
+            .iter()
+            .flat_map(|record| {
+                let from = record.calls.len().saturating_sub(12);
+                let who = match record.host.is_empty() {
+                    true => "A host that gives no name".into(),
+                    false => record.host.clone(),
+                };
+                let latest = record.calls[from..].iter();
+                std::iter::once(format!("{who}, as a {}:", record.format))
+                    .chain([String::new()])
+                    .chain(latest.map(|called| format!("- {}", crate::asked::words(called))))
+            })
+            .collect(),
+    );
     let live = &said["live"];
     if live.is_object() {
         section(

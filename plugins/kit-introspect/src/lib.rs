@@ -9,6 +9,7 @@
 //! thread, by a thread of its side's that runs only while its editor
 //! is open (`watch`).
 
+mod asked;
 mod capture;
 mod ends;
 mod found;
