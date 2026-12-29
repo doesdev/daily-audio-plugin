@@ -1,5 +1,9 @@
 # Brimful: what changed
 
+## 0.5.3 (2026-12-28)
+
+- Fixed: in the VST3, a setting you moved while the host was running no sound, with no audio device or on a track it had put to sleep, was not saved with the project. It is now.
+
 ## 0.5.2 (2026-12-28)
 
 - Fair, Fine and Pristine take about a third less of the processor and sound the same. A file made with them is quicker to make.

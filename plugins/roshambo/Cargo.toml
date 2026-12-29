@@ -1,6 +1,6 @@
 [package]
 name = "roshambo"
-version = "0.5.1"
+version = "0.5.2"
 description = "A held chord that plays rock, paper, scissors with itself"
 edition.workspace = true
 license.workspace = true

@@ -2,6 +2,7 @@
 
 ## 0.8.1 (2026-12-28)
 
+- Fixed: in the VST3, a setting you moved while the host was running no sound, with no audio device or on a track it had put to sleep, was not saved with the project. It is now.
 - Fixed: double-clicking a plugin in the chain opens its editor again. It only picked it and let it go.
 - The list of plugins opens with the cursor in its search, so you can type a name straight away.
 

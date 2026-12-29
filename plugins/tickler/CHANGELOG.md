@@ -1,5 +1,9 @@
 # Tickler: what changed
 
+## 0.5.2 (2026-12-28)
+
+- Fixed: in the VST3, a setting you moved while the host was running no sound, with no audio device or on a track it had put to sleep, was not saved with the project. It is now.
+
 ## 0.5.1 (2026-12-28)
 
 - Fixed: Tickler took so much of the room a host has for making plugins that it could bring the host down from inside a chain. It takes about a quarter of what it did, for the same sound.

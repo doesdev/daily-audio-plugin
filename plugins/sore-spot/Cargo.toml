@@ -1,6 +1,6 @@
 [package]
 name = "sore-spot"
-version = "0.1.0"
+version = "0.1.1"
 description = "A valve a band, each pushed where its own notes rub"
 edition.workspace = true
 license.workspace = true

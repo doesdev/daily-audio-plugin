@@ -1,5 +1,9 @@
 # Inrush: what changed
 
+## 0.7.1 (2026-12-28)
+
+- Fixed: in the VST3, a setting you moved while the host was running no sound, with no audio device or on a track it had put to sleep, was not saved with the project. It is now.
+
 ## 0.7.0 (2026-12-28)
 
 - The other sounds in a file's folder are a press away: press **Sound**, then the arrows at **In its folder**, to play the one before or after it.
