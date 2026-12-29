@@ -31,6 +31,7 @@
 //! 2026.
 
 use crate::bands::Fft;
+use std::ops::Range;
 
 /// The turns a frame is given, and how many of the last of them hold
 /// it between the samples.
@@ -61,15 +62,13 @@ impl Depth {
     }
 }
 
-/// How many times the rate a frame is held at between the samples,
-/// and how many times over it is clipped there and brought back each
-/// turn. The bringing back lets a little through again, and twice
-/// over leaves less of it (0.07 dB over on the owner's mix, where
-/// once leaves 0.27), but the ceiling after takes either, the two
-/// are 62 dB apart once it has, and twice costs most of half as much
-/// again, which matters to whoever plays it.
+/// How many times the rate a frame is held at between the samples. It
+/// is clipped there and brought back once each turn. The bringing back
+/// lets a little through again, and twice over leaves less of it (0.07
+/// dB over on the owner's mix, where once leaves 0.27), but the ceiling
+/// after takes either, the two are 62 dB apart once it has, and twice
+/// costs most of half as much again, which matters to whoever plays it.
 const FINER: usize = 4;
-const PASSES: usize = 1;
 
 /// A frame with nothing over this much of the ceiling is let by as it
 /// is. Under the ceiling by the sample a frame can still stand over
@@ -106,7 +105,10 @@ pub struct LeastChange {
     between: bool,
     ceiling: f64,
     small: Fft,
-    large: Fft,
+    // How far each part of the spectrum turns from one of the `FINER`
+    // samples in the place of each of the frame's to the next, as
+    // cosines and sines, for each of them but the first.
+    turning: [[Vec<f64>; 2]; FINER - 1],
     window: Vec<f64>,
     // The last frame's worth of each side as it came in, and what is
     // owed out: both are rings of the frame's length.
@@ -114,19 +116,24 @@ pub struct LeastChange {
     owed: [Vec<f64>; 2],
     at: usize,
     // The frame being solved, as left and right: where it is, where
-    // it was a turn ago, and the point the next turn starts from.
+    // it was a turn ago, and the point the next turn starts from. In
+    // the late turns each is its spectrum instead, middle and side in
+    // one as `aim` has them, and `stepped` is what a turn is to clip.
     now: [Vec<f64>; 2],
     was: [Vec<f64>; 2],
     lean: [Vec<f64>; 2],
+    stepped: [Vec<f64>; 2],
     // The frame's own spectrum as middle (real part) and side, the
-    // weights for each, and room to work in at both sizes.
+    // weights for each, and room to work in.
     aim: [Vec<f64>; 2],
     weigh: [Vec<f64>; 2],
-    sums: Vec<f64>,
+    sums: [Vec<f64>; 2],
     // The same of the power's logarithm, for how like a tone a stretch
     // is, and how many dB less a tone is taken to hide.
-    logs: Vec<f64>,
+    logs: [Vec<f64>; 2],
     tone: f64,
+    // The same for the frame in hand, which keeps what it was begun at.
+    hides: f64,
     re: Vec<f64>,
     im: Vec<f64>,
     solved: u32,
@@ -134,7 +141,7 @@ pub struct LeastChange {
     // laid, and its turns are taken a few a sample till then. Which
     // turn it is on (`TURNS` when it is done), how far into that turn,
     // the momentum's pace, and how much work the samples since have
-    // paid for and not yet had.
+    // paid for and not yet had. `share` is what each sample pays.
     spread: bool,
     // The depth asked for, and the turns of the frame in hand, which
     // keeps the depth it was begun at.
@@ -142,20 +149,37 @@ pub struct LeastChange {
     turns: usize,
     late: usize,
     waiting: bool,
+    // Which piece of `OPENING` is next, and the most any weight has come
+    // to so far.
+    opened: usize,
+    most: f64,
     turn: usize,
     stage: usize,
     pace: f64,
     credit: f64,
+    share: f64,
     worked: u32,
 }
 
 // What each piece of a frame's work costs, in transforms of the
-// frame's length: its spectrum; a step down the slope, there and back;
-// and one clip at `FINER` times the rate, two transforms there and
-// back at each length, the longer counted as five.
-const AIM: u32 = 1;
+// frame's length: one for its spectrum, and one for each piece its
+// weights are found in where tones count (`opening`); a step down the
+// slope, there and back, or in the late turns its sums alone, counted
+// as one; the late turns begun and ended; and one of the `FINER` clips
+// of a late turn, there and back.
 const SLOPE: u32 = 2;
-const PASS: u32 = 12;
+const SLOPE_LATE: u32 = 1;
+const INTO: u32 = 2;
+const OUT_OF: u32 = 1;
+const CLIP: u32 = 2;
+
+// The pieces a frame is opened in: its spectrum; the running sums of
+// the middle's and of the side's; the weights of each, a quarter at a
+// time; and all of them set on one scale. The weights take a logarithm
+// or a power for each part of the spectrum, which done at once is most
+// of a small buffer's time at 96 kHz.
+const QUARTERS: usize = 4;
+const OPENING: usize = 1 + 2 + 2 * QUARTERS + 1;
 
 impl LeastChange {
     /// `between`: hold what stands between the samples as well.
@@ -170,7 +194,11 @@ impl LeastChange {
             between,
             ceiling: 1.0,
             small: Fft::new(size),
-            large: Fft::new(size * FINER),
+            turning: std::array::from_fn(|m| {
+                let by = std::f64::consts::TAU * (m + 1) as f64 / (FINER * size) as f64;
+                let of = |f: fn(f64) -> f64| (0..=size / 2).map(|k| f(by * k as f64)).collect();
+                [of(f64::cos), of(f64::sin)]
+            }),
             window,
             kept: zeros(size),
             owed: zeros(size),
@@ -178,23 +206,28 @@ impl LeastChange {
             now: zeros(size),
             was: zeros(size),
             lean: zeros(size),
+            stepped: zeros(size),
             aim: zeros(size),
             weigh: zeros(size),
-            sums: vec![0.0; size / 2 + 2],
-            logs: vec![0.0; size / 2 + 2],
+            sums: zeros(size / 2 + 2),
+            logs: zeros(size / 2 + 2),
             tone: 0.0,
-            re: vec![0.0; size * FINER],
-            im: vec![0.0; size * FINER],
+            hides: 0.0,
+            re: vec![0.0; size],
+            im: vec![0.0; size],
             solved: 0,
             spread: false,
             depth: Depth::Pristine,
             turns: TURNS,
             late: LATE,
             waiting: false,
+            opened: OPENING,
+            most: 0.0,
             turn: TURNS,
             stage: 0,
             pace: 1.0,
             credit: 0.0,
+            share: 0.0,
             worked: 0,
         }
     }
@@ -217,8 +250,7 @@ impl LeastChange {
     }
 
     /// The work done since the last `reset`, in transforms of the
-    /// frame's length (one of four times the length counts as five):
-    /// for the tests, and for a plugin to say what it costs.
+    /// frame's length: for the tests, and for a plugin to say what it costs.
     pub fn worked(&self) -> u32 {
         self.worked
     }
@@ -265,13 +297,28 @@ impl LeastChange {
         // Spread, each sample pays for its share of the frame in hand,
         // and a tenth over so the frame is done before it is wanted.
         if self.turn < self.turns {
-            let whole = AIM + SLOPE * self.turns as u32 + PASS * (PASSES * self.late) as u32;
-            self.credit += 1.1 * whole as f64 / (self.size / 2) as f64;
+            self.credit += self.share;
             while self.turn < self.turns && self.credit > 0.0 {
                 self.credit -= self.step() as f64;
             }
         }
         out
+    }
+
+    // What a piece of the opening costs. Weighed by loudness alone there
+    // are no logarithms nor powers in it, and past the spectrum it is
+    // next to nothing.
+    fn opening(&self, piece: usize) -> u32 {
+        u32::from(piece == 0 || self.hides > 0.0)
+    }
+
+    // What the frame in hand costs in all.
+    fn whole(&self) -> u32 {
+        let late = if self.between { self.late as u32 } else { 0 };
+        let early = self.turns as u32 - late;
+        let ends = if late > 0 { INTO + OUT_OF } else { 0 };
+        let opening = (0..OPENING).map(|piece| self.opening(piece)).sum::<u32>();
+        opening + SLOPE * early + ends + (SLOPE_LATE + CLIP * FINER as u32) * late
     }
 
     // A frame has just been completed. All at once: it is solved if
@@ -287,7 +334,7 @@ impl LeastChange {
         let mut top = 0.0f64;
         for side in 0..2 {
             for n in 0..size {
-                let v = self.kept[side][(at + n) % size];
+                let v = self.kept[side][(at + n) & (size - 1)];
                 self.now[side][n] = v;
                 top = top.max(v.abs());
             }
@@ -312,7 +359,7 @@ impl LeastChange {
         let (size, at) = (self.size, self.at);
         for side in 0..2 {
             for n in 0..size {
-                self.owed[side][(at + n) % size] += self.window[n] * self.now[side][n];
+                self.owed[side][(at + n) & (size - 1)] += self.window[n] * self.now[side][n];
             }
         }
     }
@@ -324,17 +371,10 @@ impl LeastChange {
     // the way it was going (Nesterov's momentum), which is what makes
     // a hundred enough.
     fn begin(&mut self) {
-        let (size, ceiling) = (self.size, self.ceiling);
-        self.aim_and_weights();
-        self.worked += AIM;
-        for side in 0..2 {
-            for n in 0..size {
-                let v = self.now[side][n].clamp(-ceiling, ceiling);
-                (self.now[side][n], self.was[side][n], self.lean[side][n]) = (v, v, v);
-            }
-        }
         (self.turns, self.late) = self.depth.turns();
         (self.turn, self.stage, self.pace) = (0, 0, 1.0);
+        (self.opened, self.most, self.hides) = (0, 0.0, self.tone);
+        self.share = 1.1 * self.whole() as f64 / (self.size / 2) as f64;
     }
 
     fn finish(&mut self) {
@@ -343,48 +383,155 @@ impl LeastChange {
         }
     }
 
-    // The next piece of the frame's work, and what it cost: a step
-    // down the slope, or one clip between the samples of a late turn.
+    // The next piece of the frame's work, and what it cost: a piece of
+    // its opening, a step down the slope, or one of the clips of a late
+    // turn.
     fn step(&mut self) -> u32 {
-        let (size, ceiling) = (self.size, self.ceiling);
+        if self.opened < OPENING {
+            let cost = self.opening(self.opened);
+            self.open(self.opened);
+            self.opened += 1;
+            self.worked += cost;
+            return cost;
+        }
         let late = self.between && self.turn >= self.turns - self.late;
-        let cost = match self.stage {
-            0 => {
-                self.slope();
-                // `re` and `im` now hold the slope for left and right.
-                for n in 0..size {
-                    (self.was[0][n], self.was[1][n]) = (self.now[0][n], self.now[1][n]);
-                    self.now[0][n] = self.lean[0][n] - self.re[n];
-                    self.now[1][n] = self.lean[1][n] - self.im[n];
-                }
-                if !late {
-                    self.now
-                        .iter_mut()
-                        .flatten()
-                        .for_each(|v| *v = v.clamp(-ceiling, ceiling));
-                }
-                SLOPE
+        let mut cost = 0;
+        match (late, self.stage) {
+            (false, _) => {
+                cost += SLOPE;
+                self.turn_early();
             }
-            _ => {
-                self.hold_between();
-                PASS
+            (true, 0) => {
+                if self.turn == self.turns - self.late {
+                    self.enter_the_spectrum();
+                    cost += INTO;
+                }
+                self.step_in_the_spectrum();
+                cost += SLOPE_LATE;
             }
-        };
+            (true, stage) => {
+                self.clip_between(stage - 1);
+                cost += CLIP;
+            }
+        }
         self.stage += 1;
-        if self.stage > if late { PASSES } else { 0 } {
-            let next = (1.0 + (1.0 + 4.0 * self.pace * self.pace).sqrt()) / 2.0;
-            let carry = (self.pace - 1.0) / next;
-            self.pace = next;
-            for side in 0..2 {
-                for n in 0..size {
-                    let (now, was) = (self.now[side][n], self.was[side][n]);
-                    self.lean[side][n] = now + carry * (now - was);
-                }
+        if self.stage > if late { FINER } else { 0 } {
+            self.carry_on();
+            if late && self.turn == self.turns {
+                self.leave_the_spectrum();
+                cost += OUT_OF;
             }
-            (self.turn, self.stage) = (self.turn + 1, 0);
         }
         self.worked += cost;
         cost
+    }
+
+    // The turn is done: the next starts a little past it.
+    fn carry_on(&mut self) {
+        let next = (1.0 + (1.0 + 4.0 * self.pace * self.pace).sqrt()) / 2.0;
+        let carry = (self.pace - 1.0) / next;
+        self.pace = next;
+        for part in 0..2 {
+            for n in 0..self.size {
+                let (now, was) = (self.now[part][n], self.was[part][n]);
+                self.lean[part][n] = now + carry * (now - was);
+            }
+        }
+        (self.turn, self.stage) = (self.turn + 1, 0);
+    }
+
+    fn turn_early(&mut self) {
+        let ceiling = self.ceiling;
+        self.slope();
+        // `re` and `im` now hold the slope for left and right.
+        for n in 0..self.size {
+            (self.was[0][n], self.was[1][n]) = (self.now[0][n], self.now[1][n]);
+            self.now[0][n] = (self.lean[0][n] - self.re[n]).clamp(-ceiling, ceiling);
+            self.now[1][n] = (self.lean[1][n] - self.im[n]).clamp(-ceiling, ceiling);
+        }
+    }
+
+    // A late turn needs the sound itself only to clip it, and that at
+    // `FINER` times the rate. Everything else in it is sums, which come
+    // to the same in the spectrum, so that is where the late turns
+    // stay: nothing goes there and back but what is clipped.
+    fn enter_the_spectrum(&mut self) {
+        for held in [&mut self.now, &mut self.lean] {
+            let [first, second] = held;
+            for (l, r) in first.iter_mut().zip(second.iter_mut()) {
+                (*l, *r) = ((*l + *r) * 0.5, (*l - *r) * 0.5);
+            }
+            self.small.run(first, second, false);
+        }
+    }
+
+    fn leave_the_spectrum(&mut self) {
+        let [first, second] = &mut self.now;
+        self.small.run(first, second, true);
+        let scale = 1.0 / self.size as f64;
+        for (m, s) in first.iter_mut().zip(second.iter_mut()) {
+            (*m, *s) = ((*m + *s) * scale, (*m - *s) * scale);
+        }
+    }
+
+    // The step down the slope from `lean`, left in `stepped`.
+    fn step_in_the_spectrum(&mut self) {
+        let size = self.size;
+        self.re.copy_from_slice(&self.lean[0]);
+        self.im.copy_from_slice(&self.lean[1]);
+        self.weigh_the_change();
+        for n in 0..size {
+            self.stepped[0][n] = self.lean[0][n] - 0.5 * self.re[n];
+            self.stepped[1][n] = self.lean[1][n] - 0.5 * self.im[n];
+        }
+        for part in 0..2 {
+            self.was[part].copy_from_slice(&self.now[part]);
+            self.now[part].fill(0.0);
+        }
+    }
+
+    // One in `FINER` of the samples of `stepped` at `FINER` times the
+    // rate, clipped, and its share of the spectrum put back in `now`.
+    //
+    // A frame's spectrum at that rate is all nothing but for the
+    // frame's own part of it, so the samples that stand `which` places
+    // after each of the frame's own are a transform of the frame's
+    // length, of its spectrum turned by how far each part of it goes in
+    // that time. And of the clipped sound only the same part is kept,
+    // which is each of those turned back and added up.
+    fn clip_between(&mut self, which: usize) {
+        let (size, half, ceiling) = (self.size, self.size / 2, self.ceiling);
+        let (from, to) = (&self.stepped, &mut self.now);
+        let (re, im) = (&mut self.re[..size], &mut self.im[..size]);
+        re.copy_from_slice(&from[0]);
+        im.copy_from_slice(&from[1]);
+        // The part at half the rate is shared between the two ends of
+        // the wider spectrum, which turn opposite ways.
+        let mut shared = 1.0;
+        if which > 0 {
+            let [cos, sin] = &self.turning[which - 1];
+            shared = cos[half];
+            turned(re, im, cos, sin, 1.0);
+            (re[half], im[half]) = (from[0][half] * shared, from[1][half] * shared);
+        }
+        self.small.run(re, im, true);
+        let scale = 1.0 / size as f64;
+        for (m, s) in re.iter_mut().zip(im.iter_mut()) {
+            let l = ((*m + *s) * scale).clamp(-ceiling, ceiling);
+            let r = ((*m - *s) * scale).clamp(-ceiling, ceiling);
+            (*m, *s) = ((l + r) * 0.5, (l - r) * 0.5);
+        }
+        self.small.run(re, im, false);
+        let (nr, ni) = (re[half] * 2.0 * shared, im[half] * 2.0 * shared);
+        if which > 0 {
+            let [cos, sin] = &self.turning[which - 1];
+            turned(re, im, cos, sin, -1.0);
+        }
+        (re[half], im[half]) = (nr, ni);
+        let scale = 1.0 / FINER as f64;
+        for (to, of) in to.iter_mut().zip([re, im]) {
+            to.iter_mut().zip(of).for_each(|(t, v)| *t += *v * scale);
+        }
     }
 
     // The frame's spectrum as middle and side, kept as the aim, and
@@ -395,78 +542,120 @@ impl LeastChange {
     // Middle goes in as the real part and side as the imaginary, so
     // one transform does both: at each part of the spectrum the two
     // are told apart by it and its mirror.
-    fn aim_and_weights(&mut self) {
-        let (size, half) = (self.size, self.size / 2);
+    fn open(&mut self, piece: usize) {
+        let half = self.size / 2;
+        match piece {
+            0 => self.aim(),
+            1 | 2 => self.add_up(piece - 1),
+            _ if piece + 1 < OPENING => {
+                let (which, quarter) = ((piece - 3) / QUARTERS, (piece - 3) % QUARTERS);
+                let all = half + 1;
+                let part = all * quarter / QUARTERS..all * (quarter + 1) / QUARTERS;
+                self.weigh_up(which, part);
+            }
+            _ => self.on_one_scale(),
+        }
+    }
+
+    fn aim(&mut self) {
+        let (size, ceiling) = (self.size, self.ceiling);
         for n in 0..size {
             let (l, r) = (self.now[0][n], self.now[1][n]);
             (self.re[n], self.im[n]) = ((l + r) * 0.5, (l - r) * 0.5);
         }
         self.small.run(&mut self.re, &mut self.im, false);
-        self.aim[0][..size].copy_from_slice(&self.re[..size]);
-        self.aim[1][..size].copy_from_slice(&self.im[..size]);
-        let mut least = f64::INFINITY;
-        let mut most = 0.0f64;
-        for which in 0..2 {
-            // Running sums of the power, so any stretch is a difference.
-            self.sums[0] = 0.0;
-            for k in 0..=half {
-                let (a, b) = (self.re[k], self.im[k]);
-                let (c, d) = (self.re[(size - k) % size], self.im[(size - k) % size]);
-                let power = match which {
-                    0 => ((a + c).powi(2) + (b - d).powi(2)) * 0.25,
-                    _ => ((a - c).powi(2) + (b + d).powi(2)) * 0.25,
-                };
-                self.sums[k + 1] = self.sums[k] + power;
-                if self.tone > 0.0 {
-                    self.logs[k + 1] = self.logs[k] + (power + 1e-300).ln();
-                }
-            }
-            for k in 0..=half {
-                let from = (k as f64 / SPREAD) as usize;
-                let to = ((k as f64 * SPREAD) as usize + 2).min(half + 1);
-                let mean = (self.sums[to] - self.sums[from]) / (to - from) as f64;
-                most = most.max(mean);
-                // How like a tone the stretch is: how far its
-                // geometric mean lies under its mean. As much of
-                // `tone` as it is like one comes off what it is
-                // credited with hiding.
-                self.weigh[which][k] = match self.tone > 0.0 {
-                    false => mean,
-                    true => {
-                        let middle = ((self.logs[to] - self.logs[from]) / (to - from) as f64).exp();
-                        let under = -10.0 * (middle / mean.max(1e-300)).max(1e-30).log10();
-                        let like = (under / ALL_TONE).clamp(0.0, 1.0);
-                        mean * 10f64.powf(-self.tone * like / 10.0)
-                    }
-                };
+        self.aim[0].copy_from_slice(&self.re);
+        self.aim[1].copy_from_slice(&self.im);
+        for side in 0..2 {
+            for n in 0..size {
+                let v = self.now[side][n].clamp(-ceiling, ceiling);
+                (self.now[side][n], self.was[side][n], self.lean[side][n]) = (v, v, v);
             }
         }
-        let floor = (most * SPAN).max(f64::MIN_POSITIVE);
+    }
+
+    // Running sums of the power, so any stretch is a difference.
+    fn add_up(&mut self, which: usize) {
+        let (size, half) = (self.size, self.size / 2);
+        let (sums, logs) = (&mut self.sums[which], &mut self.logs[which]);
+        for k in 0..=half {
+            let (a, b) = (self.re[k], self.im[k]);
+            let (c, d) = (self.re[(size - k) % size], self.im[(size - k) % size]);
+            let power = match which {
+                0 => ((a + c).powi(2) + (b - d).powi(2)) * 0.25,
+                _ => ((a - c).powi(2) + (b + d).powi(2)) * 0.25,
+            };
+            sums[k + 1] = sums[k] + power;
+            if self.hides > 0.0 {
+                logs[k + 1] = logs[k] + (power + 1e-300).ln();
+            }
+        }
+    }
+
+    fn weigh_up(&mut self, which: usize, part: Range<usize>) {
+        let half = self.size / 2;
+        let (sums, logs) = (&self.sums[which], &self.logs[which]);
+        for k in part {
+            let from = (k as f64 / SPREAD) as usize;
+            let to = ((k as f64 * SPREAD) as usize + 2).min(half + 1);
+            let mean = (sums[to] - sums[from]) / (to - from) as f64;
+            self.most = self.most.max(mean);
+            // How like a tone the stretch is: how far its geometric mean
+            // lies under its mean. As much of `tone` as it is like one
+            // comes off what it is credited with hiding.
+            self.weigh[which][k] = match self.hides > 0.0 {
+                false => mean,
+                true => {
+                    let middle = ((logs[to] - logs[from]) / (to - from) as f64).exp();
+                    let under = -10.0 * (middle / mean.max(1e-300)).max(1e-30).log10();
+                    let like = (under / ALL_TONE).clamp(0.0, 1.0);
+                    mean * 10f64.powf(-self.hides * like / 10.0)
+                }
+            };
+        }
+    }
+
+    fn on_one_scale(&mut self) {
+        let half = self.size / 2;
+        let floor = (self.most * SPAN).max(f64::MIN_POSITIVE);
+        let mut least = f64::INFINITY;
+        // The upper halves are not read.
         for weigh in &mut self.weigh {
             for held in &mut weigh[..=half] {
                 *held = held.max(floor);
                 least = least.min(*held);
             }
         }
-        self.weigh
-            .iter_mut()
-            .flatten()
-            .take(2 * size)
-            .for_each(|w| *w = least / *w);
-        // `take` over the flattened pair covers both in full; the
-        // upper halves are not read.
+        for weigh in &mut self.weigh {
+            weigh[..=half].iter_mut().for_each(|w| *w = least / *w);
+        }
     }
 
     // The slope of the weighed change at `lean`, left as left in `re`
     // and right in `im`: how far `lean` is from the aim, as middle and
     // side, each part weighed, and turned back into left and right.
     fn slope(&mut self) {
-        let (size, half) = (self.size, self.size / 2);
+        let size = self.size;
         for n in 0..size {
             let (l, r) = (self.lean[0][n], self.lean[1][n]);
             (self.re[n], self.im[n]) = ((l + r) * 0.5, (l - r) * 0.5);
         }
         self.small.run(&mut self.re, &mut self.im, false);
+        self.weigh_the_change();
+        self.small.run(&mut self.re, &mut self.im, true);
+        // Back to left and right, and half a step: the turn to middle
+        // and side and back doubles the slope.
+        let scale = 0.5 / size as f64;
+        for n in 0..size {
+            let (m, s) = (self.re[n] * scale, self.im[n] * scale);
+            (self.re[n], self.im[n]) = (m + s, m - s);
+        }
+    }
+
+    // How far the spectrum in `re` and `im` is from the aim, as middle
+    // and side, each part weighed, left where it was.
+    fn weigh_the_change(&mut self) {
+        let (size, half) = (self.size, self.size / 2);
         for k in 0..=half {
             let j = (size - k) % size;
             let (a, b) = (self.re[k] - self.aim[0][k], self.im[k] - self.aim[1][k]);
@@ -479,59 +668,23 @@ impl LeastChange {
             (self.re[k], self.im[k]) = (mr - si, mi + sr);
             (self.re[j], self.im[j]) = (mr + si, sr - mi);
         }
-        self.small.run(&mut self.re, &mut self.im, true);
-        // Back to left and right, and half a step: the turn to middle
-        // and side and back doubles the slope.
-        let scale = 0.5 / size as f64;
-        for n in 0..size {
-            let (m, s) = (self.re[n] * scale, self.im[n] * scale);
-            (self.re[n], self.im[n]) = (m + s, m - s);
-        }
     }
+}
 
-    // `now` clipped once at `FINER` times the rate and brought back, so
-    // what stands between its samples is under the ceiling too, but
-    // for what the bringing back lets through. Left goes as the real
-    // part and right as the imaginary: clipping each is clipping both.
-    fn hold_between(&mut self) {
-        let (size, half, ceiling) = (self.size, self.size / 2, self.ceiling);
-        let wide = size * FINER;
-        {
-            self.re[..size].copy_from_slice(&self.now[0]);
-            self.im[..size].copy_from_slice(&self.now[1]);
-            self.small.run(&mut self.re, &mut self.im, false);
-            // The upper half of the spectrum goes to the top of the
-            // wider one, the part at half the rate shared between
-            // the two, and nothing between.
-            for k in 1..half {
-                (self.re[wide - k], self.im[wide - k]) = (self.re[size - k], self.im[size - k]);
-            }
-            let (nr, ni) = (self.re[half] * 0.5, self.im[half] * 0.5);
-            self.re[half..=wide - half].fill(0.0);
-            self.im[half..=wide - half].fill(0.0);
-            (self.re[half], self.im[half]) = (nr, ni);
-            (self.re[wide - half], self.im[wide - half]) = (nr, ni);
-            self.large.run(&mut self.re, &mut self.im, true);
-            let scale = 1.0 / size as f64;
-            for n in 0..wide {
-                self.re[n] = (self.re[n] * scale).clamp(-ceiling, ceiling);
-                self.im[n] = (self.im[n] * scale).clamp(-ceiling, ceiling);
-            }
-            self.large.run(&mut self.re, &mut self.im, false);
-            let (nr, ni) = (
-                self.re[half] + self.re[wide - half],
-                self.im[half] + self.im[wide - half],
-            );
-            for k in 1..half {
-                (self.re[size - k], self.im[size - k]) = (self.re[wide - k], self.im[wide - k]);
-            }
-            (self.re[half], self.im[half]) = (nr, ni);
-            self.small.run(&mut self.re, &mut self.im, true);
-            let scale = 1.0 / (FINER * size) as f64;
-            for n in 0..size {
-                (self.now[0][n], self.now[1][n]) = (self.re[n] * scale, self.im[n] * scale);
-            }
-        }
+// Each part of a spectrum turned by its own cosine and sine, the upper
+// half, which is the pitches under nought, the other way; the part at
+// half the rate is let be. `way` is one to turn it and less one to turn
+// it back.
+fn turned(re: &mut [f64], im: &mut [f64], cos: &[f64], sin: &[f64], way: f64) {
+    let half = re.len() / 2;
+    let ((low_re, high_re), (low_im, high_im)) = (re.split_at_mut(half), im.split_at_mut(half));
+    let by = cos[1..half].iter().zip(&sin[1..half]);
+    let low = low_re[1..].iter_mut().zip(&mut low_im[1..]);
+    let high = high_re[1..].iter_mut().zip(&mut high_im[1..]).rev();
+    for (((c, s), (a, b)), (x, y)) in by.zip(low).zip(high) {
+        let s = s * way;
+        (*a, *b) = (*a * c - *b * s, *a * s + *b * c);
+        (*x, *y) = (*x * c + *y * s, *y * c - *x * s);
     }
 }
 
@@ -609,6 +762,100 @@ mod tests {
             im += v * turn.sin();
         }
         (re * re + im * im) / (x.len() as f64).powi(2)
+    }
+
+    // The late turns as they were first written, which is how the sums
+    // read on paper: each goes there and back for its slope, and again
+    // for a clip of the whole frame at `FINER` times the rate.
+    // `now` clipped once at `FINER` times the rate and brought back, so
+    // what stands between its samples is under the ceiling too, but
+    // for what the bringing back lets through. Left goes as the real
+    // part and right as the imaginary: clipping each is clipping both.
+    fn hold_between(least: &mut LeastChange, large: &Fft, re: &mut [f64], im: &mut [f64]) {
+        let (size, half, ceiling) = (least.size, least.size / 2, least.ceiling);
+        let wide = size * FINER;
+        {
+            re[..size].copy_from_slice(&least.now[0]);
+            im[..size].copy_from_slice(&least.now[1]);
+            least.small.run(re, im, false);
+            // The upper half of the spectrum goes to the top of the
+            // wider one, the part at half the rate shared between
+            // the two, and nothing between.
+            for k in 1..half {
+                (re[wide - k], im[wide - k]) = (re[size - k], im[size - k]);
+            }
+            let (nr, ni) = (re[half] * 0.5, im[half] * 0.5);
+            re[half..=wide - half].fill(0.0);
+            im[half..=wide - half].fill(0.0);
+            (re[half], im[half]) = (nr, ni);
+            (re[wide - half], im[wide - half]) = (nr, ni);
+            large.run(re, im, true);
+            let scale = 1.0 / size as f64;
+            for n in 0..wide {
+                re[n] = (re[n] * scale).clamp(-ceiling, ceiling);
+                im[n] = (im[n] * scale).clamp(-ceiling, ceiling);
+            }
+            large.run(re, im, false);
+            let (nr, ni) = (re[half] + re[wide - half], im[half] + im[wide - half]);
+            for k in 1..half {
+                (re[size - k], im[size - k]) = (re[wide - k], im[wide - k]);
+            }
+            (re[half], im[half]) = (nr, ni);
+            least.small.run(re, im, true);
+            let scale = 1.0 / (FINER * size) as f64;
+            for n in 0..size {
+                (least.now[0][n], least.now[1][n]) = (re[n] * scale, im[n] * scale);
+            }
+        }
+    }
+
+    fn turn_plainly(least: &mut LeastChange, large: &Fft, re: &mut [f64], im: &mut [f64]) {
+        least.slope();
+        for n in 0..least.size {
+            (least.was[0][n], least.was[1][n]) = (least.now[0][n], least.now[1][n]);
+            least.now[0][n] = least.lean[0][n] - least.re[n];
+            least.now[1][n] = least.lean[1][n] - least.im[n];
+        }
+        hold_between(least, large, re, im);
+        least.carry_on();
+    }
+
+    // The way the late turns are taken is a matter of cost and of
+    // nothing else: what comes out is what came out before.
+    #[test]
+    fn the_late_turns_kept_in_the_spectrum_come_to_what_they_do_out_of_it() {
+        for (rate, over) in [(48_000.0, 2.0), (48_000.0, 5.0), (96_000.0, 2.0)] {
+            for tone in [0.0, TONE] {
+                let (mut kept, mut plain) =
+                    (LeastChange::new(rate, true), LeastChange::new(rate, true));
+                let size = kept.size;
+                let x = mix(rate, 0.5, over);
+                for least in [&mut kept, &mut plain] {
+                    least.set_tone(tone);
+                    for side in 0..2 {
+                        for (n, v) in least.now[side].iter_mut().enumerate() {
+                            *v = [x[n].0, x[n].1][side] as f64;
+                        }
+                    }
+                    least.begin();
+                }
+                kept.finish();
+                let large = Fft::new(size * FINER);
+                let (mut re, mut im) = (vec![0.0; size * FINER], vec![0.0; size * FINER]);
+                while plain.turn < plain.turns - plain.late {
+                    plain.step();
+                }
+                while plain.turn < plain.turns {
+                    turn_plainly(&mut plain, &large, &mut re, &mut im);
+                }
+                let off = (0..2).flat_map(|side| {
+                    let pairs = kept.now[side].iter().zip(&plain.now[side]);
+                    pairs.map(|(a, b)| (a - b).abs())
+                });
+                let off = off.fold(0.0f64, f64::max);
+                assert!(off < 1e-12, "{rate} Hz, {over} over, tone {tone}: {off:e}");
+            }
+        }
     }
 
     #[test]
@@ -834,12 +1081,14 @@ mod tests {
 
     #[test]
     fn spread_for_playing_it_gives_the_same_sound_to_the_last_bit_half_a_frame_later() {
-        for rate in [48_000.0, 96_000.0] {
+        for (rate, tone) in [(48_000.0, 0.0), (96_000.0, 0.0), (48_000.0, TONE)] {
             let x = mix(rate, 1.5, 2.0);
             let (mut whole, mut spread) = (
                 LeastChange::new(rate, true),
                 LeastChange::spread(rate, true),
             );
+            whole.set_tone(tone);
+            spread.set_tone(tone);
             assert_eq!(spread.delay(), whole.delay() * 3 / 2);
             let (a, b) = (through(&mut whole, &x), through(&mut spread, &x));
             assert!(whole.solved() > 0);
@@ -873,8 +1122,8 @@ mod tests {
         let (at_once, eased) = (most(&mut whole), most(&mut spread));
         // The work is counted in transforms of the frame's length; a
         // frame is some hundreds of them.
-        assert!(at_once > 500, "{at_once}");
-        assert!(eased <= 16, "{eased} in one sample");
+        assert!(at_once > 400, "{at_once}");
+        assert!(eased <= 6, "{eased} in one sample");
         // The same work in all, but for the frame still in hand.
         assert!(whole.worked() - spread.worked() < 1200);
     }

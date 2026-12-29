@@ -26,6 +26,10 @@
 //! in sound pressure, so the quietest the ear can hear is taken as a
 //! fixed floor far under full scale.
 //!
+//! It has been held to one measure that was fitted to listeners, HAAQI,
+//! on six hundred damaged sounds (`docs/limiter.md`, "Held to a
+//! leader's measure"). `loudness` came of that, and goes with it best.
+//!
 //! It is a tool for tests: it makes room as it goes.
 
 use std::f64::consts::PI;
@@ -53,6 +57,23 @@ pub struct Heard {
     /// that is carried. The same clip of the bass alone is not, and
     /// nor is anything that is there all the time.
     pub carried_db: f64,
+    /// How much of the loudness is damage: in each moment, how loud
+    /// what is new is over what hides it, against how loud the sound
+    /// is, both added up over the bands as the ear adds loudness and
+    /// not as power adds. Nought is none. Of the five it is the one
+    /// that goes best with a measure fitted to listeners
+    /// (`docs/limiter.md`, "Held to a leader's measure").
+    pub loudness: f64,
+}
+
+// How loudness grows with power well over the threshold, in one of the
+// ear's bands (Zwicker and Fastl, `Psychoacoustics`): twice as loud for
+// ten decibels when the bands are added up.
+const GROWS: f64 = 0.23;
+
+// The loudness of `power`, in thresholds.
+fn loudness_of(power: f64) -> f64 {
+    (1.0 + power).powf(GROWS) - 1.0
 }
 
 fn fft(re: &mut [f64], im: &mut [f64], back: bool) {
@@ -250,6 +271,7 @@ pub fn heard(rate: f32, before: &[f32], after: &[f32]) -> Heard {
     let floor = 1e-8 * (size as f64 / 4.0).powi(2);
     let (mut re, mut im) = (vec![0.0; size], vec![0.0; size]);
     let (mut held, mut sum, mut frames, mut disturbed) = (vec![0.0f64; bands], 0.0, 0usize, 0usize);
+    let mut loudness = 0.0;
     let powers = |re: &[f64], im: &[f64]| -> Vec<f64> {
         (0..bands)
             .map(|b| {
@@ -284,16 +306,19 @@ pub fn heard(rate: f32, before: &[f32], after: &[f32]) -> Heard {
             mask[b] += reach;
             reach = (reach + sound[b]) * down;
         }
-        let (mut over, mut worst) = (0.0, 0.0f64);
+        let (mut over, mut worst, mut loud) = (0.0, 0.0f64, 0.0);
         for b in 0..bands {
             held[b] = (mask[b] * margin).max(held[b] * lets_go);
             let ratio = added[b] / (held[b] + floor);
             over += ratio / bands as f64;
             worst = worst.max(ratio);
+            loud += loudness_of(ratio);
         }
         // Only where there is something to hear at all.
         if sound.iter().sum::<f64>() > 100.0 * floor {
             sum += over;
+            let own: f64 = sound.iter().map(|s| loudness_of(s / floor)).sum();
+            loudness += loud / (own + 1.0);
             frames += 1;
             if worst >= 10f64.powf(0.15) {
                 disturbed += 1;
@@ -308,6 +333,7 @@ pub fn heard(rate: f32, before: &[f32], after: &[f32]) -> Heard {
         disturbed: disturbed as f64 / frames,
         new_db: 10.0 * (total_new / total.max(1e-300)).max(1e-30).log10(),
         carried_db: carried(&kept, bands),
+        loudness: loudness / frames,
     }
 }
 
@@ -425,6 +451,7 @@ mod tests {
         let got = heard(RATE, &sound, &sound);
         assert!(got.over_mask_db <= -45.0, "{got:?}");
         assert_eq!(got.disturbed, 0.0);
+        assert!(got.loudness < 1e-4, "{got:?}");
     }
 
     #[test]
@@ -481,16 +508,17 @@ mod tests {
         };
         let before = read(&before);
         println!(
-            "each: over the mask (dB), share of the time disturbed, what is new (dB), how much more of the bands standing by is new when the sound is loud (dB)"
+            "each: over the mask (dB), share of the time disturbed, what is new (dB), how much more of the bands standing by is new when the sound is loud (dB), how much of the loudness is damage"
         );
         for path in after.split(',') {
             let got = heard(RATE, &before, &read(path));
             println!(
-                "  {path}: {:.1}, {:.0}%, {:.1}, {:.1}",
+                "  {path}: {:.1}, {:.0}%, {:.1}, {:.1}, {:.4}",
                 got.over_mask_db,
                 100.0 * got.disturbed,
                 got.new_db,
-                got.carried_db
+                got.carried_db,
+                got.loudness
             );
         }
     }
@@ -559,6 +587,147 @@ mod tests {
             .collect();
         for pair in scores.windows(2) {
             assert!(pair[1] > pair[0] + 1.0, "{scores:?}");
+        }
+    }
+
+    // Six kinds of damage, four grades of each, to a made mix and to a
+    // sung phrase: what the leader's measure is held against below.
+    fn graded() -> Vec<(String, Vec<f32>, Vec<f32>)> {
+        let mix = crate::signals::made_mix(RATE, 4.0);
+        let sung: Vec<f32> = crate::signals::sung(RATE);
+        let level = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+        type Does = fn(&[f32], usize) -> Vec<f32>;
+        let peak = |x: &[f32]| x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        let kinds: [(&str, Does); 6] = [
+            ("clip", |x, g| {
+                let at = [0.7, 0.5, 0.32, 0.18][g];
+                x.iter().map(|v| v.clamp(-at, at)).collect()
+            }),
+            ("bend", |x, g| {
+                let by = [1.0, 2.0, 4.0, 8.0][g];
+                x.iter().map(|v| (v * by).tanh() / by).collect()
+            }),
+            ("coarse", |x, g| {
+                let steps = [2048.0, 512.0, 128.0, 32.0][g];
+                x.iter().map(|v| (v * steps).round() / steps).collect()
+            }),
+            ("hiss", |x, g| {
+                let (mut next, by) = (crate::signals::noise(7), [1e-3, 4e-3, 0.016, 0.064][g]);
+                x.iter().map(|v| v + by * next()).collect()
+            }),
+            ("hum", |x, g| {
+                let by = [1e-3, 4e-3, 0.016, 0.064][g];
+                let hum = |i: usize, h: f32| {
+                    (std::f32::consts::TAU * 50.0 * h * i as f32 / RATE + h).sin() / h
+                };
+                let all = |i| (1..12).map(|h| hum(i, h as f32)).sum::<f32>();
+                (0..x.len()).map(|i| x[i] + by * all(i)).collect()
+            }),
+            ("drops", |x, g| {
+                let every = [48_000, 24_000, 12_000, 6_000][g];
+                let gone = |i: usize| (i + 9_000) % every < 480;
+                (0..x.len())
+                    .map(|i| if gone(i) { 0.0 } else { x[i] })
+                    .collect()
+            }),
+        ];
+        let mut all = Vec::new();
+        for (piece, sound) in [("mix", mix), ("sung", sung)] {
+            let by = 0.8 / peak(&sound);
+            let sound: Vec<f32> = sound.iter().map(|v| v * by).collect();
+            assert!(level(&sound) > 0.02, "{piece}");
+            for (kind, does) in kinds {
+                for grade in 0..4 {
+                    let after = does(&sound, grade);
+                    all.push((format!("{piece}-{kind}-{grade}"), sound.clone(), after));
+                }
+            }
+        }
+        all
+    }
+
+    // What HAAQI's nonlinear part (Kates and Arehart, 2016; its authors'
+    // measure as pyclarity 0.9.0 has it, for a listener with no loss of
+    // hearing, full scale at 100 dB) took off each of `graded`: nought
+    // for no damage. It was fitted to listeners and ours was not.
+    #[rustfmt::skip]
+    const LEADER: [(&str, [f64; 4]); 12] = [
+        ("mix-clip", [0.071, 0.133, 0.691, 0.862]),
+        ("mix-bend", [0.260, 0.505, 0.735, 0.849]),
+        ("mix-coarse", [0.095, 0.286, 0.566, 0.763]),
+        ("mix-hiss", [0.166, 0.430, 0.663, 0.805]),
+        ("mix-hum", [0.167, 0.323, 0.425, 0.499]),
+        ("mix-drops", [0.333, 0.466, 0.650, 0.722]),
+        ("sung-clip", [0.227, 0.304, 0.567, 0.641]),
+        ("sung-bend", [0.138, 0.345, 0.515, 0.634]),
+        ("sung-coarse", [0.043, 0.095, 0.408, 0.484]),
+        ("sung-hiss", [0.053, 0.181, 0.434, 0.617]),
+        ("sung-hum", [0.142, 0.306, 0.472, 0.583]),
+        ("sung-drops", [0.154, 0.228, 0.346, 0.464]),
+    ];
+
+    // How far two lists go up together, by rank: one for wholly.
+    fn together(a: &[f64], b: &[f64]) -> f64 {
+        let ranks = |x: &[f64]| -> Vec<f64> {
+            let under = |v: f64| x.iter().filter(|w| **w < v).count() as f64;
+            let same = |v: f64| x.iter().filter(|w| **w == v).count() as f64;
+            x.iter().map(|v| under(*v) + same(*v) / 2.0).collect()
+        };
+        let (a, b, n) = (ranks(a), ranks(b), a.len() as f64);
+        let mean = n / 2.0;
+        let with = |a: &[f64], b: &[f64]| -> f64 {
+            a.iter().zip(b).map(|(a, b)| (a - mean) * (b - mean)).sum()
+        };
+        with(&a, &b) / (with(&a, &a) * with(&b, &b)).sqrt()
+    }
+
+    #[test]
+    fn damage_of_six_kinds_is_put_in_the_order_a_measure_fitted_to_listeners_has_it() {
+        let got: Vec<(f64, Heard)> = graded()
+            .iter()
+            .map(|(name, before, after)| {
+                let (kind, grade) = name.rsplit_once('-').expect("a grade");
+                let row = LEADER.iter().find(|(k, _)| *k == kind).expect("a row");
+                let grade: usize = grade.parse().expect("a number");
+                (row.1[grade], heard(RATE, before, after))
+            })
+            .collect();
+        let as_it = |of: fn(&Heard) -> f64, part: &[(f64, Heard)]| {
+            let (theirs, ours): (Vec<f64>, Vec<f64>) =
+                part.iter().map(|(a, b)| (*a, of(b))).unzip();
+            together(&theirs, &ours)
+        };
+        // 0.77 of both, 0.92 of the mix and 0.81 of the sung phrase.
+        let (loud, plain) = (as_it(|h| h.loudness, &got), as_it(|h| h.new_db, &got));
+        assert!(loud >= 0.72 && loud > plain, "{loud:.3}, plain {plain:.3}");
+        for part in got.chunks(24) {
+            let loud = as_it(|h| h.loudness, part);
+            assert!(loud >= 0.77, "{loud:.3}");
+        }
+        // And each kind reads higher the harder it is done.
+        for kind in got.chunks(4) {
+            let up = kind.windows(2).all(|w| w[1].1.loudness > w[0].1.loudness);
+            assert!(up, "{kind:?}");
+        }
+    }
+
+    // Not a test of anything: writes `graded` for another measure to
+    // read, 32 bit floats at 48 kHz, each sound before as its piece.
+    // `GRADED_INTO=dir cargo test --release -p kit-test what_is_graded -- --ignored`
+    #[test]
+    #[ignore]
+    fn what_is_graded_written_down() {
+        let Ok(into) = std::env::var("GRADED_INTO") else {
+            println!("nowhere to write: set GRADED_INTO");
+            return;
+        };
+        let write = |name: &str, sound: &[f32]| {
+            let bytes: Vec<u8> = sound.iter().flat_map(|v| v.to_le_bytes()).collect();
+            std::fs::write(format!("{into}/{name}.f32"), bytes).expect("written");
+        };
+        for (name, before, after) in graded() {
+            write(name.split('-').next().unwrap_or(""), &before);
+            write(&name, &after);
         }
     }
 }

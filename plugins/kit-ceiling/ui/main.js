@@ -18,7 +18,7 @@ import {
 
 // What each way past Light costs to play, as so many times Light, at
 // 48 kHz (`docs/performance.md`).
-const COSTS = [4, 9, 26]
+const COSTS = [3, 5, 14]
 // What the true peak is sent across, in dB (`kit::level::PEAK_SPAN`).
 const [LEAST, MOST] = [-60, 6]
 // How much taken the line under the peaks shows at its foot, in dB.

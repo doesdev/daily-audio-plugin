@@ -967,7 +967,7 @@ fn what_each_depth_costs_to_play() {
                     },
                 );
                 println!(
-                    "{rate} Hz, blocks of {block}, {}: {:.0}% of a core, worst block {:.0}%",
+                    "{rate} Hz, blocks of {block}, {}: {:.1}% of a core, worst block {:.0}%",
                     name,
                     cost.mean * 100.0,
                     cost.worst * 100.0
