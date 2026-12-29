@@ -667,3 +667,31 @@ fn a_whole_channel_of_another_song_is_brought_in_as_steps() {
     open.stay(0.2);
     assert!(open.said.iter().all(|said| said["kind"] != "brought"));
 }
+
+#[test]
+fn a_vst3_that_renders_and_then_plays_has_its_chain_in_both() {
+    let _one = alone();
+    let sound = sung();
+    let states = [state(&[(DRIVE, 3.0)]), state(&[(DRIVE, 1.5)])];
+    let project = project(&[], &states);
+    let before = alive();
+    {
+        let mut host = kit_vst3::testing::Host::load::<KitChain>(RATE, BLOCK);
+        assert!(host.restore(&project));
+        let want = |ch: usize, i: usize| driven(driven(sound[ch][i], 3.0), 1.5);
+        for (now, rendering) in [
+            ("opened", None),
+            ("rendering", Some(true)),
+            ("playing again", Some(false)),
+        ] {
+            if let Some(on) = rendering {
+                host.offline(on);
+            }
+            let out = host.render(&sound, sound[0].len(), BLOCK);
+            let off = furthest(&out, 0, want);
+            assert!(off < 1e-6, "{now}: {off}");
+            assert_eq!(alive(), before + 2, "{now}: they are the ones they were");
+        }
+    }
+    assert_eq!(alive(), before, "none is left behind");
+}
