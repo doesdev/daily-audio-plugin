@@ -1,5 +1,11 @@
 # Kit Ceiling: what changed
 
+## 0.4.2 (2026-12-28)
+
+- Fair, Fine and Pristine take about a third less of the processor and sound the same. A file made with them is quicker to make.
+- At 96 kHz with a small buffer, the three no longer ask for more time than a buffer has on a current machine, so they can be played there without breaking up.
+- The cost said under each is measured again: 3, 5 and 14 times Light's.
+
 ## 0.4.1 (2026-12-28)
 
 - Fixed: one bad sample from whatever plays before it could leave Kit Ceiling silent or broken until it was started again. It now carries on at once.

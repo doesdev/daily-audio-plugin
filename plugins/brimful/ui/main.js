@@ -28,7 +28,7 @@ import { ceilingSaid, loudSaid, readingOf } from './told.js'
 
 // What each way past Light costs to play, as so many times Light, at
 // 48 kHz (`docs/performance.md`).
-const COSTS = [3, 5, 13]
+const COSTS = [2, 4, 9]
 // What the loudness readings are sent across, as src/lib.rs sends
 // them: loudness in LUFS, its range in loudness units, true peak in dB.
 const LOUDNESS_SPAN = [-70, 5]

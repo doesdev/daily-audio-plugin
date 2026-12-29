@@ -53,7 +53,7 @@ Drag a number up or down to change it; hold Shift for fine moves; double-click i
 
 **Light** is a gain: when a drum goes over, everything is turned down with it for a few milliseconds. It costs little, and it is where Kit Ceiling opens.
 
-**Fair**, **Fine** and **Pristine** hold what goes over by the least change that will hold it, worked out a fiftieth of a second at a time and put where the sound itself is loud enough to hide it. What rides on the drum stays where it was, and the sides keep their detail. They differ in how much work each moment is given: a tenth of it, a third, and all of it. All three are about 32 ms later than Light, and on a sound that is over the ceiling all the time they cost about 4, 9 and 26 times as much. Pristine can take half of a processor core at 48 kHz, and all of one at 96 kHz, where it may break up while playing. A file made with it only takes longer.
+**Fair**, **Fine** and **Pristine** hold what goes over by the least change that will hold it, worked out a fiftieth of a second at a time and put where the sound itself is loud enough to hide it. What rides on the drum stays where it was, and the sides keep their detail. They differ in how much work each moment is given: a tenth of it, a third, and all of it. All three are about 32 ms later than Light, and on a sound that is over the ceiling all the time they cost about 3, 5 and 14 times as much. Pristine takes about a quarter of a processor core at 48 kHz on a current machine, and three fifths of one at 96 kHz, where a slow machine may break up while playing. A file made with it only takes longer.
 
 ![Playing at Fine, and the file as heard](images/fine.png)
 
