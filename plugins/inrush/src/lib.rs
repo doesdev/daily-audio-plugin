@@ -873,7 +873,7 @@ impl Plugin for Inrush {
     }
 
     fn latency(&self) -> u32 {
-        self.bank.delay() as u32
+        self.bank.delay_of_made() as u32
     }
 
     fn tail(&self) -> u32 {

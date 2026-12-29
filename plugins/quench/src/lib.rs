@@ -511,7 +511,9 @@ impl Plugin for Quench {
     }
 
     fn latency(&self) -> u32 {
-        self.voices.first().map_or(0, |v| v.sides[0].delay() as u32)
+        self.voices
+            .first()
+            .map_or(0, |v| v.sides[0].delay_of_made() as u32)
     }
 
     fn reset(&mut self) {

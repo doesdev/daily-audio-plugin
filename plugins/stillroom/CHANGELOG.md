@@ -1,5 +1,9 @@
 # Stillroom: what changed
 
+## 0.9.1 (2026-12-29)
+
+- Fixed: at 88.2 kHz and over, a part exported fast had its reverb up to eight tenths of a millisecond sooner than the same part played or exported in real time. They now begin together, to within a few hundredths of a millisecond. At 44.1 and 48 kHz nothing has changed.
+
 ## 0.9.0 (2026-12-29)
 
 - See how loud what a band hears is, as a mark on the line under **Threshold**, for a band that follows the level.
