@@ -3560,6 +3560,28 @@
         "the_next_file_in_a_folder_is_read_by_the_page_and_played",
         "the_webview_says_where_a_file_let_go_of_is"
       ]
+    },
+    {
+      "id": "smear",
+      "what": "Making sides out of a sound that has none, so it is heard wide and is still itself in mono",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Softube Widener",
+          "does": "Five widening algorithms (Classic, Frequency Spread, Rotation, Ambience, Reflections) with one Amount, an output Width that gains the side signal, and Mono Bass, a high pass on the side",
+          "source": "https://softube.com/user-manuals/widener"
+        },
+        {
+          "who": "HoRNet ZeroWidth",
+          "does": "One Widening percentage from 0 to 100%, with an Auto Side EQ learned per band over a learning pass and seven band gains by hand",
+          "source": "https://www.hornetplugins.com/plugins/hornet-zerowidth/"
+        }
+      ],
+      "ours": "kit_dsp::Smear puts the middle through four all-passes of lengths no two a whole ratio of another, from 2 to 40 ms, so what comes out has every pitch at its own level (within a twentieth of a dB) and is hardly like what went in; it goes on the sides alone, opposite on the two, so it is gone in mono. A moved length glides and then rests on whole samples, where it is exact. One way of widening, where Softube Widener has five, and nothing learned, where ZeroWidth learns a side EQ.",
+      "verdict": "under",
+      "gap": "One algorithm and no choice of character; nobody has listened to it beside the leaders, and a smear of noise read as hardly alike is not the same as wide to an ear. Transients are smeared as much as what holds.",
+      "next": "A second way (a short delay by band, or rotation) to choose from, and the owner's ear beside Softube Widener on the same loop.",
+      "looked": "2026-12-29"
     }
   ]
 }
