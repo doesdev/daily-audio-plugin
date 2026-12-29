@@ -897,8 +897,10 @@ fn a_capture_holds_all_that_was_there_and_can_be_run_again() {
     assert!(summary.contains("- Gain: 12.00 dB (`gain`)"), "{summary}");
     assert!(summary.contains(&format!("- {export}")), "{summary}");
     assert_eq!(said["host"]["host"], "A host 12");
-    // And the record is there as a script, to be run again.
-    let kept = std::fs::read_to_string(dir.join("1-Louder.calls.txt")).unwrap();
+    // And the record is there as a script, to be run again, named as
+    // the state beside it is, in small letters: Windows finds a file by
+    // either, and Linux only by the name it has.
+    let kept = std::fs::read_to_string(dir.join("1-louder.calls.txt")).unwrap();
     assert_eq!(said["host"]["record"], kept);
     let record = kit::Record::read(&kept).expect("a record");
     assert_eq!(record.calls.last().unwrap().call, kit::Call::Setup);
