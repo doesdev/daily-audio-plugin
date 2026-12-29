@@ -372,6 +372,15 @@ export const soundBeside = (peer) => ({
     return Math.max(-1200, Math.round(10 * Math.max(body, ...notes)))
   })
 })
+// The two parts of what comes out, for a picture that has them apart: the
+// middle nearly all of it, and the sides thin in the lows and wide at the
+// top.
+export const soundParted = (around) => Object.fromEntries(
+  Object.entries(around).map(([set, [, after]]) => [set, [
+    after.map((v) => Math.max(-1200, v - 10)),
+    after.map((v, i) => Math.max(-1200, Math.round(v - 60 -
+      240 / (1 + Math.exp((i - 55) / 9)) + 25 * Math.sin(i / 5))))
+  ]]))
 export const soundAround = ({ params, meters, values, levels }, keyed) => {
   const plain = (key) => {
     const i = params.findIndex((row) => row.key === key)
@@ -583,7 +592,9 @@ export const STEPS = {
       .map((msg) => ({
         ...msg,
         ...(Object.keys(around).length ? { around } : {}),
-        ...(more?.beside ? { beside: soundBeside(more.beside) } : {})
+        ...(more?.beside ? { beside: soundBeside(more.beside) } : {}),
+        ...(more?.parted ? { parted: soundParted(around) } : {}),
+        ...(more?.level ? { level: more.level } : {})
       }))
     return tab.evaluate(`${JSON.stringify(run)}.forEach((msg) =>
       window.kit.receive(msg)) ?? true`)

@@ -364,6 +364,12 @@ impl Linear {
         })
     }
 
+    // How loud what band `index` listens to is, if it is done here.
+    pub(super) fn heard_db(&self, index: usize) -> Option<Option<f32>> {
+        self.slot_of(index)
+            .map(|slot| self.slots[slot].swing.heard())
+    }
+
     // Starts on filters for these bands, in their order.
     pub(super) fn begin(&mut self, bands: impl Iterator<Item = (usize, EqBand)>) {
         self.count = 0;
@@ -591,16 +597,17 @@ impl Linear {
 
     /// One sample in, one out, `latency()` late. `key` is what a
     /// keyed band listens to, and `whole` how loud the whole sound
-    /// and the whole key are, in dB. With the sound comes the key
-    /// as late as the sound, for the bands that run as filters
-    /// after.
+    /// and the whole key are, in dB. With the sound comes what
+    /// went in, both sides and then the key's, as late as the sound:
+    /// for the bands that run as filters after, and to say how loud
+    /// the whole was before any band had turned it.
     #[inline]
     pub(super) fn next(
         &mut self,
         (left, right): (f32, f32),
         key: (f32, f32),
         whole: [f64; 2],
-    ) -> ((f32, f32), (f32, f32)) {
+    ) -> ((f32, f32), [f32; 4]) {
         self.work(1);
         self.tick += 1;
         if self.tick >= self.block {
@@ -666,9 +673,9 @@ impl Linear {
                 }
             }
         }
-        let [_, _, kl, kr] = self.ring[(self.ring_at + room - self.half) % room];
+        let late = self.ring[(self.ring_at + room - self.half) % room];
         self.ring_at = (self.ring_at + 1) % room;
-        ((l, r), (kl, kr))
+        ((l, r), late)
     }
 
     // What the four numbers are at `hz`, from the filters as last

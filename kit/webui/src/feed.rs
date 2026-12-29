@@ -7,7 +7,7 @@ use crate::lasting::Lasting;
 use crate::pitches::{Pitches, reach};
 use crate::spread::{Spread, WIDE};
 use kit::send::Told;
-use kit::{EqSet, LONG, Scope, Spec, long_for};
+use kit::{EqSet, LONG, Pair, Scope, Spec, long_for};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -218,7 +218,12 @@ impl SongFeed {
 /// peer of nobody. `watch` has the page told of every other instance,
 /// for a few seconds from each time it says so, `have` being those whose
 /// lists it holds, and `unwatch` ends it; `put` sets `key` of the
-/// instance `peer` to `value`, from nought to one.
+/// instance `peer` to `value`, from nought to one. `parts` has what comes
+/// out of an equaliser told as two as well, `of` the `sides` (the middle
+/// and the sides) or the `ears` (the left and the right), or with neither
+/// as one; and `level` with a `set` and a `band` from one has how loud
+/// what that band listens to is told, and with no band ends it for that
+/// equaliser.
 pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
     Box::new(move |text| {
         let Ok(msg) = serde_json::from_str::<serde_json::Value>(text) else {
@@ -399,13 +404,33 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                 let on = msg.get("on").and_then(|on| on.as_bool());
                 scope.look_finely(on == Some(true));
             }
+            // What comes out of an equaliser told as two, or as one.
+            (Some("parts"), Some(scope), _) => {
+                scope.part_sound(match msg.get("of").and_then(|of| of.as_str()) {
+                    Some("sides") => Some(Pair::Sides),
+                    Some("ears") => Some(Pair::Ears),
+                    _ => None,
+                });
+            }
+            // The band whose level is shown beside its threshold.
+            (Some("level"), Some(scope), _) => {
+                let set = msg.get("set").and_then(|s| s.as_str());
+                let set = EqSet::ALL.into_iter().find(|one| Some(one.name()) == set);
+                let band = msg.get("band").and_then(|b| b.as_u64()).unwrap_or(0);
+                let band = (1..=kit::EQ_BANDS as u64)
+                    .contains(&band)
+                    .then(|| band as usize - 1);
+                if let Some(set) = set {
+                    scope.watch_level(set, band);
+                }
+            }
             // Whose sound is drawn beside this one's, or nobody's.
             (Some("beside"), Some(scope), _) => scope.beside.choose(peer.unwrap_or(0)),
             (
                 Some(
                     "learn" | "forget" | "press" | "map" | "tie" | "untie" | "alone" | "default"
                     | "rule" | "hear" | "borders" | "look-back" | "around" | "call" | "takes"
-                    | "watch" | "unwatch" | "put" | "beside" | "finely",
+                    | "watch" | "unwatch" | "put" | "beside" | "finely" | "parts" | "level",
                 ),
                 _,
                 _,
@@ -433,7 +458,9 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
 /// goes into it is and what comes out (`Pitches`), and where that is all
 /// the plugin is and it has a sidechain, how loud what is on that is.
 /// Beside them goes how loud another plugin's sound is, where the page
-/// has chosen one (`Beside`).
+/// has chosen one (`Beside`), and where it asks, how loud each of two
+/// parts of what comes out is (`Scope::part_sound`) and what one band
+/// hears (`Scope::watch_level`).
 pub fn signal(link: ScopeLink) -> Feed {
     let last = Cell::new(0);
     let sent = Cell::new(0usize);
@@ -515,6 +542,8 @@ pub fn signal(link: ScopeLink) -> Feed {
         if !finely {
             *lasting = Default::default();
         }
+        let pair = scope.parts_sound();
+        let mut parted = Vec::new();
         let around: Vec<_> = EqSet::ALL
             .into_iter()
             .filter(|set| scope.watches_eq(*set))
@@ -534,7 +563,8 @@ pub fn signal(link: ScopeLink) -> Feed {
                     .into_iter()
                     .flatten()
                     .zip(kept)
-                    .map(|(last, kept)| {
+                    .enumerate()
+                    .map(|(way, (last, kept))| {
                         let mut levels = Vec::new();
                         let [left, right] = match finely {
                             false => last.each_ref().map(Vec::as_slice),
@@ -549,6 +579,10 @@ pub fn signal(link: ScopeLink) -> Feed {
                             }
                         };
                         pitches.levels(rate, left, right, &mut levels);
+                        // The second is what comes out.
+                        if let (1, Some(pair)) = (way, pair) {
+                            parted.push((set.name(), pitches.pair(rate, left, right, pair)));
+                        }
                         levels
                     })
                     .collect();
@@ -571,6 +605,11 @@ pub fn signal(link: ScopeLink) -> Feed {
             shared,
             heard,
             &around,
+            &parted,
+            EqSet::ALL
+                .into_iter()
+                .find_map(|set| Some((set.name(), scope.watches_level(set)?)))
+                .map(|(set, band)| (set, band, scope.level_heard())),
             other,
         ))
     })
@@ -1238,6 +1277,96 @@ mod tests {
             assert_eq!(told["away"]["name"], INFO.name);
             true
         });
+    }
+
+    #[test]
+    fn what_comes_out_of_an_equaliser_is_told_as_two_when_the_page_asks() {
+        kit::send::alone();
+        let own = std::sync::Arc::new(kit::Shared::new(&Spec::of::<Halves<false>>()));
+        let link: ScopeLink = Rc::new(RefCell::new(Some(own.scope())));
+        let feed = signal(link.clone());
+        let hear = learner(Spec::of::<Halves<false>>(), link);
+        let mut ours = kit::Runner::<Halves<false>>::new(48_000.0, 512);
+        ours.watch(own.scope());
+        // 200 Hz on both sides, and 2 kHz on the left alone: so half of
+        // that is in the middle and half on the sides. Each comes
+        // out at a quarter of full scale, since the plugin halves it.
+        let wave = |hz: f64| -> Vec<f32> {
+            (0..48_000)
+                .map(|i| i as f64 * std::f64::consts::TAU / 48_000.0)
+                .map(|x| 0.5 * (x * hz).sin() as f32)
+                .collect()
+        };
+        let (low, high) = (wave(200.0), wave(2_000.0));
+        let left: Vec<f32> = low.iter().zip(&high).map(|(a, b)| a + b).collect();
+        let step = |hz: f64| ((hz / 20.0).log10() / 3.0 * 160.0) as usize;
+        for finely in [false, true] {
+            assert!(hear(&format!(r#"{{"type":"finely","on":{finely}}}"#)));
+            for (of, low, high) in [
+                (r#""sides""#, [-120, -1200], [-180, -180]),
+                (r#""ears""#, [-120, -120], [-120, -1200]),
+                ("null", [0; 2], [0; 2]),
+            ] {
+                assert!(hear(&format!(r#"{{"type":"parts","of":{of}}}"#)));
+                for _ in 0..3 {
+                    ours.render(&[left.clone(), wave(200.0)], 48_000, 512);
+                    feed();
+                }
+                ours.render(&[left.clone(), wave(200.0)], 48_000, 512);
+                let told: Value = serde_json::from_str(&feed().expect("a message")).unwrap();
+                if of == "null" {
+                    assert!(told.get("parted").is_none());
+                    continue;
+                }
+                for (hz, want) in [(200.0, low), (2_000.0, high)] {
+                    for (part, want) in want.into_iter().enumerate() {
+                        let said = told["parted"]["eq"][part][step(hz)].as_i64().unwrap();
+                        let near = match want {
+                            -1200 => said < -900,
+                            _ => (said - want).abs() < 4,
+                        };
+                        assert!(near, "{of} {finely}, {hz} Hz, part {part}: {said}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_page_is_told_what_one_band_hears_while_it_asks() {
+        let (link, scope) = linked();
+        scope.set_rate(48_000.0);
+        let feed = signal(link.clone());
+        let hear = learner(SPEC, link);
+        let said = |db: Option<f32>| -> Value {
+            scope.push(0.1, 0.1, 0.0);
+            db.into_iter().for_each(|db| scope.heard_level(db));
+            serde_json::from_str(&feed().expect("a message")).unwrap()
+        };
+        assert!(said(None).get("level").is_none());
+        assert!(hear(r#"{"type":"level","set":"post","band":3}"#));
+        assert_eq!(scope.watches_level(EqSet::After), Some(2));
+        assert_eq!(scope.watches_level(EqSet::Main), None);
+        said(Some(-12.04));
+        // The loudest since it was last looked at, and then nothing.
+        scope.heard_level(-3.0);
+        let level = said(Some(-24.0));
+        assert_eq!(
+            level["level"],
+            serde_json::json!({ "set": "post", "band": 3, "db": -3.0 })
+        );
+        assert!(said(None)["level"]["db"].is_null());
+        // One equaliser that wants no more of it leaves the other's be.
+        for (off, left) in [
+            (r#""set":"pre","band":0"#, Some(2)),
+            (r#""set":"none","band":1"#, Some(2)),
+            (r#""set":"post","band":0"#, None),
+            (r#""set":"post","band":99"#, None),
+        ] {
+            assert!(hear(r#"{"type":"level","set":"post","band":3}"#));
+            assert!(hear(&format!(r#"{{"type":"level",{off}}}"#)));
+            assert_eq!(scope.watches_level(EqSet::After), left, "{off}");
+        }
     }
 
     #[test]

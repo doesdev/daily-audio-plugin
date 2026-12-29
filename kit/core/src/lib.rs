@@ -81,7 +81,7 @@ pub use runner::{
     Scale, Transport, source,
 };
 pub use scope::{
-    Around, LONG, Levels, MOST_LEANS, MOST_SAVED, MOST_STEPS, OnLater, SCOPE, Scope, Steps,
+    Around, LONG, Levels, MOST_LEANS, MOST_SAVED, MOST_STEPS, OnLater, Pair, SCOPE, Scope, Steps,
     long_for,
 };
 pub use shared::{BEGIN, END, SET, Shared};
