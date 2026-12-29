@@ -3,6 +3,7 @@
 ## 0.5.3 (2026-12-28)
 
 - Fixed: in the VST3, a setting you moved while the host was running no sound, with no audio device or on a track it had put to sleep, was not saved with the project. It is now.
+- Fixed: the name of a plugin that takes what is sent, where there is no room for all of it, ends in dots. It was cut off as if that were its name.
 
 ## 0.5.2 (2026-12-28)
 

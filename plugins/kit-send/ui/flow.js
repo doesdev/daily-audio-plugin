@@ -46,3 +46,13 @@ export const seats = (count) => Array.from({ length: count }, (_, i) =>
 export const named = (names, most = 5) => names.length <= most
   ? names
   : [...names.slice(0, most - 1), `and ${names.length - most + 1} more`]
+
+// `text` cut to `room`, with dots where it was: `wideOf(text)` is how
+// much of it a text takes.
+export const cut = (text, room, wideOf) => {
+  if (wideOf(text) <= room) return text
+  const dotted = (n) => `${text.slice(0, n).trimEnd()}...`
+  const fits = Array.from(text, (_, n) => n)
+    .findLast((n) => wideOf(dotted(n)) <= room)
+  return dotted(fits ?? 0)
+}
