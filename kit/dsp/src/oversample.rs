@@ -94,7 +94,7 @@ pub(crate) struct Taps {
     coef: [f32; TAPS],
     len: usize,
     // The middle tap is this many low-rate samples back.
-    m: usize,
+    pub(crate) m: usize,
 }
 
 fn bessel(x: f64) -> f64 {
@@ -793,6 +793,15 @@ impl<T: Bend> Oversampled<T> {
         self.latest
     }
 
+    /// Samples a sound comes out late by that is made in here, by
+    /// something struck through `each`, at every rate alike. It never
+    /// comes up through the filters and only goes down through them, so
+    /// it is sooner than one sent in, and an instrument that says
+    /// `delay` has its notes laid too soon by the difference.
+    pub fn delay_of_made(&self) -> usize {
+        self.latest - self.set.stands()
+    }
+
     /// The rate now running, as a power of two.
     pub fn log2(&self) -> usize {
         self.now.log2
@@ -1254,6 +1263,62 @@ mod tests {
     // Nothing at all: what goes in comes out.
     #[derive(Clone, Copy)]
     struct Wire;
+
+    // Struck, it gives a hump two milliseconds long, whatever its rate.
+    #[derive(Clone, Copy)]
+    struct Struck {
+        rate: f32,
+        since: Option<f32>,
+    }
+
+    impl Bend for Struck {
+        fn retune(&mut self, rate: f32) {
+            self.rate = rate;
+        }
+    }
+
+    impl Struck {
+        fn next(&mut self) -> f32 {
+            let Some(at) = self.since else { return 0.0 };
+            self.since = Some(at + 1.0 / self.rate);
+            match at < 0.002 {
+                true => 0.5 - 0.5 * (std::f32::consts::TAU * at / 0.002).cos(),
+                false => 0.0,
+            }
+        }
+    }
+
+    #[test]
+    fn what_is_struck_inside_comes_out_as_late_as_it_says_at_every_rate() {
+        // An instrument's notes begin inside and only go down through
+        // the filters. Told as late as a sound sent in, they were laid
+        // nineteen samples early, and thirty-two in a render.
+        for filters in [Filters::Playing, Filters::Rendering, Filters::Soon] {
+            for log2 in 0..=MOST {
+                let inner = Struck {
+                    rate: 48_000.0,
+                    since: None,
+                };
+                let mut bank = Oversampled::new(48_000.0, filters, inner);
+                let next = |bank: &mut Oversampled<Struck>| {
+                    bank.next(0.0, 0.0, log2, |inner, _, _| inner.next())
+                };
+                (0..200).for_each(|_| _ = next(&mut bank));
+                bank.each(|inner| inner.since = Some(0.0));
+                let out: Vec<f32> = (0..300).map(|_| next(&mut bank)).collect();
+                let all: f32 = out.iter().sum();
+                let middle: f32 = out.iter().zip(0..).map(|(x, i)| x * i as f32).sum::<f32>() / all;
+                let late = middle - 48.0;
+                let told = bank.delay_of_made() as f32;
+                assert!(
+                    (late - told).abs() <= 1.0,
+                    "{filters:?} at {}x: {late} samples late, told {told}",
+                    1 << log2
+                );
+            }
+        }
+    }
+
     impl Bend for Wire {
         fn retune(&mut self, _rate: f32) {}
     }

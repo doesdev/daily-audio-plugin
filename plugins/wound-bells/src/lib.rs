@@ -872,7 +872,7 @@ impl Plugin for WoundBells {
 
     // The oversampler is late by the same at every rate.
     fn latency(&self) -> u32 {
-        self.bank.delay() as u32
+        self.bank.delay_of_made() as u32
     }
 
     fn tail(&self) -> u32 {

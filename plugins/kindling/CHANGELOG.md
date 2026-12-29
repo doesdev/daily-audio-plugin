@@ -1,5 +1,9 @@
 # Kindling: what changed
 
+## 0.5.4 (2026-12-29)
+
+- Fixed: notes landed a little early in a host, by four tenths of a millisecond as you play and seven in an export, because Kindling said it was later than it is. They now land where they were put, and the same in both. The sound is the same.
+
 ## 0.5.3 (2026-12-29)
 
 - The first few milliseconds after it starts, in a render as well, are oversampled as much as the rest.

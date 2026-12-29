@@ -1053,7 +1053,7 @@ dependencies = [
 
 [[package]]
 name = "inrush"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1152,7 +1152,7 @@ dependencies = [
 
 [[package]]
 name = "kindling"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1310,7 +1310,7 @@ dependencies = [
 
 [[package]]
 name = "kit-room"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1933,7 +1933,7 @@ dependencies = [
 
 [[package]]
 name = "quench"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2330,7 +2330,7 @@ dependencies = [
 
 [[package]]
 name = "stillroom"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -3096,7 +3096,7 @@ dependencies = [
 
 [[package]]
 name = "wound-bells"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "kit",
  "kit-clap",

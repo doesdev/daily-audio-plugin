@@ -441,6 +441,59 @@ pub fn played_as_rendered_is_what_a_render_gets<P: Plugin>() {
     }
 }
 
+// How alike two sounds are, 0 to 1, with the second taken `by` samples
+// later on.
+fn alike(one: &[f32], two: &[f32], by: isize) -> f64 {
+    let (mut both, mut ones, mut twos) = (0.0, 0.0, 0.0);
+    for (i, a) in one.iter().enumerate() {
+        let Some(b) = i.checked_add_signed(by).and_then(|i| two.get(i)) else {
+            continue;
+        };
+        let (a, b) = (*a as f64, *b as f64);
+        (both, ones, twos) = (both + a * b, ones + a * a, twos + b * b);
+    }
+    both.abs() / (ones * twos).sqrt().max(f64::MIN_POSITIVE)
+}
+
+/// A render lies where playing did: a part exported fast and the same
+/// part in real time are at the same moment once each has been moved by
+/// what the plugin said, however much cheaper playing is. A host lines
+/// the two up by that and by nothing else. At 96 and 192 kHz as well,
+/// where what is cheaper runs through filters of its own.
+///
+/// A sound that feeds on itself is never the same wave twice, and has
+/// no moment to be lined up by: under nineteen parts in twenty alike,
+/// this says so and leaves it. Its delay is the oversampler's own word,
+/// which has a test there.
+pub fn a_render_lies_where_playing_did<P: Plugin>() {
+    let Some((played, render)) = played_and_render::<P>() else {
+        return;
+    };
+    for rate in [48_000.0, 96_000.0, 192_000.0] {
+        let audio = signals::sung(rate);
+        let through = |rendering| {
+            let mut runner = started::<P>(rate, 256, rendering, ((played, 0.0), (render, 0.0)));
+            let late = runner.latency() as usize;
+            let out = play(&mut runner, &audio, &notes::<P>(rate), 256);
+            out[late.min(out.len())..].to_vec()
+        };
+        let (rendered, heard) = (through(true), through(false));
+        let by = crate::heard::lateness(rate, &rendered, &heard);
+        let alike = alike(&rendered, &heard, by);
+        if alike < 0.95 {
+            println!("not lined up at {rate} Hz: {alike:.2} alike");
+            continue;
+        }
+        let us = by as f32 * 1e6 / rate;
+        // A sample at the plainest rate, which nobody hears and which
+        // is as near as two rates of working can be lined up.
+        assert!(
+            us.abs() <= 21.0,
+            "at {rate} Hz what is played is {by} samples after what is rendered"
+        );
+    }
+}
+
 /// What playing costs at Light and at As rendered, as lines to print:
 /// the share of a core, mean and worst block, for a plugin with the
 /// kit's When playing setting.
@@ -2320,7 +2373,9 @@ pub fn what_the_guard_takes_can_be_seen<P: Plugin>() {
 
 /// A plugin that bends the sound between filters (`kit::oversampling`)
 /// has the soonest ones as well (`kit::filters`), off as it opens. With
-/// them it tells the host it is 30 samples sooner or more, asks to be
+/// them it tells the host it is 30 samples sooner or more, or for an
+/// instrument, whose sound begins between the filters and goes through
+/// half of them, 15 sooner and no more than 10 late. It asks to be
 /// started again when they are chosen, and is no sooner in a render,
 /// which has the time. And it is as late as it says: with nothing of it
 /// in the Mix what comes out is what went in, late by that, sample for
@@ -2344,8 +2399,12 @@ pub fn the_least_delay_is_told_and_the_sound_stays_in_line<P: Plugin>() {
         runner
     };
     let late = |soon: f64, rendering: bool| start(soon, rendering).latency();
+    let (sooner, most) = match P::INFO.audio_in {
+        0 => (15, 10),
+        _ => (30, u32::MAX),
+    };
     assert!(
-        late(1.0, false) + 30 <= late(0.0, false),
+        late(1.0, false) + sooner <= late(0.0, false) && late(1.0, false) <= most,
         "with the least delay it is {} samples late for {}",
         late(1.0, false),
         late(0.0, false)

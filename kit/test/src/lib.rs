@@ -115,6 +115,11 @@ macro_rules! suite {
             $crate::checks::played_as_rendered_is_what_a_render_gets::<$plugin>();
         }
 
+        #[test]
+        fn a_render_lies_where_playing_did() {
+            $crate::checks::a_render_lies_where_playing_did::<$plugin>();
+        }
+
         // Not a check: prints what When playing costs, for the plugin's
         // manual and `docs/performance.md`. It waits to be asked, as the
         // one for the hiss does:

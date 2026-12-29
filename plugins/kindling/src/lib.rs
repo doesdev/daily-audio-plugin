@@ -481,7 +481,9 @@ impl Plugin for Kindling {
     }
 
     fn latency(&self) -> u32 {
-        self.voices.first().map_or(0, |v| v.lane.delay() as u32)
+        self.voices
+            .first()
+            .map_or(0, |v| v.lane.delay_of_made() as u32)
     }
 
     fn reset(&mut self) {

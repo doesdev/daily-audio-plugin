@@ -1,5 +1,9 @@
 # Kit Room: what changed
 
+## 0.15.1 (2026-12-29)
+
+- Fixed: at 88.2 kHz and over, a part exported fast had its reverb up to eight tenths of a millisecond sooner than the same part played or exported in real time. They now begin together, to within a few hundredths of a millisecond. At 44.1 and 48 kHz nothing has changed.
+
 ## 0.15.0 (2026-12-29)
 
 - **Plate** sounds more like a sheet of steel. It comes up quickly and runs level, where it began with a lump and then a dip. A project that uses it will sound different, softer at the front.

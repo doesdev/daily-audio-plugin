@@ -1,6 +1,6 @@
 [package]
 name = "inrush"
-version = "0.7.2"
+version = "0.7.3"
 description = "Every key switches a transformer on, and the iron is heard"
 edition.workspace = true
 license.workspace = true
