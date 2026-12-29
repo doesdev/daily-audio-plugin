@@ -18,7 +18,7 @@ import {
   LEAST, NAMES, WHOLE, alongTo, at, bars, between, flow, flowed, inWords, laid,
   louder, louderSaid, missedSaid, muchOf, nearest, wideFor
 } from './river.js'
-import { adder, inner } from './panels.js'
+import { adder, inner, outputs } from './panels.js'
 import { wholeOf } from './whole.js'
 
 // How long the page's own word on the chain stands before the side's.
@@ -93,6 +93,8 @@ const HELP = {
     'what comes into the chain, or what comes out of a step before it.',
   gives: 'It plays notes of its own. Those after it can hear them along ' +
     'with what is played to the chain, or in its place, or not at all.',
+  outs: 'It has more than one output. Every one can be heard, each as ' +
+    'loud as you like, or its first alone.',
   more: 'Part the sound here, keep a second copy of it from running or ' +
     'the notes from it, or take it out.',
   added: 'How much of what it plays is added to the sound that comes to it.',
@@ -137,6 +139,8 @@ mount((ui) => {
     noted: [],
     // What is heard of the notes each plays, where nobody has said.
     players: {},
+    // What the outputs of each are called, where it has several.
+    outputs: {},
     // What went wrong with opening a step's own editor, if it did.
     shut: '',
     // What came of bringing a channel in, until the chain changes.
@@ -164,7 +168,11 @@ mount((ui) => {
 
   const add = adder(ui, (one) => {
     const { last } = chain.now()
-    chain.change(added(chain.now(), room(), { ...one, on: true, match: true }))
+    // All of a new instrument is heard. One from before there was more
+    // than its first to hear stays as it was.
+    const outs = one.instrument ? { outs: [] } : {}
+    chain.change(added(chain.now(), room(),
+      { ...one, ...outs, on: true, match: true }))
     pick(last + 1)
   }, ({ id }) => bring(id))
   // A channel comes numbered past what this chain has had, which may
@@ -683,6 +691,10 @@ mount((ui) => {
           ? senderPick(ui, 0, { routed: true, title: 'The track\'s sidechain' })
           : null,
         !why && seen.players[key] ? givesPick(key) : null,
+        !why && seen.outputs[key]
+          ? starts(step.outs ? 'Every output' : 'Its first output', () =>
+            outputs(ui, chain, key, seen.outputs[key]), HELP.outs)
+          : null,
         more(key), starts('Whole chain', () => pick(null), HELP.whole)
       ]
     ]
@@ -835,6 +847,7 @@ mount((ui) => {
         instruments: told.instruments ?? [],
         noted: told.noted ?? [],
         players: told.players ?? {},
+        outputs: told.outputs ?? {},
         waits: told.waits
       })
       add.marks(stepsOf(told.chain)

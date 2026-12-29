@@ -261,3 +261,14 @@
 /* With a sidechain's two pills in the foot there is no room left to
    say anything beside them, and half a word is worse than none. */
 .kit-foot:has(.chain-does .kit-sender-pick) > .kit-hint { display: none; }
+
+/* An output on a row of its own: a maker's name for it may be long, and
+   the number as short as it likes, with every switch over the next. */
+.chain-out .kit-prefs-name { flex: 1 1 0; min-width: 0; }
+.chain-out .kit-row-title { min-width: 0; }
+.chain-out .kit-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chain-out .kit-row-value { flex: none; width: 56px; text-align: right; }

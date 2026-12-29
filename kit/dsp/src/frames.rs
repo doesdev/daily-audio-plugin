@@ -16,6 +16,10 @@
 //! what keeps a long transform inside a small buffer's time. A long
 //! frame's pieces are sliced again, over the samples until the next,
 //! which costs no lateness at all.
+//!
+//! An effect that only reads its spectra and puts nothing back wants
+//! `listening`: the way home is left out, which is the half of the work
+//! that nobody would hear, and the dearest single piece of it.
 
 use crate::bands::Fft;
 use std::ops::Range;
@@ -57,12 +61,28 @@ pub struct Frames {
     at: usize,
     // Where the frame in hand began to be worked on.
     began: Option<usize>,
+    // Samples between one slice of a piece and the next, and whether
+    // what is heard is put back together.
+    slice: usize,
+    home: bool,
 }
 
 impl Frames {
     /// Frames of `size` samples, a power of two and 256 at least.
     /// Allocates.
     pub fn new(size: usize) -> Self {
+        Self::made(size, SLICE, true)
+    }
+
+    /// The same, only to be read by `listen`: one sound in and none
+    /// out. `halvings` is how many times the sound was halved in rate
+    /// on its way here, so that no buffer of the host's holds two
+    /// slices. Allocates.
+    pub fn listening(size: usize, halvings: usize) -> Self {
+        Self::made(size, (SLICE >> halvings).max(1), false)
+    }
+
+    fn made(size: usize, slice: usize, home: bool) -> Self {
         let size = size.next_power_of_two().max(256);
         let root = (0..size)
             .map(|i| (std::f64::consts::PI * i as f64 / size as f64).sin())
@@ -72,12 +92,14 @@ impl Frames {
             fft: Fft::new(size),
             root,
             came: std::array::from_fn(|_| vec![0.0; size]),
-            owed: std::array::from_fn(|_| vec![0.0; size * 2]),
+            owed: std::array::from_fn(|_| vec![0.0; if home { size * 2 } else { 0 }]),
             re: vec![0.0; size],
             im: vec![0.0; size],
             apart: std::array::from_fn(|_| vec![0.0; size / 2 + 1]),
             at: 0,
             began: None,
+            slice,
+            home,
         }
     }
 
@@ -127,7 +149,24 @@ impl Frames {
             std::mem::take(&mut self.owed[0][place]),
             std::mem::take(&mut self.owed[1][place]),
         );
-        self.at = at + 1;
+        self.turn(change);
+        out
+    }
+
+    /// One sample of the one sound in, for frames made `listening`.
+    /// `change` is called as `next` calls it, on the same sample.
+    #[inline]
+    pub fn listen(&mut self, x: f32, change: impl FnOnce(Spectra)) {
+        let place = self.at & (self.size - 1);
+        self.came[0][place] = x;
+        self.turn(change);
+    }
+
+    // Counts the sample that came, and does what is due on it.
+    #[inline]
+    fn turn(&mut self, change: impl FnOnce(Spectra)) {
+        let size = self.size;
+        self.at += 1;
         // Rolled over well before it could not count on, by a whole
         // number of rings.
         if self.at >= 4 * size && self.began.is_none() {
@@ -139,13 +178,12 @@ impl Frames {
         if let Some(began) = self.began {
             let gone = self.at - began;
             let apace = size / (PIECES * PIECES);
-            let slices = (apace / SLICE).max(1);
+            let slices = (apace / self.slice).max(1);
             if gone.is_multiple_of(apace / slices) {
                 let slice = gone / (apace / slices);
                 self.work(began, slice / slices, (slice % slices, slices), change);
             }
         }
-        out
     }
 
     // Slice `slice` of `slices` of piece `piece` of the work on the
@@ -170,6 +208,13 @@ impl Frames {
             // The oldest first: its place in the ring is the next to be
             // written over, sixteen samples a slice, and a slice reads
             // far more than that.
+            0 if !self.home => {
+                for i in of(size) {
+                    let from = (end + i) & (size - 1);
+                    self.re[i] = self.came[0][from] as f64 * self.root[i];
+                    self.im[i] = 0.0;
+                }
+            }
             0 => {
                 for i in of(size) {
                     let from = (end + i) & (size - 1);
@@ -190,6 +235,9 @@ impl Frames {
                     first: (ar, ai),
                     second: (br, bi),
                 });
+                if !self.home {
+                    self.began = None;
+                }
             }
             8 => self.put_together(of(size / 2 + 1)),
             9..=13 => {
@@ -361,6 +409,45 @@ mod tests {
             assert!(size / PIECES < frames.step(), "{size}");
             let (most, steps) = (frames.fft.steps() / TURNS, frames.fft.steps());
             assert!(most * 4 < steps, "{size}: {most} of {steps} in one");
+        }
+    }
+
+    // Nothing an ear reads may move, by a bit or by a sample, for being
+    // read without the half of the work it does not use.
+    #[test]
+    fn listened_to_it_reads_what_it_would_have_on_the_same_sample() {
+        for (size, halvings) in [(256, 0), (2048, 1), (4096, 0), (4096, 2), (16_384, 3)] {
+            let sound = noise(9, size * 9 + 77);
+            let read = |s: Spectra| (s.first.0.to_vec(), s.first.1.to_vec());
+            let (mut whole, mut ear) = (Frames::new(size), Frames::listening(size, halvings));
+            let mut frames = 0;
+            for (i, &x) in sound.iter().enumerate() {
+                let (mut a, mut b) = (None, None);
+                whole.next(x, 0.0, |s| a = Some(read(s)));
+                ear.listen(x, |s| b = Some(read(s)));
+                assert!(a == b, "{size}, {halvings}: sample {i}");
+                frames += usize::from(a.is_some());
+            }
+            assert!(frames > 30, "{size}: {frames} frames");
+        }
+    }
+
+    // Its rate halved twice, sixteen samples of a host's buffer are four
+    // of these: each piece is then done in four.
+    #[test]
+    fn listened_to_at_a_lower_rate_its_pieces_are_as_much_smaller() {
+        for (halvings, slices) in [(0, 1), (1, 2), (2, 4)] {
+            let size = 4096;
+            let sound = noise(10, size * 3);
+            let mut frames = Frames::listening(size, halvings);
+            let mut worked = 0;
+            for (i, &x) in sound.iter().enumerate() {
+                let was = (i >= size * 2 && i < size * 9 / 4).then(|| frames.re.clone());
+                frames.listen(x, |_| {});
+                worked += usize::from(was.is_some_and(|was| was != frames.re));
+            }
+            // The window and the way there, and nothing of the way back.
+            assert_eq!(worked, (1 + TURNS) * slices, "{halvings} halvings");
         }
     }
 

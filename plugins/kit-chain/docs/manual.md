@@ -87,9 +87,23 @@ With an instrument picked, the sheet says **Instrument** by its maker's name, an
 
 Other plugins may take notes too, and one of ours takes the controllers it has been taught. For those, **Keep the notes from it** is under **More**.
 
-Only the first of an instrument's outputs is heard.
-
 ![Wound Bells in the light theme](images/instrument-light.png)
+
+### Instruments with several outputs
+
+![A drum instrument with six outputs, one of them left out](images/outputs.png)
+
+Some instruments have an output for each of their sounds: a drum kit with one for the kick, one for the snare and so on. Put one in and all of them are heard together. With it picked, **Every output** on its sheet opens a list of them by the names its maker gave them:
+
+- **Heard** leaves an output out, or has it back as loud as it was.
+- The line beside it is how loud that output is among the others, from -60 to +12 dB. Double-click the number to type it.
+- **Its first alone** listens to nothing but the first. Some instruments then play everything into that one, and others play only what belongs there. Changing between the two starts the plugin again, so it fades out and in and lets go of what it was playing.
+
+They come together into one sound, which goes on down the chain with the instrument's Mix and Trim round it. Up to 64 are heard, and one that is a single channel goes to both sides.
+
+An instrument that is already in a chain of yours has its first output alone, as it did when you saved it. The button then says **Its first output**: press it to have the rest. An effect with more than one output starts that way too.
+
+![The same in the light theme](images/outputs-light.png)
 
 ### Plugins that play notes
 

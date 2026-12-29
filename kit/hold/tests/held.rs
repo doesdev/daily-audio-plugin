@@ -603,6 +603,26 @@ fn a_note_is_told_in_the_words_a_plugin_knows() {
 }
 
 #[test]
+fn every_output_of_a_clap_is_named_and_can_be_heard() {
+    let (_seen, mut held) = a_kind(Kind {
+        ins: &[],
+        more: &[2, 1],
+        instrument: true,
+        ..Kind::default()
+    });
+    let all = held.outputs();
+    let named: Vec<_> = all.iter().map(|o| (&o.name[..], o.channels)).collect();
+    assert_eq!(named, [("Port 0", 2), ("Port 1", 2), ("Port 2", 1)]);
+    held.every_output(true);
+    let mut runs = held.start(RATE as f64, BLOCK).unwrap();
+    assert!(runs.block(BLOCK, None));
+    for (port, ch) in [(0, 1), (1, 1), (2, 0)] {
+        let sound = runs.output_of(port, ch);
+        assert!(sound.iter().all(|x| *x == port as f32), "{port}");
+    }
+}
+
+#[test]
 fn an_input_that_is_not_the_main_one_is_a_sidechain_even_where_it_is_first() {
     let is = |ins: &'static [bool], instrument| {
         let (_seen, mut held) = a_kind(Kind {

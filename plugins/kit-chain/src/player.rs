@@ -4,6 +4,7 @@
 use crate::guests::Beside;
 use crate::layout::{GRIPS, HANDS};
 use crate::notes::Down;
+use crate::outs::Given;
 use crate::stage::{Plays, Song};
 use kit::{Event, Transport};
 use kit_hold::{Moved, Runs};
@@ -99,11 +100,10 @@ fn told(at: &Transport) -> kit_hold::Song {
     }
 }
 
-/// How many channels of sound it has each way, and of its sidechain.
+/// How many channels of sound it takes in, and of its sidechain.
 #[derive(Debug, Clone, Copy)]
 pub struct Wide {
     pub ins: usize,
-    pub outs: usize,
     pub key: usize,
     /// Whether what it gives is its own and not the sound with something
     /// done to it: it is an instrument, or gives none at all.
@@ -113,6 +113,9 @@ pub struct Wide {
 pub struct Player {
     runs: Runs,
     wide: Wide,
+    // What is heard of what it gives, or nothing where it has no
+    // output at all.
+    given: Option<Given>,
     moves: Arc<Moves>,
     held: Vec<Held>,
     // Where each Hand was when what it holds was last moved.
@@ -126,10 +129,17 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn new(runs: Runs, wide: Wide, moves: Arc<Moves>, beside: Option<Beside>) -> Self {
+    pub fn new(
+        runs: Runs,
+        wide: Wide,
+        given: Option<Given>,
+        moves: Arc<Moves>,
+        beside: Option<Beside>,
+    ) -> Self {
         Self {
             runs,
             wide,
+            given,
             moves,
             held: Vec::with_capacity(HANDS * GRIPS),
             hands: [f32::NAN; HANDS],
@@ -223,15 +233,13 @@ impl Plays for Player {
         // One that would not play leaves the sound as it was, and an
         // instrument makes none.
         self.played = runs.block(n, Some(&song));
-        let played = self.played && self.wide.outs > 0;
-        if !played && self.wide.adds {
-            l.fill(0.0);
-            r.fill(0.0);
-        }
-        if played {
-            let right = (self.wide.outs - 1).min(1);
-            l.copy_from_slice(&runs.output(0)[..n]);
-            r.copy_from_slice(&runs.output(right)[..n]);
+        match &mut self.given {
+            Some(given) if self.played => given.put(runs, [&mut *l, &mut *r]),
+            _ if self.wide.adds => {
+                l.fill(0.0);
+                r.fill(0.0);
+            }
+            _ => (),
         }
         if let Some(beside) = &mut self.beside {
             beside.after([l, r], place);

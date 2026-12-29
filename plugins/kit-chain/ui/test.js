@@ -764,6 +764,85 @@ test('who hears the notes a step plays is picked for those that play', (
   })
 })
 
+test('every output of a step that has several is heard, each as it is set', (
+  assert
+) => {
+  return onPage(async ({ tab, told, does, says }) => {
+    const text = (sel) => tab.evaluate(
+      `[...document.querySelectorAll('${sel}')].map((el) => el.textContent)`)
+    const { data } = readScenes('kit-chain')
+      .find(({ name }) => name === 'editor').steps
+      .filter(([verb]) => verb === 'tell')
+      .map(([, told]) => told).find(({ data }) => data.kind === 'chain')
+    await says({
+      ...data, instruments: [3], outputs: { 3: ['Main', 'Kick', 'Hat'] }
+    })
+    // One with a single output has nothing to choose.
+    await does('click', nameAt(2))
+    assert.false((await text('.chain-does button')).join().includes('output'))
+
+    // A chain from before has the first alone, and says so.
+    await does('click', nameAt(3))
+    await does('click', { sel: '.kit-starts', text: 'Its first output' })
+    const rows = () => text('.kit-drawer .kit-prefs-name')
+    assert.is((await rows()).length, 1)
+    await does('click', { sel: '.kit-drawer button', text: 'Every output' })
+    assert.deepEqual((await told('chain')).steps[2].outs, [])
+    assert.deepEqual((await rows()).slice(1), ['Main', 'Kick', 'Hat'])
+
+    // Each is left out or turned by itself, and one press of undo is one
+    // thing done.
+    const slider = '.kit-drawer [role=slider][aria-label^="Kick"]'
+    await tab.evaluate(`document.querySelector('${slider}').focus()`)
+    await does('key', 'ArrowDown')
+    const { outs } = (await told('chain')).steps[2]
+    assert.is(outs.length, 2)
+    assert.deepEqual(outs[0], { level: 0, on: true })
+    assert.true(outs[1].level < 0 && outs[1].on)
+    await does('key', 'z', { ctrl: true })
+    assert.is((await told('chain')).steps[2].outs[1]?.level ?? 0, 0)
+
+    await does('click', '.kit-drawer [aria-label="Hat is heard"]')
+    const left = (await told('chain')).steps[2].outs
+    assert.deepEqual(left[2], { level: 0, on: false })
+
+    await does('click', { sel: '.kit-drawer button', text: 'Its first alone' })
+    assert.is((await told('chain')).steps[2].outs, undefined)
+    assert.is((await rows()).length, 1)
+  })
+})
+
+test('all of a new instrument is heard, and nothing is said of an effect', (
+  assert
+) => {
+  return onPage(async ({ told, does, says }) => {
+    const add = async (one) => {
+      await does('click', '.chain-gap')
+      await says({ kind: 'there', all: THERE })
+      await does('click', { sel: '.kit-drawer .kit-own-item', text: 'Shiver' })
+      await says({ kind: 'picked', for: 'CLAP Shiver', all: [one] })
+      const { steps, last } = await told('chain')
+      return steps.find(({ key }) => key === last)
+    }
+    const one = { kind: 'ours', file: 'Shiver', clap: 'a', maker: 'M' }
+    const drums = { ...one, plugin: 'Low Tide', instrument: true }
+    assert.deepEqual((await add(drums)).outs, [])
+    assert.is((await add({ ...one, plugin: 'Shiver' })).outs, undefined)
+  })
+})
+
+test('chains that sound the same are in the same words, outputs and all', (
+  assert
+) => {
+  const words = (outs) =>
+    wordsOf({ steps: [{ key: 1, clap: 'a', outs }], hands: [] })
+  const plain = { level: 0, on: true }
+  assert.is(words([]), words([plain, plain]))
+  assert.is(words([{ level: -3 }]), words([{ level: -3, on: true }, plain]))
+  assert.true(words(undefined) !== words([]))
+  assert.true(words([plain, { level: 0, on: false }]) !== words([]))
+})
+
 test('an instrument is marked as one where it is picked', async (assert) => {
   await onPage(async ({ tab, does, says }) => {
     const rows = () => tab.evaluate(

@@ -255,6 +255,12 @@ impl Runs {
         &self.outs.sound[0][ch]
     }
 
+    /// The same of any of its outputs, in the order `Held::outputs` has
+    /// them.
+    pub fn output_of(&self, port: usize, ch: usize) -> &[f32] {
+        &self.outs.sound[port][ch]
+    }
+
     /// Moves a setting `at` a frame of the next block, to a value as
     /// `Held::to_play` has it. False when there is no more room in the block.
     pub fn set(&mut self, id: u32, value: f64, at: u32) -> bool {

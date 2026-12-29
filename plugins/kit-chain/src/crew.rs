@@ -11,6 +11,7 @@
 use crate::guests::{Beside, Seen};
 use crate::layout::{Hears, Item, Layout, Parted, Split, Step, Which};
 use crate::notes::Score;
+use crate::outs::{Given, MOST_OUTS, Outs};
 use crate::parts::{Kind, Parter};
 use crate::plan::{Gives, Joint, Place, Plan, SEATS, Seated, Source};
 use crate::player::{Held as Grip, Moves, Player, Wide};
@@ -153,6 +154,10 @@ enum Does {
         held: Held,
         levers: Arc<Levers>,
         moves: Arc<Moves>,
+        // How its outputs are to be heard, and whether it was started
+        // to have all of them so.
+        outs: Arc<Outs>,
+        every: bool,
         // The wait its Mix was made with, in ms, and since when it has
         // needed another.
         waits: u32,
@@ -559,6 +564,18 @@ impl Crew {
         }
     }
 
+    /// What the outputs of a step are called, where it has more than
+    /// one: those that can be heard.
+    pub fn outputs(&self, key: u32) -> Option<Vec<String>> {
+        let all = self.with(key, Held::outputs)?.into_iter().take(MOST_OUTS);
+        let named = all.zip(1..).map(|(out, at)| match out.name.trim() {
+            "" => format!("Output {at}"),
+            name => name.to_string(),
+        });
+        let named: Vec<String> = named.collect();
+        (named.len() > 1).then_some(named)
+    }
+
     /// Does `with` to the plugin of a step.
     pub fn with<R>(&self, key: u32, with: impl FnOnce(&Held) -> R) -> Option<R> {
         match &self.taken(key)?.does {
@@ -748,12 +765,14 @@ impl Crew {
                     held,
                     levers,
                     moves,
+                    outs,
                     ..
                 } => {
                     let Some(step) = self.layout.step(taken.key) else {
                         continue;
                     };
                     levers.set(step.wear);
+                    outs.set(step.outs.as_deref());
                     let grips = self.layout.grips.iter().filter(|g| g.step == step.key);
                     let grips: Vec<_> = grips.collect();
                     if grips.is_empty() {
@@ -876,26 +895,33 @@ impl Crew {
                 waits,
                 since,
                 seen,
+                outs,
+                every,
             } => {
+                *every = outs.every();
+                held.every_output(*every);
                 let runs = held.start(rate as f64, block);
                 let runs = runs.map_err(|why| why.to_string())?;
                 // Asked once it is started: that is when one may turn
                 // out to have others than it had.
-                let (ins, outs) = held.channels();
-                if outs == 0 && !held.gives_notes() {
+                let ins = held.channels().0;
+                let gives: Vec<usize> = held.outputs().iter().map(|out| out.channels).collect();
+                let mute = gives.iter().all(|many| *many == 0);
+                if mute && !held.gives_notes() {
                     return Err("It gives no sound out".into());
                 }
-                let adds = held.is_instrument() || outs == 0;
+                let adds = held.is_instrument() || mute;
                 let wide = Wide {
                     ins,
-                    outs,
                     key: held.keys().first().copied().unwrap_or(0),
                     adds,
                 };
                 let late = held.latency() as usize;
                 let guest = seen.as_ref().map(|seen| seen.guest.clone());
                 let beside = guest.map(|guest| Beside::new(guest, rate, late, block));
-                let player = Box::new(Player::new(runs, wide, moves.clone(), beside));
+                let given = (!mute).then(|| Given::new(outs.clone(), *every, &gives, rate));
+                let player = Player::new(runs, wide, given, moves.clone(), beside);
+                let player = Box::new(player);
                 (*waits, *since) = (levers.wear().mix.latency_ms(), None);
                 let worn = Worn::new(rate, player, late, levers.clone(), block);
                 taken.late = worn.late();
@@ -987,6 +1013,8 @@ impl Crew {
                             held,
                             levers: Arc::new(Levers::new(step.wear)),
                             moves: Arc::default(),
+                            outs: Arc::new(Outs::new(step.outs.as_deref())),
+                            every: false,
                             waits: 0,
                             since: None,
                         };
@@ -1018,7 +1046,9 @@ impl Crew {
         let key = taken.key;
         let does = match &taken.does {
             Does::Parts(kind, ends) => Does::Parts(*kind, ends.clone()),
-            Does::Holds { held, levers, .. } => {
+            Does::Holds {
+                held, levers, outs, ..
+            } => {
                 let step = self.layout.step(key).filter(|step| !step.alone)?;
                 let state = held.save().ok()?;
                 Does::Holds {
@@ -1027,6 +1057,8 @@ impl Crew {
                     held: self.shop.copy(&step.which, Some(&state)).ok()?,
                     levers: levers.clone(),
                     moves: Arc::default(),
+                    outs: outs.clone(),
+                    every: false,
                     waits: 0,
                     since: None,
                 }
@@ -1136,6 +1168,8 @@ impl Crew {
                 waits,
                 since,
                 seen,
+                outs,
+                every,
                 ..
             } = &mut taken.does
             else {
@@ -1154,7 +1188,8 @@ impl Crew {
             };
             let settled = since.is_some_and(|since| at >= since + still);
             let real = taken.stands_in.is_none() && taken.plays;
-            if real && (asked.restart || asked.latency || settled) {
+            let other = outs.every() != *every;
+            if real && (asked.restart || asked.latency || settled || other) {
                 again.push(seat);
             }
         }
@@ -1409,11 +1444,13 @@ impl Crew {
                     held,
                     levers,
                     waits,
+                    outs,
+                    every,
                     ..
                 } => {
                     let asked = held.tend();
                     let waits = levers.wear().mix.latency_ms() != *waits;
-                    asked.restart || asked.latency || waits
+                    asked.restart || asked.latency || waits || outs.every() != *every
                 }
                 Does::Parts(..) => false,
             };

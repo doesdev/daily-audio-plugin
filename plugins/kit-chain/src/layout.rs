@@ -4,6 +4,7 @@
 //! What each plugin in it saves is kept apart, under the step's own
 //! number, and never looked into.
 
+use crate::outs::{LEVELS, MOST_OUTS, Out};
 use crate::parts::Kind;
 use crate::plan::{Gives, LANES, Place, SPLITS, STEPS};
 use crate::worn::Wear;
@@ -52,6 +53,9 @@ pub struct Step {
     /// What those after it hear of the notes it plays, or `None` for as
     /// it is with a plugin of its kind.
     pub gives: Option<Gives>,
+    /// How each of its outputs is heard, or `None` for its first alone.
+    /// One past the end is as it comes.
+    pub outs: Option<Vec<Out>>,
     /// Whether it is never to be copied, not even to move it.
     pub alone: bool,
 }
@@ -140,6 +144,15 @@ pub fn id_key(format: Format) -> &'static str {
     }
 }
 
+fn read_out(value: &Value) -> Out {
+    let fresh = Out::default();
+    let [lo, hi] = LEVELS;
+    Out {
+        level: within(&value["level"], lo, hi, fresh.level),
+        on: value["on"].as_bool().unwrap_or(fresh.on),
+    }
+}
+
 fn read_step(value: &Value) -> Option<Step> {
     let both = [Format::Clap, Format::Vst3];
     let ids = both.map(|format| (words(value, id_key(format)), format));
@@ -169,6 +182,10 @@ fn read_step(value: &Value) -> Option<Step> {
         gives: Gives::ALL
             .into_iter()
             .find(|gives| value["gives"] == gives.word()),
+        outs: value["outs"].as_array().map(|all| {
+            let all = all.iter().take(MOST_OUTS);
+            all.map(read_out).collect()
+        }),
         alone: value["alone"] == true,
     })
 }
@@ -234,6 +251,10 @@ fn write_step(step: &Step) -> Value {
     }
     if let Some(gives) = step.gives {
         words["gives"] = json!(gives.word());
+    }
+    if let Some(outs) = &step.outs {
+        let one = |out: &Out| json!({ "level": out.level, "on": out.on });
+        words["outs"] = outs.iter().map(one).collect();
     }
     words
 }
@@ -512,6 +533,39 @@ mod tests {
         let again = Layout::read(&layout.write());
         assert_eq!(again, layout);
         assert!(again.steps().all(|step| !step.wear.notes));
+    }
+
+    #[test]
+    fn what_is_heard_of_a_plugin_is_kept_and_one_nobody_asked_of_is_as_it_was() {
+        let mut layout = Layout::parse(OLDER);
+        assert!(layout.steps().all(|step| step.outs.is_none()));
+        let hears = [
+            Vec::new(),
+            vec![
+                Out::default(),
+                Out {
+                    level: -7.5,
+                    on: false,
+                },
+            ],
+        ];
+        for outs in hears {
+            let steps = layout.items.iter_mut().flat_map(Item::steps_mut);
+            steps.for_each(|step| step.outs = Some(outs.clone()));
+            let again = Layout::read(&layout.write());
+            assert_eq!(again, layout);
+        }
+        // What says nothing is as it comes, and what is past what there
+        // may be is as near as there may be.
+        let mut words = layout.write();
+        words["steps"][0]["outs"] = json!([{}, { "level": 90 }]);
+        let read = Layout::read(&words);
+        let outs = read.steps().next().and_then(|step| step.outs.clone());
+        let loud = Out {
+            level: LEVELS[1],
+            on: true,
+        };
+        assert_eq!(outs, Some(vec![Out::default(), loud]));
     }
 
     // A split of `lanes`, by pitch or not, as a song has it.

@@ -5,6 +5,7 @@
 //! these wrong.
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
 use std::ffi::{CStr, c_void};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
@@ -61,6 +62,11 @@ pub struct Seen {
     /// What its inputs are: a sound, nothing at all, or a sidechain and
     /// no more.
     pub takes: AtomicI32,
+    /// The outputs it has after its first, by name and how many channels,
+    /// each of which plays its own number.
+    pub more: Mutex<Vec<(&'static str, i32)>>,
+    /// Which outputs are switched on.
+    pub on_outs: Mutex<BTreeSet<i32>>,
     pub has_no_editor: AtomicBool,
     /// Whether the half that plays told the other something.
     pub spoke: AtomicBool,
@@ -250,7 +256,7 @@ impl IComponentTrait for Sound {
         let input = way as BusDirections == BusDirections_::kInput;
         match (media as MediaTypes, input) {
             (MediaTypes_::kAudio, true) => i32::from(self.seen.takes.load(Relaxed) != NOTHING),
-            (MediaTypes_::kAudio, false) => 1,
+            (MediaTypes_::kAudio, false) => 1 + self.seen.more.lock().unwrap().len() as i32,
             (_, true) => 1,
             _ => 0,
         }
@@ -263,10 +269,17 @@ impl IComponentTrait for Sound {
         index: i32,
         info: *mut BusInfo,
     ) -> tresult {
-        assert_eq!(index, 0, "there is one");
         let info = unsafe { &mut *info };
         (info.mediaType, info.direction) = (media, way);
         let input = way as BusDirections == BusDirections_::kInput;
+        if index > 0 {
+            assert!(!input, "there is one");
+            let (name, many) = self.seen.more.lock().unwrap()[index as usize - 1];
+            wide(name, &mut info.name);
+            (info.busType, info.channelCount) = (BusTypes_::kAux as BusType, many);
+            return kResultOk;
+        }
+        wide(if input { "In" } else { "Main" }, &mut info.name);
         info.busType = match input && self.seen.takes.load(Relaxed) == A_KEY {
             true => BusTypes_::kAux as BusType,
             false => BusTypes_::kMain as BusType,
@@ -283,8 +296,22 @@ impl IComponentTrait for Sound {
         kNotImplemented
     }
 
-    unsafe fn activateBus(&self, _: MediaType, _: BusDirection, _: i32, _: TBool) -> tresult {
+    unsafe fn activateBus(
+        &self,
+        media: MediaType,
+        way: BusDirection,
+        k: i32,
+        on: TBool,
+    ) -> tresult {
         assert!(!self.on.get(), "only while it is off");
+        let sound = media as MediaTypes == MediaTypes_::kAudio;
+        if sound && way as BusDirections == BusDirections_::kOutput {
+            let mut outs = self.seen.on_outs.lock().unwrap();
+            match on != 0 {
+                true => outs.insert(k),
+                false => outs.remove(&k),
+            };
+        }
         kResultOk
     }
 
@@ -349,7 +376,13 @@ impl IAudioProcessorTrait for Sound {
         self.seen.note("arrange");
         assert!(!self.on.get(), "only while it is off");
         let has = i32::from(self.seen.takes.load(Relaxed) != NOTHING);
-        assert_eq!((many_in, many_out), (has, 1), "as many as it said it has");
+        let more = self.seen.more.lock().unwrap();
+        let outputs = 1 + more.len() as i32;
+        assert_eq!((many_in, many_out), (has, outputs), "as many as it said");
+        for (k, (name, many)) in more.iter().enumerate() {
+            let asked = unsafe { *outs.add(k + 1) }.count_ones();
+            assert_eq!(asked as i32, *many, "{name}: as it has it");
+        }
         let is_stereo = |at: *mut SpeakerArrangement| unsafe { *at } == SpeakerArr::kStereo;
         let stereo = (has == 0 || is_stereo(ins)) && is_stereo(outs);
         match stereo && !self.seen.is_mono.load(Relaxed) {
@@ -361,10 +394,20 @@ impl IAudioProcessorTrait for Sound {
     unsafe fn getBusArrangement(
         &self,
         _way: BusDirection,
-        _index: i32,
-        _is: *mut SpeakerArrangement,
+        index: i32,
+        is: *mut SpeakerArrangement,
     ) -> tresult {
-        kResultFalse
+        let more = self.seen.more.lock().unwrap();
+        let Some((_, many)) = more.get((index as usize).wrapping_sub(1)) else {
+            return kResultFalse;
+        };
+        unsafe {
+            *is = match many {
+                1 => SpeakerArr::kMono,
+                _ => SpeakerArr::kStereo,
+            }
+        };
+        kResultOk
     }
 
     unsafe fn canProcessSampleSize(&self, size: i32) -> tresult {
@@ -403,7 +446,17 @@ impl IAudioProcessorTrait for Sound {
         assert!(self.on.get() && self.going.get());
         let data = unsafe { &*data };
         let has = i32::from(self.seen.takes.load(Relaxed) != NOTHING);
-        assert_eq!((data.numInputs, data.numOutputs), (has, 1));
+        let on_outs = self.seen.on_outs.lock().unwrap();
+        let outputs = 1 + self.seen.more.lock().unwrap().len();
+        assert_eq!((data.numInputs, data.numOutputs), (has, outputs as i32));
+        for k in (1..outputs).filter(|k| on_outs.contains(&(*k as i32))) {
+            let out = unsafe { &*data.outputs.add(k) };
+            for ch in 0..out.numChannels as usize {
+                let at = unsafe { *out.__field0.channelBuffers32.add(ch) };
+                let sound = unsafe { std::slice::from_raw_parts_mut(at, data.numSamples as usize) };
+                sound.fill(k as f32);
+            }
+        }
         assert_eq!(data.inputs.is_null(), has == 0);
         self.seen.blocks.fetch_add(1, Relaxed);
         self.seen.hears(data);
