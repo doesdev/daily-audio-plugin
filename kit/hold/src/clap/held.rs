@@ -217,6 +217,9 @@ impl Holds for Held {
 
     fn start(&mut self, rate: f64, block: usize) -> Result<Box<dyn Plays>, Refused> {
         self.owned.start(rate, block)?;
+        // It says so while it is started, where it is later than it
+        // was, and whoever starts it asks how late it is after.
+        self.made().host.marks.done(marks::LATENCY);
         let runs = Runs::new(self.owned.made().clone(), &self.shape, self.tongue, rate);
         Ok(Box::new(runs))
     }

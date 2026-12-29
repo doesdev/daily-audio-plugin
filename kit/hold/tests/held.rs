@@ -199,6 +199,11 @@ fn one_told_it_is_rendered_asks_to_be_started_again_and_is_later() {
         drop(runs);
         let runs = held.start(RATE as f64, BLOCK).unwrap();
         assert_eq!(held.latency(), LATE_IN_A_RENDER);
+        let asked = held.tend();
+        assert!(
+            !asked.latency && !asked.restart,
+            "it is started: how late it then is needs no other start"
+        );
         drop(runs);
     }
 }

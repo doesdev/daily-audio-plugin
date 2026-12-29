@@ -30,6 +30,11 @@ impl Marks {
         self.asked.swap(0, Ordering::AcqRel)
     }
 
+    /// Lets go of having been asked for any of `what`: it is done.
+    pub fn done(&self, what: u32) {
+        self.asked.fetch_and(!what, Ordering::AcqRel);
+    }
+
     /// Its editor would be another size.
     pub fn ask_size(&self, size: (u32, u32)) {
         *self.size.lock().unwrap_or_else(|e| e.into_inner()) = Some(size);

@@ -11,10 +11,13 @@
 //! - Each time the sound begins again it is, to the bit, that of
 //!   another of the same settings that was never asked anything else.
 //!   A plugin that left something behind, or lost it, is not.
+//! - It is so though the host's own thread comes round half way, and
+//!   what the plugin's side was waiting to do there is done.
 
 use crate::checks::{Direct, notes};
 use crate::signals;
 use kit::{Call, Called, Event, Plugin, Record, Spec, state};
+use std::time::Duration;
 
 /// What each script is called, and the script.
 pub const SCRIPTS: &[(&str, &str)] = &[
@@ -25,6 +28,9 @@ pub const SCRIPTS: &[(&str, &str)] = &[
 
 // The most blocks of one run that are played: a host played thousands.
 const MOST: usize = 12;
+
+// How long a plugin's side has to ask for the host's own thread.
+const ASKS: Duration = Duration::from_millis(30);
 
 // A plugin run as a host runs it, in one format or the other.
 trait Driven: Direct {
@@ -226,7 +232,8 @@ fn through<P: Plugin, D: Driven>(name: &str, record: &Record, project: Option<&[
                 if std::mem::take(&mut here.fresh) {
                     here.twin = Some(twin::<P, D>(here));
                 }
-                at = play(here, called, &tune, at, &when);
+                let has_side = P::side().is_some();
+                at = play(here, called, &tune, at, has_side, &when);
             }
             call => {
                 here.host.ask(called);
@@ -286,24 +293,44 @@ fn twin<P: Plugin, D: Driven>(life: &Life<D>) -> D {
     twin
 }
 
-// Plays a run, from `at` in the tune, and says where it got to.
+// Plays a run, from `at` in the tune, and says where it got to. The
+// host's own thread comes round half way where a side may want it, and
+// only for the one: the other is as if nothing had been waiting.
 fn play<D: Driven>(
     life: &mut Life<D>,
     called: &Called,
     tune: &Tune,
     at: usize,
+    has_side: bool,
     when: &str,
 ) -> usize {
     let [count, least, most, _] = called.numbers.map(|n| n as usize);
     let set_up = life.set_up.as_ref();
     let promised = set_up.map_or(1, |set_up| set_up.numbers[1] as usize);
     let sizes = [most, least].map(|n| n.clamp(1, promised.max(1)));
-    let sizes = sizes.into_iter().cycle().take(count.min(MOST));
+    let count = count.min(MOST);
+    let sizes = sizes.into_iter().cycle().take(count).enumerate();
+    let half = count / 2;
+    let at = stretch(life, sizes.clone().take(half), tune, at, when);
+    if has_side {
+        std::thread::sleep(ASKS);
+        life.host.save();
+    }
+    stretch(life, sizes.skip(half), tune, at, when)
+}
+
+fn stretch<D: Driven>(
+    life: &mut Life<D>,
+    sizes: impl Iterator<Item = (usize, usize)> + Send,
+    tune: &Tune,
+    at: usize,
+    when: &str,
+) -> usize {
     let both = Across((&mut life.host, life.twin.as_mut()));
     let run = move || {
         let (host, mut twin) = both.here();
         let mut at = at;
-        for (nth, n) in sizes.enumerate() {
+        for (nth, n) in sizes {
             tune.play(host, at, n);
             if let Some(twin) = &mut twin {
                 tune.play(*twin, at, n);

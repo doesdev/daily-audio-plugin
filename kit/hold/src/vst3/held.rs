@@ -489,6 +489,13 @@ impl Holds for Held {
     fn start(&mut self, rate: f64, block: usize) -> Result<Box<dyn Plays>, Refused> {
         self.catch_up();
         self.owned.start(rate, block)?;
+        // It says so while it is started, where it is later than it
+        // was, in the words for asking to be started again. It has
+        // been, and whoever did asks how late it is after.
+        self.made()
+            .context
+            .marks
+            .done(marks::RESTART | marks::LATENCY);
         // It may have said that these are others than they were.
         self.shape = self.made().shape();
         self.keep_values();
