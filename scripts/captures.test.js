@@ -53,6 +53,12 @@ const said = {
     ]
   },
   live: { loudness: [-20, -18], true_peaks: [-6, -3], more: 'PRIVATE' },
+  host: {
+    host: 'A host 12',
+    format: 'VST3',
+    record: 'dap-host-calls-1\nbegin\tsound',
+    more: 'PRIVATE'
+  },
   moves: [{
     who: 'PRIVATE',
     uid: 'PRIVATE',
@@ -79,7 +85,9 @@ test('a brief has what the plugins said of themselves', (assert) => {
     '- Drive: 12.0 dB (`drive`)',
     '1. Kit EQ',
     '2. one of another maker\'s',
-    '- Undertow, Drive: 0.0 dB to 12.0 dB. 6.0 dB louder'
+    '- Undertow, Drive: 0.0 dB to 12.0 dB. 6.0 dB louder',
+    'A host 12, which had it as a VST3. What it asked is in the readings, ' +
+      'as a script to run again.'
   ]
   lines.forEach((line) => assert.true(text.split('\n').includes(line), line))
   assert.falsy(text.includes('100%'))

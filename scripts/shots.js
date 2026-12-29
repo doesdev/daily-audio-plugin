@@ -689,9 +689,14 @@ export const crowded = `(() => {
   const stage = document.querySelector('.kit-stage')
   if (!stage || document.querySelector('.kit-sheet[data-wide]')) return []
   const room = stage.getBoundingClientRect()
+  // What lies past the end of a list is reached by scrolling it: the
+  // list has to fit, and not all that is in it.
+  const scrolled = (el) => el !== stage && el.parentElement !== stage &&
+    (/auto|scroll/.test(getComputedStyle(el.parentElement).overflowY) ||
+      scrolled(el.parentElement))
   return [...stage.querySelectorAll('*')].filter((el) => {
     const r = el.getBoundingClientRect()
-    return r.height && (r.top < room.top - 1 || r.bottom > room.bottom + 1)
+    return r.height && !scrolled(el) && (r.top < room.top - 1 || r.bottom > room.bottom + 1)
   }).map((el) => el.className)
 })()`
 
