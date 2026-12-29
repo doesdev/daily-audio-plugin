@@ -1,0 +1,56 @@
+dap-host-calls-1
+# A project opened and played, written to a file faster than it plays, on
+# another thread and in longer blocks, played again, saved, shut and opened
+# again. The export is where Kit Chain once lost every plugin in it.
+begin	sound			1
+begin	editor			1
+connect	sound			1
+connect	editor			1
+load	sound			1	1
+load-shown	editor			1	1
+arrange	sound			1	1	1
+setup	sound			1	48000	256
+active	sound			1	1
+latency	sound			1
+processing	sound			1	1
+blocks	sound			2	12	256	256
+save	sound			1
+processing	sound			1	0
+active	sound			1	0
+setup	sound			1	48000	1024	2
+active	sound			1	1
+latency	sound			1
+processing	sound			1	1
+blocks	sound			3	8	1024	1024
+processing	sound			1	0
+active	sound			1	0
+setup	sound			1	48000	256
+active	sound			1	1
+latency	sound			1
+processing	sound			1	1
+blocks	sound			2	12	256	256
+save	sound			1
+processing	sound			1	0
+active	sound			1	0
+disconnect	editor			1
+disconnect	sound			1
+end	editor			1
+end	sound			1
+begin	sound			1
+begin	editor			1
+connect	sound			1
+connect	editor			1
+load	sound			1	1
+load-shown	editor			1	1
+arrange	sound			1	1	1
+setup	sound			1	48000	256
+active	sound			1	1
+latency	sound			1
+processing	sound			1	1
+blocks	sound			2	12	256	256
+processing	sound			1	0
+active	sound			1	0
+disconnect	editor			1
+disconnect	sound			1
+end	editor			1
+end	sound			1

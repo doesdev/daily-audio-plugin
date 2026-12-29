@@ -8,6 +8,7 @@ pub mod budget;
 pub mod checks;
 pub mod heard;
 pub mod scenes;
+pub mod session;
 pub mod signals;
 pub mod wav;
 pub mod words;
@@ -251,6 +252,11 @@ macro_rules! suite {
             $crate::checks::held_from_its_own_file_it_is_what_it_is_run_directly::<$plugin>(env!(
                 "CARGO_PKG_NAME"
             ));
+        }
+
+        #[test]
+        fn comes_through_what_a_host_asks_of_it() {
+            $crate::session::run::<$plugin>(None);
         }
 
         #[test]

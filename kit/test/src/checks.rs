@@ -12,7 +12,7 @@ const RATE: f32 = 48_000.0;
 
 // How a plugin is driven: an effect hears the signal, an instrument is
 // played the phrase (and hears the signal too, if it has an input).
-fn notes<P: Plugin>(rate: f32) -> Vec<Event> {
+pub(crate) fn notes<P: Plugin>(rate: f32) -> Vec<Event> {
     match P::INFO.midi_in {
         true => signals::played(rate),
         false => Vec::new(),
@@ -2439,7 +2439,7 @@ fn library_of(package: &str) -> std::path::PathBuf {
 
 // A plugin run directly, by the host of tests for one format or the
 // other.
-trait Direct {
+pub(crate) trait Direct {
     fn latency(&self) -> u32;
     fn input(&mut self, ch: usize) -> &mut [f32];
     fn send(&mut self, midi: Event);

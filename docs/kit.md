@@ -61,6 +61,7 @@ const METERS: &'static [Param] = &[
 | `never_allocates` | Any allocation or free in `process` |
 | `is_within_budget` | Over 10% of a core on average (15% for Brimful and Kit Limiter, `docs/decisions/0013`), or a block over half its own length, each time it is measured: what is over is measured again, twice at most |
 | `loads_in_every_format` | The VST3 or the CLAP describing itself, saving state or sounding unlike the plugin itself |
+| `comes_through_what_a_host_asks_of_it` | One sample unlike a fresh one with the same settings, or a setting lost, while it is asked what a host asks, in the order a host asks it: exported and gone back to playing, moved and saved with no sound running, set up again at other sizes and rates, stopped, started, played ahead of time. Each is a script in `kit/test/hosts`, in the form a plugin's own record of its host is written in (`docs/decisions/0029`), so a real session can be added to them. As a CLAP and as a VST3 |
 | `held_from_its_own_file_it_is_what_it_is_run_directly` | The file that ships, opened and held as Kit Chain holds it, as a CLAP and as a VST3, being one sample unlike the plugin run directly, at its defaults or with every setting moved, or opening with other than what it saved |
 
 Write `tests/sound.rs` next: what this plugin does that no other does, as assertions on rendered audio, before the code that makes them pass. `kit_test::signals` has a voice, noise, a sine, an impulse and a played phrase; `Runner::render` runs audio through the plugin.

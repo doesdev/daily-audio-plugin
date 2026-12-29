@@ -1,0 +1,72 @@
+dap-host-calls-1
+# A project worked on with no sound running: no device, or a track put to
+# sleep. It is saved before a block has been asked for, and again once it is
+# set up and still nothing plays, and opened each time.
+begin	sound			1
+begin	editor			1
+connect	sound			1
+connect	editor			1
+load	sound			1	1
+load-shown	editor			1	1
+arrange	sound			1	1	1
+save	sound			1
+end	editor			1
+end	sound			1
+begin	sound			1
+begin	editor			1
+connect	sound			1
+connect	editor			1
+load	sound			1	1
+load-shown	editor			1	1
+arrange	sound			1	1	1
+setup	sound			1	44100	512
+save	sound			1
+active	sound			1	1
+latency	sound			1
+save	sound			1
+processing	sound			1	0
+active	sound			1	0
+disconnect	editor			1
+disconnect	sound			1
+end	editor			1
+end	sound			1
+begin	sound			1
+begin	editor			1
+connect	sound			1
+connect	editor			1
+load	sound			1	1
+load-shown	editor			1	1
+arrange	sound			1	1	1
+setup	sound			1	44100	512
+active	sound			1	1
+latency	sound			1
+processing	sound			1	1
+blocks	sound			2	8	512	512
+save	sound			1
+processing	sound			1	0
+active	sound			1	0
+save	sound			1
+processing	sound			1	0
+active	sound			1	0
+disconnect	editor			1
+disconnect	sound			1
+end	editor			1
+end	sound			1
+begin	sound			1
+begin	editor			1
+connect	sound			1
+connect	editor			1
+load	sound			1	1
+load-shown	editor			1	1
+arrange	sound			1	1	1
+setup	sound			1	44100	512
+active	sound			1	1
+latency	sound			1
+processing	sound			1	1
+blocks	sound			2	8	512	512
+processing	sound			1	0
+active	sound			1	0
+disconnect	editor			1
+disconnect	sound			1
+end	editor			1
+end	sound			1

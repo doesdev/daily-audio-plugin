@@ -250,6 +250,10 @@ pub struct Host {
     _desc: Box<Descriptor>,
     rate: f32,
     promised: usize,
+    rendering: bool,
+    // Started, and processing.
+    active: bool,
+    going: bool,
 }
 
 impl Host {
@@ -270,6 +274,19 @@ impl Host {
     }
 
     fn load_as<P: Plugin>(name: &'static CStr, rate: f32, promised: usize, block: usize) -> Self {
+        let mut host = Self::make::<P>(name, rate, promised, block);
+        host.activate(true);
+        host.process(true);
+        host
+    }
+
+    /// Makes plugin `P` and asks nothing more of it: `ask` does the
+    /// rest.
+    pub fn made<P: Plugin>() -> Self {
+        Self::make::<P>(c"kit test host", 48_000.0, 0, 0)
+    }
+
+    fn make<P: Plugin>(name: &'static CStr, rate: f32, promised: usize, block: usize) -> Self {
         kit::send::alone();
         let spec = Spec::of::<P>();
         let desc = Box::new(Descriptor::of::<P>());
@@ -284,16 +301,7 @@ impl Host {
         });
         let plugin = create::<P>(desc.raw(), &*host);
         let raw = unsafe { plugin.as_ref() }.expect("a plugin");
-        unsafe {
-            assert!(raw.init.expect("init")(plugin));
-            assert!(raw.activate.expect("activate")(
-                plugin,
-                rate as f64,
-                1,
-                promised as u32
-            ));
-            assert!(raw.start_processing.expect("start")(plugin));
-        }
+        assert!(unsafe { raw.init.expect("init")(plugin) });
 
         let buffers = |n: u32| -> Vec<Vec<f32>> { (0..n).map(|_| vec![0.0; block]).collect() };
         let mut input = buffers(spec.info.audio_in);
@@ -317,6 +325,9 @@ impl Host {
             _desc: desc,
             rate,
             promised,
+            rendering: false,
+            active: false,
+            going: false,
         }
     }
 
@@ -335,6 +346,103 @@ impl Host {
     /// As a host does before it renders to a file, or goes back to
     /// playing: stops, says which, and starts again.
     pub fn offline(&mut self, on: bool) {
+        self.process(false);
+        self.activate(false);
+        self.renders(on);
+        self.activate(true);
+        self.process(true);
+    }
+
+    fn activate(&mut self, on: bool) {
+        if std::mem::replace(&mut self.active, on) == on {
+            return;
+        }
+        let raw = self.raw();
+        match on {
+            true => assert!(unsafe {
+                raw.activate.expect("activate")(
+                    self.plugin,
+                    self.rate as f64,
+                    1,
+                    self.promised as u32,
+                )
+            }),
+            false => unsafe { raw.deactivate.expect("deactivate")(self.plugin) },
+        }
+    }
+
+    fn process(&mut self, on: bool) {
+        if std::mem::replace(&mut self.going, on) == on {
+            return;
+        }
+        let raw = self.raw();
+        match on {
+            true => assert!(unsafe { raw.start_processing.expect("start")(self.plugin) }),
+            false => unsafe { raw.stop_processing.expect("stop")(self.plugin) },
+        }
+    }
+
+    /// Asks what a host was once written down as asking, here of this
+    /// plugin (`kit::Record`). What a VST3's host says otherwise is
+    /// said as the format has it. Blocks, saving and loading are for
+    /// whoever has the sound and the bytes.
+    pub fn ask(&mut self, called: &kit::Called) {
+        let [a, b, c, _] = called.numbers;
+        let on = a != 0.0;
+        match called.call {
+            kit::Call::Setup => {
+                self.process(false);
+                self.activate(false);
+                self.has_room(b as usize);
+                (self.rate, self.promised) = (a as f32, b as usize);
+                // Two is what a VST3 calls rendering.
+                if (c == 2.0) != self.rendering {
+                    self.renders(c == 2.0);
+                }
+                self.activate(true);
+            }
+            kit::Call::Active => {
+                if !on {
+                    self.process(false);
+                }
+                self.activate(on);
+            }
+            kit::Call::Processing => self.process(on),
+            kit::Call::Reset if self.active => unsafe {
+                self.raw().reset.expect("reset")(self.plugin)
+            },
+            kit::Call::Render => self.renders(on),
+            kit::Call::Flush if self.going => self.block(0),
+            kit::Call::Latency => _ = self.latency(),
+            _ => {}
+        }
+    }
+
+    // Off the audio thread: blocks as long as this can be handed over.
+    fn has_room(&mut self, block: usize) {
+        for (bufs, ptrs) in [
+            (&mut self.input, &mut self.in_ptrs),
+            (&mut self.output, &mut self.out_ptrs),
+            (&mut self.key, &mut self.key_ptrs),
+        ] {
+            for (buf, ptr) in bufs.iter_mut().zip(ptrs) {
+                buf.resize(block.max(buf.len()), 0.0);
+                *ptr = buf.as_mut_ptr();
+            }
+        }
+    }
+
+    /// As the editor does with a control that is moved: what the page
+    /// says, for the host to be told of when it next asks.
+    pub fn edit(&self, id: u32, norm: f64) {
+        let core = unsafe { Core::from(self.plugin) }.expect("an instance");
+        let index = self.spec.index_of(id).expect("an id");
+        core.shared.set(index, norm);
+        core.shared.edit(index, kit::SET);
+    }
+
+    fn renders(&mut self, on: bool) {
+        self.rendering = on;
         let render = self.extension::<clap_sys::ext::render::clap_plugin_render>(
             clap_sys::ext::render::CLAP_EXT_RENDER,
         );
@@ -343,19 +451,7 @@ impl Host {
             false => clap_sys::ext::render::CLAP_RENDER_REALTIME,
         };
         let set = render.set.expect("set");
-        let raw = self.raw();
-        unsafe {
-            raw.stop_processing.expect("stop")(self.plugin);
-            raw.deactivate.expect("deactivate")(self.plugin);
-            assert!(set(self.plugin, mode));
-            assert!(raw.activate.expect("activate")(
-                self.plugin,
-                self.rate as f64,
-                1,
-                self.promised as u32
-            ));
-            assert!(raw.start_processing.expect("start")(self.plugin));
-        }
+        assert!(unsafe { set(self.plugin, mode) });
     }
 
     /// As a host does when the plugin's track is named or renamed.
@@ -733,28 +829,20 @@ impl Host {
     /// As a host does when asked: stops the plugin, starts it again,
     /// and asks how late it now is.
     pub fn restart(&mut self) -> u32 {
-        let raw = self.raw();
-        unsafe {
-            raw.stop_processing.expect("stop")(self.plugin);
-            raw.deactivate.expect("deactivate")(self.plugin);
-            assert!(raw.activate.expect("activate")(
-                self.plugin,
-                self.rate as f64,
-                1,
-                self.promised as u32
-            ));
-            assert!(raw.start_processing.expect("start")(self.plugin));
-        }
+        self.process(false);
+        self.activate(false);
+        self.activate(true);
+        self.process(true);
         self.latency()
     }
 }
 
 impl Drop for Host {
     fn drop(&mut self) {
+        self.process(false);
+        self.activate(false);
         let raw = self.raw();
         unsafe {
-            raw.stop_processing.expect("stop")(self.plugin);
-            raw.deactivate.expect("deactivate")(self.plugin);
             raw.destroy.expect("destroy")(self.plugin);
         }
     }
