@@ -660,7 +660,8 @@ test('a preset of the plugin\'s own brings its sound, as one step',
       await STEPS.click(tab, ['.kit-done'])
       await STEPS.key(tab, ['z', { ctrl: true }])
       assert.deepEqual((await tab.evaluate(sounds)).at(-1), { use: null })
-      assert.is(await tab.evaluate(changed), 'true')
+      assert.is(await text(tab, '.kit-preset-at'), 'Init')
+      assert.is(await tab.evaluate(changed), 'false')
     })
   })
 
