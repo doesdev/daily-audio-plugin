@@ -7,6 +7,7 @@ use kit::look::{Look, Room};
 use kit::{Event, Transport};
 use kit_chain::crew::{Crew, Shop, Stands};
 use kit_chain::layout::{Grip, Hears, Item, Layout, Parted, Split, Step, Which};
+use kit_chain::outs::Out;
 use kit_chain::parts::Kind;
 use kit_chain::plan::{Gives, STEPS};
 use kit_chain::stage::{Post, Song, Stage};
@@ -96,6 +97,7 @@ fn step(format: Format, key: u32) -> Step {
         },
         hears: Hears::Track,
         gives: None,
+        outs: None,
         alone: false,
     }
 }
@@ -1045,6 +1047,80 @@ fn how_an_instrument_is_set_is_for_what_it_adds_and_never_for_what_reaches_it() 
     }
 }
 
+// One with three outputs: nothing on the first, one on the second and
+// two on the third, which is one channel.
+fn drums(format: Format, key: u32, outs: Option<Vec<Out>>) -> Step {
+    let id = match format {
+        Format::Clap => "test.strict",
+        Format::Vst3 => "AAAA0001000000020000000300000004",
+    };
+    let mut step = step(format, key);
+    step.which.file = "Held Drums".into();
+    step.which.name = "Held Drums".into();
+    step.which.id = id.into();
+    Step { outs, ..step }
+}
+
+#[test]
+fn every_output_of_an_instrument_is_heard_once_it_is_asked_for_each_at_its_level() {
+    for format in BOTH {
+        let folder = Folder::new("outs", format);
+        folder.has("Held Drums", "kit-chain-held-drums", format);
+        let mut set = Set::new(folder.shop());
+        set.lay(row(format, &[2]));
+        let mut heard = |outs: Option<Vec<Out>>| {
+            let from = set.heard.len();
+            set.lay(chain_of(vec![step(format, 2), drums(format, 1, outs)]));
+            assert_eq!(set.crew.stands(1), Some(Stands::Plays), "{format:?}");
+            let over = set.over();
+            // There is no step in what is heard as it is changed.
+            let steep = set.steepest(from.max(1));
+            assert!(steep < 0.05, "{format:?}: {steep}");
+            over
+        };
+        let at = |level: f32| Out { level, on: true };
+        let off = Out {
+            level: 0.0,
+            on: false,
+        };
+        let half = at(20.0 * 0.5f32.log10());
+        // As every chain from before there was more than its first.
+        assert_eq!(heard(None), 0.0, "{format:?}");
+        for (outs, wanted) in [
+            (vec![], 3.0),
+            (vec![at(0.0), half], 2.5),
+            (vec![at(0.0), off, half], 1.0),
+            (vec![off, at(0.0), off], 1.0),
+            (vec![off, off, off], 0.0),
+        ] {
+            assert_eq!(heard(Some(outs.clone())), wanted, "{format:?} {outs:?}");
+        }
+        assert_eq!(heard(None), 0.0, "{format:?}: its first alone again");
+        assert_eq!(set.restarts, 1, "the host is not troubled with it");
+        let names = set.crew.outputs(1).expect("it has several");
+        assert_eq!(names.len(), 3, "{names:?}");
+        assert_eq!(set.crew.outputs(2), None, "one is nothing to choose of");
+    }
+}
+
+#[test]
+fn an_instrument_with_one_output_is_the_same_whether_all_are_asked_for_or_not() {
+    for format in BOTH {
+        let folder = with_a_voice("one-out", format);
+        let mut set = Set::new(folder.shop());
+        set.lay(chain_of(vec![voice(format, 1)]));
+        set.strike(ON);
+        assert_eq!(set.over(), 1.0);
+        for (level, wanted) in [(0.0, 1.0), (20.0 * 0.25f32.log10(), 0.25)] {
+            let outs = Some(vec![Out { level, on: true }]);
+            let one = voice(format, 1);
+            set.lay(chain_of(vec![Step { outs, ..one }]));
+            set.strike(ON);
+            assert_eq!(set.over(), wanted, "{format:?}");
+        }
+    }
+}
+
 #[test]
 fn notes_played_to_a_chain_of_held_plugins_allocate_nothing() {
     for format in BOTH {
@@ -1052,8 +1128,16 @@ fn notes_played_to_a_chain_of_held_plugins_allocate_nothing() {
         let mut set = Set::new(folder.shop());
         folder.has("Held Octave", "kit-chain-held-octave", format);
         let pipes = octave(format, 3, Some(Gives::Too));
-        set.lay(chain_of(vec![pipes, voice(format, 1), step(format, 2)]));
+        folder.has("Held Drums", "kit-chain-held-drums", format);
+        let kit = drums(format, 4, Some(Vec::new()));
+        set.lay(chain_of(vec![
+            pipes,
+            voice(format, 1),
+            kit,
+            step(format, 2),
+        ]));
         assert_eq!(set.crew.stands(1), Some(Stands::Plays));
+        assert_eq!(set.crew.stands(4), Some(Stands::Plays));
         assert_eq!(set.crew.stands(3), Some(Stands::Plays));
         let stage = set.stage.as_mut().unwrap();
         let events: Vec<Event> = (0..64)

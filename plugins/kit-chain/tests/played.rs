@@ -17,6 +17,7 @@ fn folder() -> &'static Path {
         let examples = kit::built::folder().join("examples");
         for (name, built) in [
             ("Held Voice", "kit-chain-held-voice"),
+            ("Held Drums", "kit-chain-held-drums"),
             ("Chain Step", "kit-chain-held-step"),
         ] {
             for kind in ["clap", "vst3"] {
@@ -33,6 +34,26 @@ fn folder() -> &'static Path {
 fn picked(open: &mut Open, name: &str, format: &str) -> Value {
     open.say(json!({ "open": true, "pick": name, "format": format, "for": 1 }));
     open.until("picked", |_| true)["all"][0].clone()
+}
+
+#[test]
+fn the_page_is_told_what_the_outputs_of_one_with_several_are_called() {
+    for (format, names) in [
+        ("CLAP", ["Port 0", "Port 1", "Port 2"]),
+        ("VST3", ["Main", "Kick", "Hat"]),
+    ] {
+        let mut open = Open::new(folder());
+        let voice = picked(&mut open, "Held Voice", format);
+        let mut drums = picked(&mut open, "Held Drums", format);
+        drums["outs"] = json!([{ "level": -3.0, "on": false }]);
+        open.say(json!({ "chain": { "steps": [voice, drums] } }));
+        let chain = open.until("chain", |said| said["instruments"] == json!([1, 2]));
+        assert_eq!(chain["not"], json!({}));
+        assert_eq!(chain["outputs"], json!({ "2": names }));
+        let kept = &chain["chain"]["steps"];
+        assert_eq!(kept[0].get("outs"), None);
+        assert_eq!(kept[1]["outs"], drums["outs"]);
+    }
 }
 
 // A key that goes down and up 187 times a second, and so sounds.

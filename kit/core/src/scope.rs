@@ -4,6 +4,7 @@
 //! reads whenever it likes. A read may straddle a write by a sample or
 //! two, which a picture does not show.
 
+use crate::beside::Beside;
 use crate::look::Looks;
 use crate::past::Past;
 use crate::send::Sends;
@@ -148,8 +149,9 @@ pub struct Scope {
     /// Which of the two either side of what the plugin does the editor
     /// has open: `watch_eq`.
     watched: AtomicU32,
-    // Whose sound the editor has beside its own: `stand_beside`.
-    beside: AtomicU64,
+    /// Whose sound the editor has beside its own in an equaliser's
+    /// picture. A way of looking and no setting, that a project keeps.
+    pub beside: Beside,
     // Whether its lowest notes are read from longer: `look_finely`.
     finely: AtomicBool,
     written: AtomicU64,
@@ -343,7 +345,7 @@ impl Default for Scope {
             keyed: OnceLock::new(),
             key: Default::default(),
             watched: AtomicU32::new(0),
-            beside: AtomicU64::new(0),
+            beside: Beside::default(),
             finely: AtomicBool::new(false),
             written: AtomicU64::new(0),
             rate: AtomicU32::new(0),
@@ -465,18 +467,6 @@ impl Scope {
 
     pub fn looks_finely(&self) -> bool {
         self.finely.load(Ordering::Relaxed)
-    }
-
-    /// From the editor: the instance whose sound is drawn beside this
-    /// one's in an equaliser's picture, by the number links go by, or
-    /// nought for none. A way of looking and no setting: it stands for
-    /// as long as the plugin is open and is not saved.
-    pub fn stand_beside(&self, uid: u64) {
-        self.beside.store(uid, Ordering::Relaxed);
-    }
-
-    pub fn beside(&self) -> u64 {
-        self.beside.load(Ordering::Relaxed)
     }
 
     /// Where what goes either side of the equaliser `set` is written:

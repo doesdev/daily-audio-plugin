@@ -146,7 +146,7 @@ impl Ear {
             .take_while(|n| rate / 2f32.powi(*n as i32 + 1) >= LOWEST_RATE)
             .count();
         let inner = rate / 2f32.powi(halvings as i32);
-        let frames = Frames::new(Frames::size_for(inner, FRAME_MS));
+        let frames = Frames::listening(Frames::size_for(inner, FRAME_MS), halvings);
         let bins = frames.size() / 2 + 1;
         Self {
             downs: [Halved::new(); MOST_HALVINGS],
@@ -224,7 +224,7 @@ impl Ear {
             ..
         } = self;
         let size = frames.size() as f64;
-        frames.next(x, 0.0, |spectra| {
+        frames.listen(x, |spectra| {
             let (re, im) = spectra.first;
             // The window is the root of a Hann, whose sum is the
             // frame's length over a half of pi: so a tone of amplitude

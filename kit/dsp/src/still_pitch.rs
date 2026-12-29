@@ -140,7 +140,7 @@ enum Heard {
 
 impl Chord {
     fn new(rate: f32) -> Self {
-        let frames = Frames::new(Frames::size_for(rate, FRAME_MS));
+        let frames = Frames::listening(Frames::size_for(rate, FRAME_MS), 0);
         let half = frames.size() / 2;
         Self {
             sizes: vec![0.0; half + 1],
@@ -166,7 +166,7 @@ impl Chord {
         let bin = self.rate / size;
         let (sizes, peaks, found) = (&mut self.sizes, &mut self.peaks, &mut self.found);
         let mut count = None;
-        self.frames.next(x, 0.0, |spectra| {
+        self.frames.listen(x, |spectra| {
             let (re, im) = spectra.first;
             let scale = std::f64::consts::PI / size;
             for ((s, re), im) in sizes.iter_mut().zip(re.iter()).zip(im.iter()) {

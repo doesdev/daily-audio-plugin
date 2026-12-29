@@ -234,6 +234,8 @@ pub struct Loaded {
     pub parts: Parts,
     /// What the kit keeps of sending and taking (`send::Sends::save`).
     pub sends: Option<Vec<u8>>,
+    /// Whose sound its editor had beside its own (`beside::Beside`).
+    pub beside: Option<Vec<u8>>,
     /// What its page could undo, and its A and B (`Steps`).
     pub steps: Option<String>,
 }
@@ -257,6 +259,7 @@ pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
     if let Some(mut values) = decode(spec, bytes) {
         let mut parts = parts(bytes);
         let sends = crate::send::part_of(&mut parts);
+        let beside = crate::beside::part_of(&mut parts);
         let steps = steps_of(&mut parts);
         (spec.reopened)(&mut values, &parts);
         // Whatever the plugin made of them, they are settings.
@@ -274,6 +277,7 @@ pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
             links: linked(spec, bytes),
             parts,
             sends,
+            beside,
             steps,
         });
     }
@@ -285,6 +289,7 @@ pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
         links: vec![Tied::default(); spec.params.len()],
         parts: old.parts,
         sends: None,
+        beside: None,
         steps: None,
     })
 }
@@ -294,6 +299,7 @@ pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
 pub fn kept(bytes: &[u8]) -> Parts {
     let mut parts = parts(bytes);
     crate::send::part_of(&mut parts);
+    crate::beside::part_of(&mut parts);
     steps_of(&mut parts);
     parts
 }
@@ -306,6 +312,7 @@ pub fn take(shared: &Shared, keep: &Keep, loaded: Loaded) {
         shared.set_learnt(&loaded.learnt);
         shared.set_links(&loaded.links);
         shared.scope().sends.load(loaded.sends.as_deref());
+        shared.scope().beside.load(loaded.beside.as_deref());
         shared.scope().steps.load(loaded.steps);
         keep.load(loaded.parts);
     };
@@ -331,6 +338,8 @@ pub fn save(spec: &Spec, shared: &Shared, keep: &Keep) -> Vec<u8> {
     if let Some(sends) = shared.scope().sends.save(shared) {
         parts.put(crate::send::PART, &sends);
     }
+    let scope = shared.scope();
+    crate::beside::put_in(&mut parts, scope.beside.save(&scope.links));
     if let Some(steps) = shared.scope().steps.saved() {
         parts.put(STEPS, steps.as_bytes());
     }
@@ -344,14 +353,15 @@ pub fn save(spec: &Spec, shared: &Shared, keep: &Keep) -> Vec<u8> {
 }
 
 /// A state with nothing in it of what its page could undo, nor the
-/// other of its A and B: for a preset, which is one set of settings
-/// and may be given to somebody.
+/// other of its A and B, nor whose sound was beside its own: for a
+/// preset, which is one set of settings and may be given to somebody.
 pub fn without_steps(bytes: &[u8]) -> Vec<u8> {
     let Some(rows) = past_the_pairs(bytes) else {
         return bytes.to_vec();
     };
     let mut parts = parts(bytes);
-    if steps_of(&mut parts).is_none() {
+    let beside = crate::beside::part_of(&mut parts);
+    if steps_of(&mut parts).is_none() && beside.is_none() {
         return bytes.to_vec();
     }
     let mut out = bytes[..bytes.len() - rows.len()].to_vec();
@@ -908,6 +918,8 @@ mod tests {
         let bare = save(&spec, &shared, &keep);
         let steps = &shared.scope().steps;
         steps.keep("all".into(), Some("{\"slot\":\"B\"}".into()));
+        let beside = &shared.scope().beside;
+        beside.load(Some(b"77\t\tKick\tUndertow"));
         let project = save(&spec, &shared, &keep);
         assert_ne!(project, bare);
         assert_eq!(without_steps(&project), bare);
@@ -917,17 +929,26 @@ mod tests {
 
         let opened = |bytes: &[u8]| load(&spec, |_| None, bytes).unwrap();
         let other = Shared::new(&spec);
+        let whose = || {
+            let scope = other.scope();
+            let whose = scope.beside.now(&scope.links);
+            whose.map(|other| other.named.track)
+        };
         let said = || other.scope().steps.kept();
         take(&other, &keep, opened(&project));
         assert_eq!(said().as_deref(), Some("{\"slot\":\"B\"}"));
         assert_eq!(save(&spec, &other, &keep), project, "and saved again");
         take(&other, &keep, opened(&bare));
         assert!(said().is_some(), "a preset has none to put there");
+        assert_eq!(whose().as_deref(), Some("Kick"), "nor of whose sound");
+        assert!(opened(&without_steps(&project)).beside.is_none());
+        assert!(opened(&without_sending(&project)).beside.is_none());
 
         // What a page has said since is newer than any project.
         other.scope().steps.keep("mine".into(), None);
         take(&other, &keep, opened(&project));
         assert_eq!(said().as_deref(), Some("mine"));
+        other.scope().beside.choose(0);
         assert_eq!(save(&spec, &other, &keep), bare);
 
         let much = "x".repeat(crate::MOST_SAVED + 1);

@@ -27,7 +27,7 @@ mod song;
 mod vst3;
 
 pub use editor::Editor;
-pub use held::{Asked, Held, Setting};
+pub use held::{Asked, Held, Output, Setting};
 pub use installed::{Format, Installed, folders, installed};
 pub use library::{Library, Listed, file_of};
 pub use runs::{Moved, Note, Runs, What};

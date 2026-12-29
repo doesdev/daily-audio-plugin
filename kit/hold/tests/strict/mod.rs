@@ -59,6 +59,8 @@ pub struct Seen {
 pub struct Kind {
     /// Whether each of its inputs is the main one.
     pub ins: &'static [bool],
+    /// How many channels each output after its first has.
+    pub more: &'static [u32],
     pub instrument: bool,
     /// The ways it can be told notes, or none if it takes none.
     pub dialects: clap_note_dialect,
@@ -68,6 +70,7 @@ impl Default for Kind {
     fn default() -> Self {
         Self {
             ins: &[true],
+            more: &[],
             instrument: false,
             dialects: 0,
         }
@@ -304,6 +307,18 @@ unsafe extern "C" fn process(
     let many = this.seen.kind.lock().unwrap().ins.len();
     assert_eq!(process.audio_inputs_count as usize, many, "as it said");
     assert_eq!(process.audio_inputs.is_null(), many == 0);
+    let more = this.seen.kind.lock().unwrap().more;
+    assert_eq!(process.audio_outputs_count as usize, 1 + more.len());
+    for (k, many) in more.iter().enumerate() {
+        let out = unsafe { &*process.audio_outputs.add(k + 1) };
+        assert_eq!(out.channel_count, *many);
+        for ch in 0..*many as usize {
+            let at = unsafe { *out.data32.add(ch) };
+            let sound =
+                unsafe { std::slice::from_raw_parts_mut(at, process.frames_count as usize) };
+            sound.fill(k as f32 + 1.0);
+        }
+    }
     this.tell(process.out_events);
     this.play(process.out_events);
     CLAP_PROCESS_CONTINUE
@@ -323,7 +338,7 @@ static PORTS: clap_plugin_audio_ports = clap_plugin_audio_ports {
 unsafe extern "C" fn port_count(plugin: *const clap_plugin, is_input: bool) -> u32 {
     match is_input {
         true => unsafe { this(plugin) }.seen.kind.lock().unwrap().ins.len() as u32,
-        false => 1,
+        false => 1 + unsafe { this(plugin) }.seen.kind.lock().unwrap().more.len() as u32,
     }
 }
 
@@ -334,14 +349,23 @@ unsafe extern "C" fn port_get(
     info: *mut clap_audio_port_info,
 ) -> bool {
     let kind = *unsafe { this(plugin) }.seen.kind.lock().unwrap();
-    let ports = if is_input { kind.ins } else { &[true] };
-    let Some(main) = ports.get(index as usize) else {
+    let at = index as usize;
+    let more = at.checked_sub(1).and_then(|k| kind.more.get(k));
+    let port = match is_input {
+        true => kind.ins.get(at).map(|main| (*main, 2)),
+        false if at == 0 => Some((true, 2)),
+        false => more.map(|many| (false, *many)),
+    };
+    let Some((main, many)) = port else {
         return false;
     };
     let info = unsafe { &mut *info };
     info.id = index;
-    info.flags = if *main { CLAP_AUDIO_PORT_IS_MAIN } else { 0 };
-    info.channel_count = 2;
+    let name = format!("Port {index}");
+    let bytes = name.bytes().chain([0]).zip(&mut info.name);
+    bytes.for_each(|(from, to)| *to = from as c_char);
+    info.flags = if main { CLAP_AUDIO_PORT_IS_MAIN } else { 0 };
+    info.channel_count = many;
     info.port_type = CLAP_PORT_STEREO.as_ptr();
     true
 }
@@ -520,12 +544,17 @@ pub fn asks_to_be_heard(host: *const clap_host) {
     unsafe { ext.request_flush.unwrap()(host) };
 }
 
-/// One of these for `host`, telling `seen`.
-pub fn make(host: *const clap_host, seen: &Arc<Seen>) -> *const clap_plugin {
-    let desc = match seen.kind.lock().unwrap().instrument {
+/// What a file says it is.
+pub fn described(kind: &Kind) -> *const clap_plugin_descriptor {
+    match kind.instrument {
         true => &PLAYED_WORDS,
         false => &WORDS,
-    };
+    }
+}
+
+/// One of these for `host`, telling `seen`.
+pub fn make(host: *const clap_host, seen: &Arc<Seen>) -> *const clap_plugin {
+    let desc = described(&seen.kind.lock().unwrap());
     let strict = Box::into_raw(Box::new(Strict {
         raw: clap_plugin {
             desc,

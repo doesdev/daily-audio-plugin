@@ -2182,7 +2182,8 @@ export const EMPTY = {
   // Each is { called, track, name }, with more beside it.
   sends: null,
   // Another plugin chosen to be drawn beside the sound: { peer }, with
-  // its `levels` at each step of pitch in dB once it has answered.
+  // its `levels` at each step of pitch in dB once it has answered, or
+  // `away`, what it went by, where the project had one that is not here.
   beside: null
 }
 
@@ -2195,8 +2196,9 @@ const aroundOf = (told) => Object.fromEntries(Object.entries(told)
     return [set, { before, after, ...(key ? { key } : {}) }]
   }))
 
-const besideOf = ({ peer, levels }) => ({
+const besideOf = ({ peer, levels, away }) => ({
   peer,
+  ...(away ? { away } : {}),
   ...(levels
     ? { levels: levels.map((v) => (v <= -1200 ? null : v / 10)) }
     : {})
@@ -13399,12 +13401,15 @@ export const equaliser = (ui, opts = {}) => {
     ? still.beside
     : store.get().beside
   const others = () => linkNames(store.get().links?.peers ?? [])
+  const awayOf = (beside) => beside?.away && linkNames([beside.away])[0].label
   const besider = wordly('Another track', 'Draws the sound of another of ' +
     'our plugins over this one, as a line, from wherever in the project it ' +
     'is. Where the two are about as loud as each other the columns are lit: ' +
     'there one can hide the other. Nothing is routed and nothing is heard ' +
-    'of it.', () => {
-    const chosen = store.get().beside?.peer ?? null
+    'of it. Your project keeps which.', () => {
+    const { beside } = store.get()
+    const chosen = beside?.peer ?? null
+    const away = awayOf(beside)
     const stand = (peer) => () => {
       post({ type: 'beside', peer })
       store.receive({ type: 'beside', peer })
@@ -13414,20 +13419,22 @@ export const equaliser = (ui, opts = {}) => {
     const all = others()
     const row = (name, on, run) => [name, on ? 'chosen' : 'blank', '', run]
     const box = besider.getBoundingClientRect()
-    popup(all.length
+    popup(all.length || away
       ? [
           row('Nothing beside it', chosen === null, stand(null)),
           ...all.map(({ uid, label }) =>
-            row(label, uid === chosen, stand(uid)))
+            row(label, uid === chosen, stand(uid))),
+          ...(away ? [row(`${away}, not open yet`, true, () => {})] : [])
         ]
       : [row('No other DAP plugin is open', false, stand(null))],
     [box.left, box.bottom + 4],
-    1 + all.findIndex(({ uid }) => uid === chosen))
+    away ? all.length + 1 : 1 + all.findIndex(({ uid }) => uid === chosen))
   })
   besider.setAttribute('aria-haspopup', 'menu')
   const besideSays = () => {
     const beside = besideNow()
     if (!beside) return ''
+    if (beside.away) return `${awayOf(beside)} is not open yet`
     const one = others().find(({ uid }) => uid === beside.peer)
     if (!one) return 'It is not open any more'
     if (!beside.levels) return `Waiting for ${one.label}`
