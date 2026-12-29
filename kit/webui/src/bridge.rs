@@ -525,6 +525,8 @@ pub fn signal(
     spread: Option<Spread>,
     followed: Option<&[i32]>,
     around: &[(&str, Vec<Vec<i32>>)],
+    parted: &[(&str, [Vec<i32>; 2])],
+    level: Option<(&str, usize, Option<f32>)>,
     beside: Option<serde_json::Value>,
 ) -> String {
     let whole = |samples: &[f32]| -> Vec<i32> {
@@ -566,6 +568,17 @@ pub fn signal(
             .map(|(set, ways)| (set.to_string(), json!(ways)))
             .collect::<serde_json::Map<_, _>>()
             .into();
+    }
+    if !parted.is_empty() {
+        told["parted"] = parted
+            .iter()
+            .map(|(set, two)| (set.to_string(), json!(two)))
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+    }
+    if let Some((set, band, db)) = level {
+        let db = db.map(|db| (db as f64 * 10.0).round() / 10.0);
+        told["level"] = json!({ "set": set, "band": band + 1, "db": db });
     }
     if let Some(beside) = beside {
         told["beside"] = beside;

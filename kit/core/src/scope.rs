@@ -105,6 +105,17 @@ const ALIKE_FLOOR: f64 = 1e-10;
 /// side is as good as silent.
 pub const MOST_LEANS: f32 = 60.0;
 
+// A band that has said nothing of what it hears.
+const UNHEARD: f32 = f32::NEG_INFINITY;
+
+/// The two the picture of an equaliser's sound can be told as, in place
+/// of one for both: the middle and the sides, or the left and the right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pair {
+    Sides,
+    Ears,
+}
+
 pub struct Scope {
     /// Which controller moves which setting. It is here because this
     /// is the one thing the audio thread and the editor both hold in
@@ -160,6 +171,13 @@ pub struct Scope {
     pub beside: Beside,
     // Whether its lowest notes are read from longer: `look_finely`.
     finely: AtomicBool,
+    // How the sound that comes out of an equaliser is parted: `part_sound`.
+    halves: AtomicU32,
+    // The band whose level the editor shows, as `watch_level` has it, and
+    // the loudest it has said it hears since that was last looked at, as
+    // bits, and `UNHEARD` for nothing.
+    levelled: AtomicU32,
+    band_level: AtomicU32,
     written: AtomicU64,
     rate: AtomicU32,
     // For a plugin whose latency follows its settings
@@ -355,6 +373,9 @@ impl Default for Scope {
             watched: AtomicU32::new(0),
             beside: Beside::default(),
             finely: AtomicBool::new(false),
+            halves: AtomicU32::new(0),
+            levelled: AtomicU32::new(0),
+            band_level: AtomicU32::new(UNHEARD.to_bits()),
             written: AtomicU64::new(0),
             rate: AtomicU32::new(0),
             wanted: AtomicU32::new(0),
@@ -477,6 +498,56 @@ impl Scope {
 
     pub fn looks_finely(&self) -> bool {
         self.finely.load(Ordering::Relaxed)
+    }
+
+    /// From the editor: whether the sound that comes out of an equaliser is
+    /// told as two, and which two.
+    pub fn part_sound(&self, halves: Option<Pair>) {
+        let which = halves.map_or(0, |halves| halves as u32 + 1);
+        self.halves.store(which, Ordering::Relaxed);
+    }
+
+    pub fn parts_sound(&self) -> Option<Pair> {
+        match self.halves.load(Ordering::Relaxed) {
+            1 => Some(Pair::Sides),
+            2 => Some(Pair::Ears),
+            _ => None,
+        }
+    }
+
+    /// From the editor: the band of `set` whose level it shows, counted
+    /// from nought, one at a time in all; or `None` for no more of that
+    /// equaliser's, which leaves another's be.
+    pub fn watch_level(&self, set: EqSet, band: Option<usize>) {
+        if band.is_none() && self.watches_level(set).is_none() {
+            return;
+        }
+        let which = band.map_or(0, |n| (set as u32 + 1) << 8 | (n as u32 + 1));
+        if self.levelled.swap(which, Ordering::Relaxed) != which {
+            self.band_level.store(UNHEARD.to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    /// The band of `set` whose level is wanted (`Block::levelled`).
+    pub fn watches_level(&self, set: EqSet) -> Option<usize> {
+        let which = self.levelled.load(Ordering::Relaxed);
+        (which >> 8 == set as u32 + 1).then(|| (which & 0xff) as usize - 1)
+    }
+
+    /// From the audio thread, once a block: how loud what that band
+    /// listens to is, in dB. The loudest since an editor last looked is
+    /// kept, so a hit between two looks is not lost.
+    pub fn heard_level(&self, db: f32) {
+        let was = f32::from_bits(self.band_level.load(Ordering::Relaxed));
+        self.band_level
+            .store(was.max(db).to_bits(), Ordering::Relaxed);
+    }
+
+    /// The loudest that band has heard since this was last asked, or
+    /// `None` for nothing. Not for the audio thread.
+    pub fn level_heard(&self) -> Option<f32> {
+        let bits = self.band_level.swap(UNHEARD.to_bits(), Ordering::Relaxed);
+        Some(f32::from_bits(bits)).filter(|db| db.is_finite())
     }
 
     /// Where what goes either side of the equaliser `set` is written:

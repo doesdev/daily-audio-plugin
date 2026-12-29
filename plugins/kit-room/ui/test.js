@@ -356,6 +356,7 @@ const NOW = {
   size: 80,
   distance: 70,
   predelay: 12,
+  style: 0,
   shape: 2,
   walls: 3,
   breadth: [100, 45, 320],
@@ -401,6 +402,10 @@ test('a recorded room is every setting that makes this one ring like it',
     assert.deepEqual([set.size, set.distance, set.predelay], [80, 70, 12])
     assert.deepEqual([set.style, set.shape, set.walls], [0, 2, 3])
     assert.is(set.echoes, 0)
+    // A plate is set as one, and one kept from before that was read is not.
+    assert.is(settingsFor({ ...NOW, style: 1 }, bands, rows).style, 1)
+    assert.is(settingsFor({ ...NOW, style: undefined }, bands, rows).style, 0)
+    assert.is(echoedFor({ ...NOW, style: 1 }, 1).style, 0)
     assert.deepEqual([set.breadth, set.breadth_lows, set.breadth_under],
       [100, 45, 320])
     // One kept from before its width was read is as wide as it was.

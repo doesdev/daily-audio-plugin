@@ -195,6 +195,7 @@ pub struct Block<'a> {
     written: u64,
     hearing: u32,
     guarded: Option<&'a Arc<Tap>>,
+    scope: Option<&'a Scope>,
     // Where the bands in front of what is followed start, if it has
     // them.
     bands: Option<usize>,
@@ -365,6 +366,21 @@ impl Block<'_> {
         };
         if let Some(kept) = kept {
             kept.write(self.written + i as u64, before, after);
+        }
+    }
+
+    /// The band of the equaliser `set` whose level the editor shows
+    /// beside its threshold, counted from nought: once a block, what it
+    /// hears (`kit_dsp::Eq::heard_db`) goes to `heard_level`. `None` while
+    /// nobody looks, and in a render.
+    pub fn levelled(&self, set: EqSet) -> Option<usize> {
+        self.scope?.watches_level(set)
+    }
+
+    /// How loud what that band listens to is, in dB as its threshold is.
+    pub fn heard_level(&self, db: Option<f32>) {
+        if let (Some(scope), Some(db)) = (self.scope, db) {
+            scope.heard_level(db);
         }
     }
 
@@ -1197,6 +1213,7 @@ impl<P: Plugin> Runner<P> {
                 (Some(scope), false) => Some(&scope.guarded),
                 _ => None,
             },
+            scope: self.scope.as_deref().filter(|_| !self.rendering),
             hearing: match (&self.scope, self.rendering) {
                 (Some(scope), false) => scope.hearing(),
                 _ => 0,

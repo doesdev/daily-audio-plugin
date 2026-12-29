@@ -1320,6 +1320,9 @@ impl Section {
     }
 }
 
+// What a band takes for hearing nothing, as a power: 100 dB down.
+const HEARD_LEAST: f64 = 1e-10;
+
 // What a dynamic band keeps: itself at each of `STEPS` gains across
 // its range, what it listens through, and how far its gain has
 // moved.
@@ -1350,6 +1353,8 @@ struct Swing {
     depth: f64,
     attack: f64,
     release: f64,
+    // The whole sound's level when that was last heard, in dB.
+    whole: f64,
 }
 
 impl Swing {
@@ -1384,6 +1389,7 @@ impl Swing {
             depth: 0.0,
             attack: 0.01,
             release: 0.001,
+            whole: 0.0,
         }
     }
 
@@ -1407,17 +1413,31 @@ impl Swing {
         y * y
     }
 
+    // How loud what it hears is, as its threshold has it.
+    #[inline(always)]
+    fn level(&self) -> f64 {
+        let level = 10.0 * (2.0 * self.power + 1e-30).log10();
+        match self.set.relative {
+            true => level - self.whole,
+            false => level,
+        }
+    }
+
+    // The same for who looks: nothing where it hears nothing, which
+    // against a whole sound that is nothing too would read as loud.
+    fn heard(&self) -> Option<f32> {
+        (2.0 * self.power > HEARD_LEAST).then(|| self.level() as f32)
+    }
+
     // Takes how loud what it heard was and moves the gain: `whole`
     // is the whole sound's level in dB, for a band that is relative.
     #[inline(always)]
     fn follow(&mut self, heard: f64, whole: f64) {
+        self.whole = whole;
         self.power += self.quick * (heard - self.power);
         // Twice the power, so that a steady tone reads its peak: a
         // tone that just reaches full scale is 0 dB.
-        let mut level = 10.0 * (2.0 * self.power + 1e-30).log10();
-        if self.set.relative {
-            level -= whole;
-        }
+        let level = self.level();
         let over = (level - self.set.threshold_db as f64) / (self.set.reach_db as f64).max(0.1);
         let x = match self.set.below {
             true => -over,
@@ -2205,6 +2225,7 @@ impl Eq {
     ) -> (f32, f32) {
         let (mut l, mut r) = (left as f64, right as f64);
         let mut key = (key_left as f64, key_right as f64);
+        let mut given = (l, r);
         if let Some(linear) = &mut self.linear {
             if linear.stale && linear.idle() {
                 let asked = self.lanes[..self.top].iter().enumerate();
@@ -2213,19 +2234,23 @@ impl Eq {
             // How loud the whole sound and key were a sample ago, for
             // the bands done there that are relative.
             let whole = self.whole.map(|power| 10.0 * (2.0 * power + 1e-30).log10());
-            // The key comes back as late as the sound, so that a
-            // band listening to it after hears the two together.
+            // What went in comes back as late as the sound, and the
+            // key with it, so that a band listening to it after hears
+            // the two together.
             let ((a, b), late) = linear.next((left, right), (key_left, key_right), whole);
             (l, r) = (a as f64, b as f64);
-            key = (late.0 as f64, late.1 as f64);
+            let [a, b, c, d] = late.map(f64::from);
+            (given, key) = ((a, b), (c, d));
         }
         self.since = self.since.saturating_add(1);
         if self.stale && self.since >= MEND_EVERY {
             self.mend();
         }
-        // The whole sound's level and the key's, over 50 ms, in dB.
+        // The whole sound's level and the key's, over 50 ms, in dB, from
+        // before any band has moved it: one that heard itself turn the
+        // whole down would turn it down further.
         let mut whole = [0.0; 2];
-        for (i, (a, b)) in [(l, r), key].into_iter().enumerate() {
+        for (i, (a, b)) in [given, key].into_iter().enumerate() {
             self.whole[i] += self.slow * ((a * a).max(b * b) - self.whole[i]);
             whole[i] = self.whole[i];
         }
@@ -2298,6 +2323,19 @@ impl Eq {
                 true => (lane.swing.depth * lane.swing.set.range_db as f64) as f32,
                 false => 0.0,
             })
+    }
+
+    /// How loud what band `index` listens to is just now, in dB as its
+    /// threshold is: against the whole sound for one that is relative.
+    /// `None` for a band that is not dynamic and for one that hears
+    /// nothing, 100 dB down or more. For a mark beside the threshold,
+    /// and to find one from the sound.
+    pub fn heard_db(&self, index: usize) -> Option<f32> {
+        if let Some(heard) = self.linear.as_ref().and_then(|l| l.heard_db(index)) {
+            return heard;
+        }
+        let lane = self.lanes.get(index)?;
+        lane.swing.on.then(|| lane.swing.heard())?
     }
 
     /// What the whole equaliser does at `hz` to one part of the
@@ -2550,7 +2588,7 @@ mod tests {
 
     // How loud a tone of `hz` comes out of `eq`, in dB against how
     // loud it went in, on the left and on the right, once settled.
-    fn heard_db(eq: &mut Eq, hz: f64, (left, right): (f64, f64)) -> (f64, f64) {
+    fn comes_out(eq: &mut Eq, hz: f64, (left, right): (f64, f64)) -> (f64, f64) {
         let x = tone(48_000.0, hz, 0.25, 48_000);
         let (mut l, mut r) = (Vec::new(), Vec::new());
         for v in &x {
@@ -2568,13 +2606,13 @@ mod tests {
         eq.set(0, &band(Shape::Bell, 1000.0, 0.0, 2.0, 12));
         eq.settle();
         eq.hear(Some(0));
-        assert!(heard_db(&mut eq, 1000.0, (1.0, 1.0)).0.abs() < 0.1);
+        assert!(comes_out(&mut eq, 1000.0, (1.0, 1.0)).0.abs() < 0.1);
         // A decade either side, a window of that width is 26 dB down.
-        assert!(heard_db(&mut eq, 100.0, (1.0, 1.0)).0 < -24.0);
-        assert!(heard_db(&mut eq, 10_000.0, (1.0, 1.0)).0 < -24.0);
+        assert!(comes_out(&mut eq, 100.0, (1.0, 1.0)).0 < -24.0);
+        assert!(comes_out(&mut eq, 10_000.0, (1.0, 1.0)).0 < -24.0);
         // A narrower band is a narrower window.
         eq.set(0, &band(Shape::Bell, 1000.0, 0.0, 8.0, 12));
-        assert!(heard_db(&mut eq, 500.0, (1.0, 1.0)).0 < -20.0);
+        assert!(comes_out(&mut eq, 500.0, (1.0, 1.0)).0 < -20.0);
     }
 
     #[test]
@@ -2583,9 +2621,9 @@ mod tests {
         eq.set(0, &band(Shape::Bell, 1000.0, 6.0, 2.0, 12));
         eq.set(1, &band(Shape::Bell, 1400.0, -9.0, 0.7, 12));
         eq.settle();
-        let whole = heard_db(&mut eq, 1000.0, (1.0, 1.0)).0;
+        let whole = comes_out(&mut eq, 1000.0, (1.0, 1.0)).0;
         eq.hear(Some(0));
-        let alone = heard_db(&mut eq, 1000.0, (1.0, 1.0)).0;
+        let alone = comes_out(&mut eq, 1000.0, (1.0, 1.0)).0;
         // Its own lift and the other band's cut are both in it.
         assert!(whole < 1.0 && whole > -4.0, "{whole}");
         assert!((alone - whole).abs() < 0.1, "{alone} against {whole}");
@@ -2609,8 +2647,8 @@ mod tests {
             eq.set(0, &it);
             eq.settle();
             eq.hear(Some(0));
-            let near = heard_db(&mut eq, kept, (1.0, 1.0)).0;
-            let far = heard_db(&mut eq, lost, (1.0, 1.0)).0;
+            let near = comes_out(&mut eq, kept, (1.0, 1.0)).0;
+            let far = comes_out(&mut eq, lost, (1.0, 1.0)).0;
             assert!(near.abs() < 1.0, "{shape:?}: {near} dB on its side");
             assert!(far < -25.0, "{shape:?}: {far} dB on the other");
         }
@@ -2629,7 +2667,7 @@ mod tests {
             );
             eq.settle();
             eq.hear(Some(0));
-            heard_db(&mut eq, 1000.0, sides)
+            comes_out(&mut eq, 1000.0, sides)
         };
         // The left alone: the right is silent, whatever is on it.
         let (l, r) = hear(Place::Left, (1.0, 1.0));
@@ -3469,6 +3507,48 @@ mod tests {
             20.0 * (level_at(&out[72_000..], rate, hz) / size).log10(),
             eq.moved_db(0) as f64,
         )
+    }
+
+    #[test]
+    fn a_band_says_how_loud_what_it_hears_is_as_its_threshold_has_it() {
+        // Half way through its reach the gain is half way: so a band
+        // whose threshold is put under what it said by half the reach
+        // has to move by half its range.
+        for relative in [false, true] {
+            for long in [false, true] {
+                let make = |threshold_db: f32| {
+                    let mut eq = match long {
+                        true => Eq::linear_dynamic(48_000.0, 40, 1),
+                        false => Eq::new(48_000.0),
+                    };
+                    let set = EqDynamic {
+                        threshold_db,
+                        range_db: -12.0,
+                        reach_db: 10.0,
+                        relative,
+                        ..EqDynamic::default()
+                    };
+                    eq.set(0, &follower(1000.0, 2.0, set));
+                    eq.settle();
+                    eq
+                };
+                let mut eq = make(-30.0);
+                assert_eq!(eq.heard_db(0), None, "before there is any sound");
+                assert_eq!(eq.heard_db(1), None, "no band");
+                settled(&mut eq, 48_000.0, 1000.0, -25.0);
+                let said = eq.heard_db(0).unwrap();
+                let want = if relative { 0.0 } else { -25.0 };
+                assert!((said - want).abs() < 0.3, "{relative} {long}: {said}");
+                let mut moved = make(said - 5.0);
+                let (_, by) = settled(&mut moved, 48_000.0, 1000.0, -25.0);
+                assert!((by + 6.0).abs() < 0.3, "{relative} {long}: {by}");
+                // And silence is nothing, not as loud as everything.
+                for _ in 0..96_000 {
+                    eq.next(0.0, 0.0);
+                }
+                assert_eq!(eq.heard_db(0), None, "{relative} {long}");
+            }
+        }
     }
 
     #[test]

@@ -27,7 +27,7 @@
 //! (`kit::Scope::around`).
 
 use crate::fft::Fft;
-use kit::long_for;
+use kit::{Pair, long_for};
 
 /// How many steps of pitch from 20 Hz to 20 kHz, each the same ratio
 /// wide: sixteen to an octave.
@@ -174,6 +174,28 @@ impl Pitches {
     /// from now on: `reach` says how much it then wants.
     pub fn finely(&mut self, on: bool) {
         self.finely = on;
+    }
+
+    /// How loud each of the two parts of the sound of `left` and `right` is
+    /// at each step of pitch: the middle and the sides, or the left and
+    /// the right. As `levels` has it, so a tone on both sides alike reads
+    /// its own level in the middle, and one on the left alone in the left.
+    pub fn pair(&mut self, rate: f32, left: &[f32], right: &[f32], pair: Pair) -> [Vec<i32>; 2] {
+        let mut told = <[Vec<i32>; 2]>::default();
+        if pair == Pair::Ears {
+            self.levels(rate, left, left, &mut told[0]);
+            self.levels(rate, right, right, &mut told[1]);
+            return told;
+        }
+        for (told, way) in told.iter_mut().zip([1.0, -1.0]) {
+            let half: Vec<f32> = left
+                .iter()
+                .zip(right)
+                .map(|(l, r)| 0.5 * (l + way * r))
+                .collect();
+            self.levels(rate, &half, &half, told);
+        }
+        told
     }
 
     /// How loud the sound of `left` and `right` is at each step of

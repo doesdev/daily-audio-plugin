@@ -691,6 +691,11 @@ impl Plugin for KitRoom {
         block.meter(LEVEL, to_fraction(loudest));
         // The room alone, before the Mix: what is ringing in it.
         block.meter(TAIL, to_fraction(rings));
+        for (set, eq) in [(EqSet::Before, &self.before), (EqSet::After, &self.after)] {
+            if let Some(n) = block.levelled(set) {
+                block.heard_level(eq.heard_db(n));
+            }
+        }
         for (eq, first) in [(&self.before, MOVED_BEFORE), (&self.after, MOVED_AFTER)] {
             for n in 0..EQ_EACH {
                 let moved = eq.moved_db(n) / (2.0 * EQ_MOVED_DB);

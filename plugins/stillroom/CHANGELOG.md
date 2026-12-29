@@ -1,7 +1,12 @@
 # Stillroom: what changed
 
-## 0.8.4 (2026-12-29)
+## 0.9.0 (2026-12-29)
 
+- See how loud what a band hears is, as a mark on the line under **Threshold**, for a band that follows the level.
+- Let a band find its own threshold: press the button beside **Threshold** while the song plays. Six seconds later it is where the loud moments move the band all the way and the usual level leaves it be. One undo takes it back.
+- See the middle and the sides of the sound apart, or the left and the right: Settings, Look, **Parts of the sound**.
+- **Another track**, at the top of an equaliser's picture, draws the sound of any other Daily Audio Plugin in your project as a line over this one. Columns are lit where the two are about as loud as each other, which is where one can hide the other. Nothing needs routing, and your project keeps which.
+- **Lowest notes**, in Settings under Look: at Fine, bass notes close together show as two where they were one lump. They take about a second longer to show.
 - Kit Introspect can show what your host has asked of it, in the order it asked, and a capture takes that along, so that what goes wrong in one host alone can be found.
 
 ## 0.8.3 (2026-12-28)
