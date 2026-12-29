@@ -241,9 +241,13 @@ The picture draws the sound coming out of the equaliser as dim columns, and acro
 
 **How the sound is read.** Each pitch is read from as long a stretch as it needs: 341 ms from 200 Hz down, 171 round 400, 85 round 800 and 43 from 1.6 kHz up (at 48 kHz, and near it at any rate), with one length giving way to the next in between, so there is no step. The picture before had one stretch of 21 ms for everything, whose steps are 47 Hz apart: every note under 100 Hz was one lump. Now 40 and 50 Hz are two notes with a dip of 8 dB or more between them, a steady tone at any pitch reads its own level to within half a dB, and the top moves as quickly as it needs to. Each longer stretch is the same sound at half the rate, so all four are short transforms. Left and right are read together as power: a sound on one side alone reads 3 dB less than on both, and one that is only between the sides, which the old picture could not see at all, is seen.
 
+**Finer, for a longer wait.** Under Look, **Lowest notes** at Fine adds two longer stretches, 0.7 s from 100 Hz down and 1.4 s from 50 Hz down, so 30 and 35 Hz are two notes, as are 40 and 45. The rings on the audio thread are as long as they were: the editor's side keeps the last of each sound itself (`lasting.rs`), taking only what is new each time. Nothing above about 200 Hz changes.
+
+**Another plugin's sound.** **Another track** lists our other plugins that are open and draws the chosen one's as a line, read from the memory Kit Introspect reads (`beside.rs`), with nothing routed. A column is lit where the two are within 9 dB of each other and neither is more than 36 dB under its own loudest. That is a rule of levels and not a model of masking. The two are each read at their latest, so they are not lined up to the sample. Who was chosen is kept by the open plugin and not by a project.
+
 **What it costs.** `docs/performance.md` ("The sound round an equaliser") has the figures. The audio thread only copies samples; the reading is done on the editor's own thread, about thirty times a second, only while an editor is up, and only for the one of two equalisers that is open.
 
-**What is still under.** The longest stretch is a third of a second, so a bass note takes about that long to stand at its full height, and there is no choosing between finer and quicker. 40 and 45 Hz are not told apart. No sound from the side input, no other track, no holding the picture still, and no peak taken hold of to make a band.
+**What is still under.** The longest stretch is a third of a second, or 1.4 s at Fine, so a bass note takes about that long to stand at its full height. The sound is one spectrum for both sides and not one for each part, and another track has to be chosen again when a project is opened.
 
 ## One sound's tone made like another's
 

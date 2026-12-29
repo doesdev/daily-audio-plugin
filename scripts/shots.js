@@ -358,6 +358,20 @@ const goesOver = (hz) => goesIn(hz) + 3 +
   4 * Math.exp(-((Math.log2(hz / 60) / 0.8) ** 2)) -
   4 * Math.exp(-((Math.log2(hz / 420) / 1.1) ** 2)) +
   7 * Math.exp(-((Math.log2(hz / 9000) / 1.6) ** 2))
+// Another plugin's sound, for a picture that has one beside its own: a
+// bass, loud at the bottom with little over it.
+export const soundBeside = (peer) => ({
+  peer,
+  levels: Array.from({ length: 160 }, (_, i) => {
+    const hz = 20 * 1000 ** ((i + 0.5) / 160)
+    const notes = [55, 110, 165, 220, 330, 440, 660, 880]
+      .map((note, k) => -17 - 4.5 * k -
+        9 * (Math.log2(hz / note) / 0.11) ** 2)
+    const body = -30 - 20 * Math.max(0, Math.log2(hz / 180)) -
+      40 * Math.max(0, Math.log2(45 / hz))
+    return Math.max(-1200, Math.round(10 * Math.max(body, ...notes)))
+  })
+})
 export const soundAround = ({ params, meters, values, levels }, keyed) => {
   const plain = (key) => {
     const i = params.findIndex((row) => row.key === key)
@@ -566,7 +580,11 @@ export const STEPS = {
       return { params, meters, values, levels }
     })()`), more?.followed)
     const run = soundRun(mid, side, from ?? side, more)
-      .map((msg) => (Object.keys(around).length ? { ...msg, around } : msg))
+      .map((msg) => ({
+        ...msg,
+        ...(Object.keys(around).length ? { around } : {}),
+        ...(more?.beside ? { beside: soundBeside(more.beside) } : {})
+      }))
     return tab.evaluate(`${JSON.stringify(run)}.forEach((msg) =>
       window.kit.receive(msg)) ?? true`)
   },

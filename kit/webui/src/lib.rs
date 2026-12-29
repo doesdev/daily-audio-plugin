@@ -6,6 +6,7 @@
 
 #[cfg(windows)]
 pub mod apart;
+mod beside;
 pub mod bridge;
 pub mod carried;
 pub mod choices;
@@ -19,6 +20,7 @@ mod given;
 pub mod hosted;
 #[cfg(windows)]
 mod knock;
+mod lasting;
 pub mod listed;
 #[cfg(windows)]
 mod panel;

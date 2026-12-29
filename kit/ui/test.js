@@ -24,7 +24,7 @@ import {
   EQ_STRAIGHT, EQ_WALL, eqCanFollow, eqMakeUp, eqWallSays, eqNew, eqOrder,
   eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
-  eqLinearSays, eqDot, eqColumns, eqLines, eqNamesAt, eqParts, EQ_PLACES,
+  eqLinearSays, eqDot, eqClash, eqColumns, eqLines, eqNamesAt, eqParts, EQ_PLACES,
   eqGoes, eqInBox, eqKeys, eqNote, eqPeaks, eqShifted, noteHz, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
   choicesFor, themesFrom, lookFor, leftFrom
 } from './kit.js'
@@ -1633,6 +1633,18 @@ test('a column of the sound is as tall as the loudest pitch in it', (assert) => 
   // Nothing sent yet, and no room for a column.
   near(eqColumns(undefined, 3), [0, 0, 0])
   assert.deepEqual(eqColumns([0], 0), [])
+})
+
+test('two sounds clash where they are about as loud as each other and loud for themselves', (assert) => {
+  const at = (db) => 1 + db / 96
+  // Loud together, 4.5 dB apart, 9 apart, one far down for itself, and
+  // both far down.
+  const got = eqClash([-20, -20, -20, -20, -60].map(at),
+    [-20, -24.5, -29, -70, -60].map(at))
+  assert.deepEqual(got.map((v) => Math.round(v * 100) / 100),
+    [1, 0.5, 0, 0, 0])
+  // Silence hides nothing.
+  assert.deepEqual(eqClash([0, 0], [0, 0]), [0, 0])
 })
 
 test('two bass notes ten Hz apart are two columns on a picture of any size we ship', (assert) => {

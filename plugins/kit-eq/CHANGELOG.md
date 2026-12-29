@@ -1,5 +1,10 @@
 # Kit EQ: what changed
 
+## 0.11.0 (2026-12-28)
+
+- **Another track**, at the top of the picture, draws the sound of any other Daily Audio Plugin in your project as a line over this one. Columns are lit where the two are about as loud as each other, which is where one can hide the other. Nothing needs routing.
+- **Lowest notes**, in Settings under Look: at Fine, bass notes close together show as two where they were one lump. They take about a second longer to show.
+
 ## 0.10.1 (2026-12-28)
 
 - Fixed: one bad sample from whatever plays before it could leave Kit EQ silent or broken until it was started again. It now carries on at once.

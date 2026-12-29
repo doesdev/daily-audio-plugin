@@ -12,7 +12,7 @@ use crate::song::Song;
 use crate::{EqSet, Learn, Links, Param, Spec};
 use kit_dsp::Tap;
 use std::cell::Cell;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// Told that the plugin's side says it is later or earlier than it was
@@ -148,6 +148,10 @@ pub struct Scope {
     /// Which of the two either side of what the plugin does the editor
     /// has open: `watch_eq`.
     watched: AtomicU32,
+    // Whose sound the editor has beside its own: `stand_beside`.
+    beside: AtomicU64,
+    // Whether its lowest notes are read from longer: `look_finely`.
+    finely: AtomicBool,
     written: AtomicU64,
     rate: AtomicU32,
     // For a plugin whose latency follows its settings
@@ -339,6 +343,8 @@ impl Default for Scope {
             keyed: OnceLock::new(),
             key: Default::default(),
             watched: AtomicU32::new(0),
+            beside: AtomicU64::new(0),
+            finely: AtomicBool::new(false),
             written: AtomicU64::new(0),
             rate: AtomicU32::new(0),
             wanted: AtomicU32::new(0),
@@ -451,6 +457,28 @@ impl Scope {
         self.has_eq(set) && (open || set == EqSet::Main)
     }
 
+    /// From the editor: whether the lowest notes in an equaliser's
+    /// picture are told apart more finely, for over a second to do it in.
+    pub fn look_finely(&self, on: bool) {
+        self.finely.store(on, Ordering::Relaxed);
+    }
+
+    pub fn looks_finely(&self) -> bool {
+        self.finely.load(Ordering::Relaxed)
+    }
+
+    /// From the editor: the instance whose sound is drawn beside this
+    /// one's in an equaliser's picture, by the number links go by, or
+    /// nought for none. A way of looking and no setting: it stands for
+    /// as long as the plugin is open and is not saved.
+    pub fn stand_beside(&self, uid: u64) {
+        self.beside.store(uid, Ordering::Relaxed);
+    }
+
+    pub fn beside(&self) -> u64 {
+        self.beside.load(Ordering::Relaxed)
+    }
+
     /// Where what goes either side of the equaliser `set` is written:
     /// `None` for a plugin without it, or before the rate is known.
     pub(crate) fn around(&self, set: EqSet) -> Option<&Around> {
@@ -468,11 +496,24 @@ impl Scope {
         before: &mut [Vec<f32>; 2],
         after: &mut [Vec<f32>; 2],
     ) -> bool {
+        self.heard_around_until(self.written(), set, n, before, after)
+    }
+
+    /// The same as it stood when `end` samples had been written, for who
+    /// puts one reading after another.
+    pub fn heard_around_until(
+        &self,
+        end: u64,
+        set: EqSet,
+        n: usize,
+        before: &mut [Vec<f32>; 2],
+        after: &mut [Vec<f32>; 2],
+    ) -> bool {
         let Some(around) = self.around(set) else {
             return false;
         };
         let into = before.iter_mut().chain(after);
-        around.0.latest(self.written(), n, into);
+        around.0.latest(end, n, into);
         true
     }
 
@@ -487,10 +528,15 @@ impl Scope {
     /// sidechain, and while there is nothing on it. Not for the audio
     /// thread.
     pub fn heard_key(&self, n: usize, key: &mut [Vec<f32>; 2]) -> bool {
+        self.heard_key_until(self.written(), n, key)
+    }
+
+    /// The same as `heard_around_until` is.
+    pub fn heard_key_until(&self, end: u64, n: usize, key: &mut [Vec<f32>; 2]) -> bool {
         let Some(rings) = self.key() else {
             return false;
         };
-        rings.latest(self.written(), n, key.iter_mut());
+        rings.latest(end, n, key.iter_mut());
         key.iter().flatten().any(|x| *x != 0.0)
     }
 

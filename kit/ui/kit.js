@@ -915,6 +915,8 @@ export const PREFS = {
   // where it is; and the keys along the bottom of it.
   grain: ['Fine', 'Medium', 'Broad'],
   pace: ['Quick', 'Medium', 'Slow'],
+  // Whether its lowest notes are told apart, for a longer wait.
+  lows: ['Quick', 'Fine'],
   piano: ['Shown', 'Away'],
   // How close a limiter's picture is looked at (`limit.js`).
   zoom: ['1x', '2x', '4x'],
@@ -939,6 +941,7 @@ export const PREF_DEFAULTS = {
   before: 'Shown',
   grain: 'Fine',
   pace: 'Quick',
+  lows: 'Quick',
   piano: 'Shown',
   zoom: '1x',
   shown: 'In and out',
@@ -1748,6 +1751,21 @@ export const eqColumns = (levels, count) => {
   })
 }
 
+// Where two sounds are about as loud as each other, 0 to 1 for each
+// column as `eqColumns` has them: there one can hide the other. All of
+// it where they are the same, nothing by 9 dB apart, and nothing where
+// either is over 36 dB under its own loudest column.
+const CLASH_APART = 9 / SOUND_DB
+const CLASH_UNDER = 36 / SOUND_DB
+export const eqClash = (ours, theirs) => {
+  const [least, most] = [ours, theirs].map((columns) =>
+    Math.max(0, ...columns) - CLASH_UNDER)
+  return ours.map((own, i) => own > Math.max(0, least) &&
+    theirs[i] > Math.max(0, most)
+    ? clamp(1 - Math.abs(own - theirs[i]) / CLASH_APART)
+    : 0)
+}
+
 // Where a column that stands at `was` is `secs` later when the sound is
 // at `to`. Quick, it goes up at once and comes down no faster than can
 // be followed; slower, it goes most of the way in the time said here,
@@ -2162,7 +2180,10 @@ export const EMPTY = {
   // its sound, `taken`, the sender of each of its sidechains and how
   // that stands, and `offered`, every instance it could take from.
   // Each is { called, track, name }, with more beside it.
-  sends: null
+  sends: null,
+  // Another plugin chosen to be drawn beside the sound: { peer }, with
+  // its `levels` at each step of pitch in dB once it has answered.
+  beside: null
 }
 
 // The levels either side of each equaliser as the host sends them, in
@@ -2173,6 +2194,13 @@ const aroundOf = (told) => Object.fromEntries(Object.entries(told)
       levels.map((v) => (v <= -1200 ? null : v / 10)))
     return [set, { before, after, ...(key ? { key } : {}) }]
   }))
+
+const besideOf = ({ peer, levels }) => ({
+  peer,
+  ...(levels
+    ? { levels: levels.map((v) => (v <= -1200 ? null : v / 10)) }
+    : {})
+})
 
 // How many samples of what goes out have clipped since the count was
 // last put back, or of what comes in, by the key of its meter: what is
@@ -2219,6 +2247,7 @@ export const reduce = (state, msg) => {
       // A count that has gone back is another run of sound.
       clippedFrom: clipped < state.clippedFrom ? 0 : state.clippedFrom,
       clippedInFrom: came < state.clippedInFrom ? 0 : state.clippedInFrom,
+      beside: msg.beside ? besideOf(msg.beside) : null,
       signal: {
         rate: msg.rate,
         input: real(msg.input),
@@ -2263,6 +2292,11 @@ export const reduce = (state, msg) => {
         ...(msg.around ? { around: aroundOf(msg.around) } : {})
       }
     }
+  }
+  // Said by the page itself as it asks for one, so that it is known
+  // before there is any sound.
+  if (msg.type === 'beside') {
+    return { ...state, beside: msg.peer ? { peer: msg.peer } : null }
   }
   if (msg.type === 'unclip') {
     const [count, from] = CLIPS[msg.key ?? 'level']
@@ -7634,6 +7668,8 @@ const settingsPanel = (ui) => () => {
               setPref('pace', pick)
               window.dispatchEvent(new Event('kit-touch'))
             }],
+          ['Lowest notes', 'Fine tells two a tone apart, a second later',
+            PREFS.lows, prefs.lows, (pick) => setPref('lows', pick)],
           ['Piano', 'The keys along the bottom of it', PREFS.piano,
             prefs.piano, (pick) => {
               setPref('piano', pick)
@@ -12709,7 +12745,7 @@ export const equaliser = (ui, opts = {}) => {
   // ---- the picture
   // How tall each column stands, of what goes in and what comes out,
   // and when they were last moved.
-  const columns = { before: [], after: [], at: 0 }
+  const columns = { before: [], after: [], beside: [], clash: [], at: 0 }
   // The sound as it was when it was held still, or null while it goes
   // on; and while one of its peaks is being chosen, which they are and
   // which of them is pointed at.
@@ -12721,7 +12757,13 @@ export const equaliser = (ui, opts = {}) => {
   const hold = (on) => {
     const { signal } = store.get()
     const sound = soundOf(signal)
-    still = on ? { sound, key: sound?.key ?? signal?.followed } : null
+    still = on
+      ? {
+          sound,
+          key: sound?.key ?? signal?.followed,
+          beside: store.get().beside
+        }
+      : null
   }
   const heldBand = (touched) => {
     const found = touched?.match(new RegExp(`^${set}(\\d+)_`))
@@ -12819,6 +12861,35 @@ export const equaliser = (ui, opts = {}) => {
       came.forEach((top, i) => { if (top > 2) bar(i, top - 1.5, top) })
     }
     ctx.globalAlpha = 1
+
+    // Another plugin's sound beside it: a line along the tops of its
+    // columns, and ours lit where the two are about as loud.
+    const other = besideNow()?.levels
+    if (other && !tone?.open) {
+      const kept = columns.beside.length === n
+      if (!still || !kept) {
+        columns.beside = eqColumns(other, n).map((level, i) =>
+          eqGoes(prefs.pace, kept ? columns.beside[i] : undefined, level, since))
+        columns.clash = eqClash(columns.after, columns.beside)
+          .map((much, i) => eqGoes('Medium', kept
+            ? columns.clash[i]
+            : undefined, much, since))
+      }
+      const tops = columns.beside.map(tall)
+      ctx.fillStyle = pen.ink
+      columns.clash.forEach((much, i) => {
+        ctx.globalAlpha = 0.5 * much
+        if (much > 0.02) bar(i, 0, Math.min(goes[i], tops[i]))
+      })
+      ctx.globalAlpha = 1
+      ctx.strokeStyle = pen.ink
+      ctx.lineWidth = 1.25
+      ctx.beginPath()
+      tops.forEach((up, i) => ctx.lineTo((i + 0.5) * wide, height - up))
+      ctx.globalAlpha = 0.7
+      ctx.stroke()
+      ctx.globalAlpha = 1
+    } else [columns.beside, columns.clash] = [[], []]
 
     // What a chosen band listens to, where that is not this sound: in
     // steps, so it is not taken for one of the curves.
@@ -13289,6 +13360,17 @@ export const equaliser = (ui, opts = {}) => {
     eqAcross(hz) * width, height * (1 - 0.8 * clamp(1 + db / SOUND_DB))
   ]
 
+  // The other end works the sound out, so it is told how finely, and
+  // each time: it may still have what an editor before this one said.
+  let lows = null
+  const tellLows = () => {
+    if (opts.sound || prefs.lows === lows) return
+    lows = prefs.lows
+    post({ type: 'finely', on: lows === 'Fine' })
+  }
+  window.addEventListener('kit-prefs', tellLows)
+  requestAnimationFrame(tellLows)
+
   // ---- the words over it: the sound held still, and one of its peaks
   // taken for a band. Ways of looking, so none of it is saved.
   const wordly = (name, about, onclick) => helped(h('button', {
@@ -13310,12 +13392,55 @@ export const equaliser = (ui, opts = {}) => {
     'stands like another at every pitch: one on the sidechain, or one that ' +
     'came in here a moment ago. How loud the two are makes no difference. ' +
     'The bands are shown before they are placed.', () => match(!tone.open))
+  // Another of our plugins, whose sound is drawn beside this one. The
+  // other end reads it for as long as it is chosen, for every picture
+  // this plugin has.
+  const besideNow = () => still
+    ? still.beside
+    : store.get().beside
+  const others = () => linkNames(store.get().links?.peers ?? [])
+  const besider = wordly('Another track', 'Draws the sound of another of ' +
+    'our plugins over this one, as a line, from wherever in the project it ' +
+    'is. Where the two are about as loud as each other the columns are lit: ' +
+    'there one can hide the other. Nothing is routed and nothing is heard ' +
+    'of it.', () => {
+    const chosen = store.get().beside?.peer ?? null
+    const stand = (peer) => () => {
+      post({ type: 'beside', peer })
+      store.receive({ type: 'beside', peer })
+      if (still) hold(true)
+      tell()
+    }
+    const all = others()
+    const row = (name, on, run) => [name, on ? 'chosen' : 'blank', '', run]
+    const box = besider.getBoundingClientRect()
+    popup(all.length
+      ? [
+          row('Nothing beside it', chosen === null, stand(null)),
+          ...all.map(({ uid, label }) =>
+            row(label, uid === chosen, stand(uid)))
+        ]
+      : [row('No other DAP plugin is open', false, stand(null))],
+    [box.left, box.bottom + 4],
+    1 + all.findIndex(({ uid }) => uid === chosen))
+  })
+  besider.setAttribute('aria-haspopup', 'menu')
+  const besideSays = () => {
+    const beside = besideNow()
+    if (!beside) return ''
+    const one = others().find(({ uid }) => uid === beside.peer)
+    if (!one) return 'It is not open any more'
+    if (!beside.levels) return `Waiting for ${one.label}`
+    return beside.levels.some((db) => db !== null)
+      ? `The line is ${one.label}`
+      : `${one.label} is silent`
+  }
   const wordSaid = h('span.kit-eq-said', { 'aria-live': 'polite' })
   const words = opts.sound
     ? null
     : h('div.kit-eq-words', {
       role: 'group', 'aria-label': 'The sound in the picture'
-    }, freezer, grabber, ...(tone ? [matcher] : []), wordSaid)
+    }, freezer, grabber, ...(tone ? [matcher] : []), besider, wordSaid)
   // While a peak is looked for the sound stands still under the hand,
   // and goes on after if it did before.
   const reach = (on) => {
@@ -13348,7 +13473,7 @@ export const equaliser = (ui, opts = {}) => {
       : grab
         ? (grab.peaks.length ? '' : 'No peak stands out')
         : (!listens
-            ? ''
+            ? besideSays()
             : (keyNow().some((db) => db !== null)
                 ? 'The stepped line is the sidechain'
                 : 'The sidechain is silent'))
@@ -13357,6 +13482,8 @@ export const equaliser = (ui, opts = {}) => {
       matcher.disabled = !tone.open && eqFree(all()) < 0
     }
     freezer.setAttribute('aria-pressed', String(Boolean(still && !grab)))
+    besider.hidden = !store.get().links
+    besider.setAttribute('aria-pressed', String(Boolean(besideNow())))
     grabber.setAttribute('aria-pressed', String(Boolean(grab)))
     grabber.disabled = !grab && eqFree(all()) < 0
     if (wordSaid.textContent !== says) wordSaid.textContent = says
