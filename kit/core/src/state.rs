@@ -347,13 +347,7 @@ pub fn save(spec: &Spec, shared: &Shared, keep: &Keep) -> Vec<u8> {
     // A setting moved with no sound running is still a setting moved.
     let mut values = shared.values();
     scope.unheard.over(&mut values);
-    encode_whole(
-        spec,
-        &values,
-        &shared.learnt(),
-        &shared.links(),
-        &parts,
-    )
+    encode_whole(spec, &values, &shared.learnt(), &shared.links(), &parts)
 }
 
 /// A state with nothing in it of what its page could undo, nor the

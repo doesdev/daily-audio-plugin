@@ -497,8 +497,7 @@ impl IEditControllerTrait for Controller {
 
         cell.set(value.clamp(0.0, 1.0));
         // A host with no sound running may never tell the processor.
-        if let (Some(index), Some(scope)) =
-            (self.spec.setting_of(id), self.scope.borrow().as_ref())
+        if let (Some(index), Some(scope)) = (self.spec.setting_of(id), self.scope.borrow().as_ref())
         {
             scope.unheard.told(index, value);
         }
