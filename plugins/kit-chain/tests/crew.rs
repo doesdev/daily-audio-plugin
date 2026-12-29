@@ -18,7 +18,7 @@ use kit_hold::{Format, What};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use step::{BAR, BARS, DRIVE, KEYED, LATE, LOOP_END, LOOP_START, LOOPING, SAYS, SLOW};
+use step::{BAR, BARS, DRIVE, KEYED, LATE, LATER, LOOP_END, LOOP_START, LOOPING, SAYS, SLOW};
 
 #[global_allocator]
 static ALLOC: kit_test::Counting = kit_test::Counting;
@@ -558,6 +558,86 @@ fn a_render_that_follows_a_project_being_opened_is_whole_from_its_first_sample()
             .map(|i| (5.0 * tone(i)).tanh() / 5.0f32.tanh())
             .collect();
         near(&other.heard, &want, 1e-6);
+    }
+}
+
+// A render goes by far faster than it would be heard, so anyone taken
+// out to be started again would never catch up with it.
+#[test]
+fn a_render_never_waits_for_a_plugin_that_would_be_started_again() {
+    for format in BOTH {
+        let folder = Folder::new("rendered", format);
+        let mut set = Set::new(folder.shop());
+        set.lay(row(format, &[1, 2]));
+        set.crew.set(1, LATE, 300.0);
+        set.crew.set(1, LATER, 40.0);
+        set.play(BLOCK * 4);
+        set.settle();
+        assert_eq!(set.late(), 300);
+
+        let heard = |set: &mut Set, what: &str| {
+            let (from, late) = (set.heard.len(), set.late());
+            for _ in 0..200 {
+                assert_eq!(set.crew.pump(), None, "{what}");
+                set.play(BLOCK * 8);
+            }
+            let all = from + late..set.heard.len();
+            let want: Vec<f32> = all.clone().map(|i| tone(i - late)).collect();
+            near(&set.heard[all], &want, 1e-6);
+        };
+        for what in ["once", "and once more"] {
+            set.crew.rendering(true);
+            set.restart(300);
+            assert_eq!(set.late(), 340, "{what}");
+            heard(&mut set, what);
+
+            // It would be later still: not until the render is over.
+            set.crew.set(1, LATE, 500.0);
+            set.play(BLOCK);
+            heard(&mut set, what);
+            set.crew.set(1, LATE, 300.0);
+            set.play(BLOCK);
+            heard(&mut set, what);
+
+            set.crew.rendering(false);
+            set.restart(300);
+            assert_eq!(set.late(), 300, "{what}: played again");
+            set.settle();
+            heard(&mut set, what);
+        }
+
+        set.crew.rendering(true);
+        set.restart(300);
+        set.crew.set(1, LATE, 500.0);
+        set.play(BLOCK * 4);
+        heard(&mut set, "moved in a render");
+        set.crew.rendering(false);
+        set.restart(300);
+        assert_eq!(set.late(), 500, "and is what was asked for after");
+        set.settle();
+        assert_eq!(set.crew.stands(1), Some(Stands::Plays));
+        heard(&mut set, "played after");
+    }
+}
+
+#[test]
+fn a_render_begins_with_nothing_of_what_was_played_before_it() {
+    for format in BOTH {
+        let folder = Folder::new("clean", format);
+        let mut set = Set::new(folder.shop());
+        set.lay(row(format, &[1]));
+        set.crew.set(1, LATE, 300.0);
+        set.play(BLOCK * 4);
+        set.settle();
+        set.crew.rendering(true);
+        for what in ["after playing", "after another render"] {
+            set.play(BLOCK * 20);
+            let from = set.heard.len();
+            set.restart(300);
+            set.play(BLOCK * 20);
+            let first = &set.heard[from..from + 300];
+            assert!(first.iter().all(|x| *x == 0.0), "{what}, {format:?}");
+        }
     }
 }
 

@@ -1,5 +1,11 @@
 # Kit Chain: what changed
 
+## 0.8.3 (2026-12-29)
+
+- Fixed: an export made faster than real time could come out as silence, or lose everything after its first moment, with a plugin in the chain that is at its best only in a render: Kit Valve is one, as it comes. If you have exported with Kit Chain, in any version up to this one, listen to those files again. One exported in real time with 0.8.1 or 0.8.2 is right.
+- Fixed: the chain could drop out for an instant just after playing began, or after a change of block size or sample rate, while a plugin in it was started a second time for nothing.
+- A render begins clean: nothing still ringing in a plugin from an earlier one is at the start of the file.
+
 ## 0.8.2 (2026-12-29)
 
 - Kit Introspect can show what your host has asked of it, in the order it asked, and a capture takes that along, so that what goes wrong in one host alone can be found.

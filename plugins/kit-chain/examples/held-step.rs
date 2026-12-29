@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 #[path = "../tests/step/mod.rs"]
 mod step;
 
-use step::{BAR, BARS, DRIVE, KEYED, LATE, LOOP_END, LOOP_START, LOOPING, SAYS, SLOW};
+use step::{BAR, BARS, DRIVE, KEYED, LATE, LATER, LOOP_END, LOOP_START, LOOPING, SAYS, SLOW};
 
 static ALIVE: AtomicUsize = AtomicUsize::new(0);
 
@@ -42,6 +42,7 @@ impl Side for Turns {
 pub struct Step {
     low: [f32; 2],
     late: usize,
+    rendering: bool,
     kept: VecDeque<[f32; 2]>,
 }
 
@@ -82,6 +83,7 @@ impl Plugin for Step {
         range(SLOW, "slow", "Slow", "Sound", (0.0, 0.99, 0.0), ""),
         range(KEYED, "keyed", "Keyed", "Sound", (0.0, 1.0, 0.0), ""),
         range(SAYS, "says", "Says", "Sound", (0.0, 9.0, 0.0), ""),
+        range(LATER, "later", "Later", "Sound", (0.0, 1000.0, 0.0), "smp"),
     ];
     const KEY_IN: u32 = 2;
 
@@ -90,6 +92,7 @@ impl Plugin for Step {
         Self {
             low: [0.0; 2],
             late: 0,
+            rendering: false,
             kept: VecDeque::new(),
         }
     }
@@ -104,11 +107,23 @@ impl Plugin for Step {
 
     fn settle(&mut self, settings: &[f64]) {
         self.late = Self::latency_key(settings) as usize;
+        if self.rendering {
+            self.late += Self::PARAMS[5].plain(settings[5]).round() as usize;
+        }
+    }
+
+    fn rendering(&mut self, on: bool) {
+        self.rendering = on;
     }
 
     fn prepare(&mut self, _rate: f32, _max_block: usize) {
         self.kept = VecDeque::with_capacity(self.late + 1);
         self.kept.extend(std::iter::repeat_n([0.0; 2], self.late));
+    }
+
+    fn reset(&mut self) {
+        self.low = [0.0; 2];
+        self.kept.iter_mut().for_each(|held| *held = [0.0; 2]);
     }
 
     fn latency(&self) -> u32 {

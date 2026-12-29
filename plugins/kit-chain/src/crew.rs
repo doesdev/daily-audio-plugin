@@ -142,6 +142,8 @@ struct Taken {
     does: Does,
     // Whether its other half is on the stage or on its way there.
     plays: bool,
+    // Whether it is to be started again once a render is over.
+    owes: bool,
     late: usize,
     came: Option<Arc<Ring>>,
     went: Vec<Arc<Ring>>,
@@ -940,7 +942,7 @@ impl Crew {
         taken.voice = made.voice.as_ref().map(|voice| voice.score.clone());
         taken.came = Some(made.came.clone());
         taken.went = made.went.clone();
-        taken.plays = true;
+        (taken.plays, taken.owes) = (true, false);
         Ok(made)
     }
 
@@ -960,6 +962,7 @@ impl Crew {
             stands_in,
             does,
             plays: false,
+            owes: false,
             late: 0,
             came: None,
             went: Vec::new(),
@@ -1189,7 +1192,11 @@ impl Crew {
             let settled = since.is_some_and(|since| at >= since + still);
             let real = taken.stands_in.is_none() && taken.plays;
             let other = outs.every() != *every;
-            if real && (asked.restart || asked.latency || settled || other) {
+            taken.owes |= real && (asked.restart || asked.latency || settled || other);
+            // A render goes by faster than anyone could catch up with:
+            // they play on as they were, and are started again by the
+            // `prepare` that comes after it.
+            if taken.owes && real && !self.rendering {
                 again.push(seat);
             }
         }
@@ -1454,7 +1461,7 @@ impl Crew {
                 }
                 Does::Parts(..) => false,
             };
-            taken.plays &= on && !fresh;
+            taken.plays &= on && !fresh && !taken.owes;
         }
         let mut stage = was.unwrap_or_else(|| Stage::new(rate, block, back_for(rate)));
         stage.keep(|seat| self.seats[seat].as_ref().is_some_and(|t| t.plays));
@@ -1486,6 +1493,10 @@ impl Crew {
         self.told = self.plan.late;
         self.sent = self.heard(&self.plan);
         stage.put(self.sent.clone(), comes);
+        // Whoever stays plays on, which a render is not to hear.
+        if self.rendering {
+            stage.reset();
+        }
         self.show();
         stage
     }
