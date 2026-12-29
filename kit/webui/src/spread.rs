@@ -228,9 +228,16 @@ mod tests {
         ((hz / LOWEST_HZ).ln() / SPAN.ln() * BANDS as f64) as usize
     }
 
+    // The phase is worked out in doubles: in singles it is rounded
+    // by as much as a ten-thousandth of a turn late in the third of a
+    // second, which spreads every note as a hiss some 90 dB under it,
+    // and a side with nothing on it is then not silent but holds the
+    // hiss of the other notes: how much of it reads as alike went past
+    // what the test allows on Linux and not on Windows.
     fn tone(hz: f32, level: f32, rate: f32) -> Vec<f32> {
+        let turn = std::f64::consts::TAU * hz as f64 / rate as f64;
         (0..LONG)
-            .map(|i| level * (std::f32::consts::TAU * hz * i as f32 / rate).sin())
+            .map(|i| level * (turn * i as f64).sin() as f32)
             .collect()
     }
 
