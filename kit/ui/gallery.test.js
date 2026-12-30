@@ -6215,6 +6215,49 @@ test('a threshold is put where the loudest moves the band and the usual does not
     assert.is(eqFound(levels, how), want, name))
 })
 
+test('a band that follows the level is given one the other way in a press', async (assert) => {
+  const other = '.kit-eq-other'
+  const fields = ['on', 'hz', 'q', 'gain', 'shape', 'place', 'follows',
+    'threshold', 'range', 'reach', 'attack', 'release', 'below']
+  const band = async (tab, n) => Object.fromEntries(await Promise.all(
+    fields.map(async (field) => [field, await eqValue(tab, `eq${n}_${field}`)])))
+  const lit = (tab) => tab.evaluate(
+    "document.querySelector('.kit-eq-row .kit-eq-select').textContent")
+  await onEq([
+    ['set', 'eq2_follows', 1],
+    ['set', 'eq2_range', -9],
+    ['set', 'eq2_attack', 30],
+    ['click', '.kit-eq-round[aria-label="The band after"]'],
+    ['click', { sel: '.kit-eq-row .kit-option', text: 'Level' }]
+  ], async (tab) => {
+    assert.true(await tab.evaluate(`(() => {
+      const [button, title] = ['.kit-eq-other', '.kit-title:has(.kit-eq-other)']
+        .map((sel) => document.querySelector(sel).getBoundingClientRect())
+      return title.height < 1.5 * button.height
+    })()`), 'beside the name and not under it')
+    const was = await band(tab, 2)
+    const bands = Number((await lit(tab)).match(/of (\d+)/)[1])
+    await click(tab, other)
+    await settle(tab)
+    assert.true((await lit(tab)).endsWith(`of ${bands + 1}`), await lit(tab))
+    assert.deepEqual(await band(tab, 2), was, 'the first is let be')
+    // The first there was room for, on the same pitch, as wide, from the
+    // same threshold, by as much the other way, and with no gain itself.
+    const one = await band(tab, bands + 1)
+    const range = (v) => Math.round((v * 2 - 1) * 1000)
+    assert.is(range(one.range), -range(was.range))
+    assert.is(one.below, 1 - was.below)
+    assert.is(one.gain, 0.5)
+    const same = ({ gain, range, below, ...rest }) => rest
+    assert.deepEqual(same(one), same(was))
+    // It is the one shown, by its level, and one step takes it back.
+    assert.is((await eqTitles(tab)).at(-1), 'Moves when')
+    assert.deepEqual(await tab.evaluate(spills), [])
+    await click(tab, '.kit-undo')
+    assert.true((await lit(tab)).endsWith(`of ${bands}`), await lit(tab))
+  })
+})
+
 test('a band shows how loud what it hears is and finds its threshold from it', async (assert) => {
   const finder = '.kit-eq-find'
   const mark = (tab) => tab.evaluate(`(() => {

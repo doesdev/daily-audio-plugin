@@ -12877,6 +12877,23 @@ export const equaliser = (ui, opts = {}) => {
     putAll([[n, fresh(n, eqNew(hz, db))]])
     pick(n)
   }
+  // A second band for the one chosen, on its pitch and as wide, that moves
+  // the other way on the other side of the same threshold.
+  const answer = () => {
+    const n = eqFree(all())
+    if (n < 0 || picked < 0) return
+    const of = Object.fromEntries(
+      ['shape', 'hz', 'q', 'place', 'slope', 'shelf', 'follows', ...LEVELS]
+        .filter((field) => at(picked, field))
+        .map((field) => [field, at(picked, field).plain]))
+    session.rest()
+    putAll([[n, fresh(n, {
+      ...of, gain: 0, range: -of.range, below: 1 - of.below
+    })]])
+    pick(n)
+    view = 'level'
+    tell()
+  }
   const remove = (ns = members()) => {
     if (!ns.length) return
     session.rest()
@@ -14147,6 +14164,13 @@ export const equaliser = (ui, opts = {}) => {
   const over = canMove
     ? menu(chosen('below'), { ui, title: 'Moves when' })
     : null
+  const answerer = helped(h('button.kit-bands-open.kit-eq-other', {
+    type: 'button', 'aria-label': 'Add one the other way', onclick: answer
+  }, icon('plus')), 'Add one the other way', 'Puts a second band on this ' +
+    'one\'s pitch that moves the other way on the other side of the ' +
+    'threshold. Where this one holds what is loud, that one lifts what is ' +
+    'quiet. Each keeps numbers of its own.')
+  over?.querySelector('.kit-title').append(answerer)
   const level = !canMove ? [] : [
     ...['threshold', 'range', 'reach', 'attack', 'release'].map((field) =>
       value(chosen(field), { ui, bipolar: field === 'range' })),
@@ -14314,7 +14338,7 @@ export const equaliser = (ui, opts = {}) => {
     ;[before, after].forEach((b) => { b.disabled = order.length < 2 })
     bandPill.disabled = !order.length && eqFree(bands) < 0
     remover.disabled = none
-    adder.disabled = eqFree(bands) < 0
+    adder.disabled = answerer.disabled = eqFree(bands) < 0
     // A band taken away from anywhere is no longer listened to.
     if (alone >= 0 && alone !== picked) hear(picked)
     // Bands taken away from anywhere are no longer among those chosen.
