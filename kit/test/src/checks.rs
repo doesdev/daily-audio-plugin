@@ -1037,7 +1037,7 @@ pub fn at_no_mix_it_gives_back_what_it_was_given<P: Plugin>() {
 // in any one cycle, on either side.
 fn swing(out: &[Vec<f32>]) -> f32 {
     out.iter()
-        .flat_map(|x| x.chunks_exact(RATE as usize / 1000))
+        .flat_map(|x| x.chunks(RATE as usize / 1000))
         .map(|cycle| {
             let (low, high) = cycle
                 .iter()
@@ -1061,6 +1061,12 @@ fn swing(out: &[Vec<f32>]) -> f32 {
 /// a cycle swings is measured and not how high it stands: a valve let
 /// go takes a while to come back to where it rests, and the note is no
 /// louder for that.
+///
+/// The turn is gone over again at no Mix, where a plugin has one: what
+/// is mixed in goes a way of its own, and has to meet both levels too.
+/// How it begins there is not told, since a Mix that starts at its
+/// default and eases to where it is set is heard in it, which is not
+/// the levels' doing.
 pub fn swells<P: Plugin>() -> Vec<(String, f32)> {
     let (Some(gain_in), Some(output)) = (setting::<P>("gain_in"), setting::<P>("output")) else {
         return Vec::new();
@@ -1075,14 +1081,20 @@ pub fn swells<P: Plugin>() -> Vec<(String, f32)> {
         (gain_in, output, "input up"),
         (output, gain_in, "output up"),
     ];
-    let cases = [0.003, 0.1].into_iter().flat_map(|l| ways.map(|w| (l, w)));
+    let mixes = [None].into_iter().chain(setting::<P>("mix").map(Some));
+    let cases = mixes
+        .flat_map(|dry| [0.003, 0.1].map(|level| (dry, level)))
+        .flat_map(|(dry, level)| ways.map(|way| (dry, level, way)));
     cases
-        .flat_map(|(level, (up, down, way))| {
+        .flat_map(|(dry, level, (up, down, way))| {
             let note = vec![signals::sine(RATE, 0.5, 1000.0, level); 2];
             let far = params[up].plain(1.0).min(-params[down].plain(0.0));
             let turn = |runner: &mut Runner<P>, by: f64| {
                 runner.params[up] = params[up].normalized(by);
                 runner.params[down] = params[down].normalized(-by);
+                if let Some(mix) = dry {
+                    runner.params[mix] = params[mix].normalized(0.0);
+                }
             };
             let settled = |by: f64| {
                 let mut runner = Runner::<P>::new(RATE, 256);
@@ -1106,11 +1118,14 @@ pub fn swells<P: Plugin>() -> Vec<(String, f32)> {
             let turned = swing(&runner.render(&note, half, 256));
 
             let db = kit::level::gain_to_db;
-            let case = format!("{way}, {:.0} dB", db(level));
-            [
-                (format!("{case}, opened"), db(opened) - db(there)),
-                (format!("{case}, turned"), db(turned) - db(on_the_way)),
-            ]
+            let mixed = if dry.is_some() { "no mix, " } else { "" };
+            let case = format!("{mixed}{way}, {:.0} dB", db(level));
+            let begun = (format!("{case}, opened"), db(opened) - db(there));
+            let moved = (format!("{case}, turned"), db(turned) - db(on_the_way));
+            match dry {
+                None => vec![begun, moved],
+                Some(_) => vec![moved],
+            }
         })
         .collect()
 }

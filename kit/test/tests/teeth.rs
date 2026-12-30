@@ -1237,9 +1237,9 @@ impl<const F: u8> Plugin for Pair<F> {
                 ),
                 _ => self.levels.next(input, output),
             };
-            for ch in 0..2 {
-                self.waiting[ch].write(block.input(ch)[i] * gain_in);
-                block.output(ch)[i] = self.waiting[ch].read(LATE as f32 + 1.0) * out;
+            for (ch, waiting) in self.waiting.iter_mut().enumerate() {
+                waiting.write(block.input(ch)[i] * gain_in);
+                block.output(ch)[i] = waiting.read(LATE as f32 + 1.0) * out;
             }
         }
     }
