@@ -716,6 +716,12 @@ export const presetValues = (params, values = {}) => params.map((row) => {
   return at < 0 ? row.default : normOf(row, at)
 })
 
+// Every setting from what was saved, `of` saying what that has of one,
+// from 0 to 1. What it does not say is as it was before there was such a
+// setting.
+export const savedValues = (params, of) =>
+  params.map((row) => of(row) ?? row.unsaid ?? row.default)
+
 // A preset as words that can be sent to someone: what its file on disk
 // is, each setting from 0 to 1 and in its own terms.
 export const presetWords = (plugin, params, name, values) => {
@@ -2564,8 +2570,7 @@ const makeSession = (store) => {
       const named = [...others].filter((one) => one.key in (other.more ?? {}))
       const were = new Map(other.values)
       kept[slot === 'A' ? 'B' : 'A'] = {
-        // One this build has and that did not is as it ships.
-        values: store.get().params.map((p) => were.get(p.id) ?? p.default),
+        values: savedValues(store.get().params, (row) => were.get(row.id)),
         more: new Map(named.map((one) => [one, other.more[one.key]])),
         history: unpacked(other.history, putOf, indexOf)
       }
@@ -5552,8 +5557,7 @@ const makePresets = (store, session, plugin, factory) => {
     params().map((row, i) => [row, values[i]])
       .filter(([row]) => !leaves(row))
       .map(([row, value]) => [row.key, value]))
-  const fromKeys = (saved) => params().map((row) =>
-    saved[row.key] ?? row.default)
+  const fromKeys = (saved) => savedValues(params(), (row) => saved[row.key])
   // A preset with what it does not say left where it is now.
   const leaves = (row) => !store.get().sender && aboutSending(row)
   const placed = (values) => params().map((row, i) =>

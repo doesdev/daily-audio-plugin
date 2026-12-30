@@ -516,6 +516,12 @@ impl Spec {
         self.params.iter().map(Param::default_norm).collect()
     }
 
+    /// Every setting as it is where what was saved says nothing of it,
+    /// normalized.
+    pub fn unsaid(&self) -> Vec<f64> {
+        self.params.iter().map(Param::unsaid_norm).collect()
+    }
+
     /// What is wrong with the spec, if anything: a host would trip on
     /// each of these, or a later build would break saved projects.
     pub fn problems(&self) -> Vec<String> {
@@ -549,12 +555,14 @@ impl Spec {
             if sums.windows(2).any(|two| two[0] == two[1]) {
                 out.push(format!("{}: two of its choices are called the same", p.key));
             }
-            let back = p.plain(p.default_norm());
-            if !p.read_only() && (back - p.default).abs() > 1e-6 {
-                out.push(format!(
-                    "{}: default {} is not a value it can hold",
-                    p.key, p.default
-                ));
+            let starts = [("default", Some(p.default)), ("before", p.before)];
+            for (what, at) in starts {
+                let Some(at) = at.filter(|_| !p.read_only()) else {
+                    continue;
+                };
+                if (p.plain(p.normalized(at)) - at).abs() > 1e-6 {
+                    out.push(format!("{}: {what} {at} is not a value it can hold", p.key));
+                }
             }
         }
         let bands = |p: &Param| p.id & !0xff == KEY_IDS && p.group == "Followed";
