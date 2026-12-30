@@ -2,8 +2,9 @@
 
 ## 0.13.0 (2026-12-30)
 
-- Match the tone of a song on your computer without playing it. Drop the file anywhere on the window, or press **A file** under **Match tone**. All of it is read in a second or two, so you only have to play your own sound. The tone is kept for next time, with the file's name. The file itself is not.
+- Match the tone of a song on your computer without playing it. Drop the file anywhere on the window, or press **A file** under **Match tone**. All of it is read in a few seconds, so you only have to play your own sound. The tone is kept for next time, with the file's name. The file itself is not.
 
+- Match the tone of the middle and of the sides each by itself: **Mid and side**, under **Match tone**. The bands are shared between the two by which brings the sound nearer, and each ring in the picture shows which its band is on. You can turn it on after both sounds have been heard.
 - With the phase **Linear**, a render at **Best** has every band that follows the level as you drew it all the way across while it moves. A band moving 12 dB was up to 0.6 dB out on its sides, and is now within 0.04. **As rendered**, under When playing, has it too, and costs about twice what it did for such bands: at 192 kHz it may break up. **Light**, where playing starts, costs what it did.
 - Bands that follow the level and are set **Linear** are easier on small buffers: the most any moment asks of your computer is about half what it was.
 - Fixed: a **Tilt** that follows the level and is set **Linear** strayed while it moved, more than a bell or a shelf did. It is as near as they are now, so a project that has one can sound slightly different.
