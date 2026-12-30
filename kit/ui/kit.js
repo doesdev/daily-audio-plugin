@@ -11880,6 +11880,85 @@ export const coilBandDb = (band, hz, hard = 1) => {
   return 10 * Math.log10(Math.max(1e-12, re * re + im * im))
 }
 
+// Where a band made by a coil catches a held note and where it lets
+// go of it. A note over the band's pitch fills the core, which moves
+// the band up towards the note, which fills the core further: past a
+// level that runs away and the band jumps onto the note. Coming back
+// down the lift it now has keeps the core full, so it lets go only
+// well under where it caught. Between the two what the note is lifted
+// by is a matter of where it came from.
+//
+// The sums are the coil's own for a plain note, its flux taken to be
+// as plain: how loud a note has to be for each swing of the flux. A
+// louder note that needs less of itself is the jump. Held to the coil
+// run (`a_narrow_lift_catches_a_note_and_keeps_it_as_it_dies` in
+// kit/dsp/src/inductor.rs), within a dB.
+
+// How hard a full level pushes a coil at its own size, how many times
+// that either way a band can be pushed, what steel adds to the damping
+// when full, and how much stiffer it is before it gives: the coil's
+// own numbers.
+const [COIL_PUSH, COIL_UNDER, COIL_LOSS, COIL_STIFF] = [4, 8, 0.6, 0.5]
+// Where along a quarter of a turn the flux is looked at, and the
+// swings of it tried, in dB: every half, and finer where it turns.
+const COIL_TURN = Array.from({ length: 8 },
+  (_, i) => Math.sin(Math.PI * (i + 0.5) / 16))
+const COIL_SWINGS = Array.from({ length: 201 }, (_, i) => i / 2 - 60)
+const COIL_FINER = Array.from({ length: 21 }, (_, i) => i / 20 - 0.5)
+
+// How full a swing leaves the core, as the note feels it over a turn.
+const coilSwung = (swing, iron) => COIL_TURN.reduce((all, at) => {
+  const u = (swing * at) ** 2
+  const [nickel, steel] = [u * u / (1 + u * u), u / (1 + u)]
+  return all + at * at * (nickel + (steel - nickel) * iron) / 4
+}, 0)
+
+// `{ catches, letsGo, before, after }` for a note at `hz` in a band
+// `{ shape, hz, gain, q }` on a coil `{ drive, size, iron }` (drive
+// and iron 0 to 1): the note's own peak level, in dB, where it is
+// caught and where it is let go, and what it is lifted by just before
+// each. Null where the band catches nothing.
+export const coilHold = (band, { drive, size, iron }, hz) => {
+  if (drive <= 0) return null
+  const amp = Math.pow(10, band.gain / 40)
+  const q = clamp(band.q, 0.1, 40)
+  const [corner, k] = band.shape === COIL_LOW_SHELF
+    ? [band.hz / Math.sqrt(amp), 1 / q]
+    : band.shape === COIL_HIGH_SHELF
+      ? [band.hz * Math.sqrt(amp), 1 / q]
+      : [band.hz, 1 / (q * amp)]
+  const push = COIL_PUSH * drive * drive *
+    clamp(size / band.hz, 1 / COIL_UNDER, COIL_UNDER)
+  const w = hz / corner
+  const swung = (db) => {
+    const swing = Math.pow(10, db / 20)
+    const full = coilSwung(swing, iron)
+    const hard = (coilHardAt(full) + COIL_STIFF * iron) /
+      (1 + COIL_STIFF * iron)
+    const damp = k + COIL_LOSS * iron * full
+    const needs = swing / push / w * Math.hypot(hard - w * w, hard * damp * w)
+    return { hard, level: 20 * Math.log10(needs) }
+  }
+  const swings = COIL_SWINGS.map(swung)
+  const turns = (sign) => (at, i) => i > 0 && i < swings.length - 1 &&
+    sign * (at.level - swings[i - 1].level) > 0 &&
+    sign * (at.level - swings[i + 1].level) >= 0
+  const top = swings.findIndex(turns(1))
+  if (top < 0) return null
+  const foot = swings.findLastIndex(turns(-1))
+  if (foot < top) return null
+
+  const [caught, dropped] = [[top, 1], [foot, -1]].map(([at, sign]) =>
+    COIL_FINER.map((by) => swung(COIL_SWINGS[at] + by)).reduce((best, one) =>
+      (sign * (one.level - best.level) > 0 ? one : best)))
+  return {
+    catches: caught.level,
+    letsGo: dropped.level,
+    before: coilBandDb(band, hz, caught.hard),
+    after: coilBandDb(band, hz, dropped.hard)
+  }
+}
+
 // The coil's own picture in its window: a band as it is set, dotted,
 // and as the core has it now, with a bar under them for how full the
 // core is. The band is the plugin's (`ui.coilBand`, a function giving

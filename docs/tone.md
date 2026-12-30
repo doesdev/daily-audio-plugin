@@ -120,6 +120,24 @@ The levers are the transformer's on purpose, so a plugin with both can be set wi
 
 Steel remembers by the transformer's own lag: its magnetisation follows the flux only once the flux has moved far enough either way. Inside that play the core is stiff and past it gives, so a steel coil's inductance rises with level before it falls, and the band leans down a little before it moves up. A band is a bell or a shelf either way; a shelf pushed gives way round its corner, where the coil carries the sound.
 
+### Notes it holds
+
+A narrow lift on nickel does something a plain bell cannot. A loud note a little over its pitch fills the core, the band moves up towards the note, which fills the core more, and past a level that runs away: the band jumps onto the note. As the note dies the lift it now has keeps the core full, so it lets go only some way under where it caught. Between the two levels how far a note is lifted hangs on whether it was louder a moment ago. It is the jump of a spring that stiffens as it is stretched (Duffing's), and what is called ferroresonance where a mains transformer does it.
+
+It was in the coil from the first and was found on 30 December 2026 by sweeping a note up in level and back. What sets it, measured:
+
+| What | What it does |
+| --- | --- |
+| Drive, or level | Moves where it catches and where it lets go by the same: four times the push is 12 dB on both |
+| Width and gain | How far apart the two are. 12 dB at a Q of 2 holds over about 1 dB, at 4 over 5, at 8 over 12, for a note swelling and dying at 25 dB a second |
+| The note | Further above the band is caught louder, and held over more, up to about half an octave over |
+| Iron | Steel's losses damp the ring as it fills. At 30% steel the two are 1 dB apart where nickel's are 3, and near all steel there is nothing |
+| Sharing a core | A dB or so. A band before it in the row moves both levels by what it lifts the note |
+
+A bass note with its overtones, noise 12 dB under it, a fifth beside it or a kick over it is still caught and still held, by the level of its own lowest tone: a saw's is about 4 dB under the saw's. `coilHold` in the kit's page works out the two levels, taking the flux to be as plain as the note, and is held to the coil run by the same table in two tests.
+
+### Several on a core
+
 Several bands can be wound on one core (`kit_dsp::Coils`), which no passive equaliser does: there each band has a coil of its own. Here each band's flux fills the core for all of them, by as much as `share` says, so a loud low note makes every other band harder to magnetise for as long as it sounds: their pitches move up and they widen in time with it. With nothing shared it is the bands in a row.
 
 The way the bands of a real passive equaliser lean on one another is the circuit they share, through their impedances, and is not here.

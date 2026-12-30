@@ -26,7 +26,7 @@ import {
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
   eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
   eqParts, EQ_PLACES,
-  eqGoes, eqInBox, eqKeys, eqNote, eqPeaks, eqShifted, noteHz, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
+  eqGoes, eqInBox, eqKeys, eqNote, eqPeaks, eqShifted, noteHz, kept, keep, eqPillAt, coilHardAt, coilBandDb, coilHold, TONES,
   choicesFor, themesFrom, lookFor, leftFrom, helpFor, saidBy
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
@@ -2156,6 +2156,48 @@ test('a band made by a coil moves up and widens as its core fills', (assert) => 
   assert.true(TONES.coil.characters.length >= 4)
   TONES.coil.characters.forEach(({ values }) => assert.deepEqual(
     Object.keys(values).sort(), ['coil_drive', 'coil_iron', 'coil_size']))
+})
+
+// The cases and their levels are the coil's own test's, which runs
+// them (kit/dsp/src/inductor.rs): change one and change the other.
+test('a narrow lift catches a note over it and lets go lower down', (assert) => {
+  const near = (a, b, by = 0.1) => Math.abs(a - b) < by
+  ;[
+    [73.4, 12, 4, 100, 98, -21.4, -24.7],
+    [73.4, 12, 4, 100, 110, -17.5, -21.5],
+    [73.4, 18, 2.5, 100, 110, -17.4, -20.6],
+    [200, 9, 6, 100, 266, -13, -18],
+    [1000, 12, 4, 300, 1330, -8.4, -11.7]
+  ].forEach(([hz, gain, q, size, note, catches, letsGo]) => {
+    const coil = { drive: 0.7, size, iron: 0 }
+    const held = coilHold({ shape: 0, hz, gain, q }, coil, note)
+    assert.true(near(held.catches, catches), `${note}: ${held.catches}`)
+    assert.true(near(held.letsGo, letsGo), `${note}: ${held.letsGo}`)
+    assert.true(held.after > held.before + 0.4 * gain)
+  })
+})
+
+test('a band that holds nothing says so', (assert) => {
+  const bell = { shape: 0, hz: 73.4, gain: 12, q: 4 }
+  const coil = { drive: 0.7, size: 100, iron: 0 }
+  ;[
+    [{ ...bell, q: 1 }, coil, 98],
+    [{ ...bell, gain: -12 }, coil, 98],
+    [{ ...bell, gain: 0 }, coil, 98],
+    [bell, coil, 65],
+    [bell, { ...coil, drive: 0 }, 98]
+  ].forEach(([band, on, note]) =>
+    assert.is(coilHold(band, on, note), null, JSON.stringify([band, on])))
+})
+
+test('driving a coil harder moves both of its levels down alike', (assert) => {
+  const bell = { shape: 0, hz: 73.4, gain: 12, q: 4 }
+  const [soft, hard] = [0.5, 1].map((drive) =>
+    coilHold(bell, { drive, size: 100, iron: 0 }, 98))
+  // Twice the drive is four times the push.
+  const by = 20 * Math.log10(4)
+  assert.true(Math.abs(soft.catches - hard.catches - by) < 0.1)
+  assert.true(Math.abs(soft.letsGo - hard.letsGo - by) < 0.1)
 })
 
 test('a button over the picture stands where nothing is drawn', (assert) => {
