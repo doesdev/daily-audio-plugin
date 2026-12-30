@@ -1,0 +1,76 @@
+{
+  "plugin": "party-line",
+  "kind": "A console's input module: gain, pad, transformer and a passive equaliser of three coils off one point",
+  "leaders": [
+    {
+      "who": "PSP Datamix A567",
+      "does": "Paid. Models eight modules of a sister to this one: three bands of 16 dB either way whose widths follow the gain, boosts as bells and cuts as notches, a drive of 30 dB through the preamp and the output transformer, a choice of module or their average for each side, presets, A/B, undo and double sampling. No curve, no analyser and no meter but overload lights",
+      "source": "https://pspaudioware.com/products/psp-datamix-a567"
+    },
+    {
+      "who": "Pulsar MP-EQ (formerly Massive)",
+      "does": "Paid. A component model of the Manley Massive Passive: four parallel passive bands whose gains do not stack but recombine, coils, valves and transformers modelled, a Drive that pushes the coils and valves into saturation, a curve editor over an analyser, mid and side, auto gain and a linear phase option",
+      "source": "https://www.kvraudio.com/product/mp-eq-by-pulsar-audio"
+    },
+    {
+      "who": "Universal Audio Manley Massive Passive",
+      "does": "Paid. The same unit, with its band interdependencies and the hysteresis of its coils modelled; its controls interact by design, as the hardware's do",
+      "source": "https://help.uaudio.com/hc/en-us/articles/18739889642388-Manley-Massive-Passive-EQ-Manual"
+    },
+    {
+      "who": "SPL Passeq (Plugin Alliance)",
+      "does": "Paid. A passive equaliser modelled part by part, three bands to cut and three to lift, with a coil for each, whose bands act on one another",
+      "source": "https://www.plugin-alliance.com/products/passeq"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "under",
+      "note": "What the three bands do together over what they would have come to had they added, the gap filled in and said in dB at the pitch it is widest, and under it the module on one wire with the transformer, both amplifiers and each coil filled as far as the sound fills it. Nobody else found draws either. Each band's dot is dragged for its gain and its four pitches. Under Pulsar's editor in having no analyser behind it, and in a line worked out from how full the coils are and not measured from the sound."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every number is a kit value: typed, stepped, fine with Shift; a dot and its numbers are the same settings; a double-click on a dot puts its gain back to nothing. The pitches are the unit's own four a band, as its leaders' are."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit; Mix to hear it beside the sound as it came, pushed in as hard and as late as the module is."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot. The picture says in words what sharing the line costs, how much is left in which amplifier or that it has run out, and how full the fullest coil is."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities."
+    },
+    "character": {
+      "verdict": "under",
+      "note": "The house look. Its circuit is a real unit's, read off its drawing, and everything in it that bends is a guess until that unit is measured: how loud its coils fill, its transformer, where its amplifiers run out and how gently. How broad a band is at small gains waits on how its pots are wired. Not modelled: both switches of a band down at once, the roll-offs of the gain stage (2 Hz, and 67 kHz at the most gain), its hiss and how two modules differ, which the first leader has. Nobody has listened to it, and it is held from release until the readings are in."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Eight of its own, with the characters in the coil's and the transformer's windows. The first leader ships over a hundred."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It treats left and right alike, each side a module of its own, as two channels of a console were",
+    "tube": "There is no valve in it",
+    "transformer": true,
+    "quality": true,
+    "levels": true,
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": "Its three bands are its own; a Mix set by band over an equaliser's bands would be two sets of bands on one picture",
+    "follow": "It is worked by its settings and the sound going through it: a console's channel has no second way in",
+    "eq": "The clean equaliser promises that the curve drawn is the sound; these bands bend, so they are the coil's and not the equaliser's",
+    "coil": true,
+    "render": true,
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
+    "played": true,
+    "send": true,
+    "sent": "It is worked by its settings and the sound going through it: a console's channel has no second way in",
+    "brought": "It is an effect: what it works on is the track, and there is no voice in it for a sound to be"
+  }
+}

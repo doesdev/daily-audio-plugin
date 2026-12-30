@@ -1,0 +1,12 @@
+[
+  {"name": "editor", "values": {"low_gain": 6, "mid_gain": 9, "mid_hz": "2 kHz", "top_gain": 11, "top_hz": "3 kHz", "source": "Mic", "input": 0.78, "level": 0.86, "amp_in": 0.3, "amp_out": 0.62, "full_low": 0.46, "full_mid": 0.2, "full_top": 0.12, "fill": 0.35, "core": 0.46}},
+  {"name": "light", "theme": "light", "values": {"low_gain": 6, "mid_gain": 9, "mid_hz": "2 kHz", "top_gain": 11, "top_hz": "3 kHz", "source": "Mic", "input": 0.78, "level": 0.86, "amp_in": 0.3, "amp_out": 0.62, "full_low": 0.46, "full_mid": 0.2, "full_top": 0.12, "fill": 0.35, "core": 0.46}},
+  {"name": "resting", "values": {}},
+  {"name": "run-out", "theme": "light", "values": {"low_gain": 12, "low_hz": "30 Hz", "mid_gain": 0, "top_gain": -8, "top_hz": "10 kHz", "gain_in": 12, "input": 0.9, "level": 0.97, "amp_in": 0.8, "amp_out": 1, "full_low": 0.8, "full_mid": 0, "full_top": 0.02, "core": 0.8}},
+  {"name": "held", "theme": "light", "values": {"input": 0.78, "level": 0.86, "amp_in": 0.2, "amp_out": 0.4, "full_low": 0.2}, "steps": [["press", "[data-key=\"low_gain\"] .kit-scrub", 30]]},
+  {"name": "held-dark", "values": {"source": "Mic", "input": 0.78, "level": 0.9, "amp_in": 0.2, "amp_out": 0.4, "full_low": 0.3, "fill": 0.5}, "steps": [["press", "[data-key=\"mix\"] .kit-scrub", -20]]},
+  {"name": "dense", "theme": "light", "values": {"input": 0.7, "level": 0.93, "amp_in": 0.2, "amp_out": 0.4}, "steps": [["click", ".kit-density"], ["click", ".kit-density"], ["away"]]},
+  {"name": "controls", "theme": "light", "values": {"input": 0.8, "level": 0.9}, "steps": [["hover", "[data-key=\"mid_gain\"] .kit-scrub"]], "crop": [".kit-sheet"]},
+  {"name": "coil", "values": {"low_gain": 10, "coil_drive": 60, "input": 0.86, "level": 0.9, "amp_in": 0.3, "amp_out": 0.6, "full_low": 0.6, "core": 0.6}, "steps": [["click", ".kit-open-coil"], ["away"]]},
+  {"name": "transformer", "theme": "light", "values": {"source": "Mic", "iron_drive": 60, "input": 0.86, "level": 0.9, "amp_in": 0.3, "amp_out": 0.6, "fill": 0.7}, "steps": [["click", ".kit-open-transformer"], ["away"]]}
+]

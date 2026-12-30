@@ -48,6 +48,7 @@ export const OTHERS = [
   'veles', 'EffeTune', 'Dystopian', 'Pultec', 'Fairchild', 'SSL',
   'Teletronix', 'LA-2A', '1176', 'Urei', 'Studer', 'Ampex', 'Lexicon',
   'EMT', 'Marshall', 'Fender', 'Vox', 'Moog', 'Leslie', 'Hammond',
+  'PSPaudioware', 'Datamix', 'A567', 'Avedis', 'Passeq', 'Dusk Audio',
   'Sonnox', 'Weiss', 'Plugin Alliance', 'Native Instruments', 'JUCE',
   'Vital Audio', 'Surge XT', 'OD Examer', 'Kushview', 'Toontrack',
   'Ravine DSP', 'Inter::State', 'PatchWork', 'NIH-plug',

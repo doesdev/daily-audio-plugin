@@ -1,0 +1,29 @@
+/* Party Line's own look, over the kit's. Each band is a column: its
+   gain over its four pitches, which share its width evenly. */
+.party-band {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.party-band .kit-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+}
+
+.party-band .kit-option {
+  height: 30px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 15px;
+  font-size: 13px;
+}
+
+/* The knob is as tall as its room, and this glass is a tall one: past
+   this it would only take the picture's width. */
+.kit-levelled {
+  align-self: end;
+  height: 176px;
+}
