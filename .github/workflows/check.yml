@@ -42,8 +42,11 @@ jobs:
     # only the scenes left. An hour, until the check itself is made
     # shorter. On 23 December, at forty-two plugins, a new plugin's
     # cold build passed the check in 55 minutes and was stopped while
-    # it saved the cache: an hour and a half, for the same reason.
-    timeout-minutes: 90
+    # it saved the cache: an hour and a half, for the same reason. On
+    # 30 December the check passed in 80 minutes, on a slow machine, and
+    # the run was stopped at 90, saving the cache again: two hours, and
+    # a pull request saves none.
+    timeout-minutes: 120
     steps:
       # The whole history: the check compares the branch with main to
       # see that what changed is in a changelog.
@@ -58,7 +61,11 @@ jobs:
         run: |
           rustup toolchain install $env:RUST --profile minimal -c clippy,rustfmt
           rustup default $env:RUST
-      - uses: actions/cache@v4
+      # Only main saves one. What a pull request saves, no other may
+      # read, and at four gigabytes it took up to nine minutes and
+      # pushed out what main had.
+      - id: built
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry
@@ -68,6 +75,14 @@ jobs:
           restore-keys: cargo-${{ runner.os }}-${{ env.RUST }}-
       - run: npm ci
       - run: npm run check
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/main' && steps.built.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.built.outputs.cache-primary-key }}
 
   validate:
     needs: check
