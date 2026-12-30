@@ -280,3 +280,35 @@ fn nothing_opens_until_the_tap_has_heard_how_loud_it_is() {
     let first = openings(&openness(&p.left, LOUD))[0].0 + 0.0025;
     assert!((0.009..0.02).contains(&first), "{first}");
 }
+
+// `DAP_MEASURE=1 cargo test -p trickle what_it_costs -- --ignored
+// --nocapture`: the share of a core it takes, at the rates and blocks
+// a host may ask for, playing the quiet tone, which drips the most
+// unevenly.
+#[test]
+#[ignore]
+fn what_it_costs() {
+    if std::env::var_os("DAP_MEASURE").is_none() {
+        return;
+    }
+    for (rate, block) in [
+        (48_000.0f32, 512usize),
+        (48_000.0, 16),
+        (96_000.0, 16),
+        (192_000.0, 64),
+    ] {
+        let mut runner = Runner::<Trickle>::new(rate, block);
+        let seconds = 10.0;
+        let n = (seconds * rate) as usize;
+        let input: Vec<f32> = (0..n)
+            .map(|i| QUIET * (i as f32 * std::f32::consts::TAU * 220.0 / rate).sin())
+            .collect();
+        let started = std::time::Instant::now();
+        runner.render(&[input.clone(), input], n, block);
+        let took = started.elapsed().as_secs_f64();
+        println!(
+            "{rate} Hz, blocks of {block}: {:.2}% of a core",
+            100.0 * took / seconds as f64
+        );
+    }
+}
