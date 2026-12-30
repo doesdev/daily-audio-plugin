@@ -629,10 +629,11 @@ macro_rules! stands_names {
         [$([
             (concat!($set, $n, "_stands"), concat!($said, $n, " stands out")),
             (concat!($set, $n, "_spread"), concat!($said, $n, " spread")),
+            (concat!($set, $n, "_lean"), concat!($said, $n, " highs sooner")),
         ]),*]
     };
 }
-const STANDS: [[[(&str, &str); 2]; EQ_BANDS]; 3] = [
+const STANDS: [[[(&str, &str); 3]; EQ_BANDS]; 3] = [
     stands_names!(
         "eq",
         "Band ",
@@ -703,6 +704,30 @@ pub const fn eq_spreads<const N: usize>(set: EqSet, first_id: u32) -> [Param; N]
     let mut i = 0;
     while i < N {
         out[i] = eq_spread(set, first_id + i as u32, i + 1);
+        i += 1;
+    }
+    out
+}
+
+/// Whether the threshold of band `n` (from 1), where it goes by what
+/// stands out, leans with pitch, for a plugin that has `eq_stand`. What it
+/// says goes in `kit_dsp::EqDynamic::lean`. Off to begin with.
+pub const fn eq_lean(set: EqSet, id: u32, n: usize) -> Param {
+    let (key, title) = STANDS[of_a_plugin(set)][n - 1][2];
+    toggle(id, key, title, group(set), false)
+        .part(band_of(set, n))
+        .short("Highs sooner")
+        .about("With Stands out, the threshold is 3 dB lower for every octave over the band's own pitch and as much higher under it, as most music falls")
+}
+
+/// One such setting for each of the first `N` bands, ids counting up from
+/// `first_id`.
+pub const fn eq_leans<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N <= EQ_BANDS);
+    let mut out = [eq_lean(set, first_id, 1); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_lean(set, first_id + i as u32, i + 1);
         i += 1;
     }
     out
@@ -790,11 +815,12 @@ mod tests {
 
     #[test]
     fn every_setting_of_a_band_is_with_its_band_in_a_hosts_list() {
-        let later: [Vec<Param>; 4] = [
+        let later: [Vec<Param>; 5] = [
             eq_linears::<8>(EqSet::Before, 500).to_vec(),
             eq_mores::<{ 8 * EQ_MORE }>(EqSet::Before, 520).to_vec(),
             eq_stands::<8>(EqSet::Before, 560).to_vec(),
             eq_spreads::<8>(EqSet::Before, 570).to_vec(),
+            eq_leans::<8>(EqSet::Before, 580).to_vec(),
         ];
         let ours = eq_bands::<{ 8 * EQ_BAND_SETTINGS }>(EqSet::Before, 100);
         let ours = ours.into_iter().chain(later.into_iter().flatten());
@@ -950,6 +976,11 @@ mod tests {
         let four: [Param; 4] = eq_spreads(EqSet::Main, 944);
         assert_eq!((four[3].key, four[3].id), ("eq4_spread", 947));
         assert_eq!(four[1].title, "Band 2 spread");
+        assert!(four.iter().all(|p| p.default == 0.0));
+        // And whether what is higher is reached sooner, which it is not.
+        let four: [Param; 4] = eq_leans(EqSet::Main, 968);
+        assert_eq!((four[3].key, four[3].id), ("eq4_lean", 971));
+        assert_eq!(four[1].title, "Band 2 highs sooner");
         assert!(four.iter().all(|p| p.default == 0.0));
     }
 

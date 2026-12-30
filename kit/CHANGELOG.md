@@ -4,6 +4,10 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-30
 
+- **A room whose decay points are moved asks less of any one moment.** While a point moved, the end of working the room out and the beginning of doing it again fell in the same small buffer: with ten points as shelves and one of them moving, at 96 kHz in buffers of 16, the most a buffer took is 22% of its time and was 33.
+- **A band that follows the level is given one the other way in a press:** the plus beside **Moves when**, in every equaliser whose bands follow the level. There is nothing for a plugin to do.
+- **A band that turns what stands out can have a threshold that leans with pitch:** `EqDynamic::lean`, 3 dB an octave from the band's own pitch, with `kit::eq_lean` and `eq_leans` for the setting (**Highs sooner**), which the page shows with Stands out where a plugin has it. Off to begin with. Kit EQ has it.
+- **What goes into an equaliser is seen when the sound is drawn as two parts:** of the first part, as the dash across each column. There is nothing for a plugin to do.
 - **Match tone takes a file:** a sound dropped on the window of an equaliser that is the whole plugin, or chosen with **A file**, is read from end to end as what to sound like. There is nothing for a plugin to do. `pitchReader` and `heardWhole` in `tone.js` read any sound the page has by the rule the plugin reads what plays.
 - **A band that turns what stands out can take what is round it too:** `EqDynamic::spread`, in octaves, and `kit::eq_spreads` for its settings, one a band. A plugin with `kit::eq_stands` can take it by giving each band's to `spread`; the equaliser's page shows it by itself.
 - **Match tone can match the middle and the sides each by itself:** **Mid and side** on its sheet, for every equaliser that is the whole plugin. There is nothing for a plugin to do. `toneBandsOf` in `tone.js` shares one lot of bands between any number of sounds matched apart.

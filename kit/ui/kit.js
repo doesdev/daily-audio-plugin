@@ -2218,8 +2218,9 @@ export const EMPTY = {
 
 // The levels either side of each equaliser as the host sends them, in
 // tenths of a dB and a floor for nothing, in dB with null for nothing.
-// With them each of two parts of what comes out, where that was asked, and
-// the middle and the sides of each while a tone is matched.
+// With them each of two parts of what went in and then of what comes out,
+// where that was asked, and the middle and the sides of each while a tone
+// is matched.
 const aroundOf = (told, parted = {}, halves = null) => {
   const inDb = (levels) => levels.map((v) => (v <= -1200 ? null : v / 10))
   return Object.fromEntries(Object.entries(told).map(([set, ways]) => {
@@ -2229,7 +2230,7 @@ const aroundOf = (told, parted = {}, halves = null) => {
       before,
       after,
       ...(key ? { key } : {}),
-      ...(parts ? { parts } : {}),
+      ...(parts ? { parts: parts.slice(2), partsIn: parts.slice(0, 2) } : {}),
       ...(halves && set === 'eq'
         ? { halves: halves.map((two) => two.map(inDb)) }
         : {})
@@ -12666,7 +12667,7 @@ const eqRead = (ui, set, n) => {
 // The settings of how a band follows the level.
 const LEVELS = [
   'threshold', 'range', 'reach', 'attack', 'release', 'below', 'relative',
-  'keyed', 'linear', 'stands', 'spread'
+  'keyed', 'linear', 'stands', 'spread', 'lean'
 ]
 const awaySays = (count) => (count > 1
   ? `Take these ${count} bands away`
@@ -12876,6 +12877,23 @@ export const equaliser = (ui, opts = {}) => {
     putAll([[n, fresh(n, eqNew(hz, db))]])
     pick(n)
   }
+  // A second band for the one chosen, on its pitch and as wide, that moves
+  // the other way on the other side of the same threshold.
+  const answer = () => {
+    const n = eqFree(all())
+    if (n < 0 || picked < 0) return
+    const of = Object.fromEntries(
+      ['shape', 'hz', 'q', 'place', 'slope', 'shelf', 'follows', ...LEVELS]
+        .filter((field) => at(picked, field))
+        .map((field) => [field, at(picked, field).plain]))
+    session.rest()
+    putAll([[n, fresh(n, {
+      ...of, gain: 0, range: -of.range, below: 1 - of.below
+    })]])
+    pick(n)
+    view = 'level'
+    tell()
+  }
   const remove = (ns = members()) => {
     if (!ns.length) return
     session.rest()
@@ -13051,9 +13069,9 @@ export const equaliser = (ui, opts = {}) => {
       return columns[way].map(tall)
     }
     // Told as two, the first of them is the columns and the second a
-    // dashed line over them. What went in was not told so, and is away.
+    // dashed line over them. What went in is then of the first alone.
     const parts = sound?.parts
-    const came = stand('before', sound?.before)
+    const came = stand('before', parts ? sound.partsIn[0] : sound?.before)
     const goes = stand('after', parts ? parts[0] : sound?.after)
     const bar = (i, from, to) => {
       if (to - from >= 1) {
@@ -13064,7 +13082,7 @@ export const equaliser = (ui, opts = {}) => {
     ctx.fillStyle = pen.ink
     ctx.globalAlpha = 0.16
     goes.forEach((top, i) => bar(i, 0, top))
-    if (prefs.before === 'Shown' && !parts) {
+    if (prefs.before === 'Shown') {
       ctx.globalAlpha = 0.06
       came.forEach((top, i) => bar(i, goes[i], top))
       ctx.globalAlpha = 0.3
@@ -14146,6 +14164,13 @@ export const equaliser = (ui, opts = {}) => {
   const over = canMove
     ? menu(chosen('below'), { ui, title: 'Moves when' })
     : null
+  const answerer = helped(h('button.kit-bands-open.kit-eq-other', {
+    type: 'button', 'aria-label': 'Add one the other way', onclick: answer
+  }, icon('plus')), 'Add one the other way', 'Puts a second band on this ' +
+    'one\'s pitch that moves the other way on the other side of the ' +
+    'threshold. Where this one holds what is loud, that one lifts what is ' +
+    'quiet. Each keeps numbers of its own.')
+  over?.querySelector('.kit-title').append(answerer)
   const level = !canMove ? [] : [
     ...['threshold', 'range', 'reach', 'attack', 'release'].map((field) =>
       value(chosen(field), { ui, bipolar: field === 'range' })),
@@ -14249,8 +14274,11 @@ export const equaliser = (ui, opts = {}) => {
   const standsFlag = at(0, 'stands')
     ? flag(chosen('stands'), { ui, title: 'Stands out' })
     : null
+  const leanFlag = at(0, 'lean')
+    ? flag(chosen('lean'), { ui, title: 'Highs sooner' })
+    : null
   const footLevel = h('span.kit-eq-foot-level', {},
-    standsFlag,
+    standsFlag, leanFlag,
     canMove ? flag(chosen('relative'), { ui, title: 'Whole sound' }) : null,
     linearFlag, keyFlag, keyFrom)
   const follow = canMove
@@ -14313,7 +14341,7 @@ export const equaliser = (ui, opts = {}) => {
     ;[before, after].forEach((b) => { b.disabled = order.length < 2 })
     bandPill.disabled = !order.length && eqFree(bands) < 0
     remover.disabled = none
-    adder.disabled = eqFree(bands) < 0
+    adder.disabled = answerer.disabled = eqFree(bands) < 0
     // A band taken away from anywhere is no longer listened to.
     if (alone >= 0 && alone !== picked) hear(picked)
     // Bands taken away from anywhere are no longer among those chosen.
@@ -14376,6 +14404,7 @@ export const equaliser = (ui, opts = {}) => {
     if (linearFlag) {
       linearFlag.hidden = stands || ui.p.eq_phase.plain !== 1
     }
+    if (leanFlag) leanFlag.hidden = !stands
     if (keyFlag) keyFlag.dataset.away = String(stands)
     if (keyFrom) keyFrom.dataset.away = String(!band?.keyed)
     follow.hidden = !canFollow

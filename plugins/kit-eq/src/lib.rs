@@ -86,8 +86,11 @@ static WITH_AUTO: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1] =
 static WITH_STANDS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + EQ_BANDS] =
     joined(WITH_AUTO, kit::eq_stands::<EQ_BANDS>(EqSet::Main, 920));
 // And how far round that each turns with it.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 2 * EQ_BANDS] =
+static WITH_SPREADS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 2 * EQ_BANDS] =
     joined(WITH_STANDS, kit::eq_spreads::<EQ_BANDS>(EqSet::Main, 944));
+// And whether what is higher in it is reached sooner.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 3 * EQ_BANDS] =
+    joined(WITH_SPREADS, kit::eq_leans::<EQ_BANDS>(EqSet::Main, 968));
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -103,6 +106,9 @@ pub const STANDS: usize = AUTO_GAIN + 1;
 /// How far either side of that the first band turns with it, in octaves,
 /// and then the next.
 pub const SPREAD: usize = STANDS + EQ_BANDS;
+/// Whether the first band's threshold leans with pitch, and then the
+/// next's.
+pub const LEAN: usize = SPREAD + EQ_BANDS;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -190,6 +196,7 @@ fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
             dynamic.linear = every || at(LINEAR + n) > 0.5;
             dynamic.stands = at(STANDS + n) > 0.5;
             dynamic.spread = at(SPREAD + n);
+            dynamic.lean = at(LEAN + n) > 0.5;
         }
         band
     })

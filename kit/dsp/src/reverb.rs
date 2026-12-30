@@ -2711,7 +2711,11 @@ impl Reverb {
         }
         if let (true, Some((decay, wants))) = (self.again, self.asked) {
             self.again = false;
+            // It waits as long as any piece does after the one before: the
+            // two together take the most of a small buffer.
+            let wait = self.fit.wait;
             self.fit.begin(&decay, self.rate, wants);
+            self.fit.wait = wait.max(1);
         }
         // What its walls take goes by how long it rings.
         if let Some(room) = self.set {
@@ -3378,6 +3382,38 @@ mod tests {
 
     fn turn(hz: f64, rate: f32) -> f64 {
         std::f64::consts::TAU * hz.min(rate as f64 * 0.4) / rate as f64
+    }
+
+    #[test]
+    fn the_next_fit_waits_its_turn_when_a_room_goes_on_being_moved() {
+        // The end of one and the beginning of the next are among the
+        // dearest of its pieces: never both in the smallest buffer.
+        let mut reverb = Reverb::new(96_000.0);
+        let room = |secs: f32| {
+            let points: Vec<Point> = (0..MOST)
+                .map(|k| Point {
+                    stands: Stands::Shelf,
+                    ..point(30.0 * 2f32.powf(k as f32), if k == 3 { secs } else { 0.6 })
+                })
+                .collect();
+            Room {
+                decay: Decay::of(&points),
+                ..Room::default()
+            }
+        };
+        reverb.set(&room(0.3));
+        reverb.next(0.1, 0.1);
+        let (mut ended, mut turn) = (0, 0.0);
+        while ended < 20 {
+            turn += 0.01;
+            reverb.set(&room(0.3 + 0.2 * f32::sin(turn)));
+            let was = reverb.fit.next;
+            reverb.next(0.1, 0.1);
+            if was == Next::Try && reverb.fit.next == Next::Places && reverb.fit.way == 0 {
+                ended += 1;
+                assert!(reverb.fit.wait >= 32, "{} samples on", reverb.fit.wait);
+            }
+        }
     }
 
     #[test]
