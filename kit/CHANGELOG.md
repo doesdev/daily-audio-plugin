@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-30
 
+- **Another track and the sidechain are drawn as two when the sound is:** the first part as the line and the second as dots, in every equaliser's picture. What the page is told of another plugin has `parted` beside `levels`, and `parted` for a plugin's one equaliser has the sidechain's two parts after the other four. There is nothing for a plugin to do.
 - **A room whose decay points are moved asks less of any one moment.** While a point moved, the end of working the room out and the beginning of doing it again fell in the same small buffer: with ten points as shelves and one of them moving, at 96 kHz in buffers of 16, the most a buffer took is 22% of its time and was 33.
 - **A band that follows the level is given one the other way in a press:** the plus beside **Moves when**, in every equaliser whose bands follow the level. There is nothing for a plugin to do.
 - **The help at the foot of an editor is not cut short** when switches appear beside it: at rest it says what fits in what they leave it.

@@ -6199,6 +6199,66 @@ test('what comes out of an equaliser is drawn as two when that is chosen', async
   })
 })
 
+test('another track and the sidechain are drawn as two with the sound', async (assert) => {
+  const said = '.kit-eq-said'
+  const levels = (db) => Array.from({ length: 160 }, () => db * 10)
+  const ours = [-96, -120, -96, -120].map(levels)
+  const links = {
+    type: 'links',
+    me: '9',
+    peers: [{ uid: '1', name: 'Undertow', track: 'Bass', keys: {} }]
+  }
+  // How much of a row across the picture is lit, so high up.
+  const lit = (tab, up) => tab.evaluate(`(() => {
+    const c = document.querySelector('${EQ_GLASS}:not([hidden]) canvas')
+    const y = Math.round((1 - ${up}) * c.height)
+    const one = c.getContext('2d').getImageData(0, y - 2, c.width, 5).data
+    const on = Array.from({ length: c.width }, (_, x) =>
+      [0, 1, 2, 3, 4].some((k) => one[(k * c.width + x) * 4 + 3] > 90))
+    return on.filter(Boolean).length / on.length
+  })()`)
+  await onEq([], async (tab) => {
+    await tab.evaluate(`window.kit.receive(${JSON.stringify(links)}) ?? true`)
+    await click(tab, '.kit-settings')
+    await click(tab, {
+      sel: '[data-setting="parts-of-the-sound"] .kit-option',
+      text: 'Middle, sides'
+    })
+    await STEPS.key(tab, ['Escape'])
+    // The other's middle three fifths up, and its sides two.
+    const beside = noted(-96, -96, {
+      parted: { eq: ours },
+      beside: { peer: '1', levels: levels(-20), parted: [levels(-24), levels(-48)] }
+    })
+    for (let i = 0; i < 60; i++) await hearIt(tab, beside)
+    assert.is(await text(tab, said),
+      'The line is Bass, Undertow, the dots its sides')
+    assert.true(await tab.evaluate(`(() => {
+      const one = document.querySelector('${said}')
+      return one.scrollWidth <= one.clientWidth
+    })()`), 'all of it is read')
+    const [first, second] = [await lit(tab, 0.6), await lit(tab, 0.4)]
+    assert.true(first > 0.95, `a whole line: ${first}`)
+    assert.true(second > 0.2 && second < 0.8, `a dotted one: ${second}`)
+
+    // The fourth band follows the level: set to the sidechain, chosen.
+    await STEPS.set(tab, ['eq4_keyed', 1])
+    for (let i = 0; i < 3; i++) {
+      await click(tab, '.kit-eq-round[aria-label="The band after"]')
+    }
+    const keyed = noted(-120, -120, {
+      parted: { eq: [...ours, levels(-24), levels(-48)] }
+    })
+    keyed.around.eq.push(levels(-20))
+    await hearIt(tab, keyed)
+    assert.is(await text(tab, said),
+      'The stepped line is the sidechain, the dots its sides')
+    const [key, its] = [await lit(tab, 0.6), await lit(tab, 0.4)]
+    assert.true(key > 0.95, `a whole line: ${key}`)
+    assert.true(its > 0.2 && its < 0.8, `a dotted one: ${its}`)
+  })
+})
+
 test('a threshold is put where the loudest moves the band and the usual does not', (assert) => {
   const hits = (quiet, loud) => Array.from({ length: 100 }, (_, i) =>
     (i % 10 ? quiet : loud))

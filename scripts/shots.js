@@ -360,9 +360,8 @@ const goesOver = (hz) => goesIn(hz) + 3 +
   7 * Math.exp(-((Math.log2(hz / 9000) / 1.6) ** 2))
 // Another plugin's sound, for a picture that has one beside its own: a
 // bass, loud at the bottom with little over it.
-export const soundBeside = (peer) => ({
-  peer,
-  levels: Array.from({ length: 160 }, (_, i) => {
+export const soundBeside = (peer, parted) => {
+  const levels = Array.from({ length: 160 }, (_, i) => {
     const hz = 20 * 1000 ** ((i + 0.5) / 160)
     const notes = [55, 110, 165, 220, 330, 440, 660, 880]
       .map((note, k) => -17 - 4.5 * k -
@@ -371,17 +370,17 @@ export const soundBeside = (peer) => ({
       40 * Math.max(0, Math.log2(45 / hz))
     return Math.max(-1200, Math.round(10 * Math.max(body, ...notes)))
   })
-})
-// The two parts of what comes out, for a picture that has them apart: the
-// middle nearly all of it, and the sides thin in the lows and wide at the
-// top.
+  return { peer, levels, ...(parted ? { parted: twoOf(levels) } : {}) }
+}
+// The two parts of a sound, for a picture that has them apart: the middle
+// nearly all of it, and the sides thin in the lows and wide at the top.
+const twoOf = (levels) => [
+  levels.map((v) => Math.max(-1200, v - 10)),
+  levels.map((v, i) => Math.max(-1200, Math.round(v - 60 -
+    240 / (1 + Math.exp((i - 55) / 9)) + 25 * Math.sin(i / 5))))
+]
 export const soundParted = (around) => Object.fromEntries(
-  Object.entries(around).map(([set, ways]) => [set,
-    ways.slice(0, 2).flatMap((levels) => [
-      levels.map((v) => Math.max(-1200, v - 10)),
-      levels.map((v, i) => Math.max(-1200, Math.round(v - 60 -
-        240 / (1 + Math.exp((i - 55) / 9)) + 25 * Math.sin(i / 5))))
-    ])]))
+  Object.entries(around).map(([set, ways]) => [set, ways.flatMap(twoOf)]))
 export const soundAround = ({ params, meters, values, levels }, keyed) => {
   const plain = (key) => {
     const i = params.findIndex((row) => row.key === key)
@@ -593,7 +592,9 @@ export const STEPS = {
       .map((msg) => ({
         ...msg,
         ...(Object.keys(around).length ? { around } : {}),
-        ...(more?.beside ? { beside: soundBeside(more.beside) } : {}),
+        ...(more?.beside
+          ? { beside: soundBeside(more.beside, more.parted) }
+          : {}),
         ...(more?.parted ? { parted: soundParted(around) } : {}),
         ...(more?.level ? { level: more.level } : {})
       }))

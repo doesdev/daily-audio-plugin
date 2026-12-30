@@ -2218,8 +2218,8 @@ export const EMPTY = {
 
 // The levels either side of each equaliser as the host sends them, in
 // tenths of a dB and a floor for nothing, in dB with null for nothing.
-// With them each of two parts of what went in and then of what comes out,
-// where that was asked, and the middle and the sides of each while a tone
+// With them each of two parts of what went in, then of what comes out and
+// then of the sidechain, where that was asked, and the middle and the sides of each while a tone
 // is matched.
 const aroundOf = (told, parted = {}, halves = null) => {
   const inDb = (levels) => levels.map((v) => (v <= -1200 ? null : v / 10))
@@ -2230,7 +2230,10 @@ const aroundOf = (told, parted = {}, halves = null) => {
       before,
       after,
       ...(key ? { key } : {}),
-      ...(parts ? { parts: parts.slice(2), partsIn: parts.slice(0, 2) } : {}),
+      ...(parts
+        ? { partsIn: parts.slice(0, 2), parts: parts.slice(2, 4) }
+        : {}),
+      ...(parts?.length > 4 ? { keyParts: parts.slice(4) } : {}),
       ...(halves && set === 'eq'
         ? { halves: halves.map((two) => two.map(inDb)) }
         : {})
@@ -2238,13 +2241,15 @@ const aroundOf = (told, parted = {}, halves = null) => {
   }))
 }
 
-const besideOf = ({ peer, levels, away }) => ({
-  peer,
-  ...(away ? { away } : {}),
-  ...(levels
-    ? { levels: levels.map((v) => (v <= -1200 ? null : v / 10)) }
-    : {})
-})
+const besideOf = ({ peer, levels, parted, away }) => {
+  const inDb = (all) => all.map((v) => (v <= -1200 ? null : v / 10))
+  return {
+    peer,
+    ...(away ? { away } : {}),
+    ...(levels ? { levels: inDb(levels) } : {}),
+    ...(parted ? { parts: parted.map(inDb) } : {})
+  }
+}
 
 // How many samples of what goes out have clipped since the count was
 // last put back, or of what comes in, by the key of its meter: what is
@@ -12277,6 +12282,8 @@ const PIANO_ROOM = 140
 const PEAK_REACH = 24
 const PEAK_Q = 4
 const COLUMN_GAP = 2
+// The second of two parts of a line that is not this sound.
+const DOTS = [0.5, 4]
 
 // How many of a plugin's settings are bands of the equaliser `set`.
 const eqCount = (ui, set) => Array.from({ length: 24 }, (_, n) => n)
@@ -12978,7 +12985,13 @@ export const equaliser = (ui, opts = {}) => {
   // How tall each column stands, of what goes in and what comes out,
   // and when they were last moved.
   const columns = {
-    before: [], after: [], second: [], beside: [], clash: [], at: 0
+    before: [],
+    after: [],
+    second: [],
+    beside: [],
+    besideSecond: [],
+    clash: [],
+    at: 0
   }
   // The sound as it was when it was held still, or null while it goes
   // on; and while one of its peaks is being chosen, which they are and
@@ -13117,8 +13130,10 @@ export const equaliser = (ui, opts = {}) => {
     } else columns.second = []
 
     // Another plugin's sound beside it: a line along the tops of its
-    // columns, and ours lit where the two are about as loud.
-    const other = besideNow()?.levels
+    // columns, and ours lit where the two are about as loud. As two, the
+    // first of them is set against our first, and the second is dots.
+    const theirs = besideNow()
+    const other = theirs?.parts?.[0] ?? theirs?.levels
     if (other && !tone?.open) {
       const kept = columns.beside.length === n
       if (!still || !kept) {
@@ -13138,18 +13153,32 @@ export const equaliser = (ui, opts = {}) => {
       ctx.globalAlpha = 1
       along(tops, 0.7)
     } else [columns.beside, columns.clash] = [[], []]
+    if (other && theirs.parts && !tone?.open) {
+      ctx.setLineDash(DOTS)
+      along(stand('besideSecond', theirs.parts[1]), 0.9)
+      ctx.setLineDash([])
+    } else columns.besideSecond = []
 
     // What a chosen band listens to, where that is not this sound: in
     // steps, so it is not taken for one of the curves.
     const heardKey = keyNow()
     if (listensToKey() && heardKey.some((db) => db !== null)) {
-      const key = eqColumns(heardKey, heardKey.length).map(tall)
+      const [first, second] = sound?.keyParts ?? [heardKey]
+      const steps = (levels) => {
+        const key = eqColumns(levels, levels.length).map(tall)
+        ctx.beginPath()
+        key.forEach((up, i) => [i, i + 1].forEach((edge) =>
+          ctx.lineTo(edge / key.length * width, height - up)))
+        ctx.stroke()
+      }
       ctx.strokeStyle = pen.soft
       ctx.lineWidth = 1.5
-      ctx.beginPath()
-      key.forEach((up, i) => [i, i + 1].forEach((edge) =>
-        ctx.lineTo(edge / key.length * width, height - up)))
-      ctx.stroke()
+      steps(first)
+      if (second) {
+        ctx.setLineDash(DOTS)
+        steps(second)
+        ctx.setLineDash([])
+      }
     }
     showWords()
 
@@ -13704,6 +13733,12 @@ export const equaliser = (ui, opts = {}) => {
       ? 'The columns are the left, the dashes the right'
       : 'The columns are the middle, the dashes the sides'
   }
+  // And which the dots are, of a line told so.
+  const dotsSay = (parts) => {
+    if (!parts) return ''
+    const second = prefs.parts === 'Left, right' ? 'right' : 'sides'
+    return `, the dots its ${second}`
+  }
   const besideSays = () => {
     const beside = besideNow()
     if (!beside) return ''
@@ -13712,7 +13747,7 @@ export const equaliser = (ui, opts = {}) => {
     if (!one) return 'It is not open any more'
     if (!beside.levels) return `Waiting for ${one.label}`
     return beside.levels.some((db) => db !== null)
-      ? `The line is ${one.label}`
+      ? `The line is ${one.label}${dotsSay(beside.parts)}`
       : `${one.label} is silent`
   }
   const wordSaid = h('span.kit-eq-said', { 'aria-live': 'polite' })
@@ -13753,9 +13788,11 @@ export const equaliser = (ui, opts = {}) => {
       : grab
         ? (grab.peaks.length ? '' : 'No peak stands out')
         : (!listens
-            ? [partsSay(), besideSays()].filter(Boolean).join('. ')
+            // One of them: there is no room for both.
+            ? besideSays() || partsSay()
             : (keyNow().some((db) => db !== null)
-                ? 'The stepped line is the sidechain'
+                ? 'The stepped line is the sidechain' + dotsSay(
+                  (still ? still.sound : soundOf(store.get().signal))?.keyParts)
                 : 'The sidechain is silent'))
     if (tone) {
       matcher.setAttribute('aria-pressed', String(tone.open))
