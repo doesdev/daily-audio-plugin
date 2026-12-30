@@ -3,12 +3,13 @@
 
 use kit::{
     EQ_BAND_SETTINGS, EQ_BELOW, EQ_BYPASS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_MORE, EQ_ON,
-    EQ_Q, EQ_RANGE, EQ_SHAPE, EQ_THRESHOLD, Param, Plugin, Runner, Scope,
+    EQ_Q, EQ_RANGE, EQ_RELEASE, EQ_SHAPE, EQ_SLOPE, EQ_THRESHOLD, Param, Plugin, Runner, Scope,
 };
 use kit_dsp::{Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
-    AUTO_GAIN, BALANCE, BANDS, KitEq, LEAN, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MORE,
-    MOVED, PHASE, PLAYED, RENDER, SIDE, SIDE_IN, SPREAD, STANDS,
+    AUTO_GAIN, BALANCE, BANDS, FLAT, KitEq, LEAN, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MORE,
+    MOVED, NARROWS, PHASE, PLAYED, RENDER, RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY,
+    STEEP,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -567,6 +568,117 @@ fn a_tilt_can_be_a_straight_line_and_then_asks_for_no_long_filter() {
 }
 
 #[test]
+fn a_bell_can_be_flat_on_top_and_then_asks_for_no_long_filter() {
+    let mut settings = band(
+        0,
+        &[
+            (EQ_HZ, 1000.0),
+            (EQ_GAIN, 6.0),
+            (EQ_Q, 0.7),
+            (EQ_SLOPE, 3.0),
+            (EQ_FOLLOWS, 1.0),
+            (EQ_THRESHOLD, 0.0),
+        ],
+    );
+    settings.push((FLAT, 1.0));
+    // An octave across it is level, where it is half way it is as a bell,
+    // and two octaves off there is nothing left of it.
+    let linear = [(PHASE, 1.0), (LINEAR, 1.0)];
+    for more in [&[][..], &linear] {
+        let settings = [&settings[..], more].concat();
+        for (hz, want) in [
+            (1000.0, 6.0),
+            (730.0, 6.0),
+            (1370.0, 6.0),
+            (1943.0, 3.0),
+            (4000.0, 0.0),
+            (250.0, 0.0),
+        ] {
+            let got = note_db(&settings, hz);
+            assert!((got - want).abs() < 0.2, "{got} dB at {hz}");
+        }
+    }
+    settings.extend(linear);
+    let normal = |settings: &[(usize, f64)]| {
+        let mut all: Vec<f64> = KitEq::PARAMS.iter().map(|p| p.default).collect();
+        for &(i, plain) in settings {
+            all[i] = KitEq::PARAMS[i].normalized(plain);
+        }
+        KitEq::latency_key(&all)
+    };
+    let flat = normal(&settings);
+    settings.push((LINEAR, 0.0));
+    assert_eq!(normal(&settings), flat);
+    settings.extend([(LINEAR, 1.0), (FLAT, 0.0)]);
+    assert_ne!(normal(&settings), flat);
+}
+
+#[test]
+fn a_shelf_can_be_steep_and_one_saved_steeper_than_it_was_is_as_it_was() {
+    let shelf = |slope: f64| {
+        band(
+            0,
+            &[
+                (EQ_SHAPE, 2.0),
+                (EQ_HZ, 1000.0),
+                (EQ_GAIN, 6.0),
+                (EQ_SLOPE, slope),
+                (EQ_FOLLOWS, 1.0),
+                (EQ_THRESHOLD, 0.0),
+            ],
+        )
+    };
+    let steep = |slope: f64| [shelf(slope), vec![(STEEP, 1.0)]].concat();
+    // Without the switch 24 dB an octave is the 12 it always was, and with
+    // it 12 is too.
+    for hz in [700.0, 1400.0] {
+        let was = note_db(&shelf(1.0), hz);
+        assert_eq!(note_db(&shelf(3.0), hz), was);
+        assert_eq!(note_db(&steep(1.0), hz), was);
+    }
+    // At 48, all of its gain two thirds of an octave over, none as far under.
+    let linear = [(PHASE, 1.0), (LINEAR, 1.0)];
+    for more in [&[][..], &linear] {
+        let settings = [&steep(7.0)[..], more].concat();
+        for (hz, want) in [(1000.0, 3.0), (1600.0, 6.0), (625.0, 0.0), (8000.0, 6.0)] {
+            let got = note_db(&settings, hz);
+            assert!((got - want).abs() < 0.1, "{got} dB at {hz}");
+        }
+    }
+    // It follows no level, so it asks for no long filter to follow it with.
+    let key = |settings: &[(usize, f64)]| {
+        let mut all: Vec<f64> = KitEq::PARAMS.iter().map(|p| p.default).collect();
+        for &(i, plain) in settings.iter().chain(&linear) {
+            all[i] = KitEq::PARAMS[i].normalized(plain);
+        }
+        KitEq::latency_key(&all)
+    };
+    let off = [steep(3.0), vec![(BANDS + EQ_FOLLOWS, 0.0)]].concat();
+    assert_eq!(key(&steep(3.0)), key(&off));
+    assert_ne!(key(&steep(1.0)), key(&off));
+}
+
+#[test]
+fn a_bell_can_narrow_with_its_gain() {
+    // Half an octave off, a share of what it does at its middle.
+    let share = |gain: f64, narrows: f64| {
+        let mut settings = band(0, &[(EQ_HZ, 1000.0), (EQ_GAIN, gain), (EQ_Q, 1.0)]);
+        settings.push((NARROWS, narrows));
+        let middle = note_db(&settings, 1000.0);
+        assert!(
+            (middle - gain as f32).abs() < 0.05,
+            "{middle} dB for {gain}"
+        );
+        note_db(&settings, 1414.0) / gain as f32
+    };
+    // At 6 dB it is the bell it was, at less it is wider, at more narrower.
+    assert!((share(6.0, 1.0) - share(6.0, 0.0)).abs() < 0.001);
+    let (little, much) = (share(2.0, 1.0), share(-15.0, 1.0));
+    assert!(little > share(2.0, 0.0) + 0.1, "{little}");
+    assert!(much < share(-15.0, 0.0) - 0.1, "{much}");
+}
+
+#[test]
 fn a_shelf_has_a_width_of_its_own() {
     let mut settings = band(2, &[(EQ_SHAPE, 2.0), (EQ_HZ, 1000.0), (EQ_GAIN, 9.0)]);
     // What a shelf's own Q says has never been anything to it.
@@ -750,6 +862,63 @@ fn what_is_round_what_stands_out_can_go_down_with_it() {
 }
 
 #[test]
+fn a_band_can_turn_the_sound_down_where_the_sidechain_stands_out() {
+    // Noise, and a note on the sidechain for half a second in the middle.
+    // The noise goes down round that note, only while it sounds, and at
+    // the same moment as filters and in linear phase.
+    let n = 3 * RATE as usize;
+    let noise: Vec<f32> = signals::white(RATE, 3.0).iter().map(|x| x * 0.1).collect();
+    let (from, to) = (RATE as usize, 3 * RATE as usize / 2);
+    let note: Vec<f32> = signals::sine(RATE, 3.0, 1000.0, 0.5)
+        .into_iter()
+        .enumerate()
+        .map(|(i, x)| if (from..to).contains(&i) { x } else { 0.0 })
+        .collect();
+    let linear = vec![(PHASE, 1.0), (LENGTH, 1.0)];
+    let quick = band(1, &[(EQ_RELEASE, 20.0)]);
+    let run = |more: &[(usize, f64)]| {
+        let settings = [stood(), quick.clone(), more.to_vec()].concat();
+        let mut runner = with(&settings);
+        let late = runner.latency() as usize;
+        let pad = |x: &[f32]| [x, &vec![0.0; late][..]].concat();
+        let sides = [pad(&noise), pad(&noise), pad(&note), pad(&note)];
+        runner.render(&sides, n + late, 256).remove(0)[late..].to_vec()
+    };
+    // How much of what is near the note is gone, over a tenth of a second.
+    let taken = |out: &[f32], at: usize| {
+        let near = |x: &[f32]| {
+            (0..20)
+                .map(|k| loud_at(&x[at..at + 4_800], 981.0 + 2.0 * f64::from(k)).powi(2))
+                .sum::<f32>()
+                .sqrt()
+        };
+        db(near(out) / near(&noise))
+    };
+    let keyed = vec![(STANDS_KEY + 1, 1.0)];
+    let (filters, straight) = (run(&keyed), run(&[linear, keyed.clone()].concat()));
+    for at in [RATE as usize / 2, 5 * RATE as usize / 4, 2 * RATE as usize] {
+        let (a, b) = (taken(&filters, at), taken(&straight, at));
+        println!("Kit EQ stands out by the key at {at}: {a:.2} dB, linear {b:.2}");
+        assert!(
+            (a - b).abs() < 0.3,
+            "{at}: {a} as filters, {b} in linear phase"
+        );
+        match (from..to).contains(&at) {
+            true => assert!(a < -6.0, "{at}: {a}"),
+            false => assert!(a.abs() < 0.3, "{at}: {a}"),
+        }
+    }
+    // The edges too: the two are never a frame apart.
+    let off = (0..20)
+        .map(|k| RATE as usize * 9 / 10 + k * 1_600)
+        .map(|at| (taken(&filters, at) - taken(&straight, at)).abs())
+        .fold(0.0, f32::max);
+    assert!(off < 1.0, "{off} dB apart as it comes and goes");
+    // One saved with Key on before there was this goes by itself as it did.
+    assert_eq!(run(&band(1, &[(EQ_KEYED, 1.0)])), run(&[]));
+}
+
+#[test]
 fn what_is_higher_can_be_reached_sooner_than_what_is_lower() {
     // Two notes as loud as each other, two octaves either side of the
     // band's pitch and just under its threshold: neither is turned, until
@@ -827,6 +996,14 @@ fn only_a_band_that_goes_by_what_stands_out_makes_it_late() {
     ]
     .concat();
     assert_eq!(late(&linear), stands + 4080);
+    // And how late goes with how finely it is found, which is nothing to
+    // a plugin with no such band.
+    let at = |which: f64| late(&[stood(), vec![(RESOLUTION, which)]].concat());
+    let (quick, fine) = (at(0.0), at(2.0));
+    assert_eq!(at(1.0), stands);
+    assert!((2000..2700).contains(&quick), "{quick} samples");
+    assert!((8500..9300).contains(&fine), "{fine} samples");
+    assert_eq!(late(&[(RESOLUTION, 2.0)]), late(&[]));
 }
 
 #[test]

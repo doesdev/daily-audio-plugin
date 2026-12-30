@@ -155,6 +155,17 @@ const WITH: u8 = 0;
 const ALONE: u8 = 1;
 const LEFT: u8 = 2;
 
+// How an end stands and where it is, as of one moment: it is asked how it
+// stands on both sides of where it is. One taken alone in between is
+// neither, and is looked at next time: its new value with the old answer
+// would be told to a group it has just been taken from, and its distance
+// from that never kept.
+fn at_once(lone: impl Fn() -> u8, value: impl FnOnce() -> Option<f64>) -> Option<(u8, f64)> {
+    let before = lone();
+    let norm = value()?;
+    (lone() == before).then_some((before, norm))
+}
+
 // Whether a move is told again: it was put at `put` this long ago, and
 // the setting is at `now` and in `group`. Only while it is fresh,
 // still linked, and still where it was put.
@@ -1234,10 +1245,8 @@ impl Station {
     fn tell(&mut self, shared: &Shared, links: &Links) {
         let peers = links.peers();
         for index in 0..self.spec.params.len().min(LINKABLE) {
-            // Asked before the value is read: one left alone at a value
-            // is there or not yet, and never past it.
-            let lone = links.lone(index);
-            let Some(norm) = shared.value(index) else {
+            let there = at_once(|| links.lone(index), || shared.value(index));
+            let Some((lone, norm)) = there else {
                 continue;
             };
             let was = std::mem::replace(&mut self.last[index], norm);
@@ -2127,6 +2136,25 @@ pub(crate) mod tests {
         la.links.go_alone(0, &WIDE[0], norm(13.0));
         la.links.untie(0, "drive", None);
         assert!(!la.links.is_alone(0));
+    }
+
+    #[test]
+    fn an_end_taken_alone_while_it_is_being_read_is_left_for_the_next_time() {
+        let lone = std::cell::Cell::new(WITH);
+        let read = |then: u8| {
+            at_once(
+                || lone.get(),
+                || {
+                    lone.set(then);
+                    Some(0.9)
+                },
+            )
+        };
+        assert_eq!(read(WITH), Some((WITH, 0.9)));
+        assert_eq!(read(ALONE), None);
+        assert_eq!(read(ALONE), Some((ALONE, 0.9)));
+        assert_eq!(read(LEFT), None);
+        assert_eq!(at_once(|| WITH, || None), None);
     }
 
     #[test]

@@ -587,9 +587,9 @@ pub fn signal(link: ScopeLink) -> Feed {
                             }
                         };
                         pitches.levels(rate, left, right, &mut levels);
-                        // What comes out after what went in, both parts of
-                        // each. What is on the sidechain is not told so.
-                        if let (0 | 1, Some(pair)) = (way, pair) {
+                        // What comes out after what went in, and what is on
+                        // the sidechain after both: two parts of each.
+                        if let Some(pair) = pair {
                             let [first, second] = pitches.pair(rate, left, right, pair);
                             match way {
                                 0 => parted.push((set.name(), vec![first, second])),
@@ -611,7 +611,7 @@ pub fn signal(link: ScopeLink) -> Feed {
         // Let go of with no picture to be in.
         let whose = scope.beside.now(&scope.links);
         let whose = whose.filter(|_| !around.is_empty());
-        let other = beside.borrow_mut().told(whose, &scope.links, finely);
+        let other = beside.borrow_mut().told(whose, &scope.links, finely, pair);
         scope.latest_wide(SHOWN, input, output, apart);
         Some(bridge::signal(
             scope.rate(),
@@ -1164,6 +1164,37 @@ mod tests {
     }
 
     #[test]
+    fn a_sidechain_is_told_as_two_when_the_sound_is() {
+        let shared = kit::Shared::new(&Spec::of::<Keyed>());
+        let link: ScopeLink = Rc::new(RefCell::new(Some(shared.scope())));
+        let feed = signal(link.clone());
+        let hear = learner(Spec::of::<Keyed>(), link);
+        let mut runner = kit::Runner::<Keyed>::new(48_000.0, 512);
+        runner.watch(shared.scope());
+        let turn = std::f32::consts::TAU * 100.0 / 48_000.0;
+        let tone: Vec<f32> = (0..24_000).map(|i| (i as f32 * turn).sin() * 0.1).collect();
+        let quiet = vec![0.0; 24_000];
+        let mut told = |of: &str, key: &Vec<f32>| {
+            assert!(hear(&format!(r#"{{"type":"parts","of":{of}}}"#)));
+            let input = [tone.clone(), tone.clone(), key.clone(), quiet.clone()];
+            runner.render(&input, 24_000, 512);
+            let told: Value = serde_json::from_str(&feed().expect("a message")).unwrap();
+            told["parted"]["eq"].clone()
+        };
+        // On the left alone: as much of it in the middle as on the sides.
+        for (of, want) in [(r#""sides""#, [-260, -260]), (r#""ears""#, [-200, -1200])] {
+            let ways = told(of, &tone);
+            assert_eq!(ways.as_array().expect("its parts").len(), 6, "{of}");
+            for (part, want) in want.into_iter().enumerate() {
+                let said = ways[4 + part][37].as_i64().unwrap();
+                assert!((said - want).abs() < 3, "{of}, part {part}: {said}");
+            }
+        }
+        assert_eq!(told(r#""ears""#, &quiet).as_array().unwrap().len(), 4);
+        assert!(told("null", &tone).is_null());
+    }
+
+    #[test]
     fn the_page_is_told_how_loud_another_plugin_it_has_chosen_is_and_no_more_once_it_lets_go() {
         // Nothing here may be seen by, or see, a host that is open.
         kit::send::alone();
@@ -1208,6 +1239,14 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
             last = told(true);
         }
+        // As two when the page asks: it is on both sides alike, so all of
+        // it is in the middle.
+        assert!(last.as_ref().unwrap().get("parted").is_none());
+        assert!(hear(r#"{"type":"parts","of":"sides"}"#));
+        let parted = told(true).unwrap()["parted"].clone();
+        assert_eq!(parted[0][37], -60);
+        assert!(parted[1][37].as_i64().unwrap() < -900, "{}", parted[1][37]);
+        assert!(hear(r#"{"type":"parts","of":null}"#));
         for _ in 0..8 {
             last = told(false);
         }
