@@ -16,13 +16,19 @@ The settings stand under eight tabs: **Time**, **Pitch**, **Width** and **Shape*
 
 ### The picture
 
-The dark glass shows how long each pitch rings. Pitch runs along the bottom, from 20 Hz to 20 kHz, and seconds up the side, to 30. The line is where the room has fallen 60 dB: high where a pitch rings long, low where it dies soon. Each dot on it is a time at a pitch: five to begin with, and up to ten. Between two dots the room's time runs smoothly from one to the other. The line is worked out from the settings and not measured as you play; it is within a tenth of what the room does, and mostly within a twentieth.
+The dark glass shows how long each pitch rings. Pitch runs along the bottom, from 20 Hz to 20 kHz, and seconds up the side, to 30. The line is where the room has fallen 60 dB: high where a pitch rings long, low where it dies soon. Each dot on it is a time at a pitch: five to begin with, and up to ten. Between two dots the room's time runs smoothly from one to the other. The line is what the room's own filters come to as they are set, and is not measured as you play. A dot that stands off it is a time the room cannot quite meet: it is out by as far as the dot is from the line.
 
 Under the line the sound is drawn dying away: bright at the bottom, where it has only just been made, and fading up to the line. It is brighter the more the room is ringing now, so a room with nothing in it is dim.
 
 Drag a dot up or down to set that time, and across to move it to another pitch. Turn the wheel over a dot for how far it reaches: one with a width of its own has a bar through it that long. Right-click a dot for its shape: **Bell**, **Notch** or **Shelf**. The bar through a notch or a shelf has an end to it at each side, since those keep to their width. Double-click a dot to put its time, its pitch, its width and its shape back to their defaults.
 
 Double-click anywhere else over the room to add a dot at that pitch. It is put on the line as it stands, so nothing changes until you drag it. Right-click a dot and choose **Take it away** to be rid of it, or right-click the glass between dots for **Add a dot here**. There can be ten, and there is always one. Where two dots are too near for another between them, or all ten are in use, a double-click does nothing. Taking away or adding is one step to undo.
+
+Dots can stand as close as a quarter tone. **Dots may stand close**, in the same menu, is ticked in a new room. Untick it to keep a third of an octave between them. In a project from before version 0.16 it is not ticked, and that project's dots stand where they did: tick it to drag two closer. None of them moves for being let.
+
+![Two notches a whole tone apart in the bass, under Shape](images/close.png)
+
+![The menu of the glass between two dots](images/close-menu.png)
 
 ![Eight dots: three added to the five, and their times in two rows](images/added.png)
 
@@ -72,13 +78,13 @@ All of them alike is a room that rings the same at every pitch, which no real ro
 
 ![A small bright room: every pitch about half a second](images/small.png)
 
-**Bass pitch**, **Low mid pitch**, **Middle pitch**, **High mid pitch** and **Top pitch**, under Pitch, are where those five stand, from 20 Hz to 20 kHz. They open two octaves apart, at 63 Hz, 250 Hz, 1 kHz, 4 kHz and 16 kHz. They keep their order and at least a third of an octave between them: set two closer and the room moves them apart. Below the lowest and above the highest the room rings about as long as it does there.
+**Bass pitch**, **Low mid pitch**, **Middle pitch**, **High mid pitch** and **Top pitch**, under Pitch, are where those five stand, from 20 Hz to 20 kHz. They open two octaves apart, at 63 Hz, 250 Hz, 1 kHz, 4 kHz and 16 kHz. They keep their order and at least a quarter tone between them, or a third of an octave with **Close points** off, which is **Dots may stand close** on the glass by the name your host has for it: set two closer than that and the room moves them apart. Below the lowest and above the highest the room rings about as long as it does there.
 
 A dot you add has a time, a pitch and a width of its own: **Time 6**, **Time 7**, **Time 8**, **Time 9** and **Time 10**, **Pitch 6**, **Pitch 7**, **Pitch 8**, **Pitch 9** and **Pitch 10**, **Width 6**, **Width 7**, **Width 8**, **Width 9** and **Width 10**. They open at 2.39, 2.10, 1.78, 1.07 and 2.60 s, and 125 Hz, 500 Hz, 2 kHz, 8 kHz and 32 Hz, though one added on the glass takes its time and its pitch from where you add it. The sheet has them in order of pitch among the others. With more than five dots the numbers stand in two rows. For your host each of the ten has a setting that says whether it is in use: **Bass point**, **Low mid point**, **Middle point**, **High mid point** and **Top point**, which open on, and **Point 6**, **Point 7**, **Point 8**, **Point 9** and **Point 10**, which open off. Once a dot has been added or taken away they no longer keep the order of their names: they go by pitch, and can be dragged only as far as the ones beside them.
 
 ![The same eight under Pitch, one of the added ones being moved](images/added-pitch.png)
 
-**Bass width**, **Low mid width**, **Middle width**, **High mid width** and **Top width**, under Width, are how far each one reaches, from a quarter of an octave to four. On **Auto**, where they open, the time runs straight from one dot to the next. With a width of its own a dot is a dip or a ring round its pitch, and the line goes straight from the dot before it to the one after. Narrow takes out one boom that a room makes too much of; wide is a gentle hill. One that stands close to another reaches less far than you ask, so that both can be met.
+**Bass width**, **Low mid width**, **Middle width**, **High mid width** and **Top width**, under Width, are how far each one reaches, from a quarter of an octave to four. On **Auto**, where they open, the time runs straight from one dot to the next. With a width of its own a dot is a dip or a ring round its pitch, and the line goes straight from the dot before it to the one after. Narrow takes out one boom that a room makes too much of; wide is a gentle hill. One that stands close to another reaches less far than you ask, so that both can be met. Two close together with very different times are met best when each has a width or a **Notch** of its own: on Auto, a quarter tone apart, a time twice the other comes out about a fifth short.
 
 ![A dip most of an octave wide at 1 kHz, under Width](images/width.png)
 

@@ -7,7 +7,7 @@ import test from 'mvt'
 import {
   EMPTY, ICONS, NO_HISTORY, TIES, fallFor, fallen, fingerprint, helpFor, holdFor,
   ironCurve, linkNames, linkState, linkedTo, prefsFor, textFit, tubeCurve,
-  ago, placeSaid, plainOf, presetBy, presetIn, presetMoves, presetValues, presetWords,
+  ago, placeSaid, plainOf, presetBy, presetIn, presetMoves, presetValues, presetWords, savedValues,
   presetsIn, presetsTagged, recorded, redone, reduce, songsBy, tagFor, tagsFrom,
   takenSays, tidyOf, twiceOf, undone, groupsOf, mainOf, othersIn, bandsIn,
   eqCurve, eqFound, glanceHz, pinned, pinsFrom
@@ -33,6 +33,19 @@ test('a preset names settings in their own terms and leaves the rest', (assert) 
   assert.deepEqual(values, [0.5, TONE.default, 1])
   assert.deepEqual(presetValues(rows), rows.map((row) => row.default))
   assert.deepEqual(presetValues(rows, { shape: 'Nope' }), rows.map((r) => r.default))
+})
+
+test('what was saved before a setting has it as things were then', (assert) => {
+  const rows = [{ key: 'mix', default: 1, unsaid: 1 },
+    { key: 'near', default: 1, unsaid: 0 }, { key: 'old', default: 0.5 }]
+  const cases = [
+    [{}, [1, 0, 0.5]],
+    [{ mix: 0 }, [0, 0, 0.5]],
+    [{ near: 1, old: 0 }, [1, 1, 0]]
+  ]
+
+  cases.forEach(([saved, want]) =>
+    assert.deepEqual(savedValues(rows, (row) => saved[row.key]), want))
 })
 
 test('a preset is told apart by its first four numbers', (assert) => {

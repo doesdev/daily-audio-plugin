@@ -1,12 +1,13 @@
 //! A recorded room let go of on the editor, as the page and the project
 //! see it: what goes to the side and what it says back. What is read of
-//! one is `kit_dsp::likeness`'s to keep, and its own tests hold it.
+//! one is `kit_dsp::likeness`'s to keep, and its own tests hold it. And
+//! the line across the picture, which the side has from the room itself.
 
 use kit::{Desk, Keep, Param, Parts, Plugin, Runner, Shared, Spec, Transport, state};
-use kit_dsp::{Decay, Reverb, Room, Shape, Style};
+use kit_dsp::{Decay, NEAREST, Point, Reverb, Room, Shape, Stands, Style};
 use kit_probe::pictures::packed;
-use kit_room::side::{ROOMS, Rooms};
-use kit_room::{DECAY, ECHOES, KitRoom, SHAPE, TIMES};
+use kit_room::side::{ACROSS, LINE, ROOMS, Rooms};
+use kit_room::{CLOSE, DECAY, ECHOES, KitRoom, SHAPE, SIZE, STYLE, TIMES, point_at};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -36,10 +37,14 @@ fn open() -> Open {
 impl Open {
     // What it says next, within ten seconds.
     fn next(&self) -> Value {
+        self.said()["capture"].take()
+    }
+
+    fn said(&self) -> Value {
         let since = Instant::now();
         while since.elapsed() < Duration::from_secs(10) {
             if let Some(said) = self.desk.reach().said() {
-                return serde_json::from_str::<Value>(&said).unwrap()["capture"].take();
+                return serde_json::from_str(&said).unwrap();
             }
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -511,4 +516,92 @@ fn an_undo_of_a_match_has_the_places_as_they_stood() {
     open.tell(json!({"lay": full}));
     let again = open.next();
     assert_eq!((&again["stands"], &again["at"]), (&full, &json!(0)));
+}
+
+// ---- the line across the picture
+
+#[test]
+fn the_line_the_page_is_given_is_the_room_s_own() {
+    // Two bells close beside a dot on the line, which the page's own sums
+    // draw two thirds out between them.
+    let points = [
+        (63.0, 2.0, 0.0),
+        (350.0, 1.0, 0.3),
+        (400.0, 2.0, 0.0),
+        (450.0, 0.8, 0.3),
+        (4000.0, 1.6, 0.0),
+    ]
+    .map(|(hz, secs, wide)| Point {
+        wide,
+        ..Point::at(hz, secs)
+    });
+    let shelved = points.map(|point| match point.hz == 400.0 {
+        true => Point {
+            stands: Stands::Shelf,
+            ..point
+        },
+        false => point,
+    });
+    let open = open();
+    let mut settings: Vec<f64> = KitRoom::PARAMS.iter().map(Param::default_norm).collect();
+    // Asked with too few settings to be a room, it says nothing, so the
+    // first thing said is the first room's.
+    let ask = |n: usize, settings: &[f64]| {
+        let asked = json!({ "line": n, "settings": settings });
+        open.desk.reach().hear(&asked.to_string());
+    };
+    ask(9, &settings[1..]);
+    let rooms = [
+        (points, true, 1.0, 0),
+        (shelved, true, 0.6, 0),
+        (points, false, 1.0, 1),
+    ];
+    for (n, (points, close, size, style)) in rooms.into_iter().enumerate() {
+        let mut set = |index: usize, plain: f64| {
+            settings[index] = KitRoom::PARAMS[index].normalized(plain);
+        };
+        for (k, point) in points.iter().enumerate() {
+            let at = point_at(k);
+            set(at.hz, point.hz.into());
+            set(at.secs, point.secs.into());
+            set(at.wide, f64::from(point.wide).max(0.2));
+            set(
+                at.stands,
+                if point.stands == Stands::Shelf {
+                    2.0
+                } else {
+                    0.0
+                },
+            );
+        }
+        set(CLOSE, if close { 1.0 } else { 0.0 });
+        set(SIZE, 100.0 * f64::from(size));
+        set(STYLE, style as f64);
+        ask(n, &settings);
+        let line = open.said()["line"].take();
+        assert_eq!(line["of"], n);
+        let secs = line["secs"].as_array().unwrap();
+        assert_eq!(secs.len(), LINE);
+
+        let mut room = Reverb::new(RATE);
+        let decay = Decay::of(&points);
+        room.set(&Room {
+            size,
+            style: Style::ALL[style],
+            decay: match close {
+                true => decay.as_near_as(NEAREST),
+                false => decay,
+            },
+            ..Room::default()
+        });
+        for (k, secs) in secs.iter().enumerate() {
+            let along = k as f32 / (LINE - 1) as f32;
+            let hz = ACROSS.0 * (ACROSS.1 / ACROSS.0).powf(along);
+            let (is, want) = (secs.as_f64().unwrap(), f64::from(room.time_at(hz)));
+            assert!(
+                (is - want).abs() < 0.01,
+                "{n}: {is} s at {hz} Hz, not {want}"
+            );
+        }
+    }
 }

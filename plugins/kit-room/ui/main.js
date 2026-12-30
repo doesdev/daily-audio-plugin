@@ -30,11 +30,10 @@ import {
   BANDS, LONGEST, echoedFor, nearSaid, placeOf, settingsFor
 } from './capture.js'
 import {
-  AUTO, BELL, ECHO_DB, ECHO_MS, FIVE, POINTS, TIMES, acrossOf, backTo,
-  bouncesOf,
-  echoFrame, echoTall, floorOf, frameOf, gapBy, heldAt, inUse, liftOf,
-  pitchAt, pitchSaid, placed, planOf, roomFor, secondsAt, sizeFrom, spotAt,
-  takenAt, topOf, widthOf, withOne, without
+  APART, AUTO, BELL, CLOSE, ECHO_DB, ECHO_MS, FIVE, POINTS, TIMES, acrossOf,
+  backTo, bouncesOf, echoFrame, echoTall, floorOf, frameOf, gapBy, heldAt,
+  inUse, letClose, liftOf, offBy, pitchAt, pitchSaid, placed, planOf, roomFor, secondsAt, sizeFrom, spotAt,
+  takenAt, topOf, trued, widthOf, withOne, without
 } from './room.js'
 
 // The times with a line across the picture, in seconds.
@@ -62,7 +61,10 @@ const pointsOf = (ui) => POINTS.map(([time, pitch, wide, on, stands]) => ({
   on: ui.p[on].plain === 1,
   stands: chosenAt(ui.p[stands])
 }))
-const usedOf = (ui) => placed(inUse(pointsOf(ui)))
+// How near two of them may stand.
+const isClose = (ui) => ui.p.close.plain === 1
+const apartOf = (ui) => isClose(ui) ? CLOSE : APART
+const usedOf = (ui) => placed(inUse(pointsOf(ui)), apartOf(ui))
 
 // Settings in their own terms, by key, as one step to undo.
 const wear = (ui, plain, more = []) => {
@@ -90,7 +92,35 @@ const spotsOf = (ui, { left, right, top, bottom }) => {
   ])
 }
 
-const draw = (ui, capture, chosen) => (pen) => {
+// The seconds the room takes to die away at a pitch, for points as it has
+// them. The room's side is asked, with the settings as they are here,
+// each time they move or anything else the line goes by does, and `changed` is called when it has answered.
+const ownLine = (ui, changed) => {
+  const asked = new Map()
+  let [last, count, off] = ['', 0, null]
+  onSide((said) => {
+    const seconds = asked.get(said?.line?.of)
+    if (!seconds) return
+    // Answers come in the order they were asked for.
+    ;[...asked.keys()].filter((of) => of <= said.line.of)
+      .forEach((of) => asked.delete(of))
+    off = offBy(seconds, said.line.secs)
+    changed()
+  })
+  return (points) => {
+    const seconds = secondsAt(points)
+    const now = JSON.stringify([ui.p.size.value, ui.p.style.value,
+      points.map(({ hz, secs, wide, stands }) => [hz, secs, wide, stands])])
+    if (now !== last) {
+      last = now
+      asked.set(++count, seconds)
+      tellSide({ line: count, settings: ui.store.get().values })
+    }
+    return off ? trued(seconds, off) : seconds
+  }
+}
+
+const draw = (ui, capture, chosen, lineOf) => (pen) => {
   const { ctx, width, height } = pen
   const wait = ui.p.predelay
   const { left, right, top, bottom, ground } =
@@ -99,7 +129,7 @@ const draw = (ui, capture, chosen) => (pen) => {
   const tall = heightOf(ui)
   const x = (share) => left + share * (right - left)
   const y = (share) => bottom - share * (bottom - top)
-  const seconds = secondsAt(points)
+  const seconds = lineOf(points)
   const line = (share) => tall(seconds(pitchAt(share)))
   const frozen = ui.p.freeze.plain === 1
   const font = fontOf()
@@ -555,7 +585,7 @@ const dragged = (ui, chosen, isOpen) => (el) => {
   // A place with a setting locked is not one to put a new dot in.
   const isFree = (place) => !POINTS[place]
     .some((key) => ui.session.isLocked(ui.p[key].index))
-  const add = (hz) => hz && withOne(pointsOf(ui), hz, isFree)
+  const add = (hz) => hz && withOne(pointsOf(ui), hz, apartOf(ui), isFree)
   const put = (one) => {
     if (!one) return
     wear(ui, one.plain)
@@ -563,14 +593,18 @@ const dragged = (ui, chosen, isOpen) => (el) => {
   }
   const away = (place) => {
     const at = indexOf(place)
-    const plain = without(pointsOf(ui), place)
+    const plain = without(pointsOf(ui), place, apartOf(ui))
     if (!plain) return
     wear(ui, plain)
     const left = usedOf(ui)
     choose(left[Math.min(at, left.length - 1)].place)
   }
-  const back = (place) => wear(ui, backTo(pointsOf(ui), place, (key) =>
-    plainOf(ui.p[key].row, ui.p[key].row.default)))
+  const back = (place) => wear(ui, backTo(pointsOf(ui), place, apartOf(ui),
+    (key) => plainOf(ui.p[key].row, ui.p[key].row.default)))
+  // Two dots close together, or a third of an octave apart as they were.
+  const closeness = () => ['Dots may stand close',
+    isClose(ui) ? 'chosen' : 'blank', '',
+    () => wear(ui, letClose(pointsOf(ui), !isClose(ui)))]
   // The shapes one can be, the one it is marked.
   const shapesFor = (place) => {
     const handle = ui.p[POINTS[place][4]]
@@ -615,7 +649,7 @@ const dragged = (ui, chosen, isOpen) => (el) => {
     if (taken(pitch)) {
       const share = acrossOf(held.hz) +
         (x - held.x) / (frame.right - frame.left)
-      const [lo, hi] = roomFor(usedOf(ui), indexOf(held.at))
+      const [lo, hi] = roomFor(usedOf(ui), indexOf(held.at), apartOf(ui))
       pitch.move(normOf(pitch.row, clamp(pitchAt(share), lo, hi)))
     }
   }
@@ -658,15 +692,16 @@ const dragged = (ui, chosen, isOpen) => (el) => {
     event.preventDefault()
     const one = place === null && add(hz)
     const items = place === null
-      ? [one && ['Add a dot here', 'plus', '', () => put(one)]]
+      ? [one && ['Add a dot here', 'plus', '', () => put(one)], closeness()]
       : [
           ...shapesFor(place),
           ['Put it back', 'undo', '', () => back(place)],
-          without(pointsOf(ui), place) &&
-            ['Take it away', 'bin', '', () => away(place)]
+          without(pointsOf(ui), place, apartOf(ui)) &&
+            ['Take it away', 'bin', '', () => away(place)],
+          closeness()
         ]
     if (place !== null) choose(place)
-    if (items.some(Boolean)) popup(items, [event.clientX, event.clientY])
+    popup(items, [event.clientX, event.clientY])
   })
   el.addEventListener('wheel', (event) => {
     if (!isOpen()) return
@@ -689,7 +724,7 @@ const dragged = (ui, chosen, isOpen) => (el) => {
     const at = Math.max(0, indexOf(chosen.place))
     const by = KEYS[event.key]
     const does = {
-      Enter: () => put(add(gapBy(all, at))),
+      Enter: () => put(add(gapBy(all, at, apartOf(ui)))),
       Delete: () => away(all[at]?.place),
       Backspace: () => away(all[at]?.place)
     }[event.key]
@@ -705,7 +740,8 @@ const dragged = (ui, chosen, isOpen) => (el) => {
     const upright = event.key === 'ArrowUp' || event.key === 'ArrowDown'
     const handle = upright ? time : pitch
     const to = nudged(handle.row, handle.value, by, event.shiftKey)
-    const [lo, hi] = roomFor(all, at).map((hz) => normOf(pitch.row, hz))
+    const [lo, hi] = roomFor(all, at, apartOf(ui))
+      .map((hz) => normOf(pitch.row, hz))
     ui.touch(handle.row.key)
     handle.press(upright ? to : clamp(to, lo, hi))
     tell()
@@ -859,7 +895,8 @@ const LABELS = {
     'more the room is ringing now. Each dot is a time at a pitch: ' +
     'drag one up or down for how long, across for where, and turn the ' +
     'wheel over it for how far it reaches. Double-click to add a dot, ' +
-    'and right-click one for its shape or to take it away. By key, the ' +
+    'and right-click one for its shape, to take it away or for how close ' +
+    'two may stand. By key, the ' +
     'arrows move the ringed dot, Ctrl and an arrow goes to the next, ' +
     'Enter adds one and Delete takes it away. While there is a ' +
     'predelay the room stands off the ground by as much: drag the ' +
@@ -991,7 +1028,8 @@ mount((ui) => {
   // The dot the keys are on.
   const chosen = { place: 2, shown: false }
   const drawings = {
-    times: draw(ui, capture, chosen), place: drawPlace(ui, capture)
+    times: draw(ui, capture, chosen, ownLine(ui, () => room?.refresh())),
+    place: drawPlace(ui, capture)
   }
   const room = placeDragged(ui, capture, isShown('place'))(
     dragged(ui, chosen, isShown('times'))(

@@ -98,6 +98,7 @@ fn describe(p: &Param) -> Value {
         "group": p.group,
         "about": p.about,
         "default": p.default_norm(),
+        "unsaid": p.unsaid_norm(),
         "steps": p.steps(),
         "floor": p.floor,
     });

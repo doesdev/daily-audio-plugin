@@ -2,6 +2,11 @@
 
 What changed in the kit every plugin is built on, for whoever writes one. An entry a day, newest first. What a person using a plugin sees is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-30
+
+- **The points of a reverb's decay may stand as close as a quarter tone:** `Decay::of(..).as_near_as(octaves)` says how near two are let, down to `NEAREST`. A plugin that says nothing keeps the third of an octave there always was, to the bit. Narrow bells and notches are met that close, four to one in time; two points on the line want to be further apart the more unlike their times are (`docs/reverb.md`).
+- **A setting can start one way in a new instance and another in everything saved before there was such a setting:** `.before(was)` on a `Param` says what it was. A project, a preset of a person's own and the other side of A and B that do not name it are read as that. Kit Room's Close points is the first.
+
 ## 2026-12-29
 
 - **`kit_dsp::Widen`** makes sides out of the middle by any of three ways, picked by `kit::sides_by(id)`: `BY_SMEAR` is `Smear` to the last bit, `BY_PITCH` parts the sound by pitch through 32 short all-passes and keeps 95% of a hit's top within 3 ms at any Spread (the smear takes 48 ms at 9), and `BY_ECHO` is one delay. Another way picked while it plays fades in over 20 ms. By pitch it costs 0.43% of a core at 96 kHz, the smear 0.16%. Out Wide and Stillwide have it.
