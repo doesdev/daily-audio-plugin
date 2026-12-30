@@ -7,10 +7,11 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{
     Asset, Block, EQ_AHEAD_MS, EQ_BAND_SETTINGS, EQ_BANDS, EQ_FOLLOWS, EQ_MORE, EQ_MOVED_DB, EQ_ON,
-    EQ_SHAPE, EqSet, Info, Param, Plugin, Role, eq_latency_ms, eq_moves, joined, meter,
+    EQ_SHAPE, EQ_SLOPE, EqSet, Info, Param, Plugin, Role, eq_latency_ms, eq_moves, joined, meter,
 };
 use kit_dsp::{
-    Eq, EqBand, EqMakeUp, EqResolution, EqStands, Match, MidSide, Smooth, Twice, decode, encode,
+    Eq, EqBand, EqMakeUp, EqResolution, EqStands, Match, MidSide, SLOPE_STEP, Smooth, Twice,
+    decode, encode,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -66,7 +67,13 @@ const OWN: [Param; 9] = [
 const EQ_SETTINGS: usize = EQ_BANDS * EQ_BAND_SETTINGS;
 // The bands have ids from 100, twenty a band.
 const fn every_band() -> [Param; EQ_SETTINGS] {
-    kit::eq_bands(EqSet::Main, 100)
+    let mut rows: [Param; EQ_SETTINGS] = kit::eq_bands(EqSet::Main, 100);
+    let mut slope = EQ_SLOPE;
+    while slope < EQ_SETTINGS {
+        rows[slope] = rows[slope].about("How steeply a cut falls or a shelf or a tilt turns, in dB an octave. A shelf or a tilt is held to 12 unless Steep shelves is on");
+        slope += EQ_BAND_SETTINGS;
+    }
+    rows
 }
 static WITH_BANDS: [Param; 9 + EQ_SETTINGS] = joined(OWN, every_band());
 // Whether each band is linear as it follows the level: ids from 800.
@@ -103,10 +110,14 @@ static WITH_FLATS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 5 * EQ_B
 static WITH_FINENESS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 5 * EQ_BANDS + 1] =
     joined(WITH_FLATS, [kit::eq_resolution(1040)]);
 // And whether a bell narrows with its gain.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 6 * EQ_BANDS + 1] = joined(
-    WITH_FINENESS,
-    kit::eq_narrows::<EQ_BANDS>(EqSet::Main, 1041),
-);
+static WITH_NARROWS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 6 * EQ_BANDS + 1] =
+    joined(
+        WITH_FINENESS,
+        kit::eq_narrows::<EQ_BANDS>(EqSet::Main, 1041),
+    );
+// And whether shelves and tilts are as steep as their slopes say.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 6 * EQ_BANDS + 2] =
+    joined(WITH_NARROWS, [kit::eq_steep(1065)]);
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -136,6 +147,9 @@ pub const RESOLUTION: usize = FLAT + EQ_BANDS;
 /// Whether the first band, where it is a bell, narrows with its gain, and
 /// then the next.
 pub const NARROWS: usize = RESOLUTION + 1;
+/// Whether shelves and tilts are as steep as their slopes say past 12 dB
+/// an octave.
+pub const STEEP: usize = NARROWS + EQ_BANDS;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -169,13 +183,14 @@ impl Run {
         let follows = |n: usize| {
             let first = BANDS + n * EQ_BAND_SETTINGS;
             // A bell, a shelf or a tilt: the shapes that can follow.
-            // A straight tilt and a flat bell are many sections and stay
-            // as set.
+            // A straight tilt, a flat bell and a steep shelf are many
+            // sections and stay as set.
             let straight = at(MORE + n * EQ_MORE + 1) > 0.5;
+            let steep = steepness(&at, n).is_some();
             let can = match which(first + EQ_SHAPE) {
                 0 => at(FLAT + n) < 0.5,
-                1 | 2 => true,
-                7 => !straight,
+                1 | 2 => !steep,
+                7 => !straight && !steep,
                 _ => false,
             };
             let follows = at(first + EQ_ON) > 0.5 && at(first + EQ_FOLLOWS) > 0.5;
@@ -205,6 +220,14 @@ impl Run {
     }
 }
 
+// How steep band `n` is where it is to be steeper than a shelf was, in dB
+// an octave.
+fn steepness(at: impl Fn(usize) -> f32, n: usize) -> Option<u32> {
+    let slope = at(BANDS + n * EQ_BAND_SETTINGS + EQ_SLOPE).round().max(0.0) as u32;
+    let slope = (slope + 1) * SLOPE_STEP;
+    (at(STEEP) > 0.5 && slope > 12).then_some(slope)
+}
+
 // How far ahead a band that follows the level hears, in ms.
 fn ahead(at: impl Fn(usize) -> f32) -> f32 {
     let which = at(AHEAD).round().max(0.0) as usize;
@@ -220,6 +243,7 @@ fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
         let more = |k: usize| at(MORE + n * EQ_MORE + k);
         let mut band = EqBand::read(&at, BANDS + n * EQ_BAND_SETTINGS, ahead)
             .with(more(0) > 0.5, more(1) > 0.5, more(2))
+            .steep(steepness(&at, n))
             .flat(at(FLAT + n) > 0.5)
             .narrowing(at(NARROWS + n) > 0.5);
         if let Some(dynamic) = &mut band.dynamic {

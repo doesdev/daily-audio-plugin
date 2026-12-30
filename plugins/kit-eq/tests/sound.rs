@@ -9,6 +9,7 @@ use kit_dsp::{Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
     AUTO_GAIN, BALANCE, BANDS, FLAT, KitEq, LEAN, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MORE,
     MOVED, NARROWS, PHASE, PLAYED, RENDER, RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY,
+    STEEP,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -610,6 +611,51 @@ fn a_bell_can_be_flat_on_top_and_then_asks_for_no_long_filter() {
     assert_eq!(normal(&settings), flat);
     settings.extend([(LINEAR, 1.0), (FLAT, 0.0)]);
     assert_ne!(normal(&settings), flat);
+}
+
+#[test]
+fn a_shelf_can_be_steep_and_one_saved_steeper_than_it_was_is_as_it_was() {
+    let shelf = |slope: f64| {
+        band(
+            0,
+            &[
+                (EQ_SHAPE, 2.0),
+                (EQ_HZ, 1000.0),
+                (EQ_GAIN, 6.0),
+                (EQ_SLOPE, slope),
+                (EQ_FOLLOWS, 1.0),
+                (EQ_THRESHOLD, 0.0),
+            ],
+        )
+    };
+    let steep = |slope: f64| [shelf(slope), vec![(STEEP, 1.0)]].concat();
+    // Without the switch 24 dB an octave is the 12 it always was, and with
+    // it 12 is too.
+    for hz in [700.0, 1400.0] {
+        let was = note_db(&shelf(1.0), hz);
+        assert_eq!(note_db(&shelf(3.0), hz), was);
+        assert_eq!(note_db(&steep(1.0), hz), was);
+    }
+    // At 48, all of its gain two thirds of an octave over, none as far under.
+    let linear = [(PHASE, 1.0), (LINEAR, 1.0)];
+    for more in [&[][..], &linear] {
+        let settings = [&steep(7.0)[..], more].concat();
+        for (hz, want) in [(1000.0, 3.0), (1600.0, 6.0), (625.0, 0.0), (8000.0, 6.0)] {
+            let got = note_db(&settings, hz);
+            assert!((got - want).abs() < 0.1, "{got} dB at {hz}");
+        }
+    }
+    // It follows no level, so it asks for no long filter to follow it with.
+    let key = |settings: &[(usize, f64)]| {
+        let mut all: Vec<f64> = KitEq::PARAMS.iter().map(|p| p.default).collect();
+        for &(i, plain) in settings.iter().chain(&linear) {
+            all[i] = KitEq::PARAMS[i].normalized(plain);
+        }
+        KitEq::latency_key(&all)
+    };
+    let off = [steep(3.0), vec![(BANDS + EQ_FOLLOWS, 0.0)]].concat();
+    assert_eq!(key(&steep(3.0)), key(&off));
+    assert_ne!(key(&steep(1.0)), key(&off));
 }
 
 #[test]
