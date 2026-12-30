@@ -65,6 +65,7 @@ mod tube;
 mod two_lengths;
 mod valve_loop;
 mod wait;
+mod widen;
 
 pub use alone::{Alone, Part};
 pub use band_ride::{BandRide, RIDE_BANDS, RideShape};
@@ -137,6 +138,7 @@ pub use valve_loop::{
     quench_at, tank_q,
 };
 pub use wait::Wait;
+pub use widen::{BY_ECHO, BY_PITCH, BY_SMEAR, Widen};
 
 /// A number so small it is silence, added and taken away again so a
 /// decaying filter never slows to a crawl on denormals.

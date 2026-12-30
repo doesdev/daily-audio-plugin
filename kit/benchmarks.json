@@ -3616,10 +3616,10 @@
           "source": "https://www.hornetplugins.com/plugins/hornet-zerowidth/"
         }
       ],
-      "ours": "kit_dsp::Smear puts the middle through four all-passes of lengths no two a whole ratio of another, from 2 to 40 ms, so what comes out has every pitch at its own level (within a twentieth of a dB) and is hardly like what went in; it goes on the sides alone, opposite on the two, so it is gone in mono. A moved length glides and then rests on whole samples, where it is exact. One way of widening, where Softube Widener has five, and nothing learned, where ZeroWidth learns a side EQ.",
+      "ours": "kit_dsp::Widen makes sides out of the middle by one of three ways, picked with kit::sides_by, and puts them on the sides alone, opposite on the two, so they are gone in mono. Each is an all-pass: every pitch is on the sides at its own level, within a twentieth of a dB. Smear is four all-passes of lengths no two a whole ratio of another, from 2 to 40 ms. Pitch, for Softube Widener's Frequency Spread, is 32 short all-passes evenly spaced in octaves, which lean the sound left and right by turns as it goes up, one to three times an octave; 95% of what a click has over a kilohertz is out within 3 ms at any Spread, where the smear takes 48 ms at 9, so a hit stays one hit. Echo is one delay. A setting moved while it plays glides, and another way fades in.",
       "verdict": "under",
-      "gap": "One algorithm and no choice of character; nobody has listened to it beside the leaders, and a smear of noise read as hardly alike is not the same as wide to an ear. Transients are smeared as much as what holds.",
-      "next": "A second way (a short delay by band, or rotation) to choose from, and the owner's ear beside Softube Widener on the same loop.",
+      "gap": "Three ways, where Softube Widener has five: no rotation, and no room or reflections, whose place in this line is Kit Room. Nothing is learned, where ZeroWidth learns a side EQ. Nobody has listened to any of the three beside the leaders, and a smear of noise read as hardly alike is not the same as wide to an ear. The smear leans a broad sound a decibel to the left at its widest, and stays so for the songs it is in; an echo of 2 ms leaves what is under 125 Hz on the left. Moved from end to end at once, Spread by pitch is heard to swoop.",
+      "next": "The owner's ear on the three beside Softube Widener on the same loop, on drums most of all.",
       "looked": "2026-12-29"
     }
   ]
