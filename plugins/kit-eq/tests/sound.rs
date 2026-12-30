@@ -212,12 +212,13 @@ fn its_meters_say_how_loud_each_half_came_in_and_goes_out() {
 }
 
 // The kit's equaliser in linear phase, 85 ms, with a bell that stays
-// and a bell that follows the level: with a long filter for that
-// one (`slots` of 1) or with it left to run as a filter after.
-fn linear_with_a_following_band(slots: usize, sound: &[f32]) -> Vec<f32> {
-    let mut eq = match slots {
+// and a bell that follows the level: with so many long filters for that
+// one, one or two, or with it left to run as a filter after.
+fn linear_with_a_following_band(filters: usize, sound: &[f32]) -> Vec<f32> {
+    let mut eq = match filters {
         0 => Eq::linear(RATE, 85),
-        _ => Eq::linear_dynamic(RATE, 85, slots),
+        1 => Eq::linear_dynamic(RATE, 85, 1),
+        _ => Eq::linear_dynamic_near(RATE, 85, 1),
     };
     let stays = EqBand {
         on: true,
@@ -297,9 +298,11 @@ fn a_render_at_best_makes_every_following_band_linear_and_is_no_later() {
         assert_eq!(runner.latency(), late, "a render is no later");
         both(&mut runner, &sound)
     };
-    // Best: linear, though the band is not set to be.
+    // Best: linear, though the band is not set to be, and with the
+    // second long filter that playing one set linear goes without.
     let best = rendered(0.0);
-    assert_eq!(apart(&best, &linear_with_a_following_band(1, &sound)), 0.0);
+    assert_eq!(apart(&best, &linear_with_a_following_band(2, &sound)), 0.0);
+    assert!(apart(&best, &linear_with_a_following_band(1, &sound)) > 1e-4);
     // As playing: as it was heard.
     let same = rendered(1.0);
     assert_eq!(apart(&same, &linear_with_a_following_band(0, &sound)), 0.0);
@@ -314,7 +317,7 @@ fn played_as_rendered_every_following_band_is_linear_and_is_no_later() {
     let mut runner = with(&played);
     assert_eq!(runner.latency(), late, "it is no later");
     let heard = both(&mut runner, &sound);
-    assert_eq!(apart(&heard, &linear_with_a_following_band(1, &sound)), 0.0);
+    assert_eq!(apart(&heard, &linear_with_a_following_band(2, &sound)), 0.0);
 }
 
 // One more band set to follow the level needs one more long filter when

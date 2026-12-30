@@ -118,11 +118,14 @@ static METERS: [Param; 6 + EQ_BANDS] = joined(
 struct Run {
     ms: u32,
     slots: usize,
+    // Whether each of those bands has two long filters, by which it is
+    // the band it has moved to all the way across.
+    near: bool,
     stands: bool,
 }
 
 impl Run {
-    // `every` is a render at Best, or that played: a long filter for
+    // `every` is a render at Best, or that played: two long filters for
     // each band that follows the level, whatever the band says of itself.
     fn read(at: impl Fn(usize) -> f32, every: bool) -> Self {
         let which = |i: usize| at(i).round().max(0.0) as usize;
@@ -149,6 +152,7 @@ impl Run {
                 0 => 0,
                 _ => (0..EQ_BANDS).filter(wants).count(),
             },
+            near: every,
             stands: (0..EQ_BANDS).any(|n| follows(n) && stands(n)),
         }
     }
@@ -157,6 +161,7 @@ impl Run {
         match (self.ms, self.slots) {
             (0, _) => Eq::new(rate),
             (ms, 0) => Eq::linear(rate, ms),
+            (ms, slots) if self.near => Eq::linear_dynamic_near(rate, ms, slots),
             (ms, slots) => Eq::linear_dynamic(rate, ms, slots),
         }
     }
@@ -297,7 +302,7 @@ impl Plugin for KitEq {
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         self.rate = rate;
         let at = |i: usize| self.settled[i];
-        // A render at Best has a long filter for every band that
+        // A render at Best has long filters for every band that
         // follows the level, and so has playing As rendered. It is
         // made here, off the audio thread: the host starts the plugin
         // again for either.
