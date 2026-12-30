@@ -602,9 +602,6 @@ pub fn signal(link: ScopeLink) -> Feed {
                         if matching && set == EqSet::Main {
                             halves.push(pitches.pair(rate, left, right, Pair::Sides));
                         }
-                        if matching && set == EqSet::Main {
-                            halves.push(pitches.pair(rate, left, right, Pair::Sides));
-                        }
                         levels
                     })
                     .collect();
