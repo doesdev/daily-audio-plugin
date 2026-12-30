@@ -57,7 +57,7 @@ The picture works from the keyboard too, once it is clicked or tabbed to:
 
 ![Matching one sound to another](images/tone.png)
 
-1. Under **Sound like**, let it hear the sound you want. **Sidechain** hears the track routed to the sidechain, and this sound along with it, so you play the song once and are done. **This input** hears what comes into Kit EQ: play the other sound through this track and press it again when enough has gone by. That is kept, here and for any other Kit EQ, so it can come from another song.
+1. Under **Sound like**, let it hear the sound you want. **Sidechain** hears the track routed to the sidechain, and this sound along with it, so you play the song once and are done. **This input** hears what comes into Kit EQ: play the other sound through this track and press it again when enough has gone by. **A file** reads a song or any other sound from your computer, all of it at once: a song of five minutes takes a second or two. You can also drop one anywhere on the window, whether or not Match tone is open. What This input or a file gave is kept, here and for any other Kit EQ, so it can come from another song. Only its tone is kept, and a file's name. The sound itself is not.
 2. Under **This sound**, press **Hear** and play the sound you are changing. The sidechain way has done this already.
 3. A dotted line is what would make the one like the other, and the bright line is what the bands offered would do. **Bands** is the most it may use, and **How much** how much of the difference is made up. The sheet says how near they come.
 4. **Place** puts them in. They are bands like any other, beside those you had: drag them, change them, switch them off. One undo takes them all away.

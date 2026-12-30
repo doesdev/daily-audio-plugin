@@ -1,5 +1,9 @@
 # Kit EQ: what changed
 
+## 0.13.0 (2026-12-30)
+
+- Match the tone of a song on your computer without playing it. Drop the file anywhere on the window, or press **A file** under **Match tone**. All of it is read in a second or two, so you only have to play your own sound. The tone is kept for next time, with the file's name. The file itself is not.
+
 ## 0.12.1 (2026-12-29)
 
 - Fixed: with **Always wait for it** picked for a sidechain another DAP plugin sends, some hosts stopped your song every two seconds to make it a little later each time, and the sidechain stayed late all the same. It is now on time, and your song is stopped at most once or twice, as it settles.
