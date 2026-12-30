@@ -210,9 +210,17 @@ A band can be told it may not have one (`EqDynamic::linear`), and then runs as a
 
 Since the sound is late already, such a band can hear it early: **ahead** (`EqDynamic::ahead_ms`) is how far, up to the latency. A band told to hear 20 ms ahead with a 5 ms attack has turned down 10 of its 12 dB as a tone's first sample comes out, where one hearing nothing ahead has not begun. That costs no latency that was not there, which no equaliser that is not late can say.
 
-One filter turned up and down is not exactly the band made at each gain: it is right at the band's own pitch and at both ends of its range, and a little out on its sides between. Against the band set outright at the gain it has moved to: 0.14 dB for a range of 6 dB, 0.59 for 12 and 2.2 for 24. Two bands moving at once where they overlap are out by a little more, since each is worked out as if the other stood still. A second filter half way along the range would quarter those, for another slot's cost.
+One filter turned up and down is not exactly the band made at each gain: it is right at the band's own pitch and at both ends of its range, and a little out on its sides between. So a band can have two (`Eq::linear_dynamic_near`): what it adds at the end of its range, and at 0.45 of the way there. How much of each is a curve through nothing and those two, along the square root of the band's gain. A bell or a shelf comes to exactly that root where it has half its gain in dB, and to its square at its own pitch, so both places are met however far it has moved, and so are the two gains the filters were made at. A tilt's two ends are that root and one over it, which the same curve over the root meets. The most either strays from the band set outright at the gain it has moved to, in dB, at 48 kHz and 85 ms:
 
-Each such band costs about what the whole of the rest does: at 48 kHz 1.0% of a core at 85 ms and 1.5% at 340 ms.
+| Range | One filter | Two |
+|---|---|---|
+| 6 dB | 0.14 | 0.01 |
+| 12 dB | 0.59 | 0.04 |
+| 24 dB | 2.4 | 0.26 |
+
+Bells, shelves and tilts are alike in it. Until 30 December 2026 a tilt with one filter was 0.37 dB out for a range of 6, by a rule that fitted the others. Two bands moving at once where they overlap are out by a little more, since each is worked out as if the other stood still.
+
+Two filters are for a render at Best, or that played, and playing has one. Measured over 8 bands, both sides, at 85 ms: at 48 kHz none following the level is 0.6% of a core, one is 1.3% with one filter and 1.8% with two, and four are 3.7% and 5.9%. At 96 kHz four are 10.7% and 19.8%, and the slowest 16 samples go from 37% of their own time to 84%, which is over the kit's ceiling of a half and is why playing does not have it. The two are fed the same sound, so its transform could be done once for both, which is not done yet.
 
 What it costs at 48 kHz with bands on both sides: 0.71% of a core at 40 ms, 0.75% at 85, 1.07% at 170, 1.12% at 340 and 1.29% at 680, however many bands; about twice that while a band is on the middle or sides, or on the left or right alone, and three times with both. While a change is being worked out it is about 3% more.
 
@@ -309,7 +317,7 @@ Making a bell's sections takes about 110 ns, and a 96 dB cut's about 400 ns, so 
 Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 
 - **The steepest cut at the very top**: a 96 dB an octave high cut is within half a dB in its first 20 dB put up to 18 kHz at 44.1 kHz, and a dB put at 19.5 kHz. Everything else is no longer under on this count.
-- **Phase**: linear phase fits the smallest buffers to 680 ms at 48 kHz and 340 ms at 96 kHz, where Pro-Q 4 goes to 1.5 s. Bands that follow the level are linear in it only with a long filter each, only where the parts allow, and half a dB out on their sides at a range of 12. And no way of running that matches an analog equaliser's phase as well (Pro-Q's Natural Phase, Kirchhoff's Analog): with no latency ours is within 16 degrees of it up to 10 kHz and 38 at the very top (above), and neither leader says how near theirs is. None is mixed between that and linear.
+- **Phase**: linear phase fits the smallest buffers to 680 ms at 48 kHz and 340 ms at 96 kHz, where Pro-Q 4 goes to 1.5 s. Bands that follow the level are linear in it only with long filters of their own and only where the parts allow, and playing, though not in a render at Best, half a dB out on their sides at a range of 12. And no way of running that matches an analog equaliser's phase as well (Pro-Q's Natural Phase, Kirchhoff's Analog): with no latency ours is within 16 degrees of it up to 10 kHz and 38 at the very top (above), and neither leader says how near theirs is. None is mixed between that and linear.
 - **Dynamic bands**: bells, shelves and tilts only. Hearing ahead only in linear phase, where it is free. One threshold a band, moving either over it or under it, where Kirchhoff-EQ has both at once. The section that puts the top right is worked out for the band as set, not as moved, so a band moved far near the top is out there by what that section would have changed, a few tenths of a dB at most. Bands that turn only what stands out are late by a tenth of a second, take no key, and have no say in how narrow what they turn is, where Pro-Q 4 has a [density](https://www.fabfilter.com/help/pro-q/using/spectral-dynamics) and takes the sidechain for its own.
 - **Slopes**: cuts in steps of 6 dB an octave to 96 and then a wall; shelves at 6 or 12, the second with a width of its own. The leaders have any slope between, and steeper ones on every shape.
 - **Shapes**: no flat topped bell, no bell whose width follows its gain, no models of old equalisers. A straight tilt does not follow the level.

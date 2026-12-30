@@ -1353,8 +1353,22 @@ struct Swing {
     depth: f64,
     attack: f64,
     release: f64,
+    // The square root of the gain it adds at the end of its range, and
+    // `BETWEEN` of the way there.
+    roots: [f64; 2],
+    tilts: bool,
     // The whole sound's level when that was last heard, in dB.
     whole: f64,
+}
+
+// Where along its range the second of a linear band's two long filters
+// is made. A little short of half way leaves the least error for a range
+// of 12 dB and over.
+const BETWEEN: f64 = 0.45;
+
+// The square root of a gain given in dB.
+fn root_gain(db: f64) -> f64 {
+    10f64.powf(db / 40.0)
 }
 
 impl Swing {
@@ -1389,6 +1403,8 @@ impl Swing {
             depth: 0.0,
             attack: 0.01,
             release: 0.001,
+            roots: [1.0; 2],
+            tilts: false,
             whole: 0.0,
         }
     }
@@ -1489,6 +1505,8 @@ impl Swing {
         self.quick = per(0.5 + 800.0 / hz);
         self.attack = per(set.attack_ms as f64);
         self.release = per(set.release_ms as f64);
+        self.tilts = band.shape == Shape::Tilt;
+        self.roots = [1.0, BETWEEN].map(|part| root_gain(part * self.range()));
     }
 
     // One sample of listening on a part of the sound, and the gain
@@ -1528,18 +1546,36 @@ impl Swing {
         (self.set.ahead_ms.max(0.0) as f64 * 0.001 * rate) as usize
     }
 
-    // How much of what the band adds at the end of its range it
-    // adds now: the share that puts its own pitch where its gain
-    // has moved to.
+    // How much it adds now of what it adds at the end of its range, and,
+    // with two long filters, of what it adds `BETWEEN` of the way there.
+    //
+    // With both it is a curve through nothing and those two, along the
+    // square root of its gain: that is what a bell or a shelf comes to
+    // where it has half its gain in dB, and its own pitch is the square
+    // of it, so both are met however far it has moved. A tilt's two ends
+    // are that root and one over it, which the same curve divided by it
+    // meets. Elsewhere it is near (`docs/eq.md`).
+    //
+    // With one a bell's or a shelf's own pitch is met, and a tilt's two
+    // ends are missed by as much as each other.
     #[inline(always)]
-    fn share(&self) -> f64 {
-        let range = self.range();
-        match range.abs() < 1e-6 {
-            true => 0.0,
-            false => {
-                (10f64.powf(self.depth * range / 20.0) - 1.0) / (10f64.powf(range / 20.0) - 1.0)
-            }
+    fn shares(&self, each: usize) -> [f64; 2] {
+        let (range, [end, near]) = (self.range(), self.roots);
+        if range.abs() < 1e-6 {
+            return [0.0; 2];
         }
+        let now = root_gain(self.depth * range);
+        if each == 1 {
+            return match self.tilts {
+                true => [(now - 1.0) / (end - 1.0) * (end / now).sqrt(), 0.0],
+                false => [(now * now - 1.0) / (end * end - 1.0), 0.0],
+            };
+        }
+        let over = |met: f64| if self.tilts { met / now } else { 1.0 };
+        let through = |met: f64, other: f64| {
+            over(met) * (now - 1.0) * (now - other) / ((met - 1.0) * (met - other))
+        };
+        [through(end, near), through(near, end)]
     }
 
     // The band at the gain it has moved to: between two of its
@@ -1986,8 +2022,21 @@ impl Eq {
     /// none is on the left or right alone; the lowest bands get them
     /// and the rest run as filters after. Allocates.
     pub fn linear_dynamic(rate: f32, ms: u32, slots: usize) -> Self {
+        Self::linear_moving(rate, ms, slots, 1)
+    }
+
+    /// The same, with two long filters for each of `slots` bands, so that
+    /// one that has moved part of its way is ten times nearer the band
+    /// set there: within 0.04 dB for a range of 12, where one filter is
+    /// within 0.6. About twice the cost of those bands, which a render has
+    /// the time for (`docs/eq.md`). Allocates.
+    pub fn linear_dynamic_near(rate: f32, ms: u32, slots: usize) -> Self {
+        Self::linear_moving(rate, ms, slots, 2)
+    }
+
+    fn linear_moving(rate: f32, ms: u32, slots: usize, each: usize) -> Self {
         let mut eq = Self::new(rate);
-        eq.linear = Some(Box::new(Linear::new(eq.rate, ms, slots)));
+        eq.linear = Some(Box::new(Linear::new(eq.rate, ms, slots, each)));
         eq
     }
 
@@ -4245,25 +4294,21 @@ mod tests {
 
     #[test]
     fn in_linear_phase_a_moved_band_is_near_the_band_set_there() {
-        // What a band adds as it moves is one long filter turned up
-        // and down, and that is not exactly the band made at each
-        // gain: it is right at the band's own pitch, at both ends of
-        // its range, and a little out on its sides between. How far
-        // out, by range, for `docs/eq.md`: 0.14 dB for a range of 6,
-        // 0.59 for 12 and 2.2 for 24.
+        // What a band adds as it moves is a long filter turned up and
+        // down, or two, and that is not quite the band made at each gain:
+        // it is right at the band's own pitch and at both ends of its
+        // range, and a little out on its sides between, far less with
+        // two. How far, by range, for `docs/eq.md`: with one and with two,
+        // bells and shelves and then a tilt.
         let rate = 48_000.0f32;
-        for (range, ceiling) in [
-            (-6.0f32, 0.2),
-            (6.0, 0.2),
-            (-12.0, 0.65),
-            (12.0, 0.65),
-            (-24.0, 2.4),
-        ] {
-            let mut worst = 0.0f64;
+        let furthest = |range: f32, make: fn(f32, u32, usize) -> Eq| {
+            let mut worst = [0.0f64; 2];
             for (shape, hz, q) in [
                 (Shape::Bell, 2000.0, 1.0),
                 (Shape::Bell, 6000.0, 4.0),
                 (Shape::HighShelf, 4000.0, 0.7),
+                (Shape::LowShelf, 1000.0, 0.7),
+                (Shape::Tilt, 1500.0, 0.7),
             ] {
                 let b = EqBand {
                     dynamic: Some(EqDynamic {
@@ -4273,7 +4318,7 @@ mod tests {
                     ..band(shape, hz, 3.0, q, 12)
                 };
                 let other = band(Shape::LowShelf, 300.0, -4.0, 0.7, 12);
-                let mut eq = Eq::linear_dynamic(rate, 85, 1);
+                let mut eq = make(rate, 85, 1);
                 eq.set(0, &other);
                 eq.set(1, &b);
                 eq.settle();
@@ -4286,18 +4331,76 @@ mod tests {
                         dynamic: None,
                         ..b
                     };
-                    for i in 0..120 {
-                        let at = 400.0 * 50f64.powf(i as f64 / 119.0);
+                    for i in 0..60 {
+                        let at = 400.0 * 50f64.powf(i as f64 / 59.0);
                         let got = 20.0 * linear.response(at, Place::Stereo, true).abs().log10();
                         let want = analog_db(&there, at) + analog_db(&other, at);
-                        worst = worst.max((got - want).abs());
+                        let worst = &mut worst[usize::from(shape == Shape::Tilt)];
+                        *worst = worst.max((got - want).abs());
                     }
                 }
             }
-            println!(
-                "EQ linear dynamic band, range {range} dB: {worst:.2} dB from the band set there"
+            worst
+        };
+        for (range, one, two) in [
+            (6.0f32, 0.2, 0.01),
+            (-6.0, 0.2, 0.01),
+            (12.0, 0.65, 0.05),
+            (-12.0, 0.65, 0.05),
+            (24.0, 2.6, 0.3),
+            (-24.0, 2.6, 0.3),
+        ] {
+            for (make, most) in [
+                (Eq::linear_dynamic as fn(f32, u32, usize) -> Eq, one),
+                (Eq::linear_dynamic_near, two),
+            ] {
+                let off = furthest(range, make);
+                println!("EQ linear band moving {range} dB: {off:.3?} dB from the band set there");
+                assert!(off.iter().all(|off| *off < most), "range {range}: {off:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_band_with_two_long_filters_plays_as_the_band_it_has_moved_to() {
+        // A tone on the skirt of a bell that has moved part of its way,
+        // on each part of the sound: out of the engine it is as loud as
+        // the bell set at that gain has it, no later than with one.
+        let rate = 48_000.0f64;
+        for (place, right) in [
+            (Place::Stereo, 0.5f32),
+            (Place::Mid, 1.0),
+            (Place::Side, -1.0),
+        ] {
+            let mut eq = Eq::linear_dynamic_near(rate as f32, 85, 1);
+            assert_eq!(eq.latency(), Eq::linear(rate as f32, 85).latency());
+            let set = EqDynamic {
+                threshold_db: -16.0,
+                range_db: -12.0,
+                reach_db: 16.0,
+                ..EqDynamic::default()
+            };
+            let b = EqBand {
+                place,
+                ..follower(1000.0, 1.0, set)
+            };
+            eq.set(0, &b);
+            eq.settle();
+            let input = tone(rate, 1500.0, 0.5, 96_000);
+            let out: Vec<f32> = input.iter().map(|x| eq.next(*x, x * right).0).collect();
+            let moved = eq.moved_db(0);
+            assert!((-9.0..-3.0).contains(&moved), "{place:?}: {moved} dB");
+            let there = EqBand {
+                gain_db: moved,
+                dynamic: None,
+                ..b
+            };
+            let heard = 20.0 * (level_at(&out[72_000..], rate, 1500.0) / 0.5).log10();
+            let want = analog_db(&there, 1500.0);
+            assert!(
+                (heard - want).abs() < 0.05,
+                "{place:?}: {heard}, not {want}"
             );
-            assert!(worst < ceiling, "range {range}: {worst}");
         }
     }
 
