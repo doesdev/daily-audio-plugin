@@ -145,7 +145,9 @@ const solved = (rows, want) => rows.reduce((left, _, col) => {
 // through the points is how fast the room falls, which is one over the
 // time. A point with a width or a shape of its own stands off the line the
 // others make (the middle one makes it if all do), and goes little further
-// than the nearest point. How high the line and each of those
+// than the nearest point. It is a likeness: the room has filters where
+// this has curves, and the page puts it right by what the room says
+// (`trued`). How high the line and each of those
 // stand is solved for, since one reaches the points beside it and
 // every one is to be met. `tests/figures.txt` is what the room really
 // does, and both are held to it. The points are where the room has them
@@ -184,6 +186,27 @@ export const secondsAt = (at) => {
   const least = Math.min(...falls) / 2
   return (hz) => 1 / Math.max(least, shares(hz)
     .reduce((fall, share, k) => fall + share * heights[k], 0))
+}
+
+// ---- the room's own line
+
+// Where the room's side works out its line (`LINE` in side.rs), as shares
+// of the way across.
+const LINE = 241
+const lineAt = (i) => i / (LINE - 1)
+
+// How many times a line worked out here the room's own is, all the way
+// across. `own` is the seconds it gave for the points `seconds` is for.
+export const offBy = (seconds, own) => own
+  .map((secs, i) => secs / seconds(pitchAt(lineAt(i))))
+
+// A line worked out here put right by that. Until the room has answered
+// for a dot that is being dragged, it is as far out as it last was, so
+// nothing flickers.
+export const trued = (seconds, off) => (hz) => {
+  const at = clamp(acrossOf(hz), 0, 1) * (LINE - 1)
+  const k = Math.min(Math.floor(at), LINE - 2)
+  return seconds(hz) * (off[k] + (at - k) * (off[k + 1] - off[k]))
 }
 
 // ---- points added and taken away

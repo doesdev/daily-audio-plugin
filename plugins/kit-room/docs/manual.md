@@ -16,7 +16,7 @@ The settings stand under eight tabs: **Time**, **Pitch**, **Width** and **Shape*
 
 ### The picture
 
-The dark glass shows how long each pitch rings. Pitch runs along the bottom, from 20 Hz to 20 kHz, and seconds up the side, to 30. The line is where the room has fallen 60 dB: high where a pitch rings long, low where it dies soon. Each dot on it is a time at a pitch: five to begin with, and up to ten. Between two dots the room's time runs smoothly from one to the other. The line is worked out from the settings and not measured as you play; at the dots it is what the room does, and between them mostly within a tenth. Beside a shelf, or between dots less than half an octave apart with very different times, it can be a good deal further out, so listen there.
+The dark glass shows how long each pitch rings. Pitch runs along the bottom, from 20 Hz to 20 kHz, and seconds up the side, to 30. The line is where the room has fallen 60 dB: high where a pitch rings long, low where it dies soon. Each dot on it is a time at a pitch: five to begin with, and up to ten. Between two dots the room's time runs smoothly from one to the other. The line is what the room's own filters come to as they are set, and is not measured as you play. A dot that stands off it is a time the room cannot quite meet: it is out by as far as the dot is from the line.
 
 Under the line the sound is drawn dying away: bright at the bottom, where it has only just been made, and fading up to the line. It is brighter the more the room is ringing now, so a room with nothing in it is dim.
 

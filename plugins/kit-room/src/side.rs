@@ -9,16 +9,20 @@
 //! go of. There is room for the last few, and a setting says which is
 //! played, so an undo, or A after B, has the echoes that went with it.
 //!
+//! It works out the line the page draws, too: how long the room really
+//! rings at every pitch across the picture, which goes by filters the
+//! page does not have.
+//!
 //! It also marks what it saves as having times to a hundredth of a
 //! second, since they were once set in tenths: a song without the mark
 //! has each put on the tenth it was heard at (`reopened`).
 
-use crate::{DECAY, ECHOES, KitRoom, TIMES, WALLS};
+use crate::{DECAY, ECHOES, KitRoom, TIMES, WALLS, room_of};
 use kit::level::gain_to_db;
 use kit::{Carries, Hand, Parts, Plugin, Side};
 use kit_dsp::{
-    Decay, ECHOES_RATE, FirstEchoes, LIKENESS_LONGEST_S, Likeness, Shape, Style, Unlike,
-    likeness_while,
+    Decay, ECHOES_RATE, FirstEchoes, LIKENESS_LONGEST_S, Likeness, Reverb, Room, Shape, Style,
+    Unlike, likeness_while,
 };
 use kit_probe::pictures::unpacked;
 use serde_json::{Value, json};
@@ -42,6 +46,11 @@ const PLAYED: &str = "played";
 const NAMED: usize = 120;
 // How many ways they have stood are held for an undo to go back to.
 const STOOD: usize = 64;
+
+/// How many pitches the line is worked out at, evenly across the
+/// picture from the first of these to the last.
+pub const LINE: usize = 241;
+pub const ACROSS: (f32, f32) = (20.0, 20_000.0);
 
 fn part(at: usize) -> String {
     format!("{ECHO}{}", at + 1)
@@ -146,6 +155,9 @@ pub struct Listener {
     // As they have stood while this is open, by their marks, the latest
     // last.
     stood: Vec<(String, Kept)>,
+    // A room nothing is ever played through, for its times: made when a
+    // page first asks for them.
+    silent: Option<Box<Reverb>>,
 }
 
 // The one the settings play, if any.
@@ -234,11 +246,45 @@ impl Listener {
     }
 }
 
+impl Listener {
+    // The seconds the room takes to fall 60 dB across the picture. One
+    // that has heard nothing is what it is set to at once, so this is the
+    // room that plays, but for a rate under 48 kHz, whose filters part
+    // from these over 10 kHz alone.
+    // `settings` come with the asking, since a host may not have passed on
+    // one that has just been moved.
+    fn line(&mut self, settings: &[f64]) -> Vec<f64> {
+        let set = room_of(|index| KitRoom::PARAMS[index].plain(settings[index]) as f32);
+        let room = self
+            .silent
+            .get_or_insert_with(|| Box::new(Reverb::new(RATE)));
+        room.set(&Room {
+            size: set.size,
+            decay: set.decay,
+            style: set.style,
+            ..Room::default()
+        });
+        let (first, last) = ACROSS;
+        let at = |k| first * (last / first).powf(k as f32 / (LINE - 1) as f32);
+        let secs = (0..LINE).map(|k| f64::from(room.time_at(at(k))));
+        secs.map(|secs| (secs * 1000.0).round() / 1000.0).collect()
+    }
+}
+
 impl Side for Listener {
     fn hear(&mut self, message: &str, hand: &Hand) {
         let Ok(mut told) = serde_json::from_str::<Value>(message) else {
             return;
         };
+        if let Some(of) = told["line"].as_u64() {
+            let told = told["settings"].as_array().into_iter().flatten();
+            let settings: Vec<f64> = told.filter_map(Value::as_f64).collect();
+            if settings.len() == KitRoom::PARAMS.len() {
+                let secs = self.line(&settings);
+                hand.say(&json!({"line": {"of": of, "secs": secs}}).to_string());
+            }
+            return;
+        }
         let Some(said) = told.get_mut("capture").map(Value::take) else {
             return;
         };

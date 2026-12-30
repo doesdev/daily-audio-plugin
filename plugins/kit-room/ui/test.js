@@ -11,8 +11,8 @@ import {
 import { echoedFor, nearSaid, placeOf, settingsFor } from './capture.js'
 import {
   APART, CLOSE, POINTS, SHAPES, acrossOf, backTo, bouncesOf, floorOf, frameOf,
-  gapBy, heldAt, inUse, letClose, nearest, pitchAt, pitchSaid, placed, planOf, roomFor,
-  secondsAt, sizeFrom, spotAt, takenAt, topOf, withOne, without
+  gapBy, heldAt, inUse, letClose, nearest, offBy, pitchAt, pitchSaid, placed,
+  planOf, roomFor, secondsAt, sizeFrom, spotAt, takenAt, topOf, trued, withOne, without
 } from './room.js'
 
 const [WIDE, HIGH] = [500, 220]
@@ -133,6 +133,23 @@ test('the line drawn is the time the room really takes', (assert) => {
     })
   })
   assert.is(POINTS.length, 10)
+})
+
+test('what the room says of its line is drawn, and carried on to the next', (assert) => {
+  const here = secondsAt(FIVE.map((point, i) => ({ ...point, secs: i + 1 })))
+  // A room that rings longer than was worked out here, the more so the
+  // higher.
+  const does = (hz) => here(hz) * (1 + acrossOf(hz))
+  const off = offBy(here,
+    Array.from({ length: 241 }, (_, i) => does(pitchAt(i / 240))))
+  const drawn = trued(here, off)
+
+  ;[20, 63, 300, 1000, 5555, 20000].forEach((hz) =>
+    assert.true(Math.abs(drawn(hz) / does(hz) - 1) < 1e-6, `${hz}`))
+  // The dots moved and the room not yet heard from: as far out as before.
+  const next = secondsAt(FIVE)
+  assert.true(Math.abs(trued(next, off)(1000) / next(1000) -
+    does(1000) / here(1000)) < 1e-6)
 })
 
 // ---- dots added and taken away
@@ -764,6 +781,45 @@ test('a dot is dragged close beside another, unless they are kept apart',
       assert.deepEqual(await set('close'), [1])
     })
   })
+
+test('the line is drawn where the room says it is', async (assert) => {
+  await onPage(async ({ tab, set, does }) => {
+    const asked = () => tab.evaluate(`window.posted
+      .filter(({ type, data }) => type === 'side' && data.line)
+      .map(({ data }) => data.line)`)
+    // How bright the picture is along 10 s, between the dots.
+    const lit = () => tab.evaluate(`(() => {
+      const el = document.querySelector('.kit-picture canvas') ??
+        document.querySelector('canvas.kit-picture')
+      const { width, height } = el
+      const rows = []
+      const data = el.getContext('2d')
+        .getImageData(Math.round(width * 0.64), 0, 1, height).data
+      for (let y = 0; y < height; y++) rows.push(data[y * 4 + 3] * data[y * 4])
+      return rows.indexOf(Math.max(...rows)) / height
+    })()`)
+    const [first] = await asked()
+    assert.is(first, 1)
+    const before = await lit()
+    const answer = async (of, secs) => {
+      await STEPS.tell(tab, [{ type: 'side',
+        data: { line: { of, secs: Array(241).fill(secs) } } }])
+      await STEPS.wait(tab, [90])
+    }
+    await answer(1, 20)
+    const after = await lit()
+    assert.true(after < before - 0.1, `${before} to ${after}`)
+    // Nothing the line goes by has moved, so it is not asked again; a
+    // time that moves has it asked, and an answer to no question is none.
+    assert.deepEqual(await asked(), [1])
+    await tab.evaluate("document.querySelector('.kit-picture').focus()")
+    await does('key', 'ArrowUp')
+    assert.true((await set('decay_1k'))[0] > 0)
+    assert.is((await asked()).at(-1), 2)
+    await answer(9, 1)
+    assert.true(Math.abs(await lit() - after) < 0.05)
+  })
+})
 
 test('the keys go from dot to dot, move one, add one and take it away',
   async (assert) => {

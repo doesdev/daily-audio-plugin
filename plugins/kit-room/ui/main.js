@@ -32,8 +32,8 @@ import {
 import {
   APART, AUTO, BELL, CLOSE, ECHO_DB, ECHO_MS, FIVE, POINTS, TIMES, acrossOf,
   backTo, bouncesOf, echoFrame, echoTall, floorOf, frameOf, gapBy, heldAt,
-  inUse, letClose, liftOf, pitchAt, pitchSaid, placed, planOf, roomFor, secondsAt, sizeFrom, spotAt,
-  takenAt, topOf, widthOf, withOne, without
+  inUse, letClose, liftOf, offBy, pitchAt, pitchSaid, placed, planOf, roomFor, secondsAt, sizeFrom, spotAt,
+  takenAt, topOf, trued, widthOf, withOne, without
 } from './room.js'
 
 // The times with a line across the picture, in seconds.
@@ -92,7 +92,35 @@ const spotsOf = (ui, { left, right, top, bottom }) => {
   ])
 }
 
-const draw = (ui, capture, chosen) => (pen) => {
+// The seconds the room takes to die away at a pitch, for points as it has
+// them. The room's side is asked, with the settings as they are here,
+// each time they move or anything else the line goes by does, and `changed` is called when it has answered.
+const ownLine = (ui, changed) => {
+  const asked = new Map()
+  let [last, count, off] = ['', 0, null]
+  onSide((said) => {
+    const seconds = asked.get(said?.line?.of)
+    if (!seconds) return
+    // Answers come in the order they were asked for.
+    ;[...asked.keys()].filter((of) => of <= said.line.of)
+      .forEach((of) => asked.delete(of))
+    off = offBy(seconds, said.line.secs)
+    changed()
+  })
+  return (points) => {
+    const seconds = secondsAt(points)
+    const now = JSON.stringify([ui.p.size.value, ui.p.style.value,
+      points.map(({ hz, secs, wide, stands }) => [hz, secs, wide, stands])])
+    if (now !== last) {
+      last = now
+      asked.set(++count, seconds)
+      tellSide({ line: count, settings: ui.store.get().values })
+    }
+    return off ? trued(seconds, off) : seconds
+  }
+}
+
+const draw = (ui, capture, chosen, lineOf) => (pen) => {
   const { ctx, width, height } = pen
   const wait = ui.p.predelay
   const { left, right, top, bottom, ground } =
@@ -101,7 +129,7 @@ const draw = (ui, capture, chosen) => (pen) => {
   const tall = heightOf(ui)
   const x = (share) => left + share * (right - left)
   const y = (share) => bottom - share * (bottom - top)
-  const seconds = secondsAt(points)
+  const seconds = lineOf(points)
   const line = (share) => tall(seconds(pitchAt(share)))
   const frozen = ui.p.freeze.plain === 1
   const font = fontOf()
@@ -1000,7 +1028,8 @@ mount((ui) => {
   // The dot the keys are on.
   const chosen = { place: 2, shown: false }
   const drawings = {
-    times: draw(ui, capture, chosen), place: drawPlace(ui, capture)
+    times: draw(ui, capture, chosen, ownLine(ui, () => room?.refresh())),
+    place: drawPlace(ui, capture)
   }
   const room = placeDragged(ui, capture, isShown('place'))(
     dragged(ui, chosen, isShown('times'))(
