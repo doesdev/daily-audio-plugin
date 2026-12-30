@@ -204,13 +204,13 @@ Wider bands are right far lower: at 680 ms that bell is within 0.39 dB put at 30
 
 A band that only turns phase has no level to give, and runs as a filter after the long ones.
 
-**Bands that follow the level can be linear too.** Such a band's level moves, so it cannot be part of the one long filter. But what it adds as it moves can be: everything with the band at the end of its range, less everything with it as set, is one more long filter, and the sound through that, turned up and down as the band's gain moves, is the band moving, in linear phase and no later than the rest. `Eq::linear_dynamic(rate, ms, slots)` keeps `slots` such filters. A band on both sides can have one if no band is on a part alone (what it adds is then one filter for both sides), and a band on the middle or the sides if none is on the left or right alone; the lowest bands get them and the rest run as filters after, as do all of them with no slots.
+**Bands that follow the level can be linear too.** Such a band's level moves, so it cannot be part of the one long filter. But what it adds as it moves can be: everything with the band at the end of its range, less everything with it as set, is one more long filter, and the sound through that, turned up and down as the band's gain moves, is the band moving, in linear phase and no later than the rest. `Eq::linear_dynamic(rate, ms, slots)` keeps `slots` such filters, and with each a second (below). A band on both sides can have one if no band is on a part alone (what it adds is then one filter for both sides), and a band on the middle or the sides if none is on the left or right alone; the lowest bands get them and the rest run as filters after, as do all of them with no slots.
 
-A band can be told it may not have one (`EqDynamic::linear`), and then runs as a filter and leaves the long filter for a band that may: Kit EQ gives each band that switch, makes as many long filters as are switched on, and at a render set to Best makes one for every band that follows the level. A render has the time, and it is no later. What it is not is quite what was heard, by the figures below.
+A band can be told it may not have one (`EqDynamic::linear`), and then runs as a filter and leaves the long filter for a band that may: Kit EQ gives each band that switch, makes long filters for as many as are switched on, and at a render set to Best makes them for every band that follows the level. A render has the time, and it is no later. It is not quite what was heard: a band run as a filter turns phase and a linear one does not.
 
 Since the sound is late already, such a band can hear it early: **ahead** (`EqDynamic::ahead_ms`) is how far, up to the latency. A band told to hear 20 ms ahead with a 5 ms attack has turned down 10 of its 12 dB as a tone's first sample comes out, where one hearing nothing ahead has not begun. That costs no latency that was not there, which no equaliser that is not late can say.
 
-One filter turned up and down is not exactly the band made at each gain: it is right at the band's own pitch and at both ends of its range, and a little out on its sides between. So a band can have two (`Eq::linear_dynamic_near`): what it adds at the end of its range, and at 0.45 of the way there. How much of each is a curve through nothing and those two, along the square root of the band's gain. A bell or a shelf comes to exactly that root where it has half its gain in dB, and to its square at its own pitch, so both places are met however far it has moved, and so are the two gains the filters were made at. A tilt's two ends are that root and one over it, which the same curve over the root meets. The most either strays from the band set outright at the gain it has moved to, in dB, at 48 kHz and 85 ms:
+One filter turned up and down is not exactly the band made at each gain: it is right at the band's own pitch and at both ends of its range, and a little out on its sides between. So each has two: what it adds at the end of its range, and at 0.45 of the way there. How much of each is a curve through nothing and those two, along the square root of the band's gain. A bell or a shelf comes to exactly that root where it has half its gain in dB, and to its square at its own pitch, so both places are met however far it has moved, and so are the two gains the filters were made at. A tilt's two ends are that root and one over it, which the same curve over the root meets. The most either strays from the band set outright at the gain it has moved to, in dB, at 48 kHz and 85 ms:
 
 | Range | One filter | Two |
 |---|---|---|
@@ -220,7 +220,14 @@ One filter turned up and down is not exactly the band made at each gain: it is r
 
 Bells, shelves and tilts are alike in it. Until 30 December 2026 a tilt with one filter was 0.37 dB out for a range of 6, by a rule that fitted the others. Two bands moving at once where they overlap are out by a little more, since each is worked out as if the other stood still.
 
-Two filters are for a render at Best, or that played, and playing has one. Measured over 8 bands, both sides, at 85 ms: at 48 kHz none following the level is 0.6% of a core, one is 1.3% with one filter and 1.8% with two, and four are 3.7% and 5.9%. At 96 kHz four are 10.5% and 20%. Playing has one because that is twice the cost for a tenth of the error, and As rendered is there for who wants it. The two are fed the same sound, so its transform could be done once for both, which is not done yet.
+The two are fed the same sound, so the second keeps none of it and turns none of it into pitches: it goes by the first's (`Bands::shaped_beside`, `next_beside`), and is to the bit what it would be alone. Measured over 8 bands, both sides, at 85 ms, as a share of a core:
+
+| Four following the level | One filter | Two, each alone | Two, sharing |
+|---|---|---|---|
+| 48 kHz | 3.7% | 6.3% | 5.4% |
+| 96 kHz | 11% | 21% | 16% |
+
+None following is 0.6% at 48 kHz, and one 1.3, 1.9 and 1.7%. For a day playing had one filter and a render two. Half as much again for a tenth of the error, with the slowest moment still within the ceiling below, was worth having while it plays, so every such band has both and the way with one is gone.
 
 Each long filter does its long sums when its own blocks are full, and they were all full at one moment: with four bands and two filters each at 96 kHz the slowest 16 samples took 88% of their own time, and 163% at 340 ms. Each now starts a different way into its blocks (`Bands::stagger`), by steps of the golden ratio, and one that starts later keeps its distance from the rest. The sum is the same tap for tap and the mean cost as near the same as can be measured. The slowest 16 samples, best of seven passes, four bands:
 
@@ -231,7 +238,9 @@ Each long filter does its long sums when its own blocks are full, and they were 
 | 96 kHz, 85 ms | 42% | 19% | 88% | 34% |
 | 96 kHz, 340 ms | 51% | 27% | 163% | 39% |
 
-So both fit the kit's ceiling of a half up to 96 kHz. At 192 kHz four bands with two filters are 47% of a core and a block of 64 can take longer than it lasts: that is for a render.
+Sharing the transform leaves these within a few hundredths of what they were: the sums on the one sample are the weighing and the way back, which each still does.
+
+So both fit the kit's ceiling of a half up to 96 kHz. At 192 kHz four such bands are 40% of a core and a block of 64 can take longer than it lasts: a band there is better left to run as a filter while playing, which is what one not set linear does.
 
 What it costs at 48 kHz with bands on both sides: 0.71% of a core at 40 ms, 0.75% at 85, 1.07% at 170, 1.12% at 340 and 1.29% at 680, however many bands; about twice that while a band is on the middle or sides, or on the left or right alone, and three times with both. While a change is being worked out it is about 3% more.
 

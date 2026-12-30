@@ -155,7 +155,7 @@ pub(super) struct Linear {
     rate: f64,
     half: usize,
     n: usize,
-    // Four long filters, then `each` for each slot: what its band adds at
+    // Four long filters, then `EACH` for each slot: what its band adds at
     // the end of its range, and `BETWEEN` of the way there. What the bands
     // come to at each pitch is four numbers: left to left, right to
     // left, left to right and right to right. Most of the time the
@@ -166,7 +166,6 @@ pub(super) struct Linear {
     // only if a band is on the middle or sides, and the last two
     // only if one is on the left or right alone.
     engines: Vec<Bands>,
-    each: usize,
     // Which of them are running, and how many samples one that is
     // now nothing still has to run before it can stop.
     awake: Vec<bool>,
@@ -200,6 +199,18 @@ pub(super) struct Linear {
     ring_at: usize,
 }
 
+// How many long filters a band that follows the level has: what it adds
+// at the end of its range, and `BETWEEN` of the way there.
+const EACH: usize = 2;
+
+// Puts every slot's filters past its first where that one is.
+fn pair(slotted: &mut [Bands]) {
+    for engines in slotted.chunks_exact_mut(EACH) {
+        let (first, more) = engines.split_first_mut().expect("one");
+        more.iter_mut().for_each(|engine| engine.reset_with(first));
+    }
+}
+
 impl std::fmt::Debug for Linear {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Linear({} samples late)", self.half)
@@ -207,16 +218,24 @@ impl std::fmt::Debug for Linear {
 }
 
 impl Linear {
-    // Allocates: everything it will ever want, with `each` long filters
-    // more, one or two, for each of `slots` bands that follow the level.
-    pub(super) fn new(rate: f64, ms: u32, slots: usize, each: usize) -> Self {
-        let count = 4 + slots * each;
+    // Allocates: everything it will ever want, with `EACH` long filters
+    // more for each of `slots` bands that follow the level.
+    pub(super) fn new(rate: f64, ms: u32, slots: usize) -> Self {
+        let count = 4 + slots * EACH;
         let wire = |n: usize| if n == 0 { 1.0 } else { 0.0 };
         let mut engines = vec![Bands::shaped(rate as f32, ms, wire)];
-        engines.extend((1..count).map(|_| Bands::shaped(rate as f32, ms, |_| 0.0)));
-        for (n, engine) in engines.iter_mut().enumerate() {
+        // The second of a slot's two is given the same sound as the first,
+        // so it goes by that one's transforms.
+        engines.extend((1..count).map(|n| match n >= 4 && (n - 4) % EACH > 0 {
+            true => Bands::shaped_beside(rate as f32, ms, |_| 0.0),
+            false => Bands::shaped(rate as f32, ms, |_| 0.0),
+        }));
+        let (four, slotted) = engines.split_at_mut(4);
+        let alone = four.iter_mut().chain(slotted.iter_mut().step_by(EACH));
+        for (n, engine) in alone.enumerate() {
             engine.stagger(n);
         }
+        pair(slotted);
         let half = engines[0].delay();
         // As many pitches as the filter has taps, or the next
         // round number over.
@@ -230,7 +249,6 @@ impl Linear {
             half,
             n,
             engines,
-            each,
             awake,
             until: vec![0; count],
             block: ((rate / 1500.0) as usize).next_power_of_two().max(64),
@@ -271,6 +289,7 @@ impl Linear {
 
     pub(super) fn reset(&mut self) {
         self.engines.iter_mut().for_each(Bands::reset);
+        pair(&mut self.engines[4..]);
         self.ring.iter_mut().for_each(|kept| *kept = [0.0; 4]);
         for slot in &mut self.slots {
             slot.swing.forget();
@@ -300,16 +319,22 @@ impl Linear {
     }
 
     // The long filters of slot `slot`.
-    fn of_slot(&self, slot: usize) -> std::ops::Range<usize> {
-        4 + slot * self.each..4 + (slot + 1) * self.each
+    fn of_slot(slot: usize) -> std::ops::Range<usize> {
+        4 + slot * EACH..4 + (slot + 1) * EACH
     }
 
     // Starts from nothing a filter that had been stopped, as far from
-    // the others in its sums as it was made.
+    // the others in its sums as it was made, and with a slot's first any
+    // other the slot has.
     fn start(&mut self, which: usize) {
         let (first, rest) = self.engines.split_first_mut().expect("four");
         rest[which - 1].reset_beside(first);
         self.awake[which] = true;
+        if which >= 4 {
+            let with = which - 1..which - 1 + EACH;
+            pair(&mut rest[with.clone()]);
+            self.awake[with.start + 1..with.end + 1].fill(true);
+        }
     }
 
     // The slot band `index` has, if it has one.
@@ -369,12 +394,11 @@ impl Linear {
             slot.swing.forget();
             slot.swing.tune(&band, self.rate);
             // An engine that had stopped starts from nothing.
-            for which in self.of_slot(free) {
-                if !self.awake[which] {
-                    self.start(which);
-                }
-                self.until[which] = 0;
+            let theirs = Self::of_slot(free);
+            if !self.awake[theirs.start] {
+                self.start(theirs.start);
             }
+            self.until[theirs].fill(0);
         }
     }
 
@@ -432,7 +456,7 @@ impl Linear {
             0 => false,
             1 => !self.crossed,
             2 | 3 => !self.sided,
-            _ => self.slots[(which - 4) / self.each].index.is_none(),
+            _ => self.slots[(which - 4) / EACH].index.is_none(),
         }
     }
 
@@ -469,9 +493,9 @@ impl Linear {
     // band's part, times what the band moved as far as the filter is for
     // is over the band as set, less one.
     fn slot_level(&self, which: usize, bin: usize) -> f64 {
-        let band = &self.slots[(which - 4) / self.each].band;
+        let band = &self.slots[(which - 4) / EACH].band;
         let hz = bin as f64 * self.rate / self.n as f64;
-        let part = [1.0, BETWEEN as f32][(which - 4) % self.each];
+        let part = [1.0, BETWEEN as f32][(which - 4) % EACH];
         let range = part * band.dynamic.map_or(0.0, |d| d.range_db);
         let moved = EqBand {
             gain_db: band.gain_db + range,
@@ -663,10 +687,9 @@ impl Linear {
             r += rest[2].next(0, 0.0, right);
         }
         let (mid, side) = (0.5 * (left + right), 0.5 * (left - right));
-        let each = self.each;
-        let theirs = slotted.chunks_exact_mut(each);
+        let theirs = slotted.chunks_exact_mut(EACH);
         for (n, (slot, engines)) in self.slots.iter_mut().zip(theirs).enumerate() {
-            if !self.awake[4 + n * each] {
+            if !self.awake[4 + n * EACH] {
                 continue;
             }
             // Listening first: as late as the sound comes out, less
@@ -682,11 +705,14 @@ impl Linear {
                 slot.swing
                     .listen(slot.band.place, heard, whole[keyed as usize]);
             }
-            let by = slot.swing.shares(each).map(|by| by as f32);
+            let by = slot.swing.shares().map(|by| by as f32);
             let mut added = |side: usize, x: f32| -> f32 {
-                let each = engines.iter_mut().zip(by);
-                each.map(|(engine, by)| by * engine.next(side, 0.0, x))
-                    .sum()
+                let (first, more) = engines.split_first_mut().expect("one");
+                let own = by[0] * first.next(side, 0.0, x);
+                let more = more.iter_mut().zip(&by[1..]);
+                more.fold(own, |sum, (engine, by)| {
+                    sum + by * engine.next_beside(first, side)
+                })
             };
             match slot.band.place {
                 Place::Mid => {
@@ -753,7 +779,7 @@ impl Linear {
                 }
         });
         set + slots
-            .flat_map(|(n, slot)| self.of_slot(n).zip(slot.swing.shares(self.each)))
+            .flat_map(|(n, slot)| Self::of_slot(n).zip(slot.swing.shares()))
             .map(|(which, by)| by * self.filter_at(which, hz))
             .sum::<f64>()
     }

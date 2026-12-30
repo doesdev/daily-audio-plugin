@@ -1553,31 +1553,22 @@ impl Swing {
         (self.set.ahead_ms.max(0.0) as f64 * 0.001 * rate) as usize
     }
 
-    // How much it adds now of what it adds at the end of its range, and,
-    // with two long filters, of what it adds `BETWEEN` of the way there.
+    // How much it adds now of what it adds at the end of its range, and of
+    // what it adds `BETWEEN` of the way there: its two long filters.
     //
-    // With both it is a curve through nothing and those two, along the
+    // It is a curve through nothing and those two, along the
     // square root of its gain: that is what a bell or a shelf comes to
     // where it has half its gain in dB, and its own pitch is the square
     // of it, so both are met however far it has moved. A tilt's two ends
     // are that root and one over it, which the same curve divided by it
     // meets. Elsewhere it is near (`docs/eq.md`).
-    //
-    // With one a bell's or a shelf's own pitch is met, and a tilt's two
-    // ends are missed by as much as each other.
     #[inline(always)]
-    fn shares(&self, each: usize) -> [f64; 2] {
+    fn shares(&self) -> [f64; 2] {
         let (range, [end, near]) = (self.range(), self.roots);
         if range.abs() < 1e-6 {
             return [0.0; 2];
         }
         let now = root_gain(self.depth * range);
-        if each == 1 {
-            return match self.tilts {
-                true => [(now - 1.0) / (end - 1.0) * (end / now).sqrt(), 0.0],
-                false => [(now * now - 1.0) / (end * end - 1.0), 0.0],
-            };
-        }
         let over = |met: f64| if self.tilts { met / now } else { 1.0 };
         let through = |met: f64, other: f64| {
             over(met) * (now - 1.0) * (now - other) / ((met - 1.0) * (met - other))
@@ -2021,29 +2012,16 @@ impl Eq {
         Self::linear_dynamic(rate, ms, 0)
     }
 
-    /// The same, with a long filter more for each of `slots` bands
-    /// that follow the level: those are then in linear phase too, no
+    /// The same, with long filters more for each of `slots` bands
+    /// that follow the level, two that share their work: those are then in linear phase too, no
     /// later than the rest, and can hear the sound ahead
     /// (`EqDynamic::ahead_ms`). A band on both sides can have one if
     /// no band is on a part alone, and one on the middle or sides if
     /// none is on the left or right alone; the lowest bands get them
     /// and the rest run as filters after. Allocates.
     pub fn linear_dynamic(rate: f32, ms: u32, slots: usize) -> Self {
-        Self::linear_moving(rate, ms, slots, 1)
-    }
-
-    /// The same, with two long filters for each of `slots` bands, so that
-    /// one that has moved part of its way is ten times nearer the band
-    /// set there: within 0.04 dB for a range of 12, where one filter is
-    /// within 0.6. About twice the cost of those bands, which a render has
-    /// the time for (`docs/eq.md`). Allocates.
-    pub fn linear_dynamic_near(rate: f32, ms: u32, slots: usize) -> Self {
-        Self::linear_moving(rate, ms, slots, 2)
-    }
-
-    fn linear_moving(rate: f32, ms: u32, slots: usize, each: usize) -> Self {
         let mut eq = Self::new(rate);
-        eq.linear = Some(Box::new(Linear::new(eq.rate, ms, slots, each)));
+        eq.linear = Some(Box::new(Linear::new(eq.rate, ms, slots)));
         eq
     }
 
@@ -4309,7 +4287,7 @@ mod tests {
         // two. How far, by range, for `docs/eq.md`: with one and with two,
         // bells and shelves and then a tilt.
         let rate = 48_000.0f32;
-        let furthest = |range: f32, make: fn(f32, u32, usize) -> Eq| {
+        let furthest = |range: f32| {
             let mut worst = [0.0f64; 2];
             for (shape, hz, q) in [
                 (Shape::Bell, 2000.0, 1.0),
@@ -4326,7 +4304,7 @@ mod tests {
                     ..band(shape, hz, 3.0, q, 12)
                 };
                 let other = band(Shape::LowShelf, 300.0, -4.0, 0.7, 12);
-                let mut eq = make(rate, 85, 1);
+                let mut eq = Eq::linear_dynamic(rate, 85, 1);
                 eq.set(0, &other);
                 eq.set(1, &b);
                 eq.settle();
@@ -4350,37 +4328,32 @@ mod tests {
             }
             worst
         };
-        for (range, one, two) in [
-            (6.0f32, 0.2, 0.01),
-            (-6.0, 0.2, 0.01),
-            (12.0, 0.65, 0.05),
-            (-12.0, 0.65, 0.05),
-            (24.0, 2.6, 0.3),
-            (-24.0, 2.6, 0.3),
+        for (range, most) in [
+            (6.0f32, 0.01),
+            (-6.0, 0.01),
+            (12.0, 0.05),
+            (-12.0, 0.05),
+            (24.0, 0.3),
+            (-24.0, 0.3),
         ] {
-            for (make, most) in [
-                (Eq::linear_dynamic as fn(f32, u32, usize) -> Eq, one),
-                (Eq::linear_dynamic_near, two),
-            ] {
-                let off = furthest(range, make);
-                println!("EQ linear band moving {range} dB: {off:.3?} dB from the band set there");
-                assert!(off.iter().all(|off| *off < most), "range {range}: {off:?}");
-            }
+            let off = furthest(range);
+            println!("EQ linear band moving {range} dB: {off:.3?} dB from the band set there");
+            assert!(off.iter().all(|off| *off < most), "range {range}: {off:?}");
         }
     }
 
     #[test]
-    fn a_band_with_two_long_filters_plays_as_the_band_it_has_moved_to() {
+    fn a_linear_band_plays_as_the_band_it_has_moved_to() {
         // A tone on the skirt of a bell that has moved part of its way,
         // on each part of the sound: out of the engine it is as loud as
-        // the bell set at that gain has it, no later than with one.
+        // the bell set at that gain has it, no later than with no such band.
         let rate = 48_000.0f64;
         for (place, right) in [
             (Place::Stereo, 0.5f32),
             (Place::Mid, 1.0),
             (Place::Side, -1.0),
         ] {
-            let mut eq = Eq::linear_dynamic_near(rate as f32, 85, 1);
+            let mut eq = Eq::linear_dynamic(rate as f32, 85, 1);
             assert_eq!(eq.latency(), Eq::linear(rate as f32, 85).latency());
             let set = EqDynamic {
                 threshold_db: -16.0,
