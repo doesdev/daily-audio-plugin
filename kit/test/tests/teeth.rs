@@ -1177,6 +1177,92 @@ fn louder_than_its_levels_ask_is_caught() {
     checks::output_is_finite::<Levelled<true>>();
 }
 
+// A plugin that does nothing but its two levels, `LATE` samples late:
+// eased by the kit, or gone wrong in one of the ways there are.
+#[derive(Clone, Copy, PartialEq)]
+enum Eased {
+    Together,
+    // Each in gain, from nought dB: what every plugin once did.
+    InGain,
+    // In decibels, and the output's told where it is before the sound
+    // has come through.
+    TooSoon,
+}
+
+const LATE: usize = 480;
+
+struct Pair<const F: u8> {
+    levels: kit_dsp::LevelPair,
+    apart: [kit_dsp::Smooth; 2],
+    waiting: [kit_dsp::Delay; 2],
+}
+
+fn eased(f: u8) -> Eased {
+    [Eased::Together, Eased::InGain, Eased::TooSoon][f as usize]
+}
+
+impl<const F: u8> Plugin for Pair<F> {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.pair", 310 + F as u32);
+    const PARAMS: &'static [Param] = &[kit::input_level(0), kit::output_level(1)];
+    const METERS: &'static [Param] = &[];
+
+    fn new() -> Self {
+        Self {
+            levels: kit_dsp::LevelPair::new(20.0, 48_000.0, 0),
+            apart: [kit_dsp::Smooth::new(1.0, 20.0, 48_000.0); 2],
+            waiting: std::array::from_fn(|_| kit_dsp::Delay::new(LATE + 1)),
+        }
+    }
+
+    fn latency(&self) -> u32 {
+        LATE as u32
+    }
+
+    fn prepare(&mut self, rate: f32, _max_block: usize) {
+        let late = match eased(F) {
+            Eased::TooSoon => 0,
+            _ => LATE,
+        };
+        self.levels = kit_dsp::LevelPair::new(20.0, rate, late);
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        let (input, output) = (block.value(0), block.value(1));
+        for i in 0..block.frames() {
+            let (gain_in, out) = match eased(F) {
+                Eased::InGain => (
+                    self.apart[0].next(kit::level::db_to_gain(input)),
+                    self.apart[1].next(kit::level::db_to_gain(output)),
+                ),
+                _ => self.levels.next(input, output),
+            };
+            for ch in 0..2 {
+                self.waiting[ch].write(block.input(ch)[i] * gain_in);
+                block.output(ch)[i] = self.waiting[ch].read(LATE as f32 + 1.0) * out;
+            }
+        }
+    }
+}
+
+#[test]
+fn levels_eased_together_pass() {
+    assert_eq!(checks::swells::<Pair<0>>().len(), 8);
+    checks::turning_one_level_up_and_the_other_down_never_swells::<Pair<0>>();
+}
+
+#[test]
+#[should_panic(expected = "input up, -50 dB, opened: 9.3 dB too loud")]
+fn levels_eased_apart_are_caught() {
+    checks::turning_one_level_up_and_the_other_down_never_swells::<Pair<1>>();
+}
+
+#[test]
+#[should_panic(expected = "output up, -50 dB, turned")]
+fn an_output_that_moves_before_its_sound_has_come_is_caught() {
+    checks::turning_one_level_up_and_the_other_down_never_swells::<Pair<2>>();
+}
+
 // The gain a plugin's settings may ask for is the kit's Input and
 // Output and nothing else: a setting of the plugin's own that makes
 // the sound twenty times over is still caught.

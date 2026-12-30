@@ -10,6 +10,14 @@ use std::sync::Arc;
 
 const RATE: f32 = 48_000.0;
 
+// How far over what it settles at a note may go while the levels move,
+// in dB. Eased as they should be, all but a few plugins measure nought;
+// one that hisses of itself or that answers a change in what it hears
+// is up to 0.45 over. Eased wrong, the least was 4.
+const SWELL_DB: f32 = 0.5;
+// How many settings between are looked at, 3 dB apart for most.
+const STEPS_THERE: usize = 8;
+
 // How a plugin is driven: an effect hears the signal, an instrument is
 // played the phrase (and hears the signal too, if it has an input).
 pub(crate) fn notes<P: Plugin>(rate: f32) -> Vec<Event> {
@@ -1023,6 +1031,102 @@ pub fn at_no_mix_it_gives_back_what_it_was_given<P: Plugin>() {
         left < 1e-6 && right < 1e-6,
         "at no mix the left is off by {left} and the right by {right}"
     );
+}
+
+// The most a 1 kHz note at `RATE` swings either side of its own middle
+// in any one cycle, on either side.
+fn swing(out: &[Vec<f32>]) -> f32 {
+    out.iter()
+        .flat_map(|x| x.chunks_exact(RATE as usize / 1000))
+        .map(|cycle| {
+            let (low, high) = cycle
+                .iter()
+                .fold((f32::MAX, f32::MIN), |(l, h), x| (l.min(*x), h.max(*x)));
+            (high - low) * 0.5
+        })
+        .fold(0.0, f32::max)
+}
+
+/// How far a steady note goes over what it settles at when a plugin's
+/// Input is turned up and its Output down by as much, or the other way
+/// about: what `turning_one_level_up_and_the_other_down_never_swells`
+/// judges, a row a case, in dB. Nothing for a plugin that has not both.
+///
+/// What it is held against is the same plugin set there from long
+/// before the note begins, over the whole of the note: a compressor
+/// that lets the front of a note by before it takes hold is allowed as
+/// much here. Turned while it plays, it goes by every setting between,
+/// and a core may make more of a sound at one of those than at either
+/// end, so it may be as loud as it is settled at any of them. How far
+/// a cycle swings is measured and not how high it stands: a valve let
+/// go takes a while to come back to where it rests, and the note is no
+/// louder for that.
+pub fn swells<P: Plugin>() -> Vec<(String, f32)> {
+    let (Some(gain_in), Some(output)) = (setting::<P>("gain_in"), setting::<P>("output")) else {
+        return Vec::new();
+    };
+    if P::INFO.audio_in == 0 {
+        return Vec::new();
+    }
+    let params = Spec::of::<P>().params;
+    let half = RATE as usize / 2;
+    let quiet = vec![vec![0.0; half]; 2];
+    let ways = [
+        (gain_in, output, "input up"),
+        (output, gain_in, "output up"),
+    ];
+    let cases = [0.003, 0.1].into_iter().flat_map(|l| ways.map(|w| (l, w)));
+    cases
+        .flat_map(|(level, (up, down, way))| {
+            let note = vec![signals::sine(RATE, 0.5, 1000.0, level); 2];
+            let far = params[up].plain(1.0).min(-params[down].plain(0.0));
+            let turn = |runner: &mut Runner<P>, by: f64| {
+                runner.params[up] = params[up].normalized(by);
+                runner.params[down] = params[down].normalized(-by);
+            };
+            let settled = |by: f64| {
+                let mut runner = Runner::<P>::new(RATE, 256);
+                turn(&mut runner, by);
+                runner.render(&quiet, half, 256);
+                swing(&runner.render(&note, half, 256))
+            };
+            let there = settled(far);
+            let on_the_way = (0..STEPS_THERE)
+                .map(|k| settled(far * k as f64 / STEPS_THERE as f64))
+                .fold(there, f32::max);
+
+            let mut runner = Runner::<P>::new(RATE, 256);
+            turn(&mut runner, far);
+            let opened = swing(&runner.render(&note, half, 256));
+
+            let mut runner = Runner::<P>::new(RATE, 256);
+            turn(&mut runner, 0.0);
+            runner.render(&note, half, 256);
+            turn(&mut runner, far);
+            let turned = swing(&runner.render(&note, half, 256));
+
+            let db = kit::level::gain_to_db;
+            let case = format!("{way}, {:.0} dB", db(level));
+            [
+                (format!("{case}, opened"), db(opened) - db(there)),
+                (format!("{case}, turned"), db(turned) - db(on_the_way)),
+            ]
+        })
+        .collect()
+}
+
+/// An effect whose Input is turned up and whose Output is turned down
+/// by as much never plays a steady note louder on the way than it does
+/// once it is there: not from the first sample after it is prepared,
+/// as a song or a render begins, nor when a preset or the two linked
+/// in the editor does it half way through (`kit_dsp::LevelPair`).
+pub fn turning_one_level_up_and_the_other_down_never_swells<P: Plugin>() {
+    let over: Vec<String> = swells::<P>()
+        .into_iter()
+        .filter(|(_, db)| *db > SWELL_DB)
+        .map(|(case, db)| format!("{case}: {db:.1} dB too loud"))
+        .collect();
+    assert!(over.is_empty(), "{}", over.join("\n"));
 }
 
 /// A plugin with the guard for bass on the sides and a render at its

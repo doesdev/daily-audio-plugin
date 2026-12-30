@@ -1291,13 +1291,15 @@
           "source": "https://www.fabfilter.com/help/saturn/using/knobs"
         }
       ],
-      "ours": "One knob of two rings, input inside and output outside. Linked, a drag moves both opposite ways by the same count of dB, so the valve is hit harder without the result getting louder; parted, each ring is its own, and linked again they go on from where they stand. Each ring is a slider to a keyboard and a reader, has the menu any value has, and turns purple alone while it is held. Under in one respect: the link is the editor's, so a host that automates input does not move output with it; next is to carry the link into the plugin for hosts that ask.",
+      "ours": "One knob of two rings, input inside and output outside. Linked, a drag moves both opposite ways by the same count of dB, so the valve is hit harder without the result getting louder; parted, each ring is its own, and linked again they go on from where they stand. Each ring is a slider to a keyboard and a reader, has the menu any value has, and turns purple alone while it is held. The two are eased as one, in decibels and as late as the sound is, so a preset or a drag that moves both is never louder on the way, nor is the start of a render (`kit_dsp::LevelPair`). Under in one respect: the link is the editor's, so a host that automates input does not move output with it; next is to carry the link into the plugin for hosts that ask.",
       "verdict": "meets",
       "looked": "2026-12-26",
       "proof": [
         "input and output are one knob, linked until parted",
         "linked, one level goes as far down as the other goes up",
-        "a ring fills from the top, by how far from rest"
+        "a ring fills from the top, by how far from rest",
+        "one_up_as_far_as_the_other_goes_down_is_as_loud_all_the_way",
+        "levels_eased_apart_are_caught"
       ]
     },
     {
