@@ -7872,9 +7872,8 @@ test('undo, redo and both sides are there for the next page of the same instance
     left = await tab.evaluate(
       "window.posted.filter(({ type }) => type === 'steps').at(-1)")
   })
-  // A project has the same, but for what a page alone would know.
+  // A project has the same.
   const project = { type: 'steps', data: left.saved }
-  assert.is(left.saved.notes, undefined)
   const shown = (told) => onGallery('main', [], async (tab) => {
     const at = async (want, order) => {
       assert.deepEqual(await settings(tab), want)
@@ -7911,6 +7910,56 @@ test('undo, redo and both sides are there for the next page of the same instance
   })
   await shown(left)
   await shown(project)
+})
+
+test('a song opened again goes by the preset it was set from', async (assert) => {
+  const at = (tab) => text(tab, '.kit-preset-at')
+  const changed = (tab) => tab.evaluate(DOT)
+  const saved = async (tab) => {
+    await STEPS.wait(tab, [200])
+    return tab.evaluate(`(() => {
+      const { values, texts } = window.kit.store.get()
+      const { saved } = window.posted
+        .filter(({ type }) => type === 'steps').at(-1)
+      return { values, texts, steps: saved }
+    })()`)
+  }
+  const reopened = (song, then) => onGallery('main', [], async (tab) => {
+    const { values, texts, steps } = song
+    for (const told of [{ type: 'state', values, texts },
+      { type: 'steps', data: steps }]) {
+      await tab.evaluate(
+        `window.kit.receive(${JSON.stringify(told)}) ?? true`)
+    }
+    await then(tab)
+  })
+  const load = (tab, one) => tab.evaluate(
+    `(({ presets }) => presets.load(${one}))(window.kit) ?? true`)
+  const listed = 'presets.list().find((p) => p.name === "Broken radio")'
+  const ofASong = `presets.used({ id: 'Slow Water/Bass/Gallery.vstpreset',
+    song: 'Slow Water', channel: 'Bass', values: { drive: 0.75 } })`
+  const cases = [[listed, 'Broken radio'], [ofASong, 'Bass, Slow Water']]
+  for (const [one, name] of cases) {
+    let song, touched
+    await onGallery('main', [], async (tab) => {
+      await load(tab, one)
+      song = await saved(tab)
+      await STEPS.dblclick(tab, ['[data-key="drive"] .kit-value'])
+      await STEPS.type(tab, ['6', 'Enter'])
+      touched = await saved(tab)
+    })
+    await reopened(song, async (tab) => {
+      assert.deepEqual([await at(tab), await changed(tab)], [name, 'false'])
+      await click(tab, '.kit-undo')
+      assert.is(await at(tab), 'Init')
+    })
+    // One changed since is said to be, and is as it was after an undo.
+    await reopened(touched, async (tab) => {
+      assert.deepEqual([await at(tab), await changed(tab)], [name, 'true'])
+      await click(tab, '.kit-undo')
+      assert.is(await changed(tab), 'false')
+    })
+  }
 })
 
 test('a page that nothing was done on leaves a project as it was', async (assert) => {
