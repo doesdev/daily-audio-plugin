@@ -1,5 +1,10 @@
 # Kit Room: what changed
 
+## 0.15.3 (2026-12-29)
+
+- Fixed: a room with a dot set to **Shelf** could, rarely, grow louder and louder instead of dying away, up to a dangerous level. It took a short shelf close beside longer dots, most often in a small room. If you have used a shelf since 0.13.0, take this version.
+- A few rooms with shelves rang on at some pitch for far longer than any dot asked. Those die away sooner now, so such a room can sound shorter than it did. Rooms with no shelf sound as they did.
+
 ## 0.15.2 (2026-12-29)
 
 - Your host can list the settings in groups, for automation and its own controls: each point of the decay has one of its own, and so has each band of the two equalisers. The VST3 gave one long list until now.
