@@ -113,8 +113,8 @@ pub use oversample::{Bend, FLOOR, Filters, Halved, MOST, Need, Oversampled, Reac
 pub use partials::{PartialShape, find_partials};
 pub use pitch::{Pitch, PitchRead};
 pub use reverb::{
-    DUCK_DB, Decay, LOWS_UNDER, MOST_WALLS, MakeWay, PREDELAY_MS, Point, Predelay, Reverb, Room,
-    Stands, Style, Way,
+    DUCK_DB, Decay, LOWS_UNDER, MOST_WALLS, MakeWay, NEAREST, PREDELAY_MS, Point, Predelay, Reverb,
+    Room, Stands, Style, Way,
 };
 pub use ringing::{RINGS, Ringing};
 pub use rub::{Ear, MOST_PARTIALS, RUB_BANDS, WORST, band_of, pair, roughness, roughness_by_band};
