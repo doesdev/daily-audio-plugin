@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-30
 
+- **A shelf or a tilt can be as steep as a cut:** `EqBand::steep`, to 96 dB an octave in sixes, with `kit::eq_steep` for one switch for all of an equaliser's. It is within 0.21 dB of the analog one to 20 kHz at 44.1 and 48 kHz at a gain of 12, wherever it is put to 18 kHz. The page switches it on where a slope past 12 is chosen for a shelf, setting any other that was held to the 12 it was, and says at the foot when one is held to 12, in every plugin with an equaliser.
 - **A linked setting moved alone does not now and then take the others with it.** Once in a great many times, on a busy machine, one taken aside and moved within the same few thousandths of a second had its move told to the rest. Every plugin has it with its next version.
 - **A bell can narrow with its gain:** `EqBand::narrowing`, with `kit::eq_narrows` for a switch a band, which the page has beside **Width** wherever a plugin does. Its Q is as set at 6 dB, half of that near nothing and 1.4 times it at 12.
 - **How finely what stands out is found is a choice:** `EqStands::at` with an `EqResolution`, half as long as it was, as it was, or twice, which tells notes half as far apart at twice the latency. `kit::eq_resolution` is the setting, and the page has it in the panel under the phase pill wherever a plugin does.

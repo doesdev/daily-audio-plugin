@@ -6909,6 +6909,46 @@ test('a 12 dB an octave shelf has a width of its own', async (assert) => {
   })
 })
 
+test('a shelf is as steep as is chosen, in one step, and one saved past 12 is held', async (assert) => {
+  const slope = '.kit-eq-values [data-key="eq1_slope"] .kit-chooser'
+  const says = '.kit-eq-comes'
+  const choose = async (tab, text) => {
+    await click(tab, slope)
+    await click(tab, { sel: '.kit-pop button', text })
+  }
+  const follows = (tab) => tab.evaluate(`find({
+    sel: '.kit-eq-foot .kit-option', text: 'Follows level'
+  })?.checkVisibility() ?? false`)
+  const both = (tab) => Promise.all(['eq1_slope', 'eq_steep', 'eq2_slope']
+    .map((key) => eqValue(tab, key)))
+  await onEq([], async (tab) => {
+    await STEPS.set(tab, ['eq1_shape', 2])
+    await STEPS.set(tab, ['eq1_slope', 3])
+    await STEPS.set(tab, ['eq2_shape', 1])
+    await STEPS.set(tab, ['eq2_slope', 5])
+    // As it was before there were steeper.
+    assert.is(await text(tab, says), 'Held at 12 dB/oct')
+    assert.true(await has(tab, '.kit-eq-values [data-key="eq1_shelf"]'))
+    assert.true(await follows(tab))
+    await choose(tab, '48 dB/oct')
+    assert.deepEqual(await both(tab), [7 / 15, 1, 1 / 15],
+      'the other held one is set to what it was')
+    assert.is(await text(tab, says), '')
+    assert.false(await has(tab, '.kit-eq-values [data-key="eq1_shelf"]'))
+    // It is many filters, and stays as it is set.
+    assert.false(await follows(tab))
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    await click(tab, '[aria-label^="Undo"]')
+    assert.deepEqual(await both(tab), [3 / 15, 0, 5 / 15])
+    // The arrows step past 12 as the list does.
+    await STEPS.set(tab, ['eq1_slope', 1])
+    await tab.evaluate(`document.querySelector('${slope}').focus()`)
+    await STEPS.key(tab, ['ArrowDown'])
+    assert.deepEqual(await both(tab), [2 / 15, 1, 1 / 15])
+  })
+})
+
 test('a band can go by what stands out in it, and says how late', async (assert) => {
   const pill = { sel: '.kit-eq-foot .kit-option', text: 'Stands out' }
   const shown = (tab, name) => tab.evaluate(`find({
