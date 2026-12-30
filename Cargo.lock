@@ -426,7 +426,7 @@ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
 name = "drip-feed"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2647,6 +2647,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0bb28d6e049a9766c3bd91a8326e6179f5b132dec87906bb97018ef7a2f3431a"
 dependencies = [
  "winnow 1.0.5",
+]
+
+[[package]]
+name = "trickle"
+version = "0.1.0"
+dependencies = [
+ "kit",
+ "kit-clap",
+ "kit-dsp",
+ "kit-test",
+ "kit-vst3",
+ "kit-webui",
 ]
 
 [[package]]

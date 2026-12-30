@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-30
 
+- **`kit_dsp::faucet`** is Shaw's dripping tap, a mass on a spring that water runs into, which lets drops go evenly with plenty of water and in threes, in pairs and never alike with less: `Faucet::step(flow(unrest), STEP)` gives the mass of a drop when one falls, and `mean_interval(unrest)` how long a drop takes on average, to hold it to a tempo. It was Drip Feed's, which sounds as it did to the sample. Trickle is the first to run it on the sound coming in.
 - **Match tone takes a file:** a sound dropped on the window of an equaliser that is the whole plugin, or chosen with **A file**, is read from end to end as what to sound like. There is nothing for a plugin to do. `pitchReader` and `heardWhole` in `tone.js` read any sound the page has by the rule the plugin reads what plays.
 - **A band that turns what stands out can take what is round it too:** `EqDynamic::spread`, in octaves, and `kit::eq_spreads` for its settings, one a band. A plugin with `kit::eq_stands` can take it by giving each band's to `spread`; the equaliser's page shows it by itself.
 - **Match tone can match the middle and the sides each by itself:** **Mid and side** on its sheet, for every equaliser that is the whole plugin. There is nothing for a plugin to do. `toneBandsOf` in `tone.js` shares one lot of bands between any number of sounds matched apart.
