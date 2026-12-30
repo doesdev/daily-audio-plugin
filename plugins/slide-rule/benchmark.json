@@ -46,7 +46,7 @@
     },
     "character": {
       "verdict": "under",
-      "note": "The house look. The circuit is a real unit's, read off a drawing made of one with its coils measured, and holds to that circuit worked out as sums to a fifth of a decibel from 30 Hz to 15 kHz, and to a third where it is cut by more than 20. Two of its twelve capacitors have no value on the drawing and are worked back. What the coils are wound on is inferred from what their wire resists. How each metal fills and drags is from its makers' figures, most of them recent, and no unit has been measured. Not modelled: the amplifier that made up the loss, the coils' own capacitance, and hum. Nobody has listened to it."
+      "note": "The house look. The circuit is a real unit's, read off a drawing made of one with its coils measured, and holds to that circuit worked out as sums to a fifth of a decibel from 30 Hz to 15 kHz, and to a third where it is cut by more than 20. Two of its twelve capacitors have no value on the drawing and are worked back. What the coils are wound on is inferred from what their wire resists. How each metal fills and drags is from its makers' figures, most of them recent, and no unit has been measured. Not modelled: the amplifier that made up the loss, the coils' own capacitance, and hum. The owner has heard a demo of it with its high coils full, and nobody has tried it in a host or beside a unit."
     },
     "presets": {
       "verdict": "under",

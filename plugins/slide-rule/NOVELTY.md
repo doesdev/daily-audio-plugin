@@ -34,5 +34,5 @@ Against the Fuse bundle, True 252 and Pulsar MP-EQ, by `docs/design.md`'s seven:
 - Comparing: undo, redo, A/B, Match, and a Mix that waits.
 - Explaining itself: every setting says what it does at the foot, and each part is named and says how full it is.
 - Fitting the screen: scales whole, three densities.
-- Character: the house look. No unit was measured, two parts are worked back, what the coils are wound on is inferred, and nobody has listened to it.
+- Character: the house look. No unit was measured, two parts are worked back, and what the coils are wound on is inferred. The owner has heard a demo of it with its high coils full, and nobody has tried it in a host or beside a unit.
 - Presets: eight. The older plugins ship more.
