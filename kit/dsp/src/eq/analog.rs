@@ -17,8 +17,8 @@
 //! milliseconds.
 
 use super::{
-    Coefs, EQ_Q_FLAT, EqBand, MOST_EQ_BANDS, MOST_FLAT, Place, SECTIONS, SLOPE_STEP, Shape,
-    THROUGH, TOP_HZ, WALL, analog_db, butterworth, flat_parts, section_at, sections,
+    Coefs, EQ_Q_FLAT, EqBand, MOST_EQ_BANDS, Place, Rungs, SECTIONS, SLOPE_STEP, Shape, THROUGH,
+    TOP_HZ, WALL, analog_db, between, butterworth, flat_whole, section_at, sections,
 };
 use std::f64::consts::PI;
 
@@ -46,39 +46,48 @@ fn shelf_6(root: f64, x: f64) -> f64 {
 }
 
 /// How far round, in radians, an analog circuit of the band's kind turns
-/// `hz`. `analog_power` is how much it does there.
-pub(super) fn analog_turn(band: &EqBand, hz: f64) -> f64 {
+/// `hz`, `rungs` being the band's own. `analog_power` is how much it does
+/// there.
+pub(super) fn analog_turn(band: &EqBand, rungs: &Rungs, hz: f64) -> f64 {
     let x = hz / band.hz as f64;
     let q = band.q as f64;
     let flat = EQ_Q_FLAT as f64;
     let root = 10f64.powf(band.gain_db as f64 / 40.0);
-    if let Some(order) = band.flatness() {
-        let (tops, unders) = (flat_parts(order, q, root), flat_parts(order, q, 1.0 / root));
-        let of = |parts: &[[f64; 2]; MOST_FLAT]| -> f64 {
-            parts[..order]
+    if let Some(slope) = band.flatness() {
+        // The steps are a lift's: a cut turns the other way.
+        let (lift, way) = match root < 1.0 {
+            true => (1.0 / root, -1.0),
+            false => (root, 1.0),
+        };
+        let (parts, count) = flat_whole(slope, q, lift, rungs);
+        let [top, under] = parts.map(|parts| -> f64 {
+            parts[..count]
                 .iter()
                 .map(|c| round([c[1], c[0], 1.0], x))
                 .sum()
-        };
-        return of(&tops) - of(&unders);
+        });
+        return way * (top - under);
     }
-    if let Some(order) = band.steepness() {
+    if let Some(slope) = band.steepness() {
         // A low shelf turns as the high one that takes it back does.
         let root = if band.shape == Shape::LowShelf {
             1.0 / root
         } else {
             root
         };
-        let share = root.powf(1.0 / order as f64);
-        let pairs: f64 = (0..order / 2)
+        let order = slope as f64 / SLOPE_STEP as f64;
+        let share = root.powf(1.0 / order);
+        let pairs: f64 = (0..between::pairs(order))
             .map(|pair| shelf(share * share, butterworth(order, pair), x))
             .sum();
-        return pairs
-            + if order % 2 == 1 {
-                shelf_6(share, x)
-            } else {
-                0.0
-            };
+        let odd = if order % 2.0 == 1.0 {
+            shelf_6(share, x)
+        } else {
+            0.0
+        };
+        // The steps are a lift's, and what undoes it turns the other way.
+        let way = if root < 1.0 { -1.0 } else { 1.0 };
+        return pairs + odd + way * rungs.turn(x);
     }
     match band.shape {
         Shape::Bell => over([1.0, root / q, 1.0], [1.0, 1.0 / (root * q), 1.0], x),
@@ -109,8 +118,9 @@ pub(super) fn analog_turn(band: &EqBand, hz: f64) -> f64 {
                 .sum()
         }
         Shape::LowCut | Shape::HighCut => {
-            let order = (band.slope / SLOPE_STEP) as usize;
-            let under: f64 = (0..order / 2)
+            let order = band.slope as f64 / SLOPE_STEP as f64;
+            let pairs = between::pairs(order);
+            let under: f64 = (0..pairs)
                 .map(|pair| {
                     let q = match pair {
                         0 => butterworth(order, 0) * q / flat,
@@ -119,12 +129,19 @@ pub(super) fn analog_turn(band: &EqBand, hz: f64) -> f64 {
                     round([1.0, 1.0 / q, 1.0], x)
                 })
                 .sum();
-            let odd = if order % 2 == 1 { x.atan() } else { 0.0 };
-            let top = match band.shape {
-                Shape::LowCut => 0.5 * PI * order as f64,
-                _ => 0.0,
-            };
-            top - under - odd
+            let odd = order % 2.0 == 1.0;
+            let over = if odd { x.atan() } else { 0.0 };
+            match band.shape {
+                // A high cut's with the pitches turned over.
+                Shape::LowCut => {
+                    let whole = pairs as f64 + if odd { 0.5 } else { 0.0 };
+                    let (rungs, zero) = rungs.low();
+                    // One of its zeros may be a little way up.
+                    let zero = zero.map_or(0.0, |zero| (x / zero).atan() - 0.5 * PI);
+                    PI * whole + zero - under - over + rungs.turn(x)
+                }
+                _ => rungs.turn(x) - under - over,
+            }
         }
         Shape::Notch => (if x > 1.0 { PI } else { 0.0 }) - round([1.0, 1.0 / q, 1.0], x),
         Shape::BandPass => 0.5 * PI - round([1.0, 1.0 / q, 1.0], x),
@@ -170,7 +187,7 @@ struct Off {
 }
 
 impl Off {
-    fn of(band: &EqBand, made: &[Coefs], w: f64, rate: f64) -> Self {
+    fn of(band: &EqBand, (made, rungs): (&[Coefs], &Rungs), w: f64, rate: f64) -> Self {
         let hz = w * rate / (2.0 * PI);
         let (size, turned) = made.iter().fold((1.0, 0.0), |(size, turned), c| {
             let (by, round) = section_at(c, w);
@@ -179,7 +196,7 @@ impl Off {
         Self {
             want: analog_db(band, hz),
             is: 20.0 * size.max(1e-15).log10(),
-            turn: analog_turn(band, hz) - turned,
+            turn: analog_turn(band, rungs, hz) - turned,
         }
     }
 
@@ -236,6 +253,7 @@ pub(super) struct AsAnalog {
     // is out by at each pitch.
     bands: [EqBand; MOST_EQ_BANDS],
     made: ([Coefs; SECTIONS], usize),
+    rungs: Rungs,
     offs: Vec<Off>,
     top: usize,
     // Left to left, right to left, left to right and right to right: what
@@ -351,6 +369,7 @@ impl AsAnalog {
             odd: table(rate, WAIT, |n, w| -2.0 * ((n + 1) as f64 * w).sin()),
             bands: [EqBand::default(); MOST_EQ_BANDS],
             made: ([THROUGH; SECTIONS], 0),
+            rungs: Rungs::NONE,
             offs: vec![Off::default(); MOST_EQ_BANDS * PITCHES],
             top: 0,
             wants: std::array::from_fn(|_| vec![(0.0, 0.0); PITCHES]),
@@ -409,6 +428,7 @@ impl AsAnalog {
             return self.look_at(n + 1);
         }
         self.made = sections(&band, self.rate);
+        self.rungs = Rungs::of(&band.held(self.rate));
         self.job = Job::Look(n, 0);
     }
 
@@ -424,7 +444,7 @@ impl AsAnalog {
                     let at = n * PITCHES + k;
                     let mut off = match made.is_empty() {
                         true => Off::default(),
-                        false => Off::of(&band, made, turn_of(k), self.rate),
+                        false => Off::of(&band, (made, &self.rungs), turn_of(k), self.rate),
                     };
                     // Whole turns are nothing to the sound, but part of one
                     // is where what is out is let go: from none at the
@@ -599,14 +619,11 @@ impl AsAnalog {
                 .filter(|band| band.on && !band.is_wall())
                 .fold(Off::default(), |all, band| {
                     let (made, count) = sections(&band, self.rate);
+                    let band = band.held(self.rate);
+                    let made = (&made[..count], &Rungs::of(&band));
                     match count {
                         0 => all,
-                        _ => all.and(&Off::of(
-                            &band.held(self.rate),
-                            &made[..count],
-                            w,
-                            self.rate,
-                        )),
+                        _ => all.and(&Off::of(&band, made, w, self.rate)),
                     }
                 });
         let (re, im) = off.right();

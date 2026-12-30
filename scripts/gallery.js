@@ -178,7 +178,7 @@ range(20, 'tube_bias', 'Bias', [-100, 100, 0], '%',
 // boards were drawn with: a low cut on the sides, two bells, a bell
 // in the middle that follows the level, and a high shelf.
 const EQ_START = [
-  { on: 1, shape: 3, hz: 45, slope: 3, place: 4 },
+  { on: 1, shape: 3, hz: 45, slope: 18, place: 4 },
   { on: 1, hz: 220, gain: -4, q: 1.4 },
   { on: 1, hz: 2400, gain: 6, q: 1.2 },
   { on: 1, hz: 6200, gain: 0, q: 3, place: 3, follows: 1, range: -9 },
@@ -220,8 +220,8 @@ const eqRows = (first, bands, set = 'eq') => Array.from({ length: bands }, (_, n
       { decimals: 1, step: 0.1, steps: 600 }),
     num(4, 'q', 'Width', [0.1, 40, 0.71], 'Q',
       { skew: 3, decimals: 2, step: 0.01, steps: 3990 }),
-    pick(5, 'slope', 'Slope', Array.from({ length: 16 }, (_, i) =>
-      `${(i + 1) * 6} dB/oct`), 1),
+    pick(5, 'slope', 'Slope', Array.from({ length: 91 }, (_, i) =>
+      `${i + 6} dB/oct`), 6),
     pick(6, 'place', 'Part', ['Both', 'Left', 'Right', 'Mid', 'Side']),
     pick(7, 'follows', 'Follows level', onOff),
     num(8, 'threshold', 'Threshold', [-80, 12, -30], 'dB', { decimals: 1 }),
@@ -582,7 +582,8 @@ const bandRows = (n) => [
   ranged(`eq${n}_hz`, `Band ${n}`, 10, 30000, 'Hz', { decimals: 0, skew: 4 }),
   ranged(`eq${n}_gain`, 'Gain', -30, 30, 'dB'),
   ranged(`eq${n}_q`, 'Width', 0.1, 40, 'Q', { skew: 3 }),
-  listed(`eq${n}_slope`, Array.from({ length: 16 }, (_, i) => `${6 * i + 6}`))
+  listed(`eq${n}_slope`,
+    Array.from({ length: 91 }, (_, i) => `${i + 6} dB/oct`))
 ]
 export const HEARD = {
   links: {
@@ -776,7 +777,7 @@ const DRIVE = '[data-key="drive"]'
 const EQ_SIZE = [960, 640]
 
 const KEY_BANDED = [
-  ['set', 'key1_shape', 3], ['set', 'key1_hz', 90], ['set', 'key1_slope', 15],
+  ['set', 'key1_shape', 3], ['set', 'key1_hz', 90], ['set', 'key1_slope', 90],
   ['set', 'key1_on', 1],
   ['set', 'key2_hz', 2600], ['set', 'key2_gain', 9], ['set', 'key2_q', 1.4],
   ['set', 'key2_on', 1]
@@ -1002,7 +1003,7 @@ export const SCENES = [
     size: EQ_SIZE,
     steps: [
       ['set', 'eq2_flat', 1],
-      ['set', 'eq2_slope', 15],
+      ['set', 'eq2_slope', 90],
       ['set', 'eq2_gain', -8],
       ['set', 'eq2_q', 0.9],
       ['click', '.kit-eq-round[aria-label="The band after"]'],

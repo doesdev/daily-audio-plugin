@@ -1,0 +1,195 @@
+//! Slopes between the sixes.
+//!
+//! A Butterworth cut is one over one and `x` to twice its order, and there
+//! is no reason but the filters it is made of for the order to be a whole
+//! number. At one that is not, some of what it is made of is as ever: a pair
+//! of poles for each two of the order, the nearest there are. What is left
+//! is half a pair at the most, one way or the other, and is no pole at any
+//! one pitch but spread over all of them past the corner, thinly. How much
+//! of it is under each pitch has a form of its own (`under`), so it can be
+//! said to a hair with a few poles and zeros in turn, each pair of them
+//! worth what is spread between two pitches and with its middle where that
+//! has its own: a ladder of small steps, as a straight tilt is.
+//!
+//! A shelf is two such cuts, one over the other a little apart in pitch, so
+//! what is left of it lies between the two and a little either side; and a
+//! flat bell is a shelf in another measure of pitch.
+
+use super::{EqBand, SLOPE_STEP, Shape};
+use std::f64::consts::PI;
+
+/// The most steps a slope has.
+const MOST_RUNGS: usize = 9;
+// How far down a cut's steps go, in dB. Past that it falls by the nearest
+// slope there is without them.
+const DOWN: f64 = 80.0;
+// The furthest apart two steps are, in e-folds of pitch. Twice as close
+// comes to half as far out, which is under a tenth of a dB as it is.
+const APART: f64 = 1.3;
+// The points and shares of a sum over a step (Gauss's, of eight).
+const POINTS: [(f64, f64); 4] = [
+    (0.183_434_642_495_650, 0.362_683_783_378_362),
+    (0.525_532_409_916_329, 0.313_706_645_877_887),
+    (0.796_666_477_413_627, 0.222_381_034_453_374),
+    (0.960_289_856_497_536, 0.101_228_536_290_376),
+];
+
+/// The steps of one slope, of a high cut or a high shelf that lifts, each
+/// pitch against the corner's: where each has its pole and where its zero.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Rungs {
+    steps: [[f64; 2]; MOST_RUNGS],
+    count: usize,
+}
+
+/// How many pairs of poles a slope of `order` sixes has. One of an odd
+/// number of them has a pole over.
+pub(super) fn pairs(order: f64) -> usize {
+    (0.5 * (order - 1.0)).ceil() as usize
+}
+
+// How much is left, in poles, or in zeros where there is a pair too many.
+fn left_of(order: f64) -> f64 {
+    order - 2.0 * pairs(order) as f64
+}
+
+// How many poles, less zeros, there are under a pitch of e to the `at`
+// against the corner's, of those that are in no pair. It is how far round
+// the inside of the cut's power has turned on that side of it, where a pole
+// is worth half a turn.
+fn under(at: f64, order: f64, left: f64) -> f64 {
+    let v = (2.0 * order * at).clamp(-300.0, 300.0).exp();
+    let (sin, cos) = (PI * left).sin_cos();
+    (v * sin).atan2(1.0 + v * cos) / PI
+}
+
+impl Rungs {
+    pub(super) const NONE: Self = Self {
+        steps: [[1.0; 2]; MOST_RUNGS],
+        count: 0,
+    };
+
+    // One for what `under` has between two pitches: worth as much, and as
+    // far along.
+    fn step(&mut self, from: f64, to: f64, under: impl Fn(f64) -> f64) {
+        let (middle, half) = (0.5 * (from + to), 0.5 * (to - from));
+        let (much, along) = POINTS
+            .iter()
+            .fold((0.0, 0.0), |(much, along), (at, share)| {
+                let (one, two) = (under(middle - at * half), under(middle + at * half));
+                (much + share * (one + two), along + share * at * (two - one))
+            });
+        // What is there, and how far past the middle it lies.
+        let worth = much * half;
+        if worth.abs() < 1e-9 || self.count == MOST_RUNGS {
+            return;
+        }
+        let at = middle + along / much * half;
+        self.steps[self.count] = [(at - 0.5 * worth).exp(), (at + 0.5 * worth).exp()];
+        self.count += 1;
+    }
+
+    fn cut(order: f64) -> Self {
+        let left = left_of(order);
+        let mut all = Self::NONE;
+        let under = |at: f64| under(at, order, left);
+        // From where there is something to where the cut is all the way down,
+        // in steps that are closest at the corner, where it turns.
+        let (from, to) = (
+            -(2.5 / order).min(1.5),
+            DOWN / (20.0 * order * std::f64::consts::LOG10_2) * std::f64::consts::LN_2,
+        );
+        let widths = |k: usize| match k {
+            0 => 3.0 / order,
+            _ => (7.5 / order).min(APART),
+        };
+        let mut ends = [0.0; MOST_RUNGS];
+        let mut count = 0;
+        while count + 1 < MOST_RUNGS && (count == 0 || ends[count - 1] < to - from) {
+            ends[count] = widths(count) + if count > 0 { ends[count - 1] } else { 0.0 };
+            count += 1;
+        }
+        let fit = (to - from) / ends[count - 1];
+        let mut last = from;
+        for end in &ends[..count] {
+            let next = from + end * fit;
+            all.step(last, next, under);
+            last = next;
+        }
+        // All that is spread past there is, from here, one of a whole pole's
+        // worth further up. Its other end is out of the way.
+        let far = to - 0.5 * left.abs().ln();
+        let ends = [far.exp(), (far + 3.0).exp()];
+        all.steps[all.count] = if left > 0.0 { ends } else { [ends[1], ends[0]] };
+        all.count += 1;
+        all
+    }
+
+    // A high shelf's, whose corners are each `half` from its pitch.
+    fn shelf(order: f64, half: f64) -> Self {
+        let left = left_of(order);
+        let mut all = Self::NONE;
+        let to = half + 2.5 / order;
+        let count = (2.0 * to / APART.min(5.0 / order))
+            .ceil()
+            .clamp(1.0, MOST_RUNGS as f64);
+        let wide = 2.0 * to / count;
+        for k in 0..count as usize {
+            let from = -to + wide * k as f64;
+            all.step(from, from + wide, |at| {
+                under(at - half, order, left) - under(at + half, order, left)
+            });
+        }
+        all
+    }
+
+    /// Those of a band as it is held, or none where its slope is one of the
+    /// sixes: of the cut a low cut is turned over, and of the lift a cut
+    /// undoes.
+    pub(super) fn of(band: &EqBand) -> Self {
+        let Some(order) = band.between() else {
+            return Self::NONE;
+        };
+        match band.shape {
+            Shape::LowCut | Shape::HighCut => Self::cut(order),
+            _ => {
+                let lift = band.gain_db.abs() as f64 / 20.0 * std::f64::consts::LN_10;
+                Self::shelf(order, 0.5 * lift / order)
+            }
+        }
+    }
+
+    /// Each step's pole and zero.
+    pub(super) fn iter(&self) -> impl Iterator<Item = [f64; 2]> + '_ {
+        self.steps[..self.count].iter().copied()
+    }
+
+    /// The same for a low cut, whose pitches are turned over, and where its
+    /// last step is a zero with no pole near it, that zero by itself. Its
+    /// pole would be all but at nothing, where a sound that has stopped goes
+    /// on for seconds, and what it lifts there is all under the cut: so it
+    /// is not a step but one of the zeros the cut has at nothing, put here.
+    pub(super) fn low(mut self) -> (Self, Option<f64>) {
+        for step in &mut self.steps[..self.count] {
+            *step = step.map(|at| 1.0 / at);
+        }
+        let last = self.steps[self.count.saturating_sub(1)];
+        if self.count == 0 || last[0] > last[1] {
+            return (self, None);
+        }
+        self.count -= 1;
+        (self, Some(last[1]))
+    }
+
+    /// How far round they turn what is `x` times the corner's pitch.
+    pub(super) fn turn(&self, x: f64) -> f64 {
+        self.iter()
+            .map(|[pole, zero]| (x / zero).atan() - (x / pole).atan())
+            .sum()
+    }
+}
+
+/// `slope` in sixes, where it is not a whole number of them.
+pub(super) fn order(slope: u32) -> Option<f64> {
+    (!slope.is_multiple_of(SLOPE_STEP)).then(|| slope as f64 / SLOPE_STEP as f64)
+}

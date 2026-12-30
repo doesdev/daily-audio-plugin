@@ -27,7 +27,7 @@ import {
   eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
   eqParts, EQ_PLACES,
   eqGoes, eqInBox, eqKeys, eqNote, eqPeaks, eqShifted, noteHz, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
-  choicesFor, themesFrom, lookFor, leftFrom
+  choicesFor, themesFrom, lookFor, leftFrom, helpFor, saidBy
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
 import { openScene, withSite, writeScene } from '../../scripts/shots.js'
@@ -75,6 +75,58 @@ test('a nudge is a step where they are few, else a fiftieth', (assert) => {
   assert.is(nudged(stepped, 0.5, -1, true), 0.49)
   assert.is(nudged(range, 0.5, 1), 0.52)
   assert.is(nudged(range, 0.5, 1, true), 0.502)
+})
+
+test('a list by round numbers stops at them, and Shift at any', (assert) => {
+  const slopes = { steps: 90, coarse: 6 }
+  const at = (plain) => (plain - 6) / 90
+  const cases = [
+    [24, 1, false, 30], [24, -1, false, 18], [27, 1, false, 30],
+    [27, -1, false, 24], [96, 1, false, 96], [6, -1, false, 6],
+    [24, 1, true, 25], [27, -1, true, 26]
+  ]
+  cases.forEach(([from, by, fine, want]) => assert.is(
+    nudged(slopes, at(from), by, fine), at(want), `${from} by ${by}`))
+  // 160 long: 3 pixels are under 2 dB, 12 are 6.75, 30 with Shift 1.7.
+  const dragging = (from, moves) => {
+    const drag = dragFrom(at(from), 0)
+    return moves.map(([to, fine]) =>
+      Math.round(snap(slopes, drag(slopes, to, fine)) * 90) + 6)
+  }
+  assert.deepEqual(dragging(24, [[3], [12], [21]]), [24, 30, 36])
+  // One between them stays until it is really moved, and Shift let go
+  // moves nothing.
+  assert.deepEqual(dragging(27, [[1], [2], [9]]), [27, 27, 30])
+  assert.deepEqual(dragging(24, [[30, true], [30], [31], [38]]),
+    [26, 26, 26, 30])
+})
+
+test('a long list of numbers is typed and told as a range is', (assert) => {
+  const row = {
+    kind: 'list',
+    steps: 90,
+    default: 6 / 90,
+    choices: Array.from({ length: 91 }, (_, i) => `${i + 6} dB/oct`)
+  }
+  const cases = [
+    ['27', 27], ['27 dB', 27], ['27 dB/oct', 27], ['27.4', 27], ['9,6', 10],
+    ['100', 96], ['1', 6], ['0', 6], ['-24', 6], ['steep', null], ['', null]
+  ]
+  cases.forEach(([text, want]) => {
+    const norm = parseValue(row, text)
+    assert.is(norm === null ? null : Math.round(norm * 90) + 6, want, text)
+  })
+  assert.is(helpFor(row), ' From 6 dB/oct to 96 dB/oct. Rests at 12 dB/oct.')
+})
+
+test('the slope of another equaliser is read as that one calls it', (assert) => {
+  const row = (choices) => ({ kind: 'list', key: 'eq1_slope', choices })
+  const sixteen = Array.from({ length: 16 }, (_, i) => `${6 * i + 6} dB/oct`)
+  const all = Array.from({ length: 91 }, (_, i) => `${i + 6} dB/oct`)
+  assert.is(saidBy(row(sixteen), 3 / 15), 24)
+  assert.is(saidBy(row(all), 18 / 90), 24)
+  assert.is(saidBy(row(all), 21 / 90), 27)
+  assert.is(saidBy({ ...row(['Bell', 'Tilt']), key: 'eq1_shape' }, 1), 1)
 })
 
 test('a value splits into the number drawn large and its unit', (assert) => {
@@ -1753,7 +1805,17 @@ test('the curve drawn is the analog one the engine is fitted to', (assert) => {
     [2, 3000, -9, 0.71, 48, 2400, -0.2884, undefined, false, true],
     [1, 200, 12, 0.71, 96, 210, 2.4144, undefined, false, true],
     [7, 1000, 5, 0.71, 18, 2000, 2.4190, undefined, false, true],
-    [2, 1000, 6, 0.71, 24, 1200, 4.0127]
+    [2, 1000, 6, 0.71, 24, 1200, 4.0127],
+    // Between the sixes: cuts, one that rings, shelves, and a flat bell on
+    // both sides of its middle.
+    [3, 1000, 0, Math.SQRT1_2, 9, 500, -9.5424],
+    [4, 1000, 0, Math.SQRT1_2, 27, 1100, -5.2607],
+    [4, 1000, 0, 2, 27, 1100, 1.9924],
+    [3, 1000, 0, 2, 27, 900, 1.4257],
+    [2, 1000, 6, 0.71, 9, 1200, 3.7722],
+    [1, 200, 12, 0.71, 29, 210, 4.7886, undefined, false, true],
+    [0, 1000, 6, 1, 16, 1500, 4.3121, undefined, true],
+    [0, 1000, 6, 1, 16, 600, 2.5076, undefined, true]
   ]
 
   cases.forEach(([
@@ -1872,11 +1934,12 @@ test('each shape shows the numbers it is set by', (assert) => {
   // Nor can a shelf steeper than 12, where it is one.
   assert.false(eqCanFollow({ shape: 1, slope: 18, steep: true }))
   assert.true(eqCanFollow({ shape: 1, slope: 18 }))
+  assert.false(eqCanFollow({ shape: 1, slope: 9 }))
 })
 
-test('a cut is any slope in sixes, a shelf 6 or 12, the rest 12', (assert) => {
+test('a cut is any slope to 96, a shelf 6 to 12, the rest 12', (assert) => {
   const cases = [
-    [3, 96, 96], [4, 200, 96], [3, 20, 18], [1, 48, 12], [7, 6, 6], [0, 48, 12],
+    [3, 96, 96], [4, 200, 96], [3, 20, 20], [1, 48, 12], [1, 9, 9], [3, 2, 6], [7, 6, 6], [0, 48, 12],
     [3, EQ_WALL, EQ_WALL], [1, EQ_WALL, 12], [7, EQ_STRAIGHT, EQ_STRAIGHT],
     [1, EQ_STRAIGHT, 6]
   ]
@@ -1884,9 +1947,9 @@ test('a cut is any slope in sixes, a shelf 6 or 12, the rest 12', (assert) => {
   cases.forEach(([shape, slope, want]) =>
     assert.is(eqSlope(shape, slope), want))
   // Or as steep as a cut, for one that is to be.
-  assert.deepEqual([6, 12, 48, 200, EQ_STRAIGHT]
+  assert.deepEqual([6, 12, 47, 200, EQ_STRAIGHT]
     .map((slope) => eqSlope(7, slope, false, true)),
-  [6, 12, 48, 96, EQ_STRAIGHT])
+  [6, 12, 47, 96, EQ_STRAIGHT])
 })
 
 test('a pitch and a gain have a place on the picture, and back', (assert) => {

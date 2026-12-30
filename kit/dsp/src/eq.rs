@@ -25,18 +25,23 @@ use crate::Svf;
 use std::f64::consts::PI;
 
 mod analog;
+mod between;
 mod linear;
 mod make_up;
 mod stands;
 use analog::AsAnalog;
+use between::Rungs;
 use linear::Linear;
 pub use make_up::EqMakeUp;
 pub use stands::{EqResolution, EqStands};
 
 /// The most bands an equaliser has.
 pub const MOST_EQ_BANDS: usize = 24;
-/// The steepest a cut falls, in dB an octave, and the step between
-/// one slope and the next.
+/// The steepest a cut falls, in dB an octave, and how much of that each
+/// pole of a filter is worth. A slope may be any whole number of dB from the
+/// one to the other. Those that are no number of sixes are a few filters
+/// more in a row, and within a tenth of a dB or two of what they are said to
+/// be where they are less than 20 dB down.
 pub const STEEPEST: u32 = 96;
 pub const SLOPE_STEP: u32 = 6;
 /// A cut's slope past all of those: a wall. Everything from under three
@@ -61,13 +66,13 @@ pub const EQ_SHAPED: u32 = u32::MAX - 2;
 /// A bell's slope where its top is flat: this and how steep its sides are,
 /// in dB an octave, of `EQ_FLAT_SLOPES`. It is as wide as the bell with its
 /// Q, half its gain at the same two pitches, and level between them. It is
-/// as many filters in a row as its slope has sixes and does not follow the
-/// level of the sound.
+/// as many filters in a row as its slope has sixes, and up to three more
+/// between two of them, and does not follow the level of the sound.
 pub const EQ_FLAT: u32 = u32::MAX - 128;
 /// The gentlest and the steepest sides a flat bell has.
 pub const EQ_FLAT_SLOPES: (u32, u32) = (12, 48);
-/// A shelf's or a tilt's slope past 12: this and how steep it is, in dB an
-/// octave, in sixes to `STEEPEST`. It is half its gain at its pitch, as
+/// A shelf's or a tilt's slope past 12, or between 6 and 12: this and how
+/// steep it is, in dB an octave, to `STEEPEST`. It is half its gain at its pitch, as
 /// every shelf is, and level sooner either side the steeper it is. It has
 /// no width of its own, is as many filters in a row as its slope has
 /// twelves, and does not follow the level of the sound.
@@ -82,8 +87,9 @@ pub const EQ_Q: (f32, f32) = (0.1, 40.0);
 /// octave and a third wide.
 pub const EQ_Q_FLAT: f32 = std::f32::consts::FRAC_1_SQRT_2;
 
-// A 96 dB an octave cut is eight sections of 12.
-const SECTIONS: usize = (STEEPEST / 12) as usize + 1;
+// A 96 dB an octave cut is eight sections of 12, and one to put it right;
+// one a little less steep has two more, for what is between the sixes.
+const SECTIONS: usize = (STEEPEST / 12) as usize + 3;
 // Over this many radians a sample a high cut has one section more,
 // to put right what it is out by round its corner, fitted at these
 // shares of the corner's pitch.
@@ -306,18 +312,21 @@ impl EqBand {
             Place::Side,
         ];
         let shape = SHAPES[which(1).min(SHAPES.len() - 1)];
-        let steps = (which(5) as u32 + 1) * SLOPE_STEP;
+        let slope = eq_slope(at(first + 5));
         Self {
             on: on(0) && !on(16),
             shape,
             hz: at(first + 2),
             gain_db: at(first + 3).clamp(-EQ_GAIN, EQ_GAIN),
             q: at(first + 4).clamp(EQ_Q.0, EQ_Q.1),
-            // A shelf or a tilt is 6 or 12 dB an octave and no more. A
+            // A shelf or a tilt is 6 to 12 dB an octave and no more. A
             // bell has no slope until it is made `flat`.
             slope: match shape {
-                Shape::LowCut | Shape::HighCut | Shape::Bell => steps.min(STEEPEST),
-                _ => steps.min(2 * SLOPE_STEP),
+                Shape::LowShelf | Shape::HighShelf | Shape::Tilt if (7..12).contains(&slope) => {
+                    EQ_STEEP + slope
+                }
+                Shape::LowCut | Shape::HighCut | Shape::Bell => slope,
+                _ => slope.min(2 * SLOPE_STEP),
             },
             place: PLACES[which(6).min(PLACES.len() - 1)],
             dynamic: on(7).then(|| EqDynamic {
@@ -338,6 +347,12 @@ impl EqBand {
             }),
         }
     }
+}
+
+/// The slope a band's setting for it says (`kit::EQ_SLOPES`), in dB an
+/// octave.
+pub fn eq_slope(setting: f32) -> u32 {
+    (setting.round().max(0.0) as u32 + SLOPE_STEP).min(STEEPEST)
 }
 
 impl Default for EqBand {
@@ -419,14 +434,14 @@ impl EqBand {
     }
 
     /// The band as steep as `slope`, in dB an octave, where that is more
-    /// than 12 and it is a shelf or a tilt: a setting of its own, since a
+    /// than 12, or between 6 and it, and it is a shelf or a tilt: a setting of its own, since a
     /// shelf was held to 12 before there were steeper. It goes after
     /// `with`, whose width a steep one has not, and a straight line stays
     /// one.
     pub fn steep(self, slope: Option<u32>) -> Self {
         let leans = matches!(self.shape, Shape::LowShelf | Shape::HighShelf | Shape::Tilt);
         match slope {
-            Some(slope) if slope > 12 && leans && !self.is_straight() => Self {
+            Some(slope) if slope > 6 && slope != 12 && leans && !self.is_straight() => Self {
                 slope: EQ_STEEP + slope.min(STEEPEST),
                 ..self
             },
@@ -444,19 +459,30 @@ impl EqBand {
         self.slope == EQ_STRAIGHT && self.shape == Shape::Tilt
     }
 
-    // How many sixes a flat bell's sides are, or none for any other band.
-    fn flatness(&self) -> Option<usize> {
+    // How many dB an octave a flat bell's sides are, or none for any other
+    // band.
+    fn flatness(&self) -> Option<u32> {
         let steep = self.slope.checked_sub(EQ_FLAT)?;
         let flat = self.shape == Shape::Bell && steep <= EQ_FLAT_SLOPES.1;
-        flat.then(|| (steep.max(EQ_FLAT_SLOPES.0) / SLOPE_STEP) as usize)
+        flat.then(|| steep.max(EQ_FLAT_SLOPES.0))
     }
 
-    // How many sixes a steep shelf or tilt is, or none for any other band.
-    fn steepness(&self) -> Option<usize> {
+    // How many a steep shelf or tilt is, or none for any other band.
+    fn steepness(&self) -> Option<u32> {
         let slope = self.slope.checked_sub(EQ_STEEP)?;
         let steep = matches!(self.shape, Shape::LowShelf | Shape::HighShelf | Shape::Tilt)
-            && (3 * SLOPE_STEP..=STEEPEST).contains(&slope);
-        steep.then_some((slope / SLOPE_STEP) as usize)
+            && (SLOPE_STEP + 1..=STEEPEST).contains(&slope)
+            && slope != 12;
+        steep.then_some(slope)
+    }
+
+    // Its slope in sixes, where that is not a whole number of them.
+    fn between(&self) -> Option<f64> {
+        let slope = match self.shape {
+            Shape::LowCut | Shape::HighCut if !self.is_wall() => Some(self.slope),
+            _ => self.flatness().or(self.steepness()),
+        };
+        between::order(slope?)
     }
 
     fn is_shaped(&self) -> bool {
@@ -478,7 +504,7 @@ impl EqBand {
                 self.q = self.q.clamp(EQ_SHELF_Q.0, EQ_SHELF_Q.1);
                 EQ_SHAPED
             }
-            Shape::LowCut | Shape::HighCut => sixes.min(STEEPEST),
+            Shape::LowCut | Shape::HighCut => self.slope.clamp(SLOPE_STEP, STEEPEST),
             _ if self.steepness().is_some() => self.slope,
             Shape::LowShelf | Shape::HighShelf | Shape::Tilt => sixes.min(12),
             _ if self.flatness().is_some() => self.slope,
@@ -511,6 +537,19 @@ impl Fitted {
         Self {
             b: [1.0 / b0, self.a[0] / b0, self.a[1] / b0],
             a: [self.b[1] / b0, self.b[2] / b0],
+        }
+    }
+
+    // Two of the first order as one of the second.
+    fn then(self, next: Self) -> Self {
+        let (one, two) = (self, next);
+        Self {
+            b: [
+                one.b[0] * two.b[0],
+                one.b[0] * two.b[1] + one.b[1] * two.b[0],
+                one.b[1] * two.b[1],
+            ],
+            a: [one.a[0] + two.a[0], one.a[0] * two.a[0]],
         }
     }
 
@@ -639,15 +678,87 @@ fn high_cut(w: f64, q: f64) -> Fitted {
     }
 }
 
-// A low cut section: nothing at the bottom, right at its corner.
-fn low_cut(w: f64, q: f64) -> Fitted {
+// Over this many radians a sample (1.4 kHz at 44.1 kHz) a low cut is
+// fitted at more than its corner; under it that is exact.
+const LOW_CUT_MEND: f64 = 0.2;
+
+// A low cut section: nothing at the bottom, right at its corner. Low down
+// its poles are where the analog ones ring, and nothing more is needed.
+// Higher that leaves it a dB or two out all the way down its slope, so
+// `rises` is for one that rises from the bottom as its analog self does as
+// well, and is right at one pitch more: all of its zeros are at the bottom,
+// so it is its poles that are found, from the power that comes to what is
+// asked. No one pitch will do for every width, so a few are tried, and the
+// nearest is kept.
+fn low_cut(w: f64, q: f64, rises: bool) -> Fitted {
     let a = poles(w, q);
     let (p, pa) = (phi(w), powers(a));
     let b0 = dot(pa, p).max(0.0).sqrt() * q / (4.0 * p[1]);
-    Fitted {
+    let rings = Fitted {
         b: [b0, -2.0 * b0, b0],
         a,
+    };
+    if !rises {
+        return rings;
     }
+    // One over what is asked, as the poles have it to be.
+    let under =
+        |x: f64, p: &[f64; 3]| p[1].powi(2) * ((1.0 - x * x).powi(2) + (x / q).powi(2)) / x.powi(4);
+    let bottom = w.powi(4) / 16.0;
+    let at_corner = under(1.0, &p) - bottom * p[0];
+    let through = |x: f64| {
+        let r = phi(x * w);
+        let there = under(x, &r) - bottom * r[0];
+        let det = p[1] * r[2] - p[2] * r[1];
+        let power = [
+            bottom,
+            (at_corner * r[2] - p[2] * there) / det,
+            (p[1] * there - at_corner * r[1]) / det,
+        ];
+        let half = 0.5 * (power[0].sqrt() + power[1].max(0.0).sqrt());
+        // One that is the power of no filter at some pitch is no use.
+        (power[1] > 0.0 && half * half + power[2] > 0.0).then(|| {
+            let a = numerator(power);
+            let b0 = 0.25 / a[0];
+            Fitted {
+                b: [b0, -2.0 * b0, b0],
+                a: [a[1] / a[0], a[2] / a[0]],
+            }
+        })
+    };
+    let top = 0.95 * PI / w;
+    let wide = (0.5 / q).min(0.6);
+    let worst = |fit: &Fitted| {
+        [
+            0.25,
+            0.5,
+            0.75,
+            1.0 - wide,
+            1.0 - 0.4 * wide,
+            1.0 + 0.4 * wide,
+            1.0 + wide,
+            1.5,
+        ]
+        .into_iter()
+        .map(|x| {
+            let x = f64::min(x, top);
+            let p = phi(x * w);
+            let is = 16.0 * fit.b[0].powi(2) * under(x, &p) / dot(powers(fit.a), p);
+            is.ln().abs()
+        })
+        .fold(0.0, |all: f64, one| match one.is_finite() {
+            true => all.max(one),
+            false => f64::INFINITY,
+        })
+    };
+    [1.5, 1.0 + wide, 1.0 - wide]
+        .into_iter()
+        .filter_map(|x| through(x.min(top)))
+        .map(|fit| (worst(&fit), fit))
+        .fold((worst(&rings), rings), |best, one| {
+            if one.0 < best.0 { one } else { best }
+        })
+        .1
 }
 
 // A band pass: nothing at the bottom, all of it at its pitch, and
@@ -876,15 +987,7 @@ fn straight(rate: f64, gain_db: f64, level: (f64, f64)) -> [Coefs; STAIRS] {
         first(2.0 * PI * middle / rate, of)
     };
     let mut made: [Coefs; STAIRS] = std::array::from_fn(|k| {
-        let (one, two) = (step(2 * k), step(2 * k + 1));
-        let both = Fitted {
-            b: [
-                one.b[0] * two.b[0],
-                one.b[0] * two.b[1] + one.b[1] * two.b[0],
-                one.b[1] * two.b[1],
-            ],
-            a: [one.a[0] + two.a[0], one.a[0] * two.a[0]],
-        };
+        let both = step(2 * k).then(step(2 * k + 1));
         match gain_db < 0.0 {
             true => both.inverse(),
             false => both,
@@ -898,10 +1001,8 @@ fn straight(rate: f64, gain_db: f64, level: (f64, f64)) -> [Coefs; STAIRS] {
     made
 }
 
-// The most sections a flat bell is, and one second order top or bottom
-// as an analog circuit has it, s squared and then these: how much of s,
-// and how much without.
-const MOST_FLAT: usize = (EQ_FLAT_SLOPES.1 / SLOPE_STEP) as usize;
+// One second order top or bottom as an analog circuit has it, s squared and
+// then these: how much of s, and how much without.
 type Analog = [f64; 2];
 
 // A flat bell is a bell in another measure. With `v` as `q` times the
@@ -914,11 +1015,11 @@ type Analog = [f64; 2];
 // These are the parts of the top or the bottom of it, `r` being `root` or
 // one over it: roots spread round half a circle in `v`, as a Butterworth
 // filter's are, each of which is two in pitch, one either side.
-fn flat_parts(order: usize, q: f64, r: f64) -> [Analog; MOST_FLAT] {
-    let far = r.powf(1.0 / order as f64) / q;
-    let mut out = [[far, 1.0]; MOST_FLAT];
-    for pair in 0..order / 2 {
-        let turn = PI * (0.5 + (2 * pair + 1) as f64 / (2 * order) as f64);
+fn flat_parts(order: f64, q: f64, r: f64) -> [Analog; SECTIONS] {
+    let far = r.powf(1.0 / order) / q;
+    let mut out = [[far, 1.0]; SECTIONS];
+    for pair in 0..between::pairs(order) {
+        let turn = PI * (0.5 + (2 * pair + 1) as f64 / (2.0 * order));
         // Half the root, and the root of its square less one.
         let (re, im) = (0.5 * far * turn.cos(), 0.5 * far * turn.sin());
         let (a, b) = (re * re - im * im - 1.0, 2.0 * re * im);
@@ -933,6 +1034,23 @@ fn flat_parts(order: usize, q: f64, r: f64) -> [Analog; MOST_FLAT] {
         out[2 * pair..2 * pair + 2].copy_from_slice(&two);
     }
     out
+}
+
+// All the tops and the bottoms of one `slope` dB an octave, and how many. A
+// step of what is between the sixes is a root with no turn to it.
+fn flat_whole(slope: u32, q: f64, root: f64, rungs: &Rungs) -> ([[Analog; SECTIONS]; 2], usize) {
+    let order = slope as f64 / SLOPE_STEP as f64;
+    let mut parts = [root, 1.0 / root].map(|r| flat_parts(order, q, r));
+    if between::order(slope).is_none() {
+        return (parts, order as usize);
+    }
+    let mut count = 2 * between::pairs(order);
+    // They are a shelf's, and a bell is all there where a shelf is not.
+    for [pole, zero] in rungs.iter() {
+        (parts[0][count], parts[1][count]) = ([pole / q, 1.0], [zero / q, 1.0]);
+        count += 1;
+    }
+    (parts, count)
 }
 
 // The power of one over another at `x` times the band's pitch.
@@ -1031,11 +1149,14 @@ fn flat_section(w: f64, top: &Analog, under: &Analog, rate: f64) -> Fitted {
 
 // A flat bell's sections, as a lift: turned over for a cut, so that a cut
 // is exactly what undoes it.
-fn flat_bell(w: f64, lift: f64, q: f64, order: usize, cut: bool, rate: f64) -> [Coefs; MOST_FLAT] {
-    let root = lift.sqrt();
-    let (tops, unders) = (flat_parts(order, q, root), flat_parts(order, q, 1.0 / root));
-    std::array::from_fn(|k| {
+fn flat_bell(w: f64, lift: f64, band: &EqBand, rate: f64) -> ([Coefs; SECTIONS], usize) {
+    let (slope, cut) = (band.flatness().unwrap_or(0), band.gain_db < 0.0);
+    let ([tops, unders], count) = flat_whole(slope, band.q as f64, lift.sqrt(), &Rungs::of(band));
+    let made = std::array::from_fn(|k| {
         let (top, under) = (&tops[k], &unders[k]);
+        if k >= count {
+            return THROUGH;
+        }
         let at = w * under[1].sqrt();
         if at >= FLAT_LOW {
             let fit = flat_section(w, top, under, rate);
@@ -1051,7 +1172,8 @@ fn flat_bell(w: f64, lift: f64, q: f64, order: usize, cut: bool, rate: f64) -> [
             top[0] / ring - k,
             top[1] / under[1] - 1.0,
         ]
-    })
+    });
+    (made, count)
 }
 
 // ---- each shape the usual way, for the lowest pitches
@@ -1064,8 +1186,73 @@ fn plain(w: f64, q: f64, mix: [f64; 3]) -> Coefs {
 
 // The Q of each pair of poles of a Butterworth cut of `order`, the
 // sharpest first.
-fn butterworth(order: usize, pair: usize) -> f64 {
-    1.0 / (2.0 * ((2 * pair + 1) as f64 * PI / (2 * order) as f64).sin())
+fn butterworth(order: f64, pair: usize) -> f64 {
+    1.0 / (2.0 * ((2 * pair + 1) as f64 * PI / (2.0 * order)).sin())
+}
+
+// A low cut's section at `w` with one of its two zeros at `zero` times its
+// pitch and not at nothing, as loud at the pitch as an analog one is. What
+// it was gives how much of it is high, and what it now has of its band
+// output is that one zero.
+fn with_zero(low_cut: Coefs, w: f64, zero: f64) -> Coefs {
+    let [g, k, up, ..] = low_cut;
+    let t = (0.5 * w).tan();
+    let made = |z: f64| [g, k, up, up * (z - k), -up];
+    // As far up from its corner as the zero is.
+    let c = made(zero * t / g);
+    let by = (1.0 + zero * zero) * power_at(&low_cut, t) / power_at(&c, t);
+    let by = by.sqrt();
+    [g, k, c[2] * by, c[3] * by, c[4] * by]
+}
+
+// The steps between two sixes as sections after the `count` there are, two
+// to each: of a high cut or a high shelf that lifts at `w`, or of a `low`
+// cut, or `undone`, what takes a shelf back.
+fn add_rungs(
+    out: &mut [Coefs; SECTIONS],
+    count: usize,
+    (w, rungs): (f64, &Rungs),
+    (low, undone): (bool, bool),
+) -> usize {
+    let mut steps = rungs.iter();
+    // Whole at the end that is kept.
+    let one = |[pole, zero]: [f64; 2]| {
+        let middle = (w * (pole * zero).sqrt()).min(0.5 * PI);
+        let up = if low { 1.0 } else { (pole / zero).powi(2) };
+        let of = |x: f64| {
+            let x = (x * middle / w).powi(2);
+            up * (x + zero * zero) / (x + pole * pole)
+        };
+        first(middle, of)
+    };
+    let mut count = count;
+    while let Some(step) = steps.next() {
+        let next = steps.next();
+        let two = [step, next.unwrap_or([step[0]; 2])];
+        out[count] = match two.iter().flatten().all(|at| w * at < FLAT_LOW) {
+            true => {
+                let [[p1, z1], [p2, z2]] = match undone {
+                    true => two.map(|[pole, zero]| [zero, pole]),
+                    false => two,
+                };
+                let ring = (p1 * p2).sqrt();
+                let up = if low { 1.0 } else { p1 * p2 / (z1 * z2) };
+                let k = (p1 + p2) / ring;
+                let mix = [1.0, (z1 + z2) / ring - k, z1 * z2 / (p1 * p2) - 1.0];
+                let mix = mix.map(|by| by * up);
+                [(0.5 * w * ring).tan(), k, mix[0], mix[1], mix[2]]
+            }
+            false => {
+                let fit = match next {
+                    Some(next) => one(step).then(one(next)),
+                    None => one(step),
+                };
+                if undone { fit.inverse() } else { fit }.svf()
+            }
+        };
+        count += 1;
+    }
+    count
 }
 
 // A wall, as six pairs of poles each with a pair of zeros past the
@@ -1106,22 +1293,25 @@ fn wall(w: f64, low: bool) -> [Coefs; WALL.len()] {
     })
 }
 
-// The most sections a steep shelf is.
-const MOST_STEEP: usize = (STEEPEST / 12) as usize;
-
 // A steep high shelf `lift` times up, or turned over for a cut. As a power
 // it is a Butterworth filter's: one and `root` squared times the pitch to
 // twice the `order`, over one and the same over `root` squared. That is so
 // many 12 dB an octave shelves at the same pitch, each with an even share
 // of the gain and a bend as wide as one of the filter's pairs of poles,
-// and where the order is odd one of 6 as well with half a share.
-fn steep_shelf(w: f64, lift: f64, order: usize, cut: bool) -> [Coefs; MOST_STEEP] {
-    let share = lift.powf(2.0 / order as f64);
-    std::array::from_fn(|pair| {
-        if pair >= order.div_ceil(2) {
+// and where the order is odd one of 6 as well with half a share. Between
+// two orders what is left over is in steps (`between`).
+fn steep_shelf(w: f64, lift: f64, band: &EqBand, cut: bool) -> ([Coefs; SECTIONS], usize) {
+    let slope = band.steepness().unwrap_or(0);
+    let order = slope as f64 / SLOPE_STEP as f64;
+    let share = lift.powf(2.0 / order);
+    let pairs = between::pairs(order);
+    let whole = between::order(slope).is_none();
+    let count = pairs + usize::from(whole && slope / SLOPE_STEP % 2 == 1);
+    let mut made = std::array::from_fn(|pair| {
+        if pair >= count {
             return THROUGH;
         }
-        let odd = pair == order / 2;
+        let odd = pair == pairs;
         let q = if odd { 1.0 } else { butterworth(order, pair) };
         if !odd && w < SHAPED_LOW {
             let gain = if cut { 1.0 / share } else { share };
@@ -1129,10 +1319,12 @@ fn steep_shelf(w: f64, lift: f64, order: usize, cut: bool) -> [Coefs; MOST_STEEP
         }
         let fit = match odd {
             true => high_shelf_6(w, share.sqrt()),
-            false => shaped_shelf(w, share, q, order.div_ceil(2) + 1),
+            false => shaped_shelf(w, share, q, count + 1),
         };
         if cut { fit.inverse() } else { fit }.svf()
-    })
+    });
+    let count = add_rungs(&mut made, count, (w, &Rungs::of(band)), (false, cut));
+    (made, count)
 }
 
 // A 12 dB an octave high shelf `root` squared times up, made the usual way.
@@ -1141,6 +1333,49 @@ fn low_made_shelf(w: f64, q: f64, root: f64) -> Coefs {
     let mut c = plain(w, q, mix);
     c[0] *= root.sqrt();
     c
+}
+
+// A cut that is no wall as its sections, and how many: the first `rising` of
+// a low one's pairs are as `low_cut` has those that rise.
+fn plain_cut(band: &EqBand, w: f64, rising: usize) -> ([Coefs; SECTIONS], usize) {
+    let mut out = [THROUGH; SECTIONS];
+    let order = band.slope as f64 / SLOPE_STEP as f64;
+    let low = band.shape == Shape::LowCut;
+    let pairs = between::pairs(order);
+    for (pair, section) in out.iter_mut().enumerate().take(pairs) {
+        // The sharpest pair is the one that rings at the
+        // corner, and the one Q is the handle of.
+        let q = match pair {
+            0 => butterworth(order, 0) * band.q as f64 / EQ_Q_FLAT as f64,
+            _ => butterworth(order, pair),
+        };
+        *section = match (w < LOW, low) {
+            (true, true) => plain(w, q, [1.0, -1.0 / q, -1.0]),
+            (true, false) => plain(w, q, [0.0, 0.0, 1.0]),
+            (false, true) => low_cut(w, q, pair < rising).svf(),
+            (false, false) => high_cut(w, q).svf(),
+        };
+    }
+    if band.between().is_none() {
+        if order % 2.0 == 1.0 {
+            out[pairs] = match low {
+                true => low_cut_6(w),
+                false => first(w, |x| 1.0 / (1.0 + x * x)),
+            }
+            .svf();
+        }
+        return (out, pairs + (order % 2.0) as usize);
+    }
+    let mut rungs = Rungs::of(band);
+    if low {
+        let zero;
+        (rungs, zero) = rungs.low();
+        if let Some(zero) = zero {
+            out[0] = with_zero(out[0], w, zero);
+        }
+    }
+    let count = add_rungs(&mut out, pairs, (w, &rungs), (low, false));
+    (out, count)
 }
 
 // The sections a band is, and how many.
@@ -1176,19 +1411,16 @@ fn sections(band: &EqBand, rate: f64) -> ([Coefs; SECTIONS], usize) {
     let count = match band.shape {
         Shape::Bell | Shape::LowShelf | Shape::HighShelf | Shape::Tilt if level => 0,
         Shape::Bell if band.flatness().is_some() => {
-            let order = band.flatness().unwrap_or(0);
-            let made = flat_bell(w, lift, q, order, cut, rate);
-            out[..order].copy_from_slice(&made[..order]);
-            order
+            let count;
+            (out, count) = flat_bell(w, lift, &band, rate);
+            count
         }
         // A low shelf is a high one the other way up and lifted whole, and
         // a tilt one with the whole brought down by half.
         Shape::LowShelf | Shape::HighShelf | Shape::Tilt if band.steepness().is_some() => {
-            let order = band.steepness().unwrap_or(0);
-            let count = order.div_ceil(2);
             let low = band.shape == Shape::LowShelf;
-            let made = steep_shelf(w, lift, order, cut != low);
-            out[..count].copy_from_slice(&made[..count]);
+            let count;
+            (out, count) = steep_shelf(w, lift, &band, cut != low);
             let whole = match band.shape {
                 Shape::LowShelf => gain,
                 Shape::Tilt => 1.0 / root,
@@ -1253,32 +1485,37 @@ fn sections(band: &EqBand, rate: f64) -> ([Coefs; SECTIONS], usize) {
             made.len()
         }
         Shape::LowCut | Shape::HighCut => {
-            let order = (band.slope / SLOPE_STEP) as usize;
             let low = band.shape == Shape::LowCut;
-            let pairs = order / 2;
-            for (pair, section) in out.iter_mut().enumerate().take(pairs) {
-                // The sharpest pair is the one that rings at the
-                // corner, and the one Q is the handle of.
-                let q = match pair {
-                    0 => butterworth(order, 0) * q / EQ_Q_FLAT as f64,
-                    _ => butterworth(order, pair),
+            let mut count;
+            (out, count) = plain_cut(&band, w, 0);
+            if low && band.slope > SLOPE_STEP && w >= LOW_CUT_MEND {
+                // The sections of a steep one are out by turns, one way and
+                // the other, and come to less than any alone. So which way
+                // they are made, all of them or the one its Q is for, is by
+                // what they come to up to the corner, where it is not too
+                // far down to hear: nothing after them puts that right.
+                let off = |made: &[Coefs]| {
+                    [0.12, 0.25, 0.4, 0.6, 0.8, 0.9, 1.0]
+                        .map(|x| {
+                            let t = (0.5 * x * w).tan();
+                            let is: f64 = made.iter().map(|c| power_at(c, t)).product();
+                            let asked = analog_db(&band, x * band.hz as f64);
+                            let heard = ((asked + 60.0) / 20.0).clamp(0.0, 1.0);
+                            (10.0 * is.max(1e-30).log10() - asked).abs() * heard
+                        })
+                        .into_iter()
+                        .fold(0.0, f64::max)
                 };
-                *section = match (w < LOW, low) {
-                    (true, true) => plain(w, q, [1.0, -1.0 / q, -1.0]),
-                    (true, false) => plain(w, q, [0.0, 0.0, 1.0]),
-                    (false, true) => low_cut(w, q).svf(),
-                    (false, false) => high_cut(w, q).svf(),
-                };
-            }
-            if order % 2 == 1 {
-                out[pairs] = match low {
-                    true => low_cut_6(w),
-                    false => first(w, |x| 1.0 / (1.0 + x * x)),
+                let mut least = off(&out[..count]);
+                for rising in [1, SECTIONS] {
+                    let (made, many) = plain_cut(&band, w, rising);
+                    let is = off(&made[..many]);
+                    if is < least {
+                        (out, count, least) = (made, many, is);
+                    }
                 }
-                .svf();
             }
-            let mut count = order.div_ceil(2);
-            if !low && order >= 2 && w > CUT_MEND {
+            if !low && band.slope > SLOPE_STEP && w > CUT_MEND {
                 // A high cut put high is out round its corner, where
                 // its sharpest sections ring: one more section,
                 // fitted to what all of them together are out by
@@ -1366,19 +1603,24 @@ fn analog_power(band: &EqBand, hz: f64) -> f64 {
     // Powers of second order tops and bottoms, as (1, s, s^2).
     let power = |c: [f64; 3]| (c[0] - c[2] * x * x).powi(2) + (c[1] * x).powi(2);
     let flat = EQ_Q_FLAT as f64;
-    if let Some(order) = band.flatness() {
+    // To twice the order, of a slope in dB an octave.
+    let raised = |v: f64, slope: u32| match slope % 3 {
+        0 => v.powi((slope / 3) as i32),
+        _ => v.powf(slope as f64 / 3.0),
+    };
+    if let Some(slope) = band.flatness() {
         // Far off either way it is nothing, and not a number no more.
-        let v = (q * (x - 1.0 / x)).clamp(-1e9, 1e9).powi(2 * order as i32);
+        let v = raised((q * (x - 1.0 / x)).abs().min(1e9), slope);
         return (v + root * root) / (v + 1.0 / (root * root));
     }
-    if let Some(order) = band.steepness() {
+    if let Some(slope) = band.steepness() {
         let x = if band.shape == Shape::LowShelf {
             1.0 / x
         } else {
             x
         };
         // The same far off, where it is all of its gain.
-        let v = x.clamp(1e-9, 1e9).powi(2 * order as i32);
+        let v = raised(x.clamp(1e-9, 1e9), slope);
         let up = (1.0 + root * root * v) / (1.0 + v / (root * root));
         let tilt = if band.shape == Shape::Tilt {
             root * root
@@ -1433,14 +1675,28 @@ fn analog_power(band: &EqBand, hz: f64) -> f64 {
                 })
                 .product()
         }
+        // Between two sixes, by what they all are: one over one and `x` to
+        // twice the order, and its sharpest pair as much sharper as asked.
+        Shape::LowCut | Shape::HighCut if band.between().is_some() => {
+            let past = if band.shape == Shape::LowCut {
+                1.0 / x
+            } else {
+                x
+            };
+            let own = butterworth(band.slope as f64 / SLOPE_STEP as f64, 0);
+            power([1.0, 1.0 / own, 1.0])
+                / power([1.0, flat / (own * q), 1.0])
+                / (1.0 + raised(past.clamp(1e-9, 1e9), band.slope))
+        }
         Shape::LowCut | Shape::HighCut => {
             let order = (band.slope / SLOPE_STEP) as usize;
+            let of = |pair| butterworth(order as f64, pair);
             let low = band.shape == Shape::LowCut;
             let mut all = 1.0;
             for pair in 0..order / 2 {
                 let q = match pair {
-                    0 => butterworth(order, 0) * q / flat,
-                    _ => butterworth(order, pair),
+                    0 => of(0) * q / flat,
+                    _ => of(pair),
                 };
                 let top = if low { x.powi(4) } else { 1.0 };
                 all *= top / power([1.0, 1.0 / q, 1.0]);
@@ -2855,7 +3111,7 @@ mod tests {
         // The same bands and the same figures as the page's own test
         // of its curve (kit/ui/test.js): what is drawn is what the
         // filters are fitted to.
-        let cases: [(Shape, f32, f32, f32, u32, f32, f32); 30] = [
+        let cases: [(Shape, f32, f32, f32, u32, f32, f32); 38] = [
             (Shape::Bell, 2400.0, 6.0, 1.2, 12, 2400.0, 6.0),
             (Shape::Bell, 2400.0, 6.0, 1.2, 12, 1200.0, 1.4593),
             (Shape::Bell, 220.0, -4.0, 1.4, 12, 300.0, -2.2446),
@@ -2964,6 +3220,32 @@ mod tests {
                 2000.0,
                 2.4190,
             ),
+            // Between the sixes: cuts, one that rings, shelves, and a flat
+            // bell on both sides of its middle.
+            (Shape::LowCut, 1000.0, 0.0, EQ_Q_FLAT, 9, 500.0, -9.5424),
+            (Shape::HighCut, 1000.0, 0.0, EQ_Q_FLAT, 27, 1100.0, -5.2607),
+            (Shape::HighCut, 1000.0, 0.0, 2.0, 27, 1100.0, 1.9924),
+            (Shape::LowCut, 1000.0, 0.0, 2.0, 27, 900.0, 1.4257),
+            (
+                Shape::HighShelf,
+                1000.0,
+                6.0,
+                0.71,
+                EQ_STEEP + 9,
+                1200.0,
+                3.7722,
+            ),
+            (
+                Shape::LowShelf,
+                200.0,
+                12.0,
+                0.71,
+                EQ_STEEP + 29,
+                210.0,
+                4.7886,
+            ),
+            (Shape::Bell, 1000.0, 6.0, 1.0, EQ_FLAT + 16, 1500.0, 4.3121),
+            (Shape::Bell, 1000.0, 6.0, 1.0, EQ_FLAT + 16, 600.0, 2.5076),
         ];
         for (shape, hz, gain_db, q, slope, at, db) in cases {
             let band = EqBand {
@@ -2983,9 +3265,9 @@ mod tests {
     #[test]
     fn a_band_is_read_from_a_plugins_settings_in_the_order_the_kit_lists_them() {
         let rows = [
-            1.0, 3.0, 45.0, 0.0, 0.71, 3.0, 4.0, 0.0, -30.0, -6.0, 12.0, 10.0, 120.0, 0.0, 0.0,
+            1.0, 3.0, 45.0, 0.0, 0.71, 18.0, 4.0, 0.0, -30.0, -6.0, 12.0, 10.0, 120.0, 0.0, 0.0,
             0.0, 0.0, // The second band: a bell that follows the level.
-            1.0, 0.0, 6200.0, -3.0, 3.0, 9.0, 3.0, 1.0, -24.0, -9.0, 8.0, 5.0, 200.0, 1.0, 1.0,
+            1.0, 0.0, 6200.0, -3.0, 3.0, 54.0, 3.0, 1.0, -24.0, -9.0, 8.0, 5.0, 200.0, 1.0, 1.0,
             1.0, 0.0,
         ];
         let cut = EqBand::read(|i| rows[i], 0, 0.0);
@@ -3550,6 +3832,10 @@ mod tests {
             .collect()
     }
 
+    fn analog_turn(band: &EqBand, hz: f64) -> f64 {
+        analog::analog_turn(band, &Rungs::of(band), hz)
+    }
+
     // The short way round, in degrees.
     fn apart(a: f64, b: f64) -> f64 {
         (a - b).sin().atan2((a - b).cos()).to_degrees().abs()
@@ -3567,13 +3853,23 @@ mod tests {
             at(Shape::BandPass, 12),
             at(Shape::AllPass, 12),
             flat(300.0, -9.0, 1.1, 36),
+            flat(300.0, 9.0, 1.1, 21),
         ];
-        for slope in [6, 12, EQ_SHAPED, EQ_STEEP + 18, EQ_STEEP + 48] {
+        for slope in [
+            6,
+            12,
+            EQ_SHAPED,
+            EQ_STEEP + 9,
+            EQ_STEEP + 18,
+            EQ_STEEP + 27,
+            EQ_STEEP + 48,
+            EQ_STEEP + 91,
+        ] {
             all.extend(
                 [Shape::LowShelf, Shape::HighShelf, Shape::Tilt].map(|shape| at(shape, slope)),
             );
         }
-        for slope in [6, 18, 48, 96, EQ_WALL] {
+        for slope in [6, 8, 18, 27, 48, 91, 96, EQ_WALL] {
             all.extend([Shape::LowCut, Shape::HighCut].map(|shape| at(shape, slope)));
         }
         for band in all {
@@ -3584,7 +3880,7 @@ mod tests {
                     .iter()
                     .map(|c| section_at(c, 2.0 * PI * hz / rate).1)
                     .sum();
-                let off = apart(turned, analog::analog_turn(&band, hz));
+                let off = apart(turned, analog_turn(&band, hz));
                 // A cut of eight sections is out by eight times one.
                 assert!(off < 3.0, "{band:?} at {hz}: {off:.2} degrees");
             }
@@ -3616,8 +3912,10 @@ mod tests {
                     one(Shape::AllPass, 0.0, 1.0, 12),
                     one(Shape::Notch, 0.0, 1.0, 12),
                     flat(at, 12.0, 1.0, 36),
+                    flat(at, 12.0, 1.0, 21),
+                    one(Shape::LowShelf, 12.0, 0.7, EQ_STEEP + 9),
                 ];
-                for slope in [12, 24, 96] {
+                for slope in [9, 12, 24, 29, 96] {
                     all.push(one(Shape::HighCut, 0.0, EQ_Q_FLAT, slope));
                     all.push(one(Shape::LowCut, 0.0, EQ_Q_FLAT, slope));
                 }
@@ -3631,10 +3929,7 @@ mod tests {
                         if want < -30.0 {
                             continue;
                         }
-                        let off = (
-                            apart(turn, analog::analog_turn(&band, *hz)),
-                            (db - want).abs(),
-                        );
+                        let off = (apart(turn, analog_turn(&band, *hz)), (db - want).abs());
                         let says =
                             || format!("{:?} {} at {at} heard at {hz}", band.shape, band.slope);
                         if off.0 > worst.0 {
@@ -3712,7 +4007,7 @@ mod tests {
                             .filter(|b| [Place::Stereo, part].contains(&b.place))
                     };
                     let want: f64 = mine().map(|b| analog_db(b, *hz)).sum();
-                    let round: f64 = mine().map(|b| analog::analog_turn(b, *hz)).sum();
+                    let round: f64 = mine().map(|b| analog_turn(b, *hz)).sum();
                     assert!(
                         (db - want).abs() < 0.1,
                         "{part:?} at {hz}: {db:.2} for {want:.2}"
@@ -3784,7 +4079,7 @@ mod tests {
                     let (mut l, mut r) = ((1.0, 0.0), (0.0, 0.0));
                     for band in &bands {
                         let size = 10f64.powf(analog_db(band, *hz) / 20.0);
-                        let (sin, cos) = analog::analog_turn(band, *hz).sin_cos();
+                        let (sin, cos) = analog_turn(band, *hz).sin_cos();
                         let by = |x: (f64, f64)| {
                             let (re, im) = (size * cos, size * sin);
                             (x.0 * re - x.1 * im, x.0 * im + x.1 * re)
@@ -4264,6 +4559,161 @@ mod tests {
             most.max(eq.next(x, -x).0.abs())
         });
         assert!(most < 16.0, "{most}");
+    }
+
+    // Every slope there is no band for in sixes, by a few of each kind.
+    const BETWEEN: [u32; 11] = [7, 9, 10, 15, 20, 29, 41, 55, 79, 91, 95];
+
+    #[test]
+    fn a_slope_between_the_sixes_is_between_them() {
+        let hz = [250.0f64, 700.0, 930.0, 1100.0, 1600.0, 4000.0];
+        for slope in (7..96).filter(|s| s % 6 != 0) {
+            let (low, high) = (slope / 6 * 6, slope / 6 * 6 + 6);
+            let kinds: [&dyn Fn(u32) -> EqBand; 5] = [
+                &|s| band(Shape::LowCut, 1000.0, 0.0, EQ_Q_FLAT, s),
+                &|s| band(Shape::HighCut, 1000.0, 0.0, EQ_Q_FLAT, s),
+                &|s| band(Shape::LowShelf, 1000.0, -9.0, EQ_Q_FLAT, 6).steep(Some(s)),
+                &|s| band(Shape::Tilt, 1000.0, 15.0, EQ_Q_FLAT, 6).steep(Some(s)),
+                &|s| flat(1000.0, 12.0, 0.9, s),
+            ];
+            for (n, kind) in kinds.iter().enumerate() {
+                let held = kind(slope).held(48_000.0);
+                assert_eq!(held.slope, kind(slope).slope);
+                // Where six is no slope of a shelf's that is made `steep`,
+                // and a flat bell has none under 12 or over 48.
+                let ends = [low, high].map(|s| match (n, s) {
+                    (2 | 3, 6 | 12) => EqBand {
+                        slope: s,
+                        ..kind(18)
+                    },
+                    _ => kind(s),
+                });
+                if n == 4 && !(12..=48).contains(&slope) {
+                    continue;
+                }
+                for hz in hz {
+                    let [one, two] = ends.map(|b| analog_db(&b, hz));
+                    let is = analog_db(&held, hz);
+                    assert!(
+                        is > one.min(two) - 1e-6 && is < one.max(two) + 1e-6,
+                        "{:?} {slope} at {hz}: {one:.3} {is:.3} {two:.3}",
+                        held.shape
+                    );
+                }
+            }
+        }
+        // It rings as one of the sixes does, and a shelf can be one with no
+        // more said than its slope.
+        let ring = |s| analog_db(&band(Shape::HighCut, 1000.0, 0.0, 2.8, s), 1000.0);
+        assert!((ring(27) - ring(24)).abs() < 0.01, "{}", ring(27));
+        let mut settings = [0.0; 17];
+        (settings[0], settings[1], settings[2]) = (1.0, 1.0, 500.0);
+        for (setting, want) in [(0.0, 6), (3.0, EQ_STEEP + 9), (6.0, 12), (40.0, 12)] {
+            settings[5] = setting;
+            assert_eq!(EqBand::read(|k| settings[k], 0, 0.0).slope, want);
+        }
+        settings[1] = 3.0;
+        for (setting, want) in [(0.0, 6), (6.0, 12), (7.0, 13), (90.0, 96), (200.0, 96)] {
+            settings[5] = setting;
+            assert_eq!(EqBand::read(|k| settings[k], 0, 0.0).slope, want);
+        }
+    }
+
+    #[test]
+    fn a_slope_between_the_sixes_keeps_near_its_analog_self() {
+        let edges = [1000.0f32, 5000.0, 12_000.0, 18_000.0];
+        for (rate, most) in [
+            (44_100.0f32, [0.2, 0.25, 0.4, 0.8]),
+            (48_000.0, [0.2, 0.25, 0.4, 0.8]),
+            (96_000.0, [0.2, 0.2, 0.2, 0.25]),
+            (192_000.0, [0.2, 0.2, 0.2, 0.2]),
+        ] {
+            let mut failed = Vec::new();
+            for kind in 0..6 {
+                let mut worst = vec![(0.0f64, 0, 0.0f32, 0.0f32); 4];
+                for hz in [20.0f32, 190.0, 1000.0, 3000.0, 5000.0, 12_000.0, 18_000.0] {
+                    let at = edges.iter().position(|e| hz <= *e).unwrap();
+                    for slope in BETWEEN {
+                        for amount in [-12.0f32, 3.0, 12.0] {
+                            let b = match kind {
+                                // How much a cut rings.
+                                0 | 1 => {
+                                    let shape = [Shape::LowCut, Shape::HighCut][kind];
+                                    let q = [0.5, EQ_Q_FLAT, 2.0]
+                                        [usize::from(amount > 0.0) + usize::from(amount > 5.0)];
+                                    band(shape, hz, 0.0, q, slope)
+                                }
+                                2..=4 => {
+                                    let shape =
+                                        [Shape::LowShelf, Shape::HighShelf, Shape::Tilt][kind - 2];
+                                    steep(shape, hz, amount, slope)
+                                }
+                                _ if !(12..=48).contains(&slope) => continue,
+                                _ => flat(hz, amount, 0.9, slope),
+                            };
+                            // Past 20 dB down the ear is no judge of it.
+                            let mut eq = Eq::new(rate);
+                            eq.set(0, &b);
+                            let off = (0..300)
+                                .map(|i| 10.0 * 2000f64.powf(i as f64 / 299.0))
+                                .filter(|hz| analog_db(&b, *hz) > -20.0)
+                                .map(|hz| {
+                                    let is = eq.response(hz as f32, Place::Left).0;
+                                    (f64::from(is) - analog_db(&b, hz)).abs()
+                                })
+                                .fold(0.0, f64::max);
+                            if off > worst[at].0 || off.is_nan() {
+                                worst[at] = (off, slope, hz, amount);
+                            }
+                        }
+                    }
+                }
+                println!("EQ {rate} between, kind {kind}: {worst:.3?}");
+                for (one, ceiling) in worst.iter().zip(most) {
+                    if one.0.is_nan() || one.0 > ceiling {
+                        failed.push((kind, *one));
+                    }
+                }
+            }
+            assert!(failed.is_empty(), "{rate}: {failed:.3?}");
+        }
+    }
+
+    #[test]
+    fn a_slope_between_the_sixes_is_a_filter_however_it_is_thrown_about() {
+        for slope in BETWEEN {
+            for hz in [30.0f32, 700.0, 6000.0, 17_000.0] {
+                let (up, down) = (
+                    steep(Shape::LowShelf, hz, 9.0, slope),
+                    steep(Shape::LowShelf, hz, -9.0, slope),
+                );
+                for at in [30.0f32, 500.0, 5000.0, 16_000.0] {
+                    let both = eq_band_db(&up, 48_000.0, at) + eq_band_db(&down, 48_000.0, at);
+                    assert!(both.abs() < 1e-3, "{slope} {hz}: {both} dB at {at}");
+                }
+            }
+        }
+        // Turned through every slope there is, from one end to the other and
+        // back, over a low note: never louder than it is.
+        for shape in [Shape::LowCut, Shape::HighCut, Shape::LowShelf] {
+            let mut eq = Eq::new(44_100.0);
+            let mut most = 0.0f32;
+            for i in 0..88_200usize {
+                if i % 441 == 0 {
+                    let k = (i / 441 % 180) as u32;
+                    let slope = 6 + if k < 90 { k } else { 180 - k };
+                    let hz = [20.0, 300.0, 17_000.0, 45.0][i / 11_025 % 4];
+                    let b = match shape {
+                        Shape::LowShelf => steep(shape, hz, -12.0, slope),
+                        _ => band(shape, hz, 0.0, EQ_Q_FLAT, slope),
+                    };
+                    eq.set(0, &b);
+                }
+                let x = 0.5 * (i as f32 * 0.02).sin();
+                most = most.max(eq.next(x, -x).0.abs());
+            }
+            assert!(most < 1.5, "{shape:?}: {most}");
+        }
     }
 
     #[test]
