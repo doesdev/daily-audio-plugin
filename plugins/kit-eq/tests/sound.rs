@@ -5,7 +5,7 @@ use kit::{
     EQ_BAND_SETTINGS, EQ_BELOW, EQ_BYPASS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_MORE, EQ_ON,
     EQ_Q, EQ_RANGE, EQ_RELEASE, EQ_SHAPE, EQ_SLOPE, EQ_THRESHOLD, Param, Plugin, Runner, Scope,
 };
-use kit_dsp::{Eq, EqBand, EqDynamic, EqShape, Twice};
+use kit_dsp::{EQ_ANALOG_WAIT, Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
     AUTO_GAIN, BALANCE, BANDS, FLAT, KitEq, LEAN, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MORE,
     MOVED, NARROWS, PHASE, PLAYED, RENDER, RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY,
@@ -258,7 +258,7 @@ fn a_following_band(linear: bool, render: f64) -> Vec<(usize, f64)> {
             (EQ_RANGE, -9.0),
         ],
     ));
-    settings.extend([(PHASE, 1.0), (LENGTH, 1.0), (RENDER, render)]);
+    settings.extend([(PHASE, 2.0), (LENGTH, 1.0), (RENDER, render)]);
     settings.push((LINEAR + 1, if linear { 1.0 } else { 0.0 }));
     settings
 }
@@ -406,7 +406,7 @@ fn twice_the_rate_is_for_a_render_as_filters_at_the_two_low_rates_only() {
     assert_eq!(late(96_000.0, &[]), (0, 0));
     // In linear phase the curve is as drawn already: a render is as
     // late as playing was.
-    let linear = late(48_000.0, &[(PHASE, 1.0)]);
+    let linear = late(48_000.0, &[(PHASE, 2.0)]);
     assert!(linear.0 > 0 && linear.0 == linear.1);
 }
 
@@ -418,10 +418,48 @@ fn with_no_band_on_it_gives_back_what_it_was_given() {
 }
 
 #[test]
+fn with_an_analog_phase_it_is_64_samples_late_and_a_render_is_what_was_heard() {
+    // A steep cut near the top, which as filters turns what it lets by
+    // furthest from how an analog one does.
+    let mut settings = band(0, &[(EQ_SHAPE, 4.0), (EQ_HZ, 14_000.0), (EQ_SLOPE, 7.0)]);
+    settings.extend(band(1, &[(EQ_HZ, 9000.0), (EQ_GAIN, 6.0)]));
+    let sound = signals::sung(RATE);
+    let filters = both(&mut with(&settings), &sound);
+    settings.push((PHASE, 1.0));
+    let mut runner = with(&settings);
+    assert_eq!(runner.latency() as usize, EQ_ANALOG_WAIT);
+    let heard = both(&mut runner, &sound);
+    // It is the kit's, with nothing of its own.
+    let mut eq = Eq::analog(RATE);
+    let shape = |shape, hz, gain_db, slope| EqBand {
+        on: true,
+        shape,
+        hz,
+        gain_db,
+        slope,
+        q: 0.71,
+        ..EqBand::default()
+    };
+    eq.set(0, &shape(EqShape::HighCut, 14_000.0, 0.0, 48));
+    eq.set(1, &shape(EqShape::Bell, 9000.0, 6.0, 12));
+    eq.settle();
+    let want: Vec<f32> = sound.iter().map(|x| eq.next(*x, *x).0).collect();
+    assert!(apart(&heard, &want) < 1e-6);
+    // And not the filters later.
+    let later = [vec![0.0; EQ_ANALOG_WAIT], filters].concat();
+    assert!(apart(&heard, &later[..heard.len()]) > 1e-3);
+
+    let mut render = with(&settings);
+    render.set_rendering(true);
+    assert_eq!(render.latency() as usize, EQ_ANALOG_WAIT);
+    assert_eq!(apart(&both(&mut render, &sound), &heard), 0.0);
+}
+
+#[test]
 fn in_linear_phase_it_is_late_by_its_length_and_says_so() {
     // Linear, at the shortest length: 40 ms.
     let mut settings = band(0, &[(EQ_HZ, 1000.0), (EQ_GAIN, 6.0)]);
-    settings.extend([(PHASE, 1.0), (LENGTH, 0.0)]);
+    settings.extend([(PHASE, 2.0), (LENGTH, 0.0)]);
     let mut runner = with(&settings);
     let late = runner.latency() as usize;
     assert_eq!(late, Eq::linear(RATE, 40).latency());
@@ -527,7 +565,7 @@ fn a_cut_can_be_a_wall_as_filters_and_in_linear_phase() {
     assert!(walled < -90.0, "{walled} dB");
     assert!(note_db(&settings, 440.0).abs() < 0.1);
     // 340 ms is long enough for one at 400 Hz.
-    settings.extend([(PHASE, 1.0), (LENGTH, 3.0)]);
+    settings.extend([(PHASE, 2.0), (LENGTH, 3.0)]);
     let linear = note_db(&settings, 300.0);
     assert!(linear < -80.0, "{linear} dB");
     assert!(note_db(&settings, 440.0).abs() < 0.1);
@@ -552,7 +590,7 @@ fn a_tilt_can_be_a_straight_line_and_then_asks_for_no_long_filter() {
     }
     // It stays as set, so in linear phase it is no reason to be made
     // again with a long filter.
-    settings.extend([(PHASE, 1.0), (LINEAR, 1.0)]);
+    settings.extend([(PHASE, 2.0), (LINEAR, 1.0)]);
     let normal = |settings: &[(usize, f64)]| {
         let mut all: Vec<f64> = KitEq::PARAMS.iter().map(|p| p.default).collect();
         for &(i, plain) in settings {
@@ -583,7 +621,7 @@ fn a_bell_can_be_flat_on_top_and_then_asks_for_no_long_filter() {
     settings.push((FLAT, 1.0));
     // An octave across it is level, where it is half way it is as a bell,
     // and two octaves off there is nothing left of it.
-    let linear = [(PHASE, 1.0), (LINEAR, 1.0)];
+    let linear = [(PHASE, 2.0), (LINEAR, 1.0)];
     for more in [&[][..], &linear] {
         let settings = [&settings[..], more].concat();
         for (hz, want) in [
@@ -637,7 +675,7 @@ fn a_shelf_can_be_steep_and_one_saved_steeper_than_it_was_is_as_it_was() {
         assert_eq!(note_db(&steep(1.0), hz), was);
     }
     // At 48, all of its gain two thirds of an octave over, none as far under.
-    let linear = [(PHASE, 1.0), (LINEAR, 1.0)];
+    let linear = [(PHASE, 2.0), (LINEAR, 1.0)];
     for more in [&[][..], &linear] {
         let settings = [&steep(7.0)[..], more].concat();
         for (hz, want) in [(1000.0, 3.0), (1600.0, 6.0), (625.0, 0.0), (8000.0, 6.0)] {
@@ -801,7 +839,7 @@ fn two_bands_on_one_pitch_hold_what_is_loud_and_lift_what_is_quiet() {
     };
     let pair = [follows(0, 0.0, -6.0), follows(1, 1.0, 4.0)].concat();
     let linear = vec![
-        (PHASE, 1.0),
+        (PHASE, 2.0),
         (LENGTH, 1.0),
         (LINEAR, 1.0),
         (LINEAR + 1, 1.0),
@@ -874,7 +912,7 @@ fn a_band_can_turn_the_sound_down_where_the_sidechain_stands_out() {
         .enumerate()
         .map(|(i, x)| if (from..to).contains(&i) { x } else { 0.0 })
         .collect();
-    let linear = vec![(PHASE, 1.0), (LENGTH, 1.0)];
+    let linear = vec![(PHASE, 2.0), (LENGTH, 1.0)];
     let quick = band(1, &[(EQ_RELEASE, 20.0)]);
     let run = |more: &[(usize, f64)]| {
         let settings = [stood(), quick.clone(), more.to_vec()].concat();
@@ -992,7 +1030,7 @@ fn only_a_band_that_goes_by_what_stands_out_makes_it_late() {
     // In linear phase it is late by both, and asks for no long filter.
     let linear = [
         stood(),
-        vec![(PHASE, 1.0), (LENGTH, 1.0), (LINEAR + 1, 1.0)],
+        vec![(PHASE, 2.0), (LENGTH, 1.0), (LINEAR + 1, 1.0)],
     ]
     .concat();
     assert_eq!(late(&linear), stands + 4080);
@@ -1049,7 +1087,7 @@ fn what_eight_bands_cost_played_as_rendered() {
             })
             .collect()
     };
-    let linear = [bands(4), vec![(PHASE, 1.0), (LENGTH, 1.0)]].concat();
+    let linear = [bands(4), vec![(PHASE, 2.0), (LENGTH, 1.0)]].concat();
     for (name, settings) in [("as filters", bands(0)), ("linear phase", linear)] {
         println!("{name}");
         for line in kit_test::checks::cost_of_playing_as_rendered::<KitEq>(&settings) {

@@ -6,8 +6,9 @@
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{
-    Asset, Block, EQ_AHEAD_MS, EQ_BAND_SETTINGS, EQ_BANDS, EQ_FOLLOWS, EQ_MORE, EQ_MOVED_DB, EQ_ON,
-    EQ_SHAPE, EQ_SLOPE, EqSet, Info, Param, Plugin, Role, eq_latency_ms, eq_moves, joined, meter,
+    Asset, Block, EQ_AHEAD_MS, EQ_ANALOG, EQ_BAND_SETTINGS, EQ_BANDS, EQ_FOLLOWS, EQ_MORE,
+    EQ_MOVED_DB, EQ_ON, EQ_SHAPE, EQ_SLOPE, EqSet, Info, Param, Plugin, Role, eq_latency_ms,
+    eq_moves, joined, meter,
 };
 use kit_dsp::{
     Eq, EqBand, EqMakeUp, EqResolution, EqStands, Match, MidSide, SLOPE_STEP, Smooth, Twice,
@@ -164,12 +165,14 @@ static METERS: [Param; 6 + EQ_BANDS] = joined(
 );
 
 // How the equaliser runs, which is what it is late by: as filters,
-// or in linear phase at a length, with so many long filters for
+// with an analog one's phase, or in linear phase at a length, with so many
+// long filters for
 // bands that follow the level. And whether any goes by what stands out,
 // which is done after it and is late by as much again as it takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Run {
     ms: u32,
+    analog: bool,
     slots: usize,
     stands: Option<EqResolution>,
 }
@@ -201,6 +204,7 @@ impl Run {
         let wants = |n: &usize| follows(*n) && !stands(*n) && (every || at(LINEAR + n) > 0.5);
         Self {
             ms,
+            analog: which(PHASE) == EQ_ANALOG,
             slots: match ms {
                 0 => 0,
                 _ => (0..EQ_BANDS).filter(wants).count(),
@@ -213,6 +217,7 @@ impl Run {
 
     fn make(self, rate: f32) -> Eq {
         match (self.ms, self.slots) {
+            (0, _) if self.analog => Eq::analog(rate),
             (0, _) => Eq::new(rate),
             (ms, 0) => Eq::linear(rate, ms),
             (ms, slots) => Eq::linear_dynamic(rate, ms, slots),
@@ -370,7 +375,8 @@ impl Plugin for KitEq {
         let played = at(PLAYED) > 0.5;
         let run = Run::read(at, played);
         let stands = run.stands.map_or(0, |each| each as u32 + 1);
-        ((run.ms * 32 + run.slots as u32) * 2 + played as u32) * 4 + stands
+        let how = (run.ms * 2 + run.analog as u32) * 32 + run.slots as u32;
+        (how * 2 + played as u32) * 4 + stands
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -384,8 +390,10 @@ impl Plugin for KitEq {
         let run = Run::read(at, every);
         // And as filters, at 44.1 and 48 kHz, it runs the bands at
         // twice the rate, where their curves are the ones drawn to
-        // 19 kHz and more. In linear phase they are that already.
-        self.twice = (every && run.ms == 0 && rate < TWICE_UNDER).then(|| Twice::new(true));
+        // 19 kHz and more. In linear phase and with an analog one's they
+        // are that already.
+        let filters = run.ms == 0 && !run.analog;
+        self.twice = (every && filters && rate < TWICE_UNDER).then(|| Twice::new(true));
         let rate = if self.twice.is_some() {
             2.0 * rate
         } else {
