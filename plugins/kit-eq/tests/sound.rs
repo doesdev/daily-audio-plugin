@@ -7,8 +7,8 @@ use kit::{
 };
 use kit_dsp::{Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
-    AUTO_GAIN, BALANCE, BANDS, KitEq, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MORE, MOVED,
-    PHASE, PLAYED, RENDER, SIDE, SIDE_IN, SPREAD, STANDS,
+    AUTO_GAIN, BALANCE, BANDS, KitEq, LEAN, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MORE,
+    MOVED, PHASE, PLAYED, RENDER, SIDE, SIDE_IN, SPREAD, STANDS,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -747,6 +747,37 @@ fn what_is_round_what_stands_out_can_go_down_with_it() {
     };
     assert!(by(0.0).abs() < 0.3, "{}", by(0.0));
     assert!((-6.0..-3.0).contains(&by(1.0)), "{}", by(1.0));
+}
+
+#[test]
+fn what_is_higher_can_be_reached_sooner_than_what_is_lower() {
+    // Two notes as loud as each other, two octaves either side of the
+    // band's pitch and just under its threshold: neither is turned, until
+    // it leans by 6 dB for each.
+    let two = |low: f64| {
+        let note = signals::sine(RATE, 3.0, low as f32, 0.1);
+        let other = signals::sine(RATE, 3.0, low as f32 * 16.0, 0.1);
+        note.iter()
+            .zip(&other)
+            .map(|(a, b)| a + b)
+            .collect::<Vec<f32>>()
+    };
+    let sound = two(250.0);
+    let by = |lean: f64, hz: f64| {
+        let settings = [
+            stood(),
+            band(1, &[(EQ_Q, 0.1), (EQ_THRESHOLD, -19.0)]),
+            vec![(LEAN + 1, lean)],
+        ]
+        .concat();
+        let out = both(&mut with(&settings), &sound);
+        let at = |x: &[f32]| loud_at(&x[RATE as usize..], hz);
+        db(at(&out) / at(&sound))
+    };
+    assert!(by(0.0, 250.0).abs() < 0.2, "{}", by(0.0, 250.0));
+    assert!(by(0.0, 4000.0).abs() < 0.2, "{}", by(0.0, 4000.0));
+    assert!(by(1.0, 250.0).abs() < 0.2, "{}", by(1.0, 250.0));
+    assert!(by(1.0, 4000.0) < -2.0, "{}", by(1.0, 4000.0));
 }
 
 #[test]
