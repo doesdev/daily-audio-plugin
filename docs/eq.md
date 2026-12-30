@@ -287,7 +287,11 @@ The picture draws the sound coming out of the equaliser as dim columns, and acro
 
 **How near.** Over twenty made-up differences, each two to six random bells and shelves of up to 8 dB, six bands are 0.07 dB out on average (root mean square over the pitches, against what is asked) and 0.12 at worst, and three are 0.11. A fit takes about 12 ms and at worst 29 on the machine this was written on, on the page's thread, at most two and a half times a second while it hears. The page says how far out the bands it offers are.
 
-**What it is not.** The bands work on both sides alike: the middle and the sides are not matched apart. It matches how loud each pitch is on average and not how that moves.
+**The middle and the sides.** With **Mid and side** on, the tone of what the two sides share and the tone of what differs between them are matched each by itself, with bands on the one and on the other. While the sheet is open the plugin says how loud each half of every way of the sound is (`Scope::match_halves`), beside the whole, and a file is read three times, so all three are always heard and it can be turned on after: a minute of sound is read in 0.9 s, where the whole alone is 0.3. The bands are one lot shared out (`toneBandsOf`): the next goes to whichever half it brings nearest, a dB on the sides counting for as much less as they are quieter than the middle, so sides hardly there have none. Over twenty made-up pairs of differences, two to six bands in each and the sides at 0.4 of the middle, six bands leave the middle 0.07 dB out and the sides 0.20, and twelve 0.07 and 0.13, in 13 to 15 ms.
+
+How loud each half is on the whole is taken out of it as for one sound, so how wide the other is is not matched, only the tone of its width. The bands may come out louder on one half than on the other by a little, which can move the width.
+
+**What it is not.** It matches how loud each pitch is on average and not how that moves. The left and the right are not matched apart.
 
 ## Bands that turn only what stands out
 
@@ -333,7 +337,7 @@ Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 - **Slopes**: cuts in steps of 6 dB an octave to 96 and then a wall; shelves at 6 or 12, the second with a width of its own. The leaders have any slope between, and steeper ones on every shape.
 - **Shapes**: no flat topped bell, no bell whose width follows its gain, no models of old equalisers. A straight tilt does not follow the level.
 - **Bands**: 24, as Pro-Q; Kirchhoff-EQ has 32.
-- **Matching to another sound** places bands on both sides alike: the middle and the sides are not matched apart.
+- **Matching to another sound** can match the middle and the sides apart, but not the left and the right, and not how wide the other is.
 - **Stereo only**: no surround.
 
 ## The inductor

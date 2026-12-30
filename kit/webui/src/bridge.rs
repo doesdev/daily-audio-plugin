@@ -513,7 +513,8 @@ pub type Spread<'a> = (&'a [i32], &'a [Band], Option<&'a [i32]>);
 /// (`Spread::bands`), and `before`, where there is a guard for bass on
 /// the sides at work, how much was on them going into it. `followed`, when it is given, is how
 /// loud what a plugin with a sidechain follows is at each of the
-/// same steps, in dB (`Spread::levels`).
+/// same steps, in dB (`Spread::levels`). `halves` is the middle and the
+/// sides of each way of the main equaliser, in the order of `around`'s.
 #[allow(clippy::too_many_arguments)]
 pub fn signal(
     rate: f32,
@@ -527,6 +528,7 @@ pub fn signal(
     followed: Option<&[i32]>,
     around: &[(&str, Vec<Vec<i32>>)],
     parted: &[(&str, [Vec<i32>; 2])],
+    halves: &[[Vec<i32>; 2]],
     level: Option<(&str, usize, Option<f32>)>,
     beside: Option<serde_json::Value>,
 ) -> String {
@@ -576,6 +578,9 @@ pub fn signal(
             .map(|(set, two)| (set.to_string(), json!(two)))
             .collect::<serde_json::Map<_, _>>()
             .into();
+    }
+    if !halves.is_empty() {
+        told["halves"] = json!(halves);
     }
     if let Some((set, band, db)) = level {
         let db = db.map(|db| (db as f64 * 10.0).round() / 10.0);

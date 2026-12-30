@@ -412,6 +412,11 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                     _ => None,
                 });
             }
+            // The middle and the sides of all of it, to match a tone by.
+            (Some("halves"), Some(scope), _) => {
+                let on = msg.get("on").and_then(|on| on.as_bool());
+                scope.match_halves(on == Some(true));
+            }
             // The band whose level is shown beside its threshold.
             (Some("level"), Some(scope), _) => {
                 let set = msg.get("set").and_then(|s| s.as_str());
@@ -459,8 +464,9 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
 /// the plugin is and it has a sidechain, how loud what is on that is.
 /// Beside them goes how loud another plugin's sound is, where the page
 /// has chosen one (`Beside`), and where it asks, how loud each of two
-/// parts of what comes out is (`Scope::part_sound`) and what one band
-/// hears (`Scope::watch_level`).
+/// parts of what comes out is (`Scope::part_sound`), or the middle and the
+/// sides of all of it (`Scope::match_halves`), and what one band hears
+/// (`Scope::watch_level`).
 pub fn signal(link: ScopeLink) -> Feed {
     let last = Cell::new(0);
     let sent = Cell::new(0usize);
@@ -544,6 +550,8 @@ pub fn signal(link: ScopeLink) -> Feed {
         }
         let pair = scope.parts_sound();
         let mut parted = Vec::new();
+        let matching = scope.matches_halves();
+        let mut halves = Vec::new();
         let around: Vec<_> = EqSet::ALL
             .into_iter()
             .filter(|set| scope.watches_eq(*set))
@@ -583,6 +591,9 @@ pub fn signal(link: ScopeLink) -> Feed {
                         if let (1, Some(pair)) = (way, pair) {
                             parted.push((set.name(), pitches.pair(rate, left, right, pair)));
                         }
+                        if matching && set == EqSet::Main {
+                            halves.push(pitches.pair(rate, left, right, Pair::Sides));
+                        }
                         levels
                     })
                     .collect();
@@ -606,6 +617,7 @@ pub fn signal(link: ScopeLink) -> Feed {
             heard,
             &around,
             &parted,
+            &halves,
             EqSet::ALL
                 .into_iter()
                 .find_map(|set| Some((set.name(), scope.watches_level(set)?)))
@@ -1277,6 +1289,40 @@ mod tests {
             assert_eq!(told["away"]["name"], INFO.name);
             true
         });
+    }
+
+    #[test]
+    fn all_of_it_is_told_as_middle_and_sides_while_a_tone_is_matched() {
+        kit::send::alone();
+        let own = std::sync::Arc::new(kit::Shared::new(&Spec::of::<Halves<false>>()));
+        let link: ScopeLink = Rc::new(RefCell::new(Some(own.scope())));
+        let feed = signal(link.clone());
+        let hear = learner(Spec::of::<Halves<false>>(), link);
+        let mut ours = kit::Runner::<Halves<false>>::new(48_000.0, 512);
+        ours.watch(own.scope());
+        // A tone on the left alone is as much in the middle as on the
+        // sides, at half of what it was, and the plugin halves it again.
+        let tone: Vec<f32> = (0..48_000)
+            .map(|i| 0.5 * (i as f32 * std::f32::consts::TAU * 200.0 / 48_000.0).sin())
+            .collect();
+        let step = ((200.0f64 / 20.0).log10() / 3.0 * 160.0) as usize;
+        let mut told = |on: bool| -> Value {
+            assert!(hear(&format!(r#"{{"type":"halves","on":{on}}}"#)));
+            for _ in 0..3 {
+                ours.render(&[tone.clone(), vec![0.0; tone.len()]], 48_000, 512);
+                feed();
+            }
+            ours.render(&[tone.clone(), vec![0.0; tone.len()]], 48_000, 512);
+            serde_json::from_str(&feed().expect("a message")).unwrap()
+        };
+        let said = told(true);
+        for (way, want) in [-120, -180].into_iter().enumerate() {
+            for half in 0..2 {
+                let level = said["halves"][way][half][step].as_i64().unwrap();
+                assert!((level - want).abs() < 4, "way {way}, half {half}: {level}");
+            }
+        }
+        assert!(told(false).get("halves").is_none());
     }
 
     #[test]

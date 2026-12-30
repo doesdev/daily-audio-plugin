@@ -5,8 +5,9 @@
 import { readFileSync } from 'node:fs'
 import test from 'mvt'
 import {
-  LONG, STEPS, heardAt, heardDb, heardFrom, heardKept, heardOn, heardWhole,
-  pitchReader, toneBands, toneCurve, toneHz, toneLine, toneTarget, unheard
+  LONG, STEPS, countsOf, halvesOf, heardAt, heardDb, heardFrom, heardKept,
+  heardOn, heardWhole, pitchReader, toneBands, toneBandsOf, toneCurve, toneHz,
+  toneLine, toneTarget, unheard
 } from './tone.js'
 import { eqDb } from './kit.js'
 
@@ -130,6 +131,33 @@ test('it uses no more bands than it may, and comes nearer with more', (assert) =
     return found.out
   })
   assert.true(outs.every((out, i) => !i || out < outs[i - 1]), String(outs))
+})
+
+test('the middle and the sides are matched apart, from one lot of bands', (assert) => {
+  const wide = song.map((db) => db - 6)
+  const [mid, side] = [
+    [band(LOW_SHELF, 150, 4)],
+    [band(HIGH_SHELF, 5000, 6), band(BELL, 700, -5, 1.2)]
+  ]
+  const likes = [hear(through(song, mid)), hear(through(wide, side, 5))]
+  const nows = [hear(song), hear(wide)]
+  const counts = countsOf(nows)
+  assert.is(counts[0], 1)
+  assert.true(Math.abs(counts[1] - 0.5) < 0.01, `${counts[1]}`)
+  const parts = likes.map((like, i) =>
+    ({ target: toneTarget(like, nows[i]), counts: counts[i] }))
+  const found = toneBandsOf(parts, { most: 6 })
+  const count = found.reduce((sum, { bands }) => sum + bands.length, 0)
+  assert.true(count <= 6, `${count} bands`)
+  found.forEach(({ out }, i) => assert.true(out < 0.3, `${i}: ${out} dB`))
+  // With one band there is, it goes where it brings the most.
+  const one = toneBandsOf(parts, { most: 1 }).map(({ bands }) => bands.length)
+  assert.is(one[0] + one[1], 1)
+  // Sides hardly there have none spent on them, and none at all is none.
+  const faint = toneBandsOf([parts[0], { ...parts[1], counts: 0.005 }])
+  assert.is(faint[1].bands.length, 0)
+  assert.true(faint[0].bands.length > 0)
+  assert.is(toneBandsOf([parts[0], { target: null, counts: 0 }])[1], null)
 })
 
 test('a sound with more top asks for more top, and not for less of the rest', (assert) => {
@@ -258,6 +286,22 @@ test('all of a file is heard, but not its silence, and it can be stopped', async
   assert.true(Math.abs(a[23] - b[23]) < 0.5, `${a[23]}, not ${b[23]}`)
 
   assert.is(await heardWhole([left], 48000, () => false), null)
+})
+
+test('a file is parted into its middle and its sides', async (assert) => {
+  const [low, high] = [55, 6000].map((hz) => Float32Array.from(
+    { length: 2 * LONG },
+    (_, i) => 0.25 * Math.sin(2 * Math.PI * hz * i / 48000)))
+  const sum = low.map((v, i) => v + high[i])
+  const less = low.map((v, i) => v - high[i])
+  const [mid, side] = await Promise.all(halvesOf([sum, less]).map((half) =>
+    heardWhole([half], 48000, () => true)))
+  const at = (heard, hz) =>
+    heardDb(heard)[toneHz.findIndex((step) => step > hz * 0.98)]
+  assert.true(at(mid, 55) - at(side, 55) > 60)
+  assert.true(at(side, 6000) - at(mid, 6000) > 60)
+  // One channel is all middle.
+  assert.is(most(halvesOf([low])[1]), 0)
 })
 
 test('a file at another rate has what that rate can carry', (assert) => {

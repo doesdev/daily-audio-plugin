@@ -211,6 +211,20 @@ export const heardWhole = async (channels, rate, goOn) => {
   return { ...heard, seconds: Math.round(heard.seconds * 1000) / 1000 }
 }
 
+// What the two sides share and what differs between them, each as a sound
+// of its own and at half of their sum, as `Pitches` has them.
+export const halvesOf = ([left, right = left]) => [1, -1].map((way) =>
+  left.map((l, i) => 0.5 * (l + way * right[i])))
+// How much a dB of each of several sounds weighs beside a dB of the
+// loudest of them: as loud as it is, so that bands are not spent on
+// sides that are hardly there.
+export const countsOf = (sounds) => {
+  const loud = sounds.map((heard) => Math.sqrt(heard.power
+    .reduce((sum, power) => sum + power, 0) / Math.max(1e-9, heard.seconds)))
+  const most = Math.max(...loud, 1e-9)
+  return loud.map((of) => of / most)
+}
+
 // ---- what there is between two
 
 // A sound's power evened out over about half an octave, so that
@@ -449,14 +463,11 @@ const started = (left, asked) => STARTS.reduce((best, start) => {
     : best
 }, { takes: 0, band: null }).band
 
-// The bands, `most` of them or fewer, that together come nearest to
-// `amount` (0 to 1) of what a target asks for: `{ bands, out, even }`, the
-// bands lowest first, each `{ shape, hz, gain, q }` in the terms and to
-// the steps they are set in, how far they are out on average, in dB, and
-// `even`, how much louder or quieter than the target the whole of them
-// is, which is no part of how far out they are. None where it asks for
-// nothing.
-export const toneBands = (target, { most = 6, amount = 1 } = {}) => {
+// The bands that come nearest to `amount` (0 to 1) of what a target asks
+// for, found one at a time: `next()` is how it would be with one more,
+// `{ bands, out }`, or null where there is no place for one, `take()` has
+// it so, and `done()` is what is said of those taken.
+const finder = (target, amount) => {
   // Every other pitch: the target is smooth over more than that.
   const every = toneHz.map((_, i) => i).filter((i) => i % 2)
   const heed = every.map((i) => target.heed[i])
@@ -471,43 +482,82 @@ export const toneBands = (target, { most = 6, amount = 1 } = {}) => {
   const outOf = (bands) => level(offOf(bands), asked)
   const outBy = (bands) =>
     Math.sqrt(evenOf(outOf(bands).map((off) => off * off), asked))
-  let bands = []
-  let out = outBy(bands)
-  while (bands.length < most) {
+  const more = (bands) => {
     const start = started(outOf(bands), asked)
-    if (!start) break
+    if (!start) return null
     const next = settled([...bands, start], asked, 14).bands
-    const now = outBy(next)
-    if (out - now < LEAST_BETTER) break
-    ;[bands, out] = [next, now]
+    return { bands: next, out: outBy(next) }
   }
-  const worth = bands.filter(({ gain }) => Math.abs(gain) >= LEAST_GAIN)
-  if (worth.length < bands.length && worth.length) {
-    bands = settled(worth, asked, 14).bands
-  } else bands = worth
-  // A low shelf down and a high shelf up at one pitch are the same tone,
-  // one as loud as it was at the top and the other at the bottom: each is
-  // the one that has the whole come out nearest to as loud as asked.
-  bands.forEach((band, k) => {
-    if (band.shape === BELL) return
-    const other = bands.map((was, at) => (at === k
-      ? {
-          ...was,
-          shape: LOW_SHELF + HIGH_SHELF - was.shape,
-          gain: -was.gain
-        }
-      : was))
-    const [was, now] = [bands, other].map((some) =>
-      Math.abs(evenOf(offOf(some), asked)))
-    if (now < was) bands = other
-  })
-  const set = bands.map(({ shape, hz, gain, q }) => ({
-    shape,
-    hz: Math.round(hz),
-    gain: Math.round(gain * 10) / 10,
-    q: shape === BELL ? Math.round(q * 100) / 100 : 0.71
-  })).sort((a, b) => a.hz - b.hz)
-  return { bands: set, out: outBy(set), even: -evenOf(offOf(set), asked) }
+  let is = { bands: [], out: outBy([]) }
+  let then
+  const next = () => {
+    if (then === undefined) then = more(is.bands)
+    return then
+  }
+  const done = () => {
+    let { bands } = is
+    const worth = bands.filter(({ gain }) => Math.abs(gain) >= LEAST_GAIN)
+    if (worth.length < bands.length && worth.length) {
+      bands = settled(worth, asked, 14).bands
+    } else bands = worth
+    // A low shelf down and a high shelf up at one pitch are the same tone,
+    // one as loud as it was at the top and the other at the bottom: each is
+    // the one that has the whole come out nearest to as loud as asked.
+    bands.forEach((band, k) => {
+      if (band.shape === BELL) return
+      const other = bands.map((was, at) => (at === k
+        ? {
+            ...was,
+            shape: LOW_SHELF + HIGH_SHELF - was.shape,
+            gain: -was.gain
+          }
+        : was))
+      const [was, now] = [bands, other].map((some) =>
+        Math.abs(evenOf(offOf(some), asked)))
+      if (now < was) bands = other
+    })
+    const set = bands.map(({ shape, hz, gain, q }) => ({
+      shape,
+      hz: Math.round(hz),
+      gain: Math.round(gain * 10) / 10,
+      q: shape === BELL ? Math.round(q * 100) / 100 : 0.71
+    })).sort((a, b) => a.hz - b.hz)
+    return { bands: set, out: outBy(set), even: -evenOf(offOf(set), asked) }
+  }
+  return {
+    next,
+    done,
+    // How much nearer one more brings it, in dB.
+    gains: () => (next() ? is.out - next().out : 0),
+    take: () => { [is, then] = [next(), undefined] }
+  }
+}
+
+// The bands, `most` of them or fewer, that together come nearest to
+// `amount` (0 to 1) of what a target asks for: `{ bands, out, even }`, the
+// bands lowest first, each `{ shape, hz, gain, q }` in the terms and to
+// the steps they are set in, how far they are out on average, in dB, and
+// `even`, how much louder or quieter than the target the whole of them
+// is, which is no part of how far out they are. None where it asks for
+// nothing.
+export const toneBands = (target, { most = 6, amount = 1 } = {}) =>
+  toneBandsOf([{ target, counts: 1 }], { most, amount })[0]
+
+// The same for several sounds matched apart, the middle and the sides,
+// from one lot of bands: each `{ target, counts }`, `counts` how much a dB
+// of it weighs, 0 to 1. The next band goes to whichever it brings nearest.
+// One with no target has none, and is null.
+export const toneBandsOf = (parts, { most = 6, amount = 1 } = {}) => {
+  const each = parts.map(({ target, counts }) =>
+    target && { of: finder(target, amount), counts })
+  const open = each.filter(Boolean)
+  for (let n = 0; n < most; n++) {
+    const [best] = open.map(({ of, counts }) => [of, of.gains() * counts])
+      .sort((a, b) => b[1] - a[1])
+    if (!best || best[1] < LEAST_BETTER) break
+    best[0].take()
+  }
+  return each.map((one) => one && one.of.done())
 }
 
 // What a set of them does at every pitch, in dB.

@@ -6539,6 +6539,84 @@ test('a song let go of on the window is what a tone is matched to', async (asser
   })
 })
 
+// The same with the middle and the sides of each way beside it: what
+// each of [before, after, key] is, as [middle, sides].
+const tunedWide = (...ways) => (_, k) => {
+  const levels = (of) => Array.from({ length: 160 }, (_, i) =>
+    Math.round(10 * of(20 * 1000 ** ((i + 0.5) / 160))))
+  return {
+    ...tuned(...ways.map(([mid]) => mid))(_, k),
+    halves: ways.map((two) => two.map(levels))
+  }
+}
+const heardWide = async (tab, seconds, ...ways) => {
+  const run = Array.from({ length: seconds * 4 }, tunedWide(...ways))
+  await tab.evaluate(`${JSON.stringify(run)}.forEach((msg) =>
+    window.kit.receive(msg)) ?? true`)
+  await settle(tab)
+}
+// The parts the bands past the first `before` are on, by name.
+const partsPlaced = (tab, before) => tab.evaluate(`(() => {
+  const { params, values } = window.kit.store.get()
+  const plain = (key) => {
+    const i = params.findIndex((p) => p.key === key)
+    return Math.round(values[i] * params[i].steps)
+  }
+  return Array.from({ length: 24 }, (_, n) => 'eq' + (n + 1) + '_')
+    .slice(${before}).filter((key) => params.some((p) =>
+      p.key === key + 'on') && plain(key + 'on'))
+    .map((key) => ['Both', 'Left', 'Right', 'Mid', 'Side'][plain(key + 'place')])
+})()`)
+
+test('the middle and the sides can be matched each by itself', async (assert) => {
+  const HALVES = { sel: '.kit-eq-row .kit-option', text: 'Mid and side' }
+  const sides = (hz) => plainSong(hz) - 6
+  // The sides of the other have more top, and its middle is as this is.
+  const airy = (hz) => sides(hz) + 6 / (1 + (4000 / hz) ** 4)
+  await onEq([['click', MATCHER]], async (tab) => {
+    // It asks for the two while it is open, and no longer.
+    const asks = async () => (await posted(tab))
+      .filter(({ type }) => type === 'halves').map(({ on }) => on)
+    assert.deepEqual(await asks(), [true])
+    const before = await bandsOn(tab)
+    await click(tab, HEARS('Sidechain'))
+    await heardWide(tab, 3, [plainSong, sides], [plainSong, sides],
+      [plainSong, airy])
+    await click(tab, HEARS('Sidechain'))
+    assert.is(await toneSaid(tab), 'No band is worth placing')
+    // Heard already, it can be turned on after.
+    await click(tab, HALVES)
+    await settle(tab)
+    assert.true(/^Within 0\.\d dB/.test(await toneSaid(tab)),
+      await toneSaid(tab))
+    assert.true(/one for the sides/.test(
+      await attr(tab, EQ_GLASS, 'aria-description')))
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    await click(tab, '.kit-eq-place')
+    const parts = await partsPlaced(tab, before)
+    assert.true(parts.length > 0 && parts.every((part) => part === 'Side'),
+      String(parts))
+    assert.deepEqual(await asks(), [true, false])
+    // What was heard is kept with both, for the next time.
+    await click(tab, MATCHER)
+    await click(tab, HEARS('Hear'))
+    await heardWide(tab, 3, [plainSong, sides], [plainSong, sides])
+    await click(tab, HEARS('Hear'))
+    assert.true(/^Within/.test(await toneSaid(tab)), await toneSaid(tab))
+  })
+})
+
+test('a sound kept before its middle and sides were heard says to hear it again', async (assert) => {
+  await onEq([['click', MATCHER]], async (tab) => {
+    await click(tab, HEARS('This input'))
+    await heardFor(tab, 3, fuller, plainSong)
+    await click(tab, HEARS('This input'))
+    await click(tab, { sel: '.kit-eq-row .kit-option', text: 'Mid and side' })
+    assert.is(await toneSaid(tab), 'Hear it again, for its middle and sides')
+  })
+})
+
 test('a file with nothing in it is said to have nothing, and changes nothing', async (assert) => {
   await onEq([['click', MATCHER]], async (tab) => {
     await letsHiss(tab, 'Song.wav', 3, 0)
