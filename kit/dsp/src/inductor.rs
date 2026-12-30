@@ -120,10 +120,15 @@ const STIFF: f64 = 0.5;
 /// where the core starts to give way. Nickel holds and then goes;
 /// steel goes early and gently.
 pub fn coil_fill(u: f32, iron: f32) -> f32 {
-    let u2 = (u * u) as f64;
+    filled(u as f64, iron.clamp(0.0, 1.0) as f64) as f32
+}
+
+#[inline]
+fn filled(u: f64, iron: f64) -> f64 {
+    let u2 = u * u;
     let nickel = u2 * u2 / (1.0 + u2 * u2);
     let steel = u2 / (1.0 + u2);
-    (nickel + (steel - nickel) * iron.clamp(0.0, 1.0) as f64) as f32
+    nickel + (steel - nickel) * iron
 }
 
 /// How hard a coil set as `coil` is pushed by a band at `hz`: a
@@ -275,7 +280,19 @@ impl Inductor {
     // from other windings and `around` filling it either way alike.
     #[inline]
     fn fill(&self, flux: f64, beside: f64, around: f64) -> f64 {
-        coil_fill((flux * self.push + beside).hypot(around) as f32, self.iron) as f64
+        filled(self.stands(flux, beside, around), self.iron as f64)
+    }
+
+    // How far up its curve the core stands. With nothing around it, as
+    // it nearly always is, that is a length already, and `hypot` is a
+    // call out to the system's library.
+    #[inline]
+    fn stands(&self, flux: f64, beside: f64, around: f64) -> f64 {
+        let swings = flux * self.push + beside;
+        match around == 0.0 {
+            true => swings.abs(),
+            false => swings.hypot(around),
+        }
     }
 
     /// One sample through the band.
@@ -333,6 +350,10 @@ impl Inductor {
         // magnetisation has been dragged to.
         let mut full = self.full;
         let mut lag = self.lag;
+        // What the lag holds back of the current.
+        // Each step here waits on the last, so a division is what costs.
+        let eased = 1.0 / (1.0 + stiff);
+        let mut back = stiff * lag * eased;
         let mut flux = 0.0;
         let mut current = 0.0;
         for settled in [false, true] {
@@ -341,11 +362,11 @@ impl Inductor {
             // times that, and what the lag holds back, which opposes
             // the flux whichever way it goes. Steel's losses damp
             // the ring as it fills.
-            let hard = (1.0 + (1.0 / floor - 1.0) * full + stiff) / (1.0 + stiff);
-            let held = -stiff * lag / (1.0 + stiff);
+            let hard = (1.0 + (1.0 / floor - 1.0) * full + stiff) * eased;
+            let held = -back;
             let k = self.k + STEEL_LOSS * iron * full;
-            let whole = 1.0 + g * hard * (k + g);
-            flux = (g * (x - self.charge - (k + g) * held) + self.flux) / whole;
+            let over = 1.0 / (1.0 + g * hard * (k + g));
+            flux = (g * (x - self.charge - (k + g) * held) + self.flux) * over;
             if iron > 0.0 {
                 // Where it let go between the samples is only looked for
                 // once, and is dear. What that moves the lag by is then
@@ -356,10 +377,11 @@ impl Inductor {
                     true => self.steel.bounded(self.at, flux, play),
                     false => self.steel.about(flux, play),
                 };
-                flux += g * (k + g) * stiff / (1.0 + stiff) * (lag - was) / whole;
+                flux += g * (k + g) * stiff * eased * (lag - was) * over;
             }
             full = self.fill(flux, beside, around);
-            current = hard * flux - stiff * lag / (1.0 + stiff);
+            back = stiff * lag * eased;
+            current = hard * flux - back;
         }
         let across = g * current + self.charge;
         // The voltage that moves the flux, which never stands off
@@ -385,7 +407,7 @@ impl Inductor {
         }
         self.lag = lag;
         self.at = flux;
-        self.reach = (flux * self.push + beside).hypot(around);
+        self.reach = self.stands(flux, beside, around);
         let plain = self.through * x + self.lift * current + self.low * across;
         // A bell is never taken off the capacitor, and stands on nought
         // by itself. What a shelf leaves standing is taken off, and so

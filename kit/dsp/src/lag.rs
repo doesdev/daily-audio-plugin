@@ -453,7 +453,7 @@ impl Breaks {
     /// What `Need` is told, for a bend that reaches `up` its curve.
     #[inline]
     pub fn reach(&self, up: f32) -> Reach {
-        let (rounded, plain) = (self.rounded.sqrt() as f32, self.plain.sqrt() as f32);
+        let (rounded, plain) = (self.rounded, self.plain);
         let smooth = Reach::from(up);
         match self.kind {
             Breaking::Jumps => Reach {

@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-30
 
+- **A coil costs less to run,** alone or with others on a core: Yoke EQ, Henry and Small Hours take about a third less at 96 kHz, and Ballast a fifth. What `Need` is told of the corners steel makes is added up squared, and rooted only when a rate is thought about, and a coil has fewer divisions a sample. A transformer costs what it did and sounds the same to the last bit; a coil sounds the same to within rounding, 135 dB or more under the sound. There is nothing for a plugin to do. The corners in `Reach` are no longer public: a bend of a plugin's own says how far up it reaches, as a plain number.
 - **A room whose decay points are moved asks less of any one moment.** While a point moved, the end of working the room out and the beginning of doing it again fell in the same small buffer: with ten points as shelves and one of them moving, at 96 kHz in buffers of 16, the most a buffer took is 22% of its time and was 33.
 - **A band that follows the level is given one the other way in a press:** the plus beside **Moves when**, in every equaliser whose bands follow the level. There is nothing for a plugin to do.
 - **A band that turns what stands out can have a threshold that leans with pitch:** `EqDynamic::lean`, 3 dB an octave from the band's own pitch, with `kit::eq_lean` and `eq_leans` for the setting (**Highs sooner**), which the page shows with Stands out where a plugin has it. Off to begin with. Kit EQ has it.
