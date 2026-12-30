@@ -8,10 +8,11 @@
 //! The sound is the kit's (`kit_dsp::Coils`, `docs/tone.md`), run
 //! through the kit's oversampler since it bends.
 
-use kit::level::{db_to_gain, peak, to_fraction};
+use kit::level::{peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
 use kit_dsp::{
-    CoilBand, CoilKind, CoilShape, Coils, Delay, Filters, Match, Need, Oversampled, Smooth,
+    CoilBand, CoilKind, CoilShape, Coils, Delay, Filters, LevelPair, Match, Need, Oversampled,
+    Smooth,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -68,9 +69,8 @@ pub struct Henry {
     // late, for the Mix and for Match.
     waiting: [Delay; 2],
     matcher: Match,
-    gain_in: Smooth,
+    levels: LevelPair,
     mix: Smooth,
-    output: Smooth,
     // How full the core has lately been.
     full: f32,
 }
@@ -173,9 +173,8 @@ impl Plugin for Henry {
             needs: [Need::new(rate); 2],
             waiting: std::array::from_fn(|_| Delay::new(1)),
             matcher: Match::new(rate),
-            gain_in: Smooth::new(1.0, EASE_MS, rate),
+            levels: LevelPair::new(EASE_MS, rate, 0),
             mix: Smooth::new(1.0, EASE_MS, rate),
-            output: Smooth::new(1.0, EASE_MS, rate),
             full: 0.0,
         }
     }
@@ -213,13 +212,13 @@ impl Plugin for Henry {
         let late = self.cores[0].delay();
         self.waiting = std::array::from_fn(|_| Delay::new(late + 1));
         self.matcher = Match::new(rate);
-        self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.mix = Smooth::new(at(MIX) / 100.0, EASE_MS, rate);
-        self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.full = 0.0;
+        self.levels = LevelPair::new(EASE_MS, rate, self.latency() as usize);
     }
 
     fn reset(&mut self) {
+        self.levels.reset();
         self.needs.iter_mut().for_each(Need::reset);
         self.cores.iter_mut().for_each(|c| c.reset(Coils::reset));
         self.waiting.iter_mut().for_each(Delay::reset);
@@ -227,9 +226,9 @@ impl Plugin for Henry {
     }
 
     fn process(&mut self, block: &mut Block) {
-        let gain_in = db_to_gain(block.value(GAIN_IN));
+        let gain_in = block.value(GAIN_IN);
         let mix = block.value(MIX) / 100.0;
-        let output = db_to_gain(block.value(OUTPUT));
+        let output = block.value(OUTPUT);
         let matching = block.choice(MATCH) == 1;
         let quality = quality(
             block.choice(OVERSAMPLING),
@@ -273,7 +272,7 @@ impl Plugin for Henry {
         let mut fullest = 0.0f32;
         let sides = block.outputs().min(2);
         for i in 0..block.frames() {
-            let (gain_in, output) = (self.gain_in.next(gain_in), self.output.next(output));
+            let (gain_in, output) = self.levels.next(gain_in, output);
             let mix = self.mix.next(mix);
             let (mut came, mut made) = (0.0, 0.0);
             let mut outs = [0.0f32; 2];

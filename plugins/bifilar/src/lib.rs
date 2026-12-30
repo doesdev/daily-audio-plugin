@@ -9,11 +9,11 @@
 //! one for each half, each told the other's flux, run through the
 //! kit's oversampler since it bends.
 
-use kit::level::{db_to_gain, peak, to_fraction};
+use kit::level::{peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    CoilBand, CoilKind, CoilShape, Delay, Filters, Inductor, Match, MidSide, Need, Oversampled,
-    Smooth, coil_fill,
+    CoilBand, CoilKind, CoilShape, Delay, Filters, Inductor, LevelPair, Match, MidSide, Need,
+    Oversampled, Smooth, coil_fill,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -151,9 +151,8 @@ pub struct Bifilar {
     // a render at its best does it with no turn of phase.
     guard_start: (f32, usize),
     matcher: Match,
-    gain_in: Smooth,
+    levels: LevelPair,
     mix: Smooth,
-    output: Smooth,
     // How full each half alone would lately have had the core, and
     // how full it has been with both.
     full: [f32; HALVES],
@@ -266,9 +265,8 @@ impl Plugin for Bifilar {
             halves: MidSide::new(rate),
             guard_start: (0.0, 0),
             matcher: Match::new(rate),
-            gain_in: Smooth::new(1.0, EASE_MS, rate),
+            levels: LevelPair::new(EASE_MS, rate, 0),
             mix: Smooth::new(1.0, EASE_MS, rate),
-            output: Smooth::new(1.0, EASE_MS, rate),
             full: [0.0; HALVES],
             core: 0.0,
         }
@@ -323,14 +321,14 @@ impl Plugin for Bifilar {
         let (guard, slope) = self.guard_start;
         self.halves.straighten(guard, slope);
         self.matcher = Match::new(rate);
-        self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.mix = Smooth::new(at(MIX) / 100.0, EASE_MS, rate);
-        self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.full = [0.0; HALVES];
         self.core = 0.0;
+        self.levels = LevelPair::new(EASE_MS, rate, self.latency() as usize);
     }
 
     fn reset(&mut self) {
+        self.levels.reset();
         self.needs.iter_mut().for_each(Need::reset);
         self.coils.iter_mut().for_each(|c| c.reset(Inductor::reset));
         self.waiting.iter_mut().for_each(Delay::reset);
@@ -340,9 +338,9 @@ impl Plugin for Bifilar {
     }
 
     fn process(&mut self, block: &mut Block) {
-        let gain_in = db_to_gain(block.value(GAIN_IN));
+        let gain_in = block.value(GAIN_IN);
         let mix = block.value(MIX) / 100.0;
-        let output = db_to_gain(block.value(OUTPUT));
+        let output = block.value(OUTPUT);
         let matching = block.choice(MATCH) == 1;
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
@@ -394,7 +392,7 @@ impl Plugin for Bifilar {
         let mut core = 0.0f32;
         let mut loud = [0.0f32; HALVES];
         for i in 0..block.frames() {
-            let (gain_in, output) = (self.gain_in.next(gain_in), self.output.next(output));
+            let (gain_in, output) = self.levels.next(gain_in, output);
             let mix = self.mix.next(mix);
             let (left, right) = (sample(block, 0, i) * gain_in, sample(block, 1, i) * gain_in);
             let (mid, side) = kit_dsp::encode(left, right);

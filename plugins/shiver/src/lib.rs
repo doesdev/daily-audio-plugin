@@ -5,10 +5,10 @@
 //! going out is the loudspeaker, so the ring follows the music, and
 //! past a point the ring holds itself up and the valve howls.
 
-use kit::level::{db_to_gain, peak, to_fraction};
+use kit::level::{peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Filters, Follow, Match, Need, Oversampled, PLAYING_TURNS,
+    BandMix, Bands, Delay, Filters, Follow, LevelPair, Match, Need, Oversampled, PLAYING_TURNS,
     RENDERING_TURNS, Smooth, Svf, Tube, TubeShape,
 };
 
@@ -198,8 +198,7 @@ pub struct Shiver {
     // The Mix, plain or by band, and what it was last settled to.
     bands: Bands,
     band_start: BandMix,
-    output: Smooth,
-    gain_in: Smooth,
+    levels: LevelPair,
     shake: Smooth,
     sway: Smooth,
     ping: Smooth,
@@ -327,8 +326,7 @@ impl Plugin for Shiver {
             rate,
             bands: Bands::new(48_000.0, 0),
             band_start: BandMix::plain(1.0),
-            output: Smooth::new(1.0, EASE_MS, rate),
-            gain_in: Smooth::new(1.0, EASE_MS, rate),
+            levels: LevelPair::new(EASE_MS, rate, 0),
             shake: Smooth::new(0.0, EASE_MS, rate),
             sway: Smooth::new(0.0, EASE_MS, rate),
             ping: Smooth::new(0.0, EASE_MS, rate),
@@ -381,8 +379,6 @@ impl Plugin for Shiver {
         self.rate = rate;
         self.bands = Bands::new(rate, self.band_start.latency_ms());
         self.bands.start(self.band_start);
-        self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
-        self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.shake = Smooth::new(at(SHAKE) / 100.0, EASE_MS, rate);
         self.sway = Smooth::new(at(SWAY) / 100.0, EASE_MS, rate);
         self.ping = Smooth::new(at(PING) / 100.0, EASE_MS, rate);
@@ -405,9 +401,11 @@ impl Plugin for Shiver {
         let farthest = (SPEAKER_MS * 0.001 * rate).max((late + 1) as f32) + rate / 300.0;
         self.speakers = std::array::from_fn(|_| Delay::new(farthest.ceil() as usize + 2));
         self.moved = [0.0; 2];
+        self.levels = LevelPair::new(EASE_MS, rate, self.latency() as usize);
     }
 
     fn reset(&mut self) {
+        self.levels.reset();
         self.bands.reset();
         self.follow.reset();
         self.valves.iter_mut().for_each(|v| v.reset(Tube::reset));
@@ -421,8 +419,8 @@ impl Plugin for Shiver {
     fn process(&mut self, block: &mut Block) {
         self.bands
             .tend(BandMix::read(|i| block.value(i), MIX, BANDS));
-        let output = db_to_gain(block.value(OUTPUT));
-        let gain_in = db_to_gain(block.value(GAIN_IN));
+        let output = block.value(OUTPUT);
+        let gain_in = block.value(GAIN_IN);
         let (shake, sway, ping) = (
             block.value(SHAKE) / 100.0,
             block.value(SWAY) / 100.0,
@@ -486,7 +484,7 @@ impl Plugin for Shiver {
         }
         let mut moved = [0.0f32; 2];
         for i in 0..block.frames() {
-            let output = self.output.next(output);
+            let (gain_in, output) = self.levels.next(gain_in, output);
             let (shake, sway, ping) = (
                 self.shake.next(shake) * MOST_SHAKE,
                 self.sway.next(sway),
@@ -496,7 +494,6 @@ impl Plugin for Shiver {
             // going out to it.
             let came = self.matcher.came(0, sample(block, 0, i))
                 + self.matcher.came(1, sample(block, 1, i));
-            let gain_in = self.gain_in.next(gain_in);
             let mut outs = [0.0f32; 2];
             let mut made = 0.0;
             // What shakes the wire: this side's own loudspeaker, or

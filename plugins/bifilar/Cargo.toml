@@ -1,6 +1,6 @@
 [package]
 name = "bifilar"
-version = "0.5.3"
+version = "0.5.4"
 description = "The middle and the sides on one core"
 edition.workspace = true
 license.workspace = true

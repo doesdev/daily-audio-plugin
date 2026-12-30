@@ -10,8 +10,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Bend, Delay, FLOOR, Filters, Follow, MOST, Match, MidSide, OF_MIDDLE,
-    Oversampled, Smooth, Svf, pole,
+    BandMix, Bands, Bend, Delay, FLOOR, Filters, Follow, LevelPair, MOST, Match, MidSide,
+    OF_MIDDLE, Oversampled, Smooth, Svf, pole,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -294,8 +294,7 @@ pub struct ConeRider {
     // The corner and the slope of the guard for bass on the sides, where a render at
     // its best does it with no turn of phase; nought where not.
     guard_start: (f32, usize),
-    gain_in: Smooth,
-    output: Smooth,
+    levels: LevelPair,
     ride_mid: Smooth,
     throw: Smooth,
     matcher: Match,
@@ -423,8 +422,7 @@ impl Plugin for ConeRider {
             bands: Bands::new(48_000.0, 0),
             band_start: BandMix::plain(1.0),
             guard_start: (0.0, 0),
-            gain_in: Smooth::new(1.0, EASE_MS, rate),
-            output: Smooth::new(1.0, EASE_MS, rate),
+            levels: LevelPair::new(EASE_MS, rate, 0),
             ride_mid: Smooth::new(0.0, EASE_MS, rate),
             throw: Smooth::new(0.0, EASE_MS, rate),
             matcher: Match::new(rate),
@@ -485,8 +483,6 @@ impl Plugin for ConeRider {
         self.rate = rate;
         self.bands = Bands::new(rate, self.band_start.latency_ms());
         self.bands.start(self.band_start);
-        self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
-        self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.ride_mid = Smooth::new(0.0, EASE_MS, rate);
         self.throw = Smooth::new(at(THROW) * 0.01 / SOUND, EASE_MS, rate);
         self.matcher = Match::new(rate);
@@ -512,9 +508,11 @@ impl Plugin for ConeRider {
         self.paces = [Pace::new(rate); 2];
         self.reach = 0.0;
         self.reach_fall = 1.0 / (REACH_HOLD_MS * 0.001 * rate);
+        self.levels = LevelPair::new(EASE_MS, rate, self.latency() as usize);
     }
 
     fn reset(&mut self) {
+        self.levels.reset();
         self.bands.reset();
         self.follow.reset();
         self.halves.reset();
@@ -535,8 +533,8 @@ impl Plugin for ConeRider {
         let push = db_to_gain(block.value(PUSH));
         self.bands
             .tend(BandMix::read(|i| block.value(i), MIX, BANDS));
-        let gain_in = db_to_gain(block.value(GAIN_IN));
-        let output = db_to_gain(block.value(OUTPUT));
+        let gain_in = block.value(GAIN_IN);
+        let output = block.value(OUTPUT);
         let ride_mid = match block.choice(RIDES) {
             BOTH => 1.0,
             _ => 0.0,
@@ -581,8 +579,8 @@ impl Plugin for ConeRider {
             // going out to this, so Input then only pushes the cone.
             let came = self.matcher.came(0, sample(block, 0, i))
                 + self.matcher.came(1, sample(block, 1, i));
-            let output = self.output.next(output);
-            let (gain_in, throw) = (self.gain_in.next(gain_in), self.throw.next(throw));
+            let (gain_in, output) = self.levels.next(gain_in, output);
+            let throw = self.throw.next(throw);
             let ride_mid = self.ride_mid.next(ride_mid);
             // Input is the level of everything that follows: what
             // pushes, what rides, and what it is mixed with.

@@ -12,11 +12,11 @@
 //! iron and `next_leaning` is how a core is leaned from outside; the
 //! kit's `Transients` is the detector that finds the hits.
 
-use kit::level::{db_to_gain, peak, to_fraction};
+use kit::level::{peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Filters, Follow, Follower, IronShape, MOST_LEAN, Match, Need,
-    Oversampled, Smooth, Transformer, TransientShape, Transients, pole,
+    BandMix, Bands, Delay, Filters, Follow, Follower, IronShape, LevelPair, MOST_LEAN, Match, Need,
+    Oversampled, Transformer, TransientShape, Transients, pole,
 };
 
 // Indexes into PARAMS, for `Block`. The ids skip the meters'.
@@ -126,8 +126,7 @@ pub struct Switchgear {
     lean: f64,
     was: f32,
     follow: Follow,
-    output: Smooth,
-    gain_in: Smooth,
+    levels: LevelPair,
     matcher: Match,
     // The sound as it came, waiting as long as the oversampler is
     // late, for the Mix and for Match.
@@ -248,8 +247,7 @@ impl Plugin for Switchgear {
             lean: 0.0,
             was: 0.0,
             follow: Follow::new(rate),
-            output: Smooth::new(1.0, EASE_MS, rate),
-            gain_in: Smooth::new(1.0, EASE_MS, rate),
+            levels: LevelPair::new(EASE_MS, rate, 0),
             matcher: Match::new(rate),
             waiting: std::array::from_fn(|_| Delay::new(1)),
         }
@@ -284,7 +282,6 @@ impl Plugin for Switchgear {
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
-        let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
         self.bands = Bands::new(rate, self.band_start.latency_ms());
         self.bands.start(self.band_start);
@@ -307,9 +304,8 @@ impl Plugin for Switchgear {
         // the bend is mixed with and matched to is as late as it.
         let late = self.cores[0].delay();
         self.waiting = std::array::from_fn(|_| Delay::new(late + 1));
-        self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
-        self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.matcher = Match::new(rate);
+        self.levels = LevelPair::new(EASE_MS, rate, self.latency() as usize);
     }
 
     fn latency(&self) -> u32 {
@@ -317,6 +313,7 @@ impl Plugin for Switchgear {
     }
 
     fn reset(&mut self) {
+        self.levels.reset();
         self.bands.reset();
         self.cores
             .iter_mut()
@@ -333,8 +330,8 @@ impl Plugin for Switchgear {
     fn process(&mut self, block: &mut Block) {
         self.bands
             .tend(BandMix::read(|i| block.value(i), MIX, BANDS));
-        let output = db_to_gain(block.value(OUTPUT));
-        let gain_in = db_to_gain(block.value(GAIN_IN));
+        let output = block.value(OUTPUT);
+        let gain_in = block.value(GAIN_IN);
         let matching = block.choice(MATCH) == 1;
         let keyed = block.on(KEY);
         // What the hits are heard in is set and left: once a block.
@@ -380,7 +377,7 @@ impl Plugin for Switchgear {
             heard = heard.max(peak(block.input(ch)));
         }
         for i in 0..block.frames() {
-            let (output, gain_in) = (self.output.next(output), self.gain_in.next(gain_in));
+            let (gain_in, output) = self.levels.next(gain_in, output);
             let ins = [sample(block, 0, i) * gain_in, sample(block, 1, i) * gain_in];
             // The hits are this sound's own, or with the sidechain on
             // the routed track's: the part of either that is asked

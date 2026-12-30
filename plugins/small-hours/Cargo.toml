@@ -1,6 +1,6 @@
 [package]
 name = "small-hours"
-version = "0.5.3"
+version = "0.5.4"
 description = "A loudness contour that steps back by itself"
 edition.workspace = true
 license.workspace = true

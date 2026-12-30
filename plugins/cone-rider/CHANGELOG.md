@@ -1,5 +1,9 @@
 # Cone Rider: what changed
 
+## 0.8.5 (2026-12-30)
+
+- Fixed: with Input up and Output down by as much, or the other way about, the first moments of a song or a render were too loud, by 14 dB at the worst, and so was the moment a preset moved them both. It is now as loud from the first sample as it is once settled, and stays so as the two move.
+
 ## 0.8.4 (2026-12-29)
 
 - Fixed: with **Always wait for it** picked for a sidechain another DAP plugin sends, some hosts stopped your song every two seconds to make it a little later each time, and the sidechain stayed late all the same. It is now on time, and your song is stopped at most once or twice, as it settles.

@@ -1,5 +1,9 @@
 # Yoke: what changed
 
+## 0.7.5 (2026-12-30)
+
+- Fixed: with Input up and Output down by as much, or the other way about, the first moments of a song or a render were too loud, by 13 dB at the worst, and so was the moment a preset moved them both. It is now as loud from the first sample as it is once settled, and stays so as the two move.
+
 ## 0.7.4 (2026-12-30)
 
 - Takes about a third less of your processor, for the same sound: at 96 kHz 3.7% of a core where it was 5.7%, on the machine it was measured on.
