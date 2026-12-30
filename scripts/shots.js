@@ -409,6 +409,7 @@ export const soundAround = ({ params, meters, values, levels }, keyed) => {
             ? EQ_STRAIGHT
             : (plain(`${key}slope`) + 1) * 6,
         bend: plain(`${key}shelf`),
+        flat: plain(`${key}flat`) === 1 && shape === 0,
         bypass: plain(`${key}bypass`) === 1
       }
     })

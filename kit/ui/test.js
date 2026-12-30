@@ -1740,12 +1740,17 @@ test('the curve drawn is the analog one the engine is fitted to', (assert) => {
     [2, 1000, 9, 0.71, 12, 4000, 7.3349, 0.3],
     [2, 1000, 9, 0.71, 12, 700, -2.4167, 1.6],
     [1, 200, -6, 0.71, 12, 140, -7.8731, 1.6],
-    [2, 1000, 9, 0.71, 12, 1000, 4.5]
+    [2, 1000, 9, 0.71, 12, 1000, 4.5],
+    // Bells with a flat top: near the edge of one, down its side, and one
+    // whose slope is held to the most it can have.
+    [0, 1000, 6, 1, 12, 1500, 4.0127, undefined, true],
+    [0, 1000, 6, 1, 24, 2400, 0.027, undefined, true],
+    [0, 3000, -9, 0.71, 96, 1500, -2.5438, undefined, true]
   ]
 
-  cases.forEach(([shape, hz, gain, q, slope, at, db, bend]) => assert.true(
-    Math.abs(eqDb(eqBand({ shape, hz, gain, q, slope, bend }), at) - db) <
-      0.001,
+  cases.forEach(([shape, hz, gain, q, slope, at, db, bend, flat]) => assert.true(
+    Math.abs(eqDb(eqBand({ shape, hz, gain, q, slope, bend, flat }), at) -
+      db) < 0.001,
     `shape ${shape} at ${at}`
   ))
   assert.is(eqDb(eqBand({ on: false, gain: 12 }), 1000), 0)
@@ -1829,6 +1834,11 @@ test('each shape shows the numbers it is set by', (assert) => {
   assert.deepEqual([[7, 12], [7, EQ_STRAIGHT], [2, 12], [3, 12]]
     .map(([shape, slope]) => eqCanFollow({ shape, slope })),
   [true, false, true, false])
+  // A bell with a flat top has a slope as well, and cannot follow either.
+  assert.deepEqual(eqShows(0, false, { flat: true }),
+    ['hz', 'gain', 'q', 'slope'])
+  assert.false(eqCanFollow({ shape: 0, slope: 12, flat: true }))
+  assert.true(eqCanFollow({ shape: 1, slope: 12, flat: true }))
 })
 
 test('a cut is any slope in sixes, a shelf 6 or 12, the rest 12', (assert) => {
@@ -1903,6 +1913,7 @@ test('a band says what it is in a few words', (assert) => {
   assert.is(eqSays(eqBand({ shape: 3, slope: 24 })), '24 dB/oct')
   assert.is(eqSays(eqBand({ shape: 3, slope: EQ_WALL })), 'wall')
   assert.is(eqSays(eqBand({ shape: 5 })), 'notch')
+  assert.is(eqSays(eqBand({ gain: 4, flat: true })), '+4.0 dB, flat')
   assert.is(eqSays(eqBand({ shape: 7, gain: 3, slope: EQ_STRAIGHT })),
     '+3.0 dB, straight')
 })

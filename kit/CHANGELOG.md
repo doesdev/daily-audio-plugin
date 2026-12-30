@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-30
 
+- **A bell can have a flat top:** `EqBand::flat`, with sides of 12 to 48 dB an octave by the band's slope, and `kit::eq_flats` for a switch a band. It is as wide as the bell with its Q, within 0.4 dB of the analog one at a gain of 12 at 44.1 kHz and 0.02 at 96, and does not follow the level. The page draws it and has the switch at the foot wherever a plugin has the setting. Nothing that is there sounds any different.
+- **A plugin may have 704 settings, the kit's with them, where it was 640.**
 - **Another track and the sidechain are drawn as two when the sound is:** the first part as the line and the second as dots, in every equaliser's picture. What the page is told of another plugin has `parted` beside `levels`, and `parted` for a plugin's one equaliser has the sidechain's two parts after the other four. There is nothing for a plugin to do.
 - **A room whose decay points are moved asks less of any one moment.** While a point moved, the end of working the room out and the beginning of doing it again fell in the same small buffer: with ten points as shelves and one of them moving, at 96 kHz in buffers of 16, the most a buffer took is 22% of its time and was 33.
 - **A band that follows the level is given one the other way in a press:** the plus beside **Moves when**, in every equaliser whose bands follow the level. There is nothing for a plugin to do.

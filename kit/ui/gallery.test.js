@@ -6808,6 +6808,35 @@ test('a tilt can be a straight line, which says how steep it is', async (assert)
   })
 })
 
+test('a bell can be flat on top, and then has a slope', async (assert) => {
+  const pill = (text) => ({ sel: '.kit-eq-foot .kit-option', text })
+  const slope = '.kit-eq-values [data-key="eq1_slope"]'
+  const seen = (tab, text) => tab.evaluate(`find({
+    sel: '.kit-eq-foot .kit-option', text: '${text}'
+  })?.checkVisibility() ?? false`)
+  await onEq([], async (tab) => {
+    await STEPS.set(tab, ['eq1_shape', 0])
+    await STEPS.set(tab, ['eq1_slope', 3])
+    assert.false(await has(tab, slope))
+    assert.true(await seen(tab, 'Follows level'))
+    await click(tab, pill('Flat top'))
+    assert.is(await eqValue(tab, 'eq1_flat'), 1)
+    assert.true(await has(tab, slope))
+    // It is many filters, and stays as it is set.
+    assert.false(await seen(tab, 'Follows level'))
+    assert.is(await text(tab, '.kit-eq-comes'), '')
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    // A slope it cannot have says what it has.
+    await STEPS.set(tab, ['eq1_slope', 15])
+    assert.is(await text(tab, '.kit-eq-comes'), 'Held at 48 dB/oct')
+    // Nothing to a band of another shape.
+    await STEPS.set(tab, ['eq1_shape', 5])
+    assert.false(await seen(tab, 'Flat top'))
+    assert.false(await has(tab, slope))
+  })
+})
+
 test('a 12 dB an octave shelf has a width of its own', async (assert) => {
   const width = '.kit-eq-values [data-key="eq1_shelf"]'
   await onEq([], async (tab) => {

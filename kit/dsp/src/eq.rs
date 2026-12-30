@@ -54,6 +54,14 @@ pub const EQ_STRAIGHT: u32 = u32::MAX - 1;
 /// it sharper, with a rise on the one side of the bend and a dip on the
 /// other.
 pub const EQ_SHAPED: u32 = u32::MAX - 2;
+/// A bell's slope where its top is flat: this and how steep its sides are,
+/// in dB an octave, of `EQ_FLAT_SLOPES`. It is as wide as the bell with its
+/// Q, half its gain at the same two pitches, and level between them. It is
+/// as many filters in a row as its slope has sixes and does not follow the
+/// level of the sound.
+pub const EQ_FLAT: u32 = u32::MAX - 128;
+/// The gentlest and the steepest sides a flat bell has.
+pub const EQ_FLAT_SLOPES: (u32, u32) = (12, 48);
 /// The widest and the narrowest bend a shelf has.
 pub const EQ_SHELF_Q: (f32, f32) = (0.2, 2.0);
 /// The furthest a band's gain goes either way, in dB.
@@ -93,6 +101,8 @@ const LOW: f64 = 0.003;
 // width of its own is made the usual way, which is out by a hundredth of a
 // dB there.
 const SHAPED_LOW: f64 = 0.03;
+// The same for the sections of a flat bell, 350 Hz at 44.1 kHz.
+const FLAT_LOW: f64 = 0.05;
 // Over this many radians a sample (350 Hz at 44.1 kHz) a bell is
 // fitted on its lower side; under it, at its peak alone. Both are
 // exact there.
@@ -153,7 +163,8 @@ pub struct EqBand {
     pub q: f32,
     /// dB an octave: 6 to 96 in sixes for a cut, or `EQ_WALL`, and 6
     /// or 12 for a shelf or a tilt, or `EQ_SHAPED` for a shelf and
-    /// `EQ_STRAIGHT` for a tilt. The rest are what they are.
+    /// `EQ_STRAIGHT` for a tilt. For a bell with a flat top, `EQ_FLAT`
+    /// and how steep its sides are. The rest are what they are.
     pub slope: u32,
     pub place: Place,
     /// For a bell, a shelf or a tilt: how its gain follows how loud
@@ -286,9 +297,10 @@ impl EqBand {
             hz: at(first + 2),
             gain_db: at(first + 3).clamp(-EQ_GAIN, EQ_GAIN),
             q: at(first + 4).clamp(EQ_Q.0, EQ_Q.1),
-            // A shelf or a tilt is 6 or 12 dB an octave and no more.
+            // A shelf or a tilt is 6 or 12 dB an octave and no more. A
+            // bell has no slope until it is made `flat`.
             slope: match shape {
-                Shape::LowCut | Shape::HighCut => steps.min(STEEPEST),
+                Shape::LowCut | Shape::HighCut | Shape::Bell => steps.min(STEEPEST),
                 _ => steps.min(2 * SLOPE_STEP),
             },
             place: PLACES[which(6).min(PLACES.len() - 1)],
@@ -355,6 +367,17 @@ impl EqBand {
         Self { slope, ..self }
     }
 
+    /// The band with a flat top where it is a bell, its sides as steep as
+    /// its slope says, within `EQ_FLAT_SLOPES`: a setting of its own as
+    /// those of `with` are, and nothing to a band of another shape.
+    pub fn flat(self, flat: bool) -> Self {
+        let slope = match self.shape {
+            Shape::Bell if flat => EQ_FLAT + self.slope.clamp(EQ_FLAT_SLOPES.0, EQ_FLAT_SLOPES.1),
+            _ => self.slope,
+        };
+        Self { slope, ..self }
+    }
+
     /// Whether the band is one for `EqStands`: it follows the level a
     /// pitch at a time, and is of a shape that can.
     pub fn stands(&self) -> bool {
@@ -363,6 +386,13 @@ impl EqBand {
 
     fn is_straight(&self) -> bool {
         self.slope == EQ_STRAIGHT && self.shape == Shape::Tilt
+    }
+
+    // How many sixes a flat bell's sides are, or none for any other band.
+    fn flatness(&self) -> Option<usize> {
+        let steep = self.slope.checked_sub(EQ_FLAT)?;
+        let flat = self.shape == Shape::Bell && steep <= EQ_FLAT_SLOPES.1;
+        flat.then(|| (steep.max(EQ_FLAT_SLOPES.0) / SLOPE_STEP) as usize)
     }
 
     fn is_shaped(&self) -> bool {
@@ -386,6 +416,7 @@ impl EqBand {
             }
             Shape::LowCut | Shape::HighCut => sixes.min(STEEPEST),
             Shape::LowShelf | Shape::HighShelf | Shape::Tilt => sixes.min(12),
+            _ if self.flatness().is_some() => self.slope,
             _ => 12,
         };
         self
@@ -785,6 +816,162 @@ fn straight(rate: f64, gain_db: f64, level: (f64, f64)) -> [Coefs; STAIRS] {
     made
 }
 
+// The most sections a flat bell is, and one second order top or bottom
+// as an analog circuit has it, s squared and then these: how much of s,
+// and how much without.
+const MOST_FLAT: usize = (EQ_FLAT_SLOPES.1 / SLOPE_STEP) as usize;
+type Analog = [f64; 2];
+
+// A flat bell is a bell in another measure. With `v` as `q` times the
+// pitch less one over the pitch, a bell's power is `v` squared and `root`
+// squared over the same with one over `root`; a flat one has `v` to twice
+// the `order` for `v` squared. So it is all of its gain at its middle and
+// half at the same two pitches as a bell, whatever the order, and leaves
+// both later and faster the higher that is.
+//
+// These are the parts of the top or the bottom of it, `r` being `root` or
+// one over it: roots spread round half a circle in `v`, as a Butterworth
+// filter's are, each of which is two in pitch, one either side.
+fn flat_parts(order: usize, q: f64, r: f64) -> [Analog; MOST_FLAT] {
+    let far = r.powf(1.0 / order as f64) / q;
+    let mut out = [[far, 1.0]; MOST_FLAT];
+    for pair in 0..order / 2 {
+        let turn = PI * (0.5 + (2 * pair + 1) as f64 / (2 * order) as f64);
+        // Half the root, and the root of its square less one.
+        let (re, im) = (0.5 * far * turn.cos(), 0.5 * far * turn.sin());
+        let (a, b) = (re * re - im * im - 1.0, 2.0 * re * im);
+        let size = a.hypot(b);
+        let side = ((size + a) * 0.5).max(0.0).sqrt();
+        let up = ((size - a) * 0.5).max(0.0).sqrt().copysign(b);
+        let mut two = [(re + side, im + up), (re - side, im - up)]
+            .map(|(re, im)| [-2.0 * re, re * re + im * im]);
+        if two[0][1] < two[1][1] {
+            two.swap(0, 1);
+        }
+        out[2 * pair..2 * pair + 2].copy_from_slice(&two);
+    }
+    out
+}
+
+// The power of one over another at `x` times the band's pitch.
+fn parts_power(top: &Analog, under: &Analog, x: f64) -> f64 {
+    let of = |c: &Analog| (c[1] - x * x).powi(2) + (c[0] * x).powi(2);
+    of(top) / of(under)
+}
+
+// One section of a flat bell, with its poles where the analog ones ring.
+// Its top is right at the bottom of hearing and at two pitches more, the
+// ring and half way down to it. High up, where a ring may be past what the
+// rate can hold, no two will do for every one, so a few are tried and the
+// nearest round the ring is kept.
+fn flat_section(w: f64, top: &Analog, under: &Analog, rate: f64) -> Fitted {
+    // As shares of the ring, those of `BY` in how wide it is.
+    const ROUND: [f64; 10] = [-1.4, -0.8, -0.4, -0.2, -0.1, 0.0, 0.1, 0.2, 0.4, 0.8];
+    const BY: [(f64, f64); 6] = [
+        (-0.5, 0.0),
+        (-0.25, 0.0),
+        (-0.25, 0.25),
+        (0.0, 0.25),
+        (0.0, 0.5),
+        (-0.5, 0.5),
+    ];
+    const TRIES: [(f64, f64); 6] = [
+        (0.5, 1.0),
+        (0.7, 1.0),
+        (1.0, 1.5),
+        (1.0, 9.0),
+        (0.8, 9.0),
+        (0.5, 9.0),
+    ];
+    let ring = under[1].sqrt();
+    let at = (w * ring).min(0.95 * PI);
+    let heard = (2.0 * PI * TOP_HZ / rate).min(0.95 * PI);
+    let wide = (under[0] / ring).min(1.0);
+    let a = poles(at, ring / under[0]);
+    let pa = powers(a);
+    let asked = |turn: f64| parts_power(top, under, turn / w);
+    let none = pa[0] * asked(0.0);
+    let fit = |(low, high): (f64, f64)| {
+        let (one, two) = (low * at, (high * at).min(0.98 * PI));
+        let (p, r) = (phi(one), phi(two));
+        let to = |turn: f64, p: &[f64; 3]| dot(pa, *p) * asked(turn) - none * p[0];
+        let (up, over) = (to(one, &p), to(two, &r));
+        let det = p[1] * r[2] - p[2] * r[1];
+        let power = [
+            none,
+            (up * r[2] - p[2] * over) / det,
+            (p[1] * over - up * r[1]) / det,
+        ];
+        // One that is the power of no filter at some pitch is no use.
+        let half = 0.5 * (power[0].max(0.0).sqrt() + power[1].max(0.0).sqrt());
+        (power[1] > 1e-9 * none && half * half + power[2] > 0.0).then(|| numerator(power))
+    };
+    let first = fit(TRIES[0]);
+    if let (true, Some(b)) = (at < CUT_MEND, first) {
+        return Fitted { b, a };
+    }
+    let worst = |b: [f64; 3]| {
+        let over = [
+            (b[0] + b[1] + b[2]).powi(2),
+            (b[0] - b[1] + b[2]).powi(2),
+            -4.0 * b[0] * b[2],
+        ];
+        let off = |share: f64| {
+            let turn = ((1.0 + share * wide) * at).clamp(0.2 * at, heard);
+            let p = phi(turn);
+            (dot(over, p) / dot(pa, p) / asked(turn)).ln().abs()
+        };
+        // One that is not a number is as far off as can be.
+        ROUND
+            .into_iter()
+            .map(off)
+            .fold(0.0, |all: f64, one| match one.is_finite() {
+                true => all.max(one),
+                false => f64::INFINITY,
+            })
+    };
+    // What there always is: its zeros where the analog ones are, as its
+    // poles are, and right at the bottom.
+    let own = top[1].sqrt();
+    let z = poles((w * own).min(0.95 * PI), own / top[0]);
+    let up = (none / powers(z)[0]).sqrt();
+    let plain = [up, up * z[0], up * z[1]];
+    let mut best = (worst(plain), plain);
+    let near = BY.map(|(low, high)| (1.0 + low * wide, 1.0 + high * wide));
+    for b in TRIES.iter().chain(&near).filter_map(|tried| fit(*tried)) {
+        let off = worst(b);
+        if off < best.0 {
+            best = (off, b);
+        }
+    }
+    Fitted { b: best.1, a }
+}
+
+// A flat bell's sections, as a lift: turned over for a cut, so that a cut
+// is exactly what undoes it.
+fn flat_bell(w: f64, lift: f64, q: f64, order: usize, cut: bool, rate: f64) -> [Coefs; MOST_FLAT] {
+    let root = lift.sqrt();
+    let (tops, unders) = (flat_parts(order, q, root), flat_parts(order, q, 1.0 / root));
+    std::array::from_fn(|k| {
+        let (top, under) = (&tops[k], &unders[k]);
+        let at = w * under[1].sqrt();
+        if at >= FLAT_LOW {
+            let fit = flat_section(w, top, under, rate);
+            return if cut { fit.inverse() } else { fit }.svf();
+        }
+        let (top, under) = if cut { (under, top) } else { (top, under) };
+        let ring = under[1].sqrt();
+        let k = under[0] / ring;
+        [
+            (0.5 * w * ring).tan(),
+            k,
+            1.0,
+            top[0] / ring - k,
+            top[1] / under[1] - 1.0,
+        ]
+    })
+}
+
 // ---- each shape the usual way, for the lowest pitches
 
 fn plain(w: f64, q: f64, mix: [f64; 3]) -> Coefs {
@@ -869,6 +1056,12 @@ fn sections(band: &EqBand, rate: f64) -> ([Coefs; SECTIONS], usize) {
     let root = 10f64.powf(band.gain_db as f64 / 40.0);
     let count = match band.shape {
         Shape::Bell | Shape::LowShelf | Shape::HighShelf | Shape::Tilt if level => 0,
+        Shape::Bell if band.flatness().is_some() => {
+            let order = band.flatness().unwrap_or(0);
+            let made = flat_bell(w, lift, q, order, cut, rate);
+            out[..order].copy_from_slice(&made[..order]);
+            order
+        }
         Shape::Bell => {
             out[0] = match w < LOW {
                 true => plain(w, q * root, [1.0, (root * root - 1.0) / (q * root), 0.0]),
@@ -1052,6 +1245,11 @@ fn analog_power(band: &EqBand, hz: f64) -> f64 {
     // Powers of second order tops and bottoms, as (1, s, s^2).
     let power = |c: [f64; 3]| (c[0] - c[2] * x * x).powi(2) + (c[1] * x).powi(2);
     let flat = EQ_Q_FLAT as f64;
+    if let Some(order) = band.flatness() {
+        // Far off either way it is nothing, and not a number no more.
+        let v = (q * (x - 1.0 / x)).clamp(-1e9, 1e9).powi(2 * order as i32);
+        return (v + root * root) / (v + 1.0 / (root * root));
+    }
     match band.shape {
         Shape::Bell => power([1.0, root / q, 1.0]) / power([1.0, 1.0 / (root * q), 1.0]),
         Shape::HighShelf if band.is_shaped() => shelf_power(root, q, x),
@@ -1598,6 +1796,7 @@ impl Swing {
 fn swings(band: &EqBand) -> bool {
     band.dynamic.is_some()
         && !band.is_straight()
+        && band.flatness().is_none()
         && matches!(
             band.shape,
             Shape::Bell | Shape::LowShelf | Shape::HighShelf | Shape::Tilt
@@ -1879,6 +2078,8 @@ fn far(from: &EqBand, to: &EqBand) -> bool {
     // A shelf's width is a thing to glide, from the one it has without.
     let slope = |band: &EqBand| match band.slope {
         EQ_SHAPED => 12,
+        // Nothing to a bell that is not flat.
+        _ if band.shape == Shape::Bell && band.flatness().is_none() => 12,
         other => other,
     };
     from.shape != to.shape
@@ -2436,7 +2637,7 @@ mod tests {
         // The same bands and the same figures as the page's own test
         // of its curve (kit/ui/test.js): what is drawn is what the
         // filters are fitted to.
-        let cases: [(Shape, f32, f32, f32, u32, f32, f32); 23] = [
+        let cases: [(Shape, f32, f32, f32, u32, f32, f32); 26] = [
             (Shape::Bell, 2400.0, 6.0, 1.2, 12, 2400.0, 6.0),
             (Shape::Bell, 2400.0, 6.0, 1.2, 12, 1200.0, 1.4593),
             (Shape::Bell, 220.0, -4.0, 1.4, 12, 300.0, -2.2446),
@@ -2496,6 +2697,18 @@ mod tests {
                 1000.0,
                 4.5,
             ),
+            // Bells with a flat top.
+            (Shape::Bell, 1000.0, 6.0, 1.0, EQ_FLAT + 12, 1500.0, 4.0127),
+            (Shape::Bell, 1000.0, 6.0, 1.0, EQ_FLAT + 24, 2400.0, 0.027),
+            (
+                Shape::Bell,
+                3000.0,
+                -9.0,
+                0.71,
+                EQ_FLAT + 48,
+                1500.0,
+                -2.5438,
+            ),
         ];
         for (shape, hz, gain_db, q, slope, at, db) in cases {
             let band = EqBand {
@@ -2535,11 +2748,16 @@ mod tests {
             }
         );
         let bell = EqBand::read(|i| rows[i], EQ_BAND_SETTINGS, 10.0);
-        // A bell has no slope to speak of: it is held to a shelf's.
+        // A bell has no slope to speak of until it is flat, when it is as
+        // steep as it can be that is asked.
         assert_eq!(
             (bell.shape, bell.slope, bell.place),
-            (Shape::Bell, 12, Place::Mid)
+            (Shape::Bell, 60, Place::Mid)
         );
+        let other = EqBand { slope: 12, ..bell };
+        assert_eq!(bell.held(48_000.0), other.held(48_000.0));
+        assert!(!far(&bell, &other) && far(&bell, &bell.flat(true)));
+        assert_eq!(bell.flat(true).slope, EQ_FLAT + 48);
         assert_eq!(
             bell.dynamic,
             Some(EqDynamic {
@@ -3197,6 +3415,119 @@ mod tests {
                 assert!(worst.0 < ceiling, "{gain} at {rate}: {worst:?}");
             }
         }
+    }
+
+    fn flat(hz: f32, gain_db: f32, q: f32, slope: u32) -> EqBand {
+        band(Shape::Bell, hz, gain_db, q, slope).flat(true)
+    }
+
+    #[test]
+    fn a_flat_bell_is_as_wide_as_a_bell_and_level_between() {
+        for gain in [12.0f32, -6.0, 30.0] {
+            for q in [0.4f32, 0.71, 3.0] {
+                let round = band(Shape::Bell, 1000.0, gain, q, 12);
+                let db = |b: &EqBand, hz: f64| analog_db(b, hz) / gain as f64;
+                // Where a bell is at half its gain, and half way there
+                // from its middle.
+                let half = 0.5 / q as f64;
+                let edge = 1000.0 * (half + (half * half + 1.0).sqrt());
+                assert!((db(&round, edge) - 0.5).abs() < 1e-6);
+                let within = 1000.0 * (edge / 1000.0).sqrt();
+                let mut was = [
+                    db(&round, within),
+                    db(&round, 1000.0 * (edge / 1000.0).powi(3)),
+                ];
+                for slope in [12, 24, 36, 48] {
+                    let b = flat(1000.0, gain, q, slope);
+                    assert!((db(&b, 1000.0) - 1.0).abs() < 1e-6);
+                    for at in [edge, 1e6 / edge] {
+                        assert!((db(&b, at) - 0.5).abs() < 1e-6, "{gain} {q} {slope}");
+                    }
+                    let is = [db(&b, within), db(&b, 1000.0 * (edge / 1000.0).powi(3))];
+                    assert!(
+                        is[0] > was[0] && is[1] < was[1],
+                        "{gain} {q} {slope}: {is:?}"
+                    );
+                    was = is;
+                }
+                assert!(was[0] > 0.98 && was[1] < 0.02, "{gain} {q}: {was:?}");
+            }
+        }
+        // Its slope is held to what it can be, and what is no bell is let be.
+        for (shape, slope, want) in [
+            (Shape::Bell, 6, EQ_FLAT + 12),
+            (Shape::Bell, 96, EQ_FLAT + 48),
+            (Shape::HighCut, 24, 24),
+        ] {
+            assert_eq!(band(shape, 900.0, 3.0, 2.0, slope).flat(true).slope, want);
+            assert_eq!(band(shape, 900.0, 3.0, 2.0, slope).flat(false).slope, slope);
+        }
+    }
+
+    #[test]
+    fn a_flat_bell_keeps_near_its_analog_self() {
+        // The furthest any strays, in dB, by where it is put, 12 dB up and
+        // then 30. A cut is what undoes a lift.
+        let edges = [1000.0f32, 5000.0, 12_000.0, 18_000.0];
+        for (rate, usual, most) in [
+            (44_100.0f32, [0.1, 0.2, 0.3, 0.55], [0.15, 0.4, 1.1, 1.7]),
+            (48_000.0, [0.05, 0.1, 0.2, 0.3], [0.1, 0.2, 0.5, 1.7]),
+            (96_000.0, [0.05, 0.05, 0.05, 0.05], [0.1, 0.1, 0.1, 0.1]),
+        ] {
+            let mut worst = vec![(0.0f64, String::new()); 8];
+            for hz in [20.0f32, 300.0, 1000.0, 3000.0, 5000.0, 12_000.0, 18_000.0] {
+                let at = edges.iter().position(|e| hz <= *e).unwrap();
+                for gain in [12.0f32, 30.0] {
+                    for q in [0.1f32, 0.3, 0.71, 1.5, 4.0, 12.0] {
+                        for slope in [12, 18, 48] {
+                            let off = strays(&flat(hz, gain, q, slope), rate);
+                            let k = at + if gain.abs() > 12.0 { 4 } else { 0 };
+                            if off > worst[k].0 {
+                                worst[k] = (off, format!("{hz} {gain} {q} {slope}"));
+                            }
+                        }
+                    }
+                }
+            }
+            println!("EQ {rate} flat bell {worst:.2?}");
+            for ((off, which), ceiling) in worst.iter().zip(usual.iter().chain(&most)) {
+                assert!(off < ceiling, "{which} at {rate}: {off} dB");
+            }
+        }
+    }
+
+    #[test]
+    fn a_flat_bell_cut_undoes_the_lift_and_does_not_follow_the_level() {
+        for hz in [30.0f32, 700.0, 6000.0, 17_000.0] {
+            let (up, down) = (flat(hz, 9.0, 0.9, 30), flat(hz, -9.0, 0.9, 30));
+            for at in [30.0f32, 500.0, 5000.0, 16_000.0] {
+                let both = eq_band_db(&up, 48_000.0, at) + eq_band_db(&down, 48_000.0, at);
+                assert!(both.abs() < 1e-3, "{hz}: {both} dB at {at}");
+            }
+        }
+        // As set, however loud, and still a filter thrown about.
+        let mut eq = Eq::new(48_000.0);
+        let follows = EqBand {
+            dynamic: Some(EqDynamic::default()),
+            ..flat(1000.0, 5.0, 0.71, 24)
+        };
+        assert!(!follows.stands());
+        eq.set(0, &follows);
+        let most = (0..96_000).fold(0.0f32, |most, i| {
+            if i > 48_000 && i % 480 == 0 {
+                let k = i / 480 % 4;
+                let slope = [12, 48, 18, 36][k];
+                let hz = [20.0, 300.0, 19_000.0, 45.0][k];
+                let q = [0.1, 40.0, 2.0, 0.7][k];
+                eq.set(0, &flat(hz, [9.0, -20.0, 3.0, 15.0][k], q, slope));
+            }
+            if i < 48_000 {
+                assert_eq!(eq.moved_db(0), 0.0);
+            }
+            let x = (i as f32 * 0.37).sin() * 0.5;
+            most.max(eq.next(x, -x).0.abs())
+        });
+        assert!(most < 16.0, "{most}");
     }
 
     #[test]

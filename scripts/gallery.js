@@ -319,6 +319,11 @@ export const EQ_PARAMS = [
       ['Off', 'On'], 'Goes by the sidechain'),
     short: 'Key'
   })),
+  ...Array.from({ length: 8 }, (_, n) => ({
+    ...list(1380 + n, `eq${n + 1}_flat`, `Band ${n + 1} flat top`,
+      ['Off', 'On'], 'A bell is level across its top'),
+    short: 'Flat top'
+  })),
   list(1330, 'auto_gain', 'Auto gain', ['Off', 'On'],
     'Turns the sound by as much as the bands make it louder or quieter, ' +
     'worked out from the bands as they are set'),
@@ -974,6 +979,21 @@ export const SCENES = [
       ['away']
     ]
   })),
+  // A bell with a flat top, whose slope is steeper than it can have.
+  {
+    name: 'eq-flat',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['set', 'eq2_flat', 1],
+      ['set', 'eq2_slope', 15],
+      ['set', 'eq2_gain', -8],
+      ['set', 'eq2_q', 0.9],
+      ['click', '.kit-eq-round[aria-label="The band after"]'],
+      ['sound', 0.3, 0.13],
+      ['away']
+    ]
+  },
   // A cut that is a wall, a tilt in a straight line, and a shelf with a
   // width of its own, each with what is said of it.
   ...[['eq-wall', 1], ['eq-straight', 2], ['eq-shelf', 5]].map(([name, n]) => ({
