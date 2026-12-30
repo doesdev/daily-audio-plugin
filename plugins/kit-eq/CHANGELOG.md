@@ -4,6 +4,7 @@
 
 - Shelves and tilts go to 96 dB an octave: choose the **Slope** as you do for a cut. A steep one turns everything past its pitch by the same and leaves the rest alone. One steeper than 12 does not follow the level.
 - A shelf in a project from before, whose slope said more than 12 dB an octave and was 12 all the same, sounds as it did, and the foot now says it is held. Choose its slope again to have it that steep.
+- Bands that turn what **Stands out** take up to half as much of the processor at its busiest, so **Fine** now runs in a buffer of 64 samples at 96 kHz with every band set so. They sound the same.
 
 ## 0.15.0 (2026-12-30)
 

@@ -168,7 +168,7 @@ A band that follows the level can be linear too. Each says for itself: **Linear*
 **Stands out resolution** is how finely the bands that turn only what **Stands out** take the sound apart. It is one choice for all of them, in the panel under the phase pill as **What stands out**.
 
 - **Even**, where it starts, is about 100 ms late. It tells notes two semitones apart in the middle of a keyboard, and three or four an octave lower.
-- **Fine** is about 190 ms late and tells notes about half as far apart: for a chord that holds, or a low note that rings beside another. It is slow to hear a short low note begin. At 96 kHz with every one of the 24 bands set so, it wants a buffer longer than 64 samples.
+- **Fine** is about 190 ms late and tells notes about half as far apart: for a chord that holds, or a low note that rings beside another. It is slow to hear a short low note begin.
 - **Quick** is about 50 ms late and catches short low notes better. Notes have to stand about twice as far apart.
 
 Your host is told the latency; expect a short gap in the sound when it changes.
