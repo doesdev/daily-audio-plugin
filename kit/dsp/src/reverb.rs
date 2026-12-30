@@ -1393,11 +1393,16 @@ fn bell(gain: f64, turn: f64, sharp: f64) -> [f64; 5] {
 // angle is `phi`: a form that keeps its figures at the lowest pitches,
 // and asks for no sine.
 fn filter_db(c: &[f64; 5], phi: f64) -> f64 {
+    10.0 * filter_power(c, phi).log10()
+}
+
+// The same as a power.
+fn filter_power(c: &[f64; 5], phi: f64) -> f64 {
     let power = |a: f64, b: f64, c: f64| {
         let sum = a + b + c;
         sum * sum - 4.0 * phi * (a * b + 4.0 * a * c + b * c) + 16.0 * phi * phi * a * c
     };
-    10.0 * (power(c[0], c[1], c[2]) / power(1.0, c[3], c[4])).log10()
+    power(c[0], c[1], c[2]) / power(1.0, c[3], c[4])
 }
 
 // The same of many filters at one pitch after another: what does not go by
@@ -1584,6 +1589,18 @@ impl Going {
                 flat[KNOBS - 1] = self.want[at.count / 2];
                 (0.0, flat, flat[KNOBS - 1], flat[KNOBS - 1])
             }
+        };
+        // The steps of a shelf in the middle stand up between the
+        // pitches a try is looked at, and a line can gain there with
+        // every one of those as it should be. So where there is one the
+        // line is gone over closely.
+        let (least, past) = match at.two > 0 {
+            true => {
+                loss.put(&db, at);
+                let (within, beyond) = loss.gone_over(at);
+                (least.max(within), past.max(beyond))
+            }
+            false => (least, past),
         };
         // The nearest try meets the points as nearly as it can, but
         // between them or past the last it may lose less than any
@@ -1781,14 +1798,46 @@ impl Fit {
         if self.wait > 0 {
             return false;
         }
+        let lines = self.done;
         let done = self.step();
         let filters = self.at.used + self.at.two;
-        self.wait = (self.at.rows().len() * filters).div_ceil(FITTED_A_SAMPLE);
+        // A line with a shelf in it was gone over closely as it ended.
+        let over = match self.at.two > 0 && self.done > lines {
+            true => CLOSELY * OCTAVES,
+            false => 0,
+        };
+        self.wait = ((self.at.rows().len() + over) * filters).div_ceil(FITTED_A_SAMPLE);
         done
     }
 }
 
+// How many pitches to the octave a line is gone over at, and how many
+// octaves under half the rate it begins.
+const CLOSELY: usize = 12;
+const OCTAVES: usize = 13;
+
 impl Loss {
+    // The least the line loses, as a gain in dB, at any of many pitches
+    // from the first point to the last, and at any past them.
+    fn gone_over(&self, at: &Places) -> (f64, f64) {
+        let rows = at.rows();
+        let within = rows[ENDS + LEVELLED].phi..=rows[rows.len() - 1].phi;
+        let (mut least, mut past) = (f64::MIN, f64::MIN);
+        for step in 0..CLOSELY * OCTAVES {
+            let down = 2f64.powf(-(step as f64) / CLOSELY as f64);
+            let phi = (PI * down * 0.5).sin().powi(2);
+            // One logarithm for them all, where `db_of` takes one each.
+            let filters = &self.filters[..self.used];
+            let power: f64 = filters.iter().map(|c| filter_power(c, phi)).product();
+            let gives = 20.0 * self.gain.log10() + 10.0 * power.log10();
+            match within.contains(&phi) {
+                true => least = least.max(gives),
+                false => past = past.max(gives),
+            }
+        }
+        (least, past)
+    }
+
     // How many dB the line gives each time round, at `turn`.
     fn db_of(&self, turn: f64) -> f64 {
         let phi = (turn * 0.5).sin().powi(2);
@@ -4538,6 +4587,86 @@ mod tests {
         assert!(
             rooms > 150 && most < 0.03 && missed < 6,
             "{most} and {missed}"
+        );
+    }
+
+    #[test]
+    fn whatever_the_points_are_no_line_ever_gains() {
+        // Two to ten points a third of an octave to an octave and a third
+        // apart, most with a width and a shape of their own, looked at far
+        // closer than the fit looks. A line that gains at any pitch rings
+        // up there without end.
+        for stands in [Stands::Bell, Stands::Notch, Stands::Shelf] {
+            for size in [0.25, 0.6, 1.0, 2.0] {
+                let mut scatter = Scatter(5);
+                for n in 0..400 {
+                    let mut hz = 40.0 + 300.0 * scatter.next();
+                    let points: Vec<Point> = (0..2 + n % 9)
+                        .map(|_| {
+                            let is_own = scatter.next() < 0.6;
+                            let at = Point {
+                                hz,
+                                secs: 0.5 * 6f32.powf(scatter.next()),
+                                wide: match is_own {
+                                    true => 0.25 * 8f32.powf(scatter.next()),
+                                    false => 0.0,
+                                },
+                                stands: if is_own { stands } else { Stands::Bell },
+                            };
+                            hz *= 2f32.powf(0.34 + scatter.next());
+                            at
+                        })
+                        .collect();
+                    let mut reverb = Reverb::new(RATE);
+                    reverb.set(&Room {
+                        size,
+                        decay: Decay::of(&points),
+                        ..Room::default()
+                    });
+                    let longest = points.iter().fold(0.0, |a: f32, p| a.max(p.secs)) as f64;
+                    for (round, loss) in reverb.rounds().iter().zip(reverb.losses.iter()) {
+                        for step in 0..600 {
+                            let hz = 15.0 * 1500f64.powf(step as f64 / 600.0);
+                            let lost = -loss.db_of(turn(hz, RATE));
+                            // What a pitch that rang ten times as long as
+                            // the longest asked would lose.
+                            let least = 6.0 * (round / RATE) as f64 / longest;
+                            assert!(
+                                lost > least,
+                                "{lost} dB at {hz} Hz, size {size}: {points:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_short_shelf_between_two_longer_points_dies_away() {
+        // Released so on 28 December: it fell for a second, and then rang
+        // up past full scale and on.
+        let shelf = Point {
+            hz: 405.0,
+            secs: 0.53,
+            wide: 0.62,
+            stands: Stands::Shelf,
+        };
+        let points = [Point::at(301.0, 2.2), shelf, Point::at(558.0, 0.64)];
+        let room = Room {
+            size: 0.25,
+            decay: Decay::of(&points),
+            ..Room::default()
+        };
+        let (left, _) = rung(RATE, &room, 8.0);
+        let loudest = |from: f32, to: f32| {
+            let part = &left[(from * RATE) as usize..(to * RATE) as usize];
+            part.iter().fold(0.0f32, |a, x| a.max(x.abs()))
+        };
+        let (first, last) = (loudest(0.0, 0.5), loudest(7.0, 8.0));
+        assert!(
+            last < first * 1e-3,
+            "{first} at first, {last} after seven seconds"
         );
     }
 
