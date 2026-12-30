@@ -4,13 +4,13 @@
 //! moment goes past that by more than Margin it opens that moment out
 //! to the Strays width, then closes back over Close. The groove as it
 //! always goes stays as wide as Usual. The width is made from the
-//! middle and put on the sides alone (the kit's smear, Stillwide's),
+//! middle and put on the sides alone (the kit's `Widen`, Stillwide's too),
 //! so mono is the sound as it came in.
 
 mod side;
 
 pub use kit::round::{Clock, OWN_TEMPO, Place, round_beats};
-pub use kit_dsp::{AHEAD, Asked, COLUMNS, FLOOR_DB, Habit, MOST_SLACK, SPREAD_MOST_MS, Smear};
+pub use kit_dsp::{AHEAD, Asked, COLUMNS, FLOOR_DB, Habit, MOST_SLACK, SPREAD_MOST_MS, Widen};
 pub use side::{PICTURE_BYTES, picture_json};
 
 use kit::level::{db_to_gain, peak, to_fraction};
@@ -42,6 +42,7 @@ pub const KEY_TO: usize = 31;
 pub const KEY_HEAR: usize = 32;
 pub const SLOPE: usize = 33;
 pub const SIDES_MAKEUP: usize = 34;
+pub const SIDES_BY: usize = 35;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -107,7 +108,7 @@ pub struct OutWide {
     // it waits, so that the width lies over the moment it is for.
     late: Vec<[f32; 2]>,
     late_at: usize,
-    smear: Smear,
+    widen: Widen,
     halves: MidSide,
     // The widest each column of the round was put, this time round.
     shown: [f32; COLUMNS],
@@ -142,7 +143,7 @@ fn fresh(rate: f32) -> OutWide {
         width: 0.0,
         late: vec![[0.0; 2]; tick * AHEAD],
         late_at: 0,
-        smear: Smear::new(rate),
+        widen: Widen::new(rate),
         halves: MidSide::new(rate),
         shown: [0.0; COLUMNS],
         column: usize::MAX,
@@ -212,7 +213,7 @@ impl Plugin for OutWide {
             .skew(2.0)
             .step(1.0)
             .decimals(0)
-            .about("How far apart the echoes that make the sides fall: short is a shimmer, long a smear"),
+            .about("How far apart in time the sides are made; by Pitch, how finely the pitches are parted"),
         // Its own trim, to +12 dB where the kit's goes to +24, as
         // Stillwide's: the sides it makes add to the peak.
         range(9, "output", "Output", "Output", (-24.0, 12.0, 0.0), "dB")
@@ -243,6 +244,7 @@ impl Plugin for OutWide {
         kit::key_hear(32),
         kit::sides_slope(33),
         kit::sides_makeup(34),
+        kit::sides_by(35),
         // Ids 40 to 43 are the meters'.
     ];
 
@@ -301,7 +303,7 @@ impl Plugin for OutWide {
         self.clock.reset();
         self.follow.reset();
         self.bands.reset();
-        self.smear.reset();
+        self.widen.reset();
         self.halves.reset();
         self.late.fill([0.0; 2]);
         self.late_at = 0;
@@ -324,6 +326,7 @@ impl Plugin for OutWide {
         let hearing = block.on(KEY_HEAR);
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
+        let way = block.choice(SIDES_BY);
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
         self.halves.make_up(makeup, block.hearing_guard());
         self.halves.watch(block.guarded());
@@ -395,9 +398,9 @@ impl Plugin for OutWide {
             let was = std::mem::replace(&mut self.late[self.late_at], ins);
             self.late_at = (self.late_at + 1) % self.late.len();
             let (mid, side) = encode(was[0], was[1]);
-            // The middle, smeared in time, is put on the sides alone:
-            // it comes out opposite on the two, so it is gone in mono.
-            let made = self.smear.next(mid as f64, spread) as f32;
+            // What is made of the middle is put on the sides alone: it
+            // comes out opposite on the two, so it is gone in mono.
+            let made = self.widen.next(mid as f64, spread, way) as f32;
             let (left, right) = decode(mid, side + made * self.width);
             let wet = [left, right];
             let output = self.output.next(output);

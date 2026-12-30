@@ -7,8 +7,8 @@
 use kit::{Desk, Keep, Plugin, Runner, Shared, Spec, Transport};
 use kit_test::signals;
 use out_wide::{
-    CLOSE, COLUMNS, FILLS, KEY, LISTEN, MARGIN, MATCH, MIX, OUTPUT, OutWide, STRAYS, USUAL,
-    closed_by, picture_json, stray_share, width_for,
+    CLOSE, COLUMNS, FILLS, KEY, LISTEN, MARGIN, MATCH, MIX, OUTPUT, OutWide, SIDES_BY, STRAYS,
+    USUAL, closed_by, picture_json, stray_share, width_for,
 };
 use std::f32::consts::TAU;
 use std::sync::Arc;
@@ -232,6 +232,24 @@ fn usual_is_how_wide_the_groove_is() {
 }
 
 #[test]
+fn made_by_pitch_a_wide_hit_is_still_one_hit() {
+    // A click with only a top to it, put as wide as it goes: how much
+    // of its sides is out within 3 ms of it.
+    assert_eq!(OutWide::PARAMS[SIDES_BY].default, 0.0);
+    let mut input = vec![0.0; 2 * BAR];
+    let at = BAR + BEAT / 2;
+    (input[at], input[at + 1]) = (0.5, -0.5);
+    let soon = |way: f64| {
+        let [_, side] = halves(&mut with(&[(USUAL, 100.0), (SIDES_BY, way)]), &input);
+        let power = |x: &[f32]| x.iter().map(|s| s * s).sum::<f32>();
+        power(&side[at..at + 144]) / power(&side[at..at + BEAT])
+    };
+    let [smeared, parted] = [0.0, 1.0].map(soon);
+    assert!(parted > 0.95, "by pitch: {parted}");
+    assert!(smeared < 0.2, "smeared: {smeared}");
+}
+
+#[test]
 fn while_the_song_is_stopped_nothing_opens() {
     let (input, _) = with_a_fill(-12.0);
     let [left, right] = play_at(&mut with(&[]), [&input, &input], &[], |b| Transport {
@@ -247,9 +265,17 @@ fn while_the_song_is_stopped_nothing_opens() {
 #[test]
 fn what_is_heard_in_mono_is_the_sound_as_it_came_in() {
     let (input, _) = with_a_fill(-6.0);
-    let [mid, _] = halves(&mut with(&[(STRAYS, 100.0), (USUAL, 40.0)]), &input);
-    let off: Vec<f32> = mid.iter().zip(&input).map(|(m, i)| m - i).collect();
-    assert!(peak(&off) < -90.0, "mono moved by {} dB", peak(&off));
+    for way in [0.0, 1.0, 2.0] {
+        let settings = [(STRAYS, 100.0), (USUAL, 40.0), (SIDES_BY, way)];
+        let [mid, side] = halves(&mut with(&settings), &input);
+        let off: Vec<f32> = mid.iter().zip(&input).map(|(m, i)| m - i).collect();
+        assert!(
+            peak(&off) < -90.0,
+            "way {way}: mono moved by {} dB",
+            peak(&off)
+        );
+        assert!(peak(&side) > -20.0, "way {way}: it did not widen");
+    }
 }
 
 #[test]

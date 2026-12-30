@@ -10,12 +10,13 @@
 
 import {
   mount, glass, header, stage, column, listen, readouts, meter, picture,
-  sheet, groups, value, control, foot, follows, stands, h, stillness
+  sheet, groups, value, menu, control, foot, follows, stands, h, stillness
 } from './kit/kit.js'
 import { PHRASE_SECS, WIDEST, hzOfNote, modelPhrase } from './wide.js'
 
 // What each held setting turns purple.
-const FAN = ['moving', 'held', 'settle', 'let_go', 'rests', 'spread']
+const FAN = ['moving', 'held', 'settle', 'let_go', 'rests', 'spread',
+  'sides_by']
 const BAND = ['steady']
 
 const fontOf = () =>
@@ -240,6 +241,13 @@ const PRESETS = [
     name: 'A pad opens with the singer',
     tags: ['Pads', 'Follows'],
     values: { key: 1, moving: 5, held: 90, settle: 500, spread: 18 }
+  },
+  {
+    name: 'Picked strings, wide and tight',
+    tags: ['Guitar', 'Wide'],
+    values: {
+      moving: 20, held: 90, settle: 300, spread: 12, sides_by: 'Pitch'
+    }
   }
 ]
 
@@ -281,12 +289,16 @@ mount((ui) => [
       },
       {
         name: 'Width',
-        handles: [ui.p.spread, ui.p.balance, ui.p.sides_from, ui.p.output]
+        handles: [ui.p.spread, ui.p.sides_by, ui.p.balance,
+          ui.p.sides_from, ui.p.output]
       }
     ], {
-      render: (handle) => [ui.p.output, ui.p.balance].includes(handle)
-        ? value(handle, { ui, bipolar: true })
-        : control(handle, { ui })
+      render: (handle) => {
+        if (handle === ui.p.sides_by) return menu(handle, { ui })
+        return [ui.p.output, ui.p.balance].includes(handle)
+          ? value(handle, { ui, bipolar: true })
+          : control(handle, { ui })
+      }
     }),
     foot(ui, ...stands(ui), follows(ui)))
 ], { presets: PRESETS })
