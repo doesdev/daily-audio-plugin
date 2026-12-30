@@ -1,5 +1,10 @@
 # Stillroom: what changed
 
+## 0.10.0 (2026-12-30)
+
+- The equalisers before and after the room have any **Slope** from 6 to 96 dB an octave for a cut and from 6 to 12 for a shelf, not only every sixth. Drag the number to go by sixes as before, hold Shift to go by ones, or type it. Songs and presets from before have the slopes they had.
+- A low cut put above about 1.4 kHz is a little nearer what an analog one does, most of all one with a high **Ring** near the top. Low cuts under that sound as they did.
+
 ## 0.9.2 (2026-12-29)
 
 - Fixed: with **Always wait for it** picked for a sidechain another DAP plugin sends, some hosts stopped your song every two seconds to make it a little later each time, and the sidechain stayed late all the same. It is now on time, and your song is stopped at most once or twice, as it settles.

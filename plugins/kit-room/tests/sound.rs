@@ -365,7 +365,7 @@ fn ring_db(settings: &[(usize, f64)], hz: f32) -> f32 {
 const LOW_CUT: f64 = 3.0;
 const HIGH_CUT: f64 = 4.0;
 // 24 dB an octave, as the list of slopes counts it.
-const STEEP: f64 = 3.0;
+const STEEP: f64 = 18.0;
 
 #[test]
 fn a_low_cut_before_the_room_keeps_the_bass_out_of_it() {

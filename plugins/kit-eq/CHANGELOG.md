@@ -1,5 +1,12 @@
 # Kit EQ: what changed
 
+## 0.17.0 (2026-12-30)
+
+- A band can have any **Slope** from 6 to 96 dB an octave, not only every sixth: 9 for a gentler low cut, 27 for one between two you know. Drag the number to go by sixes as before, hold Shift to go by ones, or type it. It works for cuts, shelves and tilts, and from 12 to 48 for a bell with **Flat top**. A shelf between 6 and 12 does not follow the level.
+- A slope between two sixes takes about twice as much of your processor as one of them, which is still very little. The sixes take what they did.
+- Songs, presets and automation from before have the slopes they had.
+- A low cut put above about 1.4 kHz is a little nearer what an analog one does, most of all one with a high **Ring** near the top. Low cuts under that sound as they did.
+
 ## 0.16.0 (2026-12-30)
 
 - **Analog**, a third way for the phase, under the pill at the top: every band turns each pitch in time as an analog equaliser would, as well as in level, up to 20 kHz. You hear it most in steep cuts and big moves near the top. It is 64 samples late, a millisecond or so, and your host is told. Your projects open as they were, as filters or linear.
