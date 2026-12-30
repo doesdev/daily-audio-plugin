@@ -155,7 +155,11 @@ The same list has two that need no other track at all. **A pulse at the tempo** 
 
 ### Phase
 
-The pill on the header says how the equaliser runs. **Phase** is **As filters**, with no latency, or **Linear**, where every pitch is equally late and the curve is exactly as drawn to the top.
+The pill on the header says how the equaliser runs. **Phase** is one of three:
+
+- **As filters** has no latency.
+- **Analog** turns every pitch in time as an analog equaliser would, as well as in level, all the way to the top. It is 64 samples late, a millisecond or so. Pick it for steep cuts and wide boosts high up, and wherever this track is mixed with a copy of itself that went through something analog. A wall stays as it is, and a band that follows the level is put right for where you set it, not where it has moved to.
+- **Linear** has every pitch equally late, and the curve exactly as drawn to the top.
 
 ![The phase panel](images/phase.png)
 
@@ -175,7 +179,7 @@ Your host is told the latency; expect a short gap in the sound when it changes.
 
 **Hears ahead** is how far ahead of the sound those bands listen, so the gain has moved by the time the sound arrives. It adds no latency.
 
-**When rendering** is what a render to a file gets. With the phase as filters, in a 44.1 or 48 kHz project, Best runs the bands at twice the rate, where a band near the top is the curve drawn and not a tenth of a dB off it; the render is 53 samples late for it, which your host is told. With the phase Linear, Best makes every band that follows the level linear, where the parts allow, whatever each is set to: it costs time, which a render has, and is no later. As playing leaves each as it is set. A band that is linear turns no phase, and the same band run as a filter does, so at Best a render of bands not set linear is not quite what was heard.
+**When rendering** is what a render to a file gets. With the phase as filters, in a 44.1 or 48 kHz project, Best runs the bands at twice the rate, where a band near the top is the curve drawn and not a tenth of a dB off it; the render is 53 samples late for it, which your host is told. With the phase Analog, a render is what you heard. With the phase Linear, Best makes every band that follows the level linear, where the parts allow, whatever each is set to: it costs time, which a render has, and is no later. As playing leaves each as it is set. A band that is linear turns no phase, and the same band run as a filter does, so at Best a render of bands not set linear is not quite what was heard.
 
 **When playing**, beside it, is what you hear while playing. **Light**, where it starts, runs each band as it is set, at your session's own rate. **As rendered** plays what a render at Best gets, so you can hear it before you make it. As filters, in a 44.1 or 48 kHz project, that is 53 samples late, which your host is told, and costs about twice as much, still under 1% of a core for eight bands on the machine it was measured on. With the phase Linear it is no later, and each band that follows the level costs what one set **Linear** does: with four of them at 85 ms, 6% of a core at 48 kHz where Light takes 2% with none set so, and 17% at 96 kHz where Light takes 4%. At 192 kHz that is 40%, and it may break up, with small buffers most of all. With it on, a render is what you heard, whichever way When rendering is set. Your host may leave a short gap in the sound when you change it. It is in Settings (the button with two sliders) as well, where **Keep as default** makes it where every new Kit EQ starts.
 
@@ -224,7 +228,7 @@ A band a host switches on appears on the picture; the bands are counted there fr
 
 **Nothing changes when I add a band.** A new bell has no gain until its dot is dragged up or down.
 
-**The sound is late.** Linear phase is: the pill on the header says by how much. As filters there is no latency.
+**The sound is late.** Linear phase is: the pill on the header says by how much. With the phase Analog it is 64 samples. As filters there is no latency.
 
 **A band will not follow the level.** Only a bell, a shelf or a tilt can, and not a bell with a flat top or a tilt that is a straight line.
 

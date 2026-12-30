@@ -5857,6 +5857,13 @@ test('as filters the phase panel dims what only linear phase uses', async (asser
     // What a render gets, and what playing does, count either way.
     assert.deepEqual(await tab.evaluate(dimmed), ['Length',
       'Bands that follow the level', 'They hear ahead by', 'What stands out'])
+    // With an analog one's phase there is a little latency, and the same
+    // is dimmed.
+    await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'Analog' })
+    assert.is(await text(tab, '.kit-eq-phase span'), 'Analog, 1 ms')
+    assert.is(await eqValue(tab, 'eq_phase'), 0.5)
+    assert.is((await tab.evaluate(dimmed)).length, 4)
+    assert.deepEqual(await tab.evaluate(spills), [])
   })
 })
 

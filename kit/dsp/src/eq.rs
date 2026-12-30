@@ -24,9 +24,11 @@
 use crate::Svf;
 use std::f64::consts::PI;
 
+mod analog;
 mod linear;
 mod make_up;
 mod stands;
+use analog::AsAnalog;
 use linear::Linear;
 pub use make_up::EqMakeUp;
 pub use stands::{EqResolution, EqStands};
@@ -43,6 +45,8 @@ pub const SLOPE_STEP: u32 = 6;
 /// hundredth of a dB. It has no ring of its own to set: `EqBand::q` is
 /// nothing to it.
 pub const EQ_WALL: u32 = u32::MAX;
+/// How many samples late an equaliser is whose phase is an analog one's.
+pub const EQ_ANALOG_WAIT: usize = analog::WAIT;
 /// A tilt's slope past 6 and 12: a straight line. The level goes up by
 /// the same at every octave, a fifth of the band's gain, so that five
 /// octaves over its pitch it is up by all of it and five under down by as
@@ -2271,6 +2275,9 @@ pub struct Eq {
     slow: f64,
     // In linear phase: what runs the bands that stay as set.
     linear: Option<Box<Linear>>,
+    // Where the phase is an analog one's: what puts right all that the
+    // bands are still out by, in place of `mends`.
+    analog: Option<Box<AsAnalog>>,
     // Listening to one band alone: which, the window it is heard
     // through, one filter a side, and how far in the window is.
     heard: Option<usize>,
@@ -2353,6 +2360,7 @@ impl Eq {
             whole: [0.0; 2],
             slow: 1.0 - (-1.0 / (0.05 * rate)).exp(),
             linear: None,
+            analog: None,
             heard: None,
             window: [Svf::new(rate as f32); 2],
             passes: Passes::Under,
@@ -2386,16 +2394,36 @@ impl Eq {
         eq
     }
 
+    /// The equaliser with its phase an analog one's: every band turns each
+    /// pitch as far round as the circuit it is drawn from, and is as loud,
+    /// to 20 kHz, `EQ_ANALOG_WAIT` samples late. Bands that follow the level
+    /// are put right for where they were set. A wall stays as it is made.
+    /// Allocates.
+    pub fn analog(rate: f32) -> Self {
+        let mut eq = Self::new(rate);
+        eq.analog = Some(Box::new(AsAnalog::new(eq.rate)));
+        eq
+    }
+
     /// How late the sound comes out, in samples: nothing, unless in
-    /// linear phase.
+    /// linear phase or with an analog one's.
     pub fn latency(&self) -> usize {
-        self.linear.as_ref().map_or(0, |linear| linear.latency())
+        let linear = self.linear.as_ref().map_or(0, |linear| linear.latency());
+        linear
+            + if self.analog.is_some() {
+                EQ_ANALOG_WAIT
+            } else {
+                0
+            }
     }
 
     /// Forgets the sound that was in it. The bands stay as set.
     pub fn reset(&mut self) {
         if let Some(linear) = &mut self.linear {
             linear.reset();
+        }
+        if let Some(analog) = &mut self.analog {
+            analog.reset();
         }
         for lane in self.lanes.iter_mut().chain(self.mends.iter_mut()) {
             for section in &mut lane.sections {
@@ -2515,6 +2543,9 @@ impl Eq {
             let asked = self.lanes[..self.top].iter().enumerate();
             linear.assign(asked.map(|(i, lane)| (i, lane.asked)));
         }
+        if let Some(analog) = &mut self.analog {
+            analog.stale = true;
+        }
         // In linear phase one band set can change which others are
         // done there, so every band is looked at.
         for (i, lane) in self.lanes[..self.top].iter_mut().enumerate() {
@@ -2580,6 +2611,18 @@ impl Eq {
         mending(all, &self.at)
     }
 
+    // Begins what puts right all the bands are out by, if it is time to:
+    // the section after them, or the filter an analog one's phase needs.
+    fn put_right(&mut self) {
+        let Some(analog) = &mut self.analog else {
+            return self.mend();
+        };
+        if analog.stale && analog.idle() {
+            let asked = self.lanes[..self.top].iter().enumerate();
+            analog.begin(asked.map(|(i, lane)| (i, lane.ran)));
+        }
+    }
+
     /// Ends every move now: the bands are exactly as asked. For when
     /// the sound has not started, so a render begins as it goes on.
     pub fn settle(&mut self) {
@@ -2590,7 +2633,15 @@ impl Eq {
             }
             linear.settle();
         }
-        self.mend();
+        self.put_right();
+        if let Some(analog) = &mut self.analog {
+            analog.settle();
+            // One was still on its way for the bands as they were.
+            self.put_right();
+        }
+        if let Some(analog) = &mut self.analog {
+            analog.settle();
+        }
         for lane in self.lanes[..self.top]
             .iter_mut()
             .chain(self.mends.iter_mut())
@@ -2639,7 +2690,8 @@ impl Eq {
         }
         self.since = self.since.saturating_add(1);
         if self.stale && self.since >= MEND_EVERY {
-            self.mend();
+            self.put_right();
+            self.stale = self.analog.as_ref().is_some_and(|analog| analog.stale);
         }
         // The whole sound's level and the key's, over 50 ms, in dB, from
         // before any band has moved it: one that heard itself turn the
@@ -2698,6 +2750,9 @@ impl Eq {
             if lane.live > 0 {
                 (l, r) = lane.next(l, r);
             }
+        }
+        if let Some(analog) = &mut self.analog {
+            (l, r) = analog.next(l, r);
         }
         if self.heard.is_some() || self.hearing > 0.0 {
             (l, r) = self.windowed(l, r);
@@ -2758,6 +2813,15 @@ impl Eq {
                 db += 20.0 * size.max(1e-12).log10();
                 turn += by;
             }
+        }
+        if let Some(analog) = &self.analog {
+            // Both sides alone, with others on a part, is as it is meant.
+            let (size, by) = analog.response(w, part).unwrap_or_else(|| {
+                let all = self.lanes[..self.top].iter().map(|lane| lane.ran);
+                analog.meant(w, all.filter(|band| band.place == part))
+            });
+            db += 20.0 * size.max(1e-12).log10();
+            return (db as f32, (turn + by) as f32);
         }
         for place in [Place::Stereo, part] {
             if let Some(section) = self.mend_of(place) {
@@ -3447,6 +3511,429 @@ mod tests {
             }
         }
         assert!(failed.is_empty(), "{failed:#?}");
+    }
+
+    // What comes out of `eq` for one sample on either side, taken at each
+    // pitch as how loud and how far round, less its own lateness.
+    fn answers(
+        eq: &mut Eq,
+        (left, right): (f32, f32),
+        rate: f64,
+        hz: &[f64],
+    ) -> Vec<[(f64, f64); 2]> {
+        let late = eq.latency() as f64;
+        // A section takes the first sample it is given for a level that was
+        // always there, so silence comes first.
+        (0..256).for_each(|_| {
+            eq.next(0.0, 0.0);
+        });
+        let rings: Vec<(f32, f32)> = (0..rate as usize / 4)
+            .map(|i| match i {
+                0 => eq.next(left, right),
+                _ => eq.next(0.0, 0.0),
+            })
+            .collect();
+        let at = |hz: f64, side: fn(&(f32, f32)) -> f32| {
+            let turn = 2.0 * PI * hz / rate;
+            let (re, im) = rings
+                .iter()
+                .enumerate()
+                .fold((0.0, 0.0), |(re, im), (n, x)| {
+                    let (sin, cos) = (turn * (n as f64 - late)).sin_cos();
+                    let x = f64::from(side(x));
+                    (re + x * cos, im - x * sin)
+                });
+            (20.0 * f64::hypot(re, im).max(1e-12).log10(), im.atan2(re))
+        };
+        hz.iter()
+            .map(|hz| [at(*hz, |x| x.0), at(*hz, |x| x.1)])
+            .collect()
+    }
+
+    // The short way round, in degrees.
+    fn apart(a: f64, b: f64) -> f64 {
+        (a - b).sin().atan2((a - b).cos()).to_degrees().abs()
+    }
+
+    #[test]
+    fn how_far_an_analog_band_turns_is_how_far_a_fitted_one_does_low_down() {
+        // The two are written apart, and far under half the rate there is
+        // nothing between them.
+        let rate = 192_000.0;
+        let at = |shape, slope| band(shape, 300.0, 9.0, 1.1, slope);
+        let mut all = vec![
+            at(Shape::Bell, 12),
+            at(Shape::Notch, 12),
+            at(Shape::BandPass, 12),
+            at(Shape::AllPass, 12),
+            flat(300.0, -9.0, 1.1, 36),
+        ];
+        for slope in [6, 12, EQ_SHAPED, EQ_STEEP + 18, EQ_STEEP + 48] {
+            all.extend(
+                [Shape::LowShelf, Shape::HighShelf, Shape::Tilt].map(|shape| at(shape, slope)),
+            );
+        }
+        for slope in [6, 18, 48, 96, EQ_WALL] {
+            all.extend([Shape::LowCut, Shape::HighCut].map(|shape| at(shape, slope)));
+        }
+        for band in all {
+            let band = band.held(rate);
+            let (made, count) = sections(&band, rate);
+            for hz in [40.0, 100.0, 150.0, 230.0] {
+                let turned: f64 = made[..count]
+                    .iter()
+                    .map(|c| section_at(c, 2.0 * PI * hz / rate).1)
+                    .sum();
+                let off = apart(turned, analog::analog_turn(&band, hz));
+                // A cut of eight sections is out by eight times one.
+                assert!(off < 3.0, "{band:?} at {hz}: {off:.2} degrees");
+            }
+        }
+    }
+
+    #[test]
+    fn with_an_analog_phase_every_band_turns_and_lifts_as_its_analog_self_does() {
+        // The most any is out by to 20 kHz, in degrees and in dB, where it
+        // is less than 30 dB down: one shape at a time, put anywhere.
+        let mut failed = Vec::new();
+        let hz: Vec<f64> = (1..=40).map(|k| 500.0 * f64::from(k)).collect();
+        for (rate, most) in [
+            (44_100.0f32, (2.0, 0.25)),
+            (48_000.0, (2.0, 0.25)),
+            (96_000.0, (2.0, 0.2)),
+        ] {
+            let mut worst = (0.0f64, 0.0f64, String::new(), String::new());
+            for at in [200.0f32, 1000.0, 5000.0, 12_000.0, 17_000.0] {
+                let one = |shape, gain, q, slope| band(shape, at, gain, q, slope);
+                let mut all = vec![
+                    one(Shape::Bell, 12.0, 0.5, 12),
+                    one(Shape::Bell, -12.0, 4.0, 12),
+                    one(Shape::HighShelf, 12.0, 0.7, 12),
+                    one(Shape::LowShelf, -12.0, 0.7, 6),
+                    one(Shape::HighShelf, -12.0, 0.7, EQ_STEEP + 48),
+                    one(Shape::Tilt, 9.0, 0.7, 12),
+                    one(Shape::BandPass, 0.0, 1.0, 12),
+                    one(Shape::AllPass, 0.0, 1.0, 12),
+                    one(Shape::Notch, 0.0, 1.0, 12),
+                    flat(at, 12.0, 1.0, 36),
+                ];
+                for slope in [12, 24, 96] {
+                    all.push(one(Shape::HighCut, 0.0, EQ_Q_FLAT, slope));
+                    all.push(one(Shape::LowCut, 0.0, EQ_Q_FLAT, slope));
+                }
+                for band in all {
+                    let mut eq = Eq::analog(rate);
+                    eq.set(0, &band);
+                    eq.settle();
+                    let came = answers(&mut eq, (1.0, 0.0), f64::from(rate), &hz);
+                    for (hz, [(db, turn), _]) in hz.iter().zip(came) {
+                        let want = analog_db(&band, *hz);
+                        if want < -30.0 {
+                            continue;
+                        }
+                        let off = (
+                            apart(turn, analog::analog_turn(&band, *hz)),
+                            (db - want).abs(),
+                        );
+                        let says =
+                            || format!("{:?} {} at {at} heard at {hz}", band.shape, band.slope);
+                        if off.0 > worst.0 {
+                            (worst.0, worst.2) = (off.0, says());
+                        }
+                        if off.1 > worst.1 {
+                            (worst.1, worst.3) = (off.1, says());
+                        }
+                    }
+                }
+            }
+            println!("{rate}: {worst:?}");
+            if worst.0 > most.0 || worst.1 > most.1 {
+                failed.push(format!("{rate}: {worst:?}"));
+            }
+        }
+        assert!(failed.is_empty(), "{failed:#?}");
+    }
+
+    #[test]
+    fn with_an_analog_phase_and_no_band_the_sound_is_only_later() {
+        let mut eq = Eq::analog(48_000.0);
+        assert_eq!(eq.latency(), EQ_ANALOG_WAIT);
+        eq.settle();
+        let sound = tone(48_000.0, 997.0, 0.5, 4800);
+        let out: Vec<(f32, f32)> = sound.iter().map(|x| eq.next(*x, -*x)).collect();
+        for (n, x) in sound.iter().enumerate().take(4800 - EQ_ANALOG_WAIT) {
+            assert_eq!(out[n + EQ_ANALOG_WAIT], (*x, -*x), "at {n}");
+        }
+    }
+
+    #[test]
+    fn with_an_analog_phase_bands_on_every_part_are_put_right_together() {
+        let rate = 44_100.0f32;
+        let hz = [300.0, 3000.0, 9000.0, 15_000.0, 18_000.0];
+        let on = |place, band: EqBand| EqBand { place, ..band };
+        let bell = |hz, gain| band(Shape::Bell, hz, gain, 1.0, 12);
+        let cut = band(Shape::HighCut, 14_000.0, 0.0, EQ_Q_FLAT, 48);
+        // On both sides and on two parts, each heard on its own.
+        for (parts, bands) in [
+            (
+                [Place::Left, Place::Right],
+                vec![
+                    bell(12_000.0, 9.0),
+                    on(Place::Left, cut),
+                    on(Place::Right, bell(16_000.0, -9.0)),
+                ],
+            ),
+            (
+                [Place::Mid, Place::Side],
+                vec![
+                    bell(12_000.0, 9.0),
+                    on(Place::Mid, cut),
+                    on(Place::Side, bell(16_000.0, -9.0)),
+                ],
+            ),
+        ] {
+            let mut eq = Eq::analog(rate);
+            bands
+                .iter()
+                .enumerate()
+                .for_each(|(n, band)| eq.set(n, band));
+            eq.settle();
+            for (part, given) in parts.into_iter().zip(match parts[0] {
+                Place::Left => [(1.0, 0.0), (0.0, 1.0)],
+                _ => [(1.0, 1.0), (1.0, -1.0)],
+            }) {
+                eq.reset();
+                let came = answers(&mut eq, given, f64::from(rate), &hz);
+                for (hz, sides) in hz.iter().zip(came) {
+                    let (db, turn) = sides[if part == Place::Right { 1 } else { 0 }];
+                    let mine = || {
+                        bands
+                            .iter()
+                            .filter(|b| [Place::Stereo, part].contains(&b.place))
+                    };
+                    let want: f64 = mine().map(|b| analog_db(b, *hz)).sum();
+                    let round: f64 = mine().map(|b| analog::analog_turn(b, *hz)).sum();
+                    assert!(
+                        (db - want).abs() < 0.1,
+                        "{part:?} at {hz}: {db:.2} for {want:.2}"
+                    );
+                    let off = apart(turn, round);
+                    assert!(off < 1.5, "{part:?} at {hz}: {off:.2} degrees");
+                    let (said, by) = eq.response(*hz as f32, part);
+                    assert!(
+                        (f64::from(said) - db).abs() < 0.02,
+                        "{part:?} at {hz} says {said}"
+                    );
+                    assert!(
+                        apart(f64::from(by), turn) < 0.2,
+                        "{part:?} at {hz} says {by}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn with_an_analog_phase_many_bands_together_turn_as_near_as_one() {
+        // Eight of any kind thrown anywhere, on both sides alone and then on
+        // any part. A band on a side and one on the middle, both near the
+        // top, are put right as if the first came first.
+        let rate = 44_100.0f32;
+        let hz: Vec<f64> = (1..=20).map(|k| 990.0 * f64::from(k)).collect();
+        for (places, most) in [(1, (1.5, 0.15)), (3, (1.5, 0.15)), (5, (25.0, 2.0))] {
+            let mut dice = Dice(808);
+            let mut all: Vec<(f64, f64)> = Vec::new();
+            for _ in 0..40 {
+                let mut eq = Eq::analog(rate);
+                let shapes = [
+                    Shape::Bell,
+                    Shape::Bell,
+                    Shape::HighShelf,
+                    Shape::LowShelf,
+                    Shape::Tilt,
+                ];
+                let parts = [
+                    Place::Stereo,
+                    Place::Mid,
+                    Place::Side,
+                    Place::Left,
+                    Place::Right,
+                ];
+                let bands: Vec<EqBand> = (0..8)
+                    .map(|_| EqBand {
+                        place: parts[(dice.next() * places as f32) as usize % places],
+                        ..band(
+                            shapes[(dice.next() * 5.0) as usize % 5],
+                            40.0 * 400f32.powf(dice.next()),
+                            24.0 * dice.next() - 12.0,
+                            0.4 * 20f32.powf(dice.next()),
+                            12,
+                        )
+                    })
+                    .collect();
+                bands
+                    .iter()
+                    .enumerate()
+                    .for_each(|(n, band)| eq.set(n, band));
+                eq.settle();
+                let came = answers(&mut eq, (1.0, 0.0), f64::from(rate), &hz);
+                let mut worst = (0.0f64, 0.0f64);
+                for (hz, sides) in hz.iter().zip(came) {
+                    // The left alone, through every band in turn as its
+                    // analog self.
+                    let (mut l, mut r) = ((1.0, 0.0), (0.0, 0.0));
+                    for band in &bands {
+                        let size = 10f64.powf(analog_db(band, *hz) / 20.0);
+                        let (sin, cos) = analog::analog_turn(band, *hz).sin_cos();
+                        let by = |x: (f64, f64)| {
+                            let (re, im) = (size * cos, size * sin);
+                            (x.0 * re - x.1 * im, x.0 * im + x.1 * re)
+                        };
+                        let half = |s: f64| (0.5 * (l.0 + s * r.0), 0.5 * (l.1 + s * r.1));
+                        let (mid, side) = (half(1.0), half(-1.0));
+                        let (mid, side) = match band.place {
+                            Place::Mid => (by(mid), side),
+                            Place::Side => (mid, by(side)),
+                            _ => (mid, side),
+                        };
+                        match band.place {
+                            Place::Stereo => (l, r) = (by(l), by(r)),
+                            Place::Left => l = by(l),
+                            Place::Right => r = by(r),
+                            _ => {
+                                l = (mid.0 + side.0, mid.1 + side.1);
+                                r = (mid.0 - side.0, mid.1 - side.1);
+                            }
+                        }
+                    }
+                    let db = 20.0 * l.0.hypot(l.1).log10();
+                    // Not where the two parts have all but taken the left
+                    // away between them.
+                    if db > -25.0 {
+                        worst.0 = worst.0.max(apart(sides[0].1, l.1.atan2(l.0)));
+                        worst.1 = worst.1.max((sides[0].0 - db).abs());
+                    }
+                }
+                all.push(worst);
+            }
+            let of = |by: fn(&(f64, f64)) -> f64| {
+                let mut one: Vec<f64> = all.iter().map(by).collect();
+                one.sort_by(f64::total_cmp);
+                (one[39], one[35], one[20])
+            };
+            let (turn, db) = (of(|x| x.0), of(|x| x.1));
+            println!("EQ analog, eight bands on {places} parts: {turn:.2?} degrees, {db:.3?} dB");
+            assert!(
+                turn.0 < most.0 && db.0 < most.1,
+                "{places}: {turn:.2?} {db:.3?}"
+            );
+        }
+    }
+
+    // Not a check: what an analog phase costs over filters alone, and the
+    // longest block of 64 while bands move.
+    // `DAP_MEASURE=1 cargo test --release -p kit-dsp what_an_analog -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn what_an_analog_phase_costs() {
+        if std::env::var_os("DAP_MEASURE").is_none() {
+            return;
+        }
+        for rate in [48_000.0f32, 96_000.0] {
+            for (says, make) in [
+                ("filters", Eq::new as fn(f32) -> Eq),
+                ("analog", Eq::analog),
+            ] {
+                for (count, moves, slope, places) in [
+                    (1, false, 12, 1),
+                    (24, false, 12, 1),
+                    (24, false, 12, 3),
+                    (1, true, 12, 1),
+                    (24, true, 12, 1),
+                    (4, true, 96, 1),
+                ] {
+                    let mut eq = make(rate);
+                    let parts = [Place::Stereo, Place::Mid, Place::Side];
+                    let one = |n: usize, by: f32| EqBand {
+                        place: parts[n % places],
+                        ..band(
+                            if slope > 12 {
+                                Shape::HighCut
+                            } else {
+                                Shape::Bell
+                            },
+                            500.0 * (n + 1) as f32 + by,
+                            6.0,
+                            1.0,
+                            slope,
+                        )
+                    };
+                    (0..count).for_each(|n| eq.set(n, &one(n, 0.0)));
+                    eq.settle();
+                    let mut dice = Dice(5);
+                    let sound: Vec<f32> =
+                        (0..rate as usize * 4).map(|_| dice.next() - 0.5).collect();
+                    let (mut took, mut sum) = (Vec::new(), 0.0);
+                    for (i, block) in sound.chunks(64).enumerate() {
+                        let began = std::time::Instant::now();
+                        if moves {
+                            (0..count).for_each(|n| eq.set(n, &one(n, (i % 400) as f32)));
+                        }
+                        sum += block.iter().map(|x| eq.next(*x, -*x).0).sum::<f32>();
+                        took.push(began.elapsed().as_secs_f64());
+                    }
+                    let all: f64 = took.iter().sum();
+                    took.sort_by(f64::total_cmp);
+                    let worst = took[took.len() * 999 / 1000];
+                    println!(
+                        "EQ {rate} {says}: {count} of {slope} dB, moved {moves}, {places} parts: {:.2}% of a core, a block of 64 {:.1}% of its time at most ({sum:.1})",
+                        100.0 * all / 4.0,
+                        100.0 * worst * f64::from(rate) / 64.0
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn with_an_analog_phase_a_moved_band_arrives_where_one_put_there_is() {
+        // On both sides and then on the middle alone, and back: the filter
+        // after the bands goes from one to four and to one again.
+        let rate = 48_000.0;
+        let cut = |hz, place| EqBand {
+            place,
+            ..band(Shape::HighCut, hz, 0.0, EQ_Q_FLAT, 48)
+        };
+        let mut moved = Eq::analog(rate);
+        moved.set(0, &cut(6000.0, Place::Stereo));
+        moved.settle();
+        for to in [
+            cut(12_000.0, Place::Stereo),
+            cut(12_000.0, Place::Mid),
+            cut(9000.0, Place::Stereo),
+        ] {
+            moved.set(0, &to);
+            (0..9600).for_each(|_| {
+                moved.next(0.0, 0.0);
+            });
+            let mut put = Eq::analog(rate);
+            put.set(0, &to);
+            put.settle();
+            (0..256).for_each(|_| {
+                put.next(0.0, 0.0);
+            });
+            for i in 0..400 {
+                let x = if i == 0 { 1.0 } else { 0.0 };
+                let (a, b) = (moved.next(x, 0.3 * x), put.next(x, 0.3 * x));
+                assert!(
+                    (a.0 - b.0).abs() < 1e-5 && (a.1 - b.1).abs() < 1e-5,
+                    "{to:?} at {i}: {a:?} {b:?}"
+                );
+            }
+            (0..4800).for_each(|_| {
+                moved.next(0.0, 0.0);
+            });
+        }
     }
 
     // How far, in degrees, a bell or a 12 dB shelf turns each pitch from
@@ -4239,8 +4726,8 @@ mod tests {
             Place::Side,
             Place::Right,
         ];
-        let run = |eased: bool| {
-            let mut eq = Eq::new(rate as f32);
+        let run = |make: fn(f32) -> Eq, eased: bool| {
+            let mut eq = make(rate as f32);
             let mut dice = Dice(77);
             let mut out = Vec::with_capacity(input.len());
             for (i, x) in input.iter().enumerate() {
@@ -4283,10 +4770,14 @@ mod tests {
             }
             click_db(&out)
         };
-        let (eased, thrown) = (run(true), run(false));
+        let (eased, thrown) = (run(Eq::new, true), run(Eq::new, false));
         println!("EQ clicks: eased {eased:.1} dB, thrown {thrown:.1} dB");
         assert!(eased < -45.0, "eased: {eased} dB at the top");
         assert!(thrown > eased + 45.0, "thrown {thrown} dB, eased {eased}");
+        // And with an analog phase, whose filter after them follows.
+        let eased = run(Eq::analog, true);
+        println!("EQ clicks, analog: eased {eased:.1} dB");
+        assert!(eased < -45.0, "analog, eased: {eased} dB at the top");
     }
 
     // A bell at `hz` with no gain of its own that follows the level.

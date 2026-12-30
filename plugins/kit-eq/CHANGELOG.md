@@ -1,5 +1,9 @@
 # Kit EQ: what changed
 
+## 0.16.0 (2026-12-30)
+
+- **Analog**, a third way for the phase, under the pill at the top: every band turns each pitch in time as an analog equaliser would, as well as in level, up to 20 kHz. You hear it most in steep cuts and big moves near the top. It is 64 samples late, a millisecond or so, and your host is told. Your projects open as they were, as filters or linear.
+
 ## 0.15.0 (2026-12-30)
 
 - Choose how finely bands that turn only what **Stands out** find it, under the phase pill at the top. **Fine** tells notes about half as far apart, for chords that hold, and is about 190 ms late. **Quick** is about 50 ms late and catches short low notes better. **Even** is what it was, and what your projects open with.

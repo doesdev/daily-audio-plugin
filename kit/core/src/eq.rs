@@ -271,7 +271,11 @@ const LENGTHS: [&str; 5] = ["40 ms", "85 ms", "170 ms", "340 ms", "680 ms"];
 /// ms, by what `eq_ahead` is set to.
 pub const EQ_AHEAD_MS: [f32; 4] = [0.0, 5.0, 10.0, 20.0];
 const AHEAD: [&str; 4] = ["Nothing", "5 ms", "10 ms", "20 ms"];
-const PHASES: [&str; 2] = ["As filters", "Linear"];
+const PHASES: [&str; 3] = ["As filters", "Analog", "Linear"];
+/// Which of `eq_phase`'s ways has its phase an analog equaliser's
+/// (`kit_dsp::Eq::analog`), and which is linear.
+pub const EQ_ANALOG: usize = 1;
+pub const EQ_LINEAR_PHASE: usize = 2;
 const RENDERS: [&str; 2] = ["Best", "As playing"];
 
 /// The keys of the settings of the whole equaliser.
@@ -866,12 +870,14 @@ pub const fn joined<const A: usize, const B: usize, const N: usize>(
     out
 }
 
-/// As filters or in linear phase. Linear, every pitch is equally
-/// late and the curve is exactly as drawn to the top, at the price
-/// of latency (`docs/eq.md`).
+/// As filters, with an analog equaliser's phase, or in linear phase.
+/// Linear, every pitch is equally late and the curve is exactly as drawn
+/// to the top, at the price of latency (`docs/eq.md`). Analog came between
+/// the two that were, so what a project or a host's automation has either
+/// end of the list is what it was.
 pub const fn eq_phase(id: u32) -> Param {
     list(id, EQ_PHASE, "Phase", "Equaliser", &PHASES, 0)
-        .about("As filters there is no latency. Linear, every pitch is equally late and the curve is exactly as drawn to the top")
+        .about("As filters there is no latency. Analog, the top is turned in time as well as in level as an analog equaliser would, 64 samples late. Linear, every pitch is equally late")
 }
 
 /// How long the linear phase equaliser is, which is what it is late
@@ -900,10 +906,12 @@ pub const fn eq_ahead(id: u32) -> Param {
 }
 
 /// The latency of an equaliser by its two settings, each as a list's
-/// index: nothing as filters, the length in linear phase.
+/// index: nothing as filters, the length in linear phase. With an analog
+/// phase it is `kit_dsp::EQ_ANALOG_WAIT` samples, whatever the rate, which
+/// is not here.
 pub const fn eq_latency_ms(phase: usize, length: usize) -> u32 {
     match phase {
-        0 => 0,
+        0 | EQ_ANALOG => 0,
         _ => EQ_LENGTHS_MS[if length < 5 { length } else { 4 }],
     }
 }
@@ -1129,7 +1137,12 @@ mod tests {
     #[test]
     fn linear_phase_is_late_by_its_length_and_filters_by_nothing() {
         assert_eq!(eq_latency_ms(0, 3), 0);
-        assert_eq!(eq_latency_ms(1, 1), 85);
-        assert_eq!(eq_latency_ms(1, 9), 680);
+        assert_eq!(eq_latency_ms(EQ_ANALOG, 3), 0);
+        assert_eq!(eq_latency_ms(EQ_LINEAR_PHASE, 1), 85);
+        assert_eq!(eq_latency_ms(EQ_LINEAR_PHASE, 9), 680);
+        // The ends of the list are what they were when it was of two.
+        assert_eq!(eq_phase(3).index(0.0), 0);
+        assert_eq!(eq_phase(3).index(1.0), EQ_LINEAR_PHASE);
+        assert_eq!(eq_phase(3).display(0.5), "Analog");
     }
 }
