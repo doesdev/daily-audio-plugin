@@ -1,5 +1,14 @@
 # Kit EQ: what changed
 
+## 0.13.0 (2026-12-30)
+
+- Match the tone of a song on your computer without playing it. Drop the file anywhere on the window, or press **A file** under **Match tone**. All of it is read in a few seconds, so you only have to play your own sound. The tone is kept for next time, with the file's name. The file itself is not.
+- Match the tone of the middle and of the sides each by itself: **Mid and side**, under **Match tone**. The bands are shared between the two by which brings the sound nearer, and each ring in the picture shows which its band is on. You can turn it on after both sounds have been heard.
+- A band that turns only what **Stands out** has a **Spread**: how much of what is round a harsh note goes down with it. It is on the Level view, in octaves. At 0, where it starts and where every project you have is, only the note itself is turned, as before.
+- With the phase **Linear**, a band that follows the level and is set **Linear** is as you drew it all the way across while it moves. One moving 12 dB was up to 0.6 dB out on its sides, and is now within 0.04, playing and in a render, so a project that has one can sound very slightly different. Such bands cost about half as much again as they did. At 192 kHz, several of them at once may break up with small buffers.
+- Bands that follow the level and are set **Linear** are easier on small buffers: the most any moment asks of your computer is about half what it was.
+- Fixed: a **Tilt** that follows the level and is set **Linear** strayed while it moved, more than a bell or a shelf did. It is as near as they are now.
+
 ## 0.12.1 (2026-12-29)
 
 - Fixed: with **Always wait for it** picked for a sidechain another DAP plugin sends, some hosts stopped your song every two seconds to make it a little later each time, and the sidechain stayed late all the same. It is now on time, and your song is stopped at most once or twice, as it settles.

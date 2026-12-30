@@ -94,6 +94,8 @@ What the figures left over a quarter of a dB are:
 - The high cut's and the band pass's are far down their slopes. A cut of 96 dB an octave falls 1 dB in a hundredth of an octave, so a curve a hair to one side reads as dB. Counted only where the analog cut is above 20 dB down, a high cut put anywhere from 8 to 18 kHz is within 0.20 dB at 24 dB an octave, 0.28 at 48 and 0.50 at 96; a band pass within 0.10 to 10 kHz.
 - The notch's is a wide notch (Q 0.3) put above 10 kHz.
 
+**And its phase.** The curve is fitted by its level alone, so how far each pitch is turned is only near what an analog equaliser would do. Over bells from Q 0.4 to 4 and 12 dB shelves, 12 dB either way and put anywhere from 300 Hz to 16 kHz, the most any strays is 16 degrees up to 10 kHz and 38 up to 20 kHz at 44.1 kHz, both for a shelf 12 dB down at 16 kHz: about 5 microseconds. A bell 6 dB up at 5 kHz is 3 degrees out at 10 kHz. At twice the rate it is 6 and 14, which is what a render at Best runs the bands at, by the bands alone and not measured through the way up and back.
+
 FabFilter says its zero latency mode is "nearly perfect, except for a small deviation above 18 kHz" for a 15 kHz bell; neither it nor Kirchhoff-EQ publishes a figure. A 15 kHz bell here, 12 dB up at Q 1, is within a tenth of a dB all the way to 20 kHz at 44.1 kHz, with no latency and while it can be moved every sample; ZL Equalizer 2's matched structures come with a warning not to automate them. So on bells, shelves and the low cut this is at least level with what the leaders say of themselves, and it is the only one of them that says how near in numbers.
 
 ## A band can be moved every sample
@@ -202,15 +204,43 @@ Wider bands are right far lower: at 680 ms that bell is within 0.39 dB put at 30
 
 A band that only turns phase has no level to give, and runs as a filter after the long ones.
 
-**Bands that follow the level can be linear too.** Such a band's level moves, so it cannot be part of the one long filter. But what it adds as it moves can be: everything with the band at the end of its range, less everything with it as set, is one more long filter, and the sound through that, turned up and down as the band's gain moves, is the band moving, in linear phase and no later than the rest. `Eq::linear_dynamic(rate, ms, slots)` keeps `slots` such filters. A band on both sides can have one if no band is on a part alone (what it adds is then one filter for both sides), and a band on the middle or the sides if none is on the left or right alone; the lowest bands get them and the rest run as filters after, as do all of them with no slots.
+**Bands that follow the level can be linear too.** Such a band's level moves, so it cannot be part of the one long filter. But what it adds as it moves can be: everything with the band at the end of its range, less everything with it as set, is one more long filter, and the sound through that, turned up and down as the band's gain moves, is the band moving, in linear phase and no later than the rest. `Eq::linear_dynamic(rate, ms, slots)` keeps `slots` such filters, and with each a second (below). A band on both sides can have one if no band is on a part alone (what it adds is then one filter for both sides), and a band on the middle or the sides if none is on the left or right alone; the lowest bands get them and the rest run as filters after, as do all of them with no slots.
 
-A band can be told it may not have one (`EqDynamic::linear`), and then runs as a filter and leaves the long filter for a band that may: Kit EQ gives each band that switch, makes as many long filters as are switched on, and at a render set to Best makes one for every band that follows the level. A render has the time, and it is no later. What it is not is quite what was heard, by the figures below.
+A band can be told it may not have one (`EqDynamic::linear`), and then runs as a filter and leaves the long filter for a band that may: Kit EQ gives each band that switch, makes long filters for as many as are switched on, and at a render set to Best makes them for every band that follows the level. A render has the time, and it is no later. It is not quite what was heard: a band run as a filter turns phase and a linear one does not.
 
 Since the sound is late already, such a band can hear it early: **ahead** (`EqDynamic::ahead_ms`) is how far, up to the latency. A band told to hear 20 ms ahead with a 5 ms attack has turned down 10 of its 12 dB as a tone's first sample comes out, where one hearing nothing ahead has not begun. That costs no latency that was not there, which no equaliser that is not late can say.
 
-One filter turned up and down is not exactly the band made at each gain: it is right at the band's own pitch and at both ends of its range, and a little out on its sides between. Against the band set outright at the gain it has moved to: 0.14 dB for a range of 6 dB, 0.59 for 12 and 2.2 for 24. Two bands moving at once where they overlap are out by a little more, since each is worked out as if the other stood still. A second filter half way along the range would quarter those, for another slot's cost.
+One filter turned up and down is not exactly the band made at each gain: it is right at the band's own pitch and at both ends of its range, and a little out on its sides between. So each has two: what it adds at the end of its range, and at 0.45 of the way there. How much of each is a curve through nothing and those two, along the square root of the band's gain. A bell or a shelf comes to exactly that root where it has half its gain in dB, and to its square at its own pitch, so both places are met however far it has moved, and so are the two gains the filters were made at. A tilt's two ends are that root and one over it, which the same curve over the root meets. The most either strays from the band set outright at the gain it has moved to, in dB, at 48 kHz and 85 ms:
 
-Each such band costs about what the whole of the rest does: at 48 kHz 1.0% of a core at 85 ms and 1.5% at 340 ms.
+| Range | One filter | Two |
+|---|---|---|
+| 6 dB | 0.14 | 0.01 |
+| 12 dB | 0.59 | 0.04 |
+| 24 dB | 2.4 | 0.26 |
+
+Bells, shelves and tilts are alike in it. Until 30 December 2026 a tilt with one filter was 0.37 dB out for a range of 6, by a rule that fitted the others. Two bands moving at once where they overlap are out by a little more, since each is worked out as if the other stood still.
+
+The two are fed the same sound, so the second keeps none of it and turns none of it into pitches: it goes by the first's (`Bands::shaped_beside`, `next_beside`), and is to the bit what it would be alone. Measured over 8 bands, both sides, at 85 ms, as a share of a core:
+
+| Four following the level | One filter | Two, each alone | Two, sharing |
+|---|---|---|---|
+| 48 kHz | 3.7% | 6.3% | 5.4% |
+| 96 kHz | 11% | 21% | 16% |
+
+None following is 0.6% at 48 kHz, and one 1.3, 1.9 and 1.7%. For a day playing had one filter and a render two. Half as much again for a tenth of the error, with the slowest moment still within the ceiling below, was worth having while it plays, so every such band has both and the way with one is gone.
+
+Each long filter does its long sums when its own blocks are full, and they were all full at one moment: with four bands and two filters each at 96 kHz the slowest 16 samples took 88% of their own time, and 163% at 340 ms. Each now starts a different way into its blocks (`Bands::stagger`), by steps of the golden ratio, and one that starts later keeps its distance from the rest. The sum is the same tap for tap and the mean cost as near the same as can be measured. The slowest 16 samples, best of seven passes, four bands:
+
+| | One filter, before | after | Two, before | after |
+|---|---|---|---|---|
+| 48 kHz, 85 ms | 17% | 7% | 29% | 10% |
+| 48 kHz, 680 ms | 25% | 13% | 82% | 19% |
+| 96 kHz, 85 ms | 42% | 19% | 88% | 34% |
+| 96 kHz, 340 ms | 51% | 27% | 163% | 39% |
+
+Sharing the transform leaves these within a few hundredths of what they were: the sums on the one sample are the weighing and the way back, which each still does.
+
+So both fit the kit's ceiling of a half up to 96 kHz. At 192 kHz four such bands are 40% of a core and a block of 64 can take longer than it lasts: a band there is better left to run as a filter while playing, which is what one not set linear does.
 
 What it costs at 48 kHz with bands on both sides: 0.71% of a core at 40 ms, 0.75% at 85, 1.07% at 170, 1.12% at 340 and 1.29% at 680, however many bands; about twice that while a band is on the middle or sides, or on the left or right alone, and three times with both. While a change is being worked out it is about 3% more.
 
@@ -258,7 +288,7 @@ The picture draws the sound coming out of the equaliser as dim columns, and acro
 
 **Match tone** on the page (`kit/ui/tone.js`) places ordinary bands so that one sound stands as another does. It is worked out on the page, as nothing in it is heard until the bands are placed: the sound code is asked for nothing it did not have, but for a ring of the sidechain (`Scope::key`), read into pitches exactly as what goes in and comes out are.
 
-**Hearing.** What to sound like comes from the sidechain or from what comes into this equaliser. The sidechain is heard at the same time as the sound itself, so both have the same stretch of the song. What comes in is heard first, for a reference played through the track, and kept on the machine, so it can be matched in another place later. Each is averaged by power over all that was heard, silence left out. What is compared is that average evened out over about half an octave, which is its tone and not which notes were played.
+**Hearing.** What to sound like comes from the sidechain, from what comes into this equaliser, or from a file. The sidechain is heard at the same time as the sound itself, so both have the same stretch of the song. What comes in is heard first, for a reference played through the track, and kept on the machine, so it can be matched in another place later. A file dropped on the window is read by the page itself, from its first sample to its last, at 48 kHz: `pitchReader` in `tone.js` is `kit-webui`'s `Pitches` over again, since a hiss reads lower the longer the stretch it is read from and the two could not be set beside each other otherwise. Both are held to one set of figures (`kit/webui/tests/levels.txt`). Each is averaged by power over all that was heard, silence left out. What is compared is that average evened out over about half an octave, which is its tone and not which notes were played.
 
 **What is asked for.** The difference between the two, less its own mean over the pitches that count, so how loud either is asks for nothing. The bands are free to come out louder or quieter than that as a whole too, since a band spent on putting every pitch up alike is a band wasted, and the dotted line is drawn at the level they do. A pitch counts only where both have something there: from 60 dB under a sound's loudest pitch it counts less and from 80 not at all, with 3 dB an octave allowed for the fall every sound has toward the top. The two ends of hearing count for less and less, under 40 Hz and over 14 kHz, down to nothing: a record's rumble is no part of its tone. So a reference with no bass asks for no cut without end, and hiss is not turned up to be cymbals. No more than 18 dB is asked for at any pitch.
 
@@ -266,7 +296,11 @@ The picture draws the sound coming out of the equaliser as dim columns, and acro
 
 **How near.** Over twenty made-up differences, each two to six random bells and shelves of up to 8 dB, six bands are 0.07 dB out on average (root mean square over the pitches, against what is asked) and 0.12 at worst, and three are 0.11. A fit takes about 12 ms and at worst 29 on the machine this was written on, on the page's thread, at most two and a half times a second while it hears. The page says how far out the bands it offers are.
 
-**What it is not.** The bands work on both sides alike: the middle and the sides are not matched apart. The reference is a sound that is played, and not a file dropped on it. It matches how loud each pitch is on average and not how that moves.
+**The middle and the sides.** With **Mid and side** on, the tone of what the two sides share and the tone of what differs between them are matched each by itself, with bands on the one and on the other. While the sheet is open the plugin says how loud each half of every way of the sound is (`Scope::match_halves`), beside the whole, and a file is read three times, so all three are always heard and it can be turned on after: a minute of sound is read in 0.9 s, where the whole alone is 0.3. The bands are one lot shared out (`toneBandsOf`): the next goes to whichever half it brings nearest, a dB on the sides counting for as much less as they are quieter than the middle, so sides hardly there have none. Over twenty made-up pairs of differences, two to six bands in each and the sides at 0.4 of the middle, six bands leave the middle 0.07 dB out and the sides 0.20, and twelve 0.07 and 0.13, in 13 to 15 ms.
+
+How loud each half is on the whole is taken out of it as for one sound, so how wide the other is is not matched, only the tone of its width. The bands may come out louder on one half than on the other by a little, which can move the width.
+
+**What it is not.** It matches how loud each pitch is on average and not how that moves. The left and the right are not matched apart.
 
 ## Bands that turn only what stands out
 
@@ -275,6 +309,8 @@ A band that follows the level goes by all it hears and moves as one: a note that
 It works in frames of two lengths at once (`TwoLengths`): 85 ms under 1 kHz, where notes stand close, and 21 over it, where things are quick. In each, a pitch is turned as far as two things say together: how far its level is past the threshold, over the band's reach, and how far it stands out from the half octave either side of it, from nothing at 10 dB to all of it at 16. What is round it is a mean of levels and not of powers, so two notes a third apart at 200 Hz do not hide one another. The gain at each pitch is the band's own curve at the end of its range, so a bell still turns its middle most, and each pitch comes and goes at the band's attack and release, a frame at a time: nothing is quicker than the 21 ms a quarter of a long frame is, or the 5 of a short.
 
 Measured at 48 kHz with a band asked for 12 dB: a steady note comes down 11.99 at 300 Hz, 1 kHz and 3 kHz, one that slides an octave a second 11.8, one that wobbles half a semitone either way 12.0, and each of two notes side by side 11.5 at least. Loud white noise 40 dB over the threshold, with nothing standing out of it, is a tenth of a dB down and otherwise as it was to 20 dB; the same band going by its level as a whole takes that noise down with the note. It is 4,592 samples late, 96 ms, and 104 at 44.1 and 88.2 kHz, on top of what linear phase takes, and only while a band is set so. One such band costs 1.8% of a core and twenty-four 4.7%, and the slowest block of 64 takes 8% of its time with one and 28% with all of them.
+
+**How much goes with it.** `EqDynamic::spread` is how far either side of what stands out the band turns too, in octaves, 0 to 2: half as deep that far off, a quarter twice as far, down from the peak itself, and where two reach one pitch the deeper of them. It is found in one pass up the pitches and one down. A band wide enough to be about 12 dB down all over, with a note that stands out and quieter ones beside it that do not: with a spread of half an octave they come down 5.8 dB at half an octave, 2.7 at one and 0.5 at two, at 200 Hz and at 3 kHz alike; with an octave 8.2, 5.4 and 1.8. At nought it is what it was before there was a spread, to the bit. One band costs no more with it and twenty-four 6.3% of a core for 4.1.
 
 It hears the band's own sound and not a key, and what is loud and not what is quiet. What it changes cannot be heard alone, only the sound round it. A hit low down that is loud enough to stand out is turned over the whole of its frame, so some of the turn comes before it.
 
@@ -307,12 +343,12 @@ Making a bell's sections takes about 110 ns, and a 96 dB cut's about 400 ns, so 
 Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 
 - **The steepest cut at the very top**: a 96 dB an octave high cut is within half a dB in its first 20 dB put up to 18 kHz at 44.1 kHz, and a dB put at 19.5 kHz. Everything else is no longer under on this count.
-- **Phase**: linear phase fits the smallest buffers to 680 ms at 48 kHz and 340 ms at 96 kHz, where Pro-Q 4 goes to 1.5 s. Bands that follow the level are linear in it only with a long filter each, only where the parts allow, and half a dB out on their sides at a range of 12. And no phase that matches an analog equaliser's (Pro-Q's Natural Phase, Kirchhoff's Analog), and none mixed between the two.
-- **Dynamic bands**: bells, shelves and tilts only. Hearing ahead only in linear phase, where it is free. One threshold a band, moving either over it or under it, where Kirchhoff-EQ has both at once. The section that puts the top right is worked out for the band as set, not as moved, so a band moved far near the top is out there by what that section would have changed, a few tenths of a dB at most. Bands that turn only what stands out are late by a tenth of a second, take no key, and have no say in how narrow what they turn is, where Pro-Q 4 has a [density](https://www.fabfilter.com/help/pro-q/using/spectral-dynamics) and takes the sidechain for its own.
+- **Phase**: linear phase fits the smallest buffers to 680 ms at 48 kHz and 340 ms at 96 kHz, where Pro-Q 4 goes to 1.5 s. Bands that follow the level are linear in it only with long filters of their own and only where the parts allow, and playing, though not in a render at Best, half a dB out on their sides at a range of 12. And no way of running that matches an analog equaliser's phase as well (Pro-Q's Natural Phase, Kirchhoff's Analog): with no latency ours is within 16 degrees of it up to 10 kHz and 38 at the very top (above), and neither leader says how near theirs is. None is mixed between that and linear.
+- **Dynamic bands**: bells, shelves and tilts only. Hearing ahead only in linear phase, where it is free. One threshold a band, moving either over it or under it, where Kirchhoff-EQ has both at once. The section that puts the top right is worked out for the band as set, not as moved, so a band moved far near the top is out there by what that section would have changed, a few tenths of a dB at most. Bands that turn only what stands out are late by a tenth of a second, take no key, and have a spread for how much of what is round it goes with what stands out, but no say in how far a pitch has to stand out, where Pro-Q 4 has a [density](https://www.fabfilter.com/help/pro-q/using/spectral-dynamics) and takes the sidechain for its own.
 - **Slopes**: cuts in steps of 6 dB an octave to 96 and then a wall; shelves at 6 or 12, the second with a width of its own. The leaders have any slope between, and steeper ones on every shape.
 - **Shapes**: no flat topped bell, no bell whose width follows its gain, no models of old equalisers. A straight tilt does not follow the level.
 - **Bands**: 24, as Pro-Q; Kirchhoff-EQ has 32.
-- **Matching to another sound** places bands on both sides alike and hears a reference only as it plays: no file is dropped on it, and the middle and the sides are not matched apart.
+- **Matching to another sound** can match the middle and the sides apart, but not the left and the right, and not how wide the other is.
 - **Stereo only**: no surround.
 
 ## The inductor

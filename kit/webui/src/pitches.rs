@@ -365,6 +365,44 @@ mod tests {
     }
 
     #[test]
+    fn the_levels_the_page_reads_a_file_by_are_these() {
+        // The page reads a file it is given itself (`pitchReader` in
+        // `kit/ui/tone.js`), and its own test makes this same sound and
+        // holds what it reads to the same figures.
+        let at = |hz: f64, i: usize| (std::f64::consts::TAU * hz * i as f64 / 48_000.0).sin();
+        let count = long_for(48_000.0);
+        let side = |loud: f32, seed: u32, tones: [(f64, f64); 2]| -> Vec<f32> {
+            let tone = |i: usize| {
+                tones
+                    .iter()
+                    .map(|(level, hz)| level * at(*hz, i))
+                    .sum::<f64>()
+            };
+            let hissed = hiss(count, seed).into_iter().enumerate();
+            hissed.map(|(i, x)| loud * x + tone(i) as f32).collect()
+        };
+        let left = side(0.2, 1, [(0.3, 55.0), (0.1, 987.0)]);
+        let right = side(0.05, 2, [(0.3, 55.0), (0.02, 6000.0)]);
+        let mut levels = Vec::new();
+        Pitches::default().levels(48_000.0, &left, &right, &mut levels);
+        let want: Vec<i32> = include_str!("../tests/levels.txt")
+            .lines()
+            .filter(|row| !row.is_empty() && !row.starts_with('#'))
+            .flat_map(|row| row.split(' ').map(|level| level.parse::<i32>().unwrap()))
+            .collect();
+        let same = |(is, want): (&i32, &i32)| (is - want).abs() <= 1;
+        assert!(
+            want.len() == STEPS && levels.iter().zip(&want).all(same),
+            "it reads now:\n{}",
+            levels
+                .chunks(20)
+                .map(|row| row.iter().map(i32::to_string).collect::<Vec<_>>().join(" "))
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+    }
+
+    #[test]
     fn two_bass_notes_ten_hertz_apart_are_told_apart() {
         for rate in [44_100.0, 48_000.0, 96_000.0, 192_000.0] {
             // However the two stand to one another: between them is

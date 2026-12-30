@@ -3896,9 +3896,13 @@ div.kit-others {
 .kit-eq-comes { color: var(--soft); white-space: nowrap; }
 .kit-eq-gain { font-variant-numeric: tabular-nums; }
 /* While a tone is matched: what has been heard of each sound, with what
-   hears it under it where a number has its line. */
+   hears it under it where a number has its line. Three things can be
+   what to sound like, and stand on one line. */
+.kit-eq-values[data-view='tone'] {
+  grid-template-columns: max-content repeat(3, minmax(0, 1fr));
+}
 .kit-eq-heard .kit-options { align-self: flex-start; }
-.kit-eq-heard .kit-option { height: 28px; padding: 0 12px; font-size: 12px; }
+.kit-eq-heard .kit-option, .kit-eq-halves { height: 28px; padding: 0 12px; font-size: 12px; }
 .kit-eq-tone-name { font-weight: 600; }
 .kit-eq-tone-said {
   min-width: 0;

@@ -8,7 +8,7 @@ use kit::{
 use kit_dsp::{Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
     AUTO_GAIN, BALANCE, BANDS, KitEq, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MORE, MOVED,
-    PHASE, PLAYED, RENDER, SIDE, SIDE_IN, STANDS,
+    PHASE, PLAYED, RENDER, SIDE, SIDE_IN, SPREAD, STANDS,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -212,12 +212,12 @@ fn its_meters_say_how_loud_each_half_came_in_and_goes_out() {
 }
 
 // The kit's equaliser in linear phase, 85 ms, with a bell that stays
-// and a bell that follows the level: with a long filter for that
-// one (`slots` of 1) or with it left to run as a filter after.
-fn linear_with_a_following_band(slots: usize, sound: &[f32]) -> Vec<f32> {
-    let mut eq = match slots {
-        0 => Eq::linear(RATE, 85),
-        _ => Eq::linear_dynamic(RATE, 85, slots),
+// and a bell that follows the level: linear too, or left to run as a
+// filter after.
+fn linear_with_a_following_band(linear: bool, sound: &[f32]) -> Vec<f32> {
+    let mut eq = match linear {
+        true => Eq::linear_dynamic(RATE, 85, 1),
+        false => Eq::linear(RATE, 85),
     };
     let stays = EqBand {
         on: true,
@@ -275,11 +275,11 @@ fn apart(a: &[f32], b: &[f32]) -> f32 {
 fn a_band_that_follows_the_level_is_linear_when_it_is_set_to_be() {
     let sound = signals::white(RATE, 0.25);
     let (filtered, linear) = (
-        linear_with_a_following_band(0, &sound),
-        linear_with_a_following_band(1, &sound),
+        linear_with_a_following_band(false, &sound),
+        linear_with_a_following_band(true, &sound),
     );
     assert!(apart(&filtered, &linear) > 1e-3, "the two ways differ");
-    // Set linear, it has a long filter of its own.
+    // Set linear, it has long filters of its own.
     let set = both(&mut with(&a_following_band(true, 0.0)), &sound);
     assert_eq!(apart(&set, &linear), 0.0);
     // Not set, it runs as a filter after the rest.
@@ -299,10 +299,16 @@ fn a_render_at_best_makes_every_following_band_linear_and_is_no_later() {
     };
     // Best: linear, though the band is not set to be.
     let best = rendered(0.0);
-    assert_eq!(apart(&best, &linear_with_a_following_band(1, &sound)), 0.0);
+    assert_eq!(
+        apart(&best, &linear_with_a_following_band(true, &sound)),
+        0.0
+    );
     // As playing: as it was heard.
     let same = rendered(1.0);
-    assert_eq!(apart(&same, &linear_with_a_following_band(0, &sound)), 0.0);
+    assert_eq!(
+        apart(&same, &linear_with_a_following_band(false, &sound)),
+        0.0
+    );
 }
 
 #[test]
@@ -314,7 +320,10 @@ fn played_as_rendered_every_following_band_is_linear_and_is_no_later() {
     let mut runner = with(&played);
     assert_eq!(runner.latency(), late, "it is no later");
     let heard = both(&mut runner, &sound);
-    assert_eq!(apart(&heard, &linear_with_a_following_band(1, &sound)), 0.0);
+    assert_eq!(
+        apart(&heard, &linear_with_a_following_band(true, &sound)),
+        0.0
+    );
 }
 
 // One more band set to follow the level needs one more long filter when
@@ -677,6 +686,33 @@ fn stood() -> Vec<(usize, f64)> {
     settings
 }
 
+// How loud `x` is at `hz`, beside itself at another time.
+fn loud_at(x: &[f32], hz: f64) -> f32 {
+    let turn = std::f64::consts::TAU * hz / f64::from(RATE);
+    let (re, im) = x.iter().enumerate().fold((0.0, 0.0), |(re, im), (i, x)| {
+        let (sin, cos) = (i as f64 * turn).sin_cos();
+        (re + f64::from(*x) * cos, im + f64::from(*x) * sin)
+    });
+    re.hypot(im) as f32
+}
+
+#[test]
+fn what_is_round_what_stands_out_can_go_down_with_it() {
+    // A loud note, and one an octave over it too quiet to go down by
+    // itself: with a spread of an octave it goes half as far.
+    let loud = signals::sine(RATE, 3.0, 1000.0, 0.5);
+    let quiet = signals::sine(RATE, 3.0, 2000.0, 0.001);
+    let sound: Vec<f32> = loud.iter().zip(&quiet).map(|(a, b)| a + b).collect();
+    let by = |spread: f64| {
+        let settings = [stood(), vec![(SPREAD + 1, spread)]].concat();
+        let out = both(&mut with(&settings), &sound);
+        let at = |x: &[f32]| loud_at(&x[RATE as usize..], 2000.0);
+        db(at(&out) / at(&sound))
+    };
+    assert!(by(0.0).abs() < 0.3, "{}", by(0.0));
+    assert!((-6.0..-3.0).contains(&by(1.0)), "{}", by(1.0));
+}
+
 #[test]
 fn a_band_can_turn_down_only_what_stands_out_in_it() {
     // A note in noise. Going by its level as a whole the band takes the
@@ -688,17 +724,7 @@ fn a_band_can_turn_down_only_what_stands_out_in_it() {
     whole.retain(|(index, _)| *index != STANDS + 1);
     let from = RATE as usize;
     // How loud the note is in it, once it has settled.
-    let at = |x: &[f32]| {
-        let turn = std::f64::consts::TAU * 1000.0 / f64::from(RATE);
-        let (re, im) = x[from..]
-            .iter()
-            .enumerate()
-            .fold((0.0, 0.0), |(re, im), (i, x)| {
-                let (sin, cos) = (i as f64 * turn).sin_cos();
-                (re + f64::from(*x) * cos, im + f64::from(*x) * sin)
-            });
-        re.hypot(im) as f32
-    };
+    let at = |x: &[f32]| loud_at(&x[from..], 1000.0);
     let by = |settings: &[(usize, f64)]| {
         let (sound_out, noise_out) = (
             both(&mut with(settings), &sound),

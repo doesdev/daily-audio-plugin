@@ -626,10 +626,13 @@ const fn eq_more(set: EqSet, id: u32, n: usize, k: usize) -> Param {
 
 macro_rules! stands_names {
     ($set:literal, $said:literal, [$($n:literal),*]) => {
-        [$((concat!($set, $n, "_stands"), concat!($said, $n, " stands out"))),*]
+        [$([
+            (concat!($set, $n, "_stands"), concat!($said, $n, " stands out")),
+            (concat!($set, $n, "_spread"), concat!($said, $n, " spread")),
+        ]),*]
     };
 }
-const STANDS: [[(&str, &str); EQ_BANDS]; 3] = [
+const STANDS: [[[(&str, &str); 2]; EQ_BANDS]; 3] = [
     stands_names!(
         "eq",
         "Band ",
@@ -659,7 +662,7 @@ const STANDS: [[(&str, &str); EQ_BANDS]; 3] = [
 /// is late, so a plugin that offers this tells the host so while a band
 /// asks for it, and starts again when one first does or the last stops.
 pub const fn eq_stand(set: EqSet, id: u32, n: usize) -> Param {
-    let (key, title) = STANDS[of_a_plugin(set)][n - 1];
+    let (key, title) = STANDS[of_a_plugin(set)][n - 1][0];
     toggle(id, key, title, group(set), false)
         .part(band_of(set, n))
         .short("Stands out")
@@ -674,6 +677,32 @@ pub const fn eq_stands<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] 
     let mut i = 0;
     while i < N {
         out[i] = eq_stand(set, first_id + i as u32, i + 1);
+        i += 1;
+    }
+    out
+}
+
+/// How far either side of what stands out band `n` (from 1) turns with it,
+/// for a plugin that has `eq_stand`. What it says goes in
+/// `kit_dsp::EqDynamic::spread`. None to begin with.
+pub const fn eq_spread(set: EqSet, id: u32, n: usize) -> Param {
+    let (key, title) = STANDS[of_a_plugin(set)][n - 1][1];
+    range(id, key, title, group(set), (0.0, 2.0, 0.0), "oct")
+        .part(band_of(set, n))
+        .step(0.05)
+        .decimals(2)
+        .short("Spread")
+        .about("How much of what is round a pitch that stands out is turned with it: half as deep this far either side, and less from there. At 0 only what stands out is turned")
+}
+
+/// One such setting for each of the first `N` bands, ids counting up from
+/// `first_id`.
+pub const fn eq_spreads<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N <= EQ_BANDS);
+    let mut out = [eq_spread(set, first_id, 1); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_spread(set, first_id + i as u32, i + 1);
         i += 1;
     }
     out
@@ -761,10 +790,11 @@ mod tests {
 
     #[test]
     fn every_setting_of_a_band_is_with_its_band_in_a_hosts_list() {
-        let later: [Vec<Param>; 3] = [
+        let later: [Vec<Param>; 4] = [
             eq_linears::<8>(EqSet::Before, 500).to_vec(),
             eq_mores::<{ 8 * EQ_MORE }>(EqSet::Before, 520).to_vec(),
             eq_stands::<8>(EqSet::Before, 560).to_vec(),
+            eq_spreads::<8>(EqSet::Before, 570).to_vec(),
         ];
         let ours = eq_bands::<{ 8 * EQ_BAND_SETTINGS }>(EqSet::Before, 100);
         let ours = ours.into_iter().chain(later.into_iter().flatten());
@@ -916,6 +946,11 @@ mod tests {
         assert_eq!(four[1].title, "Band 2 stands out");
         assert!(four.iter().all(|p| p.default == 0.0));
         assert_eq!(eq_stand(EqSet::After, 0, 24).key, "post24_stands");
+        // And how far round it goes with it, which is none of it.
+        let four: [Param; 4] = eq_spreads(EqSet::Main, 944);
+        assert_eq!((four[3].key, four[3].id), ("eq4_spread", 947));
+        assert_eq!(four[1].title, "Band 2 spread");
+        assert!(four.iter().all(|p| p.default == 0.0));
     }
 
     #[test]

@@ -572,16 +572,21 @@ enum Step {
     Back,
 }
 
+// The transforms of the latest blocks, newest at `at`.
+#[derive(Clone)]
+struct Seen {
+    re: Vec<Bin>,
+    im: Vec<Bin>,
+    at: usize,
+}
+
 // One signal's memory for one size of piece.
 #[derive(Clone)]
 struct Reach {
     // The block before and the block being filled.
     blocks: Vec<f32>,
     fill: usize,
-    // The transforms of the latest blocks, newest at `seen_at`.
-    seen_re: Vec<Bin>,
-    seen_im: Vec<Bin>,
-    seen_at: usize,
+    seen: Seen,
     // The two blocks being transformed.
     re: Vec<Bin>,
     im: Vec<Bin>,
@@ -653,6 +658,8 @@ pub struct Bands {
     re: Vec<Bin>,
     im: Vec<Bin>,
     lanes: [Lane; LANES],
+    // How far into its blocks it starts.
+    off: usize,
     // What is not mixed and must wait as long as what is.
     waits: [Vec<f32>; WAITS],
     wait_at: [usize; WAITS],
@@ -690,9 +697,11 @@ impl Bands {
         let reach = |tier: &Tier| Reach {
             blocks: vec![0.0; 2 * tier.size],
             fill: 0,
-            seen_re: vec![0.0; tier.pieces * (tier.size + 1)],
-            seen_im: vec![0.0; tier.pieces * (tier.size + 1)],
-            seen_at: 0,
+            seen: Seen {
+                re: vec![0.0; tier.pieces * (tier.size + 1)],
+                im: vec![0.0; tier.pieces * (tier.size + 1)],
+                at: 0,
+            },
             re: vec![0.0; 2 * tier.size],
             im: vec![0.0; 2 * tier.size],
             sums: [sum(tier), sum(tier)],
@@ -736,6 +745,7 @@ impl Bands {
             re: vec![0.0; 2 * largest],
             im: vec![0.0; 2 * largest],
             lanes: [lane(), lane()],
+            off: 0,
             tiers,
             waits: std::array::from_fn(|_| vec![0.0; half.max(1)]),
             wait_at: [0; WAITS],
@@ -759,6 +769,24 @@ impl Bands {
         bands.flat = None;
         bands.fill_work(tap);
         bands.cut_whole(bands.cur);
+        bands
+    }
+
+    /// Another filter, made as `shaped` makes one, for the same sound as
+    /// one made so: it keeps none of the sound and turns none of it into
+    /// pitches, and goes by what the first has of both. Give the first
+    /// each sample by `next`, with nothing for the dry sound, and then ask
+    /// this one for its own by `next_beside`. The two start together:
+    /// `reset_with` whenever the first is reset. Allocates.
+    pub fn shaped_beside(rate: f32, ms: u32, tap: impl Fn(usize) -> f64) -> Self {
+        let mut bands = Self::shaped(rate, ms, tap);
+        for lane in &mut bands.lanes {
+            (lane.dry, lane.old, lane.near) = (Vec::new(), Vec::new(), Vec::new());
+            for reach in &mut lane.reach {
+                (reach.blocks, reach.re, reach.im) = (Vec::new(), Vec::new(), Vec::new());
+                (reach.seen.re, reach.seen.im) = (Vec::new(), Vec::new());
+            }
+        }
         bands
     }
 
@@ -948,18 +976,58 @@ impl Bands {
         self.half
     }
 
+    /// For the `n`th of several run side by side: starts it part way into
+    /// its blocks, so that their long sums do not all fall due on one
+    /// sample. What it sums is the same. Before the sound.
+    pub fn stagger(&mut self, n: usize) {
+        let largest = self.largest();
+        // Steps of the golden ratio round the largest block, which keep
+        // any number of them apart in every size of block.
+        let along = (n as f64 * 0.618_033_988_749_895).fract();
+        self.off = (along * largest as f64) as usize;
+        self.reset();
+    }
+
+    fn largest(&self) -> usize {
+        self.tiers.last().map_or(self.block, |tier| tier.size)
+    }
+
+    // How far into its largest block it is.
+    fn along(&self) -> usize {
+        let lane = &self.lanes[0];
+        lane.fill + lane.reach.last().map_or(0, |reach| reach.fill)
+    }
+
+    /// `reset`, for one that starts while `first`, the 0th it is staggered
+    /// from, has been running: it is as far from that as if it always had.
+    pub fn reset_beside(&mut self, first: &Bands) {
+        self.reset_to((self.off + first.along()) % self.largest());
+    }
+
+    /// `reset`, for one made by `shaped_beside`: it is where `first`, just
+    /// reset or not, has got to.
+    pub fn reset_with(&mut self, first: &Bands) {
+        self.reset_to(first.along());
+    }
+
     /// Forgets the sound, not the settings.
     pub fn reset(&mut self) {
+        self.reset_to(self.off);
+    }
+
+    fn reset_to(&mut self, along: usize) {
+        let fill = along % self.block;
         for lane in &mut self.lanes {
             for kept in [&mut lane.dry, &mut lane.old, &mut lane.near] {
                 kept.fill(0.0);
             }
-            lane.fill = 0;
-            for reach in &mut lane.reach {
+            lane.fill = fill;
+            for (tier, reach) in self.tiers.iter().zip(&mut lane.reach) {
                 reach.blocks.fill(0.0);
-                reach.seen_re.fill(0.0);
-                reach.seen_im.fill(0.0);
-                reach.fill = 0;
+                reach.seen.re.fill(0.0);
+                reach.seen.im.fill(0.0);
+                // The smallest size counts by `lane.fill`.
+                reach.fill = (along - fill) % tier.size;
                 reach.step = Step::Rest;
                 reach.at = (SPREAD_END, 0);
                 for sum in &mut reach.sums {
@@ -1184,12 +1252,7 @@ impl Bands {
             if let Some(mix) = self.flat {
                 self.level = self.ease.next(mix);
             }
-            match self.cross {
-                Cross::Due => self.cross = Cross::Fade(0.0),
-                Cross::Fade(t) if t + self.fade_by >= 1.0 => self.land(),
-                Cross::Fade(t) => self.cross = Cross::Fade(t + self.fade_by),
-                _ => {}
-            }
+            self.fade_on();
         }
         let diff = wet - dry;
         if self.half == 0 {
@@ -1236,13 +1299,59 @@ impl Bands {
         };
         it.fill += 1;
         if it.fill == block {
-            self.turn(lane);
+            self.turn(lane, None);
         } else if it.fill == (1 + 2 * lane) * block / 4 {
             // The large pieces' sums are done away from the end of
             // a block, where the small ones' are, and each signal's
             // at its own time: a quarter of the way through for the
             // first and three quarters for the second.
-            self.spread_on(lane);
+            self.spread_on(lane, None);
+        }
+        out
+    }
+
+    // One frame more of a crossing, if there is one.
+    #[inline]
+    fn fade_on(&mut self) {
+        match self.cross {
+            Cross::Due => self.cross = Cross::Fade(0.0),
+            Cross::Fade(t) if t + self.fade_by >= 1.0 => self.land(),
+            Cross::Fade(t) => self.cross = Cross::Fade(t + self.fade_by),
+            _ => {}
+        }
+    }
+
+    /// One frame of what this filter, made by `shaped_beside`, makes of
+    /// the sound `first` was just given for the same `lane`, `delay()`
+    /// samples late.
+    #[inline]
+    pub fn next_beside(&mut self, first: &Bands, lane: usize) -> f32 {
+        if lane == 0 {
+            self.fade_on();
+        }
+        let block = self.block;
+        let (it, of) = (&mut self.lanes[lane], &first.lanes[lane]);
+        // Its latest is written, and it has moved on from there.
+        let from = (of.near_at + block - 1) & (block - 1);
+        let near = &of.near[from + 1..from + 1 + block];
+        let (fill, reach) = (it.fill, &it.reach);
+        let filtered = |which: usize| {
+            reach
+                .iter()
+                .fold(dot(&self.taps[which].head, near), |sum, reach| {
+                    sum + reach.sums[which].tail[reach.fill + fill]
+                })
+        };
+        let now = filtered(self.cur);
+        let out = match self.cross {
+            Cross::Fade(t) => now + (filtered(self.cur ^ 1) - now) * t,
+            _ => now,
+        };
+        it.fill += 1;
+        if it.fill == block {
+            self.turn(lane, Some(of));
+        } else if it.fill == (1 + 2 * lane) * block / 4 {
+            self.spread_on(lane, Some(of));
         }
         out
     }
@@ -1251,23 +1360,32 @@ impl Bands {
     // what the smallest pieces add to the next block is summed; the
     // block is handed on to the larger sizes, and whichever of them
     // has a go at its sum due takes it.
-    fn turn(&mut self, lane: usize) {
+    //
+    // For one beside another, `of` is that one's memory of the signal: it
+    // has taken this block already, and its transforms are these.
+    fn turn(&mut self, lane: usize, of: Option<&Lane>) {
         let wants = self.wants();
         let block = self.block;
         let it = &mut self.lanes[lane];
         it.fill = 0;
         let (first, rest) = it.reach.split_first_mut().expect("one size at least");
         for (tier, reach) in self.tiers[1..].iter().zip(rest.iter_mut()) {
-            let at = tier.size + reach.fill;
-            reach.blocks[at..at + block].copy_from_slice(&first.blocks[block..]);
+            if of.is_none() {
+                let at = tier.size + reach.fill;
+                reach.blocks[at..at + block].copy_from_slice(&first.blocks[block..]);
+            }
             reach.fill += block;
         }
         let tier = &self.tiers[0];
-        take(first, tier);
-        forth(first, tier);
+        if of.is_none() {
+            take(first, tier);
+            forth(first, tier);
+        }
         for (which, wanted) in wants.into_iter().enumerate() {
             if wanted {
-                weigh(first, tier, &self.taps[which], 0, which);
+                let seen = of.map_or(&first.seen, |of| &of.reach[0].seen);
+                let sum = &mut first.sums[which];
+                weigh(seen, sum, tier, &self.taps[which], 0);
                 back(&mut first.sums[which], tier, true);
             }
         }
@@ -1276,11 +1394,12 @@ impl Bands {
             if n == 0 {
                 continue;
             }
+            let of = of.map(|of| &of.reach[n]);
             full = reach.fill == tier.size;
             if full && tier.quota > 0 {
                 // Never left undone: it is done by three quarters of
                 // the way, and this is for the case that cannot be.
-                spread(reach, tier, &self.taps, n, usize::MAX);
+                spread(reach, of, tier, &self.taps, n, usize::MAX);
             }
             if full {
                 // What was summed for the block now beginning is
@@ -1288,7 +1407,9 @@ impl Bands {
                 for sum in &mut reach.sums {
                     std::mem::swap(&mut sum.tail, &mut sum.coming);
                 }
-                take(reach, tier);
+                if of.is_none() {
+                    take(reach, tier);
+                }
                 reach.fill = 0;
                 reach.step = Step::Forth;
                 reach.wants = wants;
@@ -1305,13 +1426,17 @@ impl Bands {
                 match reach.step {
                     Step::Rest => {}
                     Step::Forth => {
-                        forth(reach, tier);
+                        if of.is_none() {
+                            forth(reach, tier);
+                        }
                         reach.step = Step::Weigh;
                     }
                     Step::Weigh => {
                         for (which, wanted) in reach.wants.into_iter().enumerate() {
                             if wanted {
-                                weigh(reach, tier, &self.taps[which], n, which);
+                                let seen = of.map_or(&reach.seen, |of| &of.seen);
+                                let sum = &mut reach.sums[which];
+                                weigh(seen, sum, tier, &self.taps[which], n);
                             }
                         }
                         reach.step = Step::Back;
@@ -1341,11 +1466,14 @@ impl Bands {
     }
 
     // A block's worth more of the sums that are spread.
-    fn spread_on(&mut self, lane: usize) {
+    fn spread_on(&mut self, lane: usize, of: Option<&Lane>) {
         let reaches = self.lanes[lane].reach.iter_mut();
         for (n, (tier, reach)) in self.tiers.iter().zip(reaches).enumerate() {
-            if tier.quota > 0 {
-                spread(reach, tier, &self.taps, n, tier.quota);
+            let of = of.map(|of| &of.reach[n]);
+            // One beside another waits until that has the block's
+            // transform, which is the first of what it does.
+            if tier.quota > 0 && of.is_none_or(|of| of.at.0 >= 3) {
+                spread(reach, of, tier, &self.taps, n, tier.quota);
             }
         }
     }
@@ -1422,16 +1550,25 @@ fn take(reach: &mut Reach, tier: &Tier) {
 fn forth(reach: &mut Reach, tier: &Tier) {
     tier.fft.forth(&mut reach.re, &mut reach.im);
     let bins = tier.size + 1;
-    reach.seen_at = (reach.seen_at + 1) % tier.pieces;
-    let at = reach.seen_at * bins;
-    reach.seen_re[at..at + bins].copy_from_slice(&reach.re[..bins]);
-    reach.seen_im[at..at + bins].copy_from_slice(&reach.im[..bins]);
+    let seen = &mut reach.seen;
+    seen.at = (seen.at + 1) % tier.pieces;
+    let at = seen.at * bins;
+    seen.re[at..at + bins].copy_from_slice(&reach.re[..bins]);
+    seen.im[at..at + bins].copy_from_slice(&reach.im[..bins]);
 }
 
 // As much as `most` steps more of a sum that is spread: the same
 // sums as `forth`, `weigh` and `back` do in three goes, in the same
-// order, a little at a time. True once it is all done.
-fn spread(reach: &mut Reach, tier: &Tier, taps: &[Taps; 2], n: usize, most: usize) -> bool {
+// order, a little at a time. True once it is all done. For one beside
+// another, `of` is that one's memory, whose transforms these are.
+fn spread(
+    reach: &mut Reach,
+    of: Option<&Reach>,
+    tier: &Tier,
+    taps: &[Taps; 2],
+    n: usize,
+    most: usize,
+) -> bool {
     let (size, bins, pieces) = (tier.size, tier.size + 1, tier.pieces);
     let mut left = most;
     loop {
@@ -1440,9 +1577,10 @@ fn spread(reach: &mut Reach, tier: &Tier, taps: &[Taps; 2], n: usize, most: usiz
             return true;
         }
         let (kind, which) = spread_kind(phase);
-        let len = match phase < 3 || reach.wants[which] {
-            true => spread_len(tier, kind),
-            false => 0,
+        let len = match phase < 3 {
+            true if of.is_some() => 0,
+            false if !reach.wants[which] => 0,
+            _ => spread_len(tier, kind),
         };
         if pos >= len {
             reach.at = (phase + 1, 0);
@@ -1452,7 +1590,6 @@ fn spread(reach: &mut Reach, tier: &Tier, taps: &[Taps; 2], n: usize, most: usiz
             return false;
         }
         let to = pos + left.min(len - pos);
-        let sum = &mut reach.sums[which];
         match kind {
             0 => tier
                 .fft
@@ -1460,32 +1597,33 @@ fn spread(reach: &mut Reach, tier: &Tier, taps: &[Taps; 2], n: usize, most: usiz
                 .part(&mut reach.re, &mut reach.im, false, pos, to),
             1 => tier.fft.untangle(&mut reach.re, &mut reach.im, pos, to),
             2 => {
+                let seen = &mut reach.seen;
                 if pos == 0 {
-                    reach.seen_at = (reach.seen_at + 1) % pieces;
+                    seen.at = (seen.at + 1) % pieces;
                 }
-                let at = reach.seen_at * bins;
-                reach.seen_re[at + pos..at + to].copy_from_slice(&reach.re[pos..to]);
-                reach.seen_im[at + pos..at + to].copy_from_slice(&reach.im[pos..to]);
+                let at = seen.at * bins;
+                seen.re[at + pos..at + to].copy_from_slice(&reach.re[pos..to]);
+                seen.im[at + pos..at + to].copy_from_slice(&reach.im[pos..to]);
             }
             3 => {
+                let sum = &mut reach.sums[which];
                 sum.re[pos..to].fill(0.0);
                 sum.im[pos..to].fill(0.0);
             }
             4 => {
+                let sum = &mut reach.sums[which];
+                let from = of.map_or(&reach.seen, |of| &of.seen);
                 let mut i = pos;
                 while i < to {
                     let (piece, first) = (i / bins, i % bins);
                     let last = (first + (to - i)).min(bins);
-                    let seen = ((reach.seen_at + pieces - piece) % pieces) * bins;
+                    let seen = ((from.at + pieces - piece) % pieces) * bins;
                     let at = piece * bins;
                     let (gr, gi) = (
                         &taps[which].re[n][at..at + bins],
                         &taps[which].im[n][at..at + bins],
                     );
-                    let (xr, xi) = (
-                        &reach.seen_re[seen..seen + bins],
-                        &reach.seen_im[seen..seen + bins],
-                    );
+                    let (xr, xi) = (&from.re[seen..seen + bins], &from.im[seen..seen + bins]);
                     for k in first..last {
                         sum.re[k] += gr[k] * xr[k] - gi[k] * xi[k];
                         sum.im[k] += gr[k] * xi[k] + gi[k] * xr[k];
@@ -1493,9 +1631,16 @@ fn spread(reach: &mut Reach, tier: &Tier, taps: &[Taps; 2], n: usize, most: usiz
                     i += last - first;
                 }
             }
-            5 => tier.fft.tangle(&mut sum.re, &mut sum.im, pos, to),
-            6 => tier.fft.fft.part(&mut sum.re, &mut sum.im, true, pos, to),
+            5 => {
+                let sum = &mut reach.sums[which];
+                tier.fft.tangle(&mut sum.re, &mut sum.im, pos, to);
+            }
+            6 => {
+                let sum = &mut reach.sums[which];
+                tier.fft.fft.part(&mut sum.re, &mut sum.im, true, pos, to);
+            }
             _ => {
+                let sum = &mut reach.sums[which];
                 let (half, scale) = (size / 2, 1.0 / size as Bin);
                 for j in pos..to {
                     sum.coming[2 * j] = (sum.re[half + j] * scale) as f32;
@@ -1509,21 +1654,17 @@ fn spread(reach: &mut Reach, tier: &Tier, taps: &[Taps; 2], n: usize, most: usiz
 }
 
 // Every piece of one filter times the block it reaches, added up.
-fn weigh(reach: &mut Reach, tier: &Tier, taps: &Taps, n: usize, which: usize) {
-    let (bins, pieces) = (tier.size + 1, tier.pieces);
-    let sum = &mut reach.sums[which];
+fn weigh(seen: &Seen, sum: &mut Sum, tier: &Tier, taps: &Taps, n: usize) {
+    let (bins, pieces, from) = (tier.size + 1, tier.pieces, seen);
     let (sr, si) = (&mut sum.re[..bins], &mut sum.im[..bins]);
     sr.fill(0.0);
     si.fill(0.0);
     for piece in 0..pieces {
         // Piece `piece` of the filter meets the block that many back.
-        let seen = ((reach.seen_at + pieces - piece) % pieces) * bins;
+        let seen = ((from.at + pieces - piece) % pieces) * bins;
         let at = piece * bins;
         let (gr, gi) = (&taps.re[n][at..at + bins], &taps.im[n][at..at + bins]);
-        let (xr, xi) = (
-            &reach.seen_re[seen..seen + bins],
-            &reach.seen_im[seen..seen + bins],
-        );
+        let (xr, xi) = (&from.re[seen..seen + bins], &from.im[seen..seen + bins]);
         for k in 0..bins {
             sr[k] += gr[k] * xr[k] - gi[k] * xi[k];
             si[k] += gr[k] * xi[k] + gi[k] * xr[k];
@@ -1881,6 +2022,112 @@ mod tests {
                     "{rate} Hz, {ms} ms: it rings on"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn started_part_way_into_its_blocks_it_is_the_same_filter() {
+        for ms in [40, 85, 340] {
+            let mut taps = Vec::new();
+            for n in 0..6 {
+                let tap = |i: usize| if i < 900 { 1.0 / (i + 1) as f64 } else { 0.0 };
+                let mut bands = Bands::shaped(RATE, ms, tap);
+                bands.stagger(n);
+                let out: Vec<[f32; 2]> = (0..2 * bands.delay() + 2000)
+                    .map(|i| {
+                        let x = if i == 0 { 1.0 } else { 0.0 };
+                        [bands.next(0, 0.0, x), bands.next(1, 0.0, -x)]
+                    })
+                    .collect();
+                if n == 0 {
+                    taps = out.clone();
+                    assert!((taps[bands.delay()][0] - 1.0).abs() < 1e-6);
+                }
+                for (i, (is, want)) in out.iter().zip(&taps).enumerate() {
+                    let off = (is[0] - want[0]).abs().max((is[1] - want[1]).abs());
+                    assert!(off < 1e-7, "{ms} ms, the {n}th, sample {i}: {off}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn one_beside_another_is_the_filter_it_would_be_alone() {
+        // To the bit, both signals, through a change of filter and with
+        // sums of every size, some of them spread.
+        let noise = |i: usize| ((i * 7919 + i * i * 31) % 2003) as f32 / 1001.5 - 1.0;
+        for (rate, ms) in [(48_000.0, 85), (96_000.0, 340)] {
+            let wide = |by: f64| move |n: usize| by * (-(n as f64) / 900.0).exp();
+            let mut first = Bands::shaped(rate, ms, wide(0.001));
+            let mut alone = Bands::shaped(rate, ms, wide(0.002));
+            let mut beside = Bands::shaped_beside(rate, ms, wide(0.002));
+            first.stagger(3);
+            alone.stagger(3);
+            beside.reset_with(&first);
+            let len = 5 * first.delay();
+            let mut loudest = 0.0f32;
+            for i in 0..len {
+                if i == len / 3 {
+                    assert!(alone.reshape(wide(-0.003)) && beside.reshape(wide(-0.003)));
+                }
+                if i % 512 == 0 {
+                    alone.shape_on();
+                    beside.shape_on();
+                }
+                for lane in 0..2 {
+                    let x = noise(i + lane * 977);
+                    first.next(lane, 0.0, x);
+                    let (a, b) = (alone.next(lane, 0.0, x), beside.next_beside(&first, lane));
+                    assert_eq!(a.to_bits(), b.to_bits(), "{rate}, {lane}, {i}: {a} {b}");
+                    loudest = loudest.max(a.abs());
+                }
+            }
+            assert!(alone.has_landed() && loudest > 0.01, "{loudest}");
+            // Put back in step while the first runs on, it is the same
+            // again as soon as what it left out has gone by.
+            for i in 0..len {
+                if i == 777 {
+                    beside.reset_with(&first);
+                }
+                for lane in 0..2 {
+                    let x = noise(i + 31 + lane * 977);
+                    first.next(lane, 0.0, x);
+                    let (a, b) = (alone.next(lane, 0.0, x), beside.next_beside(&first, lane));
+                    if i > 777 + 3 * first.delay() {
+                        assert_eq!(a.to_bits(), b.to_bits(), "{rate}, {lane}, {i}: {a} {b}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn one_that_starts_late_keeps_its_distance_from_the_first() {
+        for ms in [40, 85, 680] {
+            let all = || {
+                [0, 1, 2, 3].map(|n| {
+                    let mut bands = Bands::shaped(RATE, ms, |_| 0.0);
+                    bands.stagger(n);
+                    bands
+                })
+            };
+            let (mut running, mut late) = (all(), all());
+            let places = |all: &[Bands; 4]| [0, 1, 2, 3].map(|n: usize| all[n].along());
+            let apart = places(&running);
+            for (n, along) in apart.iter().enumerate() {
+                assert!(!apart[..n].contains(along), "{ms} ms: {apart:?}");
+            }
+            for _ in 0..12_345 {
+                for bands in running.iter_mut().chain(late.first_mut()) {
+                    bands.next(0, 0.0, 0.0);
+                    bands.next(1, 0.0, 0.0);
+                }
+            }
+            let (first, rest) = late.split_first_mut().expect("four");
+            for bands in rest {
+                bands.reset_beside(first);
+            }
+            assert_eq!(places(&late), places(&running), "{ms} ms");
         }
     }
 

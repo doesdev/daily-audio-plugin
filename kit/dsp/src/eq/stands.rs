@@ -78,6 +78,9 @@ struct Lane {
     // it turns it there at most. A band after another.
     depth: Vec<f32>,
     range: Vec<f32>,
+    // How much of a turn is left one bin further from what stands out, by
+    // band: from the bin under each to it, or back.
+    falls: Vec<f32>,
     // The most any bin is turned now, by band, in dB.
     moved: [f32; MOST_EQ_BANDS],
     // The loudest pitch each band has in it, in dB as its threshold is.
@@ -91,9 +94,11 @@ struct Lane {
     // same for every band on a part, so worked out once for each part.
     level: Vec<f32>,
     out: Vec<f32>,
-    // What each bin asks for, and where in the columns each band does
-    // anything at all.
+    // What each bin asks for, what it is to be turned by with those near
+    // it that ask, and where in the columns each band does anything at all.
     wants: Vec<f32>,
+    turned: Vec<f32>,
+    spread: Vec<f32>,
     reach: [(usize, usize); MOST_EQ_BANDS],
     // What each part of the sound is turned by, in dB, bin by bin.
     turns: [Vec<f32>; 5],
@@ -137,6 +142,7 @@ impl Lane {
             step_ms: 1000.0 * two.frames(length).step() as f64 / rate,
             depth: vec![0.0; bins * MOST_EQ_BANDS],
             range: vec![0.0; bins * MOST_EQ_BANDS],
+            falls: vec![0.0; bins * MOST_EQ_BANDS],
             moved: [0.0; MOST_EQ_BANDS],
             heard: [NOTHING; MOST_EQ_BANDS],
             power: vec![0.0; bins],
@@ -144,6 +150,8 @@ impl Lane {
             level: vec![0.0; bins],
             out: vec![0.0; bins],
             wants: vec![0.0; bins],
+            turned: vec![0.0; bins],
+            spread: vec![0.0; bins],
             reach: [(0, 0); MOST_EQ_BANDS],
             turns: std::array::from_fn(|_| vec![0.0; bins]),
         }
@@ -161,7 +169,12 @@ impl Lane {
             gain_db: (band.gain_db + far).clamp(-EQ_GAIN, EQ_GAIN),
             ..still
         };
+        let spread = band.dynamic.map_or(0.0, |d| d.spread) as f64;
         for k in bins {
+            self.falls[n * self.bins + k] = match spread > 0.0 && k > 1 {
+                true => (1.0 - 1.0 / k as f64).powf(1.0 / spread) as f32,
+                false => 0.0,
+            };
             let hz = (k as f64 * self.wide).max(1.0);
             let by = (analog_db(&moved, hz) - analog_db(&still, hz)) as f32;
             let was = std::mem::replace(&mut self.range[n * self.bins + k], by);
@@ -270,10 +283,34 @@ impl Lane {
         }
         let pace = |ms: f32| 1.0 - (-self.step_ms / ms.max(0.1) as f64).exp();
         let (up, down) = (pace(set.attack_ms) as f32, pace(set.release_ms) as f32);
-        let mut most = 0.0f32;
         for k in first..last {
             let near = k.saturating_sub(TOP)..(k + TOP + 1).min(bins);
-            let want = self.wants[near].iter().fold(0.0, |a: f32, b| a.max(*b));
+            self.turned[k] = self.wants[near].iter().fold(0.0, |a: f32, b| a.max(*b));
+        }
+        // Falling away from the peak of each, once up and once down: the
+        // deepest of what reaches a pitch is what it has.
+        if set.spread > 0.0 {
+            let falls = &self.falls[n * bins..(n + 1) * bins];
+            for k in first..last {
+                let level = |k: usize| self.level.get(k).copied().unwrap_or(NOTHING);
+                let peak = level(k) >= level(k + 1) && (k == 0 || level(k) > level(k - 1));
+                self.spread[k] = if peak { self.wants[k] } else { 0.0 };
+            }
+            let spread = &mut self.spread[..last];
+            for k in first + 1..last {
+                spread[k] = spread[k].max(spread[k - 1] * falls[k]);
+            }
+            for k in (first + 1..last).rev() {
+                spread[k - 1] = spread[k - 1].max(spread[k] * falls[k]);
+            }
+            let turned = &mut self.turned[first..last];
+            for (turned, spread) in turned.iter_mut().zip(&spread[first..]) {
+                *turned = turned.max(*spread);
+            }
+        }
+        let mut most = 0.0f32;
+        for k in first..last {
+            let want = self.turned[k];
             let depth = &mut self.depth[n * bins + k];
             *depth += (want - *depth) * if want > *depth { up } else { down };
             let db = *depth * self.range[n * bins + k];
@@ -571,6 +608,77 @@ mod tests {
     }
 
     #[test]
+    fn what_is_round_what_stands_out_goes_with_it_as_far_as_is_asked() {
+        // A loud note, and quieter ones at half an octave, an octave and
+        // two from it that do not stand out by themselves: none of them
+        // is loud enough. By how much each goes down, under the border and
+        // over it.
+        let wide = |hz: f32, spread: f32| {
+            let mut band = EqBand { q: 0.2, ..bell(hz) };
+            if let Some(set) = &mut band.dynamic {
+                (set.threshold_db, set.spread) = (-30.0, spread);
+            }
+            band
+        };
+        for hz in [200.0f32, 3000.0] {
+            let far = [0.0f32, 0.5, 1.0, 2.0].map(|by| hz * by.exp2());
+            let mut sound = tone(hz, 0.3, 96_000);
+            for hz in &far[1..] {
+                let quiet = tone(*hz, 0.004, 96_000);
+                sound.iter_mut().zip(quiet).for_each(|(a, b)| *a += b);
+            }
+            let took = |spread: f32| {
+                let (out, _) = through(&[wide(hz, spread)], &sound);
+                far.map(|hz| at(&out, hz) - at(&sound, hz))
+            };
+            let set = wide(hz, 0.0);
+            // What the band itself is there, at the end of its range.
+            let most = far.map(|hz| {
+                analog_db(
+                    &EqBand {
+                        gain_db: -12.0,
+                        dynamic: None,
+                        ..set
+                    },
+                    hz as f64,
+                ) as f32
+            });
+            for spread in [0.0f32, 0.5, 1.0] {
+                let is = took(spread);
+                let want = [0.0f32, 0.5, 1.0, 2.0].map(|by| match spread > 0.0 {
+                    true => (-by / spread).exp2(),
+                    false => f32::from(by == 0.0),
+                });
+                println!("EQ stands out, {hz} Hz, spread {spread}: {is:.1?}");
+                for k in 0..4 {
+                    let off = is[k] - want[k] * most[k];
+                    assert!(off.abs() < 0.8, "{hz}, {spread}, {k}: {is:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn spread_far_two_notes_have_the_deeper_of_the_two_between_them() {
+        let sound: Vec<f32> = tone(400.0, 0.3, 96_000)
+            .iter()
+            .zip(tone(1600.0, 0.3, 96_000))
+            .zip(tone(800.0, 0.002, 96_000))
+            .map(|((a, b), c)| a + b + c)
+            .collect();
+        let mut band = EqBand {
+            q: 0.1,
+            ..bell(800.0)
+        };
+        if let Some(set) = &mut band.dynamic {
+            (set.threshold_db, set.spread) = (-30.0, 1.0);
+        }
+        let (out, _) = through(&[band], &sound);
+        let took = at(&out, 800.0) - at(&sound, 800.0);
+        assert!((took + 6.0).abs() < 0.8, "{took}");
+    }
+
+    #[test]
     fn a_band_says_how_loud_the_loudest_pitch_in_it_is() {
         // Under the border, over it, and a louder one out of the band.
         for hz in [300.0f32, 3000.0] {
@@ -763,15 +871,31 @@ mod tests {
             return;
         }
         let sound: Vec<f32> = noise(480_000).map(|x| x * 0.3).collect();
-        for (count, moves) in [(1, false), (4, false), (24, false), (4, true)] {
+        let wide = |hz: f32, spread: f32| {
+            let mut band = bell(hz);
+            if let Some(set) = &mut band.dynamic {
+                set.spread = spread;
+            }
+            band
+        };
+        for (count, moves, spread) in [
+            (1, false, 0.0),
+            (1, false, 1.0),
+            (4, false, 0.0),
+            (24, false, 0.0),
+            (24, false, 1.0),
+            (4, true, 0.0),
+            (4, true, 1.0),
+        ] {
             let mut stands = EqStands::new(RATE);
-            (0..count).for_each(|n| stands.set(n, &bell(100.0 * (n + 1) as f32)));
+            (0..count).for_each(|n| stands.set(n, &wide(100.0 * (n + 1) as f32, spread)));
             stands.settle();
             let (mut each, mut sum) = (Vec::new(), 0.0);
             for (i, block) in sound.chunks(64).enumerate() {
                 let began = std::time::Instant::now();
                 if moves {
-                    (0..count).for_each(|n| stands.set(n, &bell(100.0 * n as f32 + i as f32)));
+                    (0..count)
+                        .for_each(|n| stands.set(n, &wide(100.0 * n as f32 + i as f32, spread)));
                 }
                 sum += block.iter().map(|x| stands.next(*x, -*x).0).sum::<f32>();
                 each.push(began.elapsed().as_secs_f64());
@@ -782,7 +906,7 @@ mod tests {
             let worst = each[each.len() * 999 / 1000];
             let percent = |of: f64, seconds: f64| 100.0 * of / seconds;
             println!(
-                "EQ stands out, {count} bands, moved {moves}: {:.2}% of a core, a block of 64 {:.0}% of its time at most ({sum:.1})",
+                "EQ stands out, {count} bands, moved {moves}, spread {spread}: {:.2}% of a core, a block of 64 {:.0}% of its time at most ({sum:.1})",
                 percent(all, sound.len() as f64 / RATE as f64),
                 percent(worst, 64.0 / RATE as f64)
             );
@@ -816,6 +940,7 @@ mod tests {
                             set.range_db = roll(-30.0, 0.0);
                             set.threshold_db = roll(-80.0, 12.0);
                             set.relative = roll(0.0, 1.0) > 0.5;
+                            set.spread = roll(-0.5, 2.0).max(0.0);
                         }
                         stands.set(n, &band);
                     }

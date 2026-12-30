@@ -6462,6 +6462,177 @@ test('what came in here a moment ago can be what a tone is matched to', async (a
   })
 })
 
+// Lets a WAV go on the window: `seconds` of a hiss at 48 kHz, whose top
+// half is turned down by `soft`, both sides alike.
+const letsHiss = (tab, name, seconds, soft, loud = 9000) => tab.evaluate(`(() => {
+  const frames = ${seconds * 48000}
+  const view = new DataView(new ArrayBuffer(44 + frames * 2))
+  const word = (at, text) => [...text].forEach((c, i) =>
+    view.setUint8(at + i, c.charCodeAt(0)))
+  word(0, 'RIFF'); view.setUint32(4, 36 + frames * 2, true)
+  word(8, 'WAVEfmt '); view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true); view.setUint16(22, 1, true)
+  view.setUint32(24, 48000, true); view.setUint32(28, 96000, true)
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true)
+  word(36, 'data'); view.setUint32(40, frames * 2, true)
+  let [seed, was] = [1, 0]
+  for (let i = 0; i < frames; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    const now = seed / 2 ** 32 - 0.5
+    was += (1 - ${soft}) * (now - was)
+    view.setInt16(44 + i * 2, ${loud} * was, true)
+  }
+  const dataTransfer = new DataTransfer()
+  dataTransfer.items.add(new File([view.buffer], ${JSON.stringify(name)},
+    { type: 'audio/wav' }))
+  const go = (type) => document.querySelector('.kit-glass').dispatchEvent(
+    new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }))
+  go('dragenter')
+  const over = [...document.querySelectorAll('.kit-drop')]
+    .filter((el) => !el.hidden).map((el) => el.textContent)
+  go('drop')
+  return over
+})()`)
+// Until the sheet no longer says it is reading.
+const toneRead = async (tab) => {
+  for (let k = 0; k < 100; k++) {
+    await settle(tab)
+    const said = await toneSaid(tab)
+    if (!/^Reading/.test(said)) return said
+  }
+  return 'still reading'
+}
+
+test('a song let go of on the window is what a tone is matched to', async (assert) => {
+  await onEq([], async (tab) => {
+    const long = 'A very long name of a song that somebody mixed in the ' +
+      'autumn, the second of the two.wav'
+    assert.deepEqual(await letsHiss(tab, long, 5, 0.6),
+      ['Let go to match its tone'])
+    // It opens what it is for, and says whose tone it has.
+    assert.true(/^A very long name of a song.*: now hear this sound$/.test(
+      await toneRead(tab)), await toneSaid(tab))
+    assert.is(await text(tab, '.kit-eq-heard .kit-value'), '5 s heard')
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    // No pill is on another.
+    const pills = await tab.evaluate(`[...document.querySelectorAll(
+      '.kit-eq-heard .kit-option')].map((el) => {
+        const { left, right } = el.getBoundingClientRect()
+        return [left, right]
+      })`)
+    assert.is(pills.length, 4)
+    pills.slice(1).forEach(([left], i) => assert.true(left > pills[i][1]))
+    await click(tab, HEARS('Hear'))
+    await heardFor(tab, 3, plainSong, plainSong)
+    await click(tab, HEARS('Hear'))
+    assert.true(/^Within/.test(await toneSaid(tab)))
+    // Left and come back to, it is there with its name; another sound
+    // heard is not called by it.
+    await STEPS.key(tab, ['Escape'])
+    await click(tab, MATCHER)
+    assert.true(/^A very long/.test(await toneSaid(tab)))
+    await click(tab, HEARS('This input'))
+    await heardFor(tab, 2, fuller, plainSong)
+    await click(tab, HEARS('This input'))
+    assert.is(await toneSaid(tab), 'Then hear this sound')
+  })
+})
+
+// The same with the middle and the sides of each way beside it: what
+// each of [before, after, key] is, as [middle, sides].
+const tunedWide = (...ways) => (_, k) => {
+  const levels = (of) => Array.from({ length: 160 }, (_, i) =>
+    Math.round(10 * of(20 * 1000 ** ((i + 0.5) / 160))))
+  return {
+    ...tuned(...ways.map(([mid]) => mid))(_, k),
+    halves: ways.map((two) => two.map(levels))
+  }
+}
+const heardWide = async (tab, seconds, ...ways) => {
+  const run = Array.from({ length: seconds * 4 }, tunedWide(...ways))
+  await tab.evaluate(`${JSON.stringify(run)}.forEach((msg) =>
+    window.kit.receive(msg)) ?? true`)
+  await settle(tab)
+}
+// The parts the bands past the first `before` are on, by name.
+const partsPlaced = (tab, before) => tab.evaluate(`(() => {
+  const { params, values } = window.kit.store.get()
+  const plain = (key) => {
+    const i = params.findIndex((p) => p.key === key)
+    return Math.round(values[i] * params[i].steps)
+  }
+  return Array.from({ length: 24 }, (_, n) => 'eq' + (n + 1) + '_')
+    .slice(${before}).filter((key) => params.some((p) =>
+      p.key === key + 'on') && plain(key + 'on'))
+    .map((key) => ['Both', 'Left', 'Right', 'Mid', 'Side'][plain(key + 'place')])
+})()`)
+
+test('the middle and the sides can be matched each by itself', async (assert) => {
+  const HALVES = { sel: '.kit-eq-row .kit-option', text: 'Mid and side' }
+  const sides = (hz) => plainSong(hz) - 6
+  // The sides of the other have more top, and its middle is as this is.
+  const airy = (hz) => sides(hz) + 6 / (1 + (4000 / hz) ** 4)
+  await onEq([['click', MATCHER]], async (tab) => {
+    // It asks for the two while it is open, and no longer.
+    const asks = async () => (await posted(tab))
+      .filter(({ type }) => type === 'halves').map(({ on }) => on)
+    assert.deepEqual(await asks(), [true])
+    const before = await bandsOn(tab)
+    await click(tab, HEARS('Sidechain'))
+    await heardWide(tab, 3, [plainSong, sides], [plainSong, sides],
+      [plainSong, airy])
+    await click(tab, HEARS('Sidechain'))
+    assert.is(await toneSaid(tab), 'No band is worth placing')
+    // Heard already, it can be turned on after.
+    await click(tab, HALVES)
+    await settle(tab)
+    assert.true(/^Within 0\.\d dB/.test(await toneSaid(tab)),
+      await toneSaid(tab))
+    assert.true(/one for the sides/.test(
+      await attr(tab, EQ_GLASS, 'aria-description')))
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    await click(tab, '.kit-eq-place')
+    const parts = await partsPlaced(tab, before)
+    assert.true(parts.length > 0 && parts.every((part) => part === 'Side'),
+      String(parts))
+    assert.deepEqual(await asks(), [true, false])
+    // What was heard is kept with both, for the next time.
+    await click(tab, MATCHER)
+    await click(tab, HEARS('Hear'))
+    await heardWide(tab, 3, [plainSong, sides], [plainSong, sides])
+    await click(tab, HEARS('Hear'))
+    assert.true(/^Within/.test(await toneSaid(tab)), await toneSaid(tab))
+  })
+})
+
+test('a sound kept before its middle and sides were heard says to hear it again', async (assert) => {
+  await onEq([['click', MATCHER]], async (tab) => {
+    await click(tab, HEARS('This input'))
+    await heardFor(tab, 3, fuller, plainSong)
+    await click(tab, HEARS('This input'))
+    await click(tab, { sel: '.kit-eq-row .kit-option', text: 'Mid and side' })
+    assert.is(await toneSaid(tab), 'Hear it again, for its middle and sides')
+  })
+})
+
+test('a file with nothing in it is said to have nothing, and changes nothing', async (assert) => {
+  await onEq([['click', MATCHER]], async (tab) => {
+    await letsHiss(tab, 'Song.wav', 3, 0)
+    assert.is(await toneRead(tab), 'Song: now hear this sound')
+    await letsHiss(tab, 'Silence.wav', 3, 0, 0)
+    assert.is(await toneRead(tab), 'That file is silent, or too short')
+    assert.is(await text(tab, '.kit-eq-heard .kit-value'), '3 s heard')
+    // Two let go of one after the other: the second is the one it has.
+    await letsHiss(tab, 'Long.wav', 60, 0)
+    await letsHiss(tab, 'Short.wav', 4, 0)
+    assert.is(await toneRead(tab), 'Short: now hear this sound')
+    await settle(tab)
+    assert.is(await text(tab, '.kit-eq-heard .kit-value'), '4 s heard')
+  })
+})
+
 test('how many bands a tone is matched with, and how much of it, can be said', async (assert) => {
   const placed = () => 'Number(document.querySelector(".kit-eq-place")' +
     '.textContent.match(/\\d+/)?.[0] ?? 0)'
@@ -6566,8 +6737,9 @@ test('a band can go by what stands out in it, and says how late', async (assert)
     assert.false(await shown(tab, 'Linear'))
     assert.false(await shown(tab, 'Key'))
     assert.deepEqual(await eqTitles(tab),
-      ['Threshold', 'Range', 'Reach', 'Attack', 'Release'])
+      ['Threshold', 'Range', 'Reach', 'Attack', 'Release', 'Spread'])
     assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
     // What it changes is not apart from the rest, to be heard alone.
     await STEPS.set(tab, ['eq_phase', 0])
     assert.is(await text(tab, '.kit-eq-phase'), 'As filters, 100 ms')
@@ -6578,6 +6750,7 @@ test('a band can go by what stands out in it, and says how late', async (assert)
     assert.false(await tab.evaluate(
       'document.querySelector(".kit-eq-ways").hidden'))
     assert.is(await text(tab, '.kit-eq-phase'), 'As filters')
+    assert.is((await eqTitles(tab)).at(-1), 'Moves when')
   })
 })
 

@@ -5,7 +5,8 @@
 // draws or sets anything.
 //
 // A sound is `STEPS` levels in dB, the pitches of `kit-webui`'s
-// `Pitches`: sixteen to an octave from 20 Hz to 20 kHz.
+// `Pitches`: sixteen to an octave from 20 Hz to 20 kHz. One is heard as
+// it plays, from what the plugin says of it, or read from a file.
 
 export const STEPS = 160
 export const toneHz = Array.from({ length: STEPS }, (_, i) =>
@@ -59,6 +60,170 @@ export const heardAt = (rows) => ({
   }),
   seconds: 1
 })
+
+// ---- hearing a file
+
+// How loud a sound is at each pitch, read as the plugin reads what goes
+// through it (`kit-webui`'s `Pitches`, where the reasons are), or a file
+// and a sound could not be set beside each other: a hiss reads lower the
+// longer the stretch it is read from. Four stretches, each twice as long
+// as the one before and put through a transform of the same size, as
+// every other sample of it is left out. One reader is for one rate.
+const SIZE = 2048
+const LENGTHS = 4
+const QUICK_HZ = 1600
+const FLOOR = 1e-14
+const SOFTEN = [1, 6, 15, 20].map((of) => of / 64)
+export const LONG = SIZE << (LENGTHS - 1)
+
+const TURNS = Array.from({ length: Math.log2(SIZE) }, (_, bit) =>
+  Array.from({ length: 1 << bit }, (_, k) => Math.PI * k / (1 << bit))).flat()
+const COS = Float64Array.from(TURNS, Math.cos)
+const SIN = Float64Array.from(TURNS, (turn) => -Math.sin(turn))
+const PLACE = Uint16Array.from({ length: SIZE }, (_, k) =>
+  Array.from({ length: Math.log2(SIZE) }).reduce((at, _, bit) =>
+    at * 2 + (k >> bit & 1), 0))
+const WINDOW = Float64Array.from({ length: SIZE }, (_, i) =>
+  0.5 - 0.5 * Math.cos(2 * Math.PI * i / SIZE))
+
+// The transform of what `PLACE` has laid out, in place.
+const turned = (re, im) => {
+  for (let half = 1; half < SIZE; half *= 2) {
+    for (let from = 0; from < SIZE; from += 2 * half) {
+      for (let k = 0; k < half; k++) {
+        const [a, b, at] = [from + k, from + k + half, half - 1 + k]
+        const x = re[b] * COS[at] - im[b] * SIN[at]
+        const y = re[b] * SIN[at] + im[b] * COS[at]
+        re[b] = re[a] - x
+        im[b] = im[a] - y
+        re[a] += x
+        im[a] += y
+      }
+    }
+  }
+}
+
+// Half as many samples of the same sound, its top taken off first,
+// written behind what is still to be read.
+const halve = (sound, count) => {
+  for (let m = 0; m < count / 2; m++) {
+    const at = 2 * m + 1
+    sound[m] = m > 1 && at + 3 < count
+      ? (sound[at - 3] + sound[at + 3]) * SOFTEN[0] +
+        (sound[at - 2] + sound[at + 2]) * SOFTEN[1] +
+        (sound[at - 1] + sound[at + 1]) * SOFTEN[2] + sound[at] * SOFTEN[3]
+      : sound[at]
+  }
+}
+
+// How loud, in dB, `read` is at its loudest between two places on it,
+// either of which may be between two of its steps. It holds the eighth
+// roots of the powers, through which a curve finds a tone's own level.
+const loudest = (read, from, to) => {
+  const last = read.length - 2
+  const within = (k) => Math.max(1, Math.min(last, Math.round(k)))
+  let most = 1e-38
+  for (let k = within(from); k <= within(to); k++) {
+    const [a, b, c] = [read[k - 1], read[k], read[k + 1]]
+    const [lean, bend] = [(c - a) / 2, (a + c) / 2 - b]
+    const [lo, hi] = [from - k, to - k]
+      .map((x) => Math.max(-0.5, Math.min(0.5, x)))
+    const on = (x) => b + lean * x + bend * x * x
+    const top = bend < 0
+      ? Math.max(lo, Math.min(hi, -lean / (2 * bend)))
+      : lo
+    most = Math.max(most, on(top), on(hi))
+  }
+  return 80 * Math.log10(most)
+}
+
+// Gives `(channels, end)`, the levels in dB of the `LONG` samples that
+// come before `end`, as many as there are pitches in `toneHz`. Before a
+// sound begins there is silence.
+export const pitchReader = (rate) => {
+  const edge = (step) => 20 * 1000 ** (step / STEPS)
+  const steps = toneHz.map((hz, i) => {
+    if (edge(i + 1) >= rate / 2) return null
+    const down = Math.max(0, Math.min(LENGTHS - 1, Math.log2(QUICK_HZ / hz)))
+    const from = Math.min(Math.floor(down), LENGTHS - 2)
+    return {
+      from,
+      longer: down - from,
+      at: [from, from + 1].map((halved) => {
+        const per = rate / 2 ** halved / SIZE
+        const took = Array.from({ length: halved }, (_, m) =>
+          120 * Math.log10(Math.max(0.1,
+            Math.abs(Math.cos(Math.PI * hz * 2 ** m / rate)))))
+          .reduce((sum, db) => sum + db, 0)
+        return [edge(i) / per, edge(i + 1) / per, took]
+      })
+    }
+  })
+  const sides = [0, 1].map(() => new Float64Array(LONG))
+  const reads = Array.from({ length: LENGTHS }, () =>
+    new Float64Array(SIZE / 2 + 1))
+  const [re, im] = [new Float64Array(SIZE), new Float64Array(SIZE)]
+  return (channels, end) => {
+    sides.forEach((side, ch) => {
+      const x = channels[Math.min(ch, channels.length - 1)]
+      for (let i = 0; i < LONG; i++) side[i] = x[end - LONG + i] ?? 0
+    })
+    const [left, right] = sides
+    reads.forEach((read, halved) => {
+      const count = LONG >> halved
+      if (halved) sides.forEach((side) => halve(side, count * 2))
+      for (let k = 0; k < SIZE; k++) {
+        re[PLACE[k]] = left[count - SIZE + k] * WINDOW[k]
+        im[PLACE[k]] = right[count - SIZE + k] * WINDOW[k]
+      }
+      turned(re, im)
+      for (let k = 0; k < read.length; k++) {
+        const b = (SIZE - k) % SIZE
+        const power = re[k] ** 2 + im[k] ** 2 + re[b] ** 2 + im[b] ** 2
+        read[k] = Math.max(FLOOR, power / (SIZE / 2) ** 2) ** 0.125
+      }
+    })
+    return steps.map((step) => {
+      if (!step) return -120
+      const [short, long] = step.at.map(([from, to, took], k) =>
+        loudest(reads[step.from + k], from, to) - took)
+      return Math.max(-120, short + (long - short) * step.longer)
+    })
+  }
+}
+
+// A whole sound heard, as it would be were it played: `channels` at
+// `rate`, looked at as each half of a stretch has gone by. A song of
+// some minutes is a second or two of work, so the page is let go on with
+// its own every so often: `goOn` waits for it, and one that gives back
+// false ends it with nothing.
+export const heardWhole = async (channels, rate, goOn) => {
+  const levels = pitchReader(rate)
+  const hop = LONG / 2
+  const [{ length }] = channels
+  let heard = unheard()
+  for (let from = 0, k = 1; from < length; from += hop, k++) {
+    const end = Math.min(length, from + hop)
+    heard = heardOn(heard, levels(channels, end), (end - from) / rate)
+    if (k % 24 === 0 && !(await goOn())) return null
+  }
+  // Many small parts of a second do not quite add up to one.
+  return { ...heard, seconds: Math.round(heard.seconds * 1000) / 1000 }
+}
+
+// What the two sides share and what differs between them, each as a sound
+// of its own and at half of their sum, as `Pitches` has them.
+export const halvesOf = ([left, right = left]) => [1, -1].map((way) =>
+  left.map((l, i) => 0.5 * (l + way * right[i])))
+// How much a dB of each of several sounds weighs beside a dB of the
+// loudest of them: as loud as it is, so that bands are not spent on
+// sides that are hardly there.
+export const countsOf = (sounds) => {
+  const loud = sounds.map((heard) => Math.sqrt(heard.power
+    .reduce((sum, power) => sum + power, 0) / Math.max(1e-9, heard.seconds)))
+  const most = Math.max(...loud, 1e-9)
+  return loud.map((of) => of / most)
+}
 
 // ---- what there is between two
 
@@ -298,14 +463,11 @@ const started = (left, asked) => STARTS.reduce((best, start) => {
     : best
 }, { takes: 0, band: null }).band
 
-// The bands, `most` of them or fewer, that together come nearest to
-// `amount` (0 to 1) of what a target asks for: `{ bands, out, even }`, the
-// bands lowest first, each `{ shape, hz, gain, q }` in the terms and to
-// the steps they are set in, how far they are out on average, in dB, and
-// `even`, how much louder or quieter than the target the whole of them
-// is, which is no part of how far out they are. None where it asks for
-// nothing.
-export const toneBands = (target, { most = 6, amount = 1 } = {}) => {
+// The bands that come nearest to `amount` (0 to 1) of what a target asks
+// for, found one at a time: `next()` is how it would be with one more,
+// `{ bands, out }`, or null where there is no place for one, `take()` has
+// it so, and `done()` is what is said of those taken.
+const finder = (target, amount) => {
   // Every other pitch: the target is smooth over more than that.
   const every = toneHz.map((_, i) => i).filter((i) => i % 2)
   const heed = every.map((i) => target.heed[i])
@@ -320,43 +482,82 @@ export const toneBands = (target, { most = 6, amount = 1 } = {}) => {
   const outOf = (bands) => level(offOf(bands), asked)
   const outBy = (bands) =>
     Math.sqrt(evenOf(outOf(bands).map((off) => off * off), asked))
-  let bands = []
-  let out = outBy(bands)
-  while (bands.length < most) {
+  const more = (bands) => {
     const start = started(outOf(bands), asked)
-    if (!start) break
+    if (!start) return null
     const next = settled([...bands, start], asked, 14).bands
-    const now = outBy(next)
-    if (out - now < LEAST_BETTER) break
-    ;[bands, out] = [next, now]
+    return { bands: next, out: outBy(next) }
   }
-  const worth = bands.filter(({ gain }) => Math.abs(gain) >= LEAST_GAIN)
-  if (worth.length < bands.length && worth.length) {
-    bands = settled(worth, asked, 14).bands
-  } else bands = worth
-  // A low shelf down and a high shelf up at one pitch are the same tone,
-  // one as loud as it was at the top and the other at the bottom: each is
-  // the one that has the whole come out nearest to as loud as asked.
-  bands.forEach((band, k) => {
-    if (band.shape === BELL) return
-    const other = bands.map((was, at) => (at === k
-      ? {
-          ...was,
-          shape: LOW_SHELF + HIGH_SHELF - was.shape,
-          gain: -was.gain
-        }
-      : was))
-    const [was, now] = [bands, other].map((some) =>
-      Math.abs(evenOf(offOf(some), asked)))
-    if (now < was) bands = other
-  })
-  const set = bands.map(({ shape, hz, gain, q }) => ({
-    shape,
-    hz: Math.round(hz),
-    gain: Math.round(gain * 10) / 10,
-    q: shape === BELL ? Math.round(q * 100) / 100 : 0.71
-  })).sort((a, b) => a.hz - b.hz)
-  return { bands: set, out: outBy(set), even: -evenOf(offOf(set), asked) }
+  let is = { bands: [], out: outBy([]) }
+  let then
+  const next = () => {
+    if (then === undefined) then = more(is.bands)
+    return then
+  }
+  const done = () => {
+    let { bands } = is
+    const worth = bands.filter(({ gain }) => Math.abs(gain) >= LEAST_GAIN)
+    if (worth.length < bands.length && worth.length) {
+      bands = settled(worth, asked, 14).bands
+    } else bands = worth
+    // A low shelf down and a high shelf up at one pitch are the same tone,
+    // one as loud as it was at the top and the other at the bottom: each is
+    // the one that has the whole come out nearest to as loud as asked.
+    bands.forEach((band, k) => {
+      if (band.shape === BELL) return
+      const other = bands.map((was, at) => (at === k
+        ? {
+            ...was,
+            shape: LOW_SHELF + HIGH_SHELF - was.shape,
+            gain: -was.gain
+          }
+        : was))
+      const [was, now] = [bands, other].map((some) =>
+        Math.abs(evenOf(offOf(some), asked)))
+      if (now < was) bands = other
+    })
+    const set = bands.map(({ shape, hz, gain, q }) => ({
+      shape,
+      hz: Math.round(hz),
+      gain: Math.round(gain * 10) / 10,
+      q: shape === BELL ? Math.round(q * 100) / 100 : 0.71
+    })).sort((a, b) => a.hz - b.hz)
+    return { bands: set, out: outBy(set), even: -evenOf(offOf(set), asked) }
+  }
+  return {
+    next,
+    done,
+    // How much nearer one more brings it, in dB.
+    gains: () => (next() ? is.out - next().out : 0),
+    take: () => { [is, then] = [next(), undefined] }
+  }
+}
+
+// The bands, `most` of them or fewer, that together come nearest to
+// `amount` (0 to 1) of what a target asks for: `{ bands, out, even }`, the
+// bands lowest first, each `{ shape, hz, gain, q }` in the terms and to
+// the steps they are set in, how far they are out on average, in dB, and
+// `even`, how much louder or quieter than the target the whole of them
+// is, which is no part of how far out they are. None where it asks for
+// nothing.
+export const toneBands = (target, { most = 6, amount = 1 } = {}) =>
+  toneBandsOf([{ target, counts: 1 }], { most, amount })[0]
+
+// The same for several sounds matched apart, the middle and the sides,
+// from one lot of bands: each `{ target, counts }`, `counts` how much a dB
+// of it weighs, 0 to 1. The next band goes to whichever it brings nearest.
+// One with no target has none, and is null.
+export const toneBandsOf = (parts, { most = 6, amount = 1 } = {}) => {
+  const each = parts.map(({ target, counts }) =>
+    target && { of: finder(target, amount), counts })
+  const open = each.filter(Boolean)
+  for (let n = 0; n < most; n++) {
+    const [best] = open.map(({ of, counts }) => [of, of.gains() * counts])
+      .sort((a, b) => b[1] - a[1])
+    if (!best || best[1] < LEAST_BETTER) break
+    best[0].take()
+  }
+  return each.map((one) => one && one.of.done())
 }
 
 // What a set of them does at every pitch, in dB.

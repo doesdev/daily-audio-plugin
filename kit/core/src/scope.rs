@@ -173,6 +173,8 @@ pub struct Scope {
     finely: AtomicBool,
     // How the sound that comes out of an equaliser is parted: `part_sound`.
     halves: AtomicU32,
+    // Whether every way of the main one is told as two: `match_halves`.
+    matching: AtomicBool,
     // The band whose level the editor shows, as `watch_level` has it, and
     // the loudest it has said it hears since that was last looked at, as
     // bits, and `UNHEARD` for nothing.
@@ -374,6 +376,7 @@ impl Default for Scope {
             beside: Beside::default(),
             finely: AtomicBool::new(false),
             halves: AtomicU32::new(0),
+            matching: AtomicBool::new(false),
             levelled: AtomicU32::new(0),
             band_level: AtomicU32::new(UNHEARD.to_bits()),
             written: AtomicU64::new(0),
@@ -505,6 +508,17 @@ impl Scope {
     pub fn part_sound(&self, halves: Option<Pair>) {
         let which = halves.map_or(0, |halves| halves as u32 + 1);
         self.halves.store(which, Ordering::Relaxed);
+    }
+
+    /// From the editor, while a tone is being matched: whether what goes
+    /// into the equaliser, what comes out of it and what is on the
+    /// sidechain are each told as their middle and their sides as well.
+    pub fn match_halves(&self, on: bool) {
+        self.matching.store(on, Ordering::Relaxed);
+    }
+
+    pub fn matches_halves(&self) -> bool {
+        self.matching.load(Ordering::Relaxed)
     }
 
     pub fn parts_sound(&self) -> Option<Pair> {

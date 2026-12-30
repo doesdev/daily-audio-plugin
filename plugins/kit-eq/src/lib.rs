@@ -83,8 +83,11 @@ static WITH_MORE: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES] =
 static WITH_AUTO: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1] =
     joined(WITH_MORE, [kit::auto_gain(17)]);
 // And whether each band goes by what stands out in it.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + EQ_BANDS] =
+static WITH_STANDS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + EQ_BANDS] =
     joined(WITH_AUTO, kit::eq_stands::<EQ_BANDS>(EqSet::Main, 920));
+// And how far round that each turns with it.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 2 * EQ_BANDS] =
+    joined(WITH_STANDS, kit::eq_spreads::<EQ_BANDS>(EqSet::Main, 944));
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -97,6 +100,9 @@ pub const AUTO_GAIN: usize = MORE + MORES;
 /// Whether the first band goes by what stands out in it, and then the
 /// next.
 pub const STANDS: usize = AUTO_GAIN + 1;
+/// How far either side of that the first band turns with it, in octaves,
+/// and then the next.
+pub const SPREAD: usize = STANDS + EQ_BANDS;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -122,8 +128,8 @@ struct Run {
 }
 
 impl Run {
-    // `every` is a render at Best, or that played: a long filter for
-    // each band that follows the level, whatever the band says of itself.
+    // `every` is a render at Best, or that played: long filters for each
+    // band that follows the level, whatever the band says of itself.
     fn read(at: impl Fn(usize) -> f32, every: bool) -> Self {
         let which = |i: usize| at(i).round().max(0.0) as usize;
         let ms = eq_latency_ms(which(PHASE), which(LENGTH));
@@ -183,6 +189,7 @@ fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
         if let Some(dynamic) = &mut band.dynamic {
             dynamic.linear = every || at(LINEAR + n) > 0.5;
             dynamic.stands = at(STANDS + n) > 0.5;
+            dynamic.spread = at(SPREAD + n);
         }
         band
     })
@@ -297,7 +304,7 @@ impl Plugin for KitEq {
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         self.rate = rate;
         let at = |i: usize| self.settled[i];
-        // A render at Best has a long filter for every band that
+        // A render at Best has long filters for every band that
         // follows the level, and so has playing As rendered. It is
         // made here, off the audio thread: the host starts the plugin
         // again for either.

@@ -2,10 +2,12 @@
 // two sounds once how loud they are is taken out, and the bands that
 // come nearest to it.
 
+import { readFileSync } from 'node:fs'
 import test from 'mvt'
 import {
-  STEPS, heardAt, heardDb, heardFrom, heardKept, heardOn, toneBands,
-  toneCurve, toneHz, toneLine, toneTarget, unheard
+  LONG, STEPS, countsOf, halvesOf, heardAt, heardDb, heardFrom, heardKept,
+  heardOn, heardWhole, pitchReader, toneBands, toneBandsOf, toneCurve, toneHz,
+  toneLine, toneTarget, unheard
 } from './tone.js'
 import { eqDb } from './kit.js'
 
@@ -131,6 +133,33 @@ test('it uses no more bands than it may, and comes nearer with more', (assert) =
   assert.true(outs.every((out, i) => !i || out < outs[i - 1]), String(outs))
 })
 
+test('the middle and the sides are matched apart, from one lot of bands', (assert) => {
+  const wide = song.map((db) => db - 6)
+  const [mid, side] = [
+    [band(LOW_SHELF, 150, 4)],
+    [band(HIGH_SHELF, 5000, 6), band(BELL, 700, -5, 1.2)]
+  ]
+  const likes = [hear(through(song, mid)), hear(through(wide, side, 5))]
+  const nows = [hear(song), hear(wide)]
+  const counts = countsOf(nows)
+  assert.is(counts[0], 1)
+  assert.true(Math.abs(counts[1] - 0.5) < 0.01, `${counts[1]}`)
+  const parts = likes.map((like, i) =>
+    ({ target: toneTarget(like, nows[i]), counts: counts[i] }))
+  const found = toneBandsOf(parts, { most: 6 })
+  const count = found.reduce((sum, { bands }) => sum + bands.length, 0)
+  assert.true(count <= 6, `${count} bands`)
+  found.forEach(({ out }, i) => assert.true(out < 0.3, `${i}: ${out} dB`))
+  // With one band there is, it goes where it brings the most.
+  const one = toneBandsOf(parts, { most: 1 }).map(({ bands }) => bands.length)
+  assert.is(one[0] + one[1], 1)
+  // Sides hardly there have none spent on them, and none at all is none.
+  const faint = toneBandsOf([parts[0], { ...parts[1], counts: 0.005 }])
+  assert.is(faint[1].bands.length, 0)
+  assert.true(faint[0].bands.length > 0)
+  assert.is(toneBandsOf([parts[0], { target: null, counts: 0 }])[1], null)
+})
+
 test('a sound with more top asks for more top, and not for less of the rest', (assert) => {
   const cases = [[HIGH_SHELF, 5000, 9], [LOW_SHELF, 150, -9]]
   cases.forEach(([shape, hz, gain]) => {
@@ -209,3 +238,78 @@ test('levels at a few pitches are a sound to match, straight between them',
       toneCurve(band, 300)[0], 0)
     assert.true(Math.abs(top - 11.4) < 2, `${top}`)
   })
+
+// ---- a file
+
+// The sound `kit/webui`'s own test makes: a hiss and two tones on the
+// left, and on the right a quieter hiss and another two.
+const HISS = (seed) => () => {
+  seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+  return seed / 2 ** 32 - 0.5
+}
+const made = (count) => {
+  const [one, two] = [HISS(1), HISS(2)]
+  const at = (hz, i) => Math.sin(2 * Math.PI * hz * i / 48000)
+  return [
+    Float32Array.from({ length: count }, (_, i) =>
+      0.2 * one() + 0.3 * at(55, i) + 0.1 * at(987, i)),
+    Float32Array.from({ length: count }, (_, i) =>
+      0.05 * two() + 0.3 * at(55, i) + 0.02 * at(6000, i))
+  ]
+}
+
+test('a file is read as the plugin reads what goes through it', (assert) => {
+  const want = readFileSync(
+    new URL('../webui/tests/levels.txt', import.meta.url), 'utf8')
+    .split('\n').filter((row) => row && !row.startsWith('#'))
+    .flatMap((row) => row.split(' ').map(Number))
+  const is = pitchReader(48000)(made(LONG), LONG)
+
+  assert.is(want.length, STEPS)
+  is.forEach((db, i) => assert.true(Math.abs(db - want[i] / 10) < 0.15,
+    `${toneHz[i]} Hz: ${db}, not ${want[i] / 10}`))
+})
+
+test('all of a file is heard, but not its silence, and it can be stopped', async (assert) => {
+  const seconds = 6
+  const [left, right] = made(seconds * 48000)
+  // Its last two seconds are silent.
+  const quiet = (x) => x.map((v, i) => (i < 4 * 48000 ? v : 0))
+  let rests = 0
+  const heard = await heardWhole([quiet(left), quiet(right)], 48000,
+    () => ++rests)
+  assert.true(Math.abs(heard.seconds - 4) < 0.4, `${heard.seconds} s`)
+  assert.true(rests > 0)
+  // As the same sound is, heard as it plays.
+  const levels = pitchReader(48000)([left, right], LONG)
+  const [a, b] = [heardDb(heard), levels]
+  assert.true(Math.abs(a[23] - b[23]) < 0.5, `${a[23]}, not ${b[23]}`)
+
+  assert.is(await heardWhole([left], 48000, () => false), null)
+})
+
+test('a file is parted into its middle and its sides', async (assert) => {
+  const [low, high] = [55, 6000].map((hz) => Float32Array.from(
+    { length: 2 * LONG },
+    (_, i) => 0.25 * Math.sin(2 * Math.PI * hz * i / 48000)))
+  const sum = low.map((v, i) => v + high[i])
+  const less = low.map((v, i) => v - high[i])
+  const [mid, side] = await Promise.all(halvesOf([sum, less]).map((half) =>
+    heardWhole([half], 48000, () => true)))
+  const at = (heard, hz) =>
+    heardDb(heard)[toneHz.findIndex((step) => step > hz * 0.98)]
+  assert.true(at(mid, 55) - at(side, 55) > 60)
+  assert.true(at(side, 6000) - at(mid, 6000) > 60)
+  // One channel is all middle.
+  assert.is(most(halvesOf([low])[1]), 0)
+})
+
+test('a file at another rate has what that rate can carry', (assert) => {
+  const tone = Float32Array.from({ length: LONG }, (_, i) =>
+    0.5 * Math.sin(2 * Math.PI * 1000 * i / 22050))
+  const levels = pitchReader(22050)([tone], LONG)
+  const top = levels.indexOf(Math.max(...levels))
+  assert.true(Math.abs(Math.log2(toneHz[top] / 1000)) < 1 / 16)
+  assert.true(Math.abs(levels[top] - -6) < 0.1, `${levels[top]} dB`)
+  assert.is(levels.at(-1), -120)
+})
