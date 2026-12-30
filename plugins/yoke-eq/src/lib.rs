@@ -91,7 +91,7 @@ const fn band(
             .step(0.01)
             .decimals(2)
             .short("Width")
-            .about("How narrow the band is: higher is narrower. On a shelf, how much it rings at its corner"),
+            .about("How narrow the band is: higher is narrower, and a narrow lift can hold a loud note. On a shelf, how much it rings at its corner"),
     ]
 }
 

@@ -1,5 +1,11 @@
 # Yoke: what changed
 
+## 0.8.0 (2026-12-30)
+
+- See which notes a band will hold. A narrow band that lifts, on nickel, catches a loud note a little above it, lifts it more as it dies, and lets it go all at once a few dB further down. It always did this; now the picture shows it, as the peak leaning over towards those notes, and names the lowest and the highest.
+- Point at a note there and the foot says how loud it has to be to be caught, and how quiet to be let go.
+- Two presets built on it: "Holds a bass note as it dies" and "A snare that rings, then stops".
+
 ## 0.7.4 (2026-12-30)
 
 - Takes about a third less of your processor, for the same sound: at 96 kHz 3.7% of a core where it was 5.7%, on the machine it was measured on.
