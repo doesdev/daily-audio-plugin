@@ -6777,6 +6777,7 @@ test('a band can go by what stands out in it, and says how late', async (assert)
   ], async (tab) => {
     assert.is(await text(tab, '.kit-eq-phase'), 'Linear, 85 ms')
     assert.true(await shown(tab, 'Linear'))
+    assert.false(await shown(tab, 'Highs sooner'))
     await click(tab, pill)
     assert.is(await text(tab, '.kit-eq-phase'), 'Linear, 185 ms')
     // It hears itself and is linear already, and goes by what is loud.
@@ -6784,6 +6785,11 @@ test('a band can go by what stands out in it, and says how late', async (assert)
     assert.false(await shown(tab, 'Key'))
     assert.deepEqual(await eqTitles(tab),
       ['Threshold', 'Range', 'Reach', 'Attack', 'Release', 'Spread'])
+    // Its threshold is the same at every pitch until it is asked to lean.
+    assert.is(await eqValue(tab, 'eq2_lean'), 0)
+    await click(tab, { ...pill, text: 'Highs sooner' })
+    await STEPS.away(tab)
+    assert.is(await eqValue(tab, 'eq2_lean'), 1)
     assert.deepEqual(await tab.evaluate(spills), [])
     assert.deepEqual(await tab.evaluate(crowded), [])
     // What it changes is not apart from the rest, to be heard alone.

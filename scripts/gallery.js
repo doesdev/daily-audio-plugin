@@ -308,6 +308,11 @@ export const EQ_PARAMS = [
       { decimals: 2, step: 0.05, steps: 40, group: 'Equaliser' }),
     short: 'Spread'
   })),
+  ...Array.from({ length: 8 }, (_, n) => ({
+    ...list(1360 + n, `eq${n + 1}_lean`, `Band ${n + 1} highs sooner`,
+      ['Off', 'On'], 'The threshold falls 3 dB an octave'),
+    short: 'Highs sooner'
+  })),
   list(1330, 'auto_gain', 'Auto gain', ['Off', 'On'],
     'Turns the sound by as much as the bands make it louder or quieter, ' +
     'worked out from the bands as they are set'),

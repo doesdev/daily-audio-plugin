@@ -12667,7 +12667,7 @@ const eqRead = (ui, set, n) => {
 // The settings of how a band follows the level.
 const LEVELS = [
   'threshold', 'range', 'reach', 'attack', 'release', 'below', 'relative',
-  'keyed', 'linear', 'stands', 'spread'
+  'keyed', 'linear', 'stands', 'spread', 'lean'
 ]
 const awaySays = (count) => (count > 1
   ? `Take these ${count} bands away`
@@ -14274,8 +14274,11 @@ export const equaliser = (ui, opts = {}) => {
   const standsFlag = at(0, 'stands')
     ? flag(chosen('stands'), { ui, title: 'Stands out' })
     : null
+  const leanFlag = at(0, 'lean')
+    ? flag(chosen('lean'), { ui, title: 'Highs sooner' })
+    : null
   const footLevel = h('span.kit-eq-foot-level', {},
-    standsFlag,
+    standsFlag, leanFlag,
     canMove ? flag(chosen('relative'), { ui, title: 'Whole sound' }) : null,
     linearFlag, keyFlag, keyFrom)
   const follow = canMove
@@ -14401,6 +14404,7 @@ export const equaliser = (ui, opts = {}) => {
     if (linearFlag) {
       linearFlag.hidden = stands || ui.p.eq_phase.plain !== 1
     }
+    if (leanFlag) leanFlag.hidden = !stands
     if (keyFlag) keyFlag.dataset.away = String(stands)
     if (keyFrom) keyFrom.dataset.away = String(!band?.keyed)
     follow.hidden = !canFollow

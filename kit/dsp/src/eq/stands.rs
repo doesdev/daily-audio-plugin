@@ -61,6 +61,11 @@ const A_SAMPLE: usize = 2;
 const NOTHING: f32 = f32::NEG_INFINITY;
 const HEARD_LEAST: f32 = -100.0;
 
+// How far up a line of 3 dB an octave a pitch is, in dB.
+fn up_the_line(hz: f64) -> f32 {
+    (3.0 * hz.max(1.0).log2()) as f32
+}
+
 // One length of frame, and what each band has done in it.
 struct Lane {
     // The bins that are this lane's to look at, from the bottom.
@@ -81,6 +86,8 @@ struct Lane {
     // How much of a turn is left one bin further from what stands out, by
     // band: from the bin under each to it, or back.
     falls: Vec<f32>,
+    // How far each bin is up a line of 3 dB an octave.
+    lean: Vec<f32>,
     // The most any bin is turned now, by band, in dB.
     moved: [f32; MOST_EQ_BANDS],
     // The loudest pitch each band has in it, in dB as its threshold is.
@@ -143,6 +150,7 @@ impl Lane {
             depth: vec![0.0; bins * MOST_EQ_BANDS],
             range: vec![0.0; bins * MOST_EQ_BANDS],
             falls: vec![0.0; bins * MOST_EQ_BANDS],
+            lean: (0..bins).map(|k| up_the_line(k as f64 * wide)).collect(),
             moved: [0.0; MOST_EQ_BANDS],
             heard: [NOTHING; MOST_EQ_BANDS],
             power: vec![0.0; bins],
@@ -277,8 +285,14 @@ impl Lane {
         let looked = first.saturating_sub(TOP)..(last + TOP).min(bins);
         let reach = 1.0 / set.reach_db.max(0.1);
         let threshold = threshold as f32;
+        // As its threshold has it, which with a lean is as loud as it
+        // would be at the band's own pitch.
+        let from = up_the_line(band.hz as f64);
+        let much = f32::from(set.lean);
+        let (level, lean) = (&self.level, &self.lean);
+        let heard = |k: usize| level[k] + (lean[k] - from) * much;
         for k in looked {
-            let over = ((self.level[k] - threshold) * reach).clamp(0.0, 1.0);
+            let over = ((heard(k) - threshold) * reach).clamp(0.0, 1.0);
             self.wants[k] = over * self.out[k];
         }
         let pace = |ms: f32| 1.0 - (-self.step_ms / ms.max(0.1) as f64).exp();
@@ -320,9 +334,7 @@ impl Lane {
             }
         }
         self.moved[n] = most;
-        let loudest = self.level[first..last]
-            .iter()
-            .fold(NOTHING, |a, b| a.max(*b));
+        let loudest = (first..last).fold(NOTHING, |a, k| a.max(heard(k)));
         let against = if set.relative { whole as f32 } else { 0.0 };
         self.heard[n] = match loudest > HEARD_LEAST {
             true => loudest - against,
@@ -659,6 +671,43 @@ mod tests {
     }
 
     #[test]
+    fn a_threshold_that_leans_is_reached_sooner_by_what_is_higher() {
+        // Three notes as loud as each other, two octaves apart, the middle
+        // one on the band and half way up its reach of 24 dB. Level, all
+        // ask for a half of its range. Leaning, two octaves are 6 dB, so
+        // the low one asks for a quarter and the high for three.
+        let notes = [500.0f32, 2000.0, 8000.0];
+        let mut sound = vec![0.0f32; 96_000];
+        for hz in notes {
+            let one = tone(hz, 0.1, 96_000);
+            sound.iter_mut().zip(one).for_each(|(a, b)| *a += b);
+        }
+        for (lean, want) in [(false, [0.5f32, 0.5, 0.5]), (true, [0.25, 0.5, 0.75])] {
+            let mut band = EqBand {
+                q: 0.1,
+                ..bell(2000.0)
+            };
+            if let Some(set) = &mut band.dynamic {
+                (set.threshold_db, set.reach_db, set.lean) = (-32.0, 24.0, lean);
+            }
+            let (out, _) = through(&[band], &sound);
+            for (hz, want) in notes.into_iter().zip(want) {
+                let most = analog_db(
+                    &EqBand {
+                        gain_db: -12.0,
+                        dynamic: None,
+                        ..band
+                    },
+                    hz as f64,
+                ) as f32;
+                let took = at(&out, hz) - at(&sound, hz);
+                println!("EQ stands out, lean {lean}, {hz} Hz: {took:.2} dB");
+                assert!((took - want * most).abs() < 0.4, "{lean}, {hz}: {took}");
+            }
+        }
+    }
+
+    #[test]
     fn spread_far_two_notes_have_the_deeper_of_the_two_between_them() {
         let sound: Vec<f32> = tone(400.0, 0.3, 96_000)
             .iter()
@@ -941,6 +990,7 @@ mod tests {
                             set.threshold_db = roll(-80.0, 12.0);
                             set.relative = roll(0.0, 1.0) > 0.5;
                             set.spread = roll(-0.5, 2.0).max(0.0);
+                            set.lean = roll(0.0, 1.0) > 0.5;
                         }
                         stands.set(n, &band);
                     }
