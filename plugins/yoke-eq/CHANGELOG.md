@@ -1,5 +1,9 @@
 # Yoke: what changed
 
+## 0.7.4 (2026-12-30)
+
+- Takes about a third less of your processor, for the same sound: at 96 kHz 3.7% of a core where it was 5.7%, on the machine it was measured on.
+
 ## 0.7.3 (2026-12-29)
 
 - Fixed: stopped and played again from the same place, it could sound a little different from the first time, for the first moments. It is now the same each time.
