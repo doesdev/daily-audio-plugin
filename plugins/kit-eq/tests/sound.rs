@@ -3,12 +3,12 @@
 
 use kit::{
     EQ_BAND_SETTINGS, EQ_BELOW, EQ_BYPASS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_MORE, EQ_ON,
-    EQ_Q, EQ_RANGE, EQ_SHAPE, EQ_THRESHOLD, Param, Plugin, Runner, Scope,
+    EQ_Q, EQ_RANGE, EQ_RELEASE, EQ_SHAPE, EQ_THRESHOLD, Param, Plugin, Runner, Scope,
 };
 use kit_dsp::{Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
     AUTO_GAIN, BALANCE, BANDS, KitEq, LEAN, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MORE,
-    MOVED, PHASE, PLAYED, RENDER, SIDE, SIDE_IN, SPREAD, STANDS,
+    MOVED, PHASE, PLAYED, RENDER, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -747,6 +747,63 @@ fn what_is_round_what_stands_out_can_go_down_with_it() {
     };
     assert!(by(0.0).abs() < 0.3, "{}", by(0.0));
     assert!((-6.0..-3.0).contains(&by(1.0)), "{}", by(1.0));
+}
+
+#[test]
+fn a_band_can_turn_the_sound_down_where_the_sidechain_stands_out() {
+    // Noise, and a note on the sidechain for half a second in the middle.
+    // The noise goes down round that note, only while it sounds, and at
+    // the same moment as filters and in linear phase.
+    let n = 3 * RATE as usize;
+    let noise: Vec<f32> = signals::white(RATE, 3.0).iter().map(|x| x * 0.1).collect();
+    let (from, to) = (RATE as usize, 3 * RATE as usize / 2);
+    let note: Vec<f32> = signals::sine(RATE, 3.0, 1000.0, 0.5)
+        .into_iter()
+        .enumerate()
+        .map(|(i, x)| if (from..to).contains(&i) { x } else { 0.0 })
+        .collect();
+    let linear = vec![(PHASE, 1.0), (LENGTH, 1.0)];
+    let quick = band(1, &[(EQ_RELEASE, 20.0)]);
+    let run = |more: &[(usize, f64)]| {
+        let settings = [stood(), quick.clone(), more.to_vec()].concat();
+        let mut runner = with(&settings);
+        let late = runner.latency() as usize;
+        let pad = |x: &[f32]| [x, &vec![0.0; late][..]].concat();
+        let sides = [pad(&noise), pad(&noise), pad(&note), pad(&note)];
+        runner.render(&sides, n + late, 256).remove(0)[late..].to_vec()
+    };
+    // How much of what is near the note is gone, over a tenth of a second.
+    let taken = |out: &[f32], at: usize| {
+        let near = |x: &[f32]| {
+            (0..20)
+                .map(|k| loud_at(&x[at..at + 4_800], 981.0 + 2.0 * f64::from(k)).powi(2))
+                .sum::<f32>()
+                .sqrt()
+        };
+        db(near(out) / near(&noise))
+    };
+    let keyed = vec![(STANDS_KEY + 1, 1.0)];
+    let (filters, straight) = (run(&keyed), run(&[linear, keyed.clone()].concat()));
+    for at in [RATE as usize / 2, 5 * RATE as usize / 4, 2 * RATE as usize] {
+        let (a, b) = (taken(&filters, at), taken(&straight, at));
+        println!("Kit EQ stands out by the key at {at}: {a:.2} dB, linear {b:.2}");
+        assert!(
+            (a - b).abs() < 0.3,
+            "{at}: {a} as filters, {b} in linear phase"
+        );
+        match (from..to).contains(&at) {
+            true => assert!(a < -6.0, "{at}: {a}"),
+            false => assert!(a.abs() < 0.3, "{at}: {a}"),
+        }
+    }
+    // The edges too: the two are never a frame apart.
+    let off = (0..20)
+        .map(|k| RATE as usize * 9 / 10 + k * 1_600)
+        .map(|at| (taken(&filters, at) - taken(&straight, at)).abs())
+        .fold(0.0, f32::max);
+    assert!(off < 1.0, "{off} dB apart as it comes and goes");
+    // One saved with Key on before there was this goes by itself as it did.
+    assert_eq!(run(&band(1, &[(EQ_KEYED, 1.0)])), run(&[]));
 }
 
 #[test]

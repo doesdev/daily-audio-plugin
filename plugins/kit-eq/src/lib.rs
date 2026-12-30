@@ -89,8 +89,11 @@ static WITH_STANDS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + EQ_BAND
 static WITH_SPREADS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 2 * EQ_BANDS] =
     joined(WITH_STANDS, kit::eq_spreads::<EQ_BANDS>(EqSet::Main, 944));
 // And whether what is higher in it is reached sooner.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 3 * EQ_BANDS] =
+static WITH_LEANS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 3 * EQ_BANDS] =
     joined(WITH_SPREADS, kit::eq_leans::<EQ_BANDS>(EqSet::Main, 968));
+// And whether it is what stands out in the sidechain.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 4 * EQ_BANDS] =
+    joined(WITH_LEANS, kit::eq_stand_keys::<EQ_BANDS>(EqSet::Main, 992));
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -109,6 +112,9 @@ pub const SPREAD: usize = STANDS + EQ_BANDS;
 /// Whether the first band's threshold leans with pitch, and then the
 /// next's.
 pub const LEAN: usize = SPREAD + EQ_BANDS;
+/// Whether the first band goes by what stands out in the sidechain, and
+/// then the next.
+pub const STANDS_KEY: usize = LEAN + EQ_BANDS;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -197,6 +203,9 @@ fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
             dynamic.stands = at(STANDS + n) > 0.5;
             dynamic.spread = at(SPREAD + n);
             dynamic.lean = at(LEAN + n) > 0.5;
+            if dynamic.stands {
+                dynamic.keyed = at(STANDS_KEY + n) > 0.5;
+            }
         }
         band
     })
@@ -208,6 +217,10 @@ pub struct KitEq {
     // The bands that go by what stands out, after the rest, while there
     // are any.
     stands: Option<Box<EqStands>>,
+    // The sidechain, kept for as long as the bands before those are late,
+    // so that they hear it with the sound it came with.
+    keys: Vec<(f32, f32)>,
+    key_at: usize,
     // How it runs and its bands as they stood when the plugin was
     // last started: it is late by that until it is started again,
     // and its bands are there from the first sample.
@@ -270,6 +283,8 @@ impl Plugin for KitEq {
             rate,
             eq: Eq::new(rate),
             stands: None,
+            keys: Vec::new(),
+            key_at: 0,
             settled: Self::PARAMS.iter().map(|p| p.default as f32).collect(),
             rendering: false,
             twice: None,
@@ -353,6 +368,9 @@ impl Plugin for KitEq {
             EASE_MS,
             rate,
         );
+        let before = self.latency() as usize - self.stands.as_ref().map_or(0, |s| s.latency());
+        self.keys = vec![(0.0, 0.0); before];
+        self.key_at = 0;
         self.came = vec![0.0; self.latency() as usize + 1];
         self.at = 0;
     }
@@ -364,6 +382,7 @@ impl Plugin for KitEq {
         }
         self.matcher.reset();
         self.halves.reset();
+        self.keys.fill((0.0, 0.0));
         self.came.fill(0.0);
     }
 
@@ -421,7 +440,14 @@ impl Plugin for KitEq {
                 None => eq.next_keyed(ins[0], ins[1], keys.0, keys.1),
             };
             let (left, right) = match &mut self.stands {
-                Some(stands) => stands.next(left, right),
+                Some(stands) => {
+                    let (l, r) = match self.keys.get_mut(self.key_at) {
+                        Some(kept) => std::mem::replace(kept, keys),
+                        None => keys,
+                    };
+                    self.key_at = (self.key_at + 1) % self.keys.len().max(1);
+                    stands.next_keyed(left, right, l, r)
+                }
                 None => (left, right),
             };
             // What the bands add is taken back first, so what is left for

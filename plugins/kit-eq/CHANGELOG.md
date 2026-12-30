@@ -1,5 +1,10 @@
 # Kit EQ: what changed
 
+## 0.15.0 (2026-12-30)
+
+- A band that turns only what **Stands out** can go by the sidechain: press **Key** on its Level view. Route a voice there and the band turns a guitar down at the notes the voice is on, only while it is on them. A project that had both **Stands out** and **Key** on sounds as it did, since this **Key** is a setting of its own and starts off.
+- The help at the foot of the window is no longer cut short when a band's switches leave it little room.
+
 ## 0.14.0 (2026-12-30)
 
 - Hold what is loud and lift what is quiet at one pitch: press the plus beside **Moves when**, on the Level view of a band that follows the level. It puts a second band there that moves the other way on the other side of the same threshold, with numbers of its own. One undo takes it back.
