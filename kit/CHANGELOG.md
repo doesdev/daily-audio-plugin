@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-30
 
+- **A room whose decay points are moved asks less of any one moment.** While a point moved, the end of working the room out and the beginning of doing it again fell in the same small buffer: with ten points as shelves and one of them moving, at 96 kHz in buffers of 16, the most a buffer took is 22% of its time and was 33.
 - **A band that follows the level is given one the other way in a press:** the plus beside **Moves when**, in every equaliser whose bands follow the level. There is nothing for a plugin to do.
 - **The help at the foot of an editor is not cut short** when switches appear beside it: at rest it says what fits in what they leave it.
 - **A band that turns what stands out can go by a key:** `EqStands::next_keyed`, for bands whose `EqDynamic::keyed` is on, which such a band did not heed before. `kit::eq_stand_key` and `eq_stand_keys` are the setting, one of its own so that nothing saved with both on changes. A plugin gives the key as late as the sound is when it gets there. `Frames::listening_to_two` reads two sounds and puts nothing back. Kit EQ has it.
