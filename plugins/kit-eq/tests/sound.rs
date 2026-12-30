@@ -7,9 +7,9 @@ use kit::{
 };
 use kit_dsp::{EQ_ANALOG_WAIT, Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
-    AUTO_GAIN, BALANCE, BANDS, FLAT, KitEq, LEAN, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MORE,
-    MOVED, NARROWS, PHASE, PLAYED, RENDER, RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY,
-    STEEP,
+    AUTO_GAIN, BALANCE, BANDS, CURVE, FLAT, KitEq, LEAN, LENGTH, LINEAR, LISTEN, MATCH, MID,
+    MID_IN, MORE, MOVED, NARROWS, PHASE, PLAYED, RENDER, RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS,
+    STANDS_KEY, STEEP,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -723,6 +723,55 @@ fn a_slope_can_be_any_whole_number_of_db_an_octave() {
         six > nine + 0.3 && nine > twelve + 0.3,
         "{six} {nine} {twelve}"
     );
+}
+
+#[test]
+fn a_shelf_can_be_one_of_an_old_circuits() {
+    // The slope says 24, and shelves are to be as steep as they say: a
+    // circuit has its own.
+    let shelf = |shape: f64, gain: f64, curve: f64, width: f64| {
+        let mut all = band(
+            0,
+            &[
+                (EQ_SHAPE, shape),
+                (EQ_HZ, 60.0),
+                (EQ_GAIN, gain),
+                (EQ_SLOPE, 18.0),
+            ],
+        );
+        all.extend([(CURVE, curve), (STEEP, 1.0), (MORE + 2, width)]);
+        all
+    };
+    let near = |settings: &[(usize, f64)], hz: f32, want: f32| {
+        let got = note_db(settings, hz);
+        assert!((got - want).abs() < 0.15, "{got} dB at {hz}, not {want}");
+    };
+    // A passive one all the way up, as near as reads off what a unit was
+    // measured to do.
+    let lift = shelf(1.0, 16.3, 1.0, 0.71);
+    for (hz, want) in [(50.0, 14.1), (200.0, 6.2), (500.0, 1.8)] {
+        near(&lift, hz, want);
+    }
+    // With its cut turned up as well, a dip past it.
+    let both = shelf(1.0, 12.0, 1.0, 2.0);
+    assert!(note_db(&both, 30.0) > 10.0);
+    assert!((-6.3..-5.7).contains(&note_db(&both, 600.0)));
+    // A tone control's has the same turn however far it goes, on its own
+    // side: a little gain is as far on its way an octave up as a lot.
+    let share =
+        |curve: f64, gain: f64| note_db(&shelf(1.0, gain, curve, 0.71), 240.0) / gain as f32;
+    assert!((share(2.0, 3.0) - share(2.0, 12.0)).abs() < 0.06);
+    // And it can follow the level, which one of 24 cannot.
+    let key = |curve: f64| {
+        let mut all: Vec<f64> = KitEq::PARAMS.iter().map(|p| p.default).collect();
+        let more = [(BANDS + EQ_FOLLOWS, 1.0), (PHASE, 2.0), (LINEAR, 1.0)];
+        for (i, plain) in shelf(1.0, 6.0, curve, 0.71).into_iter().chain(more) {
+            all[i] = KitEq::PARAMS[i].normalized(plain);
+        }
+        KitEq::latency_key(&all)
+    };
+    assert_ne!(key(0.0), key(1.0));
+    assert_eq!(key(1.0), key(2.0));
 }
 
 #[test]

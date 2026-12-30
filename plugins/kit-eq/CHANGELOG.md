@@ -1,5 +1,11 @@
 # Kit EQ: what changed
 
+## 0.18.0 (2026-12-30)
+
+- A low or high shelf can be one of an old unit's: press **Passive** or **Feedback** at the foot while a shelf is chosen. **Passive** is an old passive equaliser's: most of the gain is there at its pitch, and a little gain reaches a long way past it, which makes a broad, easy lift. **Feedback** is an old tone control's: it begins at about the same pitch however far you turn it. It is the tone of each and not its grit.
+- On a passive low shelf that lifts, **Width** over 0.71 turns up a cut along with the lift, as people do with both knobs of the real thing: more bottom, and a dip just past it that clears the mud.
+- Both can follow the level. Press the lit one again for a clean shelf. Your songs and presets open as they were, with every shelf clean.
+
 ## 0.17.0 (2026-12-30)
 
 - A band can have any **Slope** from 6 to 96 dB an octave, not only every sixth: 9 for a gentler low cut, 27 for one between two you know. Drag the number to go by sixes as before, hold Shift to go by ones, or type it. It works for cuts, shelves and tilts, and from 12 to 48 for a bell with **Flat top**. A shelf between 6 and 12 does not follow the level.

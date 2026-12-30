@@ -11,8 +11,8 @@ use kit::{
     eq_moves, joined, meter,
 };
 use kit_dsp::{
-    Eq, EqBand, EqMakeUp, EqResolution, EqStands, Match, MidSide, Smooth, Twice, decode, encode,
-    eq_slope,
+    Eq, EqBand, EqCurve, EqMakeUp, EqResolution, EqStands, Match, MidSide, Smooth, Twice, decode,
+    encode, eq_slope,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -117,8 +117,11 @@ static WITH_NARROWS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 6 * EQ
         kit::eq_narrows::<EQ_BANDS>(EqSet::Main, 1041),
     );
 // And whether shelves and tilts are as steep as their slopes say.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 6 * EQ_BANDS + 2] =
+static WITH_STEEP: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 6 * EQ_BANDS + 2] =
     joined(WITH_NARROWS, [kit::eq_steep(1065)]);
+// And whose circuit each shelf is one of.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 7 * EQ_BANDS + 2] =
+    joined(WITH_STEEP, kit::eq_curves::<EQ_BANDS>(EqSet::Main, 1066));
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -151,6 +154,9 @@ pub const NARROWS: usize = RESOLUTION + 1;
 /// Whether shelves and tilts are as steep as their slopes say past 12 dB
 /// an octave.
 pub const STEEP: usize = NARROWS + EQ_BANDS;
+/// Which circuit the first band is one of, where it is a shelf, and then
+/// the next.
+pub const CURVE: usize = STEEP + 1;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -226,8 +232,15 @@ impl Run {
 }
 
 // How steep band `n` is where it is to be steeper than a shelf was, in dB
-// an octave.
+// an octave. One of a circuit's says its own.
 fn steepness(at: impl Fn(usize) -> f32, n: usize) -> Option<u32> {
+    let shelf = matches!(
+        at(BANDS + n * EQ_BAND_SETTINGS + EQ_SHAPE).round() as i32,
+        1 | 2
+    );
+    if shelf && EqCurve::of(at(CURVE + n)) != EqCurve::Clean {
+        return None;
+    }
     let slope = eq_slope(at(BANDS + n * EQ_BAND_SETTINGS + EQ_SLOPE));
     (at(STEEP) > 0.5 && slope > 12).then_some(slope)
 }
@@ -249,7 +262,8 @@ fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
             .with(more(0) > 0.5, more(1) > 0.5, more(2))
             .steep(steepness(&at, n))
             .flat(at(FLAT + n) > 0.5)
-            .narrowing(at(NARROWS + n) > 0.5);
+            .narrowing(at(NARROWS + n) > 0.5)
+            .curved(EqCurve::of(at(CURVE + n)), more(2));
         if let Some(dynamic) = &mut band.dynamic {
             dynamic.linear = every || at(LINEAR + n) > 0.5;
             dynamic.stands = at(STANDS + n) > 0.5;
