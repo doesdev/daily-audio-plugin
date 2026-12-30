@@ -17,6 +17,7 @@
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
 mod alone;
+mod arms;
 mod band_ride;
 mod bands;
 mod body;
@@ -70,6 +71,7 @@ mod wait;
 mod widen;
 
 pub use alone::{Alone, Part};
+pub use arms::{Arm, Arms, Node, arms_at};
 pub use band_ride::{BandRide, RIDE_BANDS, RideShape};
 pub use bands::{
     BandMix, Bands, Fft, LANES, LATENCIES_MS, LOWEST_HZ, MOST_BANDS, NARROWEST_HZ, WAITS,

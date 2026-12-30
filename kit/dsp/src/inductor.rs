@@ -109,12 +109,12 @@ const MOST_PUSH: f64 = 4.0;
 // harder for it.
 const MOST_UNDER: f64 = 8.0;
 // How much steel, full, adds to what damps the ring.
-const STEEL_LOSS: f64 = 0.6;
+pub(crate) const STEEL_LOSS: f64 = 0.6;
 // Steel's lag: how far the flux moves before the core follows, as a
 // share of the flux the core starts to give way at, and how much
 // stiffer the core is inside that play.
-const LAG: f64 = 0.12;
-const STIFF: f64 = 0.5;
+pub(crate) const LAG: f64 = 0.12;
+pub(crate) const STIFF: f64 = 0.5;
 
 /// How full the core is at a flux, 0 to 1: `u` is the flux against
 /// where the core starts to give way. Nickel holds and then goes;
@@ -124,7 +124,7 @@ pub fn coil_fill(u: f32, iron: f32) -> f32 {
 }
 
 #[inline]
-fn filled(u: f64, iron: f64) -> f64 {
+pub(crate) fn filled(u: f64, iron: f64) -> f64 {
     let u2 = u * u;
     let nickel = u2 * u2 / (1.0 + u2 * u2);
     let steel = u2 / (1.0 + u2);
