@@ -3,6 +3,7 @@
 ## 0.16.0 (2026-12-30)
 
 - Choose how finely bands that turn only what **Stands out** find it, under the phase pill at the top. **Fine** tells notes about half as far apart, for chords that hold, and is about 190 ms late. **Quick** is about 50 ms late and catches short low notes better. **Even** is what it was, and what your projects open with.
+- A bell can narrow with its gain, as on many a console: press the small bell beside **Width**. It is as wide as you set it at 6 dB, wider for less and narrower for more, and how narrow it is now is said beside it.
 - What the top of the window says of latency is right at once when a band is given a **Flat top**.
 
 ## 0.15.0 (2026-12-30)

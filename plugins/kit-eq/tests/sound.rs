@@ -8,7 +8,7 @@ use kit::{
 use kit_dsp::{Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
     AUTO_GAIN, BALANCE, BANDS, FLAT, KitEq, LEAN, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MORE,
-    MOVED, PHASE, PLAYED, RENDER, RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY,
+    MOVED, NARROWS, PHASE, PLAYED, RENDER, RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -610,6 +610,26 @@ fn a_bell_can_be_flat_on_top_and_then_asks_for_no_long_filter() {
     assert_eq!(normal(&settings), flat);
     settings.extend([(LINEAR, 1.0), (FLAT, 0.0)]);
     assert_ne!(normal(&settings), flat);
+}
+
+#[test]
+fn a_bell_can_narrow_with_its_gain() {
+    // Half an octave off, a share of what it does at its middle.
+    let share = |gain: f64, narrows: f64| {
+        let mut settings = band(0, &[(EQ_HZ, 1000.0), (EQ_GAIN, gain), (EQ_Q, 1.0)]);
+        settings.push((NARROWS, narrows));
+        let middle = note_db(&settings, 1000.0);
+        assert!(
+            (middle - gain as f32).abs() < 0.05,
+            "{middle} dB for {gain}"
+        );
+        note_db(&settings, 1414.0) / gain as f32
+    };
+    // At 6 dB it is the bell it was, at less it is wider, at more narrower.
+    assert!((share(6.0, 1.0) - share(6.0, 0.0)).abs() < 0.001);
+    let (little, much) = (share(2.0, 1.0), share(-15.0, 1.0));
+    assert!(little > share(2.0, 0.0) + 0.1, "{little}");
+    assert!(much < share(-15.0, 0.0) - 0.1, "{much}");
 }
 
 #[test]

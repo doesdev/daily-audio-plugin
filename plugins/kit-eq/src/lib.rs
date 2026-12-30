@@ -100,8 +100,13 @@ static WITH_KEYS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 4 * EQ_BA
 static WITH_FLATS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 5 * EQ_BANDS] =
     joined(WITH_KEYS, kit::eq_flats::<EQ_BANDS>(EqSet::Main, 1016));
 // And how finely what stands out is found.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 5 * EQ_BANDS + 1] =
+static WITH_FINENESS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 5 * EQ_BANDS + 1] =
     joined(WITH_FLATS, [kit::eq_resolution(1040)]);
+// And whether a bell narrows with its gain.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 6 * EQ_BANDS + 1] = joined(
+    WITH_FINENESS,
+    kit::eq_narrows::<EQ_BANDS>(EqSet::Main, 1041),
+);
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -128,6 +133,9 @@ pub const STANDS_KEY: usize = LEAN + EQ_BANDS;
 pub const FLAT: usize = STANDS_KEY + EQ_BANDS;
 /// How finely the bands that go by what stands out take the sound apart.
 pub const RESOLUTION: usize = FLAT + EQ_BANDS;
+/// Whether the first band, where it is a bell, narrows with its gain, and
+/// then the next.
+pub const NARROWS: usize = RESOLUTION + 1;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -212,7 +220,8 @@ fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
         let more = |k: usize| at(MORE + n * EQ_MORE + k);
         let mut band = EqBand::read(&at, BANDS + n * EQ_BAND_SETTINGS, ahead)
             .with(more(0) > 0.5, more(1) > 0.5, more(2))
-            .flat(at(FLAT + n) > 0.5);
+            .flat(at(FLAT + n) > 0.5)
+            .narrowing(at(NARROWS + n) > 0.5);
         if let Some(dynamic) = &mut band.dynamic {
             dynamic.linear = every || at(LINEAR + n) > 0.5;
             dynamic.stands = at(STANDS + n) > 0.5;
