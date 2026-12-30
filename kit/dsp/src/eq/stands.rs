@@ -426,57 +426,131 @@ impl Lane {
         // would be at the band's own pitch.
         let from = up_the_line(band.hz as f64);
         let much = f32::from(set.lean);
-        let (level, lean) = (&self.level, &self.lean);
-        let heard = |k: usize| level[k] + (lean[k] - from) * much;
-        for k in looked {
-            let over = ((heard(k) - threshold) * reach).clamp(0.0, 1.0);
-            self.wants[k] = over * self.out[k];
+        let heard = |(level, lean): (&f32, &f32)| level + (lean - from) * much;
+        // Each of what follows goes along whole slices, which is four at a
+        // time where the machine can: with every band across everything it
+        // is most of what a frame costs, and a frame is one block's.
+        let sound = self.level[looked.clone()]
+            .iter()
+            .zip(&self.lean[looked.clone()]);
+        let out = &self.out[looked.clone()];
+        for ((want, at), out) in self.wants[looked.clone()].iter_mut().zip(sound).zip(out) {
+            *want = ((heard(at) - threshold) * reach).clamp(0.0, 1.0) * out;
         }
         let pace = |ms: f32| 1.0 - (-self.step_ms / ms.max(0.1) as f64).exp();
         let (up, down) = (pace(set.attack_ms) as f32, pace(set.release_ms) as f32);
-        for k in first..last {
-            let near = k.saturating_sub(TOP)..(k + TOP + 1).min(bins);
-            self.turned[k] = self.wants[near].iter().fold(0.0, |a: f32, b| a.max(*b));
-        }
+        widest(&self.wants[looked], first, &mut self.turned[first..last]);
         // Falling away from the peak of each, once up and once down: the
         // deepest of what reaches a pitch is what it has.
-        if set.spread > 0.0 {
-            let falls = &self.falls[n * bins..(n + 1) * bins];
-            for k in first..last {
-                let level = |k: usize| self.level.get(k).copied().unwrap_or(NOTHING);
-                let peak = level(k) >= level(k + 1) && (k == 0 || level(k) > level(k - 1));
-                self.spread[k] = if peak { self.wants[k] } else { 0.0 };
+        if set.spread > 0.0 && first < last {
+            let falls = &self.falls[n * bins + first..n * bins + last];
+            let wants = &self.wants[first..last];
+            let spread = &mut self.spread[first..last];
+            // The level either side of each, with nothing past the ends.
+            let levels = &self.level[first..last];
+            let before = if first > 0 {
+                self.level[first - 1]
+            } else {
+                NOTHING
+            };
+            let after = self.level.get(last).copied().unwrap_or(NOTHING);
+            let peak = |was: f32, is: f32, next: f32| is >= next && is > was;
+            let ends = last - first - 1;
+            for (k, by) in spread
+                .iter_mut()
+                .enumerate()
+                .skip(1)
+                .take(ends.saturating_sub(1))
+            {
+                let is = peak(levels[k - 1], levels[k], levels[k + 1]);
+                *by = if is { wants[k] } else { 0.0 };
             }
-            let spread = &mut self.spread[..last];
-            for k in first + 1..last {
-                spread[k] = spread[k].max(spread[k - 1] * falls[k]);
+            for k in [0, ends] {
+                let was = if k > 0 { levels[k - 1] } else { before };
+                let next = if k < ends { levels[k + 1] } else { after };
+                let lowest = first + k == 0 && levels[k] >= next;
+                let is = lowest || peak(was, levels[k], next);
+                spread[k] = if is { wants[k] } else { 0.0 };
             }
-            for k in (first + 1..last).rev() {
-                spread[k - 1] = spread[k - 1].max(spread[k] * falls[k]);
+            let mut held = 0.0f32;
+            for (by, falls) in spread.iter_mut().zip(falls) {
+                held = by.max(held * falls);
+                *by = held;
             }
-            let turned = &mut self.turned[first..last];
-            for (turned, spread) in turned.iter_mut().zip(&spread[first..]) {
+            let mut held = 0.0f32;
+            for (by, falls) in spread.iter_mut().zip(falls).rev() {
+                held = by.max(held);
+                *by = held;
+                held *= falls;
+            }
+            for (turned, spread) in self.turned[first..last].iter_mut().zip(&*spread) {
                 *turned = turned.max(*spread);
             }
         }
-        let mut most = 0.0f32;
-        for k in first..last {
-            let want = self.turned[k];
-            let depth = &mut self.depth[n * bins + k];
-            *depth += (want - *depth) * if want > *depth { up } else { down };
-            let db = *depth * self.range[n * bins + k];
-            self.turns[p][k] += db;
-            if db.abs() > most.abs() {
-                most = db;
-            }
+        let depth = &mut self.depth[n * bins + first..n * bins + last];
+        let range = &self.range[n * bins + first..n * bins + last];
+        let (wants, turns) = (&self.turned[first..last], &mut self.turns[p][first..last]);
+        for (((depth, want), range), turn) in depth.iter_mut().zip(wants).zip(range).zip(turns) {
+            *depth += (want - *depth) * if want > depth { up } else { down };
+            *turn += *depth * range;
         }
-        self.moved[n] = most;
-        let loudest = (first..last).fold(NOTHING, |a, k| a.max(heard(k)));
+        // The furthest either way: a shelf with a width turns some of it
+        // the other way.
+        let turned = || depth.iter().zip(range).map(|(depth, range)| depth * range);
+        let (over, under) = (
+            greatest(turned(), 0.0),
+            greatest(turned().map(|db| -db), 0.0),
+        );
+        self.moved[n] = if under > over { -under } else { over };
+        let loudest = greatest(
+            self.level[first..last]
+                .iter()
+                .zip(&self.lean[first..last])
+                .map(heard),
+            NOTHING,
+        );
         let against = if set.relative { whole as f32 } else { 0.0 };
         self.heard[n] = match loudest > HEARD_LEAST {
             true => loudest - against,
             false => NOTHING,
         };
+    }
+}
+
+// The greatest of `all` and `least`, eight side by side: one after another
+// each would wait for the last.
+fn greatest(all: impl Iterator<Item = f32>, least: f32) -> f32 {
+    let mut most = [least; 8];
+    for (k, one) in all.enumerate() {
+        let at = &mut most[k % 8];
+        *at = if one > *at { one } else { *at };
+    }
+    most.into_iter().fold(least, f32::max)
+}
+
+// Each of `out`, the first of them `first`, as the greatest of what is
+// wanted `TOP` either side of it. `wants` begins as far under it as there
+// is anything, and ends as far over.
+fn widest(wants: &[f32], first: usize, out: &mut [f32]) {
+    let under = first.min(TOP);
+    let whole = (TOP - under)..(wants.len() - under).saturating_sub(TOP).min(out.len());
+    let greater = |a: f32, b: f32| if b > a { b } else { a };
+    for (k, most) in out
+        .iter_mut()
+        .enumerate()
+        .filter(|(k, _)| !whole.contains(k))
+    {
+        let at = k + under;
+        let near = at.saturating_sub(TOP)..(at + TOP + 1).min(wants.len());
+        *most = wants[near].iter().fold(0.0, |a, b| greater(a, *b));
+    }
+    if whole.is_empty() {
+        return;
+    }
+    let from = &wants[whole.start + under - TOP..];
+    for (most, near) in out[whole].iter_mut().zip(from.windows(2 * TOP + 1)) {
+        let sides = greater(greater(near[0], near[1]), greater(near[3], near[4]));
+        *most = greater(sides, near[2]);
     }
 }
 
@@ -1252,6 +1326,28 @@ mod tests {
         assert!((moving + 12.0).abs() < 1.0, "{moving} dB as it moves");
         let at_rest = at(&out[70_000..], 5000.0) - at(&note, 5000.0);
         assert!((at_rest + 12.0).abs() < 0.3, "{at_rest} dB");
+    }
+
+    #[test]
+    fn the_greatest_and_the_widest_are_what_one_at_a_time_has() {
+        // However few there are, and wherever a band ends.
+        let all: Vec<f32> = noise(40).map(|x| x.abs()).collect();
+        for first in 0..5usize {
+            for last in first..24 {
+                for bins in last..last + 4 {
+                    let looked = first.saturating_sub(TOP)..(last + TOP).min(bins);
+                    let mut out = vec![9.0; last - first];
+                    widest(&all[looked], first, &mut out);
+                    for (k, most) in (first..last).zip(&out) {
+                        let near = k.saturating_sub(TOP)..(k + TOP + 1).min(bins);
+                        let want = all[near].iter().fold(0.0, |a: f32, b| a.max(*b));
+                        assert_eq!(*most, want, "{first} to {last} of {bins}, at {k}");
+                    }
+                    let want = all[first..last].iter().fold(0.1, |a: f32, b| a.max(*b));
+                    assert_eq!(greatest(all[first..last].iter().copied(), 0.1), want);
+                }
+            }
+        }
     }
 
     // Not a check: what it costs, and the longest it holds a block of 64

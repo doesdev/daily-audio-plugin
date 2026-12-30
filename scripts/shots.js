@@ -412,6 +412,7 @@ export const soundAround = ({ params, meters, values, levels }, keyed) => {
             : (plain(`${key}slope`) + 1) * 6,
         bend: plain(`${key}shelf`),
         flat: plain(`${key}flat`) === 1 && shape === 0,
+        steep: key.startsWith('eq') && plain('eq_steep') === 1 && [1, 2, 7].includes(shape),
         bypass: plain(`${key}bypass`) === 1
       }
     })

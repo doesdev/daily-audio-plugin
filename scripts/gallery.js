@@ -329,6 +329,11 @@ export const EQ_PARAMS = [
       ['Off', 'On'], 'A bell is wide for a little gain and narrow for a lot'),
     short: 'Narrows'
   })),
+  {
+    ...list(1400, 'eq_steep', 'Steep shelves', ['Off', 'On'],
+      'Shelves are as steep as their slopes say'),
+    short: 'Steep'
+  },
   list(1330, 'auto_gain', 'Auto gain', ['Off', 'On'],
     'Turns the sound by as much as the bands make it louder or quieter, ' +
     'worked out from the bands as they are set'),

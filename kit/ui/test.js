@@ -1746,12 +1746,22 @@ test('the curve drawn is the analog one the engine is fitted to', (assert) => {
     // whose slope is held to the most it can have.
     [0, 1000, 6, 1, 12, 1500, 4.0127, undefined, true],
     [0, 1000, 6, 1, 24, 2400, 0.027, undefined, true],
-    [0, 3000, -9, 0.71, 96, 1500, -2.5438, undefined, true]
+    [0, 3000, -9, 0.71, 96, 1500, -2.5438, undefined, true],
+    // Shelves and a tilt steeper than 12, whatever their width says, and
+    // one that is not to be.
+    [2, 1000, 6, 0.71, 24, 1200, 4.8233, 1.6, false, true],
+    [2, 3000, -9, 0.71, 48, 2400, -0.2884, undefined, false, true],
+    [1, 200, 12, 0.71, 96, 210, 2.4144, undefined, false, true],
+    [7, 1000, 5, 0.71, 18, 2000, 2.4190, undefined, false, true],
+    [2, 1000, 6, 0.71, 24, 1200, 4.0127]
   ]
 
-  cases.forEach(([shape, hz, gain, q, slope, at, db, bend, flat]) => assert.true(
-    Math.abs(eqDb(eqBand({ shape, hz, gain, q, slope, bend, flat }), at) -
-      db) < 0.001,
+  cases.forEach(([
+    shape, hz, gain, q, slope, at, db, bend, flat, steep
+  ]) => assert.true(
+    Math.abs(eqDb(eqBand({
+      shape, hz, gain, q, slope, bend, flat, steep
+    }), at) - db) < 0.001,
     `shape ${shape} at ${at}`
   ))
   assert.is(eqDb(eqBand({ on: false, gain: 12 }), 1000), 0)
@@ -1859,6 +1869,9 @@ test('each shape shows the numbers it is set by', (assert) => {
     ['hz', 'gain', 'q', 'slope'])
   assert.false(eqCanFollow({ shape: 0, slope: 12, flat: true }))
   assert.true(eqCanFollow({ shape: 1, slope: 12, flat: true }))
+  // Nor can a shelf steeper than 12, where it is one.
+  assert.false(eqCanFollow({ shape: 1, slope: 18, steep: true }))
+  assert.true(eqCanFollow({ shape: 1, slope: 18 }))
 })
 
 test('a cut is any slope in sixes, a shelf 6 or 12, the rest 12', (assert) => {
@@ -1870,6 +1883,10 @@ test('a cut is any slope in sixes, a shelf 6 or 12, the rest 12', (assert) => {
 
   cases.forEach(([shape, slope, want]) =>
     assert.is(eqSlope(shape, slope), want))
+  // Or as steep as a cut, for one that is to be.
+  assert.deepEqual([6, 12, 48, 200, EQ_STRAIGHT]
+    .map((slope) => eqSlope(7, slope, false, true)),
+  [6, 12, 48, 96, EQ_STRAIGHT])
 })
 
 test('a pitch and a gain have a place on the picture, and back', (assert) => {

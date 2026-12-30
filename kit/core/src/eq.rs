@@ -813,6 +813,18 @@ pub const fn eq_narrows<const N: usize>(set: EqSet, first_id: u32) -> [Param; N]
     out
 }
 
+/// Whether an equaliser's shelves and tilts are as steep as their slopes
+/// say past 12 dB an octave. What it says is for `kit_dsp::EqBand::steep`,
+/// after `with`. It is one setting for them all, and off to begin with,
+/// because a shelf was held to 12 before there were steeper and one saved
+/// with more is to be as it was. The page switches it on where a person
+/// chooses such a slope, and sets what was held to the 12 it was.
+pub const fn eq_steep(id: u32) -> Param {
+    toggle(id, "eq_steep", "Steep shelves", "Equaliser", false)
+        .short("Steep")
+        .about("Shelves and tilts are as steep as their slopes say, to 96 dB an octave, and not held to 12. One steeper than 12 does not follow the level")
+}
+
 /// What a render to a file gets, for a plugin whose equaliser can be
 /// linear. Best makes every band that follows the level linear
 /// where the equaliser is, whatever each is set to: that costs time
@@ -1089,6 +1101,8 @@ mod tests {
         assert_eq!((four[3].key, four[3].id), ("eq4_narrows", 1044));
         assert_eq!(four[1].title, "Band 2 narrows with gain");
         assert!(four.iter().all(|p| p.default == 0.0));
+        // And whether a shelf is as steep as it says, which none is.
+        assert_eq!(eq_steep(1065).default, 0.0);
     }
 
     #[test]
