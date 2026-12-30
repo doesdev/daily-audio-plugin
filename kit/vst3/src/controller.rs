@@ -3,6 +3,7 @@
 
 use crate::processor::read_all;
 use crate::strings::{copy_wstring, read_wstring};
+use crate::units::unit_of;
 use kit::{Call, Calls, Spec, state};
 use kit_webui::feed::ScopeLink;
 use std::cell::{Cell, RefCell};
@@ -107,7 +108,7 @@ pub(crate) fn ask_restart(handler: &Handler, link: &ScopeLink) -> bool {
 }
 
 pub struct Controller {
-    spec: Spec,
+    pub(crate) spec: Spec,
     // How the plugin reads a state its older build wrote.
     adopt: state::Adopt,
     values: Values,
@@ -149,6 +150,7 @@ impl Class for Controller {
         IEditController,
         IConnectionPoint,
         IMidiMapping,
+        IUnitInfo,
         ChannelContext::IInfoListener,
     );
 }
@@ -443,7 +445,7 @@ impl IEditControllerTrait for Controller {
         copy_wstring("", &mut info.units);
         info.stepCount = p.steps();
         info.defaultNormalizedValue = p.default_norm();
-        info.unitId = 0;
+        info.unitId = unit_of(&p.path());
         use ParameterInfo_::ParameterFlags_::{kCanAutomate, kIsBypass, kIsList, kIsReadOnly};
         info.flags = match (p.read_only(), p.is_list()) {
             (true, _) => kIsReadOnly as i32,

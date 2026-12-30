@@ -90,6 +90,34 @@ fn times(secs: [f64; 5]) -> Vec<(usize, f64)> {
 }
 
 #[test]
+fn a_host_lists_each_of_the_ten_points_with_its_own_five_settings() {
+    let spec = kit::Spec::of::<KitRoom>();
+    let points = spec.params.iter().filter(|p| p.group == "Decay");
+    let mut listed = std::collections::BTreeMap::<String, Vec<&str>>::new();
+    for p in points {
+        listed.entry(p.path()).or_default().push(p.title);
+    }
+    assert_eq!(listed.len(), 10);
+    assert_eq!(
+        listed["Decay/Low mid"],
+        [
+            "Low mid time",
+            "Low mid pitch",
+            "Low mid width",
+            "Low mid point",
+            "Low mid shape"
+        ]
+    );
+    assert_eq!(
+        listed["Decay/Point 10"],
+        ["Time 10", "Pitch 10", "Width 10", "Point 10", "Shape 10"]
+    );
+    for (path, titles) in listed {
+        assert_eq!(titles.len(), 5, "{path}");
+    }
+}
+
+#[test]
 fn it_is_the_kit_s_reverb_sample_for_sample() {
     // The plugin with Mix full and its output at nought, against
     // `kit_dsp::Reverb` set the same and fed the same.

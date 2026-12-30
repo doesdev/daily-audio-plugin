@@ -67,6 +67,10 @@ Run in Cubase 16 at 96 kHz, with a compressor on one guitar listening to Kit Sen
 
 5. **"In a render" does not reach an export in real time**, as Cubase tells no plugin that it is one. The manuals say to pick Always for it.
 
+Run again the same evening as released (Kit Send 0.5.5, Ballast 0.5.4), with the same song and the same eight bars and waiting at Always. **It is on time to the sample**: playing, the sheet says so where it said 21.7 ms late; an export in real time and a fast one each come at the compressor's own delay and nothing more (39 samples playing, 65 rendering), from the first sample, with what is left 127 dB down. The first export after the song is opened is as good as the next.
+
+Of seven exports in real time that evening Cubase gave up on five, saying the processor was overloaded. That was with waiting at Always and off, and with the plugin's editor open and shut. By the shape of its files it fell back in the same way for one of the four before this change. The five plugins timed cost what they did before it, in blocks of 128 and 2,048, so it is not this. What it is has not been found. After such a gap a taker finds itself short and asks for 2 ms more, which it then keeps: it is on time, and that much later.
+
 ## Not done here
 
 macOS has a mapping of the same kind under another name, and the code is written for it, but it has been run on Windows and nowhere else until CI has.

@@ -3210,6 +3210,34 @@
       ]
     },
     {
+      "id": "settings-in-groups",
+      "what": "How a host lists a plugin's settings, for automation and its own controls: in named groups or in one long list",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "JUCE's VST3 wrapper, which most plugins are built on",
+          "does": "Tells a host each group of settings a plugin's maker has named as a unit, groups in groups too, each by a number made of its name",
+          "source": "https://raw.githubusercontent.com/juce-framework/JUCE/master/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp"
+        },
+        {
+          "who": "Steinberg's Retrologue and Voxengo's MSED",
+          "does": "Asked by our own host code on 29 December 2026: Retrologue has 290 of its settings in no group, with groups for MIDI controllers alone, and MSED has its 12 in none",
+          "source": "kit/hold, on the plugins as installed on the owner's machine"
+        }
+      ],
+      "ours": "Both formats tell a host the group each setting is in, and which of several alike in it: a band of an equaliser, a point of a decay. A VST3 has a unit for each, numbered by its path so that it is the same in every build, and a CLAP has the same path as the setting's module. A plugin has it from the groups its editor uses, and says only which part (`Param::part`). A chain that holds a plugin of either format reads them.",
+      "verdict": "meets",
+      "gap": "Read back by our own host code and not yet looked at in a real host's list. The meters, which a VST3 lists as settings nobody can move, are in no group.",
+      "next": "Look at Kit EQ's list in Cubase and Reaper.",
+      "looked": "2026-12-29",
+      "proof": [
+        "conforms_as_a_vst3",
+        "conforms_as_a_clap",
+        "every_setting_of_a_band_is_with_its_band_in_a_hosts_list",
+        "a_setting_is_named_and_read_in_the_plugins_own_words"
+      ]
+    },
+    {
       "id": "a-side-off-the-audio-thread",
       "what": "Where a plugin's work that is neither audio nor a setting lives, and how its page and its audio thread reach it",
       "covers": [],
@@ -3349,8 +3377,8 @@
       ],
       "ours": "Every plugin can send and every plugin with a sidechain can take, with nothing written in either: the kit's runner does both (docs/decisions/0017). A sender is picked by name from the Sidechain sheet, by the name a person gave it or else by its track and plugin as a link is, and one that is open and not sending is switched on by being picked. The name and the choice are steps to undo. What is sent has a level and a mix by band between the sound that came in and what the plugin made. The sound goes through one piece of shared memory, so it crosses between plugins in one program and between programs, with no lock and no wait on the audio thread. It is lined up by the song's position, to the sample and with no delay where the host runs the sender first, and late by a steady block where it does not, and the sheet says how late it is or why nothing comes. Asked to wait, in a render or always, the taker holds its own sound back until what is sent is there, has the sender hold back what it passes on for as long, and both tell the host: then the two are on time to the sample whichever runs first, in a host that starts a late track sooner as in one that delays the others, every plugin of ours with a sidechain does with it to the last bit what it does with a routed one, and one whose host works tracks further apart than a block asks for more. In a render it waits longer than it need, so tracks worked 170 ms apart at 48 kHz are on time too, and no thread ever stands still for it. A sender at another rate is read at the taker's, and one on another clock is kept up with. It is saved with the project by a number that a renamed track does not change. Past the leaders in one sender reaching any number of takers, in needing no receiver, in any plugin being the sender, in the mix by band, and in being on time to the sample where the leader's own manual calls its latency an estimate that may be a buffer out.",
       "verdict": "under",
-      "gap": "Connector also crosses a network, from one computer to another, which ours does not. Waiting is off until it is asked for, as it is latency, so a render can be a block late unless the taker is set to wait, where Connector has a switch for the same. Latency in a plugin before the sender is not in the figure the sheet gives. In Cubase 16, with waiting off, a fast export was late by no more than the taker is by itself, 39 samples, and an export in real time by 2,087 at 96 kHz; the waiting that came first was no help there. It has been mended by what was measured, and the mended one has been through our own test hosts and not yet through Cubase. Not run on macOS.",
-      "next": "The mended waiting measured in Cubase, playing and in both kinds of export, and then in Reaper. Cubase does ask again how late a plugin is when it exports fast, so waiting in a render could be how it comes, once a second host is seen to. A network only if somebody asks for one.",
+      "gap": "Connector also crosses a network, from one computer to another, which ours does not. Waiting is off until it is asked for, as it is latency, so a render can be a block late unless the taker is set to wait, where Connector has a switch for the same. Latency in a plugin before the sender is not in the figure the sheet gives. In Cubase 16, with waiting off, a fast export was late by no more than the taker is by itself, 39 samples, and an export in real time by 2,087 at 96 kHz; the waiting that came first was no help there. The mended one, as released, was measured there the same evening: on time to the sample in playing and in both kinds of export. Not run in another real host, nor on macOS.",
+      "next": "The mended waiting measured in Reaper as it was in Cubase. Cubase does ask again how late a plugin is when it exports fast, so waiting in a render could be how it comes, once a second host is seen to. A network only if somebody asks for one.",
       "looked": "2026-12-29",
       "proof": [
         "what_one_sends_is_the_others_sidechain_at_the_same_moment",

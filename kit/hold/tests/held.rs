@@ -145,9 +145,7 @@ fn a_setting_is_named_and_read_in_the_plugins_own_words() {
         let held = gain(format);
         let all = held.settings();
         let gain = all.iter().find(|s| s.id == GAIN).unwrap();
-        // Ours says nothing of its groups as a VST3.
-        let group = ["Level", ""][format as usize];
-        assert_eq!((&*gain.title, &*gain.group), ("Gain", group));
+        assert_eq!((&*gain.title, &*gain.group), ("Gain", "Level"));
         assert_eq!((gain.lo, gain.hi, gain.default), (0.0, 2.0, 1.0));
         assert!(gain.can_be_moved && !gain.stepped);
         let invert = all.iter().find(|s| s.id == INVERT).unwrap();
