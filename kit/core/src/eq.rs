@@ -296,6 +296,11 @@ const fn of_a_plugin(set: EqSet) -> usize {
     }
 }
 
+// What the band all a band's settings are of is called.
+const fn band_of(set: EqSet, n: usize) -> &'static str {
+    names(set, n).1[EQ_ON]
+}
+
 const fn group(set: EqSet) -> &'static str {
     match set {
         EqSet::Main => "Equaliser",
@@ -314,7 +319,7 @@ pub const fn eq_band(set: EqSet, first_id: u32, n: usize, field: usize) -> Param
     let id = first_id + (n as u32 - 1) * EQ_BAND_IDS + field as u32;
     let (keys, titles) = names(set, n);
     let (key, title, group) = (keys[field], titles[field], group(set));
-    match field {
+    let made = match field {
         EQ_ON => toggle(id, key, title, group, false)
             .short("Band")
             .about("Whether this band is there at all"),
@@ -387,7 +392,8 @@ pub const fn eq_band(set: EqSet, first_id: u32, n: usize, field: usize) -> Param
             .short("Bypass")
             .about("The band keeps its place and its numbers and is not heard"),
         _ => panic!("a band has seventeen settings"),
-    }
+    };
+    made.part(band_of(set, n))
 }
 
 /// Every setting of the first `N / EQ_BAND_SETTINGS` bands of an
@@ -461,6 +467,7 @@ const fn key_later_row(k: usize) -> Param {
     // The room each band keeps past the settings of a plugin's own.
     let id = KEY_IDS + n as u32 * EQ_BAND_IDS + EQ_BAND_SETTINGS as u32;
     toggle(id, key, title, "Followed", false)
+        .part(band_of(EqSet::Key, n + 1))
         .short("Wall")
         .about("A cut falls as steeply as can be: all that is three semitones past it is gone, whatever its slope says")
 }
@@ -523,6 +530,7 @@ const LINEAR: [[(&str, &str); EQ_BANDS]; 3] = [
 pub const fn eq_linear(set: EqSet, id: u32, n: usize) -> Param {
     let (key, title) = LINEAR[of_a_plugin(set)][n - 1];
     toggle(id, key, title, group(set), false)
+        .part(band_of(set, n))
         .short("Linear")
         .about("In linear phase, this band is linear too as it follows the level, for about what all the bands that stay as set cost together")
 }
@@ -599,12 +607,15 @@ const fn eq_more(set: EqSet, id: u32, n: usize, k: usize) -> Param {
     let (key, title) = MORE[of_a_plugin(set)][n - 1][k];
     match k {
         0 => toggle(id, key, title, group(set), false)
+        .part(band_of(set, n))
             .short("Wall")
             .about("A cut falls as steeply as can be: all that is three semitones past it is gone, whatever its slope says. It rings at its pitch for about 57 turns of it"),
         1 => toggle(id, key, title, group(set), false)
+        .part(band_of(set, n))
             .short("Straight")
             .about("A tilt is one straight line across the whole range, a fifth of its gain for every octave. It does not follow the level"),
         _ => range(id, key, title, group(set), (0.2, 2.0, 0.71), "Q")
+            .part(band_of(set, n))
             .skew(2.0)
             .step(0.01)
             .decimals(2)
@@ -650,6 +661,7 @@ const STANDS: [[(&str, &str); EQ_BANDS]; 3] = [
 pub const fn eq_stand(set: EqSet, id: u32, n: usize) -> Param {
     let (key, title) = STANDS[of_a_plugin(set)][n - 1];
     toggle(id, key, title, group(set), false)
+        .part(band_of(set, n))
         .short("Stands out")
         .about("This band follows each pitch in it by itself, and turns only those that stand out from what is round them. About 100 ms late, for as long as any band is set so")
 }
@@ -746,6 +758,27 @@ mod tests {
     use super::*;
 
     static EIGHT: [Param; 8 * EQ_BAND_SETTINGS] = eq_bands(EqSet::After, 300);
+
+    #[test]
+    fn every_setting_of_a_band_is_with_its_band_in_a_hosts_list() {
+        let later: [Vec<Param>; 3] = [
+            eq_linears::<8>(EqSet::Before, 500).to_vec(),
+            eq_mores::<{ 8 * EQ_MORE }>(EqSet::Before, 520).to_vec(),
+            eq_stands::<8>(EqSet::Before, 560).to_vec(),
+        ];
+        let ours = eq_bands::<{ 8 * EQ_BAND_SETTINGS }>(EqSet::Before, 100);
+        let ours = ours.into_iter().chain(later.into_iter().flatten());
+        let keys = (0..KEY_ROWS).filter(|k| *k != KEY_SIDE_AT).map(key_row);
+        for row in ours.chain(keys) {
+            // "Before, band 3 wall" is with "Before, band 3".
+            let of = row.part;
+            assert!(!of.is_empty() && row.title.starts_with(of), "{}", row.key);
+            let rest = &row.title[of.len()..];
+            assert!(rest.is_empty() || rest.starts_with(' '), "{}", row.key);
+            assert_eq!(row.path(), format!("{}/{of}", row.group));
+        }
+        assert_eq!(key_row(KEY_SIDE_AT).path(), "Followed");
+    }
 
     #[test]
     fn what_came_after_the_bands_in_front_moved_none_of_them() {

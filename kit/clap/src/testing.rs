@@ -888,6 +888,7 @@ pub fn conforms<P: Plugin>() {
             p.key
         );
         assert_eq!((info.id, text(&info.name)), (p.id, p.title.to_string()));
+        assert_eq!(text(&info.module), p.path(), "{}", p.key);
         assert_eq!(
             (info.min_value, info.max_value, info.default_value),
             (p.plain(0.0), p.plain(1.0), p.default),

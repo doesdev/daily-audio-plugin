@@ -188,6 +188,17 @@ const EASE_MS: f32 = 20.0;
 // The shortest and longest a pitch can ring, in seconds.
 const SECONDS: (f64, f64) = (0.1, 30.0);
 
+// What a host lists all of one point's settings under, by the number
+// the setting's key ends in.
+const fn point_of(key: &str) -> &'static str {
+    let last = key.as_bytes()[key.len() - 1];
+    POINT_NAMES[(last - b'0' + 9) as usize % POINTS]
+}
+const POINT_NAMES: [&str; POINTS] = [
+    "Bass", "Low mid", "Middle", "High mid", "Top", "Point 6", "Point 7", "Point 8", "Point 9",
+    "Point 10",
+];
+
 // One of the five decay times: seconds to fall 60 dB at a pitch.
 const fn decay(
     id: u32,
@@ -209,6 +220,7 @@ const fn pitch(id: u32, key: &'static str, name: &'static str, hz: f64) -> Param
         .skew(3.0)
         .step(1.0)
         .decimals(0)
+        .part(point_of(key))
         .about("The pitch this time stands at. Two stand a third of an octave apart or more, however near they are set")
 }
 
@@ -218,16 +230,19 @@ const fn width(id: u32, key: &'static str, name: &'static str) -> Param {
         .step(0.05)
         .decimals(2)
         .floor("Auto")
+        .part(point_of(key))
         .about("How far this time reaches either way, in octaves. Auto runs straight to the times beside it, or is half an octave for a notch and two for a shelf")
 }
 
 const fn used(id: u32, key: &'static str, name: &'static str, on: bool) -> Param {
     toggle(id, key, name, "Decay", on)
+        .part(point_of(key))
         .about("Whether this is one of the points the room rings by. Off, its time, pitch and width do nothing")
 }
 
 const fn stands(id: u32, key: &'static str, name: &'static str) -> Param {
     list(id, key, name, "Decay", &["Bell", "Notch", "Shelf"], 0)
+        .part(point_of(key))
         .about("How this time stands off the line. A bell is rounded, and a notch keeps to its width however deep it goes: one takes a ringing pitch out and leaves the rest. A shelf rings for one time across its width")
 }
 
@@ -243,11 +258,11 @@ const OWN: [Param; 24] = [
     range(0, "size", "Size", "Room", (25.0, 200.0, 100.0), "%")
         .decimals(0)
         .about("How big the room is: bigger, and its echoes are further apart and slower to gather"),
-    decay(1, "decay_63", "Bass time", 2.6, "How long the deep bass rings: seconds to fall 60 dB at the lowest dot"),
-    decay(2, "decay_250", "Low mid time", 2.2, "How long the low middle rings: seconds to fall 60 dB at the second dot"),
-    decay(3, "decay_1k", "Middle time", 2.0, "How long the middle rings: seconds to fall 60 dB at the third dot"),
-    decay(4, "decay_4k", "High mid time", 1.6, "How long the presence rings: seconds to fall 60 dB at the fourth dot"),
-    decay(5, "decay_16k", "Top time", 0.8, "How long the very top rings: seconds to fall 60 dB at the highest dot. Short is a dark room"),
+    decay(1, "decay_63", "Bass time", 2.6, "How long the deep bass rings: seconds to fall 60 dB at the lowest dot").part("Bass"),
+    decay(2, "decay_250", "Low mid time", 2.2, "How long the low middle rings: seconds to fall 60 dB at the second dot").part("Low mid"),
+    decay(3, "decay_1k", "Middle time", 2.0, "How long the middle rings: seconds to fall 60 dB at the third dot").part("Middle"),
+    decay(4, "decay_4k", "High mid time", 1.6, "How long the presence rings: seconds to fall 60 dB at the fourth dot").part("High mid"),
+    decay(5, "decay_16k", "Top time", 0.8, "How long the very top rings: seconds to fall 60 dB at the highest dot. Short is a dark room").part("Top"),
     range(6, "wander", "Wander", "Room", (0.0, 100.0, 50.0), "%")
         .decimals(0)
         .about("How far the room's lines drift in length, slowly, which keeps a long tail from ringing at any one pitch"),
@@ -336,23 +351,23 @@ static ALL: [Param; 24 + 2 * EQ_SETTINGS + 59] = joined(
         used(50, "on_3", "Middle point", true),
         used(51, "on_4", "High mid point", true),
         used(52, "on_5", "Top point", true),
-        decay(53, "decay_6", "Time 6", 2.39, ADDED),
+        decay(53, "decay_6", "Time 6", 2.39, ADDED).part("Point 6"),
         pitch(54, "hz_6", "Pitch 6", 125.0),
         width(55, "wide_6", "Width 6"),
         used(56, "on_6", "Point 6", false),
-        decay(57, "decay_7", "Time 7", 2.1, ADDED),
+        decay(57, "decay_7", "Time 7", 2.1, ADDED).part("Point 7"),
         pitch(58, "hz_7", "Pitch 7", 500.0),
         width(59, "wide_7", "Width 7"),
         used(60, "on_7", "Point 7", false),
-        decay(61, "decay_8", "Time 8", 1.78, ADDED),
+        decay(61, "decay_8", "Time 8", 1.78, ADDED).part("Point 8"),
         pitch(62, "hz_8", "Pitch 8", 2000.0),
         width(63, "wide_8", "Width 8"),
         used(64, "on_8", "Point 8", false),
-        decay(65, "decay_9", "Time 9", 1.07, ADDED),
+        decay(65, "decay_9", "Time 9", 1.07, ADDED).part("Point 9"),
         pitch(66, "hz_9", "Pitch 9", 8000.0),
         width(67, "wide_9", "Width 9"),
         used(68, "on_9", "Point 9", false),
-        decay(69, "decay_10", "Time 10", 2.6, ADDED),
+        decay(69, "decay_10", "Time 10", 2.6, ADDED).part("Point 10"),
         pitch(70, "hz_10", "Pitch 10", 32.0),
         width(71, "wide_10", "Width 10"),
         used(72, "on_10", "Point 10", false),

@@ -1332,6 +1332,7 @@ pub fn conforms<P: Plugin>() {
         let read_only = info.flags & ParameterInfo_::ParameterFlags_::kIsReadOnly as i32 != 0;
         assert_eq!(read_only, p.read_only(), "{}", p.key);
     }
+    its_groups_are_told(&host, &spec);
 
     // Every setting moved, saved, and read back by a fresh instance.
     let moved: Vec<f64> = spec
@@ -1353,4 +1354,54 @@ pub fn conforms<P: Plugin>() {
         assert!((got - v).abs() < 1e-9, "{}: {got} for {v}", p.key);
     }
     assert!(!fresh.restore(b"not a state"), "junk is refused");
+}
+
+// Every setting and meter is in the group the editor has it in, by
+// name, for a host that lists them as a tree.
+fn its_groups_are_told(host: &Host, spec: &Spec) {
+    let units = host.controller.cast::<IUnitInfo>().expect("its groups");
+    let count = unsafe { units.getUnitCount() };
+    let told: Vec<(i32, i32, String)> = (0..count)
+        .map(|at| {
+            let mut info: UnitInfo = unsafe { std::mem::zeroed() };
+            assert_eq!(unsafe { units.getUnitInfo(at, &mut info) }, kResultOk);
+            assert_eq!(info.programListId, kNoProgramListId, "no programs");
+            let name = unsafe { crate::strings::read_wstring(info.name.as_ptr()) };
+            (info.id, info.parentUnitId, name.expect("a name"))
+        })
+        .collect();
+    let mut past: UnitInfo = unsafe { std::mem::zeroed() };
+    for at in [-1, count] {
+        assert_ne!(unsafe { units.getUnitInfo(at, &mut past) }, kResultOk);
+    }
+    // The first is the plugin itself, and the rest are in it.
+    let (first, groups) = told.split_first().expect("the plugin itself");
+    let whole = (kRootUnitId, kNoParentUnitId, spec.info.name.to_string());
+    assert_eq!(*first, whole);
+    // Each after the one it is in, and by a path of its own.
+    let mut paths = std::collections::HashMap::from([(kRootUnitId, String::new())]);
+    let mut order = Vec::new();
+    for (id, parent, name) in groups {
+        assert!(*id > 0 && !name.is_empty() && !name.contains('/'), "{name}");
+        let above = paths.get(parent).expect("the one it is in, before it");
+        let path = format!("{above}/{name}")
+            .trim_start_matches('/')
+            .to_string();
+        order.push(path.clone());
+        let same = paths.insert(*id, path);
+        assert_eq!(same, None, "{name} has an id of its own");
+    }
+    let mut wanted: Vec<String> = Vec::new();
+    for (at, p) in spec.rows().enumerate() {
+        let mut info: ParameterInfo = unsafe { std::mem::zeroed() };
+        unsafe { host.controller.getParameterInfo(at as i32, &mut info) };
+        assert_eq!(paths.get(&info.unitId), Some(&p.path()), "{}", p.key);
+        let group = p.group.to_string();
+        for path in [group, p.path()] {
+            if !path.is_empty() && !wanted.contains(&path) {
+                wanted.push(path);
+            }
+        }
+    }
+    assert_eq!(order, wanted, "in the order they come, and none empty");
 }
