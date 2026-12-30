@@ -6,7 +6,7 @@ A widener that opens only for what your part does not usually do: it learns how 
 
 - `NOVELTY.md`: what is new about it, and what was found looking for it elsewhere.
 - `benchmark.json`: how it stands against the best of its kind.
-- `src/lib.rs`: the spec (who it is, its settings and its meters), the sound, and the sums the page does too. What is usual at each place in the bar is the kit's (`kit_dsp::Habit`, `kit::round`), and so is how the sides are made from the middle (`kit_dsp::Smear`).
+- `src/lib.rs`: the spec (who it is, its settings and its meters), the sound, and the sums the page does too. What is usual at each place in the bar is the kit's (`kit_dsp::Habit`, `kit::round`), and so is how the sides are made from the middle (`kit_dsp::Widen`).
 - `src/side.rs`: the plugin's side off the audio thread, which has the picture for the page.
 - `ui/main.js`, `ui/wide.js`, `ui/style.css`: the editor, built round the bar seen from above, each moment as wide as it was put.
 - `tests/suite.rs`: the checks every plugin is held to.

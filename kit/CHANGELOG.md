@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-29
 
+- **`kit_dsp::Widen`** makes sides out of the middle by any of three ways, picked by `kit::sides_by(id)`: `BY_SMEAR` is `Smear` to the last bit, `BY_PITCH` parts the sound by pitch through 32 short all-passes and keeps 95% of a hit's top within 3 ms at any Spread (the smear takes 48 ms at 9), and `BY_ECHO` is one delay. Another way picked while it plays fades in over 20 ms. By pitch it costs 0.43% of a core at 96 kHz, the smear 0.16%. Out Wide and Stillwide have it.
 - **A song opened again goes by the preset it was set from:** the header said the preset a new instance opens with, marked as changed, whatever had been loaded before the song was saved. What `session.note` is given is saved in the project now, beside the steps, where only the next page of the same instance had it. A song last saved by an older build opens as it did.
 - **A VST3 tells its host the groups its settings are in:** ours gave one flat list, where a CLAP of the same plugin named the group of each. Every plugin has it from the groups its editor uses, with nothing to write (`kit/vst3/src/units.rs`), and `conforms` holds every plugin to it.
 - **`Param::part`** says which of several alike in a group a setting belongs to, one band of an equaliser or one point of many, and `Param::path` is the two together, which both formats now tell. Every setting of the kit's equaliser bands says its band, so Kit EQ's 528 are in 24 groups in a host and not in one. What a page is told is as it was.

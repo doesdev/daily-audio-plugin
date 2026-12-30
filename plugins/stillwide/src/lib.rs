@@ -7,7 +7,7 @@
 //! came in.
 
 /// The middle made into sides is the kit's, Stillwide's first.
-pub use kit_dsp::{SMEAR_STAGES as STAGES, SPREAD_MOST_MS, Smear};
+pub use kit_dsp::{SMEAR_STAGES as STAGES, SPREAD_MOST_MS, Smear, Widen};
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range};
@@ -41,6 +41,7 @@ pub const SLOPE: usize = 31;
 pub const SIDES_MAKEUP: usize = 32;
 pub const HEARS: usize = 33;
 pub const STRUCK: usize = 34;
+pub const SIDES_BY: usize = 35;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -91,7 +92,7 @@ pub struct Stillwide {
     held: Smooth,
     follow: Follow,
     still: StillPitch,
-    smear: Smear,
+    widen: Widen,
     halves: MidSide,
     width: f32,
 }
@@ -170,7 +171,7 @@ impl Plugin for Stillwide {
             .skew(2.0)
             .step(1.0)
             .decimals(0)
-            .about("How far apart the echoes that make the sides fall: short is a shimmer, long a smear"),
+            .about("How far apart in time the sides are made; by Pitch, how finely the pitches are parted"),
         kit::mix(7),
         // Its own trim, to +12 dB where the kit's goes to +24: the
         // sides it makes add to the peak of a sound in the middle
@@ -207,6 +208,7 @@ impl Plugin for Stillwide {
         kit::sides_makeup(37),
         kit::hears(60),
         kit::struck(61),
+        kit::sides_by(62),
     ];
 
     // A sidechain: another track's notes can be the ones listened to.
@@ -237,7 +239,7 @@ impl Plugin for Stillwide {
             held: Smooth::new(0.7, EASE_MS, rate),
             follow: Follow::new(rate),
             still: StillPitch::new(rate, LOWEST_HZ, HIGHEST_HZ),
-            smear: Smear::new(rate),
+            widen: Widen::new(rate),
             halves: MidSide::new(rate),
             width: 0.0,
         }
@@ -276,7 +278,7 @@ impl Plugin for Stillwide {
         self.held = Smooth::new(at(HELD) / 100.0, EASE_MS, rate);
         self.follow = Follow::new(rate);
         self.still = StillPitch::new(rate, LOWEST_HZ, HIGHEST_HZ);
-        self.smear = Smear::new(rate);
+        self.widen = Widen::new(rate);
         self.halves = MidSide::new(rate);
         self.width = 0.0;
     }
@@ -285,7 +287,7 @@ impl Plugin for Stillwide {
         self.bands.reset();
         self.follow.reset();
         self.still.reset();
-        self.smear.reset();
+        self.widen.reset();
         self.halves.reset();
         self.width = 0.0;
     }
@@ -299,6 +301,7 @@ impl Plugin for Stillwide {
         let hearing = block.on(KEY_HEAR);
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
+        let way = block.choice(SIDES_BY);
         // What is listened to, and the guard, are set and left: once
         // a block.
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
@@ -344,9 +347,9 @@ impl Plugin for Stillwide {
             let still = self.still.next(listened.one);
             self.width = width_at(moving, held, still);
             let (mid, side) = encode(ins[0], ins[1]);
-            // The middle, smeared in time, is put on the sides alone:
-            // it comes out opposite on the two, so it is gone in mono.
-            let made = self.smear.next(mid as f64, spread) as f32;
+            // What is made of the middle is put on the sides alone: it
+            // comes out opposite on the two, so it is gone in mono.
+            let made = self.widen.next(mid as f64, spread, way) as f32;
             let side_wet = side + made * self.width;
             let (left, right) = decode(mid, side_wet);
             let wet = [left, right];

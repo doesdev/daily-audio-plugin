@@ -16,7 +16,7 @@ import { COLUMNS, columnsOf, modelled, said, wideSaid } from './wide.js'
 // What each part of the picture is shaped by: holding one of these
 // turns that part purple.
 const HABIT = ['memory', 'slack', 'round']
-const OPENED = ['margin', 'fills', 'strays', 'close', 'spread']
+const OPENED = ['margin', 'fills', 'strays', 'close', 'spread', 'sides_by']
 
 // The level lane's top and bottom, in dB.
 const [TOP, FOOT] = [0, -48]
@@ -170,6 +170,11 @@ const PRESETS = [
     values: { margin: 6, fills: 100, usual: 0, strays: 80 }
   },
   {
+    name: 'Fills wide, hits tight',
+    tags: ['Drums', 'Wide'],
+    values: { strays: 100, close: 400, spread: 12, sides_by: 'Pitch' }
+  },
+  {
     name: 'Accents only',
     tags: ['Drums', 'Gentle'],
     values: { margin: 3, fills: 0, strays: 60, close: 200 }
@@ -240,7 +245,7 @@ mount((ui) => [
       {
         name: 'Width',
         handles: [ui.p.usual, ui.p.strays, ui.p.margin, ui.p.fills,
-          ui.p.close, ui.p.spread]
+          ui.p.close, ui.p.spread, ui.p.sides_by]
       },
       { name: 'Habit', handles: [ui.p.round, ui.p.memory, ui.p.slack] },
       {
@@ -249,7 +254,9 @@ mount((ui) => [
       }
     ], {
       render: (handle) => {
-        if (handle === ui.p.round) return menu(handle, { ui })
+        if ([ui.p.round, ui.p.sides_by].includes(handle)) {
+          return menu(handle, { ui })
+        }
         const bipolar = [ui.p.output, ui.p.balance].includes(handle)
         return value(handle, { ui, bipolar })
       }

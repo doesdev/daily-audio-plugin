@@ -4,7 +4,7 @@
 //! first, the kit's since Out Wide needed the same.
 
 // How fast a moved Spread is followed, in ms.
-const EASE_MS: f32 = 20.0;
+pub(crate) const EASE_MS: f32 = 20.0;
 
 /// The four stages the sides are made through, as fractions of
 /// Spread: no two a whole ratio of another, so their echoes do not
@@ -48,6 +48,12 @@ impl Smear {
 
     pub fn reset(&mut self) {
         self.lines.iter_mut().for_each(|l| l.fill(0.0));
+    }
+
+    // Empty, and at whatever length it is next asked for at once.
+    pub(crate) fn begin(&mut self) {
+        self.reset();
+        self.lengths = None;
     }
 
     /// One sample of the middle through the four, the first stage

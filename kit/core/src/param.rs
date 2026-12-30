@@ -341,6 +341,22 @@ pub const fn sides_makeup(id: u32) -> Param {
 /// The key of how much of what that guard takes the middle gets.
 pub const SIDES_MAKEUP: &str = "sides_makeup";
 
+/// How an effect that widens makes the sides out of the middle, for
+/// `kit_dsp::Widen`, whose `BY_SMEAR`, `BY_PITCH` and `BY_ECHO` these
+/// are, in that order. Every way keeps every pitch at its own level and
+/// is gone in mono. A plugin's place for it is beside its Spread, as a
+/// menu. Three
+/// choices for good: a list is saved as how far along it is, so one more
+/// would move what is saved.
+pub const fn sides_by(id: u32) -> Param {
+    list(id, SIDES_BY, "Sides by", "Width", &["Smear", "Pitch", "Echo"], 0).about(
+        "How the sides are made: smeared in time, parted by pitch so that hits stay tight, or one echo",
+    )
+}
+
+/// The key of that choice.
+pub const SIDES_BY: &str = "sides_by";
+
 /// For an effect steered by how still what it hears is standing
 /// (`kit_dsp::StillPitch`): whether it listens for one note or for all
 /// that sound at once. The choices are `HEARS_ONE` and `HEARS_CHORDS`, in
