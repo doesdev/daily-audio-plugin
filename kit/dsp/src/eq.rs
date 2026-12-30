@@ -216,6 +216,10 @@ pub struct EqDynamic {
     /// in octaves: it is half as deep that far off, and a quarter twice as
     /// far. At nought only what stands out is turned.
     pub spread: f32,
+    /// Whether the threshold of one that stands out leans with pitch: as
+    /// it is set at the band's own pitch, and 3 dB an octave less over it
+    /// and more under it, as most music falls.
+    pub lean: bool,
 }
 
 impl Default for EqDynamic {
@@ -234,6 +238,7 @@ impl Default for EqDynamic {
             linear: true,
             stands: false,
             spread: 0.0,
+            lean: false,
         }
     }
 }
@@ -302,6 +307,7 @@ impl EqBand {
                 linear: true,
                 stands: false,
                 spread: 0.0,
+                lean: false,
             }),
         }
     }
@@ -1396,6 +1402,7 @@ impl Swing {
                 linear: true,
                 stands: false,
                 spread: 0.0,
+                lean: false,
             },
             now: [THROUGH; STEPS],
             mid: [THROUGH; STEPS],
@@ -2550,6 +2557,7 @@ mod tests {
                 linear: true,
                 stands: false,
                 spread: 0.0,
+                lean: false,
             })
         );
         // Off, it is a band that is not there, whatever else it says.

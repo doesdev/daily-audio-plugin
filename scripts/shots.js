@@ -376,11 +376,12 @@ export const soundBeside = (peer) => ({
 // middle nearly all of it, and the sides thin in the lows and wide at the
 // top.
 export const soundParted = (around) => Object.fromEntries(
-  Object.entries(around).map(([set, [, after]]) => [set, [
-    after.map((v) => Math.max(-1200, v - 10)),
-    after.map((v, i) => Math.max(-1200, Math.round(v - 60 -
-      240 / (1 + Math.exp((i - 55) / 9)) + 25 * Math.sin(i / 5))))
-  ]]))
+  Object.entries(around).map(([set, ways]) => [set,
+    ways.slice(0, 2).flatMap((levels) => [
+      levels.map((v) => Math.max(-1200, v - 10)),
+      levels.map((v, i) => Math.max(-1200, Math.round(v - 60 -
+        240 / (1 + Math.exp((i - 55) / 9)) + 25 * Math.sin(i / 5))))
+    ])]))
 export const soundAround = ({ params, meters, values, levels }, keyed) => {
   const plain = (key) => {
     const i = params.findIndex((row) => row.key === key)

@@ -851,7 +851,7 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   padding-bottom: calc(var(--gap) + 1px);
   margin-bottom: 18px;
 }
-.kit-values:has(> .kit-setting) > .kit-menu .kit-icon {
+.kit-values:has(> .kit-setting) > .kit-menu .kit-chooser .kit-icon {
   align-self: flex-end;
 }
 :root[data-density='dense']
@@ -2534,7 +2534,8 @@ div.kit-others {
 
 /* ---- the Mix by band: the way in beside Mix, and its sheet */
 
-.kit-setting:has(.kit-bands-open) .kit-title {
+.kit-setting:has(.kit-bands-open) .kit-title,
+.kit-title:has(> .kit-bands-open) {
   display: flex;
   align-items: center;
   gap: 7px;

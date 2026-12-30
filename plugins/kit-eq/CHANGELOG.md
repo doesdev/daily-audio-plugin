@@ -1,5 +1,11 @@
 # Kit EQ: what changed
 
+## 0.14.0 (2026-12-30)
+
+- Hold what is loud and lift what is quiet at one pitch: press the plus beside **Moves when**, on the Level view of a band that follows the level. It puts a second band there that moves the other way on the other side of the same threshold, with numbers of its own. One undo takes it back.
+- **Highs sooner**, for a band that goes by what stands out: its threshold is 3 dB lower for every octave over the band's own pitch and as much higher under it, so one wide band finds a whistle at the top as soon as a note that rings at the bottom. It is off until you press it.
+- With **Parts of the sound** drawing the sound as two (Settings, Look), you can see what came in as well: the dash across each column is how loud the middle, or the left, was before the equaliser.
+
 ## 0.13.0 (2026-12-30)
 
 - Match the tone of a song on your computer without playing it. Drop the file anywhere on the window, or press **A file** under **Match tone**. All of it is read in a few seconds, so you only have to play your own sound. The tone is kept for next time, with the file's name. The file itself is not.
