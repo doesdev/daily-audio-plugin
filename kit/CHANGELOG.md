@@ -2,6 +2,10 @@
 
 What changed in the kit every plugin is built on, for whoever writes one. An entry a day, newest first. What a person using a plugin sees is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-30
+
+- **Match tone takes a file:** a sound dropped on the window of an equaliser that is the whole plugin, or chosen with **A file**, is read from end to end as what to sound like. There is nothing for a plugin to do. `pitchReader` and `heardWhole` in `tone.js` read any sound the page has by the rule the plugin reads what plays.
+
 ## 2026-12-29
 
 - **`kit_dsp::Widen`** makes sides out of the middle by any of three ways, picked by `kit::sides_by(id)`: `BY_SMEAR` is `Smear` to the last bit, `BY_PITCH` parts the sound by pitch through 32 short all-passes and keeps 95% of a hit's top within 3 ms at any Spread (the smear takes 48 ms at 9), and `BY_ECHO` is one delay. Another way picked while it plays fades in over 20 ms. By pitch it costs 0.43% of a core at 96 kHz, the smear 0.16%. Out Wide and Stillwide have it.

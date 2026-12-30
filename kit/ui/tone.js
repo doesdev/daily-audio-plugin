@@ -5,7 +5,8 @@
 // draws or sets anything.
 //
 // A sound is `STEPS` levels in dB, the pitches of `kit-webui`'s
-// `Pitches`: sixteen to an octave from 20 Hz to 20 kHz.
+// `Pitches`: sixteen to an octave from 20 Hz to 20 kHz. One is heard as
+// it plays, from what the plugin says of it, or read from a file.
 
 export const STEPS = 160
 export const toneHz = Array.from({ length: STEPS }, (_, i) =>
@@ -59,6 +60,156 @@ export const heardAt = (rows) => ({
   }),
   seconds: 1
 })
+
+// ---- hearing a file
+
+// How loud a sound is at each pitch, read as the plugin reads what goes
+// through it (`kit-webui`'s `Pitches`, where the reasons are), or a file
+// and a sound could not be set beside each other: a hiss reads lower the
+// longer the stretch it is read from. Four stretches, each twice as long
+// as the one before and put through a transform of the same size, as
+// every other sample of it is left out. One reader is for one rate.
+const SIZE = 2048
+const LENGTHS = 4
+const QUICK_HZ = 1600
+const FLOOR = 1e-14
+const SOFTEN = [1, 6, 15, 20].map((of) => of / 64)
+export const LONG = SIZE << (LENGTHS - 1)
+
+const TURNS = Array.from({ length: Math.log2(SIZE) }, (_, bit) =>
+  Array.from({ length: 1 << bit }, (_, k) => Math.PI * k / (1 << bit))).flat()
+const COS = Float64Array.from(TURNS, Math.cos)
+const SIN = Float64Array.from(TURNS, (turn) => -Math.sin(turn))
+const PLACE = Uint16Array.from({ length: SIZE }, (_, k) =>
+  Array.from({ length: Math.log2(SIZE) }).reduce((at, _, bit) =>
+    at * 2 + (k >> bit & 1), 0))
+const WINDOW = Float64Array.from({ length: SIZE }, (_, i) =>
+  0.5 - 0.5 * Math.cos(2 * Math.PI * i / SIZE))
+
+// The transform of what `PLACE` has laid out, in place.
+const turned = (re, im) => {
+  for (let half = 1; half < SIZE; half *= 2) {
+    for (let from = 0; from < SIZE; from += 2 * half) {
+      for (let k = 0; k < half; k++) {
+        const [a, b, at] = [from + k, from + k + half, half - 1 + k]
+        const x = re[b] * COS[at] - im[b] * SIN[at]
+        const y = re[b] * SIN[at] + im[b] * COS[at]
+        re[b] = re[a] - x
+        im[b] = im[a] - y
+        re[a] += x
+        im[a] += y
+      }
+    }
+  }
+}
+
+// Half as many samples of the same sound, its top taken off first,
+// written behind what is still to be read.
+const halve = (sound, count) => {
+  for (let m = 0; m < count / 2; m++) {
+    const at = 2 * m + 1
+    sound[m] = m > 1 && at + 3 < count
+      ? (sound[at - 3] + sound[at + 3]) * SOFTEN[0] +
+        (sound[at - 2] + sound[at + 2]) * SOFTEN[1] +
+        (sound[at - 1] + sound[at + 1]) * SOFTEN[2] + sound[at] * SOFTEN[3]
+      : sound[at]
+  }
+}
+
+// How loud, in dB, `read` is at its loudest between two places on it,
+// either of which may be between two of its steps. It holds the eighth
+// roots of the powers, through which a curve finds a tone's own level.
+const loudest = (read, from, to) => {
+  const last = read.length - 2
+  const within = (k) => Math.max(1, Math.min(last, Math.round(k)))
+  let most = 1e-38
+  for (let k = within(from); k <= within(to); k++) {
+    const [a, b, c] = [read[k - 1], read[k], read[k + 1]]
+    const [lean, bend] = [(c - a) / 2, (a + c) / 2 - b]
+    const [lo, hi] = [from - k, to - k]
+      .map((x) => Math.max(-0.5, Math.min(0.5, x)))
+    const on = (x) => b + lean * x + bend * x * x
+    const top = bend < 0
+      ? Math.max(lo, Math.min(hi, -lean / (2 * bend)))
+      : lo
+    most = Math.max(most, on(top), on(hi))
+  }
+  return 80 * Math.log10(most)
+}
+
+// Gives `(channels, end)`, the levels in dB of the `LONG` samples that
+// come before `end`, as many as there are pitches in `toneHz`. Before a
+// sound begins there is silence.
+export const pitchReader = (rate) => {
+  const edge = (step) => 20 * 1000 ** (step / STEPS)
+  const steps = toneHz.map((hz, i) => {
+    if (edge(i + 1) >= rate / 2) return null
+    const down = Math.max(0, Math.min(LENGTHS - 1, Math.log2(QUICK_HZ / hz)))
+    const from = Math.min(Math.floor(down), LENGTHS - 2)
+    return {
+      from,
+      longer: down - from,
+      at: [from, from + 1].map((halved) => {
+        const per = rate / 2 ** halved / SIZE
+        const took = Array.from({ length: halved }, (_, m) =>
+          120 * Math.log10(Math.max(0.1,
+            Math.abs(Math.cos(Math.PI * hz * 2 ** m / rate)))))
+          .reduce((sum, db) => sum + db, 0)
+        return [edge(i) / per, edge(i + 1) / per, took]
+      })
+    }
+  })
+  const sides = [0, 1].map(() => new Float64Array(LONG))
+  const reads = Array.from({ length: LENGTHS }, () =>
+    new Float64Array(SIZE / 2 + 1))
+  const [re, im] = [new Float64Array(SIZE), new Float64Array(SIZE)]
+  return (channels, end) => {
+    sides.forEach((side, ch) => {
+      const x = channels[Math.min(ch, channels.length - 1)]
+      for (let i = 0; i < LONG; i++) side[i] = x[end - LONG + i] ?? 0
+    })
+    const [left, right] = sides
+    reads.forEach((read, halved) => {
+      const count = LONG >> halved
+      if (halved) sides.forEach((side) => halve(side, count * 2))
+      for (let k = 0; k < SIZE; k++) {
+        re[PLACE[k]] = left[count - SIZE + k] * WINDOW[k]
+        im[PLACE[k]] = right[count - SIZE + k] * WINDOW[k]
+      }
+      turned(re, im)
+      for (let k = 0; k < read.length; k++) {
+        const b = (SIZE - k) % SIZE
+        const power = re[k] ** 2 + im[k] ** 2 + re[b] ** 2 + im[b] ** 2
+        read[k] = Math.max(FLOOR, power / (SIZE / 2) ** 2) ** 0.125
+      }
+    })
+    return steps.map((step) => {
+      if (!step) return -120
+      const [short, long] = step.at.map(([from, to, took], k) =>
+        loudest(reads[step.from + k], from, to) - took)
+      return Math.max(-120, short + (long - short) * step.longer)
+    })
+  }
+}
+
+// A whole sound heard, as it would be were it played: `channels` at
+// `rate`, looked at as each half of a stretch has gone by. A song of
+// some minutes is a second or two of work, so the page is let go on with
+// its own every so often: `goOn` waits for it, and one that gives back
+// false ends it with nothing.
+export const heardWhole = async (channels, rate, goOn) => {
+  const levels = pitchReader(rate)
+  const hop = LONG / 2
+  const [{ length }] = channels
+  let heard = unheard()
+  for (let from = 0, k = 1; from < length; from += hop, k++) {
+    const end = Math.min(length, from + hop)
+    heard = heardOn(heard, levels(channels, end), (end - from) / rate)
+    if (k % 24 === 0 && !(await goOn())) return null
+  }
+  // Many small parts of a second do not quite add up to one.
+  return { ...heard, seconds: Math.round(heard.seconds * 1000) / 1000 }
+}
 
 // ---- what there is between two
 

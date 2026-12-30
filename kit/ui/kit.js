@@ -19,7 +19,10 @@
 // each meter. `mount(auto)` lays every setting out with no more said.
 
 import {
-  heardFrom, heardKept, heardOn, toneBands, toneHz,
+  RATE, readSound, soundField, takesSounds
+} from './sound-file.js'
+import {
+  heardFrom, heardKept, heardOn, heardWhole, toneBands, toneHz,
   toneLine, toneTarget, unheard
 } from './tone.js'
 
@@ -12269,6 +12272,9 @@ const TONE_KEPT = 'Equaliser: the sound to match'
 const TONE_LEAST = 1
 const TONE_EVERY = 400
 const TONE_MOST = 12
+// The longest name of a file that is said.
+const TONE_NAME = 60
+const TONE_NONE = 'That file is silent, or too short'
 
 // What an equaliser's sheet shows while a tone is being matched, and
 // what has been heard for it. `sound(signal)` is what goes in and comes
@@ -12284,6 +12290,11 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
   // 'input', what comes in as what to match, 'now', or nothing.
   let hears = null
   let at = null
+  // A file being read, what went wrong with one, and whose tone `like`
+  // is, where it has a name.
+  let file = null
+  let trouble = ''
+  let named = ''
   let [most, amount] = [6, 100]
   let found = null
   let worked = 0
@@ -12304,14 +12315,43 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
       (target.heed[i] > 0.05 ? db * amount / 100 + found.even : null))
     found.line = toneLine(found.bands)
   }
+  // A file is read from its first sample to its last, and is what to
+  // sound like once it has been. Another, or a sound that is played for
+  // it, has the first one left.
+  const take = async (given) => {
+    if (hears === 'key' || hears === 'input') hear(hears)
+    ;[file, trouble] = [given, '']
+    show()
+    const isWanted = () => file === given
+    const rest = () => new Promise((resolve) =>
+      setTimeout(() => resolve(isWanted())))
+    const read = async () => {
+      const { name, channels } = await readSound(given, Infinity)
+      const all = await heardWhole(channels, RATE, rest)
+      if (all && !heard(all)) throw new Error(TONE_NONE)
+      return { all, name: name.slice(0, TONE_NAME) }
+    }
+    const { all, name, message } = await read().catch((ex) => ex)
+    if (!isWanted()) return
+    ;[file, trouble] = [null, message ?? '']
+    if (all) {
+      ;[like, named] = [all, name]
+      keep(TONE_KEPT, { ...heardKept(all), name })
+    }
+    work()
+    show()
+    tell()
+  }
   const hear = (what) => {
+    trouble = ''
+    if (what !== 'now') file = null
     // What was being heard is kept once it is enough to go by.
     if ((hears === 'key' || hears === 'input') && heard(like)) {
       keep(TONE_KEPT, heardKept(like))
     }
     hears = what === hears ? null : what
     at = null
-    if (hears === 'key' || hears === 'input') like = unheard()
+    if (hears === 'key' || hears === 'input') [like, named] = [unheard(), '']
     if (hears === 'key' || hears === 'now') now = unheard()
     work()
     show()
@@ -12369,13 +12409,13 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
     }, title), title, about)
     return [what, button]
   }
-  const tile = (title, pills) => {
+  const tile = (title, pills, more = []) => {
     const [number, unit] = [h('span.kit-number'), h('span.kit-unit')]
     const el = h('div.kit-setting.kit-eq-heard', {},
       h('span.kit-title', {}, title),
       h('span.kit-value', {}, number, unit),
       h('div.kit-options', { role: 'group', 'aria-label': title },
-        pills.map(([, button]) => button)))
+        pills.map(([, button]) => button), more))
     return {
       el,
       says: ({ seconds }) => {
@@ -12395,10 +12435,17 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
       'track, and press again when enough has gone by. It is kept, for ' +
       'this equaliser and for any other.')
   ]
+  const field = soundField(take)
+  const chooser = helped(h('button.kit-option', {
+    type: 'button', onclick: field.open
+  }, 'A file'), 'A file', 'Reads a song or any other sound from your ' +
+    'computer as what to sound like, all of it at once. Or let one go ' +
+    'anywhere on the window. It is kept as This input is, and the file ' +
+    'itself is not.')
   const nows = [pill('Hear', 'now', 'Hears the sound that is to be ' +
     'changed, as it comes out of the bands there are now. Press again when ' +
     'enough has gone by.')]
-  const [likeTile, nowTile] = [tile('Sound like', likes),
+  const [likeTile, nowTile] = [tile('Sound like', likes, [chooser, field.el]),
     tile('This sound', nows)]
   const said = h('span.kit-eq-tone-said', { 'aria-live': 'polite' })
   const placer = helped(h('button.kit-eq-select.kit-eq-place', {
@@ -12415,13 +12462,17 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
     h('span.kit-eq-gap'), leaver, placer]
   const values = [likeTile.el, nowTile.el]
   const words = () => {
+    if (file) return `Reading ${file.name}`
+    if (trouble) return trouble
     if (hears === 'key' && !like.seconds) return 'The sidechain is silent'
     if (hears === 'input' && !like.seconds) {
       return 'Play the sound to match through here'
     }
     if (hears && hears !== 'input' && !now.seconds) return 'Play this sound'
     if (!heard(like)) return 'Hear what it is to sound like'
-    if (!heard(now)) return 'Then hear this sound'
+    if (!heard(now)) {
+      return named ? `${named}: now hear this sound` : 'Then hear this sound'
+    }
     if (!found) return 'The two have too little in common'
     if (!found.bands.length) return 'No band is worth placing'
     return `Within ${found.out.toFixed(1)} dB of what is asked, on average`
@@ -12446,10 +12497,12 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
     get found () { return found },
     row,
     values,
+    take,
     start: () => {
       open = true
       hears = null
-      like = heardFrom(kept(TONE_KEPT)) ?? like
+      const before = heardFrom(kept(TONE_KEPT))
+      if (before) [like, named] = [before, kept(TONE_KEPT).name ?? '']
       now = unheard()
       const room = Math.min(TONE_MOST, free())
       most = Math.min(most, room)
@@ -12483,6 +12536,7 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
     },
     stop: () => {
       if (hears) hear(hears)
+      ;[file, trouble] = [null, '']
       open = false
       found = null
     }
@@ -12808,6 +12862,12 @@ export const equaliser = (ui, opts = {}) => {
     }
     foot.hidden = on
     tell()
+  }
+  if (tone) {
+    takesSounds('Let go to match its tone', (file) => {
+      match(true)
+      tone.take(file)
+    })
   }
 
   // ---- the picture

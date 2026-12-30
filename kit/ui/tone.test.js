@@ -2,10 +2,11 @@
 // two sounds once how loud they are is taken out, and the bands that
 // come nearest to it.
 
+import { readFileSync } from 'node:fs'
 import test from 'mvt'
 import {
-  STEPS, heardAt, heardDb, heardFrom, heardKept, heardOn, toneBands,
-  toneCurve, toneHz, toneLine, toneTarget, unheard
+  LONG, STEPS, heardAt, heardDb, heardFrom, heardKept, heardOn, heardWhole,
+  pitchReader, toneBands, toneCurve, toneHz, toneLine, toneTarget, unheard
 } from './tone.js'
 import { eqDb } from './kit.js'
 
@@ -209,3 +210,62 @@ test('levels at a few pitches are a sound to match, straight between them',
       toneCurve(band, 300)[0], 0)
     assert.true(Math.abs(top - 11.4) < 2, `${top}`)
   })
+
+// ---- a file
+
+// The sound `kit/webui`'s own test makes: a hiss and two tones on the
+// left, and on the right a quieter hiss and another two.
+const HISS = (seed) => () => {
+  seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+  return seed / 2 ** 32 - 0.5
+}
+const made = (count) => {
+  const [one, two] = [HISS(1), HISS(2)]
+  const at = (hz, i) => Math.sin(2 * Math.PI * hz * i / 48000)
+  return [
+    Float32Array.from({ length: count }, (_, i) =>
+      0.2 * one() + 0.3 * at(55, i) + 0.1 * at(987, i)),
+    Float32Array.from({ length: count }, (_, i) =>
+      0.05 * two() + 0.3 * at(55, i) + 0.02 * at(6000, i))
+  ]
+}
+
+test('a file is read as the plugin reads what goes through it', (assert) => {
+  const want = readFileSync(
+    new URL('../webui/tests/levels.txt', import.meta.url), 'utf8')
+    .split('\n').filter((row) => row && !row.startsWith('#'))
+    .flatMap((row) => row.split(' ').map(Number))
+  const is = pitchReader(48000)(made(LONG), LONG)
+
+  assert.is(want.length, STEPS)
+  is.forEach((db, i) => assert.true(Math.abs(db - want[i] / 10) < 0.15,
+    `${toneHz[i]} Hz: ${db}, not ${want[i] / 10}`))
+})
+
+test('all of a file is heard, but not its silence, and it can be stopped', async (assert) => {
+  const seconds = 6
+  const [left, right] = made(seconds * 48000)
+  // Its last two seconds are silent.
+  const quiet = (x) => x.map((v, i) => (i < 4 * 48000 ? v : 0))
+  let rests = 0
+  const heard = await heardWhole([quiet(left), quiet(right)], 48000,
+    () => ++rests)
+  assert.true(Math.abs(heard.seconds - 4) < 0.4, `${heard.seconds} s`)
+  assert.true(rests > 0)
+  // As the same sound is, heard as it plays.
+  const levels = pitchReader(48000)([left, right], LONG)
+  const [a, b] = [heardDb(heard), levels]
+  assert.true(Math.abs(a[23] - b[23]) < 0.5, `${a[23]}, not ${b[23]}`)
+
+  assert.is(await heardWhole([left], 48000, () => false), null)
+})
+
+test('a file at another rate has what that rate can carry', (assert) => {
+  const tone = Float32Array.from({ length: LONG }, (_, i) =>
+    0.5 * Math.sin(2 * Math.PI * 1000 * i / 22050))
+  const levels = pitchReader(22050)([tone], LONG)
+  const top = levels.indexOf(Math.max(...levels))
+  assert.true(Math.abs(Math.log2(toneHz[top] / 1000)) < 1 / 16)
+  assert.true(Math.abs(levels[top] - -6) < 0.1, `${levels[top]} dB`)
+  assert.is(levels.at(-1), -120)
+})
