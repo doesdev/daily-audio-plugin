@@ -3653,6 +3653,28 @@
       "gap": "Three ways, where Softube Widener has five: no rotation, and no room or reflections, whose place in this line is Kit Room. Nothing is learned, where ZeroWidth learns a side EQ. Nobody has listened to any of the three beside the leaders, and a smear of noise read as hardly alike is not the same as wide to an ear. The smear leans a broad sound a decibel to the left at its widest, and stays so for the songs it is in; an echo of 2 ms leaves what is under 125 Hz on the left. Moved from end to end at once, Spread by pitch is heard to swoop.",
       "next": "The owner's ear on the three beside Softube Widener on the same loop, on drums most of all.",
       "looked": "2026-12-29"
+    },
+    {
+      "id": "faucet",
+      "what": "A rhythm that drips: drops let go by a model of water forming and falling, not by a clock or a random number",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Finneganeganegan Droplets",
+          "does": "A physics sequencer whose drippers let droplets fall at an interval set by hand onto bars a person places, each bounce a note",
+          "source": "https://www.kvraudio.com/product/droplets-by-finneganeganegan"
+        },
+        {
+          "who": "DaisySP Drip",
+          "does": "Perry Cook's physical model of the sound of dripping water, a new drip begun each time it is triggered from outside",
+          "source": "https://electro-smith.github.io/DaisySP/classdaisysp_1_1_drip.html"
+        }
+      ],
+      "ours": "kit_dsp::faucet is Shaw's dripping tap as a mass on a spring: water runs in at a flow, the drop stretches, breaks past a reach and springs back still swinging, so the drops fall evenly with plenty of water and long short short, in fives, in pairs and never alike with less. mean_interval holds it to a tempo on average at any flow.",
+      "verdict": "under",
+      "gap": "Neither leader forms a drop, so nothing is met point for point: Droplets sets where a note sounds by its bounces and Drip how a drop sounds, and the faucet sets only when one falls and how big it is. It has one model of a tap and one flow for each Unrest, worked out at 41 points; a tap that is wider or narrower, or water that is thicker, is not there.",
+      "next": "A person's ear on Drip Feed and Trickle; then the tap's width and the water's thickness as settings, if the rhythms they open are wanted.",
+      "looked": "2026-12-30"
     }
   ]
 }
