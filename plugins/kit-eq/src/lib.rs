@@ -92,8 +92,11 @@ static WITH_SPREADS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 2 * EQ
 static WITH_LEANS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 3 * EQ_BANDS] =
     joined(WITH_SPREADS, kit::eq_leans::<EQ_BANDS>(EqSet::Main, 968));
 // And whether it is what stands out in the sidechain.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 4 * EQ_BANDS] =
+static WITH_KEYS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 4 * EQ_BANDS] =
     joined(WITH_LEANS, kit::eq_stand_keys::<EQ_BANDS>(EqSet::Main, 992));
+// And whether a bell is flat on top.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 5 * EQ_BANDS] =
+    joined(WITH_KEYS, kit::eq_flats::<EQ_BANDS>(EqSet::Main, 1016));
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -115,6 +118,9 @@ pub const LEAN: usize = SPREAD + EQ_BANDS;
 /// Whether the first band goes by what stands out in the sidechain, and
 /// then the next.
 pub const STANDS_KEY: usize = LEAN + EQ_BANDS;
+/// Whether the first band, where it is a bell, is flat on top, and then
+/// the next.
+pub const FLAT: usize = STANDS_KEY + EQ_BANDS;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -148,10 +154,12 @@ impl Run {
         let follows = |n: usize| {
             let first = BANDS + n * EQ_BAND_SETTINGS;
             // A bell, a shelf or a tilt: the shapes that can follow.
-            // A straight tilt is many sections and stays as set.
+            // A straight tilt and a flat bell are many sections and stay
+            // as set.
             let straight = at(MORE + n * EQ_MORE + 1) > 0.5;
             let can = match which(first + EQ_SHAPE) {
-                0..=2 => true,
+                0 => at(FLAT + n) < 0.5,
+                1 | 2 => true,
                 7 => !straight,
                 _ => false,
             };
@@ -193,11 +201,9 @@ fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
     let ahead = ahead(&at);
     std::array::from_fn(|n| {
         let more = |k: usize| at(MORE + n * EQ_MORE + k);
-        let mut band = EqBand::read(&at, BANDS + n * EQ_BAND_SETTINGS, ahead).with(
-            more(0) > 0.5,
-            more(1) > 0.5,
-            more(2),
-        );
+        let mut band = EqBand::read(&at, BANDS + n * EQ_BAND_SETTINGS, ahead)
+            .with(more(0) > 0.5, more(1) > 0.5, more(2))
+            .flat(at(FLAT + n) > 0.5);
         if let Some(dynamic) = &mut band.dynamic {
             dynamic.linear = every || at(LINEAR + n) > 0.5;
             dynamic.stands = at(STANDS + n) > 0.5;

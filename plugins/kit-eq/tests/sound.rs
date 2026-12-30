@@ -3,11 +3,11 @@
 
 use kit::{
     EQ_BAND_SETTINGS, EQ_BELOW, EQ_BYPASS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_MORE, EQ_ON,
-    EQ_Q, EQ_RANGE, EQ_RELEASE, EQ_SHAPE, EQ_THRESHOLD, Param, Plugin, Runner, Scope,
+    EQ_Q, EQ_RANGE, EQ_RELEASE, EQ_SHAPE, EQ_SLOPE, EQ_THRESHOLD, Param, Plugin, Runner, Scope,
 };
 use kit_dsp::{Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
-    AUTO_GAIN, BALANCE, BANDS, KitEq, LEAN, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MORE,
+    AUTO_GAIN, BALANCE, BANDS, FLAT, KitEq, LEAN, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MORE,
     MOVED, PHASE, PLAYED, RENDER, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY,
 };
 use kit_test::signals;
@@ -564,6 +564,52 @@ fn a_tilt_can_be_a_straight_line_and_then_asks_for_no_long_filter() {
     assert_eq!(normal(&settings), straight);
     settings.extend([(LINEAR, 1.0), (MORE + 1, 0.0)]);
     assert_ne!(normal(&settings), straight);
+}
+
+#[test]
+fn a_bell_can_be_flat_on_top_and_then_asks_for_no_long_filter() {
+    let mut settings = band(
+        0,
+        &[
+            (EQ_HZ, 1000.0),
+            (EQ_GAIN, 6.0),
+            (EQ_Q, 0.7),
+            (EQ_SLOPE, 3.0),
+            (EQ_FOLLOWS, 1.0),
+            (EQ_THRESHOLD, 0.0),
+        ],
+    );
+    settings.push((FLAT, 1.0));
+    // An octave across it is level, where it is half way it is as a bell,
+    // and two octaves off there is nothing left of it.
+    let linear = [(PHASE, 1.0), (LINEAR, 1.0)];
+    for more in [&[][..], &linear] {
+        let settings = [&settings[..], more].concat();
+        for (hz, want) in [
+            (1000.0, 6.0),
+            (730.0, 6.0),
+            (1370.0, 6.0),
+            (1943.0, 3.0),
+            (4000.0, 0.0),
+            (250.0, 0.0),
+        ] {
+            let got = note_db(&settings, hz);
+            assert!((got - want).abs() < 0.2, "{got} dB at {hz}");
+        }
+    }
+    settings.extend(linear);
+    let normal = |settings: &[(usize, f64)]| {
+        let mut all: Vec<f64> = KitEq::PARAMS.iter().map(|p| p.default).collect();
+        for &(i, plain) in settings {
+            all[i] = KitEq::PARAMS[i].normalized(plain);
+        }
+        KitEq::latency_key(&all)
+    };
+    let flat = normal(&settings);
+    settings.push((LINEAR, 0.0));
+    assert_eq!(normal(&settings), flat);
+    settings.extend([(LINEAR, 1.0), (FLAT, 0.0)]);
+    assert_ne!(normal(&settings), flat);
 }
 
 #[test]
