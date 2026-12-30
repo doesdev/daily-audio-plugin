@@ -244,3 +244,72 @@ fn what_a_steel_shelf_leaves_standing_is_taken_off() {
         (yoke_eq::IRON, 100.0),
     ]);
 }
+
+// How far a note is lifted, four turns of it at a time, as its level
+// goes from 40 dB down to 1 and back over six seconds: its level and
+// the lift, on the way up and on the way back.
+fn swelled(settings: &[(usize, f64)], note: f64) -> [Vec<(f64, f64)>; 2] {
+    let rate = RATE as f64;
+    let n = 6 * RATE as usize;
+    let level = |i: usize| -1.0 - 13.0 * (i as f64 / rate - 3.0).abs();
+    let input: Vec<f32> = (0..n)
+        .map(|i| {
+            let turn = 2.0 * std::f64::consts::PI * note * i as f64 / rate;
+            (10f64.powf(level(i) / 20.0) * turn.sin()) as f32
+        })
+        .collect();
+    let mut runner = with(settings);
+    let late = runner.latency() as usize;
+    let out = both(&mut runner, &input);
+    let step = (rate / note * 4.0) as usize;
+    let loud = |sound: &[f32]| sound.iter().map(|x| (x * x) as f64).sum::<f64>();
+    let all: Vec<(f64, f64)> = (0..(n - late) / step)
+        .map(|w| {
+            let from = w * step;
+            let came = loud(&input[from..from + step]);
+            let made = loud(&out[from + late..from + late + step]);
+            (level(from + step / 2), db((made / came).sqrt()))
+        })
+        .collect();
+    let half = all.len() / 2;
+    [
+        all[..half].to_vec(),
+        all[half..].iter().rev().copied().collect(),
+    ]
+}
+
+// What the lift is at a level.
+fn at(way: &[(f64, f64)], level: f64) -> f64 {
+    way.iter()
+        .min_by(|a, b| (a.0 - level).abs().total_cmp(&(b.0 - level).abs()))
+        .unwrap()
+        .1
+}
+
+// The picture says a G2 is caught at 21.4 dB down by a band as this
+// one is, and let go at 24.7, by itself; a band before it in the row
+// brings both down by what it lifts the note, and sharing the core
+// moves them by a dB or so.
+#[test]
+fn a_narrow_band_keeps_hold_of_a_note_as_it_dies_shared_core_or_not() {
+    for (share, low, before) in [(0.0, 0.0, 0.0), (100.0, 0.0, 0.0), (100.0, 4.0, 3.2)] {
+        let mut settings = band(0, 1.0, 120.0, low, 1.0);
+        settings.extend(band(1, 0.0, 73.4, 12.0, 4.0));
+        settings.extend(band(2, 0.0, 3200.0, 0.0, 1.0));
+        settings.extend([(DRIVE, 70.0), (SHARE, share), (SIZE, 100.0), (IRON, 0.0)]);
+        let [up, down] = swelled(&settings, 98.0);
+        let between = -23.0 - before;
+        let (rising, dying) = (at(&up, between), at(&down, between));
+        assert!(
+            dying - rising > 6.0,
+            "share {share}, low {low}: {rising} dB rising, {dying} dying"
+        );
+        for clear in [-15.0 - before, -29.0 - before] {
+            let apart = (at(&up, clear) - at(&down, clear)).abs();
+            assert!(
+                apart < 2.0,
+                "share {share}, low {low}: {apart} dB at {clear}"
+            );
+        }
+    }
+}

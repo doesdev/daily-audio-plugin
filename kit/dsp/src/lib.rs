@@ -17,6 +17,7 @@
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
 mod alone;
+mod arms;
 mod band_ride;
 mod bands;
 mod body;
@@ -71,6 +72,7 @@ mod wait;
 mod widen;
 
 pub use alone::{Alone, Part};
+pub use arms::{Arm, Arms, Node, arms_at};
 pub use band_ride::{BandRide, RIDE_BANDS, RideShape};
 pub use bands::{
     BandMix, Bands, Fft, LANES, LATENCIES_MS, LOWEST_HZ, MOST_BANDS, NARROWEST_HZ, WAITS,
@@ -85,10 +87,11 @@ pub use dither::{DITHER_BITS, Dither, DitherShape};
 pub use early::{Plan, Shape};
 pub use echoes::{ECHOES_LONGEST_S, ECHOES_RATE, FirstEchoes, TONE_DB, TONES, tone_hz};
 pub use eq::{
-    EQ_ANALOG_WAIT, EQ_BAND_SETTINGS, EQ_FLAT, EQ_FLAT_SLOPES, EQ_GAIN, EQ_Q, EQ_Q_FLAT, EQ_SHAPED,
-    EQ_SHELF_Q, EQ_STEEP, EQ_STRAIGHT, EQ_WALL, Eq, EqBand, EqDynamic, EqMakeUp, EqResolution,
-    EqStands, MOST_EQ_BANDS, Place as EqPlace, SLOPE_STEP, STEEPEST, Shape as EqShape,
-    eq_analog_db, eq_band_db, eq_slope,
+    EQ_ANALOG_WAIT, EQ_BAND_SETTINGS, EQ_CONSOLE, EQ_FEEDBACK, EQ_FLAT, EQ_FLAT_SLOPES, EQ_GAIN,
+    EQ_PASSIVE, EQ_Q, EQ_Q_FLAT, EQ_SHAPED, EQ_SHELF_Q, EQ_STEEP, EQ_STRAIGHT, EQ_WALL, Eq, EqBand,
+    EqBeside, EqCurve, EqDynamic, EqMakeUp, EqResolution, EqStands, MOST_EQ_BANDS,
+    Place as EqPlace, SLOPE_STEP, STEEPEST, Shape as EqShape, eq_analog_db, eq_band_db, eq_lean,
+    eq_slope,
 };
 pub use follow::{
     FOLLOW_BANDS, FOLLOW_FROM, FOLLOW_TO, Follow, FollowBands, Followed, OF_LEFT, OF_MIDDLE,

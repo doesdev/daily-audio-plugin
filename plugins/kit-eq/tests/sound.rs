@@ -3,13 +3,14 @@
 
 use kit::{
     EQ_BAND_SETTINGS, EQ_BELOW, EQ_BYPASS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_MORE, EQ_ON,
-    EQ_Q, EQ_RANGE, EQ_RELEASE, EQ_SHAPE, EQ_SLOPE, EQ_THRESHOLD, Param, Plugin, Runner, Scope,
+    EQ_PLACE, EQ_Q, EQ_RANGE, EQ_RELEASE, EQ_SHAPE, EQ_SLOPE, EQ_THRESHOLD, Param, Plugin, Runner,
+    Scope,
 };
 use kit_dsp::{EQ_ANALOG_WAIT, Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
-    AUTO_GAIN, BALANCE, BANDS, FLAT, KitEq, LEAN, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MORE,
-    MOVED, NARROWS, PHASE, PLAYED, RENDER, RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY,
-    STEEP,
+    AUTO_GAIN, BALANCE, BANDS, CURVE, FLAT, KitEq, LEAN, LENGTH, LINEAR, LISTEN, MATCH, MID,
+    MID_IN, MORE, MOVED, NARROWS, PHASE, PLAYED, RENDER, RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS,
+    STANDS_KEY, STEEP,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -723,6 +724,123 @@ fn a_slope_can_be_any_whole_number_of_db_an_octave() {
         six > nine + 0.3 && nine > twelve + 0.3,
         "{six} {nine} {twelve}"
     );
+}
+
+#[test]
+fn a_shelf_can_be_one_of_an_old_circuits() {
+    // The slope says 24, and shelves are to be as steep as they say: a
+    // circuit has its own.
+    let shelf = |shape: f64, gain: f64, curve: f64, width: f64| {
+        let mut all = band(
+            0,
+            &[
+                (EQ_SHAPE, shape),
+                (EQ_HZ, 60.0),
+                (EQ_GAIN, gain),
+                (EQ_SLOPE, 18.0),
+            ],
+        );
+        all.extend([(CURVE, curve), (STEEP, 1.0), (MORE + 2, width)]);
+        all
+    };
+    let near = |settings: &[(usize, f64)], hz: f32, want: f32| {
+        let got = note_db(settings, hz);
+        assert!((got - want).abs() < 0.15, "{got} dB at {hz}, not {want}");
+    };
+    // A passive one all the way up, as near as reads off what a unit was
+    // measured to do.
+    let lift = shelf(1.0, 16.3, 1.0, 0.71);
+    for (hz, want) in [(50.0, 14.1), (200.0, 6.2), (500.0, 1.8)] {
+        near(&lift, hz, want);
+    }
+    // With its cut turned up as well, a dip past it.
+    let both = shelf(1.0, 12.0, 1.0, 2.0);
+    assert!(note_db(&both, 30.0) > 10.0);
+    assert!((-6.3..-5.7).contains(&note_db(&both, 600.0)));
+    // A tone control's has the same turn however far it goes, on its own
+    // side: a little gain is as far on its way an octave up as a lot.
+    let share =
+        |curve: f64, gain: f64| note_db(&shelf(1.0, gain, curve, 0.71), 240.0) / gain as f32;
+    assert!((share(2.0, 3.0) - share(2.0, 12.0)).abs() < 0.06);
+    // And it can follow the level, which one of 24 cannot.
+    let key = |curve: f64| {
+        let mut all: Vec<f64> = KitEq::PARAMS.iter().map(|p| p.default).collect();
+        let more = [(BANDS + EQ_FOLLOWS, 1.0), (PHASE, 2.0), (LINEAR, 1.0)];
+        for (i, plain) in shelf(1.0, 6.0, curve, 0.71).into_iter().chain(more) {
+            all[i] = KitEq::PARAMS[i].normalized(plain);
+        }
+        KitEq::latency_key(&all)
+    };
+    assert_ne!(key(0.0), key(1.0));
+    assert_eq!(key(1.0), key(2.0));
+}
+
+#[test]
+fn a_band_can_be_one_of_a_consoles() {
+    // A bell set to a Q of 9, which the console's has no say in it: as wide
+    // as its coil and its gain make it. All as the circuit solved whole says.
+    let one = |shape: f64, hz: f64, gain: f64| {
+        let mut all = band(
+            0,
+            &[
+                (EQ_SHAPE, shape),
+                (EQ_HZ, hz),
+                (EQ_GAIN, gain),
+                (EQ_Q, 9.0),
+                (EQ_SLOPE, 18.0),
+            ],
+        );
+        all.extend([(CURVE, 3.0), (STEEP, 1.0)]);
+        all
+    };
+    let near = |settings: &[(usize, f64)], hz: f32, want: f32| {
+        let got = note_db(settings, hz);
+        assert!((got - want).abs() < 0.15, "{got} dB at {hz}, not {want}");
+    };
+    near(&one(0.0, 4800.0, 9.0), 4800.0, 9.0);
+    near(&one(0.0, 4800.0, 9.0), 3000.0, 7.23);
+    near(&one(0.0, 1000.0, -16.0), 1500.0, -13.24);
+    // Its low shelf swells over its gain and dips past it, and its high one
+    // dips before it rises.
+    near(&one(1.0, 60.0, 10.0), 40.0, 10.91);
+    near(&one(1.0, 60.0, 10.0), 640.0, -1.45);
+    near(&one(2.0, 12_000.0, 15.0), 600.0, -1.49);
+    near(&one(2.0, 12_000.0, 15.0), 8000.0, 12.82);
+    // The passive and the feedback one have no bell: it is as it was set.
+    let mut bell = one(0.0, 1000.0, 6.0);
+    let last = bell.iter().position(|(at, _)| *at == CURVE).unwrap();
+    bell[last].1 = 0.0;
+    let clean = note_db(&bell, 1200.0);
+    bell[last].1 = 1.0;
+    assert!((note_db(&bell, 1200.0) - clean).abs() < 0.001);
+}
+
+#[test]
+fn a_consoles_two_shelves_lean_on_each_other() {
+    // As the two on one amplifier come to, solved whole.
+    let shelf = |n: usize, shape: f64, hz: f64, gain: f64, place: f64| {
+        let set = [
+            (EQ_SHAPE, shape),
+            (EQ_HZ, hz),
+            (EQ_GAIN, gain),
+            (EQ_PLACE, place),
+        ];
+        let mut all = band(n, &set);
+        all.push((CURVE + n, 3.0));
+        all
+    };
+    let high = shelf(1, 2.0, 12_000.0, 15.0, 0.0);
+    let with = |low: Vec<(usize, f64)>| [low, high.clone()].concat();
+    let alone = note_db(&high, 1000.0);
+    // Switched in and not turned, the low one lifts the high one's foot.
+    let lifted = note_db(&with(shelf(0, 1.0, 60.0, 0.0, 0.0)), 1000.0) - alone;
+    assert!((1.2..2.2).contains(&lifted), "by {lifted} dB");
+    // Bypassed, or on the sides alone, it does not.
+    let mut off = shelf(0, 1.0, 60.0, 0.0, 0.0);
+    off.push((BANDS + EQ_BYPASS, 1.0));
+    for low in [off, shelf(0, 1.0, 60.0, 0.0, 4.0)] {
+        assert!((note_db(&with(low), 1000.0) - alone).abs() < 0.02);
+    }
 }
 
 #[test]

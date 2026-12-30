@@ -38,8 +38,12 @@ pub const TRIAL: usize = 1 << 20;
 /// has it says so to whoever looks.
 pub const CHAIN: &str = "kit.chain";
 
-// Every setting and every meter there can be.
-const ROWS: usize = 720;
+// Every setting and every meter there can be, and how many there could be
+// before: those past that are kept in room at the end of `Head`, so one
+// built before it still fits, and sees the first of them.
+const ROWS: usize = FIRST_ROWS + LATER_ROWS;
+const FIRST_ROWS: usize = 720;
+const LATER_ROWS: usize = 240;
 const MOVES: usize = 4096;
 const ABOUT: usize = 192 << 10;
 const STATE: usize = 2 << 20;
@@ -98,7 +102,7 @@ struct Head {
     timed: AtomicU64,
     tape: Tape,
     rows: AtomicU64,
-    values: [AtomicU64; ROWS],
+    values: [AtomicU64; FIRST_ROWS],
     moved: AtomicU64,
     moves: [Moved; MOVES],
     // A saved state, asked for and given.
@@ -117,7 +121,7 @@ struct Head {
     trial_late: AtomicU32,
     // How far one played out loud has got.
     played: AtomicU32,
-    trial_values: [AtomicU64; ROWS],
+    trial_values: [AtomicU64; FIRST_ROWS],
     about: Page<ABOUT>,
     state: Page<STATE>,
     // When it was last asked to play only what it changes, in
@@ -127,6 +131,21 @@ struct Head {
     // Whether that is wanted once both are as loud. One built before
     // it plays the change as it is.
     as_loud: AtomicU64,
+    // What goes on from `values` and from `trial_values`.
+    later: [AtomicU64; LATER_ROWS],
+    trial_later: [AtomicU64; LATER_ROWS],
+}
+
+impl Head {
+    // Where every row stands.
+    fn all(&self) -> impl Iterator<Item = &AtomicU64> {
+        self.values.iter().chain(&self.later)
+    }
+
+    // And where each is to stand in a trial.
+    fn all_tried(&self) -> impl Iterator<Item = &AtomicU64> {
+        self.trial_values.iter().chain(&self.trial_later)
+    }
 }
 
 type Heard = [[AtomicU32; 4]; HELD];
@@ -714,7 +733,7 @@ impl Looks {
         head.rows
             .store((params.len() + meters.len()) as u64, Ordering::Relaxed);
         move_to(head, from, params);
-        let held = head.values.iter().skip(params.len());
+        let held = head.all().skip(params.len());
         // From 0 to 1 as every row is, whoever reads them and however
         // old it is: a level over full scale is full.
         for (value, held) in meters.iter().zip(held) {
@@ -743,7 +762,7 @@ fn stands(head: &Head, rate: f32, late: u32, rendering: bool) {
 fn move_to(head: &Head, at: u64, params: &[f64]) {
     let moved = head.moved.load(Ordering::Relaxed);
     let mut more = moved;
-    for (row, (value, held)) in params.iter().zip(&head.values).enumerate() {
+    for (row, (value, held)) in params.iter().zip(head.all()).enumerate() {
         if held.load(Ordering::Relaxed) != value.to_bits() {
             held.store(value.to_bits(), Ordering::Relaxed);
             let slot = &head.moves[more as usize % MOVES];
@@ -851,8 +870,9 @@ fn answer(
         rate,
         block: head.block.load(Ordering::Relaxed) as usize,
         rendering: how == COPY_RENDERING,
-        values: head.trial_values[..able.settings.min(ROWS)]
-            .iter()
+        values: head
+            .all_tried()
+            .take(able.settings)
             .map(|v| f64::from_bits(v.load(Ordering::Relaxed)))
             .map(|v| if v.is_finite() { v } else { 0.0 })
             .collect(),
@@ -1547,8 +1567,8 @@ impl Look {
     pub fn values(&self) -> Vec<f64> {
         let head = self.head();
         let rows = (head.rows.load(Ordering::Relaxed) as usize).min(ROWS);
-        head.values[..rows]
-            .iter()
+        head.all()
+            .take(rows)
             .map(|v| f64::from_bits(v.load(Ordering::Relaxed)))
             .map(|v| if v.is_finite() { v } else { 0.0 })
             .collect()
@@ -1623,7 +1643,7 @@ impl Look {
             slot[0].store(l.to_bits(), Ordering::Relaxed);
             slot[1].store(r.to_bits(), Ordering::Relaxed);
         }
-        for (slot, value) in head.trial_values.iter().zip(values) {
+        for (slot, value) in head.all_tried().zip(values) {
             slot.store(value.to_bits(), Ordering::Relaxed);
         }
         head.how.store(how, Ordering::Relaxed);
@@ -2372,6 +2392,25 @@ mod tests {
         };
         assert_eq!(tried.sound, [vec![0.125], vec![0.25]]);
         assert_eq!(tried.late, 5);
+    }
+
+    #[test]
+    fn a_guest_can_have_more_settings_than_there_was_room_for_at_first() {
+        let (guest, look, mut is) = guest(no_copy());
+        is.settings = vec![is.settings[1].clone(); ROWS + 40];
+        guest.wanted();
+        let mut values = vec![0.5; ROWS + 40];
+        guest.tend(&is, &values, RATE, Vec::new);
+        let first = look.moved();
+        for row in [3, FIRST_ROWS, ROWS - 1] {
+            values[row] = 0.25;
+        }
+        guest.tend(&is, &values, RATE, Vec::new);
+        let about = look.about();
+        assert_eq!((about.settings(), about.in_all), (ROWS, ROWS + 40));
+        assert_eq!(look.values(), values[..ROWS]);
+        let moved: Vec<usize> = look.moves(first).iter().map(|m| m.row).collect();
+        assert_eq!(moved, [3, FIRST_ROWS, ROWS - 1]);
     }
 
     #[test]

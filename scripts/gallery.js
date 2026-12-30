@@ -330,6 +330,16 @@ export const EQ_PARAMS = [
       ['Off', 'On'], 'A bell is wide for a little gain and narrow for a lot'),
     short: 'Narrows'
   })),
+  ...Array.from({ length: 8 }, (_, n) => ({
+    ...list(1410 + n, `eq${n + 1}_curve`, `Band ${n + 1} curve`,
+      ['Clean', 'Passive', 'Feedback', 'Console'],
+      'Whose circuit a shelf is. Passive: an old passive equaliser\'s, ' +
+      'reaching further the less it is turned, and Width turns up its cut ' +
+      'for a dip past a lift. Feedback: an old tone control\'s. Console: ' +
+      'an old desk\'s, for a bell too, which narrows as it goes further. ' +
+      'Each has its own slope'),
+    short: 'Curve'
+  })),
   {
     ...list(1400, 'eq_steep', 'Steep shelves', ['Off', 'On'],
       'Shelves are as steep as their slopes say'),

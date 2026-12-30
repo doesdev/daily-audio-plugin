@@ -21,12 +21,12 @@ import {
   followNarrowed, followSays, followSnap, stillness,
   followedDb,
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
-  EQ_STRAIGHT, EQ_WALL, eqCanFollow, eqMakeUp, eqWallSays, eqNew, eqOrder,
+  EQ_CONSOLE, EQ_FEEDBACK, EQ_PASSIVE, EQ_STRAIGHT, EQ_WALL, bandsIn, eqCanFollow, eqLean, eqMakeUp, eqWallSays, eqNew, eqOrder,
   eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
   eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
   eqParts, EQ_PLACES,
-  eqGoes, eqInBox, eqKeys, eqNote, eqPeaks, eqShifted, noteHz, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
+  eqGoes, eqInBox, eqKeys, eqNote, eqPeaks, eqShifted, noteHz, kept, keep, eqPillAt, coilHardAt, coilBandDb, coilHold, TONES,
   choicesFor, themesFrom, lookFor, leftFrom, helpFor, saidBy
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
@@ -1815,19 +1815,111 @@ test('the curve drawn is the analog one the engine is fitted to', (assert) => {
     [2, 1000, 6, 0.71, 9, 1200, 3.7722],
     [1, 200, 12, 0.71, 29, 210, 4.7886, undefined, false, true],
     [0, 1000, 6, 1, 16, 1500, 4.3121, undefined, true],
-    [0, 1000, 6, 1, 16, 600, 2.5076, undefined, true]
+    [0, 1000, 6, 1, 16, 600, 2.5076, undefined, true],
+    // Shelves of old circuits, whatever their slope says.
+    [1, 60, 6, 0.71, 24, 200, 4.9967, 0.71, false,
+      true, EQ_PASSIVE],
+    [1, 60, 12, 0.71, 24, 600, -3.9791, 1.4, false,
+      true, EQ_PASSIVE],
+    [1, 100, 24, 0.71, 24, 300, 4.7905, 2, false,
+      true, EQ_PASSIVE],
+    [1, 60, -9, 0.71, 24, 500, -5.878, 2, false,
+      true, EQ_PASSIVE],
+    [2, 10000, 6, 0.71, 24, 4000, 4.1044, 0.71, false,
+      true, EQ_PASSIVE],
+    [2, 10000, -26, 0.71, 24, 8000, -15.2657, 0.71, false,
+      true, EQ_PASSIVE],
+    [1, 200, 12, 0.71, 24, 200, 4.8594, 0.71, false,
+      true, EQ_FEEDBACK],
+    [1, 200, -4, 0.71, 24, 90, -3.2833, 0.71, false,
+      true, EQ_FEEDBACK],
+    [2, 2000, 9, 0.71, 24, 5000, 6.9876, 0.71, false,
+      true, EQ_FEEDBACK],
+    [2, 2000, -15, 0.71, 24, 1500, -2.9806, 0.71, false,
+      true, EQ_FEEDBACK],
+    [1, 60, 10, 0.71, 24, 40, 10.9086, 0.71, false,
+      true, EQ_CONSOLE],
+    [1, 60, 10, 0.71, 24, 640, -1.4461, 0.71, false,
+      true, EQ_CONSOLE],
+    [1, 150, -6, 0.71, 24, 300, -3.4137, 0.71, false,
+      true, EQ_CONSOLE],
+    [1, 500, 24, 0.71, 24, 900, 11.3523, 0.71, false,
+      true, EQ_CONSOLE],
+    [2, 12000, 15, 0.71, 24, 8000, 12.8194, 0.71, false,
+      true, EQ_CONSOLE],
+    [2, 12000, 15, 0.71, 24, 600, -1.4904, 0.71, false,
+      true, EQ_CONSOLE],
+    [2, 3000, -26, 0.71, 24, 2500, -17.9393, 0.71, false,
+      true, EQ_CONSOLE],
+    [0, 4800, 9, 0.71, 24, 3000, 7.2292, 0.71, false,
+      true, EQ_CONSOLE],
+    [0, 1000, -16, 0.71, 24, 1500, -13.2414, 0.71, false,
+      true, EQ_CONSOLE],
+    [0, 200, 24, 0.71, 24, 300, 20.0337, 0.71, false,
+      true, EQ_CONSOLE]
   ]
 
   cases.forEach(([
-    shape, hz, gain, q, slope, at, db, bend, flat, steep
+    shape, hz, gain, q, slope, at, db, bend, flat, steep, curve
   ]) => assert.true(
     Math.abs(eqDb(eqBand({
-      shape, hz, gain, q, slope, bend, flat, steep
+      shape, hz, gain, q, slope, bend, flat, steep, curve
     }), at) - db) < 0.001,
     `shape ${shape} at ${at}`
   ))
   assert.is(eqDb(eqBand({ on: false, gain: 12 }), 1000), 0)
   assert.is(eqDb(eqBand({ shape: 8 }), 500), 0)
+})
+
+test('a console\'s low shelf leans on the high one as the engine has it', (
+  assert
+) => {
+  // The figures are a_consoles_low_shelf_leans_as_the_page_draws_it's in
+  // kit/dsp/src/eq/old.rs.
+  const cases = [
+    [60, 10, 12000, 15, 800, -0.0260],
+    [60, 10, 12000, 15, 150, 6.5084],
+    [60, 0, 12000, 12, 1000, 1.7056],
+    [220, -8, 12000, 15, 700, 0.7285],
+    [220, 24, 5000, -20, 1500, 2.2361],
+    [35, -18, 3000, -6, 90, -5.7999],
+    [400, 6, 900, 9, 500, 1.1440],
+    [110, -30, 15000, 30, 2500, -0.9013]
+  ]
+  const low = { shape: 1, curve: EQ_CONSOLE }
+  const high = { shape: 2, curve: EQ_CONSOLE, hz: 9000, gain: 4 }
+  cases.forEach(([hz, gain, other, over, at, want]) => {
+    const [one, two] = eqLean([eqBand({ ...low, hz, gain }),
+      eqBand({ ...high, hz: other, gain: over })])
+    const got = eqDb(one, at)
+    assert.true(Math.abs(got - want) < 0.001, `${got}, not ${want}`)
+    assert.is(two.beside, undefined)
+  })
+
+  // Only on one part of the sound, both heard, and the first of each.
+  const leans = (...bands) => eqLean(bands.map(eqBand))
+    .map(({ beside }) => beside ? beside.hz : 0)
+  const sets = [
+    [[low, high], [9000, 0]],
+    [[high, low], [0, 9000]],
+    [[low, low, high, { ...high, hz: 5000 }], [9000, 0, 0, 0]],
+    [[{ ...low, place: 4 }, high], [0, 0]],
+    [[{ ...low, place: 4 }, { ...high, place: 4 }], [9000, 0]],
+    [[low, { ...high, on: false }], [0, 0]],
+    [[low, { ...high, bypass: true }], [0, 0]],
+    [[{ ...low, bypass: true }, high], [0, 0]],
+    [[low, { ...high, curve: EQ_FEEDBACK }], [0, 0]],
+    [[{ ...low, curve: EQ_FEEDBACK }, high], [0, 0]]
+  ]
+  sets.forEach(([bands, want]) => assert.deepEqual(leans(...bands), want))
+
+  // And so in what a plugin's settings are read as.
+  const set = Object.fromEntries([[1, 1, 60, 0], [3, 2, 9e3, 4]]
+    .flatMap(([n, shape, hz, gain]) =>
+      Object.entries({ on: 1, shape, hz, gain, curve: EQ_CONSOLE })
+        .map(([field, is]) => [`eq${n}_${field}`, is])))
+  assert.deepEqual(bandsIn((key) => set[key]).map(({ beside }) => beside),
+    [{ hz: 9e3, gain: 4 }, undefined])
 })
 
 test('a bell that narrows with its gain is as narrow as the engine has it', (
@@ -1935,6 +2027,27 @@ test('each shape shows the numbers it is set by', (assert) => {
   assert.false(eqCanFollow({ shape: 1, slope: 18, steep: true }))
   assert.true(eqCanFollow({ shape: 1, slope: 18 }))
   assert.false(eqCanFollow({ shape: 1, slope: 9 }))
+  // One of a circuit's says its own slope, and can follow whatever the
+  // setting for it is at. Only a passive low one has a width: its cut.
+  const circuits = [
+    [1, EQ_PASSIVE, ['hz', 'gain', 'bend']],
+    [2, EQ_PASSIVE, ['hz', 'gain']],
+    [1, EQ_FEEDBACK, ['hz', 'gain']],
+    [1, EQ_CONSOLE, ['hz', 'gain']],
+    [0, EQ_CONSOLE, ['hz', 'gain']],
+    [0, EQ_PASSIVE, ['hz', 'gain', 'q']],
+    [7, EQ_PASSIVE, ['hz', 'gain', 'slope']],
+    [1, 0, ['hz', 'gain', 'slope', 'bend']]
+  ]
+  circuits.forEach(([shape, curve, want]) => assert.deepEqual(
+    eqShows(shape, false, { bend: true, curve }), want))
+  assert.true(eqCanFollow({ shape: 1, slope: 30, steep: true, curve: 1 }))
+  assert.false(eqCanFollow({ shape: 7, slope: 30, steep: true, curve: 1 }))
+  // A console's low shelf is two filters, and its others one each.
+  assert.deepEqual([0, 1, 2].map((shape) =>
+    eqCanFollow({ shape, slope: 12, curve: EQ_CONSOLE })), [true, false, true])
+  assert.is(eqSays(eqBand({ shape: 1, gain: 3, curve: EQ_PASSIVE })),
+    '+3.0 dB, passive')
 })
 
 test('a cut is any slope to 96, a shelf 6 to 12, the rest 12', (assert) => {
@@ -2120,6 +2233,48 @@ test('a band made by a coil moves up and widens as its core fills', (assert) => 
   assert.true(TONES.coil.characters.length >= 4)
   TONES.coil.characters.forEach(({ values }) => assert.deepEqual(
     Object.keys(values).sort(), ['coil_drive', 'coil_iron', 'coil_size']))
+})
+
+// The cases and their levels are the coil's own test's, which runs
+// them (kit/dsp/src/inductor.rs): change one and change the other.
+test('a narrow lift catches a note over it and lets go lower down', (assert) => {
+  const near = (a, b, by = 0.1) => Math.abs(a - b) < by
+  ;[
+    [73.4, 12, 4, 100, 98, -21.4, -24.7],
+    [73.4, 12, 4, 100, 110, -17.5, -21.5],
+    [73.4, 18, 2.5, 100, 110, -17.4, -20.6],
+    [200, 9, 6, 100, 266, -13, -18],
+    [1000, 12, 4, 300, 1330, -8.4, -11.7]
+  ].forEach(([hz, gain, q, size, note, catches, letsGo]) => {
+    const coil = { drive: 0.7, size, iron: 0 }
+    const held = coilHold({ shape: 0, hz, gain, q }, coil, note)
+    assert.true(near(held.catches, catches), `${note}: ${held.catches}`)
+    assert.true(near(held.letsGo, letsGo), `${note}: ${held.letsGo}`)
+    assert.true(held.after > held.before + 0.4 * gain)
+  })
+})
+
+test('a band that holds nothing says so', (assert) => {
+  const bell = { shape: 0, hz: 73.4, gain: 12, q: 4 }
+  const coil = { drive: 0.7, size: 100, iron: 0 }
+  ;[
+    [{ ...bell, q: 1 }, coil, 98],
+    [{ ...bell, gain: -12 }, coil, 98],
+    [{ ...bell, gain: 0 }, coil, 98],
+    [bell, coil, 65],
+    [bell, { ...coil, drive: 0 }, 98]
+  ].forEach(([band, on, note]) =>
+    assert.is(coilHold(band, on, note), null, JSON.stringify([band, on])))
+})
+
+test('driving a coil harder moves both of its levels down alike', (assert) => {
+  const bell = { shape: 0, hz: 73.4, gain: 12, q: 4 }
+  const [soft, hard] = [0.5, 1].map((drive) =>
+    coilHold(bell, { drive, size: 100, iron: 0 }, 98))
+  // Twice the drive is four times the push.
+  const by = 20 * Math.log10(4)
+  assert.true(Math.abs(soft.catches - hard.catches - by) < 0.1)
+  assert.true(Math.abs(soft.letsGo - hard.letsGo - by) < 0.1)
 })
 
 test('a button over the picture stands where nothing is drawn', (assert) => {

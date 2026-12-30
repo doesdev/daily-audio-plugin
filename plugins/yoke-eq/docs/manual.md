@@ -20,6 +20,25 @@ The line is worked out from how full the core is, to show which way the bands ha
 
 Drag a dot across for its band's pitch and up for its gain; hold Shift for a tenth of the speed. A double-click on a dot puts its gain back to nothing.
 
+### Notes it holds
+
+![A band that holds notes](images/holds.png)
+
+Set a band narrow, lifting, on a core of nickel with some Drive, and it does something no plain equaliser does. A loud note a little above the band fills the core, which moves the band up towards the note, which fills the core more, until the band jumps onto it. As the note dies the band stays on it, lifting it more the quieter it gets, and then lets go all at once, a few dB under where it caught. A bass note rings on for longer than it was played, and then stops.
+
+The picture shows where: the peak leans over towards the notes it can hold, and the words above it name the lowest and the highest. A note there is lifted by as much as the top edge or as little as the bottom one, by whether it was louder a moment ago.
+
+![A note pointed at](images/holds-note.png)
+
+Point at one and the foot says how loud that note has to be to be caught, and how quiet to be let go. The levels are the peak of the note's own lowest tone, which in a bright note is a few dB under the note as a whole, and are for one note by itself: others sounding with it fill the core too, and move them. The picture shows only notes that full scale or less would catch.
+
+- **Drive**, or **Input**, moves both levels together: more, and quieter notes are caught.
+- **Width** and **Gain** set how far apart they are. Narrower and taller hold for longer.
+- **Iron** towards steel takes it away: what steel loses damps the band just as it would catch.
+- A wide band, or one that cuts, holds nothing.
+
+![The same in the light theme](images/holds-light.png)
+
 ### Setting things
 
 The sheet has four tabs: one for each band and one for the core. Drag a number to change it, hold Shift for fine, double-click it to type one, or double-click its line for the default. A pitch can be a note, `A4`. Typing `x2`, `/2`, `++3` or `--3` works from what is there.

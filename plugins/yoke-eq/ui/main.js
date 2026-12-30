@@ -6,14 +6,16 @@
 
 import {
   mount, glass, header, stage, levelled, meter, picture, sheet, groups,
-  value, control, menu, foot, normOf, coilBandDb, coilHardAt
+  value, control, menu, foot, normOf, coilBandDb, coilHardAt, coilHold, eqNote
 } from './kit/kit.js'
 import {
-  LOW_SHELF, HIGH_SHELF, acrossOf, hardWith, hzAt, nearest, stackWith
+  LOW_SHELF, HIGH_SHELF, acrossOf, hardWith, holdWith, hzAt, nearest, noteAt,
+  stackWith, stretches
 } from './yoke.js'
 
 const stackDb = stackWith(coilBandDb)
 const hardOf = hardWith(coilHardAt)
+const holdOf = holdWith(coilHold, coilBandDb)
 
 // The three bands: the start of each one's keys, and what it is
 // called.
@@ -41,6 +43,30 @@ const bandOf = (ui, key) => ({
 // A band that is off is not there: drawn, it does nothing.
 const heard = (band) => (band.on ? band : { ...band, gain: 0 })
 
+// What a note held at a pitch is caught and let go at, as things are
+// set, and the stretches of the picture where one is. It is worked out
+// again only when a setting it hangs on has moved, and not with the
+// sound.
+const holding = (ui) => {
+  let [was, held] = ['', []]
+  const settings = () => [
+    BANDS.map(([key]) => heard(bandOf(ui, key))),
+    {
+      drive: ui.p.coil_drive.plain / 100,
+      size: ui.p.coil_size.plain,
+      iron: ui.p.coil_iron.plain / 100
+    },
+    ui.p.gain_in.plain
+  ]
+  const at = (hz) => holdOf(...settings(), hz)
+  const all = () => {
+    const now = JSON.stringify(settings())
+    if (now !== was) [was, held] = [now, stretches(at)]
+    return held
+  }
+  return { at, all }
+}
+
 // Where a band's dot stands, in dB: at its gain, or for a shelf half
 // way up it, which is where a shelf is at its own pitch.
 const dotDb = (band) => {
@@ -53,7 +79,7 @@ const dotDb = (band) => {
 const frameOf = (width, height) =>
   ({ left: 0, right: width, top: 8, bottom: height - UNDER })
 
-const draw = (ui) => (pen) => {
+const draw = (ui, holds, pointed) => (pen) => {
   const { ctx, width, height } = pen
   const { left, right, top, bottom } = frameOf(width, height)
   const x = (hz) => left + acrossOf(hz) * (right - left)
@@ -86,6 +112,46 @@ const draw = (ui) => (pen) => {
   ctx.fillStyle = pen.soft
   ;[[100, '100 Hz'], [1000, '1 kHz'], [10000, '10 kHz']].forEach(([hz, said]) =>
     ctx.fillText(said, x(hz) + 4, bottom - 4))
+
+  // Where a loud note is held: the lift it is let go of at over the
+  // lift it is caught at, so the peak leans over towards the notes
+  // above it. A note there is on the top edge or the bottom one, by
+  // whether it was louder a moment ago.
+  const held = holds.all()
+  held.forEach((stretch) => {
+    const spots = (key) => stretch.map((one) =>
+      [left + one.across * (right - left), y(one[key])])
+    ctx.beginPath()
+    ;[...spots('to'), ...spots('from').reverse()].forEach(([px, py], i) =>
+      (i ? ctx.lineTo : ctx.moveTo).call(ctx, px, py))
+    ctx.closePath()
+    ctx.fillStyle = pen.line
+    ctx.fill()
+    ctx.strokeStyle = pen.soft
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    spots('to').forEach(([px, py], i) =>
+      (i ? ctx.lineTo : ctx.moveTo).call(ctx, px, py))
+    ctx.lineTo(...spots('from').at(-1))
+    ctx.stroke()
+  })
+  if (held.length) {
+    ctx.font = `500 12px ${font}`
+    ctx.fillStyle = pen.soft
+    const ends = held.map((stretch) => [stretch[0], stretch.at(-1)]
+      .map(({ across }) => eqNote(noteAt(hzAt(across)))).join(' to '))
+    ctx.fillText(`Holds a loud note, ${ends.join(' and ')}`, left, top + 12)
+  }
+  // The note pointed at, on both edges.
+  const pointedAt = pointed.hz && holds.at(pointed.hz)
+  if (pointedAt) {
+    ctx.fillStyle = pen.ink
+    ;[pointedAt.from, pointedAt.to].forEach((db) => {
+      ctx.beginPath()
+      ctx.arc(x(pointed.hz), y(db), 3, 0, Math.PI * 2)
+      ctx.fill()
+    })
+  }
 
   // The bands as they are set, dotted, once the core has moved them.
   if (moved) {
@@ -161,7 +227,8 @@ const draw = (ui) => (pen) => {
 // The picture as three controls: press a dot and it goes where the
 // pointer goes, across for its pitch and up for its gain. Shift is a
 // tenth of the speed. A double-click puts its gain back to nothing.
-const dragged = (ui) => (el) => {
+// Pointed at where a note is held, the foot says at what levels.
+const dragged = (ui, holds, pointed) => (el) => {
   const where = (event) => {
     const box = el.getBoundingClientRect()
     const scale = el.clientWidth / box.width
@@ -178,6 +245,23 @@ const dragged = (ui) => (el) => {
       ]
     })
     return nearest(spots, where(event))
+  }
+  const point = (event) => {
+    const { left, right } = frameOf(el.clientWidth, el.clientHeight)
+    const across = event && (where(event)[0] - left) / (right - left)
+    const hz = event ? noteAt(hzAt(across)) : null
+    if (hz === pointed.hz) return
+    const was = pointed.hz && holds.at(pointed.hz)
+    pointed.hz = hz
+    const hold = hz && holds.at(hz)
+    if (hold) {
+      const [catches, letsGo] = [hold.catches, hold.letsGo]
+        .map((db) => Math.round(db))
+      ui.hint(`${eqNote(hz)}, held by the ${BANDS[hold.band][1].toLowerCase()} band`,
+        `Caught once it is over ${catches} dB, and let go under ${letsGo} dB`)
+    }
+    if (was && !hold) ui.hint()
+    if (was || hold) ui.touch(ui.touched())
   }
   let held = null
   el.dataset.drag = 'true'
@@ -196,7 +280,7 @@ const dragged = (ui) => (el) => {
     ui.touch(hz.row.key)
   })
   el.addEventListener('pointermove', (event) => {
-    if (!held) return
+    if (!held) return point(event)
     const frame = frameOf(el.clientWidth, el.clientHeight)
     const [px, py] = where(event)
     const by = event.shiftKey ? 0.1 : 1
@@ -218,6 +302,7 @@ const dragged = (ui) => (el) => {
   }
   el.addEventListener('pointerup', stop)
   el.addEventListener('pointercancel', stop)
+  el.addEventListener('pointerleave', () => point(null))
   el.addEventListener('dblclick', (event) => {
     const n = under(event)
     if (n < 0) return
@@ -228,6 +313,34 @@ const dragged = (ui) => (el) => {
 }
 
 const PRESETS = [
+  {
+    name: 'Holds a bass note as it dies',
+    tags: ['Bass', 'Follows'],
+    values: {
+      coil_drive: 70,
+      coil_size: 100,
+      coil_iron: 0,
+      low_gain: 0,
+      mid_hz: 62,
+      mid_gain: 11,
+      mid_q: 4,
+      top_gain: 0
+    }
+  },
+  {
+    name: 'A snare that rings, then stops',
+    tags: ['Drums', 'Follows'],
+    values: {
+      coil_drive: 80,
+      coil_size: 200,
+      coil_iron: 0,
+      low_gain: 0,
+      mid_hz: 150,
+      mid_gain: 9,
+      mid_q: 6,
+      top_gain: 0
+    }
+  },
   {
     name: 'A large steel choke',
     tags: ['Strong'],
@@ -263,17 +376,18 @@ const PRESETS = [
   }
 ]
 
-const yoke = (ui) => [
+const yoke = (ui, holds = holding(ui), pointed = { hz: null }) => [
   glass(
     header(ui, { note: 'Three bands on one core' }),
     stage(
       levelled(ui,
         meter(ui.m.input, { title: 'In' }),
         meter(ui.m.level, { title: 'Out' })),
-      dragged(ui)(picture(ui, draw(ui), {
+      dragged(ui, holds, pointed)(picture(ui, draw(ui, holds, pointed), {
         label: 'The three bands: dotted as they are set, and the line ' +
           'as the core they share has them now. Under them the core as ' +
-          'one bar, filled by what each band has put into it. Drag a ' +
+          'one bar, filled by what each band has put into it. Where a ' +
+          'narrow band holds a loud note, the peak leans over. Drag a ' +
           'dot across for its band\'s pitch and up for its gain'
       })))),
   sheet(

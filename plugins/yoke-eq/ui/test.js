@@ -4,12 +4,13 @@
 
 import test from 'mvt'
 import {
-  BELL, HIGH_SHELF, LOW_SHELF, acrossOf, hardWith, hzAt, nearest, stackWith
+  BELL, HIGH_SHELF, LOW_SHELF, acrossOf, hardWith, holdWith, hzAt, nearest,
+  noteAt, stackWith, stretches
 } from './yoke.js'
 // The kit's page, from where it is kept: a plugin's page is given it
 // beside its own files only when it is packed.
 import {
-  coilBandDb as bandDb, coilHardAt as hardAt
+  coilBandDb as bandDb, coilHardAt as hardAt, coilHold
 } from '../../../kit/ui/kit.js'
 
 const stackDb = stackWith(bandDb)
@@ -77,4 +78,53 @@ test('the dot nearest the pointer is found, within reach', (assert) => {
 
   assert.is(nearest(spots, [305, 84]), 1)
   assert.is(nearest(spots, [200, 60]), -1)
+})
+
+const holdOf = holdWith(coilHold, bandDb)
+const flat = { shape: BELL, hz: 3200, gain: 0, q: 1 }
+const low = { shape: LOW_SHELF, hz: 120, gain: 0, q: 1 }
+const ring = { shape: BELL, hz: 73.4, gain: 12, q: 4 }
+const nickel = { drive: 0.7, size: 100, iron: 0 }
+
+test('a band before it in the row brings both levels down by its lift', (assert) => {
+  const alone = holdOf([low, ring, flat], nickel, 0, 98)
+  const after = holdOf([{ ...low, gain: 4 }, ring, flat], nickel, 0, 98)
+  const lift = bandDb({ ...low, gain: 4 }, 98)
+
+  assert.true(near(alone.catches, -21.4, 0.1))
+  assert.true(near(alone.letsGo, -24.7, 0.1))
+  assert.true(near(alone.catches - after.catches, lift, 1e-9))
+  assert.true(near(alone.letsGo - after.letsGo, lift, 1e-9))
+  // One after it changes what is heard and not where it is caught.
+  const over = holdOf([low, ring, { ...flat, hz: 98, gain: 6 }], nickel, 0, 98)
+  assert.is(over.catches, alone.catches)
+  assert.true(near(over.to - alone.to, 6, 1e-9))
+})
+
+test('the input is pushed in before any of them', (assert) => {
+  const [at, pushed] = [0, 9].map((db) =>
+    holdOf([low, ring, flat], nickel, db, 98))
+
+  assert.true(near(at.catches - pushed.catches, 9, 1e-9))
+})
+
+test('what would take more than full scale to catch is not held', (assert) => {
+  assert.is(holdOf([low, ring, flat], { ...nickel, drive: 0.1 }, 0, 98), null)
+  assert.is(holdOf([low, { ...ring, gain: 0 }, flat], nickel, 0, 98), null)
+})
+
+test('the held pitches are one stretch from a little over the band up', (assert) => {
+  const held = (bands) =>
+    stretches((hz) => holdOf(bands, nickel, 0, hz))
+  const [stretch, ...more] = held([low, ring, flat])
+
+  assert.is(more.length, 0)
+  assert.true(hzAt(stretch[0].across) > ring.hz)
+  assert.true(stretch.every(({ from, to }) => to > from))
+  assert.deepEqual(held([low, { ...ring, q: 1 }, flat]), [])
+})
+
+test('a pitch is taken to the note nearest it', (assert) => {
+  assert.true(near(noteAt(100), 97.999, 0.001))
+  assert.true(near(noteAt(440), 440, 1e-9))
 })
