@@ -125,9 +125,13 @@ pub struct SlideRule {
     // The sound as it came, waiting as long as the oversampler is late.
     waiting: [Delay; 2],
     matcher: Match,
+    // The levels move in decibels, so that one turned up as far as the
+    // other is turned down leaves the sound as loud all the way.
     gain_in: Smooth,
     mix: Smooth,
     output: Smooth,
+    // Nothing has been played yet, so there is nothing to ease from.
+    fresh: bool,
     // None until they have been told.
     hands: Option<Hands>,
     until: usize,
@@ -277,9 +281,10 @@ impl Plugin for SlideRule {
             needs: [Need::new(rate); 2],
             waiting: std::array::from_fn(|_| Delay::new(1)),
             matcher: Match::new(rate),
-            gain_in: Smooth::new(1.0, EASE_MS, rate),
+            gain_in: Smooth::new(0.0, EASE_MS, rate),
             mix: Smooth::new(1.0, EASE_MS, rate),
-            output: Smooth::new(1.0, EASE_MS, rate),
+            output: Smooth::new(0.0, EASE_MS, rate),
+            fresh: true,
             hands: None,
             until: 0,
             held: [0.0; 3],
@@ -306,7 +311,6 @@ impl Plugin for SlideRule {
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
-        let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
         self.boards = std::array::from_fn(|_| {
             Box::new(Oversampled::new(
@@ -319,9 +323,10 @@ impl Plugin for SlideRule {
         let late = self.boards[0].delay();
         self.waiting = std::array::from_fn(|_| Delay::new(late + 1));
         self.matcher = Match::new(rate);
-        self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
-        self.mix = Smooth::new(at(MIX) / 100.0, EASE_MS, rate);
-        self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
+        for eased in [&mut self.gain_in, &mut self.mix, &mut self.output] {
+            *eased = Smooth::new(0.0, EASE_MS, rate);
+        }
+        self.fresh = true;
         (self.hands, self.until) = (None, 0);
         self.held = [0.0; 3];
     }
@@ -334,9 +339,14 @@ impl Plugin for SlideRule {
     }
 
     fn process(&mut self, block: &mut Block) {
-        let gain_in = db_to_gain(block.value(GAIN_IN));
+        let gain_in = block.value(GAIN_IN);
         let mix = block.value(MIX) / 100.0;
-        let output = db_to_gain(block.value(OUTPUT));
+        let output = block.value(OUTPUT);
+        if std::mem::take(&mut self.fresh) {
+            self.gain_in.snap(gain_in);
+            self.mix.snap(mix);
+            self.output.snap(output);
+        }
         let matching = block.choice(MATCH) == 1;
         let quality = quality(
             block.choice(OVERSAMPLING),
@@ -368,7 +378,8 @@ impl Plugin for SlideRule {
                 self.until = WIRES;
             }
             self.until -= 1;
-            let (gain_in, output) = (self.gain_in.next(gain_in), self.output.next(output));
+            let gain_in = db_to_gain(self.gain_in.next(gain_in));
+            let output = db_to_gain(self.output.next(output));
             let mix = self.mix.next(mix);
             let (mut came, mut made) = (0.0, 0.0);
             let mut outs = [0.0f32; 2];

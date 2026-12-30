@@ -6,7 +6,7 @@ use kit::{Param, Plugin, Runner};
 use kit_test::signals;
 use slide_rule::values::{self, Slides};
 use slide_rule::{
-    CORE, FULL_FOOT, FULL_HIGH, FULL_LOW, GAIN_IN, HIGH, HIGH_AT, LOW, LOW_AT, MATCH, MIX,
+    CORE, FULL_FOOT, FULL_HIGH, FULL_LOW, GAIN_IN, HIGH, HIGH_AT, LOW, LOW_AT, MATCH, MIX, OUTPUT,
     SlideRule,
 };
 
@@ -281,4 +281,60 @@ fn a_lopsided_sound_driven_hard_leaves_nothing_standing() {
             (CORE, core),
         ]);
     }
+}
+
+#[test]
+fn turning_the_input_up_and_the_output_down_as_far_never_swells() {
+    // From the first sample a song plays, and when a preset does it
+    // half way through: what is given to one is always taken by the
+    // other. With the slides in the middle that is all there is.
+    let note = signals::sine(RATE, 1.0, 1000.0, 0.1);
+    let far = [(GAIN_IN, 21.0), (OUTPUT, -21.0)];
+    let opened = both(&mut with(&far), &note);
+    let mut runner = with(&[]);
+    let mut turned = both(&mut runner, &note);
+    for (at, plain) in far {
+        runner.params[at] = SlideRule::PARAMS[at].normalized(plain);
+    }
+    turned.extend(both(&mut runner, &note));
+    for (sound, how) in [(opened, "opened"), (turned, "turned")] {
+        let most = sound.iter().fold(0.0f32, |most, x| most.max(x.abs()));
+        assert!(most < 0.102, "{how}: {most}");
+    }
+}
+
+#[test]
+fn full_cores_add_harmonics_and_no_hiss() {
+    // The high pair on nickel, driven far past where it gives way, on a
+    // sound with no hiss in it: whatever stands between the harmonics
+    // was made here. What hiss is heard at these settings was in the
+    // sound that came, and is lifted with everything else up there.
+    let settings = and(
+        slides(0.0, 0, 12.0, 0),
+        &[(CORE, NICKEL), (GAIN_IN, 21.0), (OUTPUT, -21.0)],
+    );
+    let note: Vec<f32> = signals::sine(RATE, 2.0, 220.0, 0.2)
+        .iter()
+        .zip(signals::sine(RATE, 2.0, 660.0, 0.05))
+        .map(|(a, b)| a + b)
+        .collect();
+    let out = &both(&mut with(&settings), &note)[48_000..];
+    let level = |hz: f64| {
+        let n = out.len() as f64;
+        let (mut re, mut im) = (0.0, 0.0);
+        for (i, x) in out.iter().enumerate() {
+            let turn = std::f64::consts::TAU * i as f64 / n;
+            // Blackman's, so that a harmonic is not heard beside itself.
+            let window = 0.42 - 0.5 * turn.cos() + 0.08 * (2.0 * turn).cos();
+            let (sin, cos) = (turn * hz).sin_cos();
+            re += *x as f64 * window * cos;
+            im += *x as f64 * window * sin;
+        }
+        db(re.hypot(im) * 2.0 / (0.42 * n))
+    };
+    assert!(level(1100.0) > -90.0, "the cores bend: {}", level(1100.0));
+    let between = (4..80)
+        .map(|k| level(220.0 * k as f64 + 110.0))
+        .fold(f64::MIN, f64::max);
+    assert!(between < -120.0, "{between}");
 }
