@@ -1,5 +1,9 @@
 # Kit EQ: what changed
 
+## 0.14.0 (2026-12-30)
+
+- With **Parts of the sound** drawing the sound as two (Settings, Look), you can see what came in as well: the dash across each column is how loud the middle, or the left, was before the equaliser.
+
 ## 0.13.0 (2026-12-30)
 
 - Match the tone of a song on your computer without playing it. Drop the file anywhere on the window, or press **A file** under **Match tone**. All of it is read in a few seconds, so you only have to play your own sound. The tone is kept for next time, with the file's name. The file itself is not.
