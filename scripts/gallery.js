@@ -313,6 +313,12 @@ export const EQ_PARAMS = [
       ['Off', 'On'], 'The threshold falls 3 dB an octave'),
     short: 'Highs sooner'
   })),
+  ...Array.from({ length: 8 }, (_, n) => ({
+    ...list(1370 + n, `eq${n + 1}_stands_key`,
+      `Band ${n + 1} stands out by the key`,
+      ['Off', 'On'], 'Goes by the sidechain'),
+    short: 'Key'
+  })),
   list(1330, 'auto_gain', 'Auto gain', ['Off', 'On'],
     'Turns the sound by as much as the bands make it louder or quieter, ' +
     'worked out from the bands as they are set'),

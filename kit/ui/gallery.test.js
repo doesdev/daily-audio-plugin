@@ -6780,15 +6780,37 @@ test('a band can go by what stands out in it, and says how late', async (assert)
     assert.false(await shown(tab, 'Highs sooner'))
     await click(tab, pill)
     assert.is(await text(tab, '.kit-eq-phase'), 'Linear, 185 ms')
-    // It hears itself and is linear already, and goes by what is loud.
+    // It is linear already, and goes by what is loud. A key is a choice
+    // of its own there: one saved with the other on goes by itself.
     assert.false(await shown(tab, 'Linear'))
-    assert.false(await shown(tab, 'Key'))
+    await STEPS.set(tab, ['eq2_keyed', 1])
+    const key = `[...document.querySelectorAll('.kit-eq-foot .kit-option')]
+      .filter((el) => el.textContent === 'Key' && el.checkVisibility())
+      .map((el) => el.getAttribute('aria-pressed'))`
+    assert.deepEqual(await tab.evaluate(key), ['false'])
+    await click(tab, {
+      sel: '.kit-eq-foot [data-away="false"] .kit-option', text: 'Key'
+    })
+    assert.deepEqual(await tab.evaluate(key), ['true'])
+    assert.is(await eqValue(tab, 'eq2_stands_key'), 1)
+    // The help has only what the switches leave it, and is cut nowhere.
+    await tab.evaluate('document.activeElement.blur()')
+    await STEPS.away(tab)
+    await settle(tab)
+    assert.true(await tab.evaluate(`(() => {
+      const line = document.querySelector('.kit-foot > .kit-hint')
+      return line.scrollHeight <= line.clientHeight + 1
+    })()`))
+    await STEPS.set(tab, ['eq2_stands_key', 0])
+    await STEPS.set(tab, ['eq2_keyed', 0])
     assert.deepEqual(await eqTitles(tab),
       ['Threshold', 'Range', 'Reach', 'Attack', 'Release', 'Spread'])
     // Its threshold is the same at every pitch until it is asked to lean.
     assert.is(await eqValue(tab, 'eq2_lean'), 0)
     await click(tab, { ...pill, text: 'Highs sooner' })
+    await tab.evaluate('document.activeElement.blur()')
     await STEPS.away(tab)
+    await settle(tab)
     assert.is(await eqValue(tab, 'eq2_lean'), 1)
     assert.deepEqual(await tab.evaluate(spills), [])
     assert.deepEqual(await tab.evaluate(crowded), [])

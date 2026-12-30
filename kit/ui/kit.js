@@ -5172,6 +5172,7 @@ const HOW = 'Drag a number to change it. Shift for fine. Double-click it ' +
 const HOW_SHORT = 'Drag a number to change it. Shift for fine. ' +
   'Double-click to type one.'
 const HOW_LEAST = 'Drag a number. Double-click to type one.'
+const HOW_LAST = 'Drag a number.'
 
 export const foot = (ui, ...children) => {
   const what = h('b.kit-hint-what')
@@ -5183,7 +5184,7 @@ export const foot = (ui, ...children) => {
   // at the smallest size, and in fewer and fewer words where not, so
   // it never ends in an ellipsis.
   const rest = () => {
-    [HOW, HOW_SHORT, HOW_LEAST].some((how) => {
+    [HOW, HOW_SHORT, HOW_LEAST, HOW_LAST, ''].some((how) => {
       about.textContent = how
       fitText(line)
       return line.scrollHeight <= line.clientHeight + 1
@@ -5204,6 +5205,13 @@ export const foot = (ui, ...children) => {
   }
   requestAnimationFrame(fit)
   window.addEventListener('resize', fit)
+  // Switches come and go beside it, and it has what they leave.
+  let wide = 0
+  new window.ResizeObserver(() => {
+    if (line.clientWidth === wide) return
+    wide = line.clientWidth
+    fit()
+  }).observe(line)
   // And again once the house's typeface has come: it is fetched, and
   // words fitted in whatever stood in for it are not fitted in it.
   document.fonts?.ready.then(fit)
@@ -12660,14 +12668,16 @@ const eqRead = (ui, set, n) => {
     stands,
     range: at('range')?.plain ?? 0,
     bypass: at('bypass')?.plain === 1,
-    keyed: at('keyed')?.plain === 1 && !stands
+    // One that goes by what stands out has a choice of its own.
+    keyed: at(stands ? 'stands_key' : 'keyed')?.plain === 1
   }
 }
 
 // The settings of how a band follows the level.
 const LEVELS = [
   'threshold', 'range', 'reach', 'attack', 'release', 'below', 'relative',
-  'keyed', 'linear', 'stands', 'spread', 'lean'
+  'keyed', 'linear', 'stands', 'spread', 'lean',
+  'stands_key'
 ]
 const awaySays = (count) => (count > 1
   ? `Take these ${count} bands away`
@@ -14270,6 +14280,9 @@ export const equaliser = (ui, opts = {}) => {
   // all, shown with a band that listens to it.
   const keyFrom = opts.key ? senderPick(ui, 0, { routed: true, title: 'Key from' }) : null
   const keyFlag = opts.key ? flag(chosen('keyed'), { ui, title: 'Key' }) : null
+  const standsKeyFlag = opts.key && at(0, 'stands_key')
+    ? flag(chosen('stands_key'), { ui, title: 'Key' })
+    : null
   // Whether it goes by each pitch in it and turns those that stand out.
   const standsFlag = at(0, 'stands')
     ? flag(chosen('stands'), { ui, title: 'Stands out' })
@@ -14280,7 +14293,7 @@ export const equaliser = (ui, opts = {}) => {
   const footLevel = h('span.kit-eq-foot-level', {},
     standsFlag, leanFlag,
     canMove ? flag(chosen('relative'), { ui, title: 'Whole sound' }) : null,
-    linearFlag, keyFlag, keyFrom)
+    linearFlag, keyFlag, standsKeyFlag, keyFrom)
   const follow = canMove
     ? flag(chosen('follows'), { ui, title: 'Follows level' })
     : h('span')
@@ -14398,14 +14411,14 @@ export const equaliser = (ui, opts = {}) => {
     wayButtons.forEach(([name, button]) =>
       button.setAttribute('aria-pressed', String(name === how)))
     footLevel.hidden = view !== 'level'
-    // What stands out is heard in the band itself, and is done in frames
-    // that are linear already.
+    // What stands out is done in frames that are linear already.
     const stands = Boolean(band?.stands)
     if (linearFlag) {
       linearFlag.hidden = stands || ui.p.eq_phase.plain !== 1
     }
     if (leanFlag) leanFlag.hidden = !stands
     if (keyFlag) keyFlag.dataset.away = String(stands)
+    if (standsKeyFlag) standsKeyFlag.dataset.away = String(!stands)
     if (keyFrom) keyFrom.dataset.away = String(!band?.keyed)
     follow.hidden = !canFollow
     tellLevel()
@@ -14415,7 +14428,7 @@ export const equaliser = (ui, opts = {}) => {
   // (the host, undo, a preset) is shown too.
   const WATCHED = [
     'on', 'shape', 'hz', 'place', 'follows', 'bypass', 'wall', 'straight',
-    'slope', 'stands', 'keyed'
+    'slope', 'stands', 'keyed', 'stands_key'
   ]
   store.on((state, prev) => {
     if (state.values === prev.values) return

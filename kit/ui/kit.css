@@ -3891,7 +3891,7 @@ div.kit-others {
   font-size: calc(var(--num) * 0.54);
   white-space: nowrap;
 }
-/* A band that goes by what stands out in it hears itself, and no key. */
+/* A band that goes by what stands out in it has a key switch of its own. */
 .kit-eq-foot-level > [data-away='true'] { display: none; }
 /* What a wall or a straight line comes to, beside its switch. */
 .kit-eq-comes { color: var(--soft); white-space: nowrap; }

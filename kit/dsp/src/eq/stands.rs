@@ -10,7 +10,7 @@
 //! That is what makes it late, and only while a plugin has such a band.
 
 use super::{EQ_GAIN, EqBand, MOST_EQ_BANDS, Place, analog_db};
-use crate::{Length, Spectra, TwoLengths};
+use crate::{Frames, Length, Spectra, TwoLengths};
 
 // The two lengths, in ms, and where they part, in Hz: at 48 kHz a bin is
 // 12 Hz wide under it and 47 over, a third of a semitone and as much at
@@ -33,6 +33,9 @@ const LEAST_DB: f32 = 0.05;
 // And the least that what is round it is, in bins.
 const LEAST_ROUND: usize = 8;
 const SILENT: f64 = 1e-14;
+// A pitch with less of the sound than this in a length is left to the
+// other.
+const LEAST_SHARE: f64 = 0.02;
 // From a natural logarithm of a power to dB, and three times one.
 const IN_DB: f64 = 10.0 / std::f64::consts::LN_10;
 const THREE_DB: f64 = 4.771_212_547;
@@ -52,6 +55,13 @@ struct Asks {
     again: bool,
 }
 
+impl Asks {
+    // 1 for one that goes by the key.
+    fn keyed(&self) -> usize {
+        self.band.dynamic.is_some_and(|set| set.keyed) as usize
+    }
+}
+
 // How many pitches of a moved band are worked out for each sample: the
 // whole of one in some 7 ms, and nothing any buffer notices.
 const A_SAMPLE: usize = 2;
@@ -66,6 +76,52 @@ fn up_the_line(hz: f64) -> f32 {
     (3.0 * hz.max(1.0).log2()) as f32
 }
 
+// The key, taken apart as the sound is and beside it: its frames end where
+// the sound's do and are of the same moment, so a band that goes by it
+// turns the sound as the key sounds. Whole in both lengths, since only its
+// levels are read. Nothing is worked out while no band asks.
+struct Overheard {
+    // It waits as long as the sound does to get to each length.
+    ring: [Vec<f32>; 2],
+    at: usize,
+    waits: [usize; 2],
+    lanes: [Frames; 2],
+    on: bool,
+}
+
+impl Overheard {
+    fn new(two: &TwoLengths) -> Self {
+        let waits = [Length::Long, Length::Short].map(|length| two.waits(length));
+        let size = (waits[0].max(waits[1]) + 1).next_power_of_two();
+        Self {
+            ring: std::array::from_fn(|_| vec![0.0; size]),
+            at: 0,
+            waits,
+            lanes: [Length::Long, Length::Short]
+                .map(|length| Frames::listening_to_two(two.frames(length).size())),
+            on: false,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.ring.iter_mut().for_each(|ring| ring.fill(0.0));
+        self.lanes.iter_mut().for_each(Frames::reset);
+        self.at = 0;
+    }
+
+    #[inline]
+    fn next(&mut self, key: (f32, f32), on: bool, mut heard: impl FnMut(usize, Spectra)) {
+        let mask = self.ring[0].len() - 1;
+        (self.ring[0][self.at], self.ring[1][self.at]) = key;
+        for (n, frames) in self.lanes.iter_mut().enumerate() {
+            let from = (self.at + self.ring[0].len() - self.waits[n]) & mask;
+            let (left, right) = (self.ring[0][from], self.ring[1][from]);
+            frames.listen_to_two(left, right, on, |spectra| heard(n, spectra));
+        }
+        self.at = (self.at + 1) & mask;
+    }
+}
+
 // One length of frame, and what each band has done in it.
 struct Lane {
     // The bins that are this lane's to look at, from the bottom.
@@ -77,6 +133,12 @@ struct Lane {
     // What makes the power in three bins come to a tone's own, in dB, with what
     // the parting of the two lengths took from it put back.
     scale: Vec<f64>,
+    // The same for the key, which was not parted, and the lowest and one
+    // past the highest bin that the sound has anything in here.
+    whole: Vec<f64>,
+    has: (usize, usize),
+    // The key's spectra, left and then right, for the frame in hand.
+    key: [Vec<f64>; 4],
     // From one frame to the next, in ms.
     step_ms: f64,
     // How far each band has turned each bin, 0 to 1, and by how many dB
@@ -135,17 +197,27 @@ impl Lane {
                 (from, far(ROUND).max(k + LEAST_ROUND).min(bins - 1) + 1)
             })
             .collect();
-        let scale = (0..bins)
-            .map(|k| {
-                let share = two.share(length, k as f64 * wide).abs().max(0.25);
-                10.0 * (8.0 / (size as f64 * size as f64 * share * share)).log10()
-            })
+        let shares: Vec<f64> = (0..bins)
+            .map(|k| two.share(length, k as f64 * wide).abs())
             .collect();
+        let whole_scale = 10.0 * (8.0 / (size as f64 * size as f64)).log10();
+        let scale = shares
+            .iter()
+            .map(|share| whole_scale - 20.0 * share.max(0.25).log10())
+            .collect();
+        let has = |share: &f64| *share > LEAST_SHARE;
+        let has = (
+            shares.iter().position(has).unwrap_or(0),
+            shares.iter().rposition(has).map_or(bins, |k| k + 1),
+        );
         Self {
             bins,
             wide,
             round,
             scale,
+            whole: vec![whole_scale; bins],
+            has,
+            key: std::array::from_fn(|_| vec![0.0; bins]),
             step_ms: 1000.0 * two.frames(length).step() as f64 / rate,
             depth: vec![0.0; bins * MOST_EQ_BANDS],
             range: vec![0.0; bins * MOST_EQ_BANDS],
@@ -210,19 +282,34 @@ impl Lane {
         depth[last..].fill(0.0);
     }
 
-    fn change(&mut self, asks: &[Asks; MOST_EQ_BANDS], whole: f64, spectra: Spectra) {
+    // Keeps the key's spectra until the sound's of the same moment come,
+    // which is on the same sample.
+    fn overhear(&mut self, spectra: Spectra) {
+        let ((ar, ai), (br, bi)) = (spectra.first, spectra.second);
+        for (kept, came) in self.key.iter_mut().zip([ar, ai, br, bi]) {
+            kept.copy_from_slice(&came[..self.bins]);
+        }
+    }
+
+    // `whole` is how loud the sound is as a whole, and then the key.
+    fn change(&mut self, asks: &[Asks; MOST_EQ_BANDS], whole: [f64; 2], spectra: Spectra) {
         let ((ar, ai), (br, bi)) = (spectra.first, spectra.second);
         self.turns.iter_mut().for_each(|t| t.fill(0.0));
         let mut used = [false; 5];
         for (p, place) in PLACES.into_iter().enumerate() {
-            let on = |ask: &Asks| ask.on && ask.band.place == place;
-            if !asks.iter().any(on) {
-                continue;
-            }
-            used[p] = true;
-            self.measure(place, (ar, ai), (br, bi));
-            for (n, ask) in asks.iter().enumerate().filter(|(_, ask)| on(ask)) {
-                self.band(n, p, &ask.band, whole);
+            for (keyed, whole) in whole.into_iter().enumerate() {
+                let on = |ask: &Asks| ask.on && ask.band.place == place && ask.keyed() == keyed;
+                if !asks.iter().any(on) {
+                    continue;
+                }
+                used[p] = true;
+                match keyed {
+                    0 => self.measure(place, (ar, ai), (br, bi)),
+                    _ => self.measure_key(place),
+                }
+                for (n, ask) in asks.iter().enumerate().filter(|(_, ask)| on(ask)) {
+                    self.band(n, p, &ask.band, whole);
+                }
             }
         }
         if used.contains(&true) {
@@ -257,6 +344,27 @@ impl Lane {
             };
             self.sums[k + 1] = self.sums[k] + self.power[k].max(SILENT).ln();
         }
+        self.weigh();
+    }
+
+    // The same of the key, whole where the sound was parted: a pitch the
+    // sound has nothing of in this length is not looked at.
+    fn measure_key(&mut self, place: Place) {
+        let key = std::mem::take(&mut self.key);
+        let scale = std::mem::take(&mut self.scale);
+        self.scale = std::mem::take(&mut self.whole);
+        let [ar, ai, br, bi] = &key;
+        self.measure(place, (ar, ai), (br, bi));
+        self.whole = std::mem::replace(&mut self.scale, scale);
+        self.key = key;
+        let (from, to) = self.has;
+        for k in (0..from).chain(to..self.bins) {
+            (self.level[k], self.out[k]) = (NOTHING, 0.0);
+        }
+    }
+
+    // How loud each bin is and how far it stands out, from its powers.
+    fn weigh(&mut self) {
         for k in 0..self.bins {
             let near = k.saturating_sub(1)..(k + 2).min(self.bins);
             let here = self.power[near].iter().sum::<f64>().max(SILENT).ln();
@@ -349,8 +457,10 @@ pub struct EqStands {
     two: TwoLengths,
     long: Lane,
     short: Lane,
+    key: Overheard,
     asks: Box<[Asks; MOST_EQ_BANDS]>,
-    whole: f64,
+    // How loud the sound is as a whole, and the key.
+    whole: [f64; 2],
     quick: f64,
     // Whether any band has moved and is still being worked out.
     moving: bool,
@@ -363,6 +473,7 @@ impl EqStands {
         Self {
             long: Lane::new(rate as f64, &two, Length::Long),
             short: Lane::new(rate as f64, &two, Length::Short),
+            key: Overheard::new(&two),
             two,
             asks: Box::new(
                 [Asks {
@@ -372,7 +483,7 @@ impl EqStands {
                     again: false,
                 }; MOST_EQ_BANDS],
             ),
-            whole: 0.0,
+            whole: [0.0; 2],
             quick: 1.0 - (-1000.0 / (WHOLE_MS * rate as f64)).exp(),
             moving: false,
         }
@@ -386,7 +497,8 @@ impl EqStands {
 
     pub fn reset(&mut self) {
         self.two.reset();
-        self.whole = 0.0;
+        self.key.reset();
+        self.whole = [0.0; 2];
         for lane in [&mut self.long, &mut self.short] {
             lane.depth.fill(0.0);
             lane.moved = [0.0; MOST_EQ_BANDS];
@@ -482,19 +594,53 @@ impl EqStands {
 
     #[inline]
     pub fn next(&mut self, left: f32, right: f32) -> (f32, f32) {
+        self.next_keyed(left, right, 0.0, 0.0)
+    }
+
+    /// The same with a key, the sound that bands set to `keyed` go by in
+    /// place of this one.
+    #[inline]
+    pub fn next_keyed(
+        &mut self,
+        left: f32,
+        right: f32,
+        key_left: f32,
+        key_right: f32,
+    ) -> (f32, f32) {
         if self.moving {
             self.work_out(A_SAMPLE);
         }
-        let power = (left * left).max(right * right) as f64;
-        self.whole += (power - self.whole) * self.quick;
-        let whole = 10.0 * (2.0 * self.whole).max(SILENT).log10();
+        for (whole, (l, r)) in self
+            .whole
+            .iter_mut()
+            .zip([(left, right), (key_left, key_right)])
+        {
+            let power = (l * l).max(r * r) as f64;
+            *whole += (power - *whole) * self.quick;
+        }
+        let whole = self
+            .whole
+            .map(|whole| 10.0 * (2.0 * whole).max(SILENT).log10());
         let Self {
             two,
+            key,
             long,
             short,
             asks,
             ..
         } = self;
+        let keyed = asks.iter().any(|ask| ask.on && ask.keyed() == 1);
+        // What was heard when one last asked is long over.
+        if keyed && !std::mem::replace(&mut key.on, keyed) {
+            for lane in [&mut *long, &mut *short] {
+                lane.key.iter_mut().for_each(|part| part.fill(0.0));
+            }
+        }
+        key.on = keyed;
+        key.next((key_left, key_right), keyed, |n, spectra| match n {
+            0 => long.overhear(spectra),
+            _ => short.overhear(spectra),
+        });
         let (left, right) = two.next(left, right, &mut |length, spectra| match length {
             Length::Long => long.change(asks, whole, spectra),
             Length::Short => short.change(asks, whole, spectra),
@@ -667,6 +813,100 @@ mod tests {
                     assert!(off.abs() < 0.8, "{hz}, {spread}, {k}: {is:?}");
                 }
             }
+        }
+    }
+
+    // What comes out with a key beside it.
+    fn keyed_through(bands: &[EqBand], sound: &[f32], key: &[f32]) -> Vec<f32> {
+        let mut stands = EqStands::new(RATE);
+        for (n, band) in bands.iter().enumerate() {
+            stands.set(n, band);
+        }
+        stands.settle();
+        let late = stands.latency();
+        let padded = |x: &[f32]| {
+            x.iter()
+                .copied()
+                .chain(std::iter::repeat_n(0.0, late))
+                .collect::<Vec<_>>()
+        };
+        let out: Vec<f32> = padded(sound)
+            .iter()
+            .zip(padded(key))
+            .map(|(x, k)| stands.next_keyed(*x, *x, k, k).0)
+            .collect();
+        out[late..].to_vec()
+    }
+
+    #[test]
+    fn a_band_can_turn_the_sound_where_the_key_stands_out() {
+        // A chord in the key, and noise in the sound that has none of it:
+        // the noise goes down at the chord's pitches, under the border and
+        // over it, and is left between them. Without one it is all left.
+        let sound: Vec<f32> = noise(192_000).map(|x| x * 0.1).collect();
+        let notes = [300.0f32, 900.0, 3000.0];
+        let mut chord = vec![0.0f32; sound.len()];
+        for hz in notes {
+            let one = tone(hz, 0.1, sound.len());
+            chord.iter_mut().zip(one).for_each(|(a, b)| *a += b);
+        }
+        let quiet = vec![0.0f32; sound.len()];
+        let mut band = EqBand {
+            q: 0.1,
+            ..bell(1000.0)
+        };
+        if let Some(set) = &mut band.dynamic {
+            set.keyed = true;
+        }
+        let took = |key: &[f32], hz: f32| {
+            let out = keyed_through(&[band], &sound, key);
+            // Noise is measured over a bin or so of the frame, by many
+            // pitches close together.
+            let near = |x: &[f32]| {
+                (-4..=4)
+                    .map(|n| 10f32.powf(at(x, hz + n as f32) / 10.0))
+                    .sum::<f32>()
+                    .log10()
+                    * 10.0
+            };
+            near(&out) - near(&sound)
+        };
+        for hz in notes {
+            let (with, without) = (took(&chord, hz), took(&quiet, hz));
+            println!("EQ stands out by the key, {hz} Hz: {with:.1} dB, {without:.2} in silence");
+            assert!(with < -6.0, "{hz}: {with}");
+            assert!(without.abs() < 0.05, "{hz}: {without}");
+        }
+        for hz in [550.0, 1700.0] {
+            let with = took(&chord, hz);
+            assert!(with.abs() < 0.3, "between, {hz}: {with}");
+        }
+        // And what the sound itself has is no business of such a band.
+        let out = keyed_through(&[band], &chord, &quiet);
+        assert!((at(&out, 900.0) - at(&chord, 900.0)).abs() < 0.05);
+    }
+
+    #[test]
+    fn a_key_that_is_the_sound_turns_it_as_if_there_were_none() {
+        let sound: Vec<f32> = tone(700.0, 0.2, 96_000)
+            .iter()
+            .zip(tone(2500.0, 0.2, 96_000))
+            .zip(noise(96_000))
+            .map(|((a, b), n)| a + b + 0.01 * n)
+            .collect();
+        let mut band = EqBand {
+            q: 0.1,
+            ..bell(1300.0)
+        };
+        let (alone, _) = through(&[band], &sound);
+        if let Some(set) = &mut band.dynamic {
+            set.keyed = true;
+        }
+        let keyed = keyed_through(&[band], &sound, &sound);
+        for hz in [700.0, 2500.0] {
+            let (a, b) = (at(&alone, hz), at(&keyed, hz));
+            println!("EQ stands out, {hz} Hz by itself {a:.2} dB, by itself as a key {b:.2}");
+            assert!((a - b).abs() < 0.2, "{hz}: {a} and {b}");
         }
     }
 
@@ -920,33 +1160,39 @@ mod tests {
             return;
         }
         let sound: Vec<f32> = noise(480_000).map(|x| x * 0.3).collect();
-        let wide = |hz: f32, spread: f32| {
+        let wide = |hz: f32, spread: f32, keyed: bool| {
             let mut band = bell(hz);
             if let Some(set) = &mut band.dynamic {
-                set.spread = spread;
+                (set.spread, set.keyed) = (spread, keyed);
             }
             band
         };
-        for (count, moves, spread) in [
-            (1, false, 0.0),
-            (1, false, 1.0),
-            (4, false, 0.0),
-            (24, false, 0.0),
-            (24, false, 1.0),
-            (4, true, 0.0),
-            (4, true, 1.0),
+        for (count, moves, spread, keyed) in [
+            (1, false, 0.0, false),
+            (1, false, 0.0, true),
+            (1, false, 1.0, false),
+            (4, false, 0.0, false),
+            (24, false, 0.0, false),
+            (24, false, 1.0, false),
+            (24, false, 1.0, true),
+            (4, true, 0.0, false),
+            (4, true, 1.0, false),
         ] {
             let mut stands = EqStands::new(RATE);
-            (0..count).for_each(|n| stands.set(n, &wide(100.0 * (n + 1) as f32, spread)));
+            (0..count).for_each(|n| stands.set(n, &wide(100.0 * (n + 1) as f32, spread, keyed)));
             stands.settle();
             let (mut each, mut sum) = (Vec::new(), 0.0);
             for (i, block) in sound.chunks(64).enumerate() {
                 let began = std::time::Instant::now();
                 if moves {
-                    (0..count)
-                        .for_each(|n| stands.set(n, &wide(100.0 * n as f32 + i as f32, spread)));
+                    (0..count).for_each(|n| {
+                        stands.set(n, &wide(100.0 * n as f32 + i as f32, spread, keyed))
+                    });
                 }
-                sum += block.iter().map(|x| stands.next(*x, -*x).0).sum::<f32>();
+                sum += block
+                    .iter()
+                    .map(|x| stands.next_keyed(*x, -*x, *x, *x).0)
+                    .sum::<f32>();
                 each.push(began.elapsed().as_secs_f64());
             }
             // The longest but the worst thousandth, which is the machine's.
@@ -955,7 +1201,7 @@ mod tests {
             let worst = each[each.len() * 999 / 1000];
             let percent = |of: f64, seconds: f64| 100.0 * of / seconds;
             println!(
-                "EQ stands out, {count} bands, moved {moves}, spread {spread}: {:.2}% of a core, a block of 64 {:.0}% of its time at most ({sum:.1})",
+                "EQ stands out, {count} bands, moved {moves}, spread {spread}, by the key {keyed}: {:.2}% of a core, a block of 64 {:.0}% of its time at most ({sum:.1})",
                 percent(all, sound.len() as f64 / RATE as f64),
                 percent(worst, 64.0 / RATE as f64)
             );
@@ -991,6 +1237,7 @@ mod tests {
                             set.relative = roll(0.0, 1.0) > 0.5;
                             set.spread = roll(-0.5, 2.0).max(0.0);
                             set.lean = roll(0.0, 1.0) > 0.5;
+                            set.keyed = roll(0.0, 1.0) > 0.5;
                         }
                         stands.set(n, &band);
                     }

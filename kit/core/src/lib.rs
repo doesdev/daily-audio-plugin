@@ -57,7 +57,7 @@ pub use eq::{
     EQ_SHAPES, EQ_SLOPE, EQ_SLOPES, EQ_THRESHOLD, EqSet, KEY_BAND_SETTINGS, KEY_BANDS, KEY_IDS,
     KEY_ROWS, KEY_SIDE, eq_ahead, eq_band, eq_bands, eq_latency_ms, eq_lean, eq_leans, eq_length,
     eq_linear, eq_linears, eq_mores, eq_moved, eq_moves, eq_phase, eq_render, eq_spread,
-    eq_spreads, eq_stand, eq_stands, joined,
+    eq_spreads, eq_stand, eq_stand_key, eq_stand_keys, eq_stands, joined,
 };
 pub use everywhere::Rule;
 pub use home::Home;

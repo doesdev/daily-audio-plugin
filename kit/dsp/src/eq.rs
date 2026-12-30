@@ -209,8 +209,7 @@ pub struct EqDynamic {
     /// Turns only the pitches in it that stand out from what is round
     /// them, each by its own level, and leaves the rest as it is.
     /// `EqStands` does that, after `Eq`, which plays such a band as it is
-    /// set. It hears itself, whatever `keyed` says, and what is loud,
-    /// whatever `below` says.
+    /// set. It goes by what is loud, whatever `below` says.
     pub stands: bool,
     /// How far the turn of one that stands out reaches either side of it,
     /// in octaves: it is half as deep that far off, and a quarter twice as

@@ -5,6 +5,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 ## 2026-12-30
 
 - **A band that follows the level is given one the other way in a press:** the plus beside **Moves when**, in every equaliser whose bands follow the level. There is nothing for a plugin to do.
+- **The help at the foot of an editor is not cut short** when switches appear beside it: at rest it says what fits in what they leave it.
+- **A band that turns what stands out can go by a key:** `EqStands::next_keyed`, for bands whose `EqDynamic::keyed` is on, which such a band did not heed before. `kit::eq_stand_key` and `eq_stand_keys` are the setting, one of its own so that nothing saved with both on changes. A plugin gives the key as late as the sound is when it gets there. `Frames::listening_to_two` reads two sounds and puts nothing back. Kit EQ has it.
 - **A band that turns what stands out can have a threshold that leans with pitch:** `EqDynamic::lean`, 3 dB an octave from the band's own pitch, with `kit::eq_lean` and `eq_leans` for the setting (**Highs sooner**), which the page shows with Stands out where a plugin has it. Off to begin with. Kit EQ has it.
 - **What goes into an equaliser is seen when the sound is drawn as two parts:** of the first part, as the dash across each column. There is nothing for a plugin to do.
 - **Match tone takes a file:** a sound dropped on the window of an equaliser that is the whole plugin, or chosen with **A file**, is read from end to end as what to sound like. There is nothing for a plugin to do. `pitchReader` and `heardWhole` in `tone.js` read any sound the page has by the rule the plugin reads what plays.
