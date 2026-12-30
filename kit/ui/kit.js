@@ -2582,16 +2582,17 @@ const makeSession = (store) => {
   const apart = () => {
     const other = kept[slot === 'A' ? 'B' : 'A']
     if (!other) return []
-    return [
+    const all = [...others].filter((one) => other.more.has(one) &&
+      !sameData(other.more.get(one), one.now()))
+    const batch = [
       ...differences(other.values, store.get().values).map(([index, after]) =>
         ({ index, before: other.values[index], after })),
-      ...[...others]
-        .filter((one) => other.more.has(one) &&
-          !sameData(other.more.get(one), one.now()))
-        .map((one) => ({
-          before: other.more.get(one), after: one.now(), put: one.put
-        }))
+      ...all.map((one) => ({
+        before: other.more.get(one), after: one.now(), put: one.put
+      }))
     ]
+    const only = all.length === batch.length && all.every((one) => one.along)
+    return only ? [] : batch
   }
   return {
     resume,
@@ -2636,7 +2637,8 @@ const makeSession = (store) => {
     },
     // Has A and B keep something more: `now()` says what it is and
     // `put` brings it back. With a `key` of its own it is kept, with
-    // its steps, while no page is open: it must be plain data.
+    // its steps, while no page is open: it must be plain data. One
+    // that only goes `along` with the rest is no difference by itself.
     also: (one) => { others.add(one); return () => others.delete(one) },
     undo: () => {
       rest()
@@ -2652,17 +2654,20 @@ const makeSession = (store) => {
     put,
     // Every setting to `to` as one step, but for the locked ones, and
     // with them whatever `more` changes, each as `record` is given it.
-    apply: (to, more = []) => {
+    // `along`, once all that is done, gives what else belongs to the
+    // step, which is none if nothing but that has changed.
+    apply: (to, more = [], along = () => []) => {
       rest()
       const moves = presetMoves(store.get().values, to, [...locked])
       moves.forEach(([index, , after]) => put(index, after))
       more.forEach((one) => one.put(one.after))
-      history = recorded(history, {
-        batch: [
-          ...moves.map(([index, before, after]) => ({ index, before, after })),
-          ...more
-        ]
-      })
+      const batch = [
+        ...moves.map(([index, before, after]) => ({ index, before, after })),
+        ...more
+      ]
+      const besides = along()
+      history = recorded(history,
+        { batch: batch.length ? [...batch, ...besides] : [] })
       ended = 0
       tell()
     },
@@ -5517,6 +5522,28 @@ const makePresets = (store, session, plugin, factory) => {
       tell()
     }
   })
+  // What was renamed since a step was made, to what it is called now.
+  const renamed = new Map()
+  const calledNow = (name) =>
+    renamed.has(name) ? calledNow(renamed.get(name)) : name
+  // What the settings go by is a part of the step that loaded it, and
+  // A and B each have their own.
+  const goesBy = {
+    key: 'preset',
+    along: true,
+    now: () => ({ at, loaded, mark }),
+    put: (was) => {
+      const name = calledNow(was.at)
+      const isThere = was.loaded || list().some((p) => p.name === name)
+      at = isThere ? name : 'Init'
+      loaded = was.loaded
+      mark = was.mark
+      named = true
+      noted()
+      tell()
+    }
+  }
+  session.also(goesBy)
   const keepOwn = () => {
     try { window.localStorage.setItem(key, JSON.stringify(own)) } catch {}
   }
@@ -5574,10 +5601,13 @@ const makePresets = (store, session, plugin, factory) => {
   }
   // `preset` as it is now all here, in one step to undo.
   const settle = (preset, more = []) => {
-    session.apply(placed(preset.values), more)
-    at = preset.name
-    loaded = ['Songs', 'Pasted'].includes(preset.by) ? preset : null
-    mark = more.length ? carried?.() : null
+    session.apply(placed(preset.values), more, () => {
+      const before = goesBy.now()
+      at = preset.name
+      loaded = ['Songs', 'Pasted'].includes(preset.by) ? preset : null
+      mark = more.length ? carried?.() ?? null : null
+      return [{ before, after: goesBy.now(), put: goesBy.put }]
+    })
     noted()
     tell()
   }
@@ -5657,7 +5687,7 @@ const makePresets = (store, session, plugin, factory) => {
     // The settings are no longer what the named preset holds.
     get changed () {
       if (before) return false
-      if (mark !== null && mark !== carried()) return true
+      if (mark !== null && carried && mark !== carried()) return true
       const preset = current()
       return !preset || differs(preset)
     },
@@ -5855,6 +5885,8 @@ const makePresets = (store, session, plugin, factory) => {
         keep(starsKey, ownStars)
       }
       if (at === name) at = to
+      renamed.set(name, to)
+      renamed.delete(to)
       noted()
       have(mine().map((p) => p.name === name ? { ...p, name: to } : p),
         [{ type: 'preset-rename', name, to }])

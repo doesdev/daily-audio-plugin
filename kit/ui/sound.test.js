@@ -464,11 +464,12 @@ test('the keys look closer too, and what they move is kept in sight',
   })
 
 // The window giving the page a file, as it does one the side asked for.
-const give = (tab, name, body) => tab.evaluate(`window.kit.receive({
+const given = (name, body) => `window.kit.receive({
   type: 'given',
   name: ${JSON.stringify(name)},
   at: URL.createObjectURL(new Blob([${body}]))
-})`)
+})`
+const give = (tab, name, body) => tab.evaluate(given(name, body))
 const folder = '.kit-sound-folder'
 const count = `${folder} button + small`
 
@@ -483,9 +484,10 @@ test('the next sound in its folder is a press away, and one step to undo',
       assert.deepEqual(await said(tab, 'step'), [4, 5])
       assert.is(await text(tab, count), '5 of 41')
 
-      // The one before it, which came first, is let go of.
-      await give(tab, 'Taps on a tin.wav', TONE)
-      await give(tab, 'Taps on a tray.wav', TONE)
+      // The one before it, which came first, is let go of. Both in one
+      // go: given apart, a slow machine has read the first by then.
+      const both = ['Taps on a tin.wav', 'Taps on a tray.wav']
+      await tab.evaluate(both.map((name) => given(name, TONE)).join('\n'))
       await until(tab, `${sounds}.some(({ take }) => take)`)
       const takes = await said(tab, 'take')
       assert.deepEqual(takes.map(({ name, again }) => [name, again]),
@@ -660,7 +662,8 @@ test('a preset of the plugin\'s own brings its sound, as one step',
       await STEPS.click(tab, ['.kit-done'])
       await STEPS.key(tab, ['z', { ctrl: true }])
       assert.deepEqual((await tab.evaluate(sounds)).at(-1), { use: null })
-      assert.is(await tab.evaluate(changed), 'true')
+      assert.is(await text(tab, '.kit-preset-at'), 'Init')
+      assert.is(await tab.evaluate(changed), 'false')
     })
   })
 
