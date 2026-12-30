@@ -2,6 +2,7 @@
 
 ## 0.14.0 (2026-12-30)
 
+- Hold what is loud and lift what is quiet at one pitch: press the plus beside **Moves when**, on the Level view of a band that follows the level. It puts a second band there that moves the other way on the other side of the same threshold, with numbers of its own. One undo takes it back.
 - With **Parts of the sound** drawing the sound as two (Settings, Look), you can see what came in as well: the dash across each column is how loud the middle, or the left, was before the equaliser.
 
 ## 0.13.0 (2026-12-30)

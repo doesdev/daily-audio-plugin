@@ -2,8 +2,8 @@
 //! else. Written before the code that keeps each promise.
 
 use kit::{
-    EQ_BAND_SETTINGS, EQ_BYPASS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_MORE, EQ_ON, EQ_Q,
-    EQ_RANGE, EQ_SHAPE, EQ_THRESHOLD, Param, Plugin, Runner, Scope,
+    EQ_BAND_SETTINGS, EQ_BELOW, EQ_BYPASS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_MORE, EQ_ON,
+    EQ_Q, EQ_RANGE, EQ_SHAPE, EQ_THRESHOLD, Param, Plugin, Runner, Scope,
 };
 use kit_dsp::{Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
@@ -668,6 +668,42 @@ fn auto_gain_takes_back_at_once_what_the_bands_add() {
     let quiet = note_db(&settings, 20.0) - note_db(&without, 20.0);
     let high = note_db(&settings, 15_000.0) - note_db(&without, 15_000.0);
     assert!((quiet - high).abs() < 0.01 && high < -3.0, "{quiet} {high}");
+}
+
+#[test]
+fn two_bands_on_one_pitch_hold_what_is_loud_and_lift_what_is_quiet() {
+    // What a second band the other way makes of one: over -30 it takes
+    // 6 dB, under it adds 4, and at it neither has begun. As filters, and
+    // with both in linear phase.
+    let follows = |n: usize, below: f64, range: f64| {
+        band(
+            n,
+            &[
+                (EQ_HZ, 1000.0),
+                (EQ_FOLLOWS, 1.0),
+                (EQ_THRESHOLD, -30.0),
+                (EQ_BELOW, below),
+                (EQ_RANGE, range),
+            ],
+        )
+    };
+    let pair = [follows(0, 0.0, -6.0), follows(1, 1.0, 4.0)].concat();
+    let linear = vec![
+        (PHASE, 1.0),
+        (LENGTH, 1.0),
+        (LINEAR, 1.0),
+        (LINEAR + 1, 1.0),
+    ];
+    for more in [vec![], linear] {
+        let settings = [pair.clone(), more].concat();
+        for (level, want) in [(-6.0f32, -6.0f32), (-30.0, 0.0), (-54.0, 4.0)] {
+            let sound = signals::sine(RATE, 2.0, 1000.0, 10f32.powf(level / 20.0));
+            let out = both(&mut with(&settings), &sound);
+            let from = RATE as usize;
+            let by = db(rms(&out[from..]) / rms(&sound[from..]));
+            assert!((by - want).abs() < 0.15, "{level} dB: {by}, not {want}");
+        }
+    }
 }
 
 // A band over the middle that takes 12 dB from what stands out in it.
