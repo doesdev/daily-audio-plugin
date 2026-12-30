@@ -1524,6 +1524,14 @@ const isCut = (shape) => shape === LOW_CUT || shape === HIGH_CUT
 const isShelf = (shape) =>
   shape === LOW_SHELF || shape === HIGH_SHELF || shape === TILT
 
+// How narrow a bell is that narrows with its gain, by the Q it is set to:
+// as `EqBand::narrowing` in kit/dsp/src/eq.rs, which says why.
+export const eqNarrowed = (q, gain, range = 0) => {
+  const far = Math.max(Math.abs(gain),
+    Math.abs(clamp(gain + range, -30, 30)))
+  return clamp(q * ((far ** 2 + 2.4) / 38.4) ** 0.25, 0.1, 40)
+}
+
 // Whether a band can follow the level: it has a gain, and is not a tilt
 // in a straight line or a bell with a `flat` top, which are many filters
 // in a row.
@@ -3754,6 +3762,7 @@ export const ICONS = {
   wave: 'M3 10h4c1.500 0 2-5 3-5s2 10 3 10 1.500-5 3-5h1',
   // Levels under a line, and one over it: a threshold found.
   find: 'M3.5 9h13M6.5 16v-4M10 16V4M13.5 16v-3',
+  narrows: 'M3.5 15.5c5.500 0 4.500-11.500 6.500-11.500s1 11.500 6.500 11.500',
   match: 'M5 8h10M5 12h10',
   learn: 'M10 4.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M10 10l2.6-2.6',
   chosen: 'M5 10.5l3.2 3.2L15 7',
@@ -6204,7 +6213,9 @@ export const bandsIn = (at) => ['eq', 'pre', 'post'].flatMap((set) =>
       shape: at(`${key}shape`),
       hz: at(`${key}hz`),
       gain: at(`${key}gain`),
-      q: at(`${key}q`),
+      q: at(`${key}narrows`) === 1 && at(`${key}shape`) === BELL
+        ? eqNarrowed(at(`${key}q`), at(`${key}gain`))
+        : at(`${key}q`),
       slope: (at(`${key}slope`) + 1) * 6,
       ...(at(`${key}flat`) === 1 && at(`${key}shape`) === BELL
         ? { flat: true }
@@ -12669,6 +12680,7 @@ const eqRead = (ui, set, n) => {
   const [wall, straight, flatten] = ['wall', 'straight', 'flat']
     .map((field) => at(field)?.plain === 1)
   const flat = flatten && shape === BELL
+  const narrows = at('narrows')?.plain === 1 && shape === BELL
   // At 0.71 a shelf's bend is the one it always had, to the last digit.
   const bend = at('shelf')?.plain ?? EQ_FLAT
   const slope = wall && isCut(shape)
@@ -12683,7 +12695,10 @@ const eqRead = (ui, set, n) => {
     shape: plain('shape'),
     hz: plain('hz'),
     gain: plain('gain'),
-    q: plain('q'),
+    q: narrows
+      ? eqNarrowed(plain('q'), plain('gain'),
+        follows && !flat ? plain('range') : 0)
+      : plain('q'),
     slope,
     ...(Math.abs(bend - EQ_FLAT) > 0.005 ? { bend } : {}),
     ...(flat ? { flat } : {}),
@@ -12808,7 +12823,7 @@ export const equaliser = (ui, opts = {}) => {
     if (field === 'follows') return eqCanFollow(band)
     if (field === 'gain') return eqHasGain(band.shape)
     if (field === 'straight') return band.shape === TILT
-    if (field === 'flat') return band.shape === BELL
+    if (['flat', 'narrows'].includes(field)) return band.shape === BELL
     if (field === 'shelf') return isShelf(band.shape) && band.shape !== TILT
     const shown = eqShows(band.shape, band.slope === EQ_WALL)
     if (field === 'q') return shown.includes('q') || shown.includes('ring')
@@ -12905,6 +12920,7 @@ export const equaliser = (ui, opts = {}) => {
     ...(at(n, 'wall') ? { wall: 0 } : {}),
     ...(at(n, 'straight') ? { straight: 0, shelf: 0.71 } : {}),
     ...(at(n, 'flat') ? { flat: 0 } : {}),
+    ...(at(n, 'narrows') ? { narrows: 0 } : {}),
     ...fields
   })
   const add = (hz = 1000, db = 0) => {
@@ -12919,7 +12935,8 @@ export const equaliser = (ui, opts = {}) => {
     const n = eqFree(all())
     if (n < 0 || picked < 0) return
     const of = Object.fromEntries(
-      ['shape', 'hz', 'q', 'place', 'slope', 'shelf', 'follows', ...LEVELS]
+      ['shape', 'hz', 'q', 'place', 'slope', 'shelf', 'narrows', 'follows',
+        ...LEVELS]
         .filter((field) => at(picked, field))
         .map((field) => [field, at(picked, field).plain]))
     session.rest()
@@ -14225,6 +14242,32 @@ export const equaliser = (ui, opts = {}) => {
   // The pitch as a note as well, drawn beside the name of the number
   // (kit.css) and no part of that name.
   const pitched = made.hz.querySelector('.kit-title')
+  // Whether a bell narrows with its gain sits between the two it ties,
+  // with how narrow it has come to be.
+  const named = made.q.querySelector('.kit-title')
+  const narrower = at(0, 'narrows')
+    ? helped(h('button.kit-bands-open.kit-eq-narrows', {
+      type: 'button',
+      'aria-label': 'Narrows with gain',
+      onclick: () => {
+        const handle = chosen('narrows')
+        handle.set(handle.value > 0.5 ? 0 : 1)
+      }
+    }, icon('narrows')), 'Narrows with gain', 'Wide for a little gain and ' +
+      'narrow for a lot: as wide as it says at 6 dB, twice as wide near ' +
+      'nothing, 1.4 times as narrow at 12. Beside it is how narrow it is ' +
+      'now.')
+    : null
+  const narrowSaid = h('span.kit-eq-finds')
+  if (narrower) named.append(narrower, narrowSaid)
+  const showNarrow = (band) => {
+    if (!narrower) return
+    narrower.hidden = band?.shape !== BELL
+    const on = !narrower.hidden && at(picked, 'narrows').plain === 1
+    narrower.setAttribute('aria-pressed', String(on))
+    const says = on ? band.q.toFixed(2) : ''
+    if (narrowSaid.textContent !== says) narrowSaid.textContent = says
+  }
   // Over or under the threshold sits among the numbers, written as
   // large as they are, so the foot has room for what it says.
   const over = canMove
@@ -14386,6 +14429,7 @@ export const equaliser = (ui, opts = {}) => {
   }
   const showShape = () => {
     const band = picked >= 0 ? read(picked) : null
+    showNarrow(band)
     const says = band?.slope === EQ_WALL
       ? eqWallSays(band.hz, linearNow())
       : band?.slope === EQ_STRAIGHT
@@ -14495,7 +14539,7 @@ export const equaliser = (ui, opts = {}) => {
   // (the host, undo, a preset) is shown too.
   const WATCHED = [
     'on', 'shape', 'hz', 'place', 'follows', 'bypass', 'wall', 'straight',
-    'flat', 'slope', 'stands', 'keyed', 'stands_key'
+    'flat', 'narrows', 'slope', 'stands', 'keyed', 'stands_key'
   ]
   store.on((state, prev) => {
     if (state.values === prev.values) return

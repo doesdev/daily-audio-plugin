@@ -23,7 +23,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
-  EQ_STRAIGHT, EQ_WALL, alikeOf, clips, eqCurve, eqDb, eqLive, eqMoved,
+  EQ_STRAIGHT, EQ_WALL, alikeOf, clips, eqCurve, eqDb, eqLive, eqMoved, eqNarrowed,
   leansOf, plainOf, sidesOf
 } from '../kit/ui/kit.js'
 import { eachAlone } from './lib/browser.js'
@@ -402,7 +402,9 @@ export const soundAround = ({ params, meters, values, levels }, keyed) => {
         shape,
         hz: plain(`${key}hz`),
         gain: plain(`${key}gain`) + (stands ? 0 : moved),
-        q: plain(`${key}q`),
+        q: plain(`${key}narrows`) === 1 && shape === 0
+          ? eqNarrowed(plain(`${key}q`), plain(`${key}gain`))
+          : plain(`${key}q`),
         slope: plain(`${key}wall`) === 1 && [3, 4].includes(shape)
           ? EQ_WALL
           : plain(`${key}straight`) === 1 && shape === 7

@@ -5851,11 +5851,12 @@ test('as filters the phase panel dims what only linear phase uses', async (asser
     '.kit-eq-panel .kit-eq-group[data-off="true"] .kit-title')]
     .map((el) => el.textContent)`
   await onEq([['click', '.kit-eq-phase']], async (tab) => {
-    assert.deepEqual(await tab.evaluate(dimmed), [])
+    // No band goes by what stands out, linear or not.
+    assert.deepEqual(await tab.evaluate(dimmed), ['What stands out'])
     await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'As filters' })
     // What a render gets, and what playing does, count either way.
-    assert.deepEqual(await tab.evaluate(dimmed),
-      ['Length', 'Bands that follow the level', 'They hear ahead by'])
+    assert.deepEqual(await tab.evaluate(dimmed), ['Length',
+      'Bands that follow the level', 'They hear ahead by', 'What stands out'])
   })
 })
 
@@ -5866,14 +5867,15 @@ test('the phase pill says what linear phase costs and opens where it is chosen',
       `[...document.querySelectorAll('.kit-eq-panel .kit-title')]
         .map((el) => el.textContent)`),
     ['Phase', 'Length', 'Bands that follow the level', 'They hear ahead by',
-      'When playing', 'When rendering'])
+      'What stands out', 'When playing', 'When rendering'])
     // How many following bands are linear is said, not chosen, here:
     // each band says for itself.
-    const counted = '.kit-eq-group:nth-child(3) .kit-eq-note'
+    const third = '.kit-eq-column:first-child .kit-eq-group:nth-child(3)'
+    const counted = `${third} .kit-eq-note`
     assert.is(await text(tab, counted),
       'The one that does is linear. Each is set on its own Level view.')
     assert.is(await tab.evaluate(
-      'document.querySelectorAll(".kit-eq-group:nth-child(3) button").length'),
+      `document.querySelectorAll('${third} button').length`),
     0)
     await tab.evaluate(`(() => {
       const s = window.kit.store.get()
@@ -6858,6 +6860,35 @@ test('a bell can be flat on top, and then has a slope', async (assert) => {
     await STEPS.set(tab, ['eq1_shape', 5])
     assert.false(await seen(tab, 'Flat top'))
     assert.false(await has(tab, slope))
+  })
+})
+
+test('a bell can narrow with its gain, and says how narrow it is', async (assert) => {
+  const says = '.kit-eq-narrows + .kit-eq-finds'
+  const pressed = (tab) => tab.evaluate(
+    `document.querySelector('.kit-eq-narrows').ariaPressed`)
+  await onEq([], async (tab) => {
+    await STEPS.set(tab, ['eq1_shape', 0])
+    await STEPS.set(tab, ['eq1_q', 1])
+    await STEPS.set(tab, ['eq1_gain', 6])
+    assert.is(await pressed(tab), 'false')
+    await click(tab, '.kit-eq-narrows')
+    assert.is(await eqValue(tab, 'eq1_narrows'), 1)
+    assert.is(await pressed(tab), 'true')
+    assert.is(await text(tab, says), '1.00')
+    await STEPS.set(tab, ['eq1_gain', -12])
+    assert.is(await text(tab, says), '1.40')
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    // Another band is as it was, and one of another shape has none.
+    await click(tab, '.kit-eq-round[aria-label="The band after"]')
+    assert.is(await pressed(tab), 'false')
+    await click(tab, '.kit-eq-round[aria-label="The band before"]')
+    assert.is(await pressed(tab), 'true')
+    await STEPS.set(tab, ['eq1_shape', 5])
+    assert.false(await tab.evaluate(
+      'document.querySelector(".kit-eq-narrows").checkVisibility()'))
+    assert.is(await text(tab, says), '')
   })
 })
 

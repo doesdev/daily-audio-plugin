@@ -256,6 +256,11 @@ impl Default for EqDynamic {
 /// How many settings of a plugin one band is read from.
 pub const EQ_BAND_SETTINGS: usize = 17;
 
+// Where a bell that narrows with its gain is as wide as it says, in dB,
+// and what makes one that does nothing twice as wide.
+const NARROWS_AT: f32 = 6.0;
+const NARROWS_FROM: f32 = 2.4;
+
 impl EqBand {
     /// From a plugin's settings, each in its own terms as `at` gives
     /// them: `first` is the band's first, which is whether it is on,
@@ -365,6 +370,30 @@ impl EqBand {
             _ => self.slope,
         };
         Self { slope, ..self }
+    }
+
+    /// The band narrower the further it turns the sound, where it is a
+    /// bell: as wide as it says at 6 dB, twice as wide by the time it does
+    /// nothing, and 1.4 times as narrow at 12 dB, up or down. One that
+    /// follows the level is as wide as it is at the end it goes furthest
+    /// to, all the way there. A setting of its own, and it goes after
+    /// `flat`, since a flat one follows nothing.
+    pub fn narrowing(self, narrows: bool) -> Self {
+        if !narrows || self.shape != Shape::Bell {
+            return self;
+        }
+        let moves = self.dynamic.filter(|_| swings(&self));
+        let ends = [0.0, moves.map_or(0.0, |set| set.range_db)];
+        let far = ends.map(|by| (self.gain_db + by).clamp(-EQ_GAIN, EQ_GAIN).abs());
+        let far = far[0].max(far[1]);
+        // As the fourth root of its square and a little, so that nothing
+        // turns a corner as the gain goes by nought.
+        let power = |db: f32| db * db + NARROWS_FROM;
+        let times = (power(far) / power(NARROWS_AT)).sqrt().sqrt();
+        Self {
+            q: (self.q * times).clamp(EQ_Q.0, EQ_Q.1),
+            ..self
+        }
     }
 
     /// The band with a flat top where it is a bell, its sides as steep as
@@ -3419,6 +3448,48 @@ mod tests {
 
     fn flat(hz: f32, gain_db: f32, q: f32, slope: u32) -> EqBand {
         band(Shape::Bell, hz, gain_db, q, slope).flat(true)
+    }
+
+    #[test]
+    fn a_bell_can_narrow_with_its_gain() {
+        // The figures are the page's as well (`eqNarrowed` in
+        // kit/ui/test.js).
+        for (gain, range, want) in [
+            (0.0f32, None, 0.5f32),
+            (3.0, None, 0.7381),
+            (-6.0, None, 1.0),
+            (12.0, None, 1.3973),
+            (30.0, None, 2.2017),
+            // One that follows the level goes by where it goes furthest.
+            (0.0, Some(-12.0), 1.3973),
+            (6.0, Some(-6.0), 1.0),
+        ] {
+            let set = EqBand {
+                dynamic: range.map(|range_db| EqDynamic {
+                    range_db,
+                    ..EqDynamic::default()
+                }),
+                ..band(Shape::Bell, 1000.0, gain, 1.0, 12)
+            };
+            let got = set.narrowing(true);
+            assert!((got.q - want).abs() < 0.0005, "{gain} {range:?}: {}", got.q);
+            assert_eq!(EqBand { q: 1.0, ..got }, set);
+            assert_eq!(set.narrowing(false), set);
+        }
+        // A flat one does not follow, whatever it was set to.
+        let flat = EqBand {
+            dynamic: Some(EqDynamic {
+                range_db: -30.0,
+                ..EqDynamic::default()
+            }),
+            ..band(Shape::Bell, 1000.0, 6.0, 1.0, 12)
+        };
+        assert_eq!(flat.flat(true).narrowing(true).q, 1.0);
+        // Nothing to another shape, and no further than a width can go.
+        let shelf = band(Shape::HighShelf, 1000.0, 12.0, 0.71, 12);
+        assert_eq!(shelf.narrowing(true), shelf);
+        let most = band(Shape::Bell, 1000.0, 30.0, EQ_Q.1, 12);
+        assert_eq!(most.narrowing(true).q, EQ_Q.1);
     }
 
     #[test]

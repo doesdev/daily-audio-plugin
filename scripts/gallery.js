@@ -324,6 +324,11 @@ export const EQ_PARAMS = [
       ['Off', 'On'], 'A bell is level across its top'),
     short: 'Flat top'
   })),
+  ...Array.from({ length: 8 }, (_, n) => ({
+    ...list(1390 + n, `eq${n + 1}_narrows`, `Band ${n + 1} narrows with gain`,
+      ['Off', 'On'], 'A bell is wide for a little gain and narrow for a lot'),
+    short: 'Narrows'
+  })),
   list(1330, 'auto_gain', 'Auto gain', ['Off', 'On'],
     'Turns the sound by as much as the bands make it louder or quieter, ' +
     'worked out from the bands as they are set'),

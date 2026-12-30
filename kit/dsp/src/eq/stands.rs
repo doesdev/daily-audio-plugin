@@ -813,6 +813,8 @@ mod tests {
             let (_, late) = at_each(each, &[], &[]);
             let late = late as f32 / 48.0;
             assert!(late_ms.contains(&late), "{each:?} is {late} ms late");
+            let lower = EqStands::at(44_100.0, each).latency();
+            println!("EQ stands out, {each:?}: {late:.1} ms, at 44.1 kHz {lower} samples");
             for (hz, apart) in [220.0, 440.0, 1760.0].into_iter().zip(apart) {
                 let left = beside(each, hz, apart);
                 assert!(left > -1.5, "{each:?}, {apart} from {hz} Hz: {left} dB");

@@ -2557,6 +2557,8 @@ div.kit-others {
   color: var(--ink);
 }
 
+.kit-bands-open[hidden] { display: none; }
+
 .kit-bands-open::after {
   content: '';
   position: absolute;

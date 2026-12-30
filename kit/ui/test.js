@@ -24,7 +24,8 @@ import {
   EQ_STRAIGHT, EQ_WALL, eqCanFollow, eqMakeUp, eqWallSays, eqNew, eqOrder,
   eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
-  eqLinearSays, eqDot, eqClash, eqColumns, eqLines, eqNamesAt, eqParts, EQ_PLACES,
+  eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
+  eqParts, EQ_PLACES,
   eqGoes, eqInBox, eqKeys, eqNote, eqPeaks, eqShifted, noteHz, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
   choicesFor, themesFrom, lookFor, leftFrom
 } from './kit.js'
@@ -1755,6 +1756,25 @@ test('the curve drawn is the analog one the engine is fitted to', (assert) => {
   ))
   assert.is(eqDb(eqBand({ on: false, gain: 12 }), 1000), 0)
   assert.is(eqDb(eqBand({ shape: 8 }), 500), 0)
+})
+
+test('a bell that narrows with its gain is as narrow as the engine has it', (
+  assert
+) => {
+  // The figures are a_bell_can_narrow_with_its_gain's in kit/dsp/src/eq.rs.
+  const cases = [
+    [0, 0, 0.5],
+    [3, 0, 0.7381],
+    [-6, 0, 1],
+    [12, 0, 1.3973],
+    [30, 0, 2.2017],
+    [0, -12, 1.3973],
+    [6, -6, 1]
+  ]
+  cases.forEach(([gain, range, want]) => assert.true(
+    Math.abs(eqNarrowed(1, gain, range) - want) < 0.0005,
+    `${gain} dB and ${range}: ${eqNarrowed(1, gain, range)}`))
+  assert.is(eqNarrowed(40, 30), 40)
 })
 
 test('the gain that makes up for bands is the one the engine turns by', (assert) => {
