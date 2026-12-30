@@ -65,6 +65,8 @@ pub struct Frames {
     // what is heard is put back together.
     slice: usize,
     home: bool,
+    // Whether a second sound is listened to beside the first.
+    two: bool,
 }
 
 impl Frames {
@@ -80,6 +82,15 @@ impl Frames {
     /// slices. Allocates.
     pub fn listening(size: usize, halvings: usize) -> Self {
         Self::made(size, (SLICE >> halvings).max(1), false)
+    }
+
+    /// The same for two sounds, only to be read by `listen_to_two`.
+    /// Allocates.
+    pub fn listening_to_two(size: usize) -> Self {
+        Self {
+            two: true,
+            ..Self::made(size, SLICE, false)
+        }
     }
 
     fn made(size: usize, slice: usize, home: bool) -> Self {
@@ -100,6 +111,7 @@ impl Frames {
             began: None,
             slice,
             home,
+            two: false,
         }
     }
 
@@ -149,7 +161,7 @@ impl Frames {
             std::mem::take(&mut self.owed[0][place]),
             std::mem::take(&mut self.owed[1][place]),
         );
-        self.turn(change);
+        self.turn(true, change);
         out
     }
 
@@ -159,12 +171,30 @@ impl Frames {
     pub fn listen(&mut self, x: f32, change: impl FnOnce(Spectra)) {
         let place = self.at & (self.size - 1);
         self.came[0][place] = x;
-        self.turn(change);
+        self.turn(true, change);
+    }
+
+    /// One sample of each sound in, for frames made `listening_to_two`.
+    /// `change` is called as `next` calls it, on the same sample, or not
+    /// at all from the next frame on while not `on`: the sound is kept, so
+    /// the first frame once it is has all of its own.
+    #[inline]
+    pub fn listen_to_two(
+        &mut self,
+        first: f32,
+        second: f32,
+        on: bool,
+        change: impl FnOnce(Spectra),
+    ) {
+        let place = self.at & (self.size - 1);
+        self.came[0][place] = first;
+        self.came[1][place] = second;
+        self.turn(on, change);
     }
 
     // Counts the sample that came, and does what is due on it.
     #[inline]
-    fn turn(&mut self, change: impl FnOnce(Spectra)) {
+    fn turn(&mut self, on: bool, change: impl FnOnce(Spectra)) {
         let size = self.size;
         self.at += 1;
         // Rolled over well before it could not count on, by a whole
@@ -172,7 +202,7 @@ impl Frames {
         if self.at >= 4 * size && self.began.is_none() {
             self.at -= 2 * size;
         }
-        if self.at.is_multiple_of(self.step()) {
+        if on && self.at.is_multiple_of(self.step()) {
             self.began = Some(self.at);
         }
         if let Some(began) = self.began {
@@ -208,7 +238,7 @@ impl Frames {
             // The oldest first: its place in the ring is the next to be
             // written over, sixteen samples a slice, and a slice reads
             // far more than that.
-            0 if !self.home => {
+            0 if !self.home && !self.two => {
                 for i in of(size) {
                     let from = (end + i) & (size - 1);
                     self.re[i] = self.came[0][from] as f64 * self.root[i];

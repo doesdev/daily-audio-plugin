@@ -271,13 +271,19 @@ const LENGTHS: [&str; 5] = ["40 ms", "85 ms", "170 ms", "340 ms", "680 ms"];
 /// ms, by what `eq_ahead` is set to.
 pub const EQ_AHEAD_MS: [f32; 4] = [0.0, 5.0, 10.0, 20.0];
 const AHEAD: [&str; 4] = ["Nothing", "5 ms", "10 ms", "20 ms"];
-const PHASES: [&str; 2] = ["As filters", "Linear"];
+const PHASES: [&str; 3] = ["As filters", "Analog", "Linear"];
+/// Which of `eq_phase`'s ways has its phase an analog equaliser's
+/// (`kit_dsp::Eq::analog`), and which is linear.
+pub const EQ_ANALOG: usize = 1;
+pub const EQ_LINEAR_PHASE: usize = 2;
 const RENDERS: [&str; 2] = ["Best", "As playing"];
 
 /// The keys of the settings of the whole equaliser.
 pub const EQ_PHASE: &str = "eq_phase";
 pub const EQ_LENGTH: &str = "eq_length";
 pub const EQ_AHEAD: &str = "eq_ahead";
+pub const EQ_RESOLUTION: &str = "eq_resolution";
+pub const EQ_RESOLUTIONS: [&str; 3] = ["Quick", "Even", "Fine"];
 
 const fn names(set: EqSet, n: usize) -> &'static Names {
     match set {
@@ -630,10 +636,13 @@ macro_rules! stands_names {
             (concat!($set, $n, "_stands"), concat!($said, $n, " stands out")),
             (concat!($set, $n, "_spread"), concat!($said, $n, " spread")),
             (concat!($set, $n, "_lean"), concat!($said, $n, " highs sooner")),
+            (concat!($set, $n, "_stands_key"), concat!($said, $n, " stands out by the key")),
+            (concat!($set, $n, "_flat"), concat!($said, $n, " flat top")),
+            (concat!($set, $n, "_narrows"), concat!($said, $n, " narrows with gain")),
         ]),*]
     };
 }
-const STANDS: [[[(&str, &str); 3]; EQ_BANDS]; 3] = [
+const STANDS: [[[(&str, &str); 6]; EQ_BANDS]; 3] = [
     stands_names!(
         "eq",
         "Band ",
@@ -733,6 +742,93 @@ pub const fn eq_leans<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
     out
 }
 
+/// Whether band `n` (from 1), where it goes by what stands out, goes by
+/// what stands out in the plugin's sidechain, for a plugin that has
+/// `eq_stand` and a sidechain. What it says goes in
+/// `kit_dsp::EqDynamic::keyed` for as long as the band stands out. It is
+/// not the band's `EQ_KEYED`: a band could stand out before it could go by
+/// a key, and one saved with both on goes by itself.
+pub const fn eq_stand_key(set: EqSet, id: u32, n: usize) -> Param {
+    let (key, title) = STANDS[of_a_plugin(set)][n - 1][3];
+    toggle(id, key, title, group(set), false)
+        .part(band_of(set, n))
+        .short("Key")
+        .about("With Stands out, this band turns the pitches that stand out in the plugin's sidechain, whether or not they do in the sound itself")
+}
+
+/// One such setting for each of the first `N` bands, ids counting up from
+/// `first_id`.
+pub const fn eq_stand_keys<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N <= EQ_BANDS);
+    let mut out = [eq_stand_key(set, first_id, 1); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_stand_key(set, first_id + i as u32, i + 1);
+        i += 1;
+    }
+    out
+}
+
+/// Whether band `n` (from 1), where it is a bell, is level across its top,
+/// with sides as steep as its slope says. What it says is for
+/// `kit_dsp::EqBand::flat`, after `with`. Off to begin with.
+pub const fn eq_flat(set: EqSet, id: u32, n: usize) -> Param {
+    let (key, title) = STANDS[of_a_plugin(set)][n - 1][4];
+    toggle(id, key, title, group(set), false)
+        .part(band_of(set, n))
+        .short("Flat top")
+        .about("A bell is level across its top and falls away as fast as its Slope says, 12 to 48 dB an octave, as wide as it was. It does not follow the level")
+}
+
+/// One such setting for each of the first `N` bands, ids counting up from
+/// `first_id`.
+pub const fn eq_flats<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N <= EQ_BANDS);
+    let mut out = [eq_flat(set, first_id, 1); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_flat(set, first_id + i as u32, i + 1);
+        i += 1;
+    }
+    out
+}
+
+/// Whether band `n` (from 1), where it is a bell, is narrower the further
+/// it turns the sound. What it says is for `kit_dsp::EqBand::narrowing`,
+/// after `flat`. Off to begin with.
+pub const fn eq_narrow(set: EqSet, id: u32, n: usize) -> Param {
+    let (key, title) = STANDS[of_a_plugin(set)][n - 1][5];
+    toggle(id, key, title, group(set), false)
+        .part(band_of(set, n))
+        .short("Narrows")
+        .about("A bell is wide for a little gain and narrow for a lot: as wide as it says at 6 dB, twice as wide near nothing, 1.4 times as narrow at 12")
+}
+
+/// One such setting for each of the first `N` bands, ids counting up from
+/// `first_id`.
+pub const fn eq_narrows<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N <= EQ_BANDS);
+    let mut out = [eq_narrow(set, first_id, 1); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_narrow(set, first_id + i as u32, i + 1);
+        i += 1;
+    }
+    out
+}
+
+/// Whether an equaliser's shelves and tilts are as steep as their slopes
+/// say past 12 dB an octave. What it says is for `kit_dsp::EqBand::steep`,
+/// after `with`. It is one setting for them all, and off to begin with,
+/// because a shelf was held to 12 before there were steeper and one saved
+/// with more is to be as it was. The page switches it on where a person
+/// chooses such a slope, and sets what was held to the 12 it was.
+pub const fn eq_steep(id: u32) -> Param {
+    toggle(id, "eq_steep", "Steep shelves", "Equaliser", false)
+        .short("Steep")
+        .about("Shelves and tilts are as steep as their slopes say, to 96 dB an octave, and not held to 12. One steeper than 12 does not follow the level")
+}
+
 /// What a render to a file gets, for a plugin whose equaliser can be
 /// linear. Best makes every band that follows the level linear
 /// where the equaliser is, whatever each is set to: that costs time
@@ -774,12 +870,14 @@ pub const fn joined<const A: usize, const B: usize, const N: usize>(
     out
 }
 
-/// As filters or in linear phase. Linear, every pitch is equally
-/// late and the curve is exactly as drawn to the top, at the price
-/// of latency (`docs/eq.md`).
+/// As filters, with an analog equaliser's phase, or in linear phase.
+/// Linear, every pitch is equally late and the curve is exactly as drawn
+/// to the top, at the price of latency (`docs/eq.md`). Analog came between
+/// the two that were, so what a project or a host's automation has either
+/// end of the list is what it was.
 pub const fn eq_phase(id: u32) -> Param {
     list(id, EQ_PHASE, "Phase", "Equaliser", &PHASES, 0)
-        .about("As filters there is no latency. Linear, every pitch is equally late and the curve is exactly as drawn to the top")
+        .about("As filters there is no latency. Analog, the top is turned in time as well as in level as an analog equaliser would, 64 samples late. Linear, every pitch is equally late")
 }
 
 /// How long the linear phase equaliser is, which is what it is late
@@ -788,6 +886,15 @@ pub const fn eq_length(id: u32) -> Param {
     list(id, EQ_LENGTH, "Linear length", "Equaliser", &LENGTHS, 1)
         .short("Length")
         .about("How late linear phase is. Longer, and narrow bands are right further down")
+}
+
+/// How finely the bands that go by what stands out take the sound apart,
+/// for `kit_dsp::EqResolution::of`. What they make a plugin late by goes
+/// with it, so it belongs in the plugin's `latency_key` while one is on.
+pub const fn eq_resolution(id: u32) -> Param {
+    list(id, EQ_RESOLUTION, "Stands out resolution", "Equaliser", &EQ_RESOLUTIONS, 1)
+        .short("What stands out")
+        .about("How finely bands that turn what stands out take the sound apart. Fine tells close notes apart and is later. Quick is sooner and catches short low notes")
 }
 
 /// How far ahead of the sound a linear band that follows the level
@@ -799,10 +906,12 @@ pub const fn eq_ahead(id: u32) -> Param {
 }
 
 /// The latency of an equaliser by its two settings, each as a list's
-/// index: nothing as filters, the length in linear phase.
+/// index: nothing as filters, the length in linear phase. With an analog
+/// phase it is `kit_dsp::EQ_ANALOG_WAIT` samples, whatever the rate, which
+/// is not here.
 pub const fn eq_latency_ms(phase: usize, length: usize) -> u32 {
     match phase {
-        0 => 0,
+        0 | EQ_ANALOG => 0,
         _ => EQ_LENGTHS_MS[if length < 5 { length } else { 4 }],
     }
 }
@@ -815,12 +924,15 @@ mod tests {
 
     #[test]
     fn every_setting_of_a_band_is_with_its_band_in_a_hosts_list() {
-        let later: [Vec<Param>; 5] = [
+        let later: [Vec<Param>; 8] = [
             eq_linears::<8>(EqSet::Before, 500).to_vec(),
             eq_mores::<{ 8 * EQ_MORE }>(EqSet::Before, 520).to_vec(),
             eq_stands::<8>(EqSet::Before, 560).to_vec(),
             eq_spreads::<8>(EqSet::Before, 570).to_vec(),
             eq_leans::<8>(EqSet::Before, 580).to_vec(),
+            eq_stand_keys::<8>(EqSet::Before, 590).to_vec(),
+            eq_flats::<8>(EqSet::Before, 600).to_vec(),
+            eq_narrows::<8>(EqSet::Before, 610).to_vec(),
         ];
         let ours = eq_bands::<{ 8 * EQ_BAND_SETTINGS }>(EqSet::Before, 100);
         let ours = ours.into_iter().chain(later.into_iter().flatten());
@@ -982,6 +1094,23 @@ mod tests {
         assert_eq!((four[3].key, four[3].id), ("eq4_lean", 971));
         assert_eq!(four[1].title, "Band 2 highs sooner");
         assert!(four.iter().all(|p| p.default == 0.0));
+        // And whether it is the sidechain's that count, which they do not.
+        let four: [Param; 4] = eq_stand_keys(EqSet::Main, 992);
+        assert_eq!((four[3].key, four[3].id), ("eq4_stands_key", 995));
+        assert_eq!(four[1].title, "Band 2 stands out by the key");
+        assert!(four.iter().all(|p| p.default == 0.0));
+        // And whether a bell is flat on top, which none is.
+        let four: [Param; 4] = eq_flats(EqSet::Main, 1016);
+        assert_eq!((four[3].key, four[3].id), ("eq4_flat", 1019));
+        assert_eq!(four[1].title, "Band 2 flat top");
+        assert!(four.iter().all(|p| p.default == 0.0));
+        // And whether one narrows with its gain, which none does.
+        let four: [Param; 4] = eq_narrows(EqSet::Main, 1041);
+        assert_eq!((four[3].key, four[3].id), ("eq4_narrows", 1044));
+        assert_eq!(four[1].title, "Band 2 narrows with gain");
+        assert!(four.iter().all(|p| p.default == 0.0));
+        // And whether a shelf is as steep as it says, which none is.
+        assert_eq!(eq_steep(1065).default, 0.0);
     }
 
     #[test]
@@ -1008,7 +1137,12 @@ mod tests {
     #[test]
     fn linear_phase_is_late_by_its_length_and_filters_by_nothing() {
         assert_eq!(eq_latency_ms(0, 3), 0);
-        assert_eq!(eq_latency_ms(1, 1), 85);
-        assert_eq!(eq_latency_ms(1, 9), 680);
+        assert_eq!(eq_latency_ms(EQ_ANALOG, 3), 0);
+        assert_eq!(eq_latency_ms(EQ_LINEAR_PHASE, 1), 85);
+        assert_eq!(eq_latency_ms(EQ_LINEAR_PHASE, 9), 680);
+        // The ends of the list are what they were when it was of two.
+        assert_eq!(eq_phase(3).index(0.0), 0);
+        assert_eq!(eq_phase(3).index(1.0), EQ_LINEAR_PHASE);
+        assert_eq!(eq_phase(3).display(0.5), "Analog");
     }
 }

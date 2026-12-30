@@ -256,9 +256,10 @@ export const EQ_PARAMS = [
       ['Off', 'On'], 'A cut falls as steeply as can be'),
     short: 'Wall'
   })),
-  { ...list(400, 'eq_phase', 'Phase', ['As filters', 'Linear'],
-    'As filters there is no latency. Linear, every pitch is equally late ' +
-    'and the curve is exactly as drawn to the top'), default: 1 },
+  { ...list(400, 'eq_phase', 'Phase', ['As filters', 'Analog', 'Linear'],
+    'As filters there is no latency. Analog, the top is turned in time as ' +
+    'well as in level as an analog equaliser would, 64 samples late. ' +
+    'Linear, every pitch is equally late'), default: 1 },
   { ...list(401, 'eq_length', 'Linear length',
     ['40 ms', '85 ms', '170 ms', '340 ms', '680 ms'],
     'How late linear phase is. Longer, and narrow bands are right ' +
@@ -313,6 +314,27 @@ export const EQ_PARAMS = [
       ['Off', 'On'], 'The threshold falls 3 dB an octave'),
     short: 'Highs sooner'
   })),
+  ...Array.from({ length: 8 }, (_, n) => ({
+    ...list(1370 + n, `eq${n + 1}_stands_key`,
+      `Band ${n + 1} stands out by the key`,
+      ['Off', 'On'], 'Goes by the sidechain'),
+    short: 'Key'
+  })),
+  ...Array.from({ length: 8 }, (_, n) => ({
+    ...list(1380 + n, `eq${n + 1}_flat`, `Band ${n + 1} flat top`,
+      ['Off', 'On'], 'A bell is level across its top'),
+    short: 'Flat top'
+  })),
+  ...Array.from({ length: 8 }, (_, n) => ({
+    ...list(1390 + n, `eq${n + 1}_narrows`, `Band ${n + 1} narrows with gain`,
+      ['Off', 'On'], 'A bell is wide for a little gain and narrow for a lot'),
+    short: 'Narrows'
+  })),
+  {
+    ...list(1400, 'eq_steep', 'Steep shelves', ['Off', 'On'],
+      'Shelves are as steep as their slopes say'),
+    short: 'Steep'
+  },
   list(1330, 'auto_gain', 'Auto gain', ['Off', 'On'],
     'Turns the sound by as much as the bands make it louder or quieter, ' +
     'worked out from the bands as they are set'),
@@ -322,6 +344,11 @@ export const EQ_PARAMS = [
     'it is no later; as filters, at 44.1 and 48 kHz, the bands run at ' +
     'twice the rate, where their curves are truer at the top, 53 ' +
     'samples late'), default: 0 },
+  { ...list(405, 'eq_resolution', 'Stands out resolution',
+    ['Quick', 'Even', 'Fine'],
+    'How finely bands that turn what stands out take the sound apart. ' +
+    'Fine tells close notes apart and is later. Quick is sooner and ' +
+    'catches short low notes'), short: 'What stands out', default: 0.5 },
   { ...list(403, 'eq_ahead', 'Hears ahead',
     ['Nothing', '5 ms', '10 ms', '20 ms'],
     'How far ahead of the sound a linear band that follows the level ' +
@@ -968,6 +995,21 @@ export const SCENES = [
       ['away']
     ]
   })),
+  // A bell with a flat top, whose slope is steeper than it can have.
+  {
+    name: 'eq-flat',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['set', 'eq2_flat', 1],
+      ['set', 'eq2_slope', 15],
+      ['set', 'eq2_gain', -8],
+      ['set', 'eq2_q', 0.9],
+      ['click', '.kit-eq-round[aria-label="The band after"]'],
+      ['sound', 0.3, 0.13],
+      ['away']
+    ]
+  },
   // A cut that is a wall, a tilt in a straight line, and a shelf with a
   // width of its own, each with what is said of it.
   ...[['eq-wall', 1], ['eq-straight', 2], ['eq-shelf', 5]].map(([name, n]) => ({

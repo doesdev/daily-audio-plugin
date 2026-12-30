@@ -1057,30 +1057,33 @@ pub struct Reach {
     /// How far up its curve the sound reaches (`f32::INFINITY` for a
     /// curve with a corner in reach).
     pub up: f32,
-    /// The jumps it lately makes in the sound, each rounded off as
-    /// `Lag` rounds them: the root of the sum of their squares in a
-    /// second. Nought for a smooth curve.
-    pub jumps: f32,
-    /// The same of the corners it makes: the jumps in the sound's
-    /// slope, in full scales a second. Not rounded.
-    pub corners: f32,
-    /// Corners that `Lag` has rounded, as a coil makes them.
-    pub rounded: f32,
-    /// The bends it makes: the jumps in how fast the slope changes, in
-    /// full scales a second a second. Not rounded.
-    pub bends: f32,
+    // The jumps it lately makes in the sound, each rounded off as
+    // `Lag` rounds them: the sum of their squares in a second. Nought
+    // for a smooth curve. Kept squared, so that two bends are added
+    // every sample and a root is taken only when the rate is thought
+    // about.
+    pub(crate) jumps: f64,
+    // The same of the corners it makes: the jumps in the sound's
+    // slope, in full scales a second. Not rounded.
+    pub(crate) corners: f64,
+    // Corners that `Lag` has rounded, as a coil makes them.
+    pub(crate) rounded: f64,
+    // The bends it makes: the jumps in how fast the slope changes, in
+    // full scales a second a second. Not rounded.
+    pub(crate) bends: f64,
 }
 
 impl Reach {
     /// Two bends on one sound: the furthest either reaches, and the
     /// jumps, corners and bends of both.
+    #[inline]
     pub fn with(self, other: Self) -> Self {
         Self {
             up: self.up.max(other.up),
-            jumps: self.jumps.hypot(other.jumps),
-            corners: self.corners.hypot(other.corners),
-            rounded: self.rounded.hypot(other.rounded),
-            bends: self.bends.hypot(other.bends),
+            jumps: self.jumps + other.jumps,
+            corners: self.corners + other.corners,
+            rounded: self.rounded + other.rounded,
+            bends: self.bends + other.bends,
         }
     }
 }
@@ -1118,11 +1121,12 @@ fn folded(rate: f32, heard: f32, reach: &Reach) -> f32 {
     let near = PI * heard / rate;
     let hole = near.sin() / (PI - near);
     let sharp = 1.0 + 0.5 * near.sin() * near.sin();
-    let jumps = reach.jumps * hole.powi(3) * sharp / first * (2.0 * heard / 7.0).sqrt();
-    let corners = reach.corners / (first * first) * (2.0 * heard).sqrt();
-    let rounded =
-        reach.rounded * hole.powi(2) * sharp / (first * first) * (2.0 * heard / 5.0).sqrt();
-    let bends = reach.bends / (first * first * first) * (2.0 * heard).sqrt();
+    let jumps =
+        reach.jumps.sqrt() as f32 * hole.powi(3) * sharp / first * (2.0 * heard / 7.0).sqrt();
+    let corners = reach.corners.sqrt() as f32 / (first * first) * (2.0 * heard).sqrt();
+    let rounded = reach.rounded.sqrt() as f32 * hole.powi(2) * sharp / (first * first)
+        * (2.0 * heard / 5.0).sqrt();
+    let bends = reach.bends.sqrt() as f32 / (first * first * first) * (2.0 * heard).sqrt();
     jumps.hypot(corners).hypot(rounded.hypot(bends))
 }
 
@@ -2316,6 +2320,47 @@ mod tests {
         coil.set(&CoilBand::default(), &CoilShape::default());
         for reach in [core.reach(), coil.reach()] {
             assert!(reach.is_smooth(), "{reach:?}");
+        }
+    }
+
+    // Four bends that break the sound alike fold twice as loud as one,
+    // and are given the rate one breaking it twice as hard would be.
+    #[test]
+    fn bends_together_want_the_rate_of_one_that_breaks_as_hard_as_all_of_them() {
+        let made: [fn(f64) -> Reach; 4] = [
+            |jumps| Reach {
+                jumps,
+                ..Reach::from(0.2)
+            },
+            |corners| Reach {
+                corners,
+                ..Reach::from(0.2)
+            },
+            |rounded| Reach {
+                rounded,
+                ..Reach::from(0.2)
+            },
+            |bends| Reach {
+                bends,
+                ..Reach::from(0.2)
+            },
+        ];
+        for (kind, make) in made.into_iter().enumerate() {
+            let mut given = std::collections::BTreeSet::new();
+            for tens in -16..=32 {
+                let one = 10f64.powi(tens);
+                let four = (0..4)
+                    .map(|_| make(one))
+                    .fold(Reach::default(), Reach::with);
+                let hard = Need::wanted(RATE, make(4.0 * one), 440.0);
+                assert_eq!(Need::wanted(RATE, four, 440.0), hard, "{kind} at 1e{tens}");
+                given.insert(hard);
+            }
+            assert_eq!(
+                (given.first(), given.last()),
+                (Some(&0), Some(&MOST)),
+                "{kind}"
+            );
         }
     }
 

@@ -1,5 +1,22 @@
 # Kit EQ: what changed
 
+## 0.16.0 (2026-12-30)
+
+- **Analog**, a third way for the phase, under the pill at the top: every band turns each pitch in time as an analog equaliser would, as well as in level, up to 20 kHz. You hear it most in steep cuts and big moves near the top. It is 64 samples late, a millisecond or so, and your host is told. Your projects open as they were, as filters or linear.
+
+## 0.15.0 (2026-12-30)
+
+- Choose how finely bands that turn only what **Stands out** find it, under the phase pill at the top. **Fine** tells notes about half as far apart, for chords that hold, and is about 190 ms late. **Quick** is about 50 ms late and catches short low notes better. **Even** is what it was, and what your projects open with.
+- A bell can narrow with its gain, as on many a console: press the small bell beside **Width**. It is as wide as you set it at 6 dB, wider for less and narrower for more, and how narrow it is now is said beside it.
+- A band that turns only what **Stands out** can go by the sidechain: press **Key** on its Level view. Route a voice there and the band turns a guitar down at the notes the voice is on, only while it is on them. A project that had both **Stands out** and **Key** on sounds as it did, since this **Key** is a setting of its own and starts off.
+- **Flat top**, for a bell: it turns a whole stretch of pitches by the same and leaves what is past it alone, with sides from 12 to 48 dB an octave. Choose a bell and press it at the foot. Your width stays what it was. It does not follow the level.
+- Shelves and tilts go to 96 dB an octave: choose the **Slope** as you do for a cut. A steep one turns everything past its pitch by the same and leaves the rest alone. One steeper than 12 does not follow the level.
+- A shelf in a project from before, whose slope said more than 12 dB an octave and was 12 all the same, sounds as it did, and the foot now says it is held. Choose its slope again to have it that steep.
+- Bands that turn what **Stands out** take about half as much of your processor at their busiest with many of them on, so they are easier on small buffers. They sound the same.
+- With **Parts of the sound** drawing the sound as two, **Another track** and the sidechain are drawn as two as well: the middle as the line and the sides as dots, or the left and the right. The columns light where the two middles are about as loud, so you can see whether a wide part really stands in the way of a voice.
+- The help at the foot of the window is no longer cut short when a band's switches leave it little room.
+- A linked setting that you take aside and move on its own no longer now and then takes the others with it.
+
 ## 0.14.0 (2026-12-30)
 
 - Hold what is loud and lift what is quiet at one pitch: press the plus beside **Moves when**, on the Level view of a band that follows the level. It puts a second band there that moves the other way on the other side of the same threshold, with numbers of its own. One undo takes it back.

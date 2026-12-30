@@ -4,7 +4,7 @@
 
 Nothing, and it is not meant to be. Kit EQ is a piece of the kit given away on its own, as Kit Valve, Kit Iron, Kit Sides, Kit Meters and Kit Room are. Every Daily Audio Plugin that shapes tone by bands does it with `kit_dsp::Eq` (`docs/eq.md`); this is that equaliser with nothing before it and nothing after. The owner's decision of 3 December 2026 is that the kit's pieces that make sense alone are always free, and on 4 December the owner asked for an equaliser built to stand beside the best and given away. So the daily run's promise of novelty does not apply here, and this file says so rather than dressing an equaliser up as an invention.
 
-What it does that is worth saying plainly is in `docs/eq.md`, with the figures: curves fitted to keep their analog shape to the top of hearing with no latency, bands that follow the level and stay the band they would be if set there outright, and linear phase that fits a small buffer.
+What it does that is worth saying plainly is in `docs/eq.md`, with the figures: curves fitted to keep their analog shape to the top of hearing with no latency, bands that follow the level and stay the band they would be if set there outright, a phase that is an analog equaliser's to the top for 64 samples of latency, and linear phase that fits a small buffer.
 
 ## Nearest existing things
 
@@ -26,7 +26,7 @@ Nothing would make it new. What would change whether it is worth giving away is 
 Against Pro-Q 4, Kirchhoff-EQ, ZL Equalizer 2 and TDR Nova, by `docs/design.md`'s seven:
 
 - The picture: the curve over the sound, a dot a band, and a following band drawn where it was set, where it goes and where it is now. A curve for each part bands work on, several bands moved as one, the sound held still, a peak of it grabbed to make a band, the sidechain drawn for a band that goes by it, any other plugin of ours drawn over it with the columns lit where the two are as loud, and a piano along the bottom. Under Pro-Q 4: another track is chosen again each time a project is opened, and the sound is one spectrum for both sides and not one for each part.
-- Precision: every number typed, stepped and fine with Shift, and the curve drawn is the curve heard. A cut goes to a wall, a tilt can be a straight line, and a shelf has a width of its own. A band that follows the level can turn only the pitches that stand out in it. Under them in that a pitch moves in whole Hz and slopes are in steps of 6 dB.
+- Precision: every number typed, stepped and fine with Shift, and the curve drawn is the curve heard. A cut goes to a wall, a tilt can be a straight line, a bell can be flat on top or narrow with its gain, and a shelf has a width of its own or goes to 96 dB an octave. A band that follows the level can turn only the pitches that stand out in it. Under them in that a pitch moves in whole Hz and slopes are in steps of 6 dB.
 - Comparing: undo, redo, A/B, Match, which measures, and Auto gain, which is worked out from the bands at once. Match tone sets bands so that one sound stands as another does, from the sidechain, from what came in or from a file dropped on it, with how many and how much chosen, and the middle and the sides each by itself if you like. A band can be switched off and listened to alone.
 - Explaining itself: every setting says what it does at the foot, and the phase pill says what linear phase costs.
 - Fitting the screen: scales whole, three densities.

@@ -9,7 +9,7 @@ use crate::lasting::Lasting;
 use crate::pitches::{Pitches, reach};
 use kit::beside::Other;
 use kit::look::{HELD, Look};
-use kit::{Links, Named};
+use kit::{Links, Named, Pair};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -36,7 +36,8 @@ pub(crate) struct Beside {
 impl Beside {
     /// What the page is told of the instance `whose`: who it is and,
     /// once it has answered, how loud it is at each pitch as `Pitches`
-    /// has it, `finely` or not. One that a project was saved with and
+    /// has it, `finely` or not, and each of its two parts where the sound
+    /// is told as a `pair`. One that a project was saved with and
     /// that is not here is said by what it went by. `None` for nobody,
     /// which lets go of whoever it was.
     pub(crate) fn told(
@@ -44,6 +45,7 @@ impl Beside {
         whose: Option<Other>,
         links: &Links,
         finely: bool,
+        pair: Option<Pair>,
     ) -> Option<Value> {
         let uid = whose.as_ref().map_or(0, |other| other.uid);
         if uid != self.uid {
@@ -99,6 +101,10 @@ impl Beside {
             false => [&[][..]; 2],
         };
         self.pitches.levels(rate, left, right, &mut self.levels);
-        Some(json!({ "peer": who, "levels": self.levels }))
+        let mut told = json!({ "peer": who, "levels": self.levels });
+        if let Some(pair) = pair {
+            told["parted"] = json!(self.pitches.pair(rate, left, right, pair));
+        }
+        Some(told)
     }
 }
