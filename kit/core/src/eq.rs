@@ -236,26 +236,25 @@ pub const EQ_SHAPES: [&str; 9] = [
     "All pass",
 ];
 
-/// How steep a cut or a shelf is: 6 to 96 dB an octave in sixes. A
-/// shelf or a tilt keeps to the first two.
-pub const EQ_SLOPES: [&str; 16] = [
-    "6 dB/oct",
-    "12 dB/oct",
-    "18 dB/oct",
-    "24 dB/oct",
-    "30 dB/oct",
-    "36 dB/oct",
-    "42 dB/oct",
-    "48 dB/oct",
-    "54 dB/oct",
-    "60 dB/oct",
-    "66 dB/oct",
-    "72 dB/oct",
-    "78 dB/oct",
-    "84 dB/oct",
-    "90 dB/oct",
-    "96 dB/oct",
-];
+macro_rules! slopes {
+    ($($db:literal)*) => { [$(concat!($db, " dB/oct")),*] };
+}
+
+/// How steep a cut or a shelf is: 6 to 96 dB an octave, any whole number of
+/// them (`kit_dsp::eq_slope`). A shelf or a tilt keeps to 12 and under. It
+/// was the sixteen sixes once: each is where it was between the ends, so a
+/// song's automation of one says what it did, and a song keeps the one it
+/// had by its name.
+#[rustfmt::skip]
+pub const EQ_SLOPES: [&str; 91] = slopes!(
+    6 7 8 9 10 11 12 13 14 15 16 17 18
+    19 20 21 22 23 24 25 26 27 28 29 30 31
+    32 33 34 35 36 37 38 39 40 41 42 43 44
+    45 46 47 48 49 50 51 52 53 54 55 56 57
+    58 59 60 61 62 63 64 65 66 67 68 69 70
+    71 72 73 74 75 76 77 78 79 80 81 82 83
+    84 85 86 87 88 89 90 91 92 93 94 95 96
+);
 
 /// The part of the sound a band works on, in the order
 /// `kit_dsp::EqPlace` has them.
@@ -349,9 +348,9 @@ pub const fn eq_band(set: EqSet, first_id: u32, n: usize, field: usize) -> Param
             .decimals(2)
             .short("Width")
             .about("How narrow the band is: higher is narrower. On a cut, how much it rings at its corner, flat at 0.71"),
-        EQ_SLOPE => list(id, key, title, group, &EQ_SLOPES, 1)
+        EQ_SLOPE => list(id, key, title, group, &EQ_SLOPES, 6)
             .short("Slope")
-            .about("How steeply a cut falls, in dB an octave. A shelf or a tilt is 6 or 12"),
+            .about("How steeply a cut falls, in dB an octave. A shelf or a tilt is 6 to 12"),
         EQ_PLACE => list(id, key, title, group, &EQ_PLACES, 0)
             .short("Part")
             .about("The part of the sound the band works on: both sides alike, one side, what they share or what differs between them"),
@@ -921,6 +920,20 @@ mod tests {
     use super::*;
 
     static EIGHT: [Param; 8 * EQ_BAND_SETTINGS] = eq_bands(EqSet::After, 300);
+
+    #[test]
+    fn a_slope_from_when_there_were_sixteen_is_where_it_was() {
+        // A song has how far along the list its choice is and what that is
+        // called, and automation only how far.
+        let [row]: [Param; 1] = [eq_bands::<EQ_BAND_SETTINGS>(EqSet::Main, 0)[EQ_SLOPE]];
+        for was in 0..16 {
+            let norm = f64::from(was) / 15.0;
+            assert_eq!(row.display(norm), format!("{} dB/oct", 6 * was + 6));
+            assert!((row.normalized(f64::from(6 * was)) - norm).abs() < 1e-12);
+        }
+        assert_eq!(row.display(row.normalized(row.default)), "12 dB/oct");
+        assert_eq!(row.display(row.normalized(27.0)), "33 dB/oct");
+    }
 
     #[test]
     fn every_setting_of_a_band_is_with_its_band_in_a_hosts_list() {

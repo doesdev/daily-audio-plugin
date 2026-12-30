@@ -431,7 +431,7 @@ fn a_low_cut_before_the_room_keeps_the_bass_out_of_it() {
     let cut = band(
         EQ_BEFORE,
         0,
-        &[(EQ_SHAPE, 3.0), (EQ_HZ, 500.0), (EQ_SLOPE, 3.0)],
+        &[(EQ_SHAPE, 3.0), (EQ_HZ, 500.0), (EQ_SLOPE, 18.0)],
     );
     let bass = ring_db(&[], 80.0) - ring_db(&cut, 80.0);
     let top = ring_db(&[], 3000.0) - ring_db(&cut, 3000.0);
@@ -444,7 +444,7 @@ fn a_high_cut_after_the_room_darkens_what_comes_out_of_it() {
     let cut = band(
         EQ_AFTER,
         0,
-        &[(EQ_SHAPE, 4.0), (EQ_HZ, 800.0), (EQ_SLOPE, 3.0)],
+        &[(EQ_SHAPE, 4.0), (EQ_HZ, 800.0), (EQ_SLOPE, 18.0)],
     );
     let top = ring_db(&[], 5000.0) - ring_db(&cut, 5000.0);
     let low = ring_db(&[], 200.0) - ring_db(&cut, 200.0);

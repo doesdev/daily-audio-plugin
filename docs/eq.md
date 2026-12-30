@@ -30,6 +30,8 @@ Two fits were changed so that what is left is that one smooth lean and nothing e
 
 A high cut put high has a section more of its own. Its sharpest sections ring at the corner, and near half the rate their fits are out there in a way that is nothing like a lean: at 96 dB an octave and 14 kHz, 1.45 dB in the first 20 dB of the cut. So what all its sections together are out by round the corner is fitted, by the same least squares, with one more section, which is kept only if it brings the cut nearer at twice as many pitches as it was fitted at. That is 0.34 dB at 14 kHz, and half a dB at worst from 8 to 18 kHz. Making such a cut takes 6 microseconds where a cut lower down takes half of one.
 
+A low cut put high was out in the same way, most where it rings: one of 12 dB an octave at 18 kHz with a Q of 2 was 1.4 dB from its analog self, and with a Q of 0.5 a whole dB. So a low cut above about 1.4 kHz has its pairs fitted at three pitches instead of two, for none of them, the first or all, by which leaves it nearest where it can still be heard. Both of those are now about 0.1. Making one takes 3 microseconds where it took a fifth of one, and running it costs what it did.
+
 Putting the top right for the whole equaliser at once, with one section, is the kit's own way; nothing published was found that does it.
 
 ### How near
@@ -44,7 +46,7 @@ At 44.1 kHz:
 | Shelf, 12 dB | 0.00 | 0.02 | 0.13 | 0.24 |
 | Shelf and tilt, 6 dB | 0.02 | 0.09 | 0.27 | 0.36 |
 | High cut | 0.74 | 1.29 | 1.99 | 0.84 |
-| Low cut | 0.00 | 0.01 | 0.06 | 0.30 |
+| Low cut | 0.00 | 0.01 | 0.05 | 0.29 |
 | Band pass | 1.15 | 1.42 | 0.62 | 0.97 |
 | Notch | 0.00 | 0.03 | 0.25 | 0.95 |
 
@@ -170,6 +172,27 @@ On many a console a bell is broad for a small move and sharp for a large one, so
 
 It is worked out before the band is made into a filter, so it costs nothing and every other thing about a bell is as it was, a flat top included. The number a person sets stays the number they set, and how narrow it has come to be is beside it. Pro-Q 4 has [one for each bell](https://www.fabfilter.com/help/pro-q/using/bandcontrols) too, and gives no figures; it also adds a little gain when a bell is very narrow, which ours does not.
 
+## A slope between the sixes
+
+A slope is any whole number of dB an octave from 6 to 96: a cut's, a shelf's, a tilt's, and from 12 to 48 a flat bell's. A Butterworth cut's power is one over one and pitch to twice its order, and only the filters it is made of ask for that order to be a whole number. At 27 dB an octave the order is four and a half, and the curve is that same formula at four and a half: 27 dB an octave in the end, 3 dB down at its corner, and flat before it.
+
+What makes it is as many pairs of poles as there are twos in the order, to the nearest, each where a pair of that order would be. What is left over is half a pair at the most and is at no one pitch: it is spread thinly over all of them past the corner. How much of it lies under each pitch has a closed form (`kit/dsp/src/eq/between.rs`), so it is made as a ladder of up to nine small steps, a pole and a zero each, every one worth what is spread between two pitches and put where that has its middle. A cut's steps go 80 dB down, past which it falls by the nearest slope there is without them. A shelf is two such cuts a little apart, so its ladder is short. The sixes themselves are made as they always were, and are as cheap.
+
+Measured from 10 Hz to 20 kHz where the analog curve is less than 20 dB down, over eleven slopes from 7 to 95, cuts with a Q of 0.5, 0.71 and 2, and gains of 12 either way, by where the band is put. In dB, at 44.1 kHz:
+
+| | to 1 kHz | to 5 kHz | to 12 kHz | to 18 kHz |
+|---|---|---|---|---|
+| Low cut | 0.13 | 0.12 | 0.36 | 0.78 |
+| High cut | 0.14 | 0.23 | 0.32 | 0.33 |
+| Shelf and tilt | 0.06 | 0.11 | 0.18 | 0.17 |
+| Bell with a flat top | 0.02 | 0.02 | 0.15 | 0.29 |
+
+At 96 kHz nothing is over 0.20. The 0.78 is a low cut of 79 dB an octave at 18 kHz with a Q of 0.5. The tenth or so low down is the steps themselves; twice as many would halve it.
+
+A band between costs its steps as well: at 48 kHz a low cut of 9 or 27 dB an octave takes 0.12% of a core where 12 takes 0.05 and 24 takes 0.06, and a high cut of 91 takes 0.36 where 96 takes 0.23. A slope that is changed is eased out and in as any change of slope is, so one dragged is a run of short crossings and not a glide. A shelf or a tilt between 6 and 12 stays as set and does not follow the level, as one steeper than 12 does not.
+
+The setting is a list of 91, 6 to 96. A host keeps a list as how far along it is, and each of the sixteen there were is exactly as far along the longer one, so a song, a preset and automation made before are where they were.
+
 ## A bell with a flat top
 
 A bell turns one pitch by all of its gain and its neighbours by less. A flat one (`EqBand::flat`, `kit_dsp::EQ_FLAT`) turns a stretch by the same. With v as Q times the pitch less one over the pitch, a bell's power is v squared and its gain over v squared and one over its gain; a flat one has v to the fourth, or as far as the sixteenth, in both places. So it is all of its gain in the middle and half of it, in dB, at the same two pitches as the bell, whatever its slope: Q means what it did, and steeper only makes the top flatter and the sides sharper. A steep bell in Pro-Q is the same kind of thing. The band's own slope is how steep, 12 to 48 dB an octave, a section for each six.
@@ -178,7 +201,7 @@ Its roots are a Butterworth filter's, each of which is two in pitch, one either 
 
 ## A steep shelf
 
-A shelf or a tilt goes to 96 dB an octave in sixes (`EqBand::steep`, `kit_dsp::EQ_STEEP`). It is half its gain, in dB, at its pitch whatever its slope, as the shelves of 6 and 12 are, and level sooner either side the steeper it is: at 48 all of a gain of 6 is there two thirds of an octave past its pitch, to a hundredth of a dB. As a power it is a Butterworth filter's, which comes to so many 12 dB an octave shelves at one pitch, each with an even share of the gain and a bend as wide as one pair of that filter's poles, and one of 6 more where the number of sixes is odd. So each is the shelf with a width of its own, below, held nearer since what each is out by adds up, and the sharpest fitted round its bend as well. What is left at the top is put right as every band's is, but only where that is nearer: what a steep one put high is out by can be a ripple, which a section made to follow a few pitches of it makes worse.
+A shelf or a tilt goes to 96 dB an octave (`EqBand::steep`, `kit_dsp::EQ_STEEP`), here by sixes and in the next section by any. It is half its gain, in dB, at its pitch whatever its slope, as the shelves of 6 and 12 are, and level sooner either side the steeper it is: at 48 all of a gain of 6 is there two thirds of an octave past its pitch, to a hundredth of a dB. As a power it is a Butterworth filter's, which comes to so many 12 dB an octave shelves at one pitch, each with an even share of the gain and a bend as wide as one pair of that filter's poles, and one of 6 more where the number of sixes is odd. So each is the shelf with a width of its own, below, held nearer since what each is out by adds up, and the sharpest fitted round its bend as well. What is left at the top is put right as every band's is, but only where that is nearer: what a steep one put high is out by can be a ripple, which a section made to follow a few pitches of it makes worse.
 
 Measured from 10 Hz to 20 kHz over shelves both ways and tilts, up and down, at slopes of 18, 24, 30, 48 and 96: at a gain of 12, 0.01 dB from the analog one where it is put up to 1 kHz, 0.04 up to 5, 0.11 up to 12 and 0.21 at 18, at 44.1 and 48 kHz, and 0.09 at 96. At a gain of 30 it is up to 0.41 dB out. A cut is exactly what undoes the lift. Working one out anew costs 7 microseconds at 24 dB an octave and 24 at 96, and 24 bands of 48 dB an octave run in 2.4% of a core at 48 kHz. It stays as set, for the reason a straight tilt does.
 
@@ -396,7 +419,7 @@ Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 - **The steepest cut at the very top**: a 96 dB an octave high cut is within half a dB in its first 20 dB put up to 18 kHz at 44.1 kHz, and a dB put at 19.5 kHz. Everything else is no longer under on this count.
 - **Phase**: linear phase fits the smallest buffers to 680 ms at 48 kHz and 340 ms at 96 kHz, where Pro-Q 4 goes to 1.5 s. Bands that follow the level are linear in it only with long filters of their own and only where the parts allow, and a quarter of a dB out on their sides at a range of 24 (0.04 at 12). One way of running has an analog equaliser's phase (above), as Pro-Q's Natural Phase and Kirchhoff's Analog do, and neither says how near theirs is; ours is not for a wall, nor for a band as it moves. None is mixed between that and linear.
 - **Dynamic bands**: bells, shelves and tilts only. Hearing ahead only in linear phase, where it is free. One threshold a band, moving either over it or under it: both at once takes a second band, which one press puts there (below), where Kirchhoff-EQ has both in one. The section that puts the top right is worked out for the band as set, not as moved, so a band moved far near the top is out there by what that section would have changed, a few tenths of a dB at most. Bands that turn only what stands out are late by 50 ms at the least and 96 as they come. How wide what they turn is, Pro-Q 4's [density](https://www.fabfilter.com/help/pro-q/using/spectral-dynamics), is our spread. Both have a choice of three resolutions: at 44.1 kHz ours are 54, 104 and 202 ms late and Pro-Q 4's [70, 116 and 209](https://www.fabfilter.com/help/pro-q/using/processingmode), which take linear phase in where ours adds to it. Which tells nearer notes apart has not been measured side by side.
-- **Slopes**: cuts in steps of 6 dB an octave to 96 and then a wall; shelves and tilts in the same steps to 96, the one of 12 with a width of its own, and a bell with a flat top to 48. A steep shelf does not follow the level. The leaders have any slope between.
+- **Slopes**: any whole number of dB an octave from 6 to 96 for cuts, which then have a wall, and for shelves and tilts, of which the one of 12 has a width of its own; 12 to 48 for a bell with a flat top. Only shelves of 6 and 12 follow the level. Pro-Q 4 goes under 6 as well, to nothing. A slope being dragged is a run of short crossings, not a glide. A band between two sixes takes about twice what one of them does.
 - **Shapes**: no models of old equalisers. A straight tilt and a flat bell do not follow the level.
 - **Bands**: 24, as Pro-Q; Kirchhoff-EQ has 32.
 - **Matching to another sound** can match the middle and the sides apart, but not the left and the right, and not how wide the other is.

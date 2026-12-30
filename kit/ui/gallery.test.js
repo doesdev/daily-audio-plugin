@@ -4623,11 +4623,11 @@ test('the curve of another\'s equaliser is of the bands it has on', (assert) => 
     ['on', 'shape', 'hz', 'gain', 'q', 'slope']
       .map((field, i) => [`${name}_${field}`, stands[i]]))
   const has = {
-    ...band('eq1', [1, 0, 1000, 6, 1, 1]),
-    ...band('eq2', [0, 0, 100, 9, 1, 1]),
-    ...band('eq3', [1, 0, 99, 9, 1, 1]),
+    ...band('eq1', [1, 0, 1000, 6, 1, 12]),
+    ...band('eq2', [0, 0, 100, 9, 1, 12]),
+    ...band('eq3', [1, 0, 99, 9, 1, 12]),
     eq3_bypass: 1,
-    ...band('post1', [1, 3, 40, 0, 0.71, 3])
+    ...band('post1', [1, 3, 40, 0, 0.71, 24])
   }
   const bands = bandsIn((key) => has[key] ?? null)
   assert.deepEqual(bands.map(({ hz, slope }) => [hz, slope]),
@@ -6543,7 +6543,7 @@ test('a tone is matched to the sidechain with bands placed as one step', async (
         .map((n) => ({
           on: of('eq' + n + '_on') === 1, shape: of('eq' + n + '_shape'),
           hz: of('eq' + n + '_hz'), gain: of('eq' + n + '_gain'),
-          q: of('eq' + n + '_q'), slope: 6 * (of('eq' + n + '_slope') + 1)
+          q: of('eq' + n + '_q'), slope: of('eq' + n + '_slope') + 6
         }))
       return eqCurve(bands, 1000) - eqCurve(bands, 100)
     })()`)
@@ -6849,7 +6849,7 @@ test('a bell can be flat on top, and then has a slope', async (assert) => {
   })?.checkVisibility() ?? false`)
   await onEq([], async (tab) => {
     await STEPS.set(tab, ['eq1_shape', 0])
-    await STEPS.set(tab, ['eq1_slope', 3])
+    await STEPS.set(tab, ['eq1_slope', 18])
     assert.false(await has(tab, slope))
     assert.true(await seen(tab, 'Follows level'))
     await click(tab, pill('Flat top'))
@@ -6861,7 +6861,7 @@ test('a bell can be flat on top, and then has a slope', async (assert) => {
     assert.deepEqual(await tab.evaluate(spills), [])
     assert.deepEqual(await tab.evaluate(crowded), [])
     // A slope it cannot have says what it has.
-    await STEPS.set(tab, ['eq1_slope', 15])
+    await STEPS.set(tab, ['eq1_slope', 90])
     assert.is(await text(tab, '.kit-eq-comes'), 'Held at 48 dB/oct')
     // Nothing to a band of another shape.
     await STEPS.set(tab, ['eq1_shape', 5])
@@ -6903,25 +6903,26 @@ test('a 12 dB an octave shelf has a width of its own', async (assert) => {
   const width = '.kit-eq-values [data-key="eq1_shelf"]'
   await onEq([], async (tab) => {
     await STEPS.set(tab, ['eq1_shape', 2])
-    await STEPS.set(tab, ['eq1_slope', 1])
+    await STEPS.set(tab, ['eq1_slope', 6])
     assert.true(await has(tab, width))
     assert.deepEqual(await tab.evaluate(spills), [])
     assert.deepEqual(await tab.evaluate(crowded), [])
     // At 6 there is no bend to widen, and a tilt has none either.
     await STEPS.set(tab, ['eq1_slope', 0])
     assert.false(await has(tab, width))
-    await STEPS.set(tab, ['eq1_slope', 1])
+    await STEPS.set(tab, ['eq1_slope', 6])
     await STEPS.set(tab, ['eq1_shape', 7])
     assert.false(await has(tab, width))
   })
 })
 
 test('a shelf is as steep as is chosen, in one step, and one saved past 12 is held', async (assert) => {
-  const slope = '.kit-eq-values [data-key="eq1_slope"] .kit-chooser'
+  const slope = '.kit-eq-values [data-key="eq1_slope"] .kit-scrub'
   const says = '.kit-eq-comes'
   const choose = async (tab, text) => {
-    await click(tab, slope)
-    await click(tab, { sel: '.kit-pop button', text })
+    await tab.evaluate(`document.querySelector('${slope}').focus()`)
+    await STEPS.key(tab, ['Enter'])
+    await STEPS.type(tab, [text, 'Enter'])
   }
   const follows = (tab) => tab.evaluate(`find({
     sel: '.kit-eq-foot .kit-option', text: 'Follows level'
@@ -6930,15 +6931,15 @@ test('a shelf is as steep as is chosen, in one step, and one saved past 12 is he
     .map((key) => eqValue(tab, key)))
   await onEq([], async (tab) => {
     await STEPS.set(tab, ['eq1_shape', 2])
-    await STEPS.set(tab, ['eq1_slope', 3])
+    await STEPS.set(tab, ['eq1_slope', 18])
     await STEPS.set(tab, ['eq2_shape', 1])
-    await STEPS.set(tab, ['eq2_slope', 5])
+    await STEPS.set(tab, ['eq2_slope', 30])
     // As it was before there were steeper.
     assert.is(await text(tab, says), 'Held at 12 dB/oct')
     assert.true(await has(tab, '.kit-eq-values [data-key="eq1_shelf"]'))
     assert.true(await follows(tab))
-    await choose(tab, '48 dB/oct')
-    assert.deepEqual(await both(tab), [7 / 15, 1, 1 / 15],
+    await choose(tab, '48')
+    assert.deepEqual(await both(tab), [42 / 90, 1, 6 / 90],
       'the other held one is set to what it was')
     assert.is(await text(tab, says), '')
     assert.false(await has(tab, '.kit-eq-values [data-key="eq1_shelf"]'))
@@ -6947,12 +6948,62 @@ test('a shelf is as steep as is chosen, in one step, and one saved past 12 is he
     assert.deepEqual(await tab.evaluate(spills), [])
     assert.deepEqual(await tab.evaluate(crowded), [])
     await click(tab, '[aria-label^="Undo"]')
-    assert.deepEqual(await both(tab), [3 / 15, 0, 5 / 15])
-    // The arrows step past 12 as the list does.
-    await STEPS.set(tab, ['eq1_slope', 1])
+    assert.deepEqual(await both(tab), [18 / 90, 0, 30 / 90])
+    // The arrows step past 12 by sixes.
+    await STEPS.set(tab, ['eq1_slope', 6])
     await tab.evaluate(`document.querySelector('${slope}').focus()`)
+    await STEPS.key(tab, ['ArrowUp'])
+    assert.deepEqual(await both(tab), [12 / 90, 1, 6 / 90])
+  })
+})
+
+test('a slope goes by sixes, by one with Shift, and is typed as any', async (assert) => {
+  const slope = '.kit-eq-values [data-key="eq1_slope"] .kit-scrub'
+  const says = '.kit-eq-values [data-key="eq1_slope"] .kit-value'
+  const is = async (tab) => Math.round(await eqValue(tab, 'eq1_slope') * 90) + 6
+  const type = async (tab, text) => {
+    await STEPS.focus(tab, [slope])
+    await STEPS.key(tab, ['Enter'])
+    await STEPS.type(tab, [text, 'Enter'])
+  }
+  await onEq([], async (tab) => {
+    await STEPS.set(tab, ['eq1_shape', 3])
+    await STEPS.set(tab, ['eq1_slope', 18])
+    await STEPS.wheel(tab, [slope, 1])
+    assert.is(await is(tab), 30)
+    await STEPS.wheel(tab, [slope, -2, { shift: true }])
+    assert.is(await is(tab), 28)
+    await STEPS.focus(tab, [slope])
     await STEPS.key(tab, ['ArrowDown'])
-    assert.deepEqual(await both(tab), [2 / 15, 1, 1 / 15])
+    assert.is(await is(tab), 24)
+    await type(tab, '27')
+    assert.is(await is(tab), 27)
+    assert.is((await text(tab, says)).replace(/\s+/g, ' '), '27 dB/oct')
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    await STEPS.slide(tab, [slope, 40])
+    const slid = await is(tab)
+    assert.true(slid > 27 && slid % 6 === 0, `${slid}`)
+    // A held shelf dragged past 12 is let go, all as one step to undo.
+    await STEPS.set(tab, ['eq1_shape', 2])
+    await STEPS.set(tab, ['eq1_slope', 6])
+    await STEPS.set(tab, ['eq2_shape', 1])
+    await STEPS.set(tab, ['eq2_slope', 30])
+    await STEPS.slide(tab, [slope, 60])
+    assert.true(await is(tab) > 12)
+    assert.is(await eqValue(tab, 'eq_steep'), 1)
+    assert.is(await eqValue(tab, 'eq2_slope'), 6 / 90)
+    await click(tab, '[aria-label^="Undo"]')
+    assert.is(await is(tab), 12)
+    assert.is(await eqValue(tab, 'eq_steep'), 0)
+    assert.is(await eqValue(tab, 'eq2_slope'), 30 / 90)
+    // Between 6 and 12 it is many filters, and follows no level.
+    await type(tab, '9')
+    assert.is(await is(tab), 9)
+    assert.is(await eqValue(tab, 'eq_steep'), 0)
+    assert.false(await tab.evaluate(`find({
+      sel: '.kit-eq-foot .kit-option', text: 'Follows level'
+    })?.checkVisibility() ?? false`))
   })
 })
 

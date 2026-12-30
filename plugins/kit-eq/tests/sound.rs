@@ -421,7 +421,7 @@ fn with_no_band_on_it_gives_back_what_it_was_given() {
 fn with_an_analog_phase_it_is_64_samples_late_and_a_render_is_what_was_heard() {
     // A steep cut near the top, which as filters turns what it lets by
     // furthest from how an analog one does.
-    let mut settings = band(0, &[(EQ_SHAPE, 4.0), (EQ_HZ, 14_000.0), (EQ_SLOPE, 7.0)]);
+    let mut settings = band(0, &[(EQ_SHAPE, 4.0), (EQ_HZ, 14_000.0), (EQ_SLOPE, 42.0)]);
     settings.extend(band(1, &[(EQ_HZ, 9000.0), (EQ_GAIN, 6.0)]));
     let sound = signals::sung(RATE);
     let filters = both(&mut with(&settings), &sound);
@@ -613,7 +613,7 @@ fn a_bell_can_be_flat_on_top_and_then_asks_for_no_long_filter() {
             (EQ_HZ, 1000.0),
             (EQ_GAIN, 6.0),
             (EQ_Q, 0.7),
-            (EQ_SLOPE, 3.0),
+            (EQ_SLOPE, 18.0),
             (EQ_FOLLOWS, 1.0),
             (EQ_THRESHOLD, 0.0),
         ],
@@ -670,14 +670,14 @@ fn a_shelf_can_be_steep_and_one_saved_steeper_than_it_was_is_as_it_was() {
     // Without the switch 24 dB an octave is the 12 it always was, and with
     // it 12 is too.
     for hz in [700.0, 1400.0] {
-        let was = note_db(&shelf(1.0), hz);
-        assert_eq!(note_db(&shelf(3.0), hz), was);
-        assert_eq!(note_db(&steep(1.0), hz), was);
+        let was = note_db(&shelf(6.0), hz);
+        assert_eq!(note_db(&shelf(18.0), hz), was);
+        assert_eq!(note_db(&steep(6.0), hz), was);
     }
     // At 48, all of its gain two thirds of an octave over, none as far under.
     let linear = [(PHASE, 2.0), (LINEAR, 1.0)];
     for more in [&[][..], &linear] {
-        let settings = [&steep(7.0)[..], more].concat();
+        let settings = [&steep(42.0)[..], more].concat();
         for (hz, want) in [(1000.0, 3.0), (1600.0, 6.0), (625.0, 0.0), (8000.0, 6.0)] {
             let got = note_db(&settings, hz);
             assert!((got - want).abs() < 0.1, "{got} dB at {hz}");
@@ -691,9 +691,38 @@ fn a_shelf_can_be_steep_and_one_saved_steeper_than_it_was_is_as_it_was() {
         }
         KitEq::latency_key(&all)
     };
-    let off = [steep(3.0), vec![(BANDS + EQ_FOLLOWS, 0.0)]].concat();
-    assert_eq!(key(&steep(3.0)), key(&off));
-    assert_ne!(key(&steep(1.0)), key(&off));
+    let off = [steep(18.0), vec![(BANDS + EQ_FOLLOWS, 0.0)]].concat();
+    assert_eq!(key(&steep(18.0)), key(&off));
+    assert_ne!(key(&steep(6.0)), key(&off));
+}
+
+#[test]
+fn a_slope_can_be_any_whole_number_of_db_an_octave() {
+    // Two octaves under a low cut, where it is twice its slope down.
+    let cut = |slope: f64| {
+        band(
+            0,
+            &[(EQ_SHAPE, 3.0), (EQ_HZ, 2000.0), (EQ_SLOPE, slope - 6.0)],
+        )
+    };
+    for slope in [6.0, 7.0, 9.0, 12.0, 15.0, 20.0, 27.0] {
+        let got = note_db(&cut(slope), 500.0);
+        assert!(
+            (got + 2.0 * slope as f32).abs() < 0.7,
+            "{slope} dB an octave: {got} dB"
+        );
+    }
+    // A shelf between 6 and 12 needs no switch, and is between the two.
+    let shelf = |slope: f64| {
+        let mut all = band(0, &[(EQ_SHAPE, 2.0), (EQ_HZ, 1000.0), (EQ_GAIN, 12.0)]);
+        all.push((BANDS + EQ_SLOPE, slope - 6.0));
+        note_db(&all, 500.0)
+    };
+    let [six, nine, twelve] = [6.0, 9.0, 12.0].map(shelf);
+    assert!(
+        six > nine + 0.3 && nine > twelve + 0.3,
+        "{six} {nine} {twelve}"
+    );
 }
 
 #[test]

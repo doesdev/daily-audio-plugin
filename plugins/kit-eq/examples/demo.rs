@@ -27,7 +27,7 @@ fn main() -> std::io::Result<()> {
         (of(0, EQ_ON), 1.0),
         (of(0, EQ_SHAPE), 3.0),
         (of(0, EQ_HZ), 120.0),
-        (of(0, EQ_SLOPE), 3.0),
+        (of(0, EQ_SLOPE), 18.0),
         (of(1, EQ_ON), 1.0),
         (of(1, EQ_SHAPE), 2.0),
         (of(1, EQ_HZ), 8000.0),

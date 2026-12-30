@@ -115,6 +115,8 @@ Drag a number to change it, hold Shift for fine, double-click it to type one, or
 
 A band has a **Shape**: Bell, Low shelf, High shelf, Low cut, High cut, Notch, Band pass, Tilt or All pass. Its numbers follow its shape. A bell has a **Frequency**, a **Gain** and a **Width** (its Q: higher is narrower). A shelf or a tilt has a Frequency, a Gain and a **Slope** of 6 to 96 dB an octave. It is half its gain at its Frequency, and the steeper it is the sooner it is level either side. A shelf at 12 dB an octave has a **Width** too, how sharp its bend is: at 0.71 it is plain, lower it slides, and higher it steps, with a dip on one side and a rise on the other. A cut has a Frequency, a Slope of 6 to 96 dB an octave and a **Ring**, which is how much it lifts at its corner: 0.71 is flat. A notch, a band pass and an all pass have a Frequency and a Width.
 
+A **Slope** is any whole number of dB an octave: drag it to go by sixes, hold Shift to go by ones, or type it. The sixes are the usual ones and the lightest to run: one between them, such as 9 or 27, takes about twice as much of your processor, which is still very little.
+
 **Wall**, at the foot while a cut is chosen, makes it as steep as can be: three semitones past its pitch all is over 90 dB down. Its slope and its ring are then nothing to it. So steep a filter rings on at its pitch once a sound stops, and the foot says for how long: 57 ms at 1 kHz, and longer the lower it is. In linear phase it rings before the sound as well, and a low one needs a long **Length** to be as steep: at 85 ms a cut is a wall from 250 Hz up, at 340 from 60 Hz.
 
 ![A cut that is a wall](images/wall.png)
@@ -125,7 +127,7 @@ A band has a **Shape**: Bell, Low shelf, High shelf, Low cut, High cut, Notch, B
 
 ![A stretch of the low middle turned down by the same all along it](images/flat.png)
 
-A shelf or a tilt steeper than 12 dB an octave does not follow the level. In a project saved before there were steeper ones a shelf may say 24 and be 12, which the foot says; choose its slope again to have it as steep as it says, and any other such shelf is set to the 12 it was. That switches on **Steep shelves**, one setting for every band, which your host lists too.
+A shelf or a tilt steeper than 12 dB an octave, or between 6 and 12, does not follow the level. In a project saved before there were steeper ones a shelf may say 24 and be 12, which the foot says; choose its slope again to have it as steep as it says, and any other such shelf is set to the 12 it was. That switches on **Steep shelves**, one setting for every band, which your host lists too.
 
 ![The lows turned down by a shelf of 48 dB an octave](images/steep.png)
 

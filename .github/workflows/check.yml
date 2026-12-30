@@ -242,6 +242,12 @@ jobs:
       needs.validate.result == 'success' &&
       (needs.merge.result == 'success' ||
        (github.event_name != 'pull_request' && github.ref == 'refs/heads/main'))
+    # One at a time, whatever began it: two at once both find the same
+    # plugin waiting, and the later is refused. The next looks again at
+    # all of main, so one that never got its turn is not missed.
+    concurrency:
+      group: release
+      cancel-in-progress: false
     runs-on: windows-latest
     timeout-minutes: 45
     permissions:

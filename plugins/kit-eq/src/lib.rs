@@ -11,8 +11,8 @@ use kit::{
     eq_moves, joined, meter,
 };
 use kit_dsp::{
-    Eq, EqBand, EqMakeUp, EqResolution, EqStands, Match, MidSide, SLOPE_STEP, Smooth, Twice,
-    decode, encode,
+    Eq, EqBand, EqMakeUp, EqResolution, EqStands, Match, MidSide, Smooth, Twice, decode, encode,
+    eq_slope,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -228,8 +228,7 @@ impl Run {
 // How steep band `n` is where it is to be steeper than a shelf was, in dB
 // an octave.
 fn steepness(at: impl Fn(usize) -> f32, n: usize) -> Option<u32> {
-    let slope = at(BANDS + n * EQ_BAND_SETTINGS + EQ_SLOPE).round().max(0.0) as u32;
-    let slope = (slope + 1) * SLOPE_STEP;
+    let slope = eq_slope(at(BANDS + n * EQ_BAND_SETTINGS + EQ_SLOPE));
     (at(STEEP) > 0.5 && slope > 12).then_some(slope)
 }
 

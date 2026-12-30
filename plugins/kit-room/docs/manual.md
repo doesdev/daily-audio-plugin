@@ -219,7 +219,7 @@ A click on the headphones stays; hold them and it lasts as long as they are held
 
 ![The equaliser before the room, in the light theme](images/eq-before.png)
 
-A band has a **Shape**: Bell, Low shelf, High shelf, Low cut, High cut, Notch, Band pass, Tilt or All pass. Its numbers follow its shape. A bell has a **Frequency**, a **Gain** and a **Width** (its Q: higher is narrower). A shelf or a tilt has a Frequency, a Gain and a **Slope** of 6 or 12 dB an octave. A cut has a Frequency, a Slope of 6 to 96 dB an octave and a **Ring**, which is how much it lifts at its corner: 0.71 is flat.
+A band has a **Shape**: Bell, Low shelf, High shelf, Low cut, High cut, Notch, Band pass, Tilt or All pass. Its numbers follow its shape. A bell has a **Frequency**, a **Gain** and a **Width** (its Q: higher is narrower). A shelf or a tilt has a Frequency, a Gain and a **Slope** of 6 to 12 dB an octave. A cut has a Frequency, a Slope of 6 to 96 dB an octave and a **Ring**, which is how much it lifts at its corner: 0.71 is flat. A **Slope** is any whole number of dB an octave: drag it to go by sixes, hold Shift to go by ones, or type it.
 
 The pill at the right of the row is the part of the sound the band works on: **Both** sides alike, the **Left** or the **Right** alone, the **Mid** (what the two sides share) or the **Side** (what differs between them). A low cut on the sides alone keeps a room's bass in the middle.
 

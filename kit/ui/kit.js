@@ -44,6 +44,11 @@ export const snap = (row, norm) => {
 const NOTCHED = 24
 const notched = (row) => row.steps > 0 && row.steps <= NOTCHED
 
+// Whether a list is numbers, and too many to be told one by one: it is
+// told and typed as a range is.
+const isRun = (row) => row.kind === 'list' && row.choices.length > NOTCHED &&
+  row.choices.every((name) => Number.isFinite(parseFloat(name)))
+
 // Where a drag of `by` pixels from `from` lands on a control `span`
 // pixels long: the whole range in one span, or 24 pixels a step where
 // the steps are few. A fine drag (shift) moves a tenth as far.
@@ -66,14 +71,27 @@ export const dragFrom = (value, start) => {
     }
     slow = fine
     last = at
-    return dragged(row, value, at - start, fine, span)
+    const to = dragged(row, value, at - start, fine, span)
+    if (!row.coarse || fine) return to
+    // By round numbers, once it is half way to the next: until then it
+    // is where it was, on one or not.
+    const { steps, coarse } = row
+    return Math.abs(to - value) * steps < coarse / 2
+      ? value
+      : clamp(Math.round(to * steps / coarse) * coarse / steps)
   }
 }
 
 // One notch of the wheel or an arrow key: a step where the steps are
 // few, else a fiftieth of the range (a five-hundredth when fine), and
-// never less than one step.
+// never less than one step. One with round numbers among its steps, each
+// `coarse` of them, goes to the next of those, and by a step when fine.
 export const nudged = (row, from, by, fine = false) => {
+  if (row.coarse && !fine) {
+    const at = Math.round(from * row.steps) / row.coarse
+    const next = by > 0 ? Math.floor(at) + by : Math.ceil(at) + by
+    return snap(row, next * row.coarse / row.steps)
+  }
   const least = row.steps > 0 ? 1 / row.steps : 0
   const unit = notched(row) ? least : Math.max(least, fine ? 0.002 : 0.02)
   return snap(row, from + by * unit)
@@ -223,6 +241,12 @@ const workedOut = (row, said, is) => {
   return both ? apply(numberOf(row, both[1]), both[2], both[3]) : null
 }
 
+// Which of `numbers` is nearest to one, or -1 where that is none.
+const nearestOf = (numbers, to) => numbers.reduce((best, one, i) =>
+  (Math.abs(one - to) < Math.abs((numbers[best] ?? Infinity) - to)
+    ? i
+    : best), -1)
+
 // The normalized value for text a person typed, or null. A number may
 // carry the setting's unit or not, and a k for thousands ("8k", "1.2k
 // Hz"); a pitch may be a note ("A4", "Bb3+20"); a list is chosen by
@@ -237,7 +261,9 @@ export const parseValue = (row, text, now = null) => {
     const exact = names.indexOf(typed)
     const at = exact >= 0
       ? exact
-      : names.findIndex((name) => name.startsWith(typed))
+      : isRun(row)
+        ? nearestOf(names.map(parseFloat), parseFloat(typed.replace(',', '.')))
+        : names.findIndex((name) => name.startsWith(typed))
     return at < 0 ? null : normOf(row, at)
   }
   if (row.kind !== 'range') return null
@@ -1534,11 +1560,13 @@ export const eqNarrowed = (q, gain, range = 0) => {
 
 // Whether a band can follow the level: it has a gain, and is not a tilt
 // in a straight line, a bell with a `flat` top or a shelf that is `steep`
-// past 12 dB an octave, which are many filters in a row.
+// past 12 dB an octave or between 6 and 12, which are many filters in a
+// row.
 export const eqCanFollow = ({ shape, slope, flat, steep }) =>
   eqHasGain(shape) &&
   !(shape === TILT && slope === EQ_STRAIGHT) && !(shape === BELL && flat) &&
-  !(isShelf(shape) && steep && slope > 12)
+  !(isShelf(shape) &&
+    ((slope > 6 && slope < 12) || (steep && slope > 12)))
 
 // Whether a shape has a gain to set.
 export const eqHasGain = (shape) => shape === BELL || isShelf(shape)
@@ -1565,16 +1593,22 @@ export const eqShows = (shape, wall, { straight, bend, flat } = {}) => {
     : ['hz', 'q']
 }
 
-// The slope a band of this shape really has: a cut any of the
-// sixteen or a wall, a shelf or a tilt 6 or 12, or any where it is to be
-// `steep`, a `flat` bell 12 to 48, and the rest what they are.
+// The slope a band of this shape really has: a cut 6 to 96 or a wall, a
+// shelf or a tilt 6 to 12, or to 96 where it is to be `steep`, a `flat`
+// bell 12 to 48, and the rest what they are.
 export const eqSlope = (shape, slope, flat, steep) => {
-  const sixes = Math.max(1, Math.round(slope / 6)) * 6
   if (shape === TILT && slope === EQ_STRAIGHT) return slope
-  if (isCut(shape)) return slope === EQ_WALL ? slope : Math.min(96, sixes)
-  if (shape === BELL && flat) return clamp(sixes, 12, 48)
-  return isShelf(shape) ? Math.min(steep ? 96 : 12, sixes) : 12
+  if (isCut(shape) && slope === EQ_WALL) return slope
+  const whole = Math.round(slope)
+  if (isCut(shape)) return clamp(whole, 6, 96)
+  if (shape === BELL && flat) return clamp(whole, 12, 48)
+  return isShelf(shape) ? clamp(whole, 6, steep ? 96 : 12) : 12
 }
+
+// The slope a band's setting for it says, by its place in the list, and
+// the place of one.
+const eqSlopeOf = (at) => at + 6
+const slopeAt = (slope) => slope - 6
 
 // The power of a second order top or bottom, (1, s, s squared), at
 // `x` times its own pitch.
@@ -1584,9 +1618,16 @@ const butterworth = (order, pair) =>
   1 / (2 * Math.sin((2 * pair + 1) * Math.PI / (2 * order)))
 
 // A cut of `order`: pairs of poles, the sharpest scaled by `q`, and
-// one pole alone when the order is odd.
+// one pole alone when the order is odd. One whose order is no whole number
+// goes by what they all come to (kit/dsp/src/eq/between.rs says why).
 const cutPower = (low, order, q, x) => {
   const power = eqPower2(x)
+  if (order % 1) {
+    const own = butterworth(order, 0)
+    const past = clamp(low ? 1 / x : x, 1e-9, 1e9)
+    return power([1, 1 / own, 1]) / power([1, EQ_FLAT / (own * q), 1]) /
+      (1 + past ** (2 * order))
+  }
   const pairs = Array.from({ length: Math.floor(order / 2) }, (_, pair) =>
     (low ? x ** 4 : 1) / power([1, 1 / (pair
       ? butterworth(order, pair)
@@ -1628,7 +1669,7 @@ const eqPower = (band, hz) => {
     return 10 ** (clamp(band.gain, -30, 30) *
       Math.log2(Math.max(hz, STRAIGHT_FROM) / band.hz) / 50)
   }
-  if (isShelf(band.shape) && slope > 12) {
+  if (isShelf(band.shape) && slope !== 6 && slope !== 12) {
     // As `steep_shelf` in kit/dsp/src/eq.rs says.
     const past = band.shape === LOW_SHELF ? 1 / x : x
     const v = clamp(past, 1e-9, 1e9) ** (slope / 3)
@@ -1638,7 +1679,7 @@ const eqPower = (band, hz) => {
     case BELL:
       if (band.flat) {
         // `flat_parts` in kit/dsp/src/eq.rs says why it is this.
-        const v = clamp(q * (x - 1 / x), -1e9, 1e9) ** (slope / 3)
+        const v = Math.min(Math.abs(q * (x - 1 / x)), 1e9) ** (slope / 3)
         return (v + root ** 2) / (v + 1 / root ** 2)
       }
       return power([1, root / q, 1]) / power([1, 1 / (root * q), 1])
@@ -6215,8 +6256,16 @@ export const groupsOf = ({ rows, own }, name) => {
   return [...by].map(([title, ats]) => ({ title, ats }))
 }
 
+// What a setting of another's is at, in its own units. A slope is by what
+// it is called: one made with an older kit lists sixteen, by sixes, and
+// one with a newer may list what this does not know of.
+export const saidBy = (row, norm) => (row.key.endsWith('_slope')
+  ? parseFloat(row.choices?.[plainOf(row, norm)])
+  : plainOf(row, norm))
+
 // Every band of the equalisers in one, as they stand: `at(key)` is where
-// a setting of its is, in its own units, and null for one it has not.
+// a setting of its is, in its own units, and null for one it has not. A
+// slope is in dB an octave (`saidBy`).
 // What it does to a pitch is all of them together, wherever each is.
 export const bandsIn = (at) => ['eq', 'pre', 'post'].flatMap((set) =>
   Array.from({ length: 24 }, (_, n) => `${set}${n + 1}_`)
@@ -6229,7 +6278,7 @@ export const bandsIn = (at) => ['eq', 'pre', 'post'].flatMap((set) =>
       q: at(`${key}narrows`) === 1 && at(`${key}shape`) === BELL
         ? eqNarrowed(at(`${key}q`), at(`${key}gain`))
         : at(`${key}q`),
-      slope: (at(`${key}slope`) + 1) * 6,
+      slope: at(`${key}slope`),
       ...(at(`${key}flat`) === 1 && at(`${key}shape`) === BELL
         ? { flat: true }
         : {}),
@@ -6290,7 +6339,7 @@ const glanced = (label) => {
     ctx.stroke()
     const by = new Map(rows.map((row, at) => [row.key, at]))
     const bands = bandsIn((key) => by.has(key)
-      ? plainOf(rows[by.get(key)], values[by.get(key)] ?? 0)
+      ? saidBy(rows[by.get(key)], values[by.get(key)] ?? 0)
       : null)
     el.toggleAttribute('data-curve', bands.length > 0)
     if (!bands.length) return
@@ -8022,8 +8071,10 @@ const helpSwitch = () => {
 // What help adds about a setting: its range and its resting place.
 export const helpFor = (row) => {
   if (!row) return ''
-  if (row.kind === 'list') return ` One of ${row.choices.join(', ')}.`
-  if (row.kind !== 'range') return ''
+  if (row.kind === 'list' && !isRun(row)) {
+    return ` One of ${row.choices.join(', ')}.`
+  }
+  if (row.kind !== 'range' && !isRun(row)) return ''
   return ` From ${describe(row, 0)} to ${describe(row, 1)}. ` +
     `Rests at ${describe(row, row.default)}.`
 }
@@ -8191,11 +8242,12 @@ export const slider = (handle, opts = {}) => {
 // Many settings, one to a row: its name, a line on what it does where
 // it has one, and the setting. A range is a line with a thumb and its
 // value in words beside it; a choice of two or three is pills; a
-// longer one opens a list. For a drawer, where there are more settings
+// longer one opens a list, but for a long one of numbers, which is as a
+// range is. For a drawer, where there are more settings
 // than a sheet of large numbers could hold.
 const rowControl = (handle, ui, el, said) => {
   const { row } = handle
-  if (row.kind !== 'list') {
+  if (row.kind !== 'list' || isRun(row)) {
     const show = () => {
       if (!said.dataset.editing) said.textContent = handle.text
     }
@@ -12698,7 +12750,7 @@ const eqRead = (ui, set, n) => {
   const at = (field) => eqSetting(ui, set, n, field)
   const plain = (field) => at(field).plain
   const shape = plain('shape')
-  const sixes = (plain('slope') + 1) * 6
+  const said = eqSlopeOf(plain('slope'))
   const [wall, straight, flatten] = ['wall', 'straight', 'flat']
     .map((field) => at(field)?.plain === 1)
   const flat = flatten && shape === BELL
@@ -12707,7 +12759,7 @@ const eqRead = (ui, set, n) => {
   const bend = at('shelf')?.plain ?? EQ_FLAT
   const slope = wall && isCut(shape)
     ? EQ_WALL
-    : straight && shape === TILT ? EQ_STRAIGHT : sixes
+    : straight && shape === TILT ? EQ_STRAIGHT : said
   const steep = at('steep')?.plain === 1 && isShelf(shape) && slope > 12
   const follows = at('follows')?.plain === 1
   // One that goes by what stands out in it hears itself, and no key.
@@ -12936,7 +12988,7 @@ export const equaliser = (ui, opts = {}) => {
   // All of what a band just put there is set to.
   const fresh = (n, fields) => ({
     q: 0.71,
-    slope: 1,
+    slope: slopeAt(12),
     place: 0,
     on: 1,
     ...(canMove ? { follows: 0 } : {}),
@@ -14248,28 +14300,49 @@ export const equaliser = (ui, opts = {}) => {
 
   // A slope past 12 chosen for a shelf is meant, and what holds them to 12
   // is let go with it, as one step to undo. Any other that was held is set
-  // to the 12 it was, so that only what was chosen moves.
+  // to the 12 it was, so that only what was chosen moves. It goes by sixes,
+  // which are what is meant most often and the fewest filters.
   const slopes = () => {
     const base = chosen('slope')
-    const steeply = (value, otherwise) => {
-      const slope = Math.round(plainOf(base.row, value))
+    const held = (value) => eqSlopeOf(plainOf(base.row, value)) > 12 &&
+      at(0, 'steep')?.plain === 0 &&
+      members().some((n) => isShelf(read(n).shape))
+    // Lets go of them, with `more` for each of those chosen.
+    const letGo = (more) => {
       const these = members()
-      if (slope < 2 || at(0, 'steep')?.plain !== 0 ||
-        !these.some((n) => isShelf(read(n).shape))) return otherwise(value)
-      const held = all().flatMap((band, n) =>
+      const others = all().flatMap((band, n) =>
         (isShelf(band.shape) && band.slope > 12 && !these.includes(n)
           ? [n]
           : []))
-      session.rest()
       putAll([
-        ...held.map((n) => [n, { slope: 1 }]),
-        ...these.map((n) => [n, { slope, steep: 1 }])
+        ...others.map((n) => [n, { slope: slopeAt(12) }]),
+        ...these.map((n) => [n, { ...more, steep: 1 }])
       ])
     }
-    return Object.create(base, {
-      set: { value: (value) => steeply(value, base.set) },
-      press: { value: (value) => steeply(value, base.press) }
+    const whole = (value, otherwise) => {
+      if (!held(value)) return otherwise(value)
+      session.rest()
+      letGo({ slope: plainOf(base.row, value) })
+    }
+    const self = Object.create(base, {
+      row: { get: () => ({ ...base.row, coarse: 6 }) },
+      // Let go while a drag is under way, it is one step with it.
+      move: {
+        value: (value) => {
+          if (held(value)) letGo({})
+          base.move(value)
+        }
+      },
+      set: { value: (value) => whole(value, base.set) },
+      turn: {
+        value: (value) => whole(value, (to) => session.turn(self, to))
+      },
+      press: {
+        value: (value) => whole(value, (to) =>
+          session.press(self, () => base.move(to)))
+      }
     })
+    return self
   }
 
   // ---- the numbers: the band's own, and how it follows the level
@@ -14278,10 +14351,7 @@ export const equaliser = (ui, opts = {}) => {
     gain: value(chosen('gain'), { ui, bipolar: true }),
     q: value(chosen('q'), { ui }),
     ring: value(chosen('q'), { ui, title: 'Ring' }),
-    slope: menu(slopes(), {
-      ui,
-      says: withUnit
-    }),
+    slope: value(slopes(), { ui }),
     shape: menu(chosen('shape'), { ui }),
     // One of a plugin's own says so in the foot.
     ...(at(0, 'wall') && set === KEY_EQ

@@ -1,5 +1,10 @@
 # Kit Room: what changed
 
+## 0.17.0 (2026-12-30)
+
+- The equalisers before and after the room have any **Slope** from 6 to 96 dB an octave for a cut and from 6 to 12 for a shelf, not only every sixth. Drag the number to go by sixes as before, hold Shift to go by ones, or type it. Songs and presets from before have the slopes they had.
+- A low cut put above about 1.4 kHz is a little nearer what an analog one does, most of all one with a high **Ring** near the top. Low cuts under that sound as they did.
+
 ## 0.16.0 (2026-12-30)
 
 - Dots on the decay line can stand as close as a quarter tone. They stopped a third of an octave apart, so two boomy notes near each other had to share one dip. Each can have a **Notch** of its own now, and the rest of the bass rings on.
