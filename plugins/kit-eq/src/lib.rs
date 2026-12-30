@@ -7,9 +7,12 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{
     Asset, Block, EQ_AHEAD_MS, EQ_BAND_SETTINGS, EQ_BANDS, EQ_FOLLOWS, EQ_MORE, EQ_MOVED_DB, EQ_ON,
-    EQ_SHAPE, EqSet, Info, Param, Plugin, Role, eq_latency_ms, eq_moves, joined, meter,
+    EQ_SHAPE, EQ_SLOPE, EqSet, Info, Param, Plugin, Role, eq_latency_ms, eq_moves, joined, meter,
 };
-use kit_dsp::{Eq, EqBand, EqMakeUp, EqStands, Match, MidSide, Smooth, Twice, decode, encode};
+use kit_dsp::{
+    Eq, EqBand, EqMakeUp, EqResolution, EqStands, Match, MidSide, SLOPE_STEP, Smooth, Twice,
+    decode, encode,
+};
 
 // Indexes into PARAMS, for `Block`.
 pub const OUTPUT: usize = 0;
@@ -64,7 +67,13 @@ const OWN: [Param; 9] = [
 const EQ_SETTINGS: usize = EQ_BANDS * EQ_BAND_SETTINGS;
 // The bands have ids from 100, twenty a band.
 const fn every_band() -> [Param; EQ_SETTINGS] {
-    kit::eq_bands(EqSet::Main, 100)
+    let mut rows: [Param; EQ_SETTINGS] = kit::eq_bands(EqSet::Main, 100);
+    let mut slope = EQ_SLOPE;
+    while slope < EQ_SETTINGS {
+        rows[slope] = rows[slope].about("How steeply a cut falls or a shelf or a tilt turns, in dB an octave. A shelf or a tilt is held to 12 unless Steep shelves is on");
+        slope += EQ_BAND_SETTINGS;
+    }
+    rows
 }
 static WITH_BANDS: [Param; 9 + EQ_SETTINGS] = joined(OWN, every_band());
 // Whether each band is linear as it follows the level: ids from 800.
@@ -89,8 +98,26 @@ static WITH_STANDS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + EQ_BAND
 static WITH_SPREADS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 2 * EQ_BANDS] =
     joined(WITH_STANDS, kit::eq_spreads::<EQ_BANDS>(EqSet::Main, 944));
 // And whether what is higher in it is reached sooner.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 3 * EQ_BANDS] =
+static WITH_LEANS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 3 * EQ_BANDS] =
     joined(WITH_SPREADS, kit::eq_leans::<EQ_BANDS>(EqSet::Main, 968));
+// And whether it is what stands out in the sidechain.
+static WITH_KEYS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 4 * EQ_BANDS] =
+    joined(WITH_LEANS, kit::eq_stand_keys::<EQ_BANDS>(EqSet::Main, 992));
+// And whether a bell is flat on top.
+static WITH_FLATS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 5 * EQ_BANDS] =
+    joined(WITH_KEYS, kit::eq_flats::<EQ_BANDS>(EqSet::Main, 1016));
+// And how finely what stands out is found.
+static WITH_FINENESS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 5 * EQ_BANDS + 1] =
+    joined(WITH_FLATS, [kit::eq_resolution(1040)]);
+// And whether a bell narrows with its gain.
+static WITH_NARROWS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 6 * EQ_BANDS + 1] =
+    joined(
+        WITH_FINENESS,
+        kit::eq_narrows::<EQ_BANDS>(EqSet::Main, 1041),
+    );
+// And whether shelves and tilts are as steep as their slopes say.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 6 * EQ_BANDS + 2] =
+    joined(WITH_NARROWS, [kit::eq_steep(1065)]);
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -109,6 +136,20 @@ pub const SPREAD: usize = STANDS + EQ_BANDS;
 /// Whether the first band's threshold leans with pitch, and then the
 /// next's.
 pub const LEAN: usize = SPREAD + EQ_BANDS;
+/// Whether the first band goes by what stands out in the sidechain, and
+/// then the next.
+pub const STANDS_KEY: usize = LEAN + EQ_BANDS;
+/// Whether the first band, where it is a bell, is flat on top, and then
+/// the next.
+pub const FLAT: usize = STANDS_KEY + EQ_BANDS;
+/// How finely the bands that go by what stands out take the sound apart.
+pub const RESOLUTION: usize = FLAT + EQ_BANDS;
+/// Whether the first band, where it is a bell, narrows with its gain, and
+/// then the next.
+pub const NARROWS: usize = RESOLUTION + 1;
+/// Whether shelves and tilts are as steep as their slopes say past 12 dB
+/// an octave.
+pub const STEEP: usize = NARROWS + EQ_BANDS;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -130,7 +171,7 @@ static METERS: [Param; 6 + EQ_BANDS] = joined(
 struct Run {
     ms: u32,
     slots: usize,
-    stands: bool,
+    stands: Option<EqResolution>,
 }
 
 impl Run {
@@ -142,11 +183,14 @@ impl Run {
         let follows = |n: usize| {
             let first = BANDS + n * EQ_BAND_SETTINGS;
             // A bell, a shelf or a tilt: the shapes that can follow.
-            // A straight tilt is many sections and stays as set.
+            // A straight tilt, a flat bell and a steep shelf are many
+            // sections and stay as set.
             let straight = at(MORE + n * EQ_MORE + 1) > 0.5;
+            let steep = steepness(&at, n).is_some();
             let can = match which(first + EQ_SHAPE) {
-                0..=2 => true,
-                7 => !straight,
+                0 => at(FLAT + n) < 0.5,
+                1 | 2 => !steep,
+                7 => !straight && !steep,
                 _ => false,
             };
             let follows = at(first + EQ_ON) > 0.5 && at(first + EQ_FOLLOWS) > 0.5;
@@ -161,7 +205,9 @@ impl Run {
                 0 => 0,
                 _ => (0..EQ_BANDS).filter(wants).count(),
             },
-            stands: (0..EQ_BANDS).any(|n| follows(n) && stands(n)),
+            stands: (0..EQ_BANDS)
+                .any(|n| follows(n) && stands(n))
+                .then(|| EqResolution::of(which(RESOLUTION))),
         }
     }
 
@@ -172,6 +218,14 @@ impl Run {
             (ms, slots) => Eq::linear_dynamic(rate, ms, slots),
         }
     }
+}
+
+// How steep band `n` is where it is to be steeper than a shelf was, in dB
+// an octave.
+fn steepness(at: impl Fn(usize) -> f32, n: usize) -> Option<u32> {
+    let slope = at(BANDS + n * EQ_BAND_SETTINGS + EQ_SLOPE).round().max(0.0) as u32;
+    let slope = (slope + 1) * SLOPE_STEP;
+    (at(STEEP) > 0.5 && slope > 12).then_some(slope)
 }
 
 // How far ahead a band that follows the level hears, in ms.
@@ -187,16 +241,19 @@ fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
     let ahead = ahead(&at);
     std::array::from_fn(|n| {
         let more = |k: usize| at(MORE + n * EQ_MORE + k);
-        let mut band = EqBand::read(&at, BANDS + n * EQ_BAND_SETTINGS, ahead).with(
-            more(0) > 0.5,
-            more(1) > 0.5,
-            more(2),
-        );
+        let mut band = EqBand::read(&at, BANDS + n * EQ_BAND_SETTINGS, ahead)
+            .with(more(0) > 0.5, more(1) > 0.5, more(2))
+            .steep(steepness(&at, n))
+            .flat(at(FLAT + n) > 0.5)
+            .narrowing(at(NARROWS + n) > 0.5);
         if let Some(dynamic) = &mut band.dynamic {
             dynamic.linear = every || at(LINEAR + n) > 0.5;
             dynamic.stands = at(STANDS + n) > 0.5;
             dynamic.spread = at(SPREAD + n);
             dynamic.lean = at(LEAN + n) > 0.5;
+            if dynamic.stands {
+                dynamic.keyed = at(STANDS_KEY + n) > 0.5;
+            }
         }
         band
     })
@@ -208,6 +265,10 @@ pub struct KitEq {
     // The bands that go by what stands out, after the rest, while there
     // are any.
     stands: Option<Box<EqStands>>,
+    // The sidechain, kept for as long as the bands before those are late,
+    // so that they hear it with the sound it came with.
+    keys: Vec<(f32, f32)>,
+    key_at: usize,
     // How it runs and its bands as they stood when the plugin was
     // last started: it is late by that until it is started again,
     // and its bands are there from the first sample.
@@ -270,6 +331,8 @@ impl Plugin for KitEq {
             rate,
             eq: Eq::new(rate),
             stands: None,
+            keys: Vec::new(),
+            key_at: 0,
             settled: Self::PARAMS.iter().map(|p| p.default as f32).collect(),
             rendering: false,
             twice: None,
@@ -300,12 +363,14 @@ impl Plugin for KitEq {
 
     // Differs whenever the equaliser would have to be made again:
     // for another length, or another count of long filters, or where
-    // bands first go by what stands out or the last of them stops.
+    // bands first go by what stands out or the last of them stops, or
+    // they do so at another resolution.
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         let played = at(PLAYED) > 0.5;
         let run = Run::read(at, played);
-        ((run.ms * 32 + run.slots as u32) * 2 + played as u32) * 2 + run.stands as u32
+        let stands = run.stands.map_or(0, |each| each as u32 + 1);
+        ((run.ms * 32 + run.slots as u32) * 2 + played as u32) * 4 + stands
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -327,7 +392,9 @@ impl Plugin for KitEq {
             rate
         };
         self.eq = run.make(rate);
-        self.stands = run.stands.then(|| Box::new(EqStands::new(self.rate)));
+        self.stands = run
+            .stands
+            .map(|each| Box::new(EqStands::at(self.rate, each)));
         for (n, band) in bands(at, every).iter().enumerate() {
             self.eq.set(n, band);
             self.make_up.set(n, band);
@@ -353,6 +420,9 @@ impl Plugin for KitEq {
             EASE_MS,
             rate,
         );
+        let before = self.latency() as usize - self.stands.as_ref().map_or(0, |s| s.latency());
+        self.keys = vec![(0.0, 0.0); before];
+        self.key_at = 0;
         self.came = vec![0.0; self.latency() as usize + 1];
         self.at = 0;
     }
@@ -364,6 +434,7 @@ impl Plugin for KitEq {
         }
         self.matcher.reset();
         self.halves.reset();
+        self.keys.fill((0.0, 0.0));
         self.came.fill(0.0);
     }
 
@@ -421,7 +492,14 @@ impl Plugin for KitEq {
                 None => eq.next_keyed(ins[0], ins[1], keys.0, keys.1),
             };
             let (left, right) = match &mut self.stands {
-                Some(stands) => stands.next(left, right),
+                Some(stands) => {
+                    let (l, r) = match self.keys.get_mut(self.key_at) {
+                        Some(kept) => std::mem::replace(kept, keys),
+                        None => keys,
+                    };
+                    self.key_at = (self.key_at + 1) % self.keys.len().max(1);
+                    stands.next_keyed(left, right, l, r)
+                }
                 None => (left, right),
             };
             // What the bands add is taken back first, so what is left for

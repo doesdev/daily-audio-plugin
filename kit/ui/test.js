@@ -24,7 +24,8 @@ import {
   EQ_STRAIGHT, EQ_WALL, eqCanFollow, eqMakeUp, eqWallSays, eqNew, eqOrder,
   eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
-  eqLinearSays, eqDot, eqClash, eqColumns, eqLines, eqNamesAt, eqParts, EQ_PLACES,
+  eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
+  eqParts, EQ_PLACES,
   eqGoes, eqInBox, eqKeys, eqNote, eqPeaks, eqShifted, noteHz, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
   choicesFor, themesFrom, lookFor, leftFrom
 } from './kit.js'
@@ -1740,16 +1741,50 @@ test('the curve drawn is the analog one the engine is fitted to', (assert) => {
     [2, 1000, 9, 0.71, 12, 4000, 7.3349, 0.3],
     [2, 1000, 9, 0.71, 12, 700, -2.4167, 1.6],
     [1, 200, -6, 0.71, 12, 140, -7.8731, 1.6],
-    [2, 1000, 9, 0.71, 12, 1000, 4.5]
+    [2, 1000, 9, 0.71, 12, 1000, 4.5],
+    // Bells with a flat top: near the edge of one, down its side, and one
+    // whose slope is held to the most it can have.
+    [0, 1000, 6, 1, 12, 1500, 4.0127, undefined, true],
+    [0, 1000, 6, 1, 24, 2400, 0.027, undefined, true],
+    [0, 3000, -9, 0.71, 96, 1500, -2.5438, undefined, true],
+    // Shelves and a tilt steeper than 12, whatever their width says, and
+    // one that is not to be.
+    [2, 1000, 6, 0.71, 24, 1200, 4.8233, 1.6, false, true],
+    [2, 3000, -9, 0.71, 48, 2400, -0.2884, undefined, false, true],
+    [1, 200, 12, 0.71, 96, 210, 2.4144, undefined, false, true],
+    [7, 1000, 5, 0.71, 18, 2000, 2.4190, undefined, false, true],
+    [2, 1000, 6, 0.71, 24, 1200, 4.0127]
   ]
 
-  cases.forEach(([shape, hz, gain, q, slope, at, db, bend]) => assert.true(
-    Math.abs(eqDb(eqBand({ shape, hz, gain, q, slope, bend }), at) - db) <
-      0.001,
+  cases.forEach(([
+    shape, hz, gain, q, slope, at, db, bend, flat, steep
+  ]) => assert.true(
+    Math.abs(eqDb(eqBand({
+      shape, hz, gain, q, slope, bend, flat, steep
+    }), at) - db) < 0.001,
     `shape ${shape} at ${at}`
   ))
   assert.is(eqDb(eqBand({ on: false, gain: 12 }), 1000), 0)
   assert.is(eqDb(eqBand({ shape: 8 }), 500), 0)
+})
+
+test('a bell that narrows with its gain is as narrow as the engine has it', (
+  assert
+) => {
+  // The figures are a_bell_can_narrow_with_its_gain's in kit/dsp/src/eq.rs.
+  const cases = [
+    [0, 0, 0.5],
+    [3, 0, 0.7381],
+    [-6, 0, 1],
+    [12, 0, 1.3973],
+    [30, 0, 2.2017],
+    [0, -12, 1.3973],
+    [6, -6, 1]
+  ]
+  cases.forEach(([gain, range, want]) => assert.true(
+    Math.abs(eqNarrowed(1, gain, range) - want) < 0.0005,
+    `${gain} dB and ${range}: ${eqNarrowed(1, gain, range)}`))
+  assert.is(eqNarrowed(40, 30), 40)
 })
 
 test('the gain that makes up for bands is the one the engine turns by', (assert) => {
@@ -1829,6 +1864,14 @@ test('each shape shows the numbers it is set by', (assert) => {
   assert.deepEqual([[7, 12], [7, EQ_STRAIGHT], [2, 12], [3, 12]]
     .map(([shape, slope]) => eqCanFollow({ shape, slope })),
   [true, false, true, false])
+  // A bell with a flat top has a slope as well, and cannot follow either.
+  assert.deepEqual(eqShows(0, false, { flat: true }),
+    ['hz', 'gain', 'q', 'slope'])
+  assert.false(eqCanFollow({ shape: 0, slope: 12, flat: true }))
+  assert.true(eqCanFollow({ shape: 1, slope: 12, flat: true }))
+  // Nor can a shelf steeper than 12, where it is one.
+  assert.false(eqCanFollow({ shape: 1, slope: 18, steep: true }))
+  assert.true(eqCanFollow({ shape: 1, slope: 18 }))
 })
 
 test('a cut is any slope in sixes, a shelf 6 or 12, the rest 12', (assert) => {
@@ -1840,6 +1883,10 @@ test('a cut is any slope in sixes, a shelf 6 or 12, the rest 12', (assert) => {
 
   cases.forEach(([shape, slope, want]) =>
     assert.is(eqSlope(shape, slope), want))
+  // Or as steep as a cut, for one that is to be.
+  assert.deepEqual([6, 12, 48, 200, EQ_STRAIGHT]
+    .map((slope) => eqSlope(7, slope, false, true)),
+  [6, 12, 48, 96, EQ_STRAIGHT])
 })
 
 test('a pitch and a gain have a place on the picture, and back', (assert) => {
@@ -1903,6 +1950,7 @@ test('a band says what it is in a few words', (assert) => {
   assert.is(eqSays(eqBand({ shape: 3, slope: 24 })), '24 dB/oct')
   assert.is(eqSays(eqBand({ shape: 3, slope: EQ_WALL })), 'wall')
   assert.is(eqSays(eqBand({ shape: 5 })), 'notch')
+  assert.is(eqSays(eqBand({ gain: 4, flat: true })), '+4.0 dB, flat')
   assert.is(eqSays(eqBand({ shape: 7, gain: 3, slope: EQ_STRAIGHT })),
     '+3.0 dB, straight')
 })
@@ -2274,6 +2322,8 @@ test('the phase pill says how the equaliser runs and what it costs', (assert) =>
   assert.is(eqPhaseSays(true, 85), 'Linear, 85 ms')
   assert.is(eqPhaseSays(false, 85, true), 'As filters, 100 ms')
   assert.is(eqPhaseSays(true, 85, true), 'Linear, 185 ms')
+  assert.is(eqPhaseSays(false, 85, true, 0), 'As filters, 50 ms')
+  assert.is(eqPhaseSays(true, 85, true, 2), 'Linear, 275 ms')
 })
 
 test('a plugin\'s page and its own side have words of their own', async (

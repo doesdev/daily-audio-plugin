@@ -85,6 +85,16 @@ impl TwoLengths {
         }
     }
 
+    /// How long after a sound comes in a frame of a length that has just
+    /// ended is of it, in samples.
+    pub fn waits(&self, length: Length) -> usize {
+        self.split.delay()
+            + match length {
+                Length::Long => 0,
+                Length::Short => self.long.delay() - self.short.delay(),
+            }
+    }
+
     /// How late what comes out is, in samples.
     pub fn delay(&self) -> usize {
         self.split.delay() + self.long.delay()
