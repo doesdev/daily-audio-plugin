@@ -126,16 +126,21 @@ impl Point {
     }
 }
 
+/// The nearest two points of a decay may be let, in octaves.
+pub const NEAREST: f32 = 1.0 / 24.0;
+
 /// A room's decay by pitch: one to `MOST` points, lowest first, and
 /// between them near a straight line, over pitch, in how fast it
 /// falls. Each is kept a third of an octave or more over the one
-/// before, the lowest at 20 Hz or over and the highest under what the
-/// rate can carry. Neighbours an octave or less apart whose times are
+/// before, or as much less as it is let (`as_near_as`), the lowest at
+/// 20 Hz or over and the highest under what the rate can carry. Neighbours an octave or less apart whose times are
 /// more than about four to one from each other are met less closely.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Decay {
     points: [Point; MOST],
     count: usize,
+    // How close two of them may be, as a ratio.
+    apart: f64,
 }
 
 impl Decay {
@@ -147,7 +152,22 @@ impl Decay {
         all.iter_mut()
             .zip(points)
             .for_each(|(to, from)| *to = *from);
-        Self { points: all, count }
+        Self {
+            points: all,
+            count,
+            apart: APART,
+        }
+    }
+
+    /// The same, with points let as near as this many octaves: a third
+    /// unless it is said, and no nearer than `NEAREST`.
+    pub fn as_near_as(self, octaves: f32) -> Self {
+        // In this order, one that is not a number is the nearest there is.
+        let octaves = (octaves as f64).max(NEAREST as f64);
+        Self {
+            apart: 2f64.powf(octaves).min(APART),
+            ..self
+        }
     }
 
     /// Points given as Hz and seconds, each as wide as its neighbours
@@ -753,7 +773,8 @@ const LOWEST_HZ: f64 = 20.0;
 // filter lifting two hundred dB, set while the line is full of sound,
 // turns what it remembers into something that is not a number.
 const MOST_DB: f64 = 60.0;
-// How close two points may be: a third of an octave, 2^(1/3).
+// How close two points may be unless they are let nearer: a third of an
+// octave, 2^(1/3).
 const APART: f64 = 1.259_921_049_894_873_2;
 // Which of the diffuser's steps the first echoes are heard after: by
 // the third there are 512 of them in the first 40 ms, unlike on the
@@ -902,8 +923,8 @@ fn levelled(decay: &Decay, wants: &[[f64; MOST]; N], rate: f32) -> (Decay, [[f64
     (decay, wants)
 }
 
-// A decay's pitches, put where they can be met: each a number, a
-// third of an octave or more over the one before, the lowest at
+// A decay's pitches, put where they can be met: each a number, as far
+// over the one before as this decay has them or further, the lowest at
 // `LOWEST_HZ` or over and the highest under what the rate can carry.
 // Each is given room for those over it, so they always fit.
 fn placed(decay: &Decay, rate: f32) -> [f64; MOST] {
@@ -916,14 +937,14 @@ fn placed(decay: &Decay, rate: f32) -> [f64; MOST] {
         };
         let floor = match k {
             0 => LOWEST_HZ,
-            _ => hz[k - 1] * APART,
+            _ => hz[k - 1] * decay.apart,
         };
         let over = (decay.count - 1 - k) as i32;
         // At a rate too low to hold them all, or by a hair of
         // rounding, the room left over can come out under the floor:
         // the floor wins, and `clamp` is never asked for the
         // impossible, which it answers by stopping the plugin.
-        let ceiling = (top / APART.powi(over)).max(floor);
+        let ceiling = (top / decay.apart.powi(over)).max(floor);
         hz[k] = asked.clamp(floor, ceiling);
     }
     hz
@@ -4465,7 +4486,8 @@ mod tests {
         // Inside a line one filter may cut what the next lifts by as much,
         // and the least slip between them as they moved was lifted too: a
         // room at a third of full scale came out at up to eleven.
-        for stands in [Stands::Bell, Stands::Notch, Stands::Shelf] {
+        let all = [Stands::Bell, Stands::Notch, Stands::Shelf];
+        for (stands, octaves) in all.iter().flat_map(|s| [(*s, 1.0), (*s, NEAREST)]) {
             for seed in 0..12 {
                 let mut next = by_chance(seed);
                 let mut points: [(Point, bool); MOST] = std::array::from_fn(|k| {
@@ -4486,7 +4508,7 @@ mod tests {
                     let mut used: Vec<Point> = points.iter().filter(|p| p.1).map(|p| p.0).collect();
                     used.sort_by(|a, b| a.hz.total_cmp(&b.hz));
                     reverb.set(&Room {
-                        decay: Decay::of(&used),
+                        decay: Decay::of(&used).as_near_as(octaves),
                         ..Room::default()
                     });
                     for _ in 0..64 {
@@ -4496,14 +4518,16 @@ mod tests {
                     }
                 }
                 // With nothing moved it comes to between 0.31 and 0.46.
-                assert!(loudest < 0.6, "{stands:?}, {seed}: {loudest}");
+                assert!(loudest < 0.6, "{stands:?}, {octaves}, {seed}: {loudest}");
             }
         }
     }
 
     #[test]
     fn a_dragged_point_does_not_crackle() {
-        for stands in [Stands::Bell, Stands::Notch, Stands::Shelf] {
+        // With nothing near it, and up to a quarter tone under another.
+        let all = [Stands::Bell, Stands::Notch, Stands::Shelf];
+        for (stands, octaves) in all.iter().flat_map(|s| [(*s, 1.0), (*s, NEAREST)]) {
             for (secs, most) in [(0.2, -32.0), (0.7, -45.0), (6.0, -60.0)] {
                 let mut reverb = Reverb::new(RATE);
                 let mut high = [crate::Svf::new(RATE); 4];
@@ -4518,9 +4542,18 @@ mod tests {
                         wide: 0.25,
                         stands,
                     };
-                    let decay = [Point::at(63.0, 2.0), point, Point::at(4000.0, 2.0)];
+                    let next = Point {
+                        hz: 824.0,
+                        secs: 1.0,
+                        ..point
+                    };
+                    let decay = [Point::at(63.0, 2.0), point, next, Point::at(4000.0, 2.0)];
+                    let there = match octaves == NEAREST {
+                        true => &decay[..],
+                        false => &[decay[0], decay[1], decay[3]],
+                    };
                     reverb.set(&Room {
-                        decay: Decay::of(&decay),
+                        decay: Decay::of(there).as_near_as(octaves),
                         wander: 0.0,
                         ..Room::default()
                     });
@@ -4536,8 +4569,11 @@ mod tests {
                     }
                 }
                 let under = 20.0 * (crackle / loudest).log10();
-                println!("{stands:?} to {secs} s: {under:.1} dB");
-                assert!(under < most, "{stands:?} to {secs} s: {under} dB");
+                println!("{stands:?}, {octaves}, to {secs} s: {under:.1} dB");
+                assert!(
+                    under < most,
+                    "{stands:?}, {octaves}, to {secs} s: {under} dB"
+                );
             }
         }
     }
@@ -4758,6 +4794,150 @@ mod tests {
                 }
             }
         }
+    }
+
+    // The furthest any line is from the time asked at any of the points,
+    // which are let as near as `octaves`, and the least it loses over
+    // the whole of what is heard, in dB.
+    fn met_near(rate: f32, points: &[Point], octaves: f32) -> (f64, f64) {
+        let mut reverb = Reverb::new(rate);
+        reverb.set(&Room {
+            decay: Decay::of(points).as_near_as(octaves),
+            ..Room::default()
+        });
+        let own = reverb.rate;
+        let (mut worst, mut least) = (0.0f64, f64::MAX);
+        for (want, loss) in reverb.rounds().iter().zip(reverb.losses.iter()) {
+            for at in points {
+                let got = -60.0 * (want / own) as f64 / loss.db_of(turn(at.hz as f64, own));
+                worst = worst.max((got / at.secs as f64 - 1.0).abs());
+            }
+            for step in 0..400 {
+                let hz = 20.0 * 1000f64.powf(step as f64 / 400.0);
+                least = least.min(-loss.db_of(turn(hz, own)));
+            }
+        }
+        (worst, least)
+    }
+
+    #[test]
+    fn two_points_let_near_are_each_met_a_quarter_tone_apart() {
+        // What each is, how unlike what is round it, how far apart in
+        // octaves, and how near the times asked are met.
+        let cases = [
+            (0.25, Stands::Bell, 4.0, 1.0 / 24.0, 0.01),
+            (0.25, Stands::Notch, 4.0, 1.0 / 24.0, 0.01),
+            (0.0, Stands::Bell, 1.25, 1.0 / 24.0, 0.05),
+            (0.0, Stands::Bell, 2.0, 1.0 / 6.0, 0.03),
+        ];
+        for (wide, stands, times, octaves, most) in cases {
+            for (rate, hz) in [(44_100.0, 100.0), (48_000.0, 440.0), (96_000.0, 3000.0)] {
+                // Both of them the short one, or the second alone.
+                for first in [2.0, 2.0 / times] {
+                    let of = |k: i32, secs: f32| Point {
+                        hz: hz * 2f32.powf(k as f32 * octaves),
+                        secs,
+                        wide,
+                        stands,
+                    };
+                    let points = [
+                        point(63.0, 2.0),
+                        of(0, first),
+                        of(1, 2.0 / times),
+                        point(16_000.0, 1.5),
+                    ];
+                    // A hair under, for what a pitch is rounded to.
+                    let (off, least) = met_near(rate, &points, octaves * 0.999);
+                    assert!(off < most && least > 0.0, "{points:?}: {off}, {least} dB");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn points_let_near_and_drawn_by_chance_are_met_and_never_gain() {
+        // Two to ten points, half of the ways between them under a third
+        // of an octave and down to a quarter tone. Nineteen in twenty are
+        // met; a rare one asks for a line steeper than any filter is, and
+        // rings short of what was asked. A shelf is as near as that only
+        // where it has room for its steps: one in twenty of these is a
+        // quarter out a third of an octave from the next already.
+        for (own, stands, most) in [
+            (0.0, Stands::Bell, 0.03),
+            (0.5, Stands::Bell, 0.1),
+            (0.5, Stands::Notch, 0.1),
+            (0.5, Stands::Shelf, 0.35),
+            (1.0, Stands::Bell, 0.05),
+        ] {
+            let mut scatter = Scatter(91);
+            let mut off: Vec<f64> = Vec::new();
+            for n in 0..200 {
+                let mut hz = 60.0 + 200.0 * scatter.next();
+                let points: Vec<Point> = (0..2 + n % 9)
+                    .map(|_| {
+                        let is_own = scatter.next() < own;
+                        let at = Point {
+                            hz,
+                            secs: 0.8 * 3f32.powf(scatter.next()),
+                            wide: match is_own {
+                                true => 0.25 * 4f32.powf(scatter.next()),
+                                false => 0.0,
+                            },
+                            stands: if is_own { stands } else { Stands::Bell },
+                        };
+                        hz *= 2f32.powf(match scatter.next() < 0.5 {
+                            true => 0.042 + 0.29 * scatter.next(),
+                            false => 0.4 + 1.1 * scatter.next(),
+                        });
+                        at
+                    })
+                    .collect();
+                if points.iter().any(|point| point.hz > 18_000.0) {
+                    continue;
+                }
+                let (worst, least) = met_near(RATE, &points, NEAREST);
+                assert!(least > 0.0, "gains {least} dB: {points:?}");
+                off.push(worst);
+            }
+            off.sort_by(f64::total_cmp);
+            let at = |share: usize| off[(off.len() - 1) * share / 100];
+            println!(
+                "{own} {stands:?}: {:.4} {:.4} {:.4} {:.4}",
+                at(50),
+                at(90),
+                at(95),
+                at(100)
+            );
+            assert!(
+                at(50) < 0.015 && at(95) < most,
+                "{own} {stands:?}: {}",
+                at(95)
+            );
+        }
+    }
+
+    #[test]
+    fn points_stop_a_third_of_an_octave_apart_unless_they_are_let_nearer() {
+        let two = Decay::at(&[(1000.0, 2.0), (1010.0, 1.0)]);
+        // How near they are let, and how far apart they come to stand.
+        let cases = [
+            (None, 1.0 / 3.0),
+            (Some(1.0), 1.0 / 3.0),
+            (Some(0.1), 0.1),
+            (Some(0.0), NEAREST),
+            (Some(f32::NAN), NEAREST),
+        ];
+        for (octaves, want) in cases {
+            let decay = octaves.map_or(two, |octaves| two.as_near_as(octaves));
+            let hz = placed(&decay, RATE);
+            let got = (hz[1] / hz[0]).log2();
+            assert!((got - want as f64).abs() < 1e-6, "{octaves:?}: {got}");
+        }
+        let near = placed(
+            &Decay::at(&[(1000.0, 2.0), (1100.0, 1.0)]).as_near_as(0.0),
+            RATE,
+        );
+        assert_eq!(near[..2], [1000.0, 1100.0]);
     }
 
     #[test]

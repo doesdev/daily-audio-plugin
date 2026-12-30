@@ -47,6 +47,9 @@ pub struct Param {
     pub kind: Kind,
     /// The default, in the setting's own terms.
     pub default: f64,
+    /// What it was before there was such a setting, where that is not
+    /// its default (`Param::before`).
+    pub before: Option<f64>,
     /// For a range: what it is called at its lowest value, where that
     /// is not a number but the thing being off. Empty for none.
     pub floor: &'static str,
@@ -86,6 +89,7 @@ pub const fn range(
         default,
         floor: "",
         dips: false,
+        before: None,
     }
 }
 
@@ -110,6 +114,7 @@ pub const fn list(
         default: default as f64,
         floor: "",
         dips: false,
+        before: None,
     }
 }
 
@@ -1073,6 +1078,7 @@ pub const fn meter(id: u32, key: &'static str, title: &'static str) -> Param {
         default: 0.0,
         floor: "",
         dips: false,
+        before: None,
     }
 }
 
@@ -1115,6 +1121,14 @@ impl Param {
     /// may not open with it off.
     pub const fn starts_at(mut self, default: f64) -> Self {
         self.default = default;
+        self
+    }
+
+    /// What a project or a preset saved before there was this setting
+    /// has it at, in the setting's own terms: how the plugin was then,
+    /// where a new instance starts another way.
+    pub const fn before(mut self, was: f64) -> Self {
+        self.before = Some(was);
         self
     }
 
@@ -1332,6 +1346,11 @@ impl Param {
     /// The default as hosts hold it.
     pub fn default_norm(&self) -> f64 {
         self.normalized(self.default)
+    }
+
+    /// What it is, as hosts hold it, where what was saved does not say.
+    pub fn unsaid_norm(&self) -> f64 {
+        self.normalized(self.before.unwrap_or(self.default))
     }
 
     /// A meter's reading as far as it is told: a level past full scale

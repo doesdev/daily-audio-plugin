@@ -10,9 +10,9 @@ import {
 } from '../../../scripts/shots.js'
 import { echoedFor, nearSaid, placeOf, settingsFor } from './capture.js'
 import {
-  APART, POINTS, SHAPES, acrossOf, backTo, bouncesOf, floorOf, frameOf, gapBy,
-  heldAt, inUse, nearest, pitchAt, pitchSaid, placed, planOf, roomFor,
-  secondsAt, sizeFrom, spotAt, takenAt, topOf, withOne, without
+  APART, CLOSE, POINTS, SHAPES, acrossOf, backTo, bouncesOf, floorOf, frameOf,
+  gapBy, heldAt, inUse, letClose, nearest, offBy, pitchAt, pitchSaid, placed,
+  planOf, roomFor, secondsAt, sizeFrom, spotAt, takenAt, topOf, trued, withOne, without
 } from './room.js'
 
 const [WIDE, HIGH] = [500, 220]
@@ -66,19 +66,25 @@ test('the nearest dot is the nearest in octaves', (assert) => {
   assert.is(nearest(FIVE, 1), 4)
 })
 
-test('a dot goes no nearer its neighbours than a third of an octave', (assert) => {
-  const [lo, hi] = roomFor(FIVE, 2)
+test('a dot goes no nearer its neighbours than it may stand', (assert) => {
+  ;[APART, CLOSE].forEach((apart) => {
+    const [lo, hi] = roomFor(FIVE, 2, apart)
+    const ends = [roomFor(FIVE, 0, apart)[0], roomFor(FIVE, 4, apart)[1]]
 
-  assert.true(Math.abs(lo - 250 * APART) < 0.01)
-  assert.true(Math.abs(hi - 4000 / APART) < 0.01)
-  assert.deepEqual([roomFor(FIVE, 0)[0], roomFor(FIVE, 4)[1]], [20, 20000])
+    assert.true(Math.abs(lo - 250 * apart) < 0.01)
+    assert.true(Math.abs(hi - 4000 / apart) < 0.01)
+    assert.deepEqual(ends, [20, 20000])
+  })
 })
 
 test('dots asked for out of order are drawn where the room puts them', (assert) => {
-  const at = placed(FIVE.map((point) => ({ ...point, hz: 1000 })))
+  ;[APART, CLOSE].forEach((apart) => {
+    const at = placed(FIVE.map((point) => ({ ...point, hz: 1000 })), apart)
 
-  assert.is(at[0].hz, 1000)
-  assert.true(at.every(({ hz }, i) => !i || hz >= at[i - 1].hz * APART * 0.999))
+    assert.is(at[0].hz, 1000)
+    assert.true(at.every(({ hz }, i) =>
+      !i || Math.abs(hz / at[i - 1].hz / apart - 1) < 0.001))
+  })
 })
 
 test('a place across is the pitch that stands there', (assert) => {
@@ -129,6 +135,23 @@ test('the line drawn is the time the room really takes', (assert) => {
   assert.is(POINTS.length, 10)
 })
 
+test('what the room says of its line is drawn, and carried on to the next', (assert) => {
+  const here = secondsAt(FIVE.map((point, i) => ({ ...point, secs: i + 1 })))
+  // A room that rings longer than was worked out here, the more so the
+  // higher.
+  const does = (hz) => here(hz) * (1 + acrossOf(hz))
+  const off = offBy(here,
+    Array.from({ length: 241 }, (_, i) => does(pitchAt(i / 240))))
+  const drawn = trued(here, off)
+
+  ;[20, 63, 300, 1000, 5555, 20000].forEach((hz) =>
+    assert.true(Math.abs(drawn(hz) / does(hz) - 1) < 1e-6, `${hz}`))
+  // The dots moved and the room not yet heard from: as far out as before.
+  const next = secondsAt(FIVE)
+  assert.true(Math.abs(trued(next, off)(1000) / next(1000) -
+    does(1000) / here(1000)) < 1e-6)
+})
+
 // ---- dots added and taken away
 
 // All ten as a room begins: the five in use, and the others not.
@@ -148,7 +171,7 @@ const worn = (all, plain) => all.map((point, i) => {
     on: on === undefined ? point.on : on === 1
   }
 })
-const lineOf = (all) => secondsAt(placed(inUse(all)))
+const lineOf = (all) => secondsAt(placed(inUse(all), APART))
 const BENT = TEN.map((point, i) => ({ ...point, secs: [1, 3, 2, 1.5, 0.7][i] ?? 1 }))
 
 test('a dot is met whatever its shape, and a new one is a bell', (assert) => {
@@ -163,7 +186,7 @@ test('a dot is met whatever its shape, and a new one is a bell', (assert) => {
     })
   })
   const was = worn(TEN, { stands_6: 2, wide_6: 3 })
-  const { plain } = withOne(was, 400)
+  const { plain } = withOne(was, 400, APART)
   assert.deepEqual([plain.stands_6, plain.wide_6], [0, 0.2])
 })
 
@@ -179,7 +202,7 @@ test('a dot added stands on the line, and the line stays as it was', (assert) =>
   const before = lineOf(BENT)
 
   ;[130, 400, 1700, 9000].forEach((hz) => {
-    const { place, plain } = withOne(BENT, hz)
+    const { place, plain } = withOne(BENT, hz, APART)
     const after = worn(BENT, plain)
     assert.is(place, 5)
     assert.is(inUse(after).length, 6)
@@ -192,59 +215,80 @@ test('a dot added stands on the line, and the line stays as it was', (assert) =>
 })
 
 test('a dot goes where there is room for it, and nowhere when there is none', (assert) => {
-  const beside = withOne(TEN, 1010).plain.hz_6
+  const beside = withOne(TEN, 1010, APART).plain.hz_6
   const full = worn(TEN, Object.fromEntries(POINTS.map((keys) => [keys[3], 1])))
   // Two a third of an octave and a little apart, with no room between.
   const tight = worn(TEN, { hz_3: 1000, hz_4: 1400 })
 
   assert.true(beside >= 1000 * APART && beside < 1000 * APART + 1)
-  assert.is(withOne(full, 1000), null)
-  assert.is(withOne(tight, 1200), null)
+  assert.is(withOne(full, 1000, APART), null)
+  assert.is(withOne(tight, 1200, APART), null)
+  // Let close, one goes in between those two, or right beside another.
+  assert.is(withOne(tight, 1200, CLOSE).plain.hz_6, 1200)
+  assert.is(withOne(TEN, 1010, CLOSE).plain.hz_6, 1030)
 })
 
 test('a place with a setting locked is passed over', (assert) => {
-  assert.is(withOne(TEN, 500, (place) => place !== 5).place, 6)
-  assert.is(withOne(TEN, 500, () => false), null)
+  assert.is(withOne(TEN, 500, APART, (place) => place !== 5).place, 6)
+  assert.is(withOne(TEN, 500, APART, () => false), null)
 })
 
 test('of the five, one that was taken away is the last to be used again', (assert) => {
-  const four = worn(TEN, without(TEN, 1))
+  const four = worn(TEN, without(TEN, 1, APART))
   const nine = worn(four, { on_6: 1, on_7: 1, on_8: 1, on_9: 1, on_10: 1 })
 
-  assert.is(withOne(four, 300).place, 5)
-  assert.is(withOne(nine, 250).place, 1)
+  assert.is(withOne(four, 300, APART).place, 5)
+  assert.is(withOne(nine, 250, APART).place, 1)
 })
 
 test('taking a dot away moves none of the others, and the last one stays', (assert) => {
   const crossed = worn(TEN, { hz_1: 1000, hz_2: 1000, hz_3: 1000 })
-  const was = placed(inUse(crossed))
-  const after = placed(inUse(worn(crossed, without(crossed, 4))))
+  const was = placed(inUse(crossed), APART)
+  const after = placed(
+    inUse(worn(crossed, without(crossed, 4, APART))), APART)
   const one = worn(TEN, { on_2: 0, on_3: 0, on_4: 0, on_5: 0 })
 
   after.forEach(({ hz, place }) => {
     const before = was.find((point) => point.place === place).hz
     assert.true(Math.abs(hz / before - 1) < 1e-6, `${place}: ${hz}`)
   })
-  assert.is(without(one, 0), null)
-  assert.is(without(TEN, 7), null)
+  assert.is(without(one, 0, APART), null)
+  assert.is(without(TEN, 7, APART), null)
+})
+
+test('letting dots stand close moves none of them, and so does keeping them apart', (assert) => {
+  const crossed = worn(TEN, { hz_1: 990, hz_2: 1000, hz_3: 1010 })
+  const now = placed(inUse(crossed), APART)
+  const plain = letClose(crossed, true)
+  const after = placed(inUse(worn(crossed, plain)), CLOSE)
+
+  assert.is(plain.close, 1)
+  after.forEach(({ hz }, i) =>
+    assert.true(Math.abs(hz / now[i].hz - 1) < 1e-6, `${i}: ${hz}`))
+  // What was asked for is kept, so that letting them again brings it back.
+  assert.deepEqual(letClose(crossed, false), { close: 0 })
 })
 
 test('one put back is as a room begins, or on the line it was added to', (assert) => {
-  const { plain } = withOne(BENT, 400)
+  const { plain } = withOne(BENT, 400, APART)
   const raised = worn(BENT, { ...plain, decay_6: 9, wide_6: 2 })
 
-  assert.deepEqual(backTo(TEN, 1, (key) => key),
+  assert.deepEqual(backTo(TEN, 1, APART, (key) => key),
     { decay_250: 'decay_250', hz_2: 'hz_2', wide_2: 'wide_2', stands_2: 'stands_2' })
-  const back = backTo(raised, 5, () => null)
+  const back = backTo(raised, 5, APART, () => null)
   assert.true(Math.abs(back.decay_6 / plain.decay_6 - 1) < 1e-9)
   assert.deepEqual([back.wide_6, back.hz_6, back.stands_6],
     [0.2, undefined, 0])
 })
 
 test('by key the next dot goes beside the one held, where there is room', (assert) => {
-  assert.true(Math.abs(gapBy(FIVE, 2) - 2000) < 1)
-  assert.true(gapBy(FIVE, 4) > 4000 * APART)
-  assert.is(gapBy([], 0) > 20, true)
+  assert.true(Math.abs(gapBy(FIVE, 2, APART) - 2000) < 1)
+  assert.true(gapBy(FIVE, 4, APART) > 4000 * APART)
+  assert.is(gapBy([], 0, APART) > 20, true)
+  // Two with no room between them until dots may stand close.
+  const tight = FIVE.map((point, i) => i === 3 ? { ...point, hz: 1400 } : point)
+  assert.is(Math.round(gapBy(tight, 2, APART)), 500)
+  assert.true(Math.abs(gapBy(tight, 2, CLOSE) - Math.sqrt(1.4e6)) < 1)
 })
 
 test('a pointer is on a dot only when it is near it', (assert) => {
@@ -660,7 +704,7 @@ test('a double press adds a dot, a right one takes it away, and both undo',
       await STEPS.wait(tab, [90])
       assert.deepEqual(await tab.evaluate(
         "[...document.querySelectorAll('.kit-pop button')].map((el) => el.textContent.trim())"),
-      ['Add a dot here'])
+      ['Add a dot here', 'Dots may stand close'])
       await tab.evaluate("document.querySelector('.kit-pop button').click()")
       await STEPS.wait(tab, [90])
       assert.is(await dots(tab), 7)
@@ -686,7 +730,8 @@ test('a right press on a dot gives it a shape, which is one step to undo',
       }
       await open()
       assert.deepEqual(await said(),
-        ['Bell', 'Notch', 'Shelf', 'Put it back', 'Take it away'])
+        ['Bell', 'Notch', 'Shelf', 'Put it back', 'Take it away',
+          'Dots may stand close'])
       await tab.evaluate("document.querySelectorAll('.kit-pop button')[2].click()")
       await STEPS.wait(tab, [90])
       assert.deepEqual(await set('stands_3'), [1])
@@ -699,6 +744,82 @@ test('a right press on a dot gives it a shape, which is one step to undo',
       assert.deepEqual(await set('stands_3'), [0])
     })
   })
+
+test('a dot is dragged close beside another, unless they are kept apart',
+  async (assert) => {
+    await onPage(async ({ tab, set, does }) => {
+      await tab.evaluate(`import('./room.js').then(({ frameOf }) => {
+        window.roomFrame = (wide, high) => frameOf(wide, high, 0)
+      })`)
+      const keep = async (hz) => {
+        await pressed(tab, 'contextmenu', hz, 20)
+        await does('click',
+          { sel: '.kit-pop button', text: 'Dots may stand close' })
+      }
+      // The middle dot by key, as far up as it goes: to beside 4 kHz.
+      const upTo = async () => {
+        await tab.evaluate("document.querySelector('.kit-picture').focus()")
+        for (let i = 0; i < 60; i++) await STEPS.key(tab, ['ArrowRight'])
+        await STEPS.wait(tab, [60])
+        const [norm] = await set('hz_3')
+        return 20 + norm ** 3 * 19980
+      }
+      await keep(100)
+      assert.deepEqual(await set('close'), [0])
+      const apart = await upTo()
+      assert.true(Math.abs(apart - 4000 / APART) < 2, `${apart}`)
+      await keep(100)
+      assert.deepEqual(await set('close'), [1])
+      const near = await upTo()
+      assert.true(Math.abs(near - 4000 / CLOSE) < 2, `${near}`)
+      // Kept apart again, what is asked of each stays as it was, and an
+      // undo is all it takes.
+      await keep(100)
+      assert.deepEqual(await set('close'), [0])
+      assert.is(await upTo(), near)
+      await does('key', 'z', { ctrl: true })
+      assert.deepEqual(await set('close'), [1])
+    })
+  })
+
+test('the line is drawn where the room says it is', async (assert) => {
+  await onPage(async ({ tab, set, does }) => {
+    const asked = () => tab.evaluate(`window.posted
+      .filter(({ type, data }) => type === 'side' && data.line)
+      .map(({ data }) => data.line)`)
+    // How bright the picture is along 10 s, between the dots.
+    const lit = () => tab.evaluate(`(() => {
+      const el = document.querySelector('.kit-picture canvas') ??
+        document.querySelector('canvas.kit-picture')
+      const { width, height } = el
+      const rows = []
+      const data = el.getContext('2d')
+        .getImageData(Math.round(width * 0.64), 0, 1, height).data
+      for (let y = 0; y < height; y++) rows.push(data[y * 4 + 3] * data[y * 4])
+      return rows.indexOf(Math.max(...rows)) / height
+    })()`)
+    const [first] = await asked()
+    assert.is(first, 1)
+    const before = await lit()
+    const answer = async (of, secs) => {
+      await STEPS.tell(tab, [{ type: 'side',
+        data: { line: { of, secs: Array(241).fill(secs) } } }])
+      await STEPS.wait(tab, [90])
+    }
+    await answer(1, 20)
+    const after = await lit()
+    assert.true(after < before - 0.1, `${before} to ${after}`)
+    // Nothing the line goes by has moved, so it is not asked again; a
+    // time that moves has it asked, and an answer to no question is none.
+    assert.deepEqual(await asked(), [1])
+    await tab.evaluate("document.querySelector('.kit-picture').focus()")
+    await does('key', 'ArrowUp')
+    assert.true((await set('decay_1k'))[0] > 0)
+    assert.is((await asked()).at(-1), 2)
+    await answer(9, 1)
+    assert.true(Math.abs(await lit() - after) < 0.05)
+  })
+})
 
 test('the keys go from dot to dot, move one, add one and take it away',
   async (assert) => {

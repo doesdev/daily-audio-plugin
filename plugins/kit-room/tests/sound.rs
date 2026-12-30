@@ -2,9 +2,9 @@
 //! else. Written before the code that keeps each promise.
 
 use kit::{Param, Plugin, Runner};
-use kit_dsp::{Decay, Plan, Point, Reverb, Room, Shape, Stands, Style, Svf};
+use kit_dsp::{Decay, NEAREST, Plan, Point, Reverb, Room, Shape, Stands, Style, Svf};
 use kit_room::{BACK, DISTANCE, DUCK, GATE, PITCH, PLAYED, PREDELAY, RENDER, WIDE};
-use kit_room::{BREADTH, POINTS, point_at};
+use kit_room::{BREADTH, CLOSE, POINTS, point_at};
 use kit_room::{DECAY, FREEZE, KitRoom, MIX, OUTPUT, SHAPE, SIZE, STYLE, WALLS, WANDER};
 use kit_test::signals;
 
@@ -97,6 +97,8 @@ fn a_host_lists_each_of_the_ten_points_with_its_own_five_settings() {
     for p in points {
         listed.entry(p.path()).or_default().push(p.title);
     }
+    // And one that is about them all.
+    assert_eq!(listed.remove("Decay"), Some(vec!["Close points"]));
     assert_eq!(listed.len(), 10);
     assert_eq!(
         listed["Decay/Low mid"],
@@ -662,7 +664,7 @@ fn away(k: usize) -> Vec<(usize, f64)> {
 }
 
 // What comes out of the plugin set so, against the kit's room with these
-// points, as far apart as they ever are.
+// points.
 fn off_the_kit_s(settings: &[(usize, f64)], points: &[(f32, f32, f32)]) -> f32 {
     let points: Vec<Point> = points.iter().map(|p| point(*p)).collect();
     off_the_kit_s_own(settings, &points)
@@ -676,12 +678,16 @@ fn point((hz, secs, wide): (f32, f32, f32)) -> Point {
 }
 
 fn off_the_kit_s_own(settings: &[(usize, f64)], points: &[Point]) -> f32 {
+    off_the_room(settings, Decay::of(points).as_near_as(NEAREST))
+}
+
+fn off_the_room(settings: &[(usize, f64)], decay: Decay) -> f32 {
     let input = signals::sung(RATE);
     let all = [settings, &[(MIX, 100.0)]].concat();
     let (left, right) = rung(&mut with(&all), &input, 0.5);
     let mut reverb = Reverb::new(RATE);
     reverb.set(&Room {
-        decay: Decay::of(points),
+        decay,
         ..Room::default()
     });
     (0..LEAD).for_each(|_| {
@@ -850,6 +856,53 @@ fn the_five_alone_keep_their_order_as_they_did() {
 }
 
 #[test]
+fn points_stand_as_close_as_a_quarter_tone_unless_they_are_kept_apart() {
+    // Two notches a semitone from each other, and a third asked for on top
+    // of the second: at 48 Hz more than it, once they may stand close.
+    let mut points = FIVE.map(point).to_vec();
+    let notch = |hz, secs| Point {
+        stands: Stands::Notch,
+        ..point((hz, secs, 0.25))
+    };
+    points.splice(3..3, [notch(1059.0, 0.6), notch(1060.0, 0.7)]);
+    let set = [
+        put(5, 0.6, 1059.0, 0.25),
+        put(6, 0.7, 1060.0, 0.25),
+        shaped(5, 1),
+        shaped(6, 1),
+    ]
+    .concat();
+    let (near, apart) = (Decay::of(&points).as_near_as(NEAREST), Decay::of(&points));
+    let worst = off_the_room(&set, near);
+    assert!(worst < 1e-5, "let close: off by up to {worst}");
+    let set = [set, vec![(CLOSE, 0.0)]].concat();
+    let worst = off_the_room(&set, apart);
+    assert!(worst < 1e-5, "kept apart: off by up to {worst}");
+}
+
+#[test]
+fn a_song_from_before_points_could_be_close_keeps_them_apart_and_a_new_room_does_not() {
+    // It is the last of its own settings, so nothing before it moved.
+    let close = &KitRoom::PARAMS[CLOSE];
+    assert_eq!((close.id, close.default), (86, 1.0));
+    assert_eq!(CLOSE, KitRoom::PARAMS.len() - 1);
+    // A song as 0.15 saved it, which has no such setting.
+    let spec = kit::Spec::of::<KitRoom>();
+    let was = kit::Spec {
+        params: &KitRoom::PARAMS[..CLOSE],
+        own: CLOSE,
+        ..spec
+    };
+    let mut values = was.defaults();
+    values[PITCH + 1] = KitRoom::PARAMS[PITCH + 1].normalized(900.0);
+    let song = kit::state::decode(&spec, &kit::state::encode(&was, &values)).unwrap();
+    assert_eq!(song[CLOSE], 0.0);
+    assert_eq!(song[..CLOSE], values);
+    let again = kit::state::decode(&spec, &kit::state::encode(&spec, &spec.defaults()));
+    assert_eq!(again.unwrap()[CLOSE], 1.0);
+}
+
+#[test]
 fn a_point_added_on_the_line_leaves_the_room_as_it_rang() {
     // Where the page puts a new one: at the time the line has there.
     let at = |points: &[Point], hz: f32| {
@@ -924,7 +977,7 @@ fn the_figures_the_picture_is_held_to_are_what_the_room_does() {
             .collect();
         let mut reverb = Reverb::new(RATE);
         reverb.set(&Room {
-            decay: Decay::of(&points),
+            decay: Decay::of(&points).as_near_as(NEAREST),
             ..Room::default()
         });
         print += &format!("{asked}|");

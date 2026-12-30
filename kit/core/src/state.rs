@@ -207,7 +207,7 @@ pub fn parts(bytes: &[u8]) -> Parts {
 /// and parts the kit would have: a setting it does not name is at its
 /// default, and an id this build does not have is ignored.
 pub fn adopted(spec: &Spec, old: &Adopted) -> (Vec<f64>, Vec<Option<u8>>) {
-    let mut values = spec.defaults();
+    let mut values = spec.unsaid();
     for &(id, value) in &old.settings {
         if let Some(index) = spec.setting_of(id).filter(|_| value.is_finite()) {
             values[index] = value.clamp(0.0, 1.0);
@@ -512,7 +512,8 @@ pub fn learnt(spec: &Spec, bytes: &[u8]) -> Vec<Option<u8>> {
 }
 
 /// Every setting as `bytes` has it: one the state does not mention is
-/// at its default, and one this build does not know is ignored. `None`
+/// at its default, or at what it was before there was such a setting
+/// where it says so (`Param::before`), and one this build does not know is ignored. `None`
 /// if the bytes are not a state at all.
 pub fn decode(spec: &Spec, bytes: &[u8]) -> Option<Vec<f64>> {
     let rest = bytes.strip_prefix(MAGIC)?;
@@ -523,7 +524,7 @@ pub fn decode(spec: &Spec, bytes: &[u8]) -> Option<Vec<f64>> {
     // Refusing it all would open the project as new.
     let pairs = &rest[..count.saturating_mul(PAIR).min(rest.len())];
 
-    let mut values = spec.defaults();
+    let mut values = spec.unsaid();
     let mut meant = vec![(None, None); values.len()];
     for pair in pairs.as_chunks::<PAIR>().0 {
         let id = u32::from_le_bytes(pair[..4].try_into().ok()?);
@@ -594,6 +595,34 @@ mod tests {
         let bytes = encode(&spec, &[0.8, 1.0]);
 
         assert_eq!(decode(&spec, &bytes), Some(vec![0.8, 1.0]));
+    }
+
+    #[test]
+    fn a_project_from_before_a_setting_has_it_as_things_were_then() {
+        const NEW: Param = list(9, "new", "New", "", &["Off", "On"], 1);
+        const WAS: Param = NEW.before(0.0);
+        let old = encode(&spec(&[MIX]), &[0.8]);
+        let from = Adopted {
+            settings: vec![(0, 0.8)],
+            ..Adopted::default()
+        };
+        // The setting, and what an old project and an older build's have.
+        for (new, want) in [(NEW, 1.0), (WAS, 0.0)] {
+            let params: &'static [Param] = Vec::leak(vec![MIX, new]);
+            let now = spec(params);
+            assert_eq!(decode(&now, &old), Some(vec![0.8, want]));
+            assert_eq!(adopted(&now, &from).0, vec![0.8, want]);
+            // A new one starts at its default, and what this build
+            // saves is read as it was set.
+            assert_eq!(now.defaults(), vec![0.5, 1.0]);
+            for set in [0.0, 1.0] {
+                let saved = encode(&now, &[0.8, set]);
+                assert_eq!(decode(&now, &saved), Some(vec![0.8, set]));
+            }
+        }
+        const NOT: Param = range(1, "gain", "Gain", "", (0.0, 1.0, 0.5), "").before(2.0);
+        let said = spec(&[NOT]).problems();
+        assert!(said.iter().any(|p| p.contains("before 2")), "{said:?}");
     }
 
     #[test]

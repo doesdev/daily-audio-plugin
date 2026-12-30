@@ -137,7 +137,7 @@ fn mine(spec: &Spec, from: &Path) -> Vec<(PathBuf, Vec<u8>)> {
         let mut values: Vec<f64> = spec
             .params
             .iter()
-            .map(|p| given(p.key).unwrap_or(p.default_norm()))
+            .map(|p| given(p.key).unwrap_or(p.unsaid_norm()))
             .collect();
         without_sending(spec, &mut values);
         let parts = presets::parts_of(spec, from, name).unwrap_or_default();

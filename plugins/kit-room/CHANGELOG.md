@@ -1,5 +1,11 @@
 # Kit Room: what changed
 
+## 0.16.0 (2026-12-30)
+
+- Dots on the decay line can stand as close as a quarter tone. They stopped a third of an octave apart, so two boomy notes near each other had to share one dip. Each can have a **Notch** of its own now, and the rest of the bass rings on.
+- A project or a preset from before this sounds as it did: its dots keep their third of an octave. To let them closer, right-click the glass and tick **Dots may stand close**. Nothing moves until you drag it, and one undo takes it back. Your host has it as **Close points**.
+- The line on the glass is the room's own now. It was worked out from the dots, and between dots close together, or beside a **Shelf**, it could be drawn far from what you heard, at worst several times too long. Where the room cannot quite meet a time you ask for, the dot now stands off the line by as much. The sound has not changed.
+
 ## 0.15.3 (2026-12-29)
 
 - Fixed: a room with a dot set to **Shelf** could, rarely, grow louder and louder instead of dying away, up to a dangerous level. It took a short shelf close beside longer dots, most often in a small room. If you have used a shelf since 0.13.0, take this version.

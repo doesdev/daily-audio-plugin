@@ -5,6 +5,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 ## 2026-12-30
 
 - **Match tone takes a file:** a sound dropped on the window of an equaliser that is the whole plugin, or chosen with **A file**, is read from end to end as what to sound like. There is nothing for a plugin to do. `pitchReader` and `heardWhole` in `tone.js` read any sound the page has by the rule the plugin reads what plays.
+- **The points of a reverb's decay may stand as close as a quarter tone:** `Decay::of(..).as_near_as(octaves)` says how near two are let, down to `NEAREST`. A plugin that says nothing keeps the third of an octave there always was, to the bit. Narrow bells and notches are met that close, four to one in time; two points on the line want to be further apart the more unlike their times are (`docs/reverb.md`).
+- **A setting can start one way in a new instance and another in everything saved before there was such a setting:** `.before(was)` on a `Param` says what it was. A project, a preset of a person's own and the other side of A and B that do not name it are read as that. Kit Room's Close points is the first.
 
 ## 2026-12-29
 
