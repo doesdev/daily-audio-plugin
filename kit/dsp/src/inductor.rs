@@ -109,12 +109,12 @@ const MOST_PUSH: f64 = 4.0;
 // harder for it.
 const MOST_UNDER: f64 = 8.0;
 // How much steel, full, adds to what damps the ring.
-const STEEL_LOSS: f64 = 0.6;
+pub(crate) const STEEL_LOSS: f64 = 0.6;
 // Steel's lag: how far the flux moves before the core follows, as a
 // share of the flux the core starts to give way at, and how much
 // stiffer the core is inside that play.
-const LAG: f64 = 0.12;
-const STIFF: f64 = 0.5;
+pub(crate) const LAG: f64 = 0.12;
+pub(crate) const STIFF: f64 = 0.5;
 
 /// How full the core is at a flux, 0 to 1: `u` is the flux against
 /// where the core starts to give way. Nickel holds and then goes;
@@ -124,7 +124,7 @@ pub fn coil_fill(u: f32, iron: f32) -> f32 {
 }
 
 #[inline]
-fn filled(u: f64, iron: f64) -> f64 {
+pub(crate) fn filled(u: f64, iron: f64) -> f64 {
     let u2 = u * u;
     let nickel = u2 * u2 / (1.0 + u2 * u2);
     let steel = u2 / (1.0 + u2);
@@ -1594,6 +1594,87 @@ mod tests {
         assert!(around[0] > alone[0] * 1.2, "the band moves up to the tone");
         assert!(around[1] < around[0] * 1e-4, "no second harmonic around");
         assert!(beside[1] > around[0] * 1e-3, "beside, the core leans");
+    }
+
+    // What a note is lifted by at each level, half a dB at a time from
+    // 45 dB down: on its way up from nothing and on its way back.
+    fn both_ways(band: CoilBand, coil: CoilShape, note: f64) -> Vec<(f64, f64, f64)> {
+        let mut made = Inductor::new(RATE);
+        made.set(&band, &coil);
+        let turn = (RATE as f64 / note).round() as usize;
+        let settles = (0.12 * note).ceil() as usize;
+        let mut at = |level: f64| {
+            let amp = 10f64.powf(level / 20.0);
+            let mut sum = [0.0f64; 2];
+            for cycle in 0..settles + 4 {
+                for i in 0..turn {
+                    let (sin, cos) = (2.0 * PI * i as f64 / turn as f64).sin_cos();
+                    let y = made.next((amp * sin) as f32) as f64;
+                    if cycle >= settles {
+                        sum[0] += y * sin;
+                        sum[1] += y * cos;
+                    }
+                }
+            }
+            20.0 * (sum[0].hypot(sum[1]) / (2 * turn) as f64 / amp).log10()
+        };
+        let levels: Vec<f64> = (-90..=0).map(|half| half as f64 / 2.0).collect();
+        let up: Vec<f64> = levels.iter().map(|l| at(*l)).collect();
+        let down: Vec<f64> = levels.iter().rev().map(|l| at(*l)).collect();
+        levels
+            .iter()
+            .zip(up)
+            .zip(down.into_iter().rev())
+            .map(|((level, up), down)| (*level, up, down))
+            .collect()
+    }
+
+    // The page draws where a band catches a note and where it lets go
+    // (`coilHold` in kit/ui/kit.js) from sums of its own: these are the
+    // same cases as its test's, with what the sums say. Change one and
+    // change the other.
+    #[test]
+    fn a_narrow_lift_catches_a_note_and_keeps_it_as_it_dies() {
+        for (hz, gain, q, size, iron, note, catches, lets_go) in [
+            (73.4, 12.0, 4.0, 100.0, 0.0, 98.0, -21.4, -24.7),
+            (73.4, 12.0, 4.0, 100.0, 0.0, 110.0, -17.5, -21.5),
+            (73.4, 18.0, 2.5, 100.0, 0.0, 110.0, -17.4, -20.6),
+            (200.0, 9.0, 6.0, 100.0, 0.0, 266.0, -13.0, -18.0),
+            (1000.0, 12.0, 4.0, 300.0, 0.0, 1330.0, -8.4, -11.7),
+        ] {
+            let ways = both_ways(bell(hz, gain, q), coil(0.7, size, iron), note);
+            let held: Vec<f64> = ways
+                .iter()
+                .filter(|(_, up, down)| down - up > 1.0)
+                .map(|(level, ..)| *level)
+                .collect();
+            let (low, high) = (held[0], held[held.len() - 1]);
+            assert!(
+                (high - catches).abs() < 1.0 && (low - lets_go).abs() < 1.0,
+                "{note} Hz in a band at {hz}: caught at {high}, let go at {low}"
+            );
+            // Just before it lets go it is lifted by nearly all the
+            // band has, where on the way up it was lifted by little.
+            let (_, up, down) = ways.iter().find(|w| w.0 == low).unwrap();
+            assert!(down - up > 0.4 * gain as f64, "{up} up, {down} down");
+        }
+    }
+
+    #[test]
+    fn a_wide_lift_a_cut_a_note_under_it_or_much_steel_holds_nothing() {
+        for (gain, q, iron, note) in [
+            (12.0, 1.0, 0.0, 98.0),
+            (-12.0, 4.0, 0.0, 98.0),
+            (12.0, 4.0, 0.0, 65.0),
+            (12.0, 4.0, 0.9, 98.0),
+        ] {
+            let ways = both_ways(bell(73.4, gain, q), coil(0.7, 100.0, iron), note);
+            let most = ways
+                .iter()
+                .map(|(_, up, down)| (down - up).abs())
+                .fold(0.0, f64::max);
+            assert!(most < 1.0, "{gain} dB at {q}, {note} Hz: {most} dB apart");
+        }
     }
 
     #[test]

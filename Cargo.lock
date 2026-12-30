@@ -1227,7 +1227,7 @@ version = "0.1.0"
 
 [[package]]
 name = "kit-eq"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1763,6 +1763,18 @@ dependencies = [
  "redox_syscall",
  "smallvec",
  "windows-link",
+]
+
+[[package]]
+name = "party-line"
+version = "0.1.0"
+dependencies = [
+ "kit",
+ "kit-clap",
+ "kit-dsp",
+ "kit-test",
+ "kit-vst3",
+ "kit-webui",
 ]
 
 [[package]]
@@ -3215,7 +3227,7 @@ dependencies = [
 
 [[package]]
 name = "yoke-eq"
-version = "0.7.4"
+version = "0.8.0"
 dependencies = [
  "kit",
  "kit-clap",

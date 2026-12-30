@@ -1,5 +1,13 @@
 # Kit EQ: what changed
 
+## 0.18.0 (2026-12-30)
+
+- A low or high shelf can be one of an old unit's: choose it under **Curve** at the foot while a shelf is chosen. **Passive** is an old passive equaliser's: most of the gain is there at its pitch, and a little gain reaches a long way past it, which makes a broad, easy lift. **Feedback** is an old tone control's: it begins at about the same pitch however far you turn it. It is the tone of each and not its grit.
+- On a passive low shelf that lifts, **Width** over 0.71 turns up a cut along with the lift, as people do with both knobs of the real thing: more bottom, and a dip just past it that clears the mud.
+- **Console**, for a bell as well as the shelves, is an old mixing desk's. The bell is broad for a little gain and narrows the further you turn it, so a small push is a tilt of the tone and a big one picks something out. The low shelf swells at the very bottom and dips a little past the lift. The high shelf reaches lower the less you turn it, and dips a little before it rises.
+- A console's low and high shelf lean on each other as they do on the desk: with the low one there, even at no gain, the high one does up to 2.5 dB more round 1 kHz, and less of that the further the low one is turned.
+- All of them can follow the level but the console's low shelf. Choose **Clean** for what you had. Your songs and presets open as they were, with every band clean.
+
 ## 0.17.0 (2026-12-30)
 
 - A band can have any **Slope** from 6 to 96 dB an octave, not only every sixth: 9 for a gentler low cut, 27 for one between two you know. Drag the number to go by sixes as before, hold Shift to go by ones, or type it. It works for cuts, shelves and tilts, and from 12 to 48 for a bell with **Flat top**. A shelf between 6 and 12 does not follow the level.

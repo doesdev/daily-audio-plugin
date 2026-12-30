@@ -26,7 +26,7 @@
   "points": {
     "picture": {
       "verdict": "under",
-      "note": "The three bands as set and as the core has them now, with the core under them as one bar each band fills: nobody else draws what the iron is doing to the curve. Under Pulsar's editor in that the line is worked out from how full the core is, not measured from the sound, there is no analyser behind it, and a band's width has no handle on the picture."
+      "note": "The three bands as set and as the core has them now, with the core under them as one bar each band fills: nobody else draws what the iron is doing to the curve. Where a narrow band holds a loud note as it dies, the peak leans over towards the notes it can hold, and any of them pointed at has the levels it is caught and let go at; no equaliser looked at shows that its bands do this. Under Pulsar's editor in that the line is worked out from how full the core is, not measured from the sound, there is no analyser behind it, and a band's width has no handle on the picture."
     },
     "precision": {
       "verdict": "meets",
@@ -50,7 +50,7 @@
     },
     "presets": {
       "verdict": "under",
-      "note": "Five of its own, and the coil's window has five characters of core to choose from. Every leader ships many more."
+      "note": "Seven of its own, and the coil's window has five characters of core to choose from. Every leader ships many more."
     }
   },
   "tools": {

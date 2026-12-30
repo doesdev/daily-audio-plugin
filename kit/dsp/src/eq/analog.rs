@@ -18,7 +18,7 @@
 
 use super::{
     Coefs, EQ_Q_FLAT, EqBand, MOST_EQ_BANDS, Place, Rungs, SECTIONS, SLOPE_STEP, Shape, THROUGH,
-    TOP_HZ, WALL, analog_db, between, butterworth, flat_whole, section_at, sections,
+    TOP_HZ, WALL, analog_db, between, butterworth, flat_whole, old, section_at, sections,
 };
 use std::f64::consts::PI;
 
@@ -53,6 +53,9 @@ pub(super) fn analog_turn(band: &EqBand, rungs: &Rungs, hz: f64) -> f64 {
     let q = band.q as f64;
     let flat = EQ_Q_FLAT as f64;
     let root = 10f64.powf(band.gain_db as f64 / 40.0);
+    if let Some(ratio) = old::ratio(band) {
+        return old::turn(&ratio, x);
+    }
     if let Some(slope) = band.flatness() {
         // The steps are a lift's: a cut turns the other way.
         let (lift, way) = match root < 1.0 {
