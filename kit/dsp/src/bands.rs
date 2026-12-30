@@ -653,6 +653,8 @@ pub struct Bands {
     re: Vec<Bin>,
     im: Vec<Bin>,
     lanes: [Lane; LANES],
+    // How far into its blocks it starts.
+    off: usize,
     // What is not mixed and must wait as long as what is.
     waits: [Vec<f32>; WAITS],
     wait_at: [usize; WAITS],
@@ -736,6 +738,7 @@ impl Bands {
             re: vec![0.0; 2 * largest],
             im: vec![0.0; 2 * largest],
             lanes: [lane(), lane()],
+            off: 0,
             tiers,
             waits: std::array::from_fn(|_| vec![0.0; half.max(1)]),
             wait_at: [0; WAITS],
@@ -948,18 +951,52 @@ impl Bands {
         self.half
     }
 
+    /// For the `n`th of several run side by side: starts it part way into
+    /// its blocks, so that their long sums do not all fall due on one
+    /// sample. What it sums is the same. Before the sound.
+    pub fn stagger(&mut self, n: usize) {
+        let largest = self.largest();
+        // Steps of the golden ratio round the largest block, which keep
+        // any number of them apart in every size of block.
+        let along = (n as f64 * 0.618_033_988_749_895).fract();
+        self.off = (along * largest as f64) as usize;
+        self.reset();
+    }
+
+    fn largest(&self) -> usize {
+        self.tiers.last().map_or(self.block, |tier| tier.size)
+    }
+
+    // How far into its largest block it is.
+    fn along(&self) -> usize {
+        let lane = &self.lanes[0];
+        lane.fill + lane.reach.last().map_or(0, |reach| reach.fill)
+    }
+
+    /// `reset`, for one that starts while `first`, the 0th it is staggered
+    /// from, has been running: it is as far from that as if it always had.
+    pub fn reset_beside(&mut self, first: &Bands) {
+        self.reset_to((self.off + first.along()) % self.largest());
+    }
+
     /// Forgets the sound, not the settings.
     pub fn reset(&mut self) {
+        self.reset_to(self.off);
+    }
+
+    fn reset_to(&mut self, along: usize) {
+        let fill = along % self.block;
         for lane in &mut self.lanes {
             for kept in [&mut lane.dry, &mut lane.old, &mut lane.near] {
                 kept.fill(0.0);
             }
-            lane.fill = 0;
-            for reach in &mut lane.reach {
+            lane.fill = fill;
+            for (tier, reach) in self.tiers.iter().zip(&mut lane.reach) {
                 reach.blocks.fill(0.0);
                 reach.seen_re.fill(0.0);
                 reach.seen_im.fill(0.0);
-                reach.fill = 0;
+                // The smallest size counts by `lane.fill`.
+                reach.fill = (along - fill) % tier.size;
                 reach.step = Step::Rest;
                 reach.at = (SPREAD_END, 0);
                 for sum in &mut reach.sums {
@@ -1881,6 +1918,62 @@ mod tests {
                     "{rate} Hz, {ms} ms: it rings on"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn started_part_way_into_its_blocks_it_is_the_same_filter() {
+        for ms in [40, 85, 340] {
+            let mut taps = Vec::new();
+            for n in 0..6 {
+                let tap = |i: usize| if i < 900 { 1.0 / (i + 1) as f64 } else { 0.0 };
+                let mut bands = Bands::shaped(RATE, ms, tap);
+                bands.stagger(n);
+                let out: Vec<[f32; 2]> = (0..2 * bands.delay() + 2000)
+                    .map(|i| {
+                        let x = if i == 0 { 1.0 } else { 0.0 };
+                        [bands.next(0, 0.0, x), bands.next(1, 0.0, -x)]
+                    })
+                    .collect();
+                if n == 0 {
+                    taps = out.clone();
+                    assert!((taps[bands.delay()][0] - 1.0).abs() < 1e-6);
+                }
+                for (i, (is, want)) in out.iter().zip(&taps).enumerate() {
+                    let off = (is[0] - want[0]).abs().max((is[1] - want[1]).abs());
+                    assert!(off < 1e-7, "{ms} ms, the {n}th, sample {i}: {off}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn one_that_starts_late_keeps_its_distance_from_the_first() {
+        for ms in [40, 85, 680] {
+            let all = || {
+                [0, 1, 2, 3].map(|n| {
+                    let mut bands = Bands::shaped(RATE, ms, |_| 0.0);
+                    bands.stagger(n);
+                    bands
+                })
+            };
+            let (mut running, mut late) = (all(), all());
+            let places = |all: &[Bands; 4]| [0, 1, 2, 3].map(|n: usize| all[n].along());
+            let apart = places(&running);
+            for (n, along) in apart.iter().enumerate() {
+                assert!(!apart[..n].contains(along), "{ms} ms: {apart:?}");
+            }
+            for _ in 0..12_345 {
+                for bands in running.iter_mut().chain(late.first_mut()) {
+                    bands.next(0, 0.0, 0.0);
+                    bands.next(1, 0.0, 0.0);
+                }
+            }
+            let (first, rest) = late.split_first_mut().expect("four");
+            for bands in rest {
+                bands.reset_beside(first);
+            }
+            assert_eq!(places(&late), places(&running), "{ms} ms");
         }
     }
 

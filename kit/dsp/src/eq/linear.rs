@@ -214,6 +214,9 @@ impl Linear {
         let wire = |n: usize| if n == 0 { 1.0 } else { 0.0 };
         let mut engines = vec![Bands::shaped(rate as f32, ms, wire)];
         engines.extend((1..count).map(|_| Bands::shaped(rate as f32, ms, |_| 0.0)));
+        for (n, engine) in engines.iter_mut().enumerate() {
+            engine.stagger(n);
+        }
         let half = engines[0].delay();
         // As many pitches as the filter has taps, or the next
         // round number over.
@@ -301,6 +304,14 @@ impl Linear {
         4 + slot * self.each..4 + (slot + 1) * self.each
     }
 
+    // Starts from nothing a filter that had been stopped, as far from
+    // the others in its sums as it was made.
+    fn start(&mut self, which: usize) {
+        let (first, rest) = self.engines.split_first_mut().expect("four");
+        rest[which - 1].reset_beside(first);
+        self.awake[which] = true;
+    }
+
     // The slot band `index` has, if it has one.
     fn slot_of(&self, index: usize) -> Option<usize> {
         self.slots.iter().position(|slot| slot.index == Some(index))
@@ -360,8 +371,7 @@ impl Linear {
             // An engine that had stopped starts from nothing.
             for which in self.of_slot(free) {
                 if !self.awake[which] {
-                    self.engines[which].reset();
-                    self.awake[which] = true;
+                    self.start(which);
                 }
                 self.until[which] = 0;
             }
@@ -404,8 +414,7 @@ impl Linear {
         // is not heard.
         for (which, wanted) in [(1, self.crossed), (2, self.sided), (3, self.sided)] {
             if wanted && !self.awake[which] {
-                self.engines[which].reset();
-                self.awake[which] = true;
+                self.start(which);
             }
             if wanted {
                 self.until[which] = 0;

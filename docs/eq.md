@@ -220,7 +220,18 @@ One filter turned up and down is not exactly the band made at each gain: it is r
 
 Bells, shelves and tilts are alike in it. Until 30 December 2026 a tilt with one filter was 0.37 dB out for a range of 6, by a rule that fitted the others. Two bands moving at once where they overlap are out by a little more, since each is worked out as if the other stood still.
 
-Two filters are for a render at Best, or that played, and playing has one. Measured over 8 bands, both sides, at 85 ms: at 48 kHz none following the level is 0.6% of a core, one is 1.3% with one filter and 1.8% with two, and four are 3.7% and 5.9%. At 96 kHz four are 10.7% and 19.8%, and the slowest 16 samples go from 37% of their own time to 84%, which is over the kit's ceiling of a half and is why playing does not have it. The two are fed the same sound, so its transform could be done once for both, which is not done yet.
+Two filters are for a render at Best, or that played, and playing has one. Measured over 8 bands, both sides, at 85 ms: at 48 kHz none following the level is 0.6% of a core, one is 1.3% with one filter and 1.8% with two, and four are 3.7% and 5.9%. At 96 kHz four are 10.5% and 20%. Playing has one because that is twice the cost for a tenth of the error, and As rendered is there for who wants it. The two are fed the same sound, so its transform could be done once for both, which is not done yet.
+
+Each long filter does its long sums when its own blocks are full, and they were all full at one moment: with four bands and two filters each at 96 kHz the slowest 16 samples took 88% of their own time, and 163% at 340 ms. Each now starts a different way into its blocks (`Bands::stagger`), by steps of the golden ratio, and one that starts later keeps its distance from the rest. The sum is the same tap for tap and the mean cost as near the same as can be measured. The slowest 16 samples, best of seven passes, four bands:
+
+| | One filter, before | after | Two, before | after |
+|---|---|---|---|---|
+| 48 kHz, 85 ms | 17% | 7% | 29% | 10% |
+| 48 kHz, 680 ms | 25% | 13% | 82% | 19% |
+| 96 kHz, 85 ms | 42% | 19% | 88% | 34% |
+| 96 kHz, 340 ms | 51% | 27% | 163% | 39% |
+
+So both fit the kit's ceiling of a half up to 96 kHz. At 192 kHz four bands with two filters are 47% of a core and a block of 64 can take longer than it lasts: that is for a render.
 
 What it costs at 48 kHz with bands on both sides: 0.71% of a core at 40 ms, 0.75% at 85, 1.07% at 170, 1.12% at 340 and 1.29% at 680, however many bands; about twice that while a band is on the middle or sides, or on the left or right alone, and three times with both. While a change is being worked out it is about 3% more.
 
