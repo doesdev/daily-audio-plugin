@@ -16,6 +16,35 @@ use crate::{Frames, Length, Spectra, TwoLengths};
 // 12 Hz wide under it and 47 over, a third of a semitone and as much at
 // the border.
 const LENGTHS_MS: (f32, f32) = (85.0, 21.0);
+
+/// How finely the bands that go by what stands out take the sound apart.
+/// Finer, and notes nearer one another are told apart, later and more
+/// slowly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EqResolution {
+    /// Half as long: for hits, and for less latency.
+    Quick,
+    #[default]
+    Even,
+    /// Twice as long: for notes that stand close, and hold.
+    Fine,
+}
+
+impl EqResolution {
+    /// From a setting's place in `kit::EQ_RESOLUTIONS`.
+    pub fn of(which: usize) -> Self {
+        [Self::Quick, Self::Even, Self::Fine][which.min(2)]
+    }
+
+    fn lengths_ms(self) -> (f32, f32) {
+        let times = match self {
+            Self::Quick => 0.5,
+            Self::Even => 1.0,
+            Self::Fine => 2.0,
+        };
+        (times * LENGTHS_MS.0, times * LENGTHS_MS.1)
+    }
+}
 const BORDER: f32 = 1000.0;
 // How far either side of a pitch is what it stands out from, as a ratio:
 // half an octave.
@@ -469,7 +498,12 @@ pub struct EqStands {
 impl EqStands {
     /// Allocates.
     pub fn new(rate: f32) -> Self {
-        let two = TwoLengths::new(rate, LENGTHS_MS, BORDER);
+        Self::at(rate, EqResolution::default())
+    }
+
+    /// At a resolution, which is what it is late by. Allocates.
+    pub fn at(rate: f32, resolution: EqResolution) -> Self {
+        let two = TwoLengths::new(rate, resolution.lengths_ms(), BORDER);
         Self {
             long: Lane::new(rate as f64, &two, Length::Long),
             short: Lane::new(rate as f64, &two, Length::Short),
@@ -722,6 +756,73 @@ mod tests {
             sound.iter().map(|x| stands.next(*x, *x).0).collect(),
             stands,
         )
+    }
+
+    const EACH: [EqResolution; 3] = [EqResolution::Quick, EqResolution::Even, EqResolution::Fine];
+
+    // What comes of a sound at a resolution, put back in its place, and how
+    // late it was.
+    fn at_each(resolution: EqResolution, bands: &[EqBand], sound: &[f32]) -> (Vec<f32>, usize) {
+        let mut stands = EqStands::at(RATE, resolution);
+        bands.iter().enumerate().for_each(|(n, b)| stands.set(n, b));
+        stands.settle();
+        let late = stands.latency();
+        let rest = std::iter::repeat_n(&0.0, late);
+        let out: Vec<f32> = sound
+            .iter()
+            .chain(rest)
+            .map(|x| stands.next(*x, *x).0)
+            .collect();
+        (out[late..].to_vec(), late)
+    }
+
+    #[test]
+    fn finer_tells_closer_notes_apart_and_quicker_is_sooner() {
+        // A note 20 dB under one that is turned and under the threshold
+        // itself, so many semitones off: how much it goes down with it.
+        let beside = |each, hz: f32, semitones: f32| {
+            let other = hz * 2f32.powf(semitones / 12.0);
+            let sound: Vec<f32> = tone(hz, 0.2, 144_000)
+                .iter()
+                .zip(&tone(other, 0.02, 144_000))
+                .map(|(a, b)| a + b)
+                .collect();
+            let mut band = bell(hz);
+            band.dynamic.as_mut().unwrap().threshold_db = -30.0;
+            let (out, _) = at_each(each, &[band], &sound);
+            assert!(at(&out, hz) - at(&sound, hz) < -11.0, "{each:?}, {hz} Hz");
+            at(&out, other) - at(&sound, other)
+        };
+        // And how much is taken of one that is over in 20 ms.
+        let short = |each, hz: f32| {
+            let mut sound = vec![0.0f32; 96_000];
+            for (i, x) in tone(hz, 0.2, 960).into_iter().enumerate() {
+                sound[48_000 + i] = x * (i.min(960 - i) as f32 / 96.0).min(1.0);
+            }
+            let (out, _) = at_each(each, &[bell(hz)], &sound);
+            let sum = |x: &[f32]| x.iter().map(|x| x * x).sum::<f32>();
+            10.0 * (sum(&out) / sum(&sound)).log10()
+        };
+        // How near a note may stand and be left, at each, low down, in the
+        // middle and up in the short frames.
+        for (each, late_ms, apart, takes) in [
+            (EqResolution::Quick, 45.0..55.0, [6.75, 3.5, 3.5], -9.5),
+            (EqResolution::Even, 90.0..100.0, [3.5, 2.0, 2.0], -7.0),
+            (EqResolution::Fine, 180.0..190.0, [2.0, 1.25, 1.25], -4.0),
+        ] {
+            let (_, late) = at_each(each, &[], &[]);
+            let late = late as f32 / 48.0;
+            assert!(late_ms.contains(&late), "{each:?} is {late} ms late");
+            for (hz, apart) in [220.0, 440.0, 1760.0].into_iter().zip(apart) {
+                let left = beside(each, hz, apart);
+                assert!(left > -1.5, "{each:?}, {apart} from {hz} Hz: {left} dB");
+                // Half as far off, it goes with it.
+                let with = beside(each, hz, apart * 0.5);
+                assert!(with < -3.0, "{each:?}, near {hz} Hz: {with} dB");
+            }
+            let took = short(each, 220.0);
+            assert!(took < takes, "{each:?} takes {took} dB of a short note");
+        }
     }
 
     #[test]
@@ -1167,44 +1268,51 @@ mod tests {
             }
             band
         };
-        for (count, moves, spread, keyed) in [
-            (1, false, 0.0, false),
-            (1, false, 0.0, true),
-            (1, false, 1.0, false),
-            (4, false, 0.0, false),
-            (24, false, 0.0, false),
-            (24, false, 1.0, false),
-            (24, false, 1.0, true),
-            (4, true, 0.0, false),
-            (4, true, 1.0, false),
-        ] {
-            let mut stands = EqStands::new(RATE);
-            (0..count).for_each(|n| stands.set(n, &wide(100.0 * (n + 1) as f32, spread, keyed)));
-            stands.settle();
-            let (mut each, mut sum) = (Vec::new(), 0.0);
-            for (i, block) in sound.chunks(64).enumerate() {
-                let began = std::time::Instant::now();
-                if moves {
-                    (0..count).for_each(|n| {
-                        stands.set(n, &wide(100.0 * n as f32 + i as f32, spread, keyed))
-                    });
+        for (rate, each) in [48_000.0f32, 96_000.0]
+            .into_iter()
+            .flat_map(|rate| EACH.map(|each| (rate, each)))
+        {
+            println!("{rate}, {each:?}");
+            for (count, moves, spread, keyed) in [
+                (1, false, 0.0, false),
+                (1, false, 0.0, true),
+                (1, false, 1.0, false),
+                (4, false, 0.0, false),
+                (24, false, 0.0, false),
+                (24, false, 1.0, false),
+                (24, false, 1.0, true),
+                (4, true, 0.0, false),
+                (4, true, 1.0, false),
+            ] {
+                let mut stands = EqStands::at(rate, each);
+                (0..count)
+                    .for_each(|n| stands.set(n, &wide(100.0 * (n + 1) as f32, spread, keyed)));
+                stands.settle();
+                let (mut took, mut sum) = (Vec::new(), 0.0);
+                for (i, block) in sound.chunks(64).enumerate() {
+                    let began = std::time::Instant::now();
+                    if moves {
+                        (0..count).for_each(|n| {
+                            stands.set(n, &wide(100.0 * n as f32 + i as f32, spread, keyed))
+                        });
+                    }
+                    sum += block
+                        .iter()
+                        .map(|x| stands.next_keyed(*x, -*x, *x, *x).0)
+                        .sum::<f32>();
+                    took.push(began.elapsed().as_secs_f64());
                 }
-                sum += block
-                    .iter()
-                    .map(|x| stands.next_keyed(*x, -*x, *x, *x).0)
-                    .sum::<f32>();
-                each.push(began.elapsed().as_secs_f64());
+                // The longest but the worst thousandth, which is the machine's.
+                let all: f64 = took.iter().sum();
+                took.sort_by(f64::total_cmp);
+                let worst = took[took.len() * 999 / 1000];
+                let percent = |of: f64, seconds: f64| 100.0 * of / seconds;
+                println!(
+                    "EQ stands out, {count} bands, moved {moves}, spread {spread}, by the key {keyed}: {:.2}% of a core, a block of 64 {:.0}% of its time at most ({sum:.1})",
+                    percent(all, sound.len() as f64 / rate as f64),
+                    percent(worst, 64.0 / rate as f64)
+                );
             }
-            // The longest but the worst thousandth, which is the machine's.
-            let all: f64 = each.iter().sum();
-            each.sort_by(f64::total_cmp);
-            let worst = each[each.len() * 999 / 1000];
-            let percent = |of: f64, seconds: f64| 100.0 * of / seconds;
-            println!(
-                "EQ stands out, {count} bands, moved {moves}, spread {spread}, by the key {keyed}: {:.2}% of a core, a block of 64 {:.0}% of its time at most ({sum:.1})",
-                percent(all, sound.len() as f64 / RATE as f64),
-                percent(worst, 64.0 / RATE as f64)
-            );
         }
     }
 

@@ -6808,6 +6808,30 @@ test('a tilt can be a straight line, which says how steep it is', async (assert)
   })
 })
 
+test('how finely what stands out is found is chosen with the phase', async (assert) => {
+  const dimmed = (tab) => tab.evaluate(`[...document.querySelectorAll(
+    '.kit-eq-panel .kit-eq-group')].find((group) =>
+      group.textContent.startsWith('What stands out')).dataset.off`)
+  await onEq([
+    ['set', 'eq2_follows', 1],
+    ['click', '.kit-eq-phase']
+  ], async (tab) => {
+    // Nothing goes by it yet.
+    assert.is(await dimmed(tab), 'true')
+    await STEPS.set(tab, ['eq2_stands', 1])
+    assert.is(await dimmed(tab), 'false')
+    assert.is(await text(tab, '.kit-eq-phase'), 'Linear, 185 ms')
+    await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'Fine' })
+    assert.is(await eqValue(tab, 'eq_resolution'), 1)
+    assert.is(await text(tab, '.kit-eq-phase'), 'Linear, 275 ms')
+    await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'Quick' })
+    assert.is(await text(tab, '.kit-eq-phase'), 'Linear, 135 ms')
+    // A bell with a flat top follows nothing, so nothing is later.
+    await STEPS.set(tab, ['eq2_flat', 1])
+    assert.is(await text(tab, '.kit-eq-phase'), 'Linear, 85 ms')
+  })
+})
+
 test('a bell can be flat on top, and then has a slope', async (assert) => {
   const pill = (text) => ({ sel: '.kit-eq-foot .kit-option', text })
   const slope = '.kit-eq-values [data-key="eq1_slope"]'

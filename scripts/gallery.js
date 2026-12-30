@@ -333,6 +333,11 @@ export const EQ_PARAMS = [
     'it is no later; as filters, at 44.1 and 48 kHz, the bands run at ' +
     'twice the rate, where their curves are truer at the top, 53 ' +
     'samples late'), default: 0 },
+  { ...list(405, 'eq_resolution', 'Stands out resolution',
+    ['Quick', 'Even', 'Fine'],
+    'How finely bands that turn what stands out take the sound apart. ' +
+    'Fine tells close notes apart and is later. Quick is sooner and ' +
+    'catches short low notes'), short: 'What stands out', default: 0.5 },
   { ...list(403, 'eq_ahead', 'Hears ahead',
     ['Nothing', '5 ms', '10 ms', '20 ms'],
     'How far ahead of the sound a linear band that follows the level ' +

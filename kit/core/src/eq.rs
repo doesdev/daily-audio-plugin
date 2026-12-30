@@ -278,6 +278,8 @@ const RENDERS: [&str; 2] = ["Best", "As playing"];
 pub const EQ_PHASE: &str = "eq_phase";
 pub const EQ_LENGTH: &str = "eq_length";
 pub const EQ_AHEAD: &str = "eq_ahead";
+pub const EQ_RESOLUTION: &str = "eq_resolution";
+pub const EQ_RESOLUTIONS: [&str; 3] = ["Quick", "Even", "Fine"];
 
 const fn names(set: EqSet, n: usize) -> &'static Names {
     match set {
@@ -841,6 +843,15 @@ pub const fn eq_length(id: u32) -> Param {
     list(id, EQ_LENGTH, "Linear length", "Equaliser", &LENGTHS, 1)
         .short("Length")
         .about("How late linear phase is. Longer, and narrow bands are right further down")
+}
+
+/// How finely the bands that go by what stands out take the sound apart,
+/// for `kit_dsp::EqResolution::of`. What they make a plugin late by goes
+/// with it, so it belongs in the plugin's `latency_key` while one is on.
+pub const fn eq_resolution(id: u32) -> Param {
+    list(id, EQ_RESOLUTION, "Stands out resolution", "Equaliser", &EQ_RESOLUTIONS, 1)
+        .short("What stands out")
+        .about("How finely bands that turn what stands out take the sound apart. Fine tells close notes apart and is later. Quick is sooner and catches short low notes")
 }
 
 /// How far ahead of the sound a linear band that follows the level

@@ -83,7 +83,7 @@ pub use early::{Plan, Shape};
 pub use echoes::{ECHOES_LONGEST_S, ECHOES_RATE, FirstEchoes, TONE_DB, TONES, tone_hz};
 pub use eq::{
     EQ_BAND_SETTINGS, EQ_FLAT, EQ_FLAT_SLOPES, EQ_GAIN, EQ_Q, EQ_Q_FLAT, EQ_SHAPED, EQ_SHELF_Q,
-    EQ_STRAIGHT, EQ_WALL, Eq, EqBand, EqDynamic, EqMakeUp, EqStands, MOST_EQ_BANDS,
+    EQ_STRAIGHT, EQ_WALL, Eq, EqBand, EqDynamic, EqMakeUp, EqResolution, EqStands, MOST_EQ_BANDS,
     Place as EqPlace, SLOPE_STEP, STEEPEST, Shape as EqShape, eq_analog_db, eq_band_db,
 };
 pub use follow::{

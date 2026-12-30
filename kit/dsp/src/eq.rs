@@ -29,7 +29,7 @@ mod make_up;
 mod stands;
 use linear::Linear;
 pub use make_up::EqMakeUp;
-pub use stands::EqStands;
+pub use stands::{EqResolution, EqStands};
 
 /// The most bands an equaliser has.
 pub const MOST_EQ_BANDS: usize = 24;
