@@ -212,6 +212,10 @@ pub struct EqDynamic {
     /// set. It hears itself, whatever `keyed` says, and what is loud,
     /// whatever `below` says.
     pub stands: bool,
+    /// How far the turn of one that stands out reaches either side of it,
+    /// in octaves: it is half as deep that far off, and a quarter twice as
+    /// far. At nought only what stands out is turned.
+    pub spread: f32,
 }
 
 impl Default for EqDynamic {
@@ -229,6 +233,7 @@ impl Default for EqDynamic {
             ahead_ms: 0.0,
             linear: true,
             stands: false,
+            spread: 0.0,
         }
     }
 }
@@ -296,6 +301,7 @@ impl EqBand {
                 ahead_ms,
                 linear: true,
                 stands: false,
+                spread: 0.0,
             }),
         }
     }
@@ -1389,6 +1395,7 @@ impl Swing {
                 ahead_ms: 0.0,
                 linear: true,
                 stands: false,
+                spread: 0.0,
             },
             now: [THROUGH; STEPS],
             mid: [THROUGH; STEPS],
@@ -2564,6 +2571,7 @@ mod tests {
                 ahead_ms: 10.0,
                 linear: true,
                 stands: false,
+                spread: 0.0,
             })
         );
         // Off, it is a band that is not there, whatever else it says.

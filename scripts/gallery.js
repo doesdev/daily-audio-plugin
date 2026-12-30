@@ -301,6 +301,13 @@ export const EQ_PARAMS = [
       'out from what is round them'),
     short: 'Stands out'
   })),
+  ...Array.from({ length: 8 }, (_, n) => ({
+    ...range(1350 + n, `eq${n + 1}_spread`, `Band ${n + 1} spread`,
+      [0, 2, 0], 'oct', 'How much of what is round a pitch that stands out ' +
+      'is turned with it',
+      { decimals: 2, step: 0.05, steps: 40, group: 'Equaliser' }),
+    short: 'Spread'
+  })),
   list(1330, 'auto_gain', 'Auto gain', ['Off', 'On'],
     'Turns the sound by as much as the bands make it louder or quieter, ' +
     'worked out from the bands as they are set'),

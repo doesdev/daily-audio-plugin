@@ -12666,7 +12666,7 @@ const eqRead = (ui, set, n) => {
 // The settings of how a band follows the level.
 const LEVELS = [
   'threshold', 'range', 'reach', 'attack', 'release', 'below', 'relative',
-  'keyed', 'linear', 'stands'
+  'keyed', 'linear', 'stands', 'spread'
 ]
 const awaySays = (count) => (count > 1
   ? `Take these ${count} bands away`
@@ -14151,6 +14151,9 @@ export const equaliser = (ui, opts = {}) => {
       value(chosen(field), { ui, bipolar: field === 'range' })),
     over
   ]
+  // One that turns what stands out only ever does it over the threshold,
+  // and says in that place how much of what is round it goes with it.
+  const spread = at(0, 'spread') ? value(chosen('spread'), { ui }) : null
   // How loud what the band hears is now, as a mark on its threshold's
   // line; and its threshold found from that, over some seconds of it.
   const heardMark = h('i.kit-line-heard', { hidden: true })
@@ -14348,7 +14351,8 @@ export const equaliser = (ui, opts = {}) => {
       values.replaceChildren(...(none
         ? [empty]
         : (view === 'level'
-            ? level.filter((el) => el !== over || !band.stands)
+            ? level.map((el) => (el === over && band.stands ? spread : el))
+              .filter(Boolean)
             : [...eqShows(band.shape,
                 at(0, 'wall') && band.slope === EQ_WALL, {
                   straight: band.slope === EQ_STRAIGHT,

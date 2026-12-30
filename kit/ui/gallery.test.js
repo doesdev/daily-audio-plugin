@@ -6737,8 +6737,9 @@ test('a band can go by what stands out in it, and says how late', async (assert)
     assert.false(await shown(tab, 'Linear'))
     assert.false(await shown(tab, 'Key'))
     assert.deepEqual(await eqTitles(tab),
-      ['Threshold', 'Range', 'Reach', 'Attack', 'Release'])
+      ['Threshold', 'Range', 'Reach', 'Attack', 'Release', 'Spread'])
     assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
     // What it changes is not apart from the rest, to be heard alone.
     await STEPS.set(tab, ['eq_phase', 0])
     assert.is(await text(tab, '.kit-eq-phase'), 'As filters, 100 ms')
@@ -6749,6 +6750,7 @@ test('a band can go by what stands out in it, and says how late', async (assert)
     assert.false(await tab.evaluate(
       'document.querySelector(".kit-eq-ways").hidden'))
     assert.is(await text(tab, '.kit-eq-phase'), 'As filters')
+    assert.is((await eqTitles(tab)).at(-1), 'Moves when')
   })
 })
 
