@@ -535,6 +535,13 @@ pub struct Runner<P: Plugin> {
     held: Vec<Vec<f32>>,
     held_at: usize,
     held_notes: Vec<(u64, Event)>,
+    /// What goes out, held back for those that wait for what is sent,
+    /// which was taken before this. The host starts this that much
+    /// sooner for it, or waits with the rest: either way it is there.
+    owed: Vec<Vec<f32>>,
+    fine_owed: Vec<Vec<f64>>,
+    owed_at: usize,
+    owed_notes: Vec<(u64, Event)>,
     heard: u64,
     /// For a host that gives its sound in doubles (`run_fine`): the
     /// block as it came, held back as `lag` is, and what goes out.
@@ -709,6 +716,10 @@ impl<P: Plugin> Runner<P> {
             held: Vec::new(),
             held_at: 0,
             held_notes: Vec::with_capacity(EVENTS),
+            owed: Vec::new(),
+            fine_owed: Vec::new(),
+            owed_at: 0,
+            owed_notes: Vec::with_capacity(EVENTS),
             heard: 0,
             fine: buffers(P::INFO.audio_in, max),
             fine_lag: Vec::new(),
@@ -780,17 +791,33 @@ impl<P: Plugin> Runner<P> {
     // and with it how long the sound that comes in is held back for a
     // sidechain to come.
     fn settle_post(&mut self) {
-        let mut waits = 0;
+        let (mut waits, mut holds) = (0, 0);
         if let (Some(post), Some(scope)) = (self.post.as_mut(), &self.scope) {
-            let sends = &scope.sends;
-            waits = post.reckon(&self.params, self.rendering, self.max, sends);
-            post.settle(&self.params, waits + self.plugin.latency(), sends);
+            let (sends, own) = (&scope.sends, self.plugin.latency());
+            (waits, holds) = post.reckon(&self.params, self.rendering, self.max, own, sends);
+            post.settle(&self.params, waits + own, sends);
         }
         self.held = self.ins.iter().map(|_| vec![0.0; waits as usize]).collect();
         self.fine_held = self.ins.iter().map(|_| vec![0.0; waits as usize]).collect();
         self.held_at = 0;
         self.held_notes.clear();
-        self.settled = Scope::asks(self.latency_key(), self.is_later() + waits);
+        self.owed = self
+            .outs
+            .iter()
+            .map(|_| vec![0.0; holds as usize])
+            .collect();
+        self.fine_owed = self
+            .outs
+            .iter()
+            .map(|_| vec![0.0; holds as usize])
+            .collect();
+        self.owed_at = 0;
+        self.owed_notes.clear();
+        let key = self.latency_key();
+        self.settled = match &self.scope {
+            Some(scope) => scope.asks_now(key),
+            None => Scope::asks(key, 0),
+        };
         self.tell_latency();
     }
 
@@ -814,8 +841,11 @@ impl<P: Plugin> Runner<P> {
     /// Whether the settings, or the plugin's side, now ask for a latency
     /// the plugin has to be prepared again for (`Scope::is_due`).
     pub fn unsettled(&self) -> bool {
-        let waits = self.scope.as_ref().map_or(0, |s| s.sends.waits());
-        let wanted = Scope::asks(self.latency_key(), self.is_later() + waits);
+        let key = self.latency_key();
+        let wanted = match &self.scope {
+            Some(scope) => scope.asks_now(key),
+            None => Scope::asks(key, 0),
+        };
         Scope::is_due(wanted, self.settled)
     }
 
@@ -865,6 +895,11 @@ impl<P: Plugin> Runner<P> {
             swap(&mut self.fine_held, &mut self.fine, self.held_at, n);
         }
         self.held_at = (self.held_at + n) % waits;
+    }
+
+    // How long what goes out is held back once it has been sent.
+    fn holds(&self) -> usize {
+        self.owed.first().map_or(0, Vec::len)
     }
 
     // Puts aside what is played in this block until its sound is
@@ -976,11 +1011,12 @@ impl<P: Plugin> Runner<P> {
     }
 
     pub fn latency(&self) -> u32 {
-        self.plugin.latency() + self.waits() as u32
+        self.plugin.latency() + (self.waits() + self.holds()) as u32
     }
 
     pub fn tail(&self) -> u32 {
-        self.plugin.tail().saturating_add(self.waits() as u32)
+        let held = (self.waits() + self.holds()) as u32;
+        self.plugin.tail().saturating_add(held)
     }
 
     pub fn reset(&mut self) {
@@ -1029,6 +1065,10 @@ impl<P: Plugin> Runner<P> {
                 read(main + k, start, &mut buf[..n]);
             }
             self.piece(n, start, frames, transport, false, &mut send);
+            if self.holds() > 0 {
+                swap(&mut self.owed, &mut self.outs, self.owed_at, n);
+                self.owed_at = (self.owed_at + n) % self.holds();
+            }
             for (ch, buf) in self.outs.iter().enumerate() {
                 write(ch, start, &buf[..n]);
             }
@@ -1100,6 +1140,12 @@ impl<P: Plugin> Runner<P> {
                         }
                     }
                 }
+            }
+            if self.holds() > 0 {
+                swap(&mut self.fine_owed, &mut self.fine_out, self.owed_at, n);
+                self.owed_at = (self.owed_at + n) % self.holds();
+            }
+            for (ch, out) in self.fine_out.iter().enumerate() {
                 write(ch, start, &out[..n]);
             }
             transport = transport.after(n, self.rate);
@@ -1272,12 +1318,28 @@ impl<P: Plugin> Runner<P> {
         self.leave_the_change(n);
         let part = self.hears_part();
         self.alone.process(part, &mut self.outs, n);
+        let holds = self.holds() as u64;
+        let from = until - n as u64;
         for e in &self.sent {
-            send(Event {
-                offset: e.offset + start as u32,
-                ..*e
-            });
+            let room = self.owed_notes.len() < self.owed_notes.capacity();
+            match holds > 0 && room {
+                true => self
+                    .owed_notes
+                    .push((from + holds + u64::from(e.offset), *e)),
+                false => send(Event {
+                    offset: e.offset + start as u32,
+                    ..*e
+                }),
+            }
         }
+        self.owed_notes.retain(|(at, e)| {
+            if *at >= until {
+                return true;
+            }
+            let offset = at.saturating_sub(from) as u32 + start as u32;
+            send(Event { offset, ..*e });
+            false
+        });
     }
 
     /// Takes the sound that came in away from what goes out while only

@@ -1,6 +1,6 @@
 [package]
 name = "rough-patch"
-version = "0.5.3"
+version = "0.5.4"
 description = "A valve that grits up where the notes rub"
 edition.workspace = true
 license.workspace = true

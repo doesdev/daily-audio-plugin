@@ -82,7 +82,9 @@ When a chain has another maker's plugin in it, Kit Introspect can ask this Kit S
 
 ## What to know
 
-**It lines up by the song.** The plugin that takes it is given the sound sent at the moment of the song it is itself playing. A host may run that plugin before this one, and then it hears it a block late; its Sidechain sheet says how late, and can have that plugin wait for it, in a render or always. In two programs at once, at different sample rates or on different devices, what is sent is read at the rate of whoever takes it and the two are kept together. If a plugin before Kit Send on the track is late by itself, so is what is sent: put Kit Send ahead of it.
+**It lines up by the song.** The plugin that takes it is given the sound sent at the moment of the song it is itself playing. A host may run that plugin before this one, and then it hears it a block late; its Sidechain sheet says how late, and can have that plugin wait for it, in a render or always. Then this track is held back as long as that one, a block or two, and your host is told, so that everything still comes out together. What you play or sing through this track while you record is heard that much later, so leave waiting off until you are done.
+
+In two programs at once, at different sample rates or on different devices, what is sent is read at the rate of whoever takes it and the two are kept together. If a plugin before Kit Send on the track is late by itself, so is what is sent: put Kit Send ahead of it.
 
 **Both have to be open.** They can be in different programs on one computer, but not one run as administrator and one not. Up to 128 can send at once.
 

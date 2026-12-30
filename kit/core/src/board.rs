@@ -98,6 +98,66 @@ struct Taker {
     id: AtomicU64,
     beat: AtomicU64,
     words: Words,
+    // What it asks its sender to hold back, as `Hold` has it. It is in
+    // room that was always there and never used, so nothing has moved,
+    // and nought is nothing asked.
+    wants: AtomicU32,
+}
+
+// What has shipped is read by this shape.
+const _: () = assert!(size_of::<Taker>() == 24 + 296);
+
+/// What the taker `owner` is known as by the sender of its sidechain
+/// `k`: one that takes from several is there once for each.
+pub fn seat(owner: u64, k: usize) -> u64 {
+    owner ^ (k as u64) << 56
+}
+
+fn is_seat_of(seat: u64, owner: u64) -> bool {
+    (seat ^ owner) << 8 == 0
+}
+
+// So many billionths of a second at the most, a good deal more than a
+// ring holds, and beside them whether it is wanted in a render.
+const LONGEST: u32 = (1 << 30) - 1;
+const IN_A_RENDER: u32 = 1 << 31;
+
+/// How long a sender holds its own sound back, or is asked to, for what
+/// it sends to be there in time. In billionths of a second, since the
+/// two may be at different rates.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Hold {
+    pub playing: u32,
+    /// Whether it is wanted in a render, where how long is the kit's to
+    /// say and not the taker's.
+    pub rendering: bool,
+}
+
+impl Hold {
+    /// So many frames at `rate`.
+    pub fn of(frames: u32, rate: f32, rendering: bool) -> Self {
+        let long = f64::from(frames) * 1e9 / f64::from(rate.max(1.0));
+        Self {
+            playing: long.round().min(f64::from(LONGEST)) as u32,
+            rendering,
+        }
+    }
+
+    /// How many frames that is at `rate`.
+    pub fn frames(self, rate: f32) -> u32 {
+        (f64::from(self.playing) * f64::from(rate) / 1e9).round() as u32
+    }
+
+    fn read(n: u32) -> Self {
+        Self {
+            playing: n & LONGEST,
+            rendering: n & IN_A_RENDER != 0,
+        }
+    }
+
+    fn told(self) -> u32 {
+        self.playing.min(LONGEST) | if self.rendering { IN_A_RENDER } else { 0 }
+    }
 }
 
 // A frame's left and right lie beside each other.
@@ -463,6 +523,27 @@ impl Board {
         slot.owner.store(0, Ordering::Release);
     }
 
+    /// How long those that take from the sender in `slot` want it to
+    /// hold its own sound back: as long as the one that wants the most.
+    pub fn wanted(&self, slot: usize) -> Hold {
+        let slot = self.slot(slot);
+        let (id, me) = (
+            slot.id.load(Ordering::Acquire),
+            slot.owner.load(Ordering::Acquire),
+        );
+        let now = now_ms();
+        self.takers()
+            .iter()
+            .filter(|t| id != 0 && t.id.load(Ordering::Acquire) == id)
+            .filter(|t| !is_seat_of(t.owner.load(Ordering::Acquire), me))
+            .filter(|t| now.saturating_sub(t.beat.load(Ordering::Relaxed)) <= HERE_MS)
+            .map(|t| Hold::read(t.wants.load(Ordering::Acquire)))
+            .fold(Hold::default(), |a, b| Hold {
+                playing: a.playing.max(b.playing),
+                rendering: a.rendering || b.rendering,
+            })
+    }
+
     // ---- who is here, for a page and for finding one
 
     /// Every sender there is, the first to come first.
@@ -520,8 +601,9 @@ impl Board {
         far
     }
 
-    /// Puts `owner`'s name among those that take from `id`.
-    pub fn takes(&self, owner: u64, id: u64, named: &Named) {
+    /// Puts `owner`'s name among those that take from `id`, with how
+    /// long it wants that sender to hold its own sound back.
+    pub fn takes(&self, owner: u64, id: u64, named: &Named, wants: Hold) {
         let now = now_ms();
         let all = self.takers();
         let mine = all
@@ -542,6 +624,7 @@ impl Board {
         };
         write_words(&mine.words, named);
         mine.beat.store(now, Ordering::Relaxed);
+        mine.wants.store(wants.told(), Ordering::Release);
         mine.id.store(id, Ordering::Release);
     }
 
@@ -550,6 +633,7 @@ impl Board {
         for taker in self.takers() {
             if taker.owner.load(Ordering::Acquire) == owner {
                 taker.id.store(0, Ordering::Release);
+                taker.wants.store(0, Ordering::Relaxed);
                 taker.owner.store(0, Ordering::Release);
             }
         }
@@ -960,20 +1044,61 @@ mod tests {
     #[test]
     fn takers_are_named_to_the_one_they_take_from() {
         let board = Board::own(4);
-        board.takes(1, 10, &named("Bass"));
-        board.takes(2, 10, &named("Pad"));
-        board.takes(3, 11, &named("Lead"));
+        board.takes(1, 10, &named("Bass"), Hold::default());
+        board.takes(2, 10, &named("Pad"), Hold::default());
+        board.takes(3, 11, &named("Lead"), Hold::default());
         let names = |id| -> Vec<String> {
             let all = board.taken_by(id).into_iter();
             all.map(|n| n.name).collect()
         };
         assert_eq!(names(10), ["Bass", "Pad"]);
-        board.takes(1, 11, &named("Bass"));
+        board.takes(1, 11, &named("Bass"), Hold::default());
         board.takes_nothing(3);
         assert_eq!(
             (names(10), names(11)),
             (vec!["Pad".into()], vec!["Bass".into()])
         );
         assert!(names(0).is_empty());
+    }
+
+    #[test]
+    fn a_sender_is_asked_to_hold_back_as_long_as_the_one_that_wants_the_most() {
+        let board = Board::own(4);
+        let slot = board.claim(1).expect("room");
+        board.answer_to(slot, 10, Some(&named("Kick")), 0);
+        assert_eq!(board.wanted(slot), Hold::default());
+        let wants = |frames, rendering| Hold::of(frames, 48_000.0, rendering);
+        board.takes(2, 10, &named("Bass"), wants(256, false));
+        board.takes(3, 10, &named("Pad"), wants(1024, false));
+        board.takes(4, 10, &named("Lead"), wants(0, true));
+        // Not its own, by any of its sidechains, and not another's.
+        board.takes(seat(1, 2), 10, &named("Kick"), wants(9000, false));
+        board.takes(5, 11, &named("Keys"), wants(9000, false));
+        assert_eq!(board.wanted(slot), wants(1024, true));
+        board.takes_nothing(3);
+        board.takes_nothing(4);
+        assert_eq!(board.wanted(slot), wants(256, false));
+        // One from before this could be asked says nothing of it, in
+        // the room of one that did.
+        board.takes_nothing(2);
+        let there = board
+            .takers()
+            .iter()
+            .filter(|t| t.id.load(Ordering::Relaxed) == 0);
+        assert!(
+            there
+                .into_iter()
+                .all(|t| t.wants.load(Ordering::Relaxed) == 0)
+        );
+    }
+
+    #[test]
+    fn how_long_is_the_same_to_the_frame_at_any_rate() {
+        for rate in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 176_400.0, 192_000.0] {
+            for frames in [0, 1, 39, 64, 2087, 8192, RING as u32 / 4] {
+                assert_eq!(Hold::of(frames, rate, true).frames(rate), frames);
+            }
+        }
+        assert_eq!(Hold::of(1024, 48_000.0, false).frames(96_000.0), 2048);
     }
 }

@@ -633,6 +633,13 @@ impl Scope {
         u64::from(later) << 32 | u64::from(key)
     }
 
+    /// The same with everything that makes the plugin late as it is now,
+    /// and `key` what its settings give.
+    pub(crate) fn asks_now(&self, key: u32) -> u64 {
+        let held = self.sends.waits() + self.sends.holds();
+        Self::asks(key ^ self.sends.holds_key(), self.is_later() + held)
+    }
+
     /// Whether a plugin prepared for `settled` has to be prepared again
     /// for `wanted`, both as `asks` has them. Not for a side that is
     /// less late than it was: the plugin goes on waiting as long, and
@@ -737,8 +744,7 @@ impl Scope {
     /// with, nothing is held, and it has not been asked for this one
     /// already. Asking is the caller's to do; this only says once.
     pub fn restart_due(&self) -> bool {
-        let later = self.is_later() + self.sends.waits();
-        let wanted = Self::asks(self.wanted.load(Ordering::Relaxed), later);
+        let wanted = self.asks_now(self.wanted.load(Ordering::Relaxed));
         let settled = self.settled.load(Ordering::Relaxed);
         if !Self::is_due(wanted, settled) {
             // Nothing to ask for, so the next change is asked afresh.
