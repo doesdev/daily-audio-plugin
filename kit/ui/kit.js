@@ -2218,8 +2218,9 @@ export const EMPTY = {
 
 // The levels either side of each equaliser as the host sends them, in
 // tenths of a dB and a floor for nothing, in dB with null for nothing.
-// With them each of two parts of what comes out, where that was asked, and
-// the middle and the sides of each while a tone is matched.
+// With them each of two parts of what went in and then of what comes out,
+// where that was asked, and the middle and the sides of each while a tone
+// is matched.
 const aroundOf = (told, parted = {}, halves = null) => {
   const inDb = (levels) => levels.map((v) => (v <= -1200 ? null : v / 10))
   return Object.fromEntries(Object.entries(told).map(([set, ways]) => {
@@ -2229,7 +2230,7 @@ const aroundOf = (told, parted = {}, halves = null) => {
       before,
       after,
       ...(key ? { key } : {}),
-      ...(parts ? { parts } : {}),
+      ...(parts ? { parts: parts.slice(2), partsIn: parts.slice(0, 2) } : {}),
       ...(halves && set === 'eq'
         ? { halves: halves.map((two) => two.map(inDb)) }
         : {})
@@ -13051,9 +13052,9 @@ export const equaliser = (ui, opts = {}) => {
       return columns[way].map(tall)
     }
     // Told as two, the first of them is the columns and the second a
-    // dashed line over them. What went in was not told so, and is away.
+    // dashed line over them. What went in is then of the first alone.
     const parts = sound?.parts
-    const came = stand('before', sound?.before)
+    const came = stand('before', parts ? sound.partsIn[0] : sound?.before)
     const goes = stand('after', parts ? parts[0] : sound?.after)
     const bar = (i, from, to) => {
       if (to - from >= 1) {
@@ -13064,7 +13065,7 @@ export const equaliser = (ui, opts = {}) => {
     ctx.fillStyle = pen.ink
     ctx.globalAlpha = 0.16
     goes.forEach((top, i) => bar(i, 0, top))
-    if (prefs.before === 'Shown' && !parts) {
+    if (prefs.before === 'Shown') {
       ctx.globalAlpha = 0.06
       came.forEach((top, i) => bar(i, goes[i], top))
       ctx.globalAlpha = 0.3

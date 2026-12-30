@@ -587,9 +587,17 @@ pub fn signal(link: ScopeLink) -> Feed {
                             }
                         };
                         pitches.levels(rate, left, right, &mut levels);
-                        // The second is what comes out.
-                        if let (1, Some(pair)) = (way, pair) {
-                            parted.push((set.name(), pitches.pair(rate, left, right, pair)));
+                        // What comes out after what went in, both parts of
+                        // each. What is on the sidechain is not told so.
+                        if let (0 | 1, Some(pair)) = (way, pair) {
+                            let [first, second] = pitches.pair(rate, left, right, pair);
+                            match way {
+                                0 => parted.push((set.name(), vec![first, second])),
+                                _ => {
+                                    let ours = parted.last_mut().expect("what went in");
+                                    ours.1.extend([first, second]);
+                                }
+                            }
                         }
                         if matching && set == EqSet::Main {
                             halves.push(pitches.pair(rate, left, right, Pair::Sides));
@@ -1364,11 +1372,16 @@ mod tests {
                     assert!(told.get("parted").is_none());
                     continue;
                 }
-                for (hz, want) in [(200.0, low), (2_000.0, high)] {
+                // What went in is told so before it, twice as loud.
+                let ways = [(200.0, low), (2_000.0, high)].into_iter();
+                let ways =
+                    ways.flat_map(|(hz, want)| [(hz, want.map(|db| db + 60), 0), (hz, want, 2)]);
+                for (hz, want, from) in ways {
                     for (part, want) in want.into_iter().enumerate() {
-                        let said = told["parted"]["eq"][part][step(hz)].as_i64().unwrap();
+                        let said = &told["parted"]["eq"][from + part][step(hz)];
+                        let said = said.as_i64().unwrap();
                         let near = match want {
-                            -1200 => said < -900,
+                            ..-1000 => said < -900,
                             _ => (said - want).abs() < 4,
                         };
                         assert!(near, "{of} {finely}, {hz} Hz, part {part}: {said}");

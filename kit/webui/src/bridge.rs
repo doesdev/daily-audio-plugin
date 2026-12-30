@@ -527,7 +527,7 @@ pub fn signal(
     spread: Option<Spread>,
     followed: Option<&[i32]>,
     around: &[(&str, Vec<Vec<i32>>)],
-    parted: &[(&str, [Vec<i32>; 2])],
+    parted: &[(&str, Vec<Vec<i32>>)],
     halves: &[[Vec<i32>; 2]],
     level: Option<(&str, usize, Option<f32>)>,
     beside: Option<serde_json::Value>,

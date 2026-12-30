@@ -6162,7 +6162,9 @@ test('what comes out of an equaliser is drawn as two when that is chosen', async
   const pick = (text) =>
     ({ sel: '[data-setting="parts-of-the-sound"] .kit-option', text })
   const levels = (db) => Array.from({ length: 160 }, () => db * 10)
-  const both = noted(-48, -48, { parted: { eq: [levels(-72), levels(-24)] } })
+  const both = noted(-48, -48, {
+    parted: { eq: [levels(-48), levels(-90), levels(-72), levels(-24)] }
+  })
   await onEq([], async (tab) => {
     await settle(tab)
     await click(tab, '.kit-settings')
@@ -6180,10 +6182,11 @@ test('what comes out of an equaliser is drawn as two when that is chosen', async
     for (let i = 0; i < 60; i++) await hearIt(tab, both)
     assert.is(await text(tab, said),
       'The columns are the middle, the dashes the sides')
-    // The middle stands a fifth of the way up and the sides three.
+    // The middle stands a fifth of the way up and the sides three. What
+    // went in of the middle stands over it, fainter, at two.
     const [stands, over] = await inkAt(tab, 0.301, [0.1, 0.3])
     assert.is(stands, low)
-    assert.is(over, 0)
+    assert.true(over > 0 && over < low, `what went in: ${over}`)
     const row = await tab.evaluate(`(() => {
       const c = document.querySelector('${EQ_GLASS}:not([hidden]) canvas')
       const y = Math.round(0.4 * c.height)
