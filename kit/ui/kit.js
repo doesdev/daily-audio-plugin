@@ -2127,9 +2127,14 @@ export const eqWallSays = (hz, linear) => {
 // Bands that go by what stands out are later by about one of
 // `EQ_STANDS_MS`, by how finely they find it, however it runs.
 export const EQ_STANDS_MS = [50, 100, 190]
-export const eqPhaseSays = (linear, ms, stands, finely = 1) => {
-  const late = (linear ? ms : 0) + (stands ? EQ_STANDS_MS[finely] : 0)
-  return `${linear ? 'Linear' : 'As filters'}${late ? `, ${late} ms` : ''}`
+// `how` is which of `EQ_PHASES`, the ways `kit::eq_phase` lists. With an
+// analog one's phase it is 64 samples late, which is a millisecond or so.
+export const EQ_PHASES = ['As filters', 'Analog', 'Linear']
+const EQ_LINEAR = 2
+export const eqPhaseSays = (how, ms, stands, finely = 1) => {
+  const own = [0, 1, ms][how]
+  const late = own + (stands ? EQ_STANDS_MS[finely] : 0)
+  return `${EQ_PHASES[how]}${late ? `, ${late} ms` : ''}`
 }
 
 // ---- what an effect with a sidechain follows (kit_dsp::Follow)
@@ -12772,7 +12777,7 @@ export const equaliser = (ui, opts = {}) => {
   // the rest, nor is one that goes by what stands out, and it is the sound
   // round it.
   let how = 'round'
-  const linearNow = () => ui.p.eq_phase?.plain === 1
+  const linearNow = () => ui.p.eq_phase?.plain === EQ_LINEAR
   const wholeOnly = () => linearNow() || (alone >= 0 && read(alone).stands)
   const heardHow = () => (how === 'change' && !wholeOnly() ? 'change' : 'round')
   const hear = (n, again = false) => {
@@ -14573,7 +14578,7 @@ export const equaliser = (ui, opts = {}) => {
     // What stands out is done in frames that are linear already.
     const stands = Boolean(band?.stands)
     if (linearFlag) {
-      linearFlag.hidden = stands || ui.p.eq_phase.plain !== 1
+      linearFlag.hidden = stands || ui.p.eq_phase.plain !== EQ_LINEAR
     }
     if (leanFlag) leanFlag.hidden = !stands
     if (keyFlag) keyFlag.dataset.away = String(stands)
@@ -14678,13 +14683,13 @@ const eqPhase = (ui) => {
   const standing = Array.from({ length: 24 }, (_, n) => n)
     .filter((n) => ui.p[`eq${n + 1}_stands`])
   const show = () => {
-    const linear = phase.plain === 1
+    const linear = phase.plain === EQ_LINEAR
     const ms = parseInt(length?.text ?? '0', 10)
     const stands = standing.some((n) => {
       const band = eqRead(ui, 'eq', n)
       return ui.p[`eq${n + 1}_on`].plain === 1 && band.stands
     })
-    said.textContent = eqPhaseSays(linear, ms, stands,
+    said.textContent = eqPhaseSays(phase.plain, ms, stands,
       ui.p.eq_resolution?.plain)
     if (finely) finely.dataset.off = String(!stands)
     linearOnly.forEach((group) => { group.dataset.off = String(!linear) })

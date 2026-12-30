@@ -256,9 +256,10 @@ export const EQ_PARAMS = [
       ['Off', 'On'], 'A cut falls as steeply as can be'),
     short: 'Wall'
   })),
-  { ...list(400, 'eq_phase', 'Phase', ['As filters', 'Linear'],
-    'As filters there is no latency. Linear, every pitch is equally late ' +
-    'and the curve is exactly as drawn to the top'), default: 1 },
+  { ...list(400, 'eq_phase', 'Phase', ['As filters', 'Analog', 'Linear'],
+    'As filters there is no latency. Analog, the top is turned in time as ' +
+    'well as in level as an analog equaliser would, 64 samples late. ' +
+    'Linear, every pitch is equally late'), default: 1 },
   { ...list(401, 'eq_length', 'Linear length',
     ['40 ms', '85 ms', '170 ms', '340 ms', '680 ms'],
     'How late linear phase is. Longer, and narrow bands are right ' +
