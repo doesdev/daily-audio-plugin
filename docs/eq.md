@@ -94,6 +94,8 @@ What the figures left over a quarter of a dB are:
 - The high cut's and the band pass's are far down their slopes. A cut of 96 dB an octave falls 1 dB in a hundredth of an octave, so a curve a hair to one side reads as dB. Counted only where the analog cut is above 20 dB down, a high cut put anywhere from 8 to 18 kHz is within 0.20 dB at 24 dB an octave, 0.28 at 48 and 0.50 at 96; a band pass within 0.10 to 10 kHz.
 - The notch's is a wide notch (Q 0.3) put above 10 kHz.
 
+**And its phase.** The curve is fitted by its level alone, so how far each pitch is turned is only near what an analog equaliser would do. Over bells from Q 0.4 to 4 and 12 dB shelves, 12 dB either way and put anywhere from 300 Hz to 16 kHz, the most any strays is 16 degrees up to 10 kHz and 38 up to 20 kHz at 44.1 kHz, both for a shelf 12 dB down at 16 kHz: about 5 microseconds. A bell 6 dB up at 5 kHz is 3 degrees out at 10 kHz. At twice the rate it is 6 and 14, which is what a render at Best runs the bands at, by the bands alone and not measured through the way up and back.
+
 FabFilter says its zero latency mode is "nearly perfect, except for a small deviation above 18 kHz" for a 15 kHz bell; neither it nor Kirchhoff-EQ publishes a figure. A 15 kHz bell here, 12 dB up at Q 1, is within a tenth of a dB all the way to 20 kHz at 44.1 kHz, with no latency and while it can be moved every sample; ZL Equalizer 2's matched structures come with a warning not to automate them. So on bells, shelves and the low cut this is at least level with what the leaders say of themselves, and it is the only one of them that says how near in numbers.
 
 ## A band can be moved every sample
@@ -307,12 +309,12 @@ Making a bell's sections takes about 110 ns, and a 96 dB cut's about 400 ns, so 
 Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 
 - **The steepest cut at the very top**: a 96 dB an octave high cut is within half a dB in its first 20 dB put up to 18 kHz at 44.1 kHz, and a dB put at 19.5 kHz. Everything else is no longer under on this count.
-- **Phase**: linear phase fits the smallest buffers to 680 ms at 48 kHz and 340 ms at 96 kHz, where Pro-Q 4 goes to 1.5 s. Bands that follow the level are linear in it only with a long filter each, only where the parts allow, and half a dB out on their sides at a range of 12. And no phase that matches an analog equaliser's (Pro-Q's Natural Phase, Kirchhoff's Analog), and none mixed between the two.
+- **Phase**: linear phase fits the smallest buffers to 680 ms at 48 kHz and 340 ms at 96 kHz, where Pro-Q 4 goes to 1.5 s. Bands that follow the level are linear in it only with a long filter each, only where the parts allow, and half a dB out on their sides at a range of 12. And no way of running that matches an analog equaliser's phase as well (Pro-Q's Natural Phase, Kirchhoff's Analog): with no latency ours is within 16 degrees of it up to 10 kHz and 38 at the very top (above), and neither leader says how near theirs is. None is mixed between that and linear.
 - **Dynamic bands**: bells, shelves and tilts only. Hearing ahead only in linear phase, where it is free. One threshold a band, moving either over it or under it, where Kirchhoff-EQ has both at once. The section that puts the top right is worked out for the band as set, not as moved, so a band moved far near the top is out there by what that section would have changed, a few tenths of a dB at most. Bands that turn only what stands out are late by a tenth of a second, take no key, and have no say in how narrow what they turn is, where Pro-Q 4 has a [density](https://www.fabfilter.com/help/pro-q/using/spectral-dynamics) and takes the sidechain for its own.
 - **Slopes**: cuts in steps of 6 dB an octave to 96 and then a wall; shelves at 6 or 12, the second with a width of its own. The leaders have any slope between, and steeper ones on every shape.
 - **Shapes**: no flat topped bell, no bell whose width follows its gain, no models of old equalisers. A straight tilt does not follow the level.
 - **Bands**: 24, as Pro-Q; Kirchhoff-EQ has 32.
-- **Matching to another sound** places bands on both sides alike and hears a reference only as it plays: no file is dropped on it, and the middle and the sides are not matched apart.
+- **Matching to another sound** places bands on both sides alike: the middle and the sides are not matched apart.
 - **Stereo only**: no surround.
 
 ## The inductor

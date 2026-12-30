@@ -2998,6 +2998,76 @@ mod tests {
         assert!(failed.is_empty(), "{failed:#?}");
     }
 
+    // How far, in degrees, a bell or a 12 dB shelf turns each pitch from
+    // how its analog self does: the most up to 10 kHz, and up to 20 kHz.
+    fn turns(band: &EqBand, rate: f32) -> [f64; 2] {
+        let mut eq = Eq::new(rate);
+        eq.set(0, band);
+        for _ in 0..rate as usize / 10 {
+            eq.next(0.0, 0.0);
+        }
+        let rings: Vec<f64> = (0..4096)
+            .map(|i| f64::from(eq.next(if i == 0 { 1.0 } else { 0.0 }, 0.0).0))
+            .collect();
+        let root = 10f64.powf(f64::from(band.gain_db) / 40.0);
+        let (q, flat) = (f64::from(band.q), root.sqrt() / f64::from(EQ_Q_FLAT));
+        let (top, bottom) = match band.shape {
+            Shape::Bell => ([1.0, root / q, 1.0], [1.0, 1.0 / (root * q), 1.0]),
+            Shape::HighShelf => ([1.0, flat, root], [root, flat, 1.0]),
+            _ => ([root, flat, 1.0], [1.0, flat, root]),
+        };
+        let mut most = [0.0f64; 2];
+        for hz in (1..=10).map(|k| 2000.0 * f64::from(k)) {
+            let turn = 2.0 * PI * hz / f64::from(rate);
+            let (re, im) = rings
+                .iter()
+                .enumerate()
+                .fold((0.0, 0.0), |(re, im), (n, x)| {
+                    let at = turn * n as f64;
+                    (re + x * at.cos(), im - x * at.sin())
+                });
+            let x = hz / f64::from(band.hz);
+            let angle = |c: [f64; 3]| (c[1] * x).atan2(c[0] - c[2] * x * x);
+            let off = im.atan2(re) - angle(top) + angle(bottom);
+            // The short way round.
+            let off = off.sin().atan2(off.cos()).to_degrees().abs();
+            for (most, to) in most.iter_mut().zip([10_000.0, 20_000.0]) {
+                *most = if hz <= to { most.max(off) } else { *most };
+            }
+        }
+        most
+    }
+
+    #[test]
+    fn a_band_turns_each_pitch_nearly_as_its_analog_self_does() {
+        // With no latency and nothing told to match in it: the curve is
+        // fitted by its level alone. The most any strays in degrees, up to
+        // 10 kHz and up to 20, over 12 dB either way (`docs/eq.md`). At
+        // twice the rate, where a render at Best has a 44.1 kHz song, it
+        // is about a third of that.
+        for (rate, ceilings) in [(44_100.0f32, [17.0, 39.0]), (88_200.0, [7.0, 14.0])] {
+            let mut worst = [(0.0f64, String::new()), (0.0, String::new())];
+            for hz in [300.0f32, 1000.0, 3000.0, 10_000.0, 16_000.0] {
+                for gain in [-12.0f32, -6.0, 6.0, 12.0] {
+                    let bells = [0.4f32, 0.71, 1.5, 4.0].map(|q| (Shape::Bell, q));
+                    let shelves = [Shape::LowShelf, Shape::HighShelf].map(|s| (s, EQ_Q_FLAT));
+                    for (shape, q) in bells.into_iter().chain(shelves) {
+                        let off = turns(&band(shape, hz, gain, q, 12), rate);
+                        for (worst, off) in worst.iter_mut().zip(off) {
+                            if off > worst.0 {
+                                *worst = (off, format!("{shape:?} {hz} {gain} {q}"));
+                            }
+                        }
+                    }
+                }
+            }
+            println!("EQ {rate} turns {worst:.1?}");
+            for ((off, which), ceiling) in worst.iter().zip(ceilings) {
+                assert!(*off < ceiling, "{rate}: {off:.1} degrees, {which}");
+            }
+        }
+    }
+
     #[test]
     fn a_shelf_of_any_width_keeps_near_its_analog_self() {
         // The furthest any strays, in dB, by where it is put, over 18 dB
