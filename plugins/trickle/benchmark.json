@@ -1,0 +1,66 @@
+{
+  "plugin": "trickle",
+  "kind": "A gate in time with the song, cutting the sound to a rhythm",
+  "leaders": [
+    {
+      "who": "Cableguys VolumeShaper",
+      "does": "Volume shaped by a curved, stepped or ramped pattern a person draws, flipped, resized, moved or randomised, synced from 1/128 to 32 bars or in Hz, a separate shape for each of three bands with a dry and wet each, audio triggering that starts the shape again at every transient and an external sidechain, a large oscilloscope with a frozen view and a spectrum, wave presets and nine slots of a person's own, unlimited undo for edits of the wave, and a window resizable from 75% to 200%",
+      "source": "https://cableguys.com/volumeshaper"
+    },
+    {
+      "who": "Xfer Records LFOTool",
+      "does": "Volume, cutoff, resonance and pan moved by curves drawn as points with tension, up to four graphs at once and twelve in a preset, switched by MIDI notes or automation, synced to the tempo with swing or in Hz, preset shapes from a menu and dozens of presets, and MIDI and controllers sent out",
+      "source": "https://www.xferrecords.com/products/lfo-tool"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "meets",
+      "note": "The tap with its drop hanging as far as it is, the water running into it as the level, and each drop as it fell with the gate it opened, running across the glass at a steady speed, so a rhythm that nobody drew is seen as it is made and why it is as it is. VolumeShaper shows the shape drawn over an oscilloscope of the sound and LFOTool its graphs: each shows what a person drew, which is the rhythm. Neither has a rhythm that is not drawn, so neither shows one being made."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: dragged with Shift for fine, wheel and arrows, a default one double-click away, values typed with their units. The leaders' points are placed by hand on a grid; the rhythm here is not placed at all, and the settings that steer it are numbers."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo and redo of every setting and an A and B, kept with the project. VolumeShaper's undo is for edits of the wave; LFOTool's page says nothing of undo or A and B."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has a line at the foot of the sheet, and help gives its range and default. Neither leader's page says it explains its controls inside the editor."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "The page scales with the window and lays out to fill it, with three densities. VolumeShaper resizes from 75% to 200%; LFOTool's page says nothing of resizing."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look: ink on the sheet, the glass near black, purple only for what is held."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Six presets, tagged by what they are for. VolumeShaper ships wave presets for all common uses and LFOTool dozens; more will come once a person has played it and said which flows are worth keeping."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It is one gate on the whole sound, both sides alike: what it cuts is when, not where",
+    "tube": "There is no valve in it",
+    "transformer": "There is no transformer in it",
+    "quality": "It bends nothing: the gate is a gain eased over Edge, which adds nothing to fold back, so there is nothing to oversample",
+    "levels": "How hard the sound goes in is what it hears, and Quiet and Loud are where the water is read between; a level before them would only move both, and Output and Match are the level out",
+    "stereo": "It is one gate on the whole sound, both sides alike: what it cuts is when, not where",
+    "bands": true,
+    "follow": true,
+    "eq": "It cuts by a rhythm; shaping the tone before or after that is an equaliser's work, and the kit's is a plugin of its own beside this one",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": "It makes nothing cheaper while playing: the tap is worked out at the same step played and rendered",
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
+    "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
+    "send": true,
+    "sent": true,
+    "brought": "It is an effect: what it works on is the track, and there is no voice in it for a sound to be"
+  }
+}
