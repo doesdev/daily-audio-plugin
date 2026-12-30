@@ -8,6 +8,10 @@ One input module of a large console of about 1970: a gain stage with a pad and a
 
 Put it on a drum, a bass, a voice or a bus. Pick a pitch for each band and drag its number, and watch the solid line and not the numbers: with two bands lifting near each other you get less than you asked for, and the picture says how much. Then turn the **Input** up until the triangles fill, for the sound of the module working.
 
+### How true it is
+
+The way the bands fit together, their gains and their pitches are worked out from a real module's circuit. How it bends is not measured yet: how loud the coils and the transformer fill, where the amplifiers run out, and how broad a band is when it is only turned a little are our best guesses. When they are measured a later version will be put right, and a song that uses Party Line may then sound a little different. If that matters for a song, print it.
+
 ### The picture
 
 ![At rest](images/resting.png)

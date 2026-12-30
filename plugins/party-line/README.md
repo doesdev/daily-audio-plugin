@@ -4,7 +4,7 @@ The input module of a large console of about 1970: a gain stage with a pad and a
 
 ![The editor](docs/images/editor.png)
 
-**Held.** It is built and checked, and it does not ship until the unit it is modelled on has been measured: `release = false` in `Cargo.toml` keeps it from a release. Every number it stands on is in one table, `src/values.rs`, with where each came from: read off a part, taken from the drawing, told, worked back, or guessed. None is measured yet. When the readings are in, they go in that table, and in `ui/strip.js` beside it (a test holds the two together), and the word beside each becomes Measured.
+**Not measured yet.** Its circuit is a real unit's, and the unit itself has not been measured. Every number it stands on is in one table, `src/values.rs`, with where each came from: read off a part, taken from the drawing, told, worked back, or guessed. When there are readings, they go in that table, and in `ui/strip.js` beside it (a test holds the two together), and the word beside each becomes Measured. That will change how it sounds, and its changelog says so when it does.
 
 What the readings decide, in the order it matters:
 

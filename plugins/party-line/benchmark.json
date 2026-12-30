@@ -46,7 +46,7 @@
     },
     "character": {
       "verdict": "under",
-      "note": "The house look. Its circuit is a real unit's, read off its drawing, and everything in it that bends is a guess until that unit is measured: how loud its coils fill, its transformer, where its amplifiers run out and how gently. How broad a band is at small gains waits on how its pots are wired. Not modelled: both switches of a band down at once, the roll-offs of the gain stage (2 Hz, and 67 kHz at the most gain), its hiss and how two modules differ, which the first leader has. Nobody has listened to it, and it is held from release until the readings are in."
+      "note": "The house look. Its circuit is a real unit's, read off its drawing, and everything in it that bends is a guess until that unit is measured: how loud its coils fill, its transformer, where its amplifiers run out and how gently. How broad a band is at small gains waits on how its pots are wired. Not modelled: both switches of a band down at once, the roll-offs of the gain stage (2 Hz, and 67 kHz at the most gain), its hiss and how two modules differ, which the first leader has. Nobody has listened to it. It ships on those values, and its manual says so."
     },
     "presets": {
       "verdict": "under",

@@ -7,12 +7,6 @@ license.workspace = true
 authors.workspace = true
 publish.workspace = true
 
-# Held: its values are placeholders until the unit it is modelled on has
-# been measured (src/values.rs says which). Take these two lines out to
-# let it ship.
-[package.metadata.kit]
-release = false
-
 [lib]
 crate-type = ["cdylib", "rlib"]
 
