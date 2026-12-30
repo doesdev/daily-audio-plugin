@@ -29,6 +29,8 @@ mod dither;
 mod early;
 mod echoes;
 mod eq;
+/// Shaw's dripping tap, a mass on a spring (Drip Feed, Trickle).
+pub mod faucet;
 mod follow;
 mod follower;
 mod frames;
