@@ -215,6 +215,29 @@ A 12 dB an octave shelf has one more number, how narrow its bend is (`EQ_SHAPED`
 
 Each is a setting of its own beside the band's others (`kit::eq_mores`, `EqBand::with`), and not a new choice in the list of shapes or slopes: a host keeps a list as how far along it is, and a choice more would move every one that was saved.
 
+## Old units' curves
+
+A low or a high shelf can be one of an old circuit's: a passive equaliser of 1951 and after, or a tone control in an amplifier's feedback, which is Baxandall's of 1952. It is the linear half of each, as Kirchhoff-EQ's thirty-two are in its own words, and bends nothing. The kit has its valve and its cores for that.
+
+What sets such a shelf apart is what moves as its gain does. Worked through from the parts, every single knob of both circuits is a shelf of 6 dB an octave, exactly, and exactly the one the kit had: what differs is where it turns, which goes by its gain. So the curve is one a person could always have made with a clean shelf, by moving its pitch each time its gain moved. The one that no single band could make is a passive equaliser with its lift and its cut turned up at once.
+
+**Passive.** A dial's pitch is where most of the gain is there already, and a little gain reaches further than a lot. A low lift of 6 dB is at half of that 7.6 times above its dial, and one of 16 at 2.6 times. The real one's capacitors go up as its dial goes down, so one constant for the lift and one for the cut do for every pitch, and here the pitch is any. Its circuit is 10k before, 1k across, and a cut of up to 100k; the capacitors are the mean of what fits a unit's own curves as measured at 30, 60 and 100 Hz. **Width** over 0.71 on a low shelf that lifts turns that unit's cut up as well, by its square and in step with the gain: the bottom still comes up and there is a dip past it, 6 dB deep at the most for a gain of 12. The real one has no high shelf that lifts, only a cut; here it is that cut the other way up. It has no more than about 18 dB to give, and past that what is before it is made larger so that the shelf goes on to 30.
+
+**Feedback.** The other way about: where the shelf leaves the sound alone stays within an octave however far it is turned, and more gain is found further out. For the low one that is 2√G / (1 + G) times its pitch, whatever its parts; the high one has the low one's resistors beside it. The analysis we worked from gives no values, so those are ours: a 100k knob with 58k beside it. Half or twice that moves the high shelf by a quarter of a dB at the most at a gain of 6, and up to 0.9 at 12. No unit's measured curves have been held against this one.
+
+How near, in three steps. The laws are held against the whole of each circuit solved node by node, by a test that shares no line with them: within 0.01 dB for the passive one and 0.03 for the other. The passive one is held against the unit as measured, at three pitches of its dial, lifts and cuts: within 0.8 dB, and 0.3 as a rule. And the filter is held against the law, 10 Hz to 20 kHz, gains to 30 dB either way. In dB:
+
+| | to 5 kHz | to 12 kHz | to 18 kHz |
+|---|---|---|---|
+| Set at 1 kHz or under, 44.1 kHz | 0.14 | 0.22 | 0.20 |
+| Set over it, 44.1 kHz | 0.37 | 0.33 | 0.19 |
+| Set at 1 kHz or under, 96 kHz | 0.04 | 0.04 | 0.05 |
+| Set over it, 96 kHz | 0.26 | 0.35 | 0.23 |
+
+Each is one section, so it follows the level as a clean shelf of 6 or 12 does, along the circuit's own law, and has an analog equaliser's phase where that is asked for. One with both knobs up takes 7 microseconds to work out where a clean one takes a fifth of one, when it is set and not as it plays.
+
+What is left out, and why. **An old bell**: worked through, a bell of either kind is an ordinary bell at another width, so it would be a name on a thing that is there; **Narrows with gain** is what its width does on a console. **A console's shelves and its inductor bands**: their circuits are published and their parts' values are not where we looked, and a curve made up is not a unit's. **Two bands leaning on each other**, as in one passive box, are two bands here that do not. And nobody has set any of it beside a real one but by the published measurements.
+
 ## Bands that follow the level
 
 A bell, a shelf or a tilt can be dynamic (`EqBand::dynamic`, an `EqDynamic`): its gain moves away from where it was set as the sound gets loud where the band is listening, and comes back.
@@ -419,8 +442,8 @@ Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 - **The steepest cut at the very top**: a 96 dB an octave high cut is within half a dB in its first 20 dB put up to 18 kHz at 44.1 kHz, and a dB put at 19.5 kHz. Everything else is no longer under on this count.
 - **Phase**: linear phase fits the smallest buffers to 680 ms at 48 kHz and 340 ms at 96 kHz, where Pro-Q 4 goes to 1.5 s. Bands that follow the level are linear in it only with long filters of their own and only where the parts allow, and a quarter of a dB out on their sides at a range of 24 (0.04 at 12). One way of running has an analog equaliser's phase (above), as Pro-Q's Natural Phase and Kirchhoff's Analog do, and neither says how near theirs is; ours is not for a wall, nor for a band as it moves. None is mixed between that and linear.
 - **Dynamic bands**: bells, shelves and tilts only. Hearing ahead only in linear phase, where it is free. One threshold a band, moving either over it or under it: both at once takes a second band, which one press puts there (below), where Kirchhoff-EQ has both in one. The section that puts the top right is worked out for the band as set, not as moved, so a band moved far near the top is out there by what that section would have changed, a few tenths of a dB at most. Bands that turn only what stands out are late by 50 ms at the least and 96 as they come. How wide what they turn is, Pro-Q 4's [density](https://www.fabfilter.com/help/pro-q/using/spectral-dynamics), is our spread. Both have a choice of three resolutions: at 44.1 kHz ours are 54, 104 and 202 ms late and Pro-Q 4's [70, 116 and 209](https://www.fabfilter.com/help/pro-q/using/processingmode), which take linear phase in where ours adds to it. Which tells nearer notes apart has not been measured side by side.
-- **Slopes**: any whole number of dB an octave from 6 to 96 for cuts, which then have a wall, and for shelves and tilts, of which the one of 12 has a width of its own; 12 to 48 for a bell with a flat top. Only shelves of 6 and 12 follow the level. Pro-Q 4 goes under 6 as well, to nothing. A slope being dragged is a run of short crossings, not a glide. A band between two sixes takes about twice what one of them does.
-- **Shapes**: no models of old equalisers. A straight tilt and a flat bell do not follow the level.
+- **Slopes**: any whole number of dB an octave from 6 to 96 for cuts, which then have a wall, and for shelves and tilts, of which the one of 12 has a width of its own; 12 to 48 for a bell with a flat top. Only shelves of 6 and 12, and an old circuit's, follow the level. Pro-Q 4 goes under 6 as well, to nothing. A slope being dragged is a run of short crossings, not a glide. A band between two sixes takes about twice what one of them does.
+- **Shapes**: two old units' curves, for shelves, where Kirchhoff-EQ has 32 across every shape, consoles among them. A straight tilt and a flat bell do not follow the level.
 - **Bands**: 24, as Pro-Q; Kirchhoff-EQ has 32.
 - **Matching to another sound** can match the middle and the sides apart, but not the left and the right, and not how wide the other is.
 - **Stereo only**: no surround.
@@ -431,6 +454,11 @@ The owner raised an equaliser built on an inductor that can be leaned on as the 
 
 ## Sources
 
+- Alberto Barrera Herrero, "Pultec EQP-1A Modeling with Wave Digital Filters", master's thesis, Universitat Pompeu Fabra, 2023, with the circuit, its parts and a unit's measured curves (CC BY 4.0): https://zenodo.org/records/8382764
+- Barrera, Lizarraga-Seijas and Font, "Modeling the Pultec EQP-1A with Wave Digital Filters", Sound and Music Computing Conference 2024: https://smcnetwork.org/smc2024/papers/SMC2024_paper_id132.pdf
+- An analysis of the feedback tone control: https://www.guitarscience.net/tsc/circuit_analysis/baxandall_2.pdf
+- An analysis of a console's shelves, without its values: https://www.guitarscience.net/tsc/circuit_analysis/nevehilo.pdf
+- Kirchhoff-EQ's manual, on its curves of old units: https://files.plugin-alliance.com/products/tbt_kirchhoff-eq/tbt_kirchhoff-eq_manual.pdf
 - Martin Vicanek, "Matched Second Order Digital Filters", 2016: https://vicanek.de/articles/BiquadFits.pdf
 - Martin Vicanek, "Matched Two-Pole Digital Shelving Filters": https://vicanek.de/articles/2poleShelvingFits.pdf
 - Aaron Wishnick, "Time-Varying Filters for Musical Applications", DAFx-14.

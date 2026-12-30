@@ -28,11 +28,13 @@ mod analog;
 mod between;
 mod linear;
 mod make_up;
+mod old;
 mod stands;
 use analog::AsAnalog;
 use between::Rungs;
 use linear::Linear;
 pub use make_up::EqMakeUp;
+pub use old::EqCurve;
 pub use stands::{EqResolution, EqStands};
 
 /// The most bands an equaliser has.
@@ -63,6 +65,13 @@ pub const EQ_STRAIGHT: u32 = u32::MAX - 1;
 /// it sharper, with a rise on the one side of the bend and a dip on the
 /// other.
 pub const EQ_SHAPED: u32 = u32::MAX - 2;
+/// A shelf's slope where it is one of an old circuit's (`EqCurve`), which
+/// says how steep it is itself. `EqBand::q` is then nothing to it, but for
+/// a passive low shelf that lifts: over `EQ_Q_FLAT` it is how far the
+/// circuit's cut is turned up with it, all the way at the most a shelf's
+/// width can be.
+pub const EQ_PASSIVE: u32 = u32::MAX - 3;
+pub const EQ_FEEDBACK: u32 = u32::MAX - 4;
 /// A bell's slope where its top is flat: this and how steep its sides are,
 /// in dB an octave, of `EQ_FLAT_SLOPES`. It is as wide as the bell with its
 /// Q, half its gain at the same two pitches, and level between them. It is
@@ -449,6 +458,34 @@ impl EqBand {
         }
     }
 
+    /// The band as an old circuit has it, where it is a shelf, `shelf_q`
+    /// being the width `with` takes: a setting of its own, and it goes
+    /// after all the rest, since a circuit says its own slope.
+    pub fn curved(self, curve: EqCurve, shelf_q: f32) -> Self {
+        let slope = match curve {
+            EqCurve::Clean => return self,
+            EqCurve::Passive => EQ_PASSIVE,
+            EqCurve::Feedback => EQ_FEEDBACK,
+        };
+        if !matches!(self.shape, Shape::LowShelf | Shape::HighShelf) {
+            return self;
+        }
+        Self {
+            slope,
+            q: shelf_q,
+            ..self
+        }
+    }
+
+    // Which circuit's it is.
+    fn curve(&self) -> EqCurve {
+        match (self.shape, self.slope) {
+            (Shape::LowShelf | Shape::HighShelf, EQ_PASSIVE) => EqCurve::Passive,
+            (Shape::LowShelf | Shape::HighShelf, EQ_FEEDBACK) => EqCurve::Feedback,
+            _ => EqCurve::Clean,
+        }
+    }
+
     /// Whether the band is one for `EqStands`: it follows the level a
     /// pitch at a time, and is of a shape that can.
     pub fn stands(&self) -> bool {
@@ -504,6 +541,7 @@ impl EqBand {
                 self.q = self.q.clamp(EQ_SHELF_Q.0, EQ_SHELF_Q.1);
                 EQ_SHAPED
             }
+            _ if self.curve() != EqCurve::Clean => self.slope,
             Shape::LowCut | Shape::HighCut => self.slope.clamp(SLOPE_STEP, STEEPEST),
             _ if self.steepness().is_some() => self.slope,
             Shape::LowShelf | Shape::HighShelf | Shape::Tilt => sixes.min(12),
@@ -1147,6 +1185,26 @@ fn flat_section(w: f64, top: &Analog, under: &Analog, rate: f64) -> Fitted {
     Fitted { b: best.1, a }
 }
 
+// One second order top over one bottom as a section, both in the band's
+// pitches and that at `w`, turned over where it is a cut: fitted, or low
+// down made the usual way.
+fn second(w: f64, top: &Analog, under: &Analog, cut: bool, rate: f64) -> Coefs {
+    if w * under[1].sqrt() >= FLAT_LOW {
+        let fit = flat_section(w, top, under, rate);
+        return if cut { fit.inverse() } else { fit }.svf();
+    }
+    let (top, under) = if cut { (under, top) } else { (top, under) };
+    let ring = under[1].sqrt();
+    let k = under[0] / ring;
+    [
+        (0.5 * w * ring).tan(),
+        k,
+        1.0,
+        top[0] / ring - k,
+        top[1] / under[1] - 1.0,
+    ]
+}
+
 // A flat bell's sections, as a lift: turned over for a cut, so that a cut
 // is exactly what undoes it.
 fn flat_bell(w: f64, lift: f64, band: &EqBand, rate: f64) -> ([Coefs; SECTIONS], usize) {
@@ -1157,21 +1215,7 @@ fn flat_bell(w: f64, lift: f64, band: &EqBand, rate: f64) -> ([Coefs; SECTIONS],
         if k >= count {
             return THROUGH;
         }
-        let at = w * under[1].sqrt();
-        if at >= FLAT_LOW {
-            let fit = flat_section(w, top, under, rate);
-            return if cut { fit.inverse() } else { fit }.svf();
-        }
-        let (top, under) = if cut { (under, top) } else { (top, under) };
-        let ring = under[1].sqrt();
-        let k = under[0] / ring;
-        [
-            (0.5 * w * ring).tan(),
-            k,
-            1.0,
-            top[0] / ring - k,
-            top[1] / under[1] - 1.0,
-        ]
+        second(w, top, under, cut, rate)
     });
     (made, count)
 }
@@ -1410,6 +1454,12 @@ fn sections(band: &EqBand, rate: f64) -> ([Coefs; SECTIONS], usize) {
     let root = 10f64.powf(band.gain_db as f64 / 40.0);
     let count = match band.shape {
         Shape::Bell | Shape::LowShelf | Shape::HighShelf | Shape::Tilt if level => 0,
+        Shape::LowShelf | Shape::HighShelf if band.curve() != EqCurve::Clean => {
+            if let Some(ratio) = old::ratio(&band) {
+                out[0] = old::section(&ratio, w, rate);
+            }
+            1
+        }
         Shape::Bell if band.flatness().is_some() => {
             let count;
             (out, count) = flat_bell(w, lift, &band, rate);
@@ -1608,6 +1658,9 @@ fn analog_power(band: &EqBand, hz: f64) -> f64 {
         0 => v.powi((slope / 3) as i32),
         _ => v.powf(slope as f64 / 3.0),
     };
+    if let Some(ratio) = old::ratio(band) {
+        return old::power(&ratio, x);
+    }
     if let Some(slope) = band.flatness() {
         // Far off either way it is nothing, and not a number no more.
         let v = raised((q * (x - 1.0 / x)).abs().min(1e9), slope);
@@ -3111,7 +3164,7 @@ mod tests {
         // The same bands and the same figures as the page's own test
         // of its curve (kit/ui/test.js): what is drawn is what the
         // filters are fitted to.
-        let cases: [(Shape, f32, f32, f32, u32, f32, f32); 38] = [
+        let cases: [(Shape, f32, f32, f32, u32, f32, f32); 48] = [
             (Shape::Bell, 2400.0, 6.0, 1.2, 12, 2400.0, 6.0),
             (Shape::Bell, 2400.0, 6.0, 1.2, 12, 1200.0, 1.4593),
             (Shape::Bell, 220.0, -4.0, 1.4, 12, 300.0, -2.2446),
@@ -3246,6 +3299,65 @@ mod tests {
             ),
             (Shape::Bell, 1000.0, 6.0, 1.0, EQ_FLAT + 16, 1500.0, 4.3121),
             (Shape::Bell, 1000.0, 6.0, 1.0, EQ_FLAT + 16, 600.0, 2.5076),
+            // Shelves of old circuits.
+            (Shape::LowShelf, 60.0, 6.0, 0.71, EQ_PASSIVE, 200.0, 4.9967),
+            (Shape::LowShelf, 60.0, 12.0, 1.4, EQ_PASSIVE, 600.0, -3.9791),
+            (Shape::LowShelf, 100.0, 24.0, 2.0, EQ_PASSIVE, 300.0, 4.7905),
+            (Shape::LowShelf, 60.0, -9.0, 2.0, EQ_PASSIVE, 500.0, -5.8780),
+            (
+                Shape::HighShelf,
+                10000.0,
+                6.0,
+                0.71,
+                EQ_PASSIVE,
+                4000.0,
+                4.1044,
+            ),
+            (
+                Shape::HighShelf,
+                10000.0,
+                -26.0,
+                0.71,
+                EQ_PASSIVE,
+                8000.0,
+                -15.2657,
+            ),
+            (
+                Shape::LowShelf,
+                200.0,
+                12.0,
+                0.71,
+                EQ_FEEDBACK,
+                200.0,
+                4.8594,
+            ),
+            (
+                Shape::LowShelf,
+                200.0,
+                -4.0,
+                0.71,
+                EQ_FEEDBACK,
+                90.0,
+                -3.2833,
+            ),
+            (
+                Shape::HighShelf,
+                2000.0,
+                9.0,
+                0.71,
+                EQ_FEEDBACK,
+                5000.0,
+                6.9876,
+            ),
+            (
+                Shape::HighShelf,
+                2000.0,
+                -15.0,
+                0.71,
+                EQ_FEEDBACK,
+                1500.0,
+                -2.9806,
+            ),
         ];
         for (shape, hz, gain_db, q, slope, at, db) in cases {
             let band = EqBand {
@@ -3864,6 +3976,8 @@ mod tests {
             EQ_STEEP + 27,
             EQ_STEEP + 48,
             EQ_STEEP + 91,
+            EQ_PASSIVE,
+            EQ_FEEDBACK,
         ] {
             all.extend(
                 [Shape::LowShelf, Shape::HighShelf, Shape::Tilt].map(|shape| at(shape, slope)),
@@ -6190,6 +6304,8 @@ mod tests {
                                 EQ_SHAPED,
                                 EQ_STEEP + 90,
                                 EQ_STEEP + 96,
+                                EQ_PASSIVE,
+                                EQ_FEEDBACK,
                             ] {
                                 let b = band(shape, hz, gain, q, slope);
                                 let (made, count) = sections(&b, rate as f64);

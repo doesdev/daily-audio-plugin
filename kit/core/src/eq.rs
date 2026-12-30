@@ -638,10 +638,11 @@ macro_rules! stands_names {
             (concat!($set, $n, "_stands_key"), concat!($said, $n, " stands out by the key")),
             (concat!($set, $n, "_flat"), concat!($said, $n, " flat top")),
             (concat!($set, $n, "_narrows"), concat!($said, $n, " narrows with gain")),
+            (concat!($set, $n, "_curve"), concat!($said, $n, " curve")),
         ]),*]
     };
 }
-const STANDS: [[[(&str, &str); 6]; EQ_BANDS]; 3] = [
+const STANDS: [[[(&str, &str); 7]; EQ_BANDS]; 3] = [
     stands_names!(
         "eq",
         "Band ",
@@ -816,6 +817,33 @@ pub const fn eq_narrows<const N: usize>(set: EqSet, first_id: u32) -> [Param; N]
     out
 }
 
+/// Whose circuit a shelf is, in the order `kit_dsp::EqCurve` has them.
+pub const EQ_CURVES: [&str; 3] = ["Clean", "Passive", "Feedback"];
+
+/// Which circuit band `n` (from 1) is one of, where it is a shelf. What it
+/// says is for `kit_dsp::EqBand::curved`, after all the rest. Clean to
+/// begin with.
+pub const fn eq_curve(set: EqSet, id: u32, n: usize) -> Param {
+    let (key, title) = STANDS[of_a_plugin(set)][n - 1][6];
+    list(id, key, title, group(set), &EQ_CURVES, 0)
+        .part(band_of(set, n))
+        .short("Curve")
+        .about("Whose circuit a shelf is. Passive: an old passive equaliser's, reaching further the less it is turned, and Width turns up its cut for a dip past a lift. Feedback: an old tone control's. Each has its own slope")
+}
+
+/// One such setting for each of the first `N` bands, ids counting up from
+/// `first_id`.
+pub const fn eq_curves<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N <= EQ_BANDS);
+    let mut out = [eq_curve(set, first_id, 1); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_curve(set, first_id + i as u32, i + 1);
+        i += 1;
+    }
+    out
+}
+
 /// Whether an equaliser's shelves and tilts are as steep as their slopes
 /// say past 12 dB an octave. What it says is for `kit_dsp::EqBand::steep`,
 /// after `with`. It is one setting for them all, and off to begin with,
@@ -918,6 +946,7 @@ pub const fn eq_latency_ms(phase: usize, length: usize) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kit_dsp::EqCurve;
 
     static EIGHT: [Param; 8 * EQ_BAND_SETTINGS] = eq_bands(EqSet::After, 300);
 
@@ -1121,6 +1150,18 @@ mod tests {
         let four: [Param; 4] = eq_narrows(EqSet::Main, 1041);
         assert_eq!((four[3].key, four[3].id), ("eq4_narrows", 1044));
         assert_eq!(four[1].title, "Band 2 narrows with gain");
+        assert!(four.iter().all(|p| p.default == 0.0));
+        // And whose circuit a shelf is, which is none's.
+        let four: [Param; 4] = eq_curves(EqSet::Main, 1066);
+        assert_eq!((four[3].key, four[3].id), ("eq4_curve", 1069));
+        assert_eq!(four[1].title, "Band 2 curve");
+        for (k, curve) in [EqCurve::Clean, EqCurve::Passive, EqCurve::Feedback]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(EqCurve::of(k as f32), curve);
+            assert_eq!(EQ_CURVES[k], format!("{curve:?}"));
+        }
         assert!(four.iter().all(|p| p.default == 0.0));
         // And whether a shelf is as steep as it says, which none is.
         assert_eq!(eq_steep(1065).default, 0.0);

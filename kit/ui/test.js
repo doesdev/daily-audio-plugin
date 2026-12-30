@@ -21,7 +21,7 @@ import {
   followNarrowed, followSays, followSnap, stillness,
   followedDb,
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
-  EQ_STRAIGHT, EQ_WALL, eqCanFollow, eqMakeUp, eqWallSays, eqNew, eqOrder,
+  EQ_FEEDBACK, EQ_PASSIVE, EQ_STRAIGHT, EQ_WALL, eqCanFollow, eqMakeUp, eqWallSays, eqNew, eqOrder,
   eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
   eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
@@ -1815,14 +1815,35 @@ test('the curve drawn is the analog one the engine is fitted to', (assert) => {
     [2, 1000, 6, 0.71, 9, 1200, 3.7722],
     [1, 200, 12, 0.71, 29, 210, 4.7886, undefined, false, true],
     [0, 1000, 6, 1, 16, 1500, 4.3121, undefined, true],
-    [0, 1000, 6, 1, 16, 600, 2.5076, undefined, true]
+    [0, 1000, 6, 1, 16, 600, 2.5076, undefined, true],
+    // Shelves of old circuits, whatever their slope says.
+    [1, 60, 6, 0.71, 24, 200, 4.9967, 0.71, false,
+      true, EQ_PASSIVE],
+    [1, 60, 12, 0.71, 24, 600, -3.9791, 1.4, false,
+      true, EQ_PASSIVE],
+    [1, 100, 24, 0.71, 24, 300, 4.7905, 2, false,
+      true, EQ_PASSIVE],
+    [1, 60, -9, 0.71, 24, 500, -5.878, 2, false,
+      true, EQ_PASSIVE],
+    [2, 10000, 6, 0.71, 24, 4000, 4.1044, 0.71, false,
+      true, EQ_PASSIVE],
+    [2, 10000, -26, 0.71, 24, 8000, -15.2657, 0.71, false,
+      true, EQ_PASSIVE],
+    [1, 200, 12, 0.71, 24, 200, 4.8594, 0.71, false,
+      true, EQ_FEEDBACK],
+    [1, 200, -4, 0.71, 24, 90, -3.2833, 0.71, false,
+      true, EQ_FEEDBACK],
+    [2, 2000, 9, 0.71, 24, 5000, 6.9876, 0.71, false,
+      true, EQ_FEEDBACK],
+    [2, 2000, -15, 0.71, 24, 1500, -2.9806, 0.71, false,
+      true, EQ_FEEDBACK]
   ]
 
   cases.forEach(([
-    shape, hz, gain, q, slope, at, db, bend, flat, steep
+    shape, hz, gain, q, slope, at, db, bend, flat, steep, curve
   ]) => assert.true(
     Math.abs(eqDb(eqBand({
-      shape, hz, gain, q, slope, bend, flat, steep
+      shape, hz, gain, q, slope, bend, flat, steep, curve
     }), at) - db) < 0.001,
     `shape ${shape} at ${at}`
   ))
@@ -1935,6 +1956,21 @@ test('each shape shows the numbers it is set by', (assert) => {
   assert.false(eqCanFollow({ shape: 1, slope: 18, steep: true }))
   assert.true(eqCanFollow({ shape: 1, slope: 18 }))
   assert.false(eqCanFollow({ shape: 1, slope: 9 }))
+  // One of a circuit's says its own slope, and can follow whatever the
+  // setting for it is at. Only a passive low one has a width: its cut.
+  const circuits = [
+    [1, EQ_PASSIVE, ['hz', 'gain', 'bend']],
+    [2, EQ_PASSIVE, ['hz', 'gain']],
+    [1, EQ_FEEDBACK, ['hz', 'gain']],
+    [7, EQ_PASSIVE, ['hz', 'gain', 'slope']],
+    [1, 0, ['hz', 'gain', 'slope', 'bend']]
+  ]
+  circuits.forEach(([shape, curve, want]) => assert.deepEqual(
+    eqShows(shape, false, { bend: true, curve }), want))
+  assert.true(eqCanFollow({ shape: 1, slope: 30, steep: true, curve: 1 }))
+  assert.false(eqCanFollow({ shape: 7, slope: 30, steep: true, curve: 1 }))
+  assert.is(eqSays(eqBand({ shape: 1, gain: 3, curve: EQ_PASSIVE })),
+    '+3.0 dB, passive')
 })
 
 test('a cut is any slope to 96, a shelf 6 to 12, the rest 12', (assert) => {
