@@ -3,6 +3,7 @@
 ## 0.15.0 (2026-12-30)
 
 - A band that turns only what **Stands out** can go by the sidechain: press **Key** on its Level view. Route a voice there and the band turns a guitar down at the notes the voice is on, only while it is on them. A project that had both **Stands out** and **Key** on sounds as it did, since this **Key** is a setting of its own and starts off.
+- With **Parts of the sound** drawing the sound as two, **Another track** and the sidechain are drawn as two as well: the middle as the line and the sides as dots, or the left and the right. The columns light where the two middles are about as loud, so you can see whether a wide part really stands in the way of a voice.
 - The help at the foot of the window is no longer cut short when a band's switches leave it little room.
 
 ## 0.14.0 (2026-12-30)

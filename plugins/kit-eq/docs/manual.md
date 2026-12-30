@@ -22,7 +22,7 @@ A piano stands along the bottom, each key at its own pitch, with the key nearest
 
 **Grab a peak** holds it too and rings the pitches that stand out, up to eight. Press a ring to put a narrow bell there and drag as you press to turn it up or down: one undo takes back both. With the keyboard, the arrows go from ring to ring and Enter takes one. Escape leaves it, and so does a press anywhere else.
 
-**Parts of the sound**, in Settings under **Look**, draws what comes out as two: the middle as columns with the sides as a dashed line, or the left and the right. The dash across each column is then how loud that part alone was coming in. **Together** is one again.
+**Parts of the sound**, in Settings under **Look**, draws what comes out as two: the middle as columns with the sides as a dashed line, or the left and the right. The dash across each column is then how loud that part alone was coming in. Another track you draw beside it, and the sidechain a band goes by, are drawn as two as well: the middle, or the left, as the line and the sides, or the right, as dots. The columns are then lit where the two middles, or the two lefts, are about as loud. **Together** is one again.
 
 ![The middle as columns and the sides as a dashed line, thin in the bass](images/parts.png)
 
