@@ -18,8 +18,8 @@ use kit::{
     Side, eq_moves, joined, list, meter, range, toggle,
 };
 use kit_dsp::{
-    BandMix, Bands, Decay, ECHOES_LONGEST_S, Eq, EqBand, LOWS_UNDER, MakeWay, Match, Point, Reverb,
-    Room, Shape, Smooth, Stands, Style, Way,
+    BandMix, Bands, Decay, ECHOES_LONGEST_S, Eq, EqBand, LOWS_UNDER, MakeWay, Match, NEAREST,
+    Point, Reverb, Room, Shape, Smooth, Stands, Style, Way,
 };
 use side::Rooms;
 
@@ -69,6 +69,8 @@ const STANDS: usize = MORE + 4 * (POINTS - TIMES);
 pub const POINTS: usize = 10;
 /// How wide the room is, how wide its lows are and what those are under.
 pub const BREADTH: usize = STANDS + POINTS;
+/// Whether two points may stand closer than a third of an octave.
+pub const CLOSE: usize = BREADTH + 3;
 
 /// Where the settings of one point are.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -144,7 +146,11 @@ fn decay_of(at: impl Fn(usize) -> f32) -> Decay {
             }
         }
     }
-    Decay::of(&points[..count])
+    let decay = Decay::of(&points[..count]);
+    match at(CLOSE) >= 0.5 {
+        true => decay.as_near_as(NEAREST),
+        false => decay,
+    }
 }
 
 // The room as the settings have it.
@@ -221,7 +227,7 @@ const fn pitch(id: u32, key: &'static str, name: &'static str, hz: f64) -> Param
         .step(1.0)
         .decimals(0)
         .part(point_of(key))
-        .about("The pitch this time stands at. Two stand a third of an octave apart or more, however near they are set")
+        .about("The pitch this time stands at. Two set closer than they may stand are moved apart: a quarter tone, or a third of an octave with Close points off")
 }
 
 const fn width(id: u32, key: &'static str, name: &'static str) -> Param {
@@ -292,7 +298,7 @@ const EQ_SETTINGS: usize = EQ_EACH * EQ_BAND_SETTINGS;
 // from 300, twenty a band.
 // And last, what a render gets, what playing gets and the predelay, each
 // after every setting that shipped before it, so none of theirs moves.
-static ALL: [Param; 24 + 2 * EQ_SETTINGS + 59] = joined(
+static ALL: [Param; 24 + 2 * EQ_SETTINGS + 60] = joined(
     joined::<24, { 2 * EQ_SETTINGS }, { 24 + 2 * EQ_SETTINGS }>(
         OWN,
         joined::<EQ_SETTINGS, EQ_SETTINGS, { 2 * EQ_SETTINGS }>(
@@ -394,6 +400,10 @@ static ALL: [Param; 24 + 2 * EQ_SETTINGS + 59] = joined(
             .step(1.0)
             .decimals(0)
             .about("The pitch those lows are under. It is half way from the one width to the other there"),
+        // Every room before it kept them a third of an octave apart.
+        toggle(86, "close", "Close points", "Decay", true)
+            .before(0.0)
+            .about("Lets two points stand as close as a quarter tone. Off, they keep a third of an octave between them, as in a song made before there was this"),
     ],
 );
 

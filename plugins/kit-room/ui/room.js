@@ -18,8 +18,9 @@ const SECONDS = [0.1, 30]
 // What a room with no points at all rings for, at every pitch.
 const NONE = 2
 // How near two points may stand, as the room keeps them: a third of an
-// octave.
+// octave, or a quarter tone where they are let close.
 export const APART = 2 ** (1 / 3)
+export const CLOSE = 2 ** (1 / 24)
 // A width at the lowest it goes is as its neighbours make it.
 export const AUTO = 0.2
 const NARROWEST = 0.25
@@ -53,19 +54,19 @@ export const inUse = (all) => {
 }
 
 // The points as the room places them, however they are asked for: in
-// order, a third of an octave apart or more, each given room for those
-// over it.
-export const placed = (points) => points.reduce((done, point, k) => {
-  const floor = k ? done[k - 1].hz * APART : HZ[0]
+// order, `apart` or more from each other, each given room for those over
+// it.
+export const placed = (points, apart) => points.reduce((done, point, k) => {
+  const floor = k ? done[k - 1].hz * apart : HZ[0]
   const over = points.length - 1 - k
-  const ceiling = Math.max(floor, HIGHEST / APART ** over)
+  const ceiling = Math.max(floor, HIGHEST / apart ** over)
   return [...done, { ...point, hz: clamp(point.hz, floor, ceiling) }]
 }, [])
 
 // How far one point may be moved with the others where they are.
-export const roomFor = (points, k) => [
-  k ? points[k - 1].hz * APART : HZ[0],
-  k < points.length - 1 ? points[k + 1].hz / APART : HZ[1]
+export const roomFor = (points, k, apart) => [
+  k ? points[k - 1].hz * apart : HZ[0],
+  k < points.length - 1 ? points[k + 1].hz / apart : HZ[1]
 ]
 
 // The seconds a sound takes once round a room of the usual size, by which
@@ -147,10 +148,10 @@ const solved = (rows, want) => rows.reduce((left, _, col) => {
 // than the nearest point. How high the line and each of those
 // stand is solved for, since one reaches the points beside it and
 // every one is to be met. `tests/figures.txt` is what the room really
-// does, and both are held to it.
-export const secondsAt = (points) => {
-  if (!points.length) return () => NONE
-  const at = placed(points)
+// does, and both are held to it. The points are where the room has them
+// (`placed`).
+export const secondsAt = (at) => {
+  if (!at.length) return () => NONE
   const all = at.every((point) => widthOf(point) > AUTO)
   const middle = Math.floor(at.length / 2)
   const spans = at.map((point, k) => {
@@ -189,13 +190,13 @@ export const secondsAt = (points) => {
 
 // Where one more could stand, as near `hz` as there is room for it
 // between the two it would be among, or null where there is none.
-const spotFor = (points, hz) => {
+const spotFor = (points, hz, apart) => {
   const next = points.findIndex((point) => point.hz > hz)
   const [under, over] = next < 0
     ? [points.at(-1)]
     : [points[next - 1], points[next]]
-  const lo = Math.ceil(under ? under.hz * APART : HZ[0])
-  const hi = Math.floor(over ? over.hz / APART : HIGHEST)
+  const lo = Math.ceil(under ? under.hz * apart : HZ[0])
+  const hi = Math.floor(over ? over.hz / apart : HIGHEST)
   return lo > hi ? null : clamp(Math.round(hz), lo, hi)
 }
 
@@ -208,9 +209,9 @@ const settled = (points) => Object.fromEntries(points
 // already, so that adding it moves nothing, and which place it has: null
 // if there is no room for it there, or all are in use. `isFree` says no
 // to a place that is not to be touched.
-export const withOne = (all, hz, isFree = () => true) => {
-  const now = placed(inUse(all))
-  const at = spotFor(now, hz)
+export const withOne = (all, hz, apart, isFree = () => true) => {
+  const now = placed(inUse(all), apart)
+  const at = spotFor(now, hz, apart)
   const free = all.map((_, place) => place)
     .filter((place) => !all[place].on && isFree(place))
   // One of the five is named for a pitch, so it is the last to be used.
@@ -231,22 +232,29 @@ export const withOne = (all, hz, isFree = () => true) => {
 }
 
 // The settings that take one away: null for the last there is.
-export const without = (all, place) => {
-  const now = placed(inUse(all))
+export const without = (all, place, apart) => {
+  const now = placed(inUse(all), apart)
   if (now.length < 2 || !all[place].on) return null
   return { ...settled(now), [POINTS[place][3]]: 0 }
 }
 
+// The settings that let points stand close, or keep them apart. None of
+// them moves for being let: one set nearer than it could stand stays
+// where the room had put it.
+export const letClose = (all, isLet) => isLet
+  ? { ...settled(placed(inUse(all), APART)), close: 1 }
+  : { close: 0 }
+
 // The settings that put one back: the five to how a room begins, which
 // `rest(key)` says, and one that was added to where the line is without
 // it, at the pitch it has.
-export const backTo = (all, place, rest) => {
+export const backTo = (all, place, apart, rest) => {
   const [time, pitch, wide, , stands] = POINTS[place]
   if (place < FIVE.length) {
     return Object.fromEntries([time, pitch, wide, stands].map((key) =>
       [key, rest(key)]))
   }
-  const now = placed(inUse(all))
+  const now = placed(inUse(all), apart)
   const { hz } = now.find((point) => point.place === place)
   const others = now.filter((point) => point.place !== place)
   return {
@@ -258,13 +266,13 @@ export const backTo = (all, place, rest) => {
 
 // Where the next would go with no pointer to say: halfway to the one over
 // the `k`th, or to the one under it, or in the widest gap there is.
-export const gapBy = (points, k) => {
-  const ends = [HZ[0] / APART, ...points.map(({ hz }) => hz), HIGHEST * APART]
+export const gapBy = (points, k, apart) => {
+  const ends = [HZ[0] / apart, ...points.map(({ hz }) => hz), HIGHEST * apart]
   const gaps = ends.slice(1).map((hz, i) =>
     ({ wide: hz / ends[i], hz: Math.sqrt(hz * ends[i]) }))
   const widest = [...gaps].sort((a, b) => b.wide - a.wide)
   return [gaps[k + 1], gaps[k], ...widest]
-    .find((gap) => gap && gap.wide >= APART ** 2 * 1.02)?.hz ?? null
+    .find((gap) => gap && gap.wide >= apart ** 2 * 1.02)?.hz ?? null
 }
 
 // Which of some spots a pointer is on, or -1: `reach` is how far from the
