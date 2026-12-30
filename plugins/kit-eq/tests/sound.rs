@@ -3,7 +3,8 @@
 
 use kit::{
     EQ_BAND_SETTINGS, EQ_BELOW, EQ_BYPASS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_MORE, EQ_ON,
-    EQ_Q, EQ_RANGE, EQ_RELEASE, EQ_SHAPE, EQ_SLOPE, EQ_THRESHOLD, Param, Plugin, Runner, Scope,
+    EQ_PLACE, EQ_Q, EQ_RANGE, EQ_RELEASE, EQ_SHAPE, EQ_SLOPE, EQ_THRESHOLD, Param, Plugin, Runner,
+    Scope,
 };
 use kit_dsp::{EQ_ANALOG_WAIT, Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
@@ -812,6 +813,34 @@ fn a_band_can_be_one_of_a_consoles() {
     let clean = note_db(&bell, 1200.0);
     bell[last].1 = 1.0;
     assert!((note_db(&bell, 1200.0) - clean).abs() < 0.001);
+}
+
+#[test]
+fn a_consoles_two_shelves_lean_on_each_other() {
+    // As the two on one amplifier come to, solved whole.
+    let shelf = |n: usize, shape: f64, hz: f64, gain: f64, place: f64| {
+        let set = [
+            (EQ_SHAPE, shape),
+            (EQ_HZ, hz),
+            (EQ_GAIN, gain),
+            (EQ_PLACE, place),
+        ];
+        let mut all = band(n, &set);
+        all.push((CURVE + n, 3.0));
+        all
+    };
+    let high = shelf(1, 2.0, 12_000.0, 15.0, 0.0);
+    let with = |low: Vec<(usize, f64)>| [low, high.clone()].concat();
+    let alone = note_db(&high, 1000.0);
+    // Switched in and not turned, the low one lifts the high one's foot.
+    let lifted = note_db(&with(shelf(0, 1.0, 60.0, 0.0, 0.0)), 1000.0) - alone;
+    assert!((1.2..2.2).contains(&lifted), "by {lifted} dB");
+    // Bypassed, or on the sides alone, it does not.
+    let mut off = shelf(0, 1.0, 60.0, 0.0, 0.0);
+    off.push((BANDS + EQ_BYPASS, 1.0));
+    for low in [off, shelf(0, 1.0, 60.0, 0.0, 4.0)] {
+        assert!((note_db(&with(low), 1000.0) - alone).abs() < 0.02);
+    }
 }
 
 #[test]

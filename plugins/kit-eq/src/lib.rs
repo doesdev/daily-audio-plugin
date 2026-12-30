@@ -12,7 +12,7 @@ use kit::{
 };
 use kit_dsp::{
     Eq, EqBand, EqCurve, EqMakeUp, EqResolution, EqStands, Match, MidSide, Smooth, Twice, decode,
-    encode, eq_slope,
+    encode, eq_lean, eq_slope,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -256,7 +256,7 @@ fn ahead(at: impl Fn(usize) -> f32) -> f32 {
 // the level is linear whatever it says of itself.
 fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
     let ahead = ahead(&at);
-    std::array::from_fn(|n| {
+    let mut bands = std::array::from_fn(|n| {
         let more = |k: usize| at(MORE + n * EQ_MORE + k);
         let mut band = EqBand::read(&at, BANDS + n * EQ_BAND_SETTINGS, ahead)
             .with(more(0) > 0.5, more(1) > 0.5, more(2))
@@ -274,7 +274,9 @@ fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
             }
         }
         band
-    })
+    });
+    eq_lean(&mut bands);
+    bands
 }
 
 pub struct KitEq {
