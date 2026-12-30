@@ -131,14 +131,17 @@ A clean shelf or a tilt steeper than 12 dB an octave, or between 6 and 12, does 
 
 ![The lows turned down by a shelf of 48 dB an octave](images/steep.png)
 
-**Passive** and **Feedback**, at the foot while a low or a high shelf is chosen, make it one of an old unit's. With neither lit it is a clean one, half its gain at its Frequency whatever its Gain.
+**Curve**, at the foot while a bell or a low or high shelf is chosen, makes it one of an old unit's. A clean shelf is half its gain at its Frequency whatever its Gain, and a clean bell is as wide as you set it. In an old unit a knob is a part of the circuit, so turning it moves the pitch or the width as well, each its own way. The pill is lit and says which it is while it is one.
 
 - **Passive** is a shelf of an old passive equaliser. Most of its gain is there at its Frequency, and past that it fades slowly: the less you turn it, the further it reaches, so 3 dB of it is a broad warmth and 15 is all at the bottom. On a low shelf that lifts, **Width** turns up a cut along with the lift: at 0.71 there is none, and higher there is a dip past the lift, 6 dB deep at the most for a gain of 12. That is the old trick of turning up both knobs at once, for more bottom with less mud.
 - **Feedback** is a shelf of an old tone control. It begins at nearly the same pitch however far you turn it, and more gain is found further out.
+- **Console** is an old mixing desk's, and a bell can be one too. Its bell is made with a coil: a little gain is very wide, and it narrows the further you turn it, up or down, so there is no Width to set. Between 360 Hz and 3 kHz it is wider than above, as the desk's own switch has it. Its low shelf swells a little at the bottom, over its Gain where it is set under 150 Hz, and leaves a dip of a dB or so past the lift. Its high shelf dips a little before it rises and starts lower than you may expect: set to 12 kHz it is half its Gain at 2 kHz for a little and at 4 for a lot, so a little of it reaches well into the voice. At 12 kHz it is still 2 dB short of a Gain of 18, and gets nearer above.
 
-Either has a slope of its own, so there is no Slope to set, and either can follow the level. They are the tone of those units and add none of their grit.
+Each has a slope of its own, so there is no Slope to set. All can follow the level but the console's low shelf. On the desk the two shelves share one amplifier and lean on each other by a dB or two when both are far up, or one up and one down; two bands here do not. They are the tone of those units and add none of their grit.
 
 ![A passive low shelf with its cut turned up: a lift at the bottom and a dip past it](images/passive.png)
+
+![A console's low shelf, with its swell and the dip past it, and its wide bell](images/console.png)
 
 **Straight line**, at the foot while a tilt is chosen, makes it one line from the bottom of hearing to the top, the same number of dB for every octave: a fifth of its gain, which the foot says. A plain tilt is level again a few octaves either side of its pitch.
 

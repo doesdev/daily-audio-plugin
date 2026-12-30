@@ -775,6 +775,46 @@ fn a_shelf_can_be_one_of_an_old_circuits() {
 }
 
 #[test]
+fn a_band_can_be_one_of_a_consoles() {
+    // A bell set to a Q of 9, which the console's has no say in it: as wide
+    // as its coil and its gain make it. All as the circuit solved whole says.
+    let one = |shape: f64, hz: f64, gain: f64| {
+        let mut all = band(
+            0,
+            &[
+                (EQ_SHAPE, shape),
+                (EQ_HZ, hz),
+                (EQ_GAIN, gain),
+                (EQ_Q, 9.0),
+                (EQ_SLOPE, 18.0),
+            ],
+        );
+        all.extend([(CURVE, 3.0), (STEEP, 1.0)]);
+        all
+    };
+    let near = |settings: &[(usize, f64)], hz: f32, want: f32| {
+        let got = note_db(settings, hz);
+        assert!((got - want).abs() < 0.15, "{got} dB at {hz}, not {want}");
+    };
+    near(&one(0.0, 4800.0, 9.0), 4800.0, 9.0);
+    near(&one(0.0, 4800.0, 9.0), 3000.0, 7.23);
+    near(&one(0.0, 1000.0, -16.0), 1500.0, -13.24);
+    // Its low shelf swells over its gain and dips past it, and its high one
+    // dips before it rises.
+    near(&one(1.0, 60.0, 10.0), 40.0, 10.91);
+    near(&one(1.0, 60.0, 10.0), 640.0, -1.45);
+    near(&one(2.0, 12_000.0, 15.0), 600.0, -1.49);
+    near(&one(2.0, 12_000.0, 15.0), 8000.0, 12.82);
+    // The passive and the feedback one have no bell: it is as it was set.
+    let mut bell = one(0.0, 1000.0, 6.0);
+    let last = bell.iter().position(|(at, _)| *at == CURVE).unwrap();
+    bell[last].1 = 0.0;
+    let clean = note_db(&bell, 1200.0);
+    bell[last].1 = 1.0;
+    assert!((note_db(&bell, 1200.0) - clean).abs() < 0.001);
+}
+
+#[test]
 fn a_bell_can_narrow_with_its_gain() {
     // Half an octave off, a share of what it does at its middle.
     let share = |gain: f64, narrows: f64| {
