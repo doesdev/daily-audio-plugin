@@ -1551,18 +1551,23 @@ const isShelf = (shape) =>
   shape === LOW_SHELF || shape === HIGH_SHELF || shape === TILT
 
 // Whose circuit a shelf is (`kit::EQ_CURVES`): nobody's, a passive
-// equaliser's or a tone control's. Only a shelf is one of any.
+// equaliser's, a tone control's or a console's. Only a shelf is one of any,
+// but for a console's bell.
 export const EQ_PASSIVE = 1
 export const EQ_FEEDBACK = 2
-const hasCurve = (shape) => shape === LOW_SHELF || shape === HIGH_SHELF
-const EQ_CURVES = ['clean', 'passive', 'feedback']
-// What each of `EQ_CURVES` but the clean one is, for its switch.
+export const EQ_CONSOLE = 3
+const EQ_CURVES = ['clean', 'passive', 'feedback', 'console']
+const hasCurve = (shape, curve = EQ_CONSOLE) =>
+  shape === LOW_SHELF || shape === HIGH_SHELF ||
+  (shape === BELL && curve === EQ_CONSOLE)
+// What each of `EQ_CURVES` is, for the pill that chooses one.
 const CURVES_SAY = [
-  '',
+  'Clean, or an old unit\'s, whose pitch or width moves with its gain.',
   'An old passive one\'s. Width makes a dip past a lift.',
-  'An old tone control\'s, starting at one pitch at any gain.'
+  'An old tone control\'s, starting at one pitch at any gain.',
+  'An old desk\'s. Its bell narrows as it goes further.'
 ]
-const curveOf = ({ shape, curve }) => (hasCurve(shape) ? curve || 0 : 0)
+const curveOf = ({ shape, curve }) => (hasCurve(shape, curve) ? curve || 0 : 0)
 
 // How narrow a bell is that narrows with its gain, by the Q it is set to:
 // as `EqBand::narrowing` in kit/dsp/src/eq.rs, which says why.
@@ -1575,9 +1580,11 @@ export const eqNarrowed = (q, gain, range = 0) => {
 // Whether a band can follow the level: it has a gain, and is not a tilt
 // in a straight line, a bell with a `flat` top or a shelf that is `steep`
 // past 12 dB an octave or between 6 and 12, which are many filters in a
-// row. One of a circuit's is one filter, whatever its slope says.
+// row. One of a circuit's is one filter, whatever its slope says, but for
+// a console's low shelf, which is two.
 export const eqCanFollow = ({ shape, slope, flat, steep, curve }) =>
-  eqHasGain(shape) && (curveOf({ shape, curve }) > 0 || (
+  eqHasGain(shape) && !(shape === LOW_SHELF && curve === EQ_CONSOLE) && (
+    curveOf({ shape, curve }) > 0 || (
   !(shape === TILT && slope === EQ_STRAIGHT) && !(shape === BELL && flat) &&
   !(isShelf(shape) &&
     ((slope > 6 && slope < 12) || (steep && slope > 12)))))
@@ -1629,6 +1636,11 @@ export const eqSlope = (shape, slope, flat, steep) => {
 // the place of one.
 const eqSlopeOf = (at) => at + 6
 const slopeAt = (slope) => slope - 6
+
+// The power of a top or bottom of up to the fourth order, (1, s, s squared
+// and so on), at `x` times its own pitch.
+const eqPower4 = (x) => ([a, b, c, d = 0, e = 0]) =>
+  (a - x * x * (c - e * x * x)) ** 2 + (x * (b - d * x * x)) ** 2
 
 // The power of a second order top or bottom, (1, s, s squared), at
 // `x` times its own pitch.
@@ -1721,12 +1733,111 @@ const feedbackHigh = (gain) => {
   return circuitShelf(false, gain,
     0.715 / ((1 - knob) * (1 + 0.86 * knob)) * Math.sqrt(gain))
 }
-const circuitPower = (band, x) => {
+
+// The value at `hz` of what a switch has at each of its `places`.
+const betweenPlaces = (places, hz) => {
+  const k = places.findIndex(([at]) => hz <= at)
+  if (k < 1) return places[k === 0 ? 0 : places.length - 1][1]
+  const [[from, was], [at, is]] = places.slice(k - 1, k + 1)
+  return was * (is / was) ** (Math.log(hz / from) / Math.log(at / from))
+}
+const knobAt = (a, b, c) =>
+  clamp(2 * c / (b + Math.sqrt(Math.max(b * b - 4 * a * c, 0))), 0, 0.5)
+const consoleHigh = (gain) => {
+  const [r, beside, over] = [10, 36.4, gain - 1]
+  const half = (beside + r) / 2
+  const ends = Math.min(0.62, Math.sqrt(half ** 2 + r * beside / over) - half)
+  const turned = knobAt(over * r * r,
+    r * (over * r + beside * (gain + 1)),
+    beside * (ends + r - gain * ends) - over * ends * (ends + r))
+  const [near, far] = [ends + r * turned, ends + r * (1 - turned)]
+  const [each, slider] = [1 / 22, 1 / 15]
+  const per = 2 * Math.PI * 0.012
+  const side = (other) => [
+    1.2 * each * (each + 2 * slider),
+    per * ((near + far) * (each + slider) + beside * each),
+    per * per * (near * far + beside * other)
+  ]
+  return [side(far), side(near)]
+}
+
+// Sums and products of what goes by s and its powers.
+const product = (a, b) => a.reduce((out, one, i) => {
+  b.forEach((two, j) => { out[i + j] = (out[i + j] || 0) + one * two })
+  return out
+}, [])
+const total = (...parts) => parts.reduce((out, [by, part]) => {
+  part.forEach((one, k) => { out[k] = (out[k] || 0) + by * one })
+  return out
+}, [])
+const LOW_CAPS = [[35, 200], [60, 100], [110, 47], [220, 15]]
+const consoleLow = (gain, hz) => {
+  const ends = Math.min(6.2, 50 / (gain - 1))
+  const turned = clamp(
+    (ends + 50 - gain * ends) / (50 * (1 + gain)), 1e-5, 0.5)
+  const [near, far] = [50 * turned, 50 * (1 - turned)]
+  const cap = betweenPlaces(LOW_CAPS, hz)
+  const x = [1 / ends, cap]
+  const slider = [1 / 12, 10]
+  const under = [1 / 12, 2 * cap + 10]
+  const [yy, qq, qy] = [cap * cap, 100, 10 * cap].map((by) => [0, 0, by])
+  const u = total([1, product(x, under)], [-1, yy])
+  const v = product(x, total([1, product(x, under)], [-2, yy]))
+  // Past the third power there is nothing left.
+  const whole = total(
+    [2, u], [1, product(slider, under)], [-1, qq], [-2, yy], [-4, qy],
+    [50, v], [50, product(slider, u)], [-50, product(qq, x)],
+    [-100, product(qy, x)],
+    [near * far, product(slider, v)],
+    [-near * far, product(qq, product(x, x))]).slice(0, 4)
+  const side = (a, b) => {
+    const end = [1 + b / ends, b * cap]
+    const sent = total([1, product(end, under)], [a - b, yy],
+      [a, product(qy, end)])
+    return total(
+      [1 / (ends * 12), product(sent, [1 / 22 + 2 / 15, 5.62])],
+      [1, product([0, 1], whole)])
+  }
+  const per = 2 * Math.PI * 1e-6 * clamp(hz, 35, 220)
+  return [side(near, far), side(far, near)]
+    .map((one) => one.map((part, k) => part * per ** k))
+}
+
+// By the pitch its switch says: how much its coil holds back where it
+// rings, and the coil's own wire.
+const COILS = [
+  [360, 4.42, 0.3], [700, 4.838, 0.225], [1600, 4.523, 0.144],
+  [3200, 4.149, 0.04], [4800, 6.684, 0.04], [7200, 9.315, 0.04]
+]
+const consoleQ = (hz, gain) => {
+  const rings = betweenPlaces(COILS, hz)
+  const still = 2.7 + betweenPlaces(COILS.map(([at, , wire]) => [at, wire]), hz)
+  const over = gain - 1
+  const flat = Math.max(23.2, still * over)
+  const turned = knobAt(over * 10, over * 10 + flat * (gain + 1),
+    flat - over * still)
+  return rings / ((still + 10 * turned * (1 - turned) + turned * flat) *
+    Math.sqrt(gain))
+}
+const consoleParts = ({ shape, hz }, far) => {
+  if (shape === LOW_SHELF) return consoleLow(far, hz)
+  if (shape === HIGH_SHELF) return consoleHigh(far)
+  const [q, root] = [consoleQ(hz, far), Math.sqrt(far)]
+  return [[1, root / q, 1], [1, 1 / (root * q), 1]]
+}
+// A band's is worked out once and not at every pitch it is drawn at.
+const circuits = new WeakMap()
+const circuitOf = (band) => {
+  if (!circuits.has(band)) circuits.set(band, circuitParts(band))
+  return circuits.get(band)
+}
+const circuitParts = (band) => {
   const gain = clamp(band.gain, -30, 30)
   const far = 10 ** (Math.max(Math.abs(gain), 1e-4) / 20)
   const low = band.shape === LOW_SHELF
   const turned = clamp(((band.bend ?? 0) - 0.712) / (2 - 0.712), 0, 1)
   const lifted = () => {
+    if (band.curve === EQ_CONSOLE) return consoleParts(band, far)
     if (band.curve === EQ_FEEDBACK) {
       return low
         ? circuitShelf(true, far, 2 * Math.sqrt(far) / (1 + far))
@@ -1737,8 +1848,12 @@ const circuitPower = (band, x) => {
       ? passiveCut(far)
       : passiveLift(far, 100 * turned ** 2 * gain / 16)
   }
-  const [top, under] = lifted().map(eqPower2(x))
-  return gain < 0 ? under / top : top / under
+  const [top, under] = lifted()
+  return gain < 0 ? [under, top] : [top, under]
+}
+const circuitPower = (band, x) => {
+  const [top, under] = circuitOf(band).map(eqPower4(x))
+  return top / under
 }
 
 // What one band does at a pitch, as a ratio of powers.
@@ -4046,7 +4161,8 @@ const hinted = (el, ui, handle, card = true, about = handle.row.about) => {
   let over = false
   let focused = false
   const tell = () => (over || focused
-    ? ui.hint(handle.row.title, about, handle.row)
+    ? ui.hint(handle.row.title,
+      typeof about === 'function' ? about() : about, handle.row)
     : ui.hint())
   el.addEventListener('pointerenter', () => { over = true; tell() })
   el.addEventListener('pointerleave', () => { over = false; tell() })
@@ -4405,21 +4521,60 @@ export const choice = (handle, opts = {}) => {
 
 // A switch as one pill beside the others in a foot, pressed while it
 // is on: for one that belongs with a row of choices, where the large
-// switch would outweigh them. `choice` is which of a list's it is the
-// switch of, where there are more than two: off is the first of them.
+// switch would outweigh them.
 export const flag = (handle, opts = {}) => {
-  const last = Math.max(1, (handle.row.choices?.length ?? 2) - 1)
-  const is = () => (opts.choice
-    ? Math.round(handle.value * last) === opts.choice
-    : handle.value > 0.5)
   const button = h('button.kit-option', {
     type: 'button',
-    onclick: () => handle.set(is() ? 0 : (opts.choice ?? last) / last)
+    onclick: () => handle.set(handle.value > 0.5 ? 0 : 1)
   }, opts.title ?? handle.row.title)
-  const show = () => button.setAttribute('aria-pressed', is())
+  const show = () => button.setAttribute('aria-pressed', handle.value > 0.5)
   handle.on(show)
   show()
   return shell(handle, 'flag', opts, button)
+}
+
+// A list as one pill beside a foot's switches, for more choices than there
+// is room for there: it says the one it is at and opens the rest. It is
+// lit at any but the first, which is none of them and has `opts.title` for
+// its name. `opts.offers` says which there are to choose just now, and
+// `opts.about` what help says of the one it is at.
+export const listPill = (handle, opts = {}) => {
+  const { choices } = handle.row
+  const last = Math.max(1, choices.length - 1)
+  const offered = (i) => opts.offers?.(i) ?? true
+  const at = () => {
+    const is = Math.round(handle.value * last)
+    return offered(is) ? is : 0
+  }
+  const said = h('span')
+  const button = h('button.kit-option.kit-list-pill', {
+    type: 'button',
+    'aria-haspopup': 'menu',
+    onclick: () => {
+      const box = button.getBoundingClientRect()
+      const items = choices.map((name, i) => offered(i) && [
+        name, i === at() ? 'chosen' : 'blank', '', () => {
+          handle.set(i / last)
+          // Back on it, so what help says is of the one it is at now.
+          button.focus()
+        }
+      ])
+      const list = popup(items, [box.left, box.bottom + 6])
+      const now = items.filter(Boolean).findIndex(([, is]) => is === 'chosen')
+      list.querySelectorAll('button')[now].focus()
+    }
+  }, said, icon('chevron'))
+  const el = shell(handle, 'flag', {
+    ...opts, about: () => opts.about?.(at()) ?? handle.row.about
+  }, button)
+  const show = () => {
+    said.textContent = at() ? choices[at()] : opts.title
+    button.setAttribute('aria-label', `${handle.row.title}: ${choices[at()]}`)
+    button.dataset.lit = String(at() > 0)
+  }
+  handle.on(show)
+  show()
+  return Object.assign(el, { show })
 }
 
 // A choice that is a number with its unit, shown as a value's are, for
@@ -6382,7 +6537,8 @@ export const bandsIn = (at) => ['eq', 'pre', 'post'].flatMap((set) =>
       ...(set === 'eq' && at('eq_steep') === 1 && isShelf(at(`${key}shape`))
         ? { steep: true }
         : {}),
-      ...(at(`${key}curve`) > 0 && hasCurve(at(`${key}shape`))
+      ...(at(`${key}curve`) > 0 &&
+        hasCurve(at(`${key}shape`), at(`${key}curve`))
         ? { curve: at(`${key}curve`), bend: at(`${key}shelf`) ?? EQ_FLAT }
         : {}),
       place: at(`${key}place`) ?? 0
@@ -12932,14 +13088,14 @@ const eqRead = (ui, set, n) => {
   const said = eqSlopeOf(plain('slope'))
   const [wall, straight, flatten] = ['wall', 'straight', 'flat']
     .map((field) => at(field)?.plain === 1)
-  const flat = flatten && shape === BELL
+  const curve = curveOf({ shape, curve: at('curve')?.plain })
+  const flat = flatten && shape === BELL && !curve
   const narrows = at('narrows')?.plain === 1 && shape === BELL
   // At 0.71 a shelf's bend is the one it always had, to the last digit.
   const bend = at('shelf')?.plain ?? EQ_FLAT
   const slope = wall && isCut(shape)
     ? EQ_WALL
     : straight && shape === TILT ? EQ_STRAIGHT : said
-  const curve = curveOf({ shape, curve: at('curve')?.plain })
   const steep = !curve && at('steep')?.plain === 1 && isShelf(shape) &&
     slope > 12
   const follows = at('follows')?.plain === 1
@@ -13082,8 +13238,10 @@ export const equaliser = (ui, opts = {}) => {
     if (field === 'gain') return eqHasGain(band.shape)
     if (field === 'straight') return band.shape === TILT
     if (['flat', 'narrows'].includes(field)) return band.shape === BELL
-    if (field === 'shelf' || field === 'curve') return hasCurve(band.shape)
-    const shown = eqShows(band.shape, band.slope === EQ_WALL)
+    if (field === 'curve') return hasCurve(band.shape)
+    if (field === 'shelf') return hasCurve(band.shape, 0)
+    const shown = eqShows(band.shape, band.slope === EQ_WALL,
+      { curve: band.curve })
     if (field === 'q') return shown.includes('q') || shown.includes('ring')
     return field !== 'wall' || isCut(band.shape)
   }
@@ -14711,15 +14869,15 @@ export const equaliser = (ui, opts = {}) => {
   const flattened = at(0, 'flat')
     ? flag(chosen('flat'), { ui, title: 'Flat top' })
     : h('span')
-  // Whose circuit a shelf is: none pressed is none's.
+  // Whose circuit a shelf or a bell is.
   const curves = at(0, 'curve')
-    ? [EQ_PASSIVE, EQ_FEEDBACK].map((choice) => flag(chosen('curve'), {
-        ui,
-        choice,
-        title: chosen('curve').row.choices[choice],
-        about: CURVES_SAY[choice]
-      }))
-    : []
+    ? listPill(chosen('curve'), {
+      ui,
+      title: 'Curve',
+      offers: (i) => !i || (picked >= 0 && hasCurve(read(picked).shape, i)),
+      about: (i) => CURVES_SAY[i]
+    })
+    : null
   const comesTo = h('span.kit-eq-comes')
   const foot = h('span.kit-eq-foot', {}, ways, footLevel, comesTo, walled,
     straightened, flattened, curves, follow)
@@ -14832,10 +14990,12 @@ export const equaliser = (ui, opts = {}) => {
     }
     walled.hidden = none || !isCut(band.shape)
     straightened.hidden = none || band.shape !== TILT
-    flattened.hidden = none || band.shape !== BELL || view === 'level'
-    curves.forEach((el) => {
-      el.hidden = none || !hasCurve(band.shape) || view === 'level'
-    })
+    flattened.hidden = none || band.shape !== BELL || band.curve > 0 ||
+      view === 'level'
+    if (curves) {
+      curves.hidden = none || !hasCurve(band.shape) || view === 'level'
+      curves.show()
+    }
     showShape()
     showGain()
     // Which way is heard shows while listening, where there are two.

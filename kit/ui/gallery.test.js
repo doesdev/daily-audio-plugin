@@ -7011,12 +7011,23 @@ test('a shelf can be one of an old circuit\'s, and has what that has', async (as
   const has = async (tab) => (await tab.evaluate(
     `[...document.querySelectorAll('.kit-eq-values [data-key]')]
       .map((el) => el.dataset.key.slice(4))`)).join(' ')
-  const press = (tab, text) =>
-    click(tab, { sel: '.kit-eq-foot [data-key="eq1_curve"] button', text })
-  const lit = (tab) => tab.evaluate(
-    `[...document.querySelectorAll('.kit-eq-foot [data-key="eq1_curve"] button')]
-      .filter((el) => el.checkVisibility())
-      .map((el) => el.getAttribute('aria-pressed'))`)
+  const pill = '.kit-eq-foot [data-key="eq1_curve"] button'
+  const press = async (tab, text) => {
+    await click(tab, pill)
+    await click(tab, { sel: '.kit-pop [role="menuitem"]', text })
+  }
+  // What the pill says, and what it offers.
+  const says = (tab) => tab.evaluate(`(() => {
+    const el = document.querySelector('${pill}')
+    return el.checkVisibility() ? el.textContent + ' ' + el.dataset.lit : ''
+  })()`)
+  const offers = async (tab) => {
+    await click(tab, pill)
+    const names = await tab.evaluate(
+      '[...document.querySelectorAll(".kit-pop button")].map((el) => el.textContent)')
+    await STEPS.key(tab, ['Escape'])
+    return names.join(' ')
+  }
   // What help says of each is its own, and cut nowhere.
   const whole = (tab, says) => tab.evaluate(`(() => {
     const line = document.querySelector('.kit-foot > .kit-hint')
@@ -7027,28 +7038,40 @@ test('a shelf can be one of an old circuit\'s, and has what that has', async (as
     await STEPS.set(tab, ['eq1_shape', 1])
     await STEPS.set(tab, ['eq1_slope', 6])
     assert.is(await has(tab), 'hz gain slope shelf shape')
-    assert.deepEqual(await lit(tab), ['false', 'false'])
+    assert.is(await says(tab), 'Curve false')
+    assert.is(await offers(tab), 'Clean Passive Feedback Console')
     await press(tab, 'Passive')
-    assert.is(await eqValue(tab, 'eq1_curve'), 0.5)
-    assert.deepEqual(await lit(tab), ['true', 'false'])
+    assert.is(await eqValue(tab, 'eq1_curve'), 1 / 3)
+    assert.is(await says(tab), 'Passive true')
     assert.true(await whole(tab, 'old passive'))
     // The slope is the circuit's own, and a width is its cut turned up.
     assert.is(await has(tab), 'hz gain shelf shape')
     await press(tab, 'Feedback')
-    assert.deepEqual(await lit(tab), ['false', 'true'])
+    assert.is(await says(tab), 'Feedback true')
     assert.true(await whole(tab, 'old tone control'))
     assert.is(await has(tab), 'hz gain shape')
     assert.deepEqual(await tab.evaluate(spills), [])
     assert.deepEqual(await tab.evaluate(crowded), [])
-    // Pressed again it is clean, and one undo has it back.
-    await press(tab, 'Feedback')
+    // One undo has it back from clean.
+    await press(tab, 'Clean')
     assert.is(await eqValue(tab, 'eq1_curve'), 0)
     await click(tab, '[aria-label^="Undo"]')
-    assert.is(await eqValue(tab, 'eq1_curve'), 1)
-    // Nothing that is no shelf has one to choose.
+    assert.is(await eqValue(tab, 'eq1_curve'), 2 / 3)
+    // A bell has only a desk's to choose: clean till then, and with it as
+    // narrow as its gain makes it.
     await STEPS.set(tab, ['eq1_shape', 0])
     assert.is(await has(tab), 'hz gain q shape')
-    assert.deepEqual(await lit(tab), [])
+    assert.is(await says(tab), 'Curve false')
+    assert.is(await offers(tab), 'Clean Console')
+    await press(tab, 'Console')
+    assert.is(await eqValue(tab, 'eq1_curve'), 1)
+    assert.true(await whole(tab, 'old desk'))
+    assert.is(await has(tab), 'hz gain shape')
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    // And a cut has none.
+    await STEPS.set(tab, ['eq1_shape', 3])
+    assert.is(await says(tab), '')
   })
 })
 

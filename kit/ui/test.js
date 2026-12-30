@@ -21,7 +21,7 @@ import {
   followNarrowed, followSays, followSnap, stillness,
   followedDb,
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
-  EQ_FEEDBACK, EQ_PASSIVE, EQ_STRAIGHT, EQ_WALL, eqCanFollow, eqMakeUp, eqWallSays, eqNew, eqOrder,
+  EQ_CONSOLE, EQ_FEEDBACK, EQ_PASSIVE, EQ_STRAIGHT, EQ_WALL, eqCanFollow, eqMakeUp, eqWallSays, eqNew, eqOrder,
   eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
   eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
@@ -1836,7 +1836,27 @@ test('the curve drawn is the analog one the engine is fitted to', (assert) => {
     [2, 2000, 9, 0.71, 24, 5000, 6.9876, 0.71, false,
       true, EQ_FEEDBACK],
     [2, 2000, -15, 0.71, 24, 1500, -2.9806, 0.71, false,
-      true, EQ_FEEDBACK]
+      true, EQ_FEEDBACK],
+    [1, 60, 10, 0.71, 24, 40, 10.9086, 0.71, false,
+      true, EQ_CONSOLE],
+    [1, 60, 10, 0.71, 24, 640, -1.4461, 0.71, false,
+      true, EQ_CONSOLE],
+    [1, 150, -6, 0.71, 24, 300, -3.4137, 0.71, false,
+      true, EQ_CONSOLE],
+    [1, 500, 24, 0.71, 24, 900, 11.3523, 0.71, false,
+      true, EQ_CONSOLE],
+    [2, 12000, 15, 0.71, 24, 8000, 12.8194, 0.71, false,
+      true, EQ_CONSOLE],
+    [2, 12000, 15, 0.71, 24, 600, -1.4904, 0.71, false,
+      true, EQ_CONSOLE],
+    [2, 3000, -26, 0.71, 24, 2500, -17.9393, 0.71, false,
+      true, EQ_CONSOLE],
+    [0, 4800, 9, 0.71, 24, 3000, 7.2292, 0.71, false,
+      true, EQ_CONSOLE],
+    [0, 1000, -16, 0.71, 24, 1500, -13.2414, 0.71, false,
+      true, EQ_CONSOLE],
+    [0, 200, 24, 0.71, 24, 300, 20.0337, 0.71, false,
+      true, EQ_CONSOLE]
   ]
 
   cases.forEach(([
@@ -1962,6 +1982,9 @@ test('each shape shows the numbers it is set by', (assert) => {
     [1, EQ_PASSIVE, ['hz', 'gain', 'bend']],
     [2, EQ_PASSIVE, ['hz', 'gain']],
     [1, EQ_FEEDBACK, ['hz', 'gain']],
+    [1, EQ_CONSOLE, ['hz', 'gain']],
+    [0, EQ_CONSOLE, ['hz', 'gain']],
+    [0, EQ_PASSIVE, ['hz', 'gain', 'q']],
     [7, EQ_PASSIVE, ['hz', 'gain', 'slope']],
     [1, 0, ['hz', 'gain', 'slope', 'bend']]
   ]
@@ -1969,6 +1992,9 @@ test('each shape shows the numbers it is set by', (assert) => {
     eqShows(shape, false, { bend: true, curve }), want))
   assert.true(eqCanFollow({ shape: 1, slope: 30, steep: true, curve: 1 }))
   assert.false(eqCanFollow({ shape: 7, slope: 30, steep: true, curve: 1 }))
+  // A console's low shelf is two filters, and its others one each.
+  assert.deepEqual([0, 1, 2].map((shape) =>
+    eqCanFollow({ shape, slope: 12, curve: EQ_CONSOLE })), [true, false, true])
   assert.is(eqSays(eqBand({ shape: 1, gain: 3, curve: EQ_PASSIVE })),
     '+3.0 dB, passive')
 })

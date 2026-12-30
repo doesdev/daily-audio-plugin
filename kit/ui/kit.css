@@ -3872,6 +3872,15 @@ div.kit-others {
   color: var(--on-g-chosen);
 }
 
+/* A list as a pill: lit while it is at anything but none. */
+.kit-list-pill { display: flex; align-items: center; gap: 8px; }
+.kit-list-pill .kit-icon { width: 14px; height: 14px; flex: none; }
+.kit-list-pill[data-lit='true'] {
+  border-color: var(--chosen);
+  background: var(--chosen);
+  color: var(--on-chosen);
+}
+
 .kit-eq-values[data-view='level'] {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }

@@ -817,10 +817,11 @@ pub const fn eq_narrows<const N: usize>(set: EqSet, first_id: u32) -> [Param; N]
     out
 }
 
-/// Whose circuit a shelf is, in the order `kit_dsp::EqCurve` has them.
-pub const EQ_CURVES: [&str; 3] = ["Clean", "Passive", "Feedback"];
+/// Whose circuit a shelf or a bell is, in the order `kit_dsp::EqCurve` has them.
+pub const EQ_CURVES: [&str; 4] = ["Clean", "Passive", "Feedback", "Console"];
 
-/// Which circuit band `n` (from 1) is one of, where it is a shelf. What it
+/// Which circuit band `n` (from 1) is one of, where it is a shelf, or a bell
+/// and the console's. What it
 /// says is for `kit_dsp::EqBand::curved`, after all the rest. Clean to
 /// begin with.
 pub const fn eq_curve(set: EqSet, id: u32, n: usize) -> Param {
@@ -828,7 +829,7 @@ pub const fn eq_curve(set: EqSet, id: u32, n: usize) -> Param {
     list(id, key, title, group(set), &EQ_CURVES, 0)
         .part(band_of(set, n))
         .short("Curve")
-        .about("Whose circuit a shelf is. Passive: an old passive equaliser's, reaching further the less it is turned, and Width turns up its cut for a dip past a lift. Feedback: an old tone control's. Each has its own slope")
+        .about("Whose circuit a shelf is. Passive: an old passive equaliser's, reaching further the less it is turned, and Width turns up its cut for a dip past a lift. Feedback: an old tone control's. Console: an old desk's, for a bell too, which narrows as it goes further. Each has its own slope")
 }
 
 /// One such setting for each of the first `N` bands, ids counting up from
@@ -1155,9 +1156,14 @@ mod tests {
         let four: [Param; 4] = eq_curves(EqSet::Main, 1066);
         assert_eq!((four[3].key, four[3].id), ("eq4_curve", 1069));
         assert_eq!(four[1].title, "Band 2 curve");
-        for (k, curve) in [EqCurve::Clean, EqCurve::Passive, EqCurve::Feedback]
-            .into_iter()
-            .enumerate()
+        for (k, curve) in [
+            EqCurve::Clean,
+            EqCurve::Passive,
+            EqCurve::Feedback,
+            EqCurve::Console,
+        ]
+        .into_iter()
+        .enumerate()
         {
             assert_eq!(EqCurve::of(k as f32), curve);
             assert_eq!(EQ_CURVES[k], format!("{curve:?}"));
