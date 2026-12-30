@@ -1637,10 +1637,13 @@ export const eqSlope = (shape, slope, flat, steep) => {
 const eqSlopeOf = (at) => at + 6
 const slopeAt = (slope) => slope - 6
 
-// The power of a top or bottom of up to the fourth order, (1, s, s squared
-// and so on), at `x` times its own pitch.
-const eqPower4 = (x) => ([a, b, c, d = 0, e = 0]) =>
-  (a - x * x * (c - e * x * x)) ** 2 + (x * (b - d * x * x)) ** 2
+// The power of a top or bottom of any order, (1, s, s squared and so on), at
+// `x` times its own pitch.
+const eqPowerOf = (x) => (side) => {
+  const every = (from) => side.reduceRight((sum, part, k) =>
+    k % 2 === from ? part - x * x * sum : sum, 0)
+  return every(0) ** 2 + (x * every(1)) ** 2
+}
 
 // The power of a second order top or bottom, (1, s, s squared), at
 // `x` times its own pitch.
@@ -1743,15 +1746,19 @@ const betweenPlaces = (places, hz) => {
 }
 const knobAt = (a, b, c) =>
   clamp(2 * c / (b + Math.sqrt(Math.max(b * b - 4 * a * c, 0))), 0, 0.5)
-const consoleHigh = (gain) => {
+const highKnob = (gain) => {
   const [r, beside, over] = [10, 36.4, gain - 1]
   const half = (beside + r) / 2
   const ends = Math.min(0.62, Math.sqrt(half ** 2 + r * beside / over) - half)
   const turned = knobAt(over * r * r,
     r * (over * r + beside * (gain + 1)),
     beside * (ends + r - gain * ends) - over * ends * (ends + r))
-  const [near, far] = [ends + r * turned, ends + r * (1 - turned)]
-  const [each, slider] = [1 / 22, 1 / 15]
+  return [ends + r * turned, ends + r * (1 - turned)]
+}
+const HIGH_CAPS = [1 / 22, 1 / 15]
+const consoleHigh = (gain) => {
+  const [[near, far], [each, slider], beside] =
+    [highKnob(gain), HIGH_CAPS, 36.4]
   const per = 2 * Math.PI * 0.012
   const side = (other) => [
     1.2 * each * (each + 2 * slider),
@@ -1771,7 +1778,9 @@ const total = (...parts) => parts.reduce((out, [by, part]) => {
   return out
 }, [])
 const LOW_CAPS = [[35, 200], [60, 100], [110, 47], [220, 15]]
-const consoleLow = (gain, hz) => {
+// `beside` is the high one on the same amplifier, whose knob is in the
+// middle where there is none: `eqLean` says which.
+const consoleLow = (gain, hz, beside) => {
   const ends = Math.min(6.2, 50 / (gain - 1))
   const turned = clamp(
     (ends + 50 - gain * ends) / (50 * (1 + gain)), 1e-5, 0.5)
@@ -1794,13 +1803,34 @@ const consoleLow = (gain, hz) => {
     const end = [1 + b / ends, b * cap]
     const sent = total([1, product(end, under)], [a - b, yy],
       [a, product(qy, end)])
-    return total(
-      [1 / (ends * 12), product(sent, [1 / 22 + 2 / 15, 5.62])],
-      [1, product([0, 1], whole)])
+    return sent.map((part) => part / (ends * 12))
   }
   const per = 2 * Math.PI * 1e-6 * clamp(hz, 35, 220)
-  return [side(near, far), side(far, near)]
-    .map((one) => one.map((part, k) => part * per ** k))
+  const [lifts, cuts] = [side(near, far), side(far, near)]
+  const both = (low, high, below) =>
+    total([1, product(low, below)], [1, product(high, whole)])
+  const inUnits = (sides) =>
+    sides.map((one) => one.map((part, k) => part * per ** k))
+  if (!beside) {
+    return inUnits([lifts, cuts].map((low) =>
+      both(low, [0, 1], [1 / 22 + 2 / 15, 5.62])))
+  }
+  // And without what the high one does by itself, which is its own.
+  const other = 10 ** (clamp(beside.gain, -30, 30) / 20)
+  const most = Math.max(other, 1 / other, 1 + 1e-5)
+  const turn = (two) => other >= 1 ? two : [two[1], two[0]]
+  const [close, away] = turn(highKnob(most))
+  const moved = 0.024 * Math.PI * hz / Math.max(beside.hz, 10) / per
+  const [each, between] = HIGH_CAPS
+  const below = [each * (each + 2 * between),
+    moved * (close + away) * (each + between), moved ** 2 * close * away]
+  const sends = (to) => [0, moved * each, moved ** 2 * to]
+  const own = turn(consoleHigh(most)).map((one) =>
+    one.map((part, k) => part * (moved / (0.024 * Math.PI)) ** k))
+  return inUnits([
+    product(both(lifts, sends(away), below), own[1]),
+    product(both(cuts, sends(close), below), own[0])
+  ])
 }
 
 // By the pitch its switch says: how much its coil holds back where it
@@ -1819,8 +1849,12 @@ const consoleQ = (hz, gain) => {
   return rings / ((still + 10 * turned * (1 - turned) + turned * flat) *
     Math.sqrt(gain))
 }
-const consoleParts = ({ shape, hz }, far) => {
-  if (shape === LOW_SHELF) return consoleLow(far, hz)
+const consoleParts = ({ shape, hz, gain, beside }, far) => {
+  // Turned over, the one beside it is as well.
+  const other = beside && gain < 0
+    ? { ...beside, gain: -beside.gain }
+    : beside
+  if (shape === LOW_SHELF) return consoleLow(far, hz, other)
   if (shape === HIGH_SHELF) return consoleHigh(far)
   const [q, root] = [consoleQ(hz, far), Math.sqrt(far)]
   return [[1, root / q, 1], [1, 1 / (root * q), 1]]
@@ -1852,7 +1886,7 @@ const circuitParts = (band) => {
   return gain < 0 ? [under, top] : [top, under]
 }
 const circuitPower = (band, x) => {
-  const [top, under] = circuitOf(band).map(eqPower4(x))
+  const [top, under] = circuitOf(band).map(eqPowerOf(x))
   return top / under
 }
 
@@ -2221,6 +2255,23 @@ export const eqSaysDb = (db) => `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`
 // and its numbers, and does nothing to the sound.
 export const eqLive = (bands) =>
   bands.map((band) => ({ ...band, on: band.on && !band.bypass }))
+
+// A console's low shelf leans on the high one on the same amplifier, the
+// first of each that is heard on each part of the sound: `kit_dsp::eq_lean`,
+// which says how. What it does then is on the low one.
+export const eqLean = (bands) => {
+  const first = (shape, place) => bands.findIndex((band) =>
+    band.on && !band.bypass && band.shape === shape &&
+    band.curve === EQ_CONSOLE && band.place === place)
+  return bands.map((band, n) => {
+    if (band.shape !== LOW_SHELF || band.curve !== EQ_CONSOLE) return band
+    const { beside, ...alone } = band
+    const high = bands[first(HIGH_SHELF, band.place)]
+    return high && first(LOW_SHELF, band.place) === n
+      ? { ...alone, beside: { hz: high.hz, gain: high.gain } }
+      : alone
+  })
+}
 
 // Listening to one band alone: the window the sound is heard through,
 // in dB at a pitch, as `kit_dsp::Eq::hear` makes it. Round the pitch
@@ -6519,7 +6570,7 @@ export const saidBy = (row, norm) => (row.key.endsWith('_slope')
 // a setting of its is, in its own units, and null for one it has not. A
 // slope is in dB an octave (`saidBy`).
 // What it does to a pitch is all of them together, wherever each is.
-export const bandsIn = (at) => ['eq', 'pre', 'post'].flatMap((set) =>
+export const bandsIn = (at) => ['eq', 'pre', 'post'].flatMap((set) => eqLean(
   Array.from({ length: 24 }, (_, n) => `${set}${n + 1}_`)
     .filter((key) => at(`${key}on`) === 1 && at(`${key}bypass`) !== 1)
     .map((key) => ({
@@ -6542,7 +6593,7 @@ export const bandsIn = (at) => ['eq', 'pre', 'post'].flatMap((set) =>
         ? { curve: at(`${key}curve`), bend: at(`${key}shelf`) ?? EQ_FLAT }
         : {}),
       place: at(`${key}place`) ?? 0
-    })))
+    }))))
 
 // The pitch each step of what is heard of another is at: 25 Hz and up
 // by thirds of an octave, as the kit reads it (`kit::glance`).
@@ -13144,7 +13195,8 @@ export const equaliser = (ui, opts = {}) => {
   const at = (n, field) => eqSetting(ui, set, n, field)
   const read = (n) => eqRead(ui, set, n)
   const canMove = Boolean(at(0, 'follows'))
-  const all = () => Array.from({ length: count }, (_, n) => read(n))
+  const all = () =>
+    eqLean(Array.from({ length: count }, (_, n) => read(n)))
   let picked = eqOrder(all())[0] ?? -1
   // The bands chosen beside it, if any: the sheet shows `picked`, and
   // what is done to it is done to all of them.

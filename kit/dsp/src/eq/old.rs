@@ -8,8 +8,8 @@
 //! its own way.
 
 use super::{
-    Analog, Coefs, EQ_SHELF_Q, EqBand, Fitted, LOW, Shape, TOP_HZ, dot, first, numerator, phi,
-    poles, powers, second,
+    Analog, Coefs, EQ_GAIN, EQ_SHELF_Q, EqBand, EqBeside, Fitted, LOW, Shape, TOP_HZ, dot, first,
+    numerator, phi, poles, powers, second,
 };
 use std::f64::consts::PI;
 
@@ -114,7 +114,7 @@ const COILS: [(f64, f64, f64); 6] = [
 
 /// Top and bottom of what an analog one is: so much without s, with it,
 /// with its square and so on, s in units of the band's pitch.
-pub(super) type Ratio = [[f64; 5]; 2];
+pub(super) type Ratio = [[f64; 8]; 2];
 
 // One with nothing past the square.
 type Plain = [[f64; 3]; 2];
@@ -217,8 +217,9 @@ fn knob(a: f64, b: f64, c: f64) -> f64 {
     (2.0 * c / (b + (b * b - 4.0 * a * c).max(0.0).sqrt())).clamp(0.0, 0.5)
 }
 
-// The console's high shelf, `gain` times up at the very top.
-fn console_high(gain: f64) -> Plain {
+// What is either side of the console's high knob's slider, the nearer first,
+// where it gives `gain` times at the very top.
+fn high_knob(gain: f64) -> [f64; 2] {
     let (r, flat, over) = (CONSOLE_KNOB, BESIDE_HIGH, gain - 1.0);
     // Past what its ends leave it, they are smaller.
     let half = 0.5 * (flat + r);
@@ -228,7 +229,12 @@ fn console_high(gain: f64) -> Plain {
         r * (over * r + flat * (gain + 1.0)),
         flat * (ends + r - gain * ends) - over * ends * (ends + r),
     );
-    let (near, far) = (ends + r * turned, ends + r * (1.0 - turned));
+    [ends + r * turned, ends + r * (1.0 - turned)]
+}
+
+// The console's high shelf, `gain` times up at the very top.
+fn console_high(gain: f64) -> Plain {
+    let ([near, far], flat) = (high_knob(gain), BESIDE_HIGH);
     let (each, slider) = (1.0 / HIGH_CAPS.0, 1.0 / HIGH_CAPS.1);
     let per = 2.0 * PI * HIGH_HZ * 1e-6;
     // Each end is a resistor and a capacitor in a row, and what is let
@@ -244,12 +250,12 @@ fn console_high(gain: f64) -> Plain {
 }
 
 // Sums and products of what goes by s and its powers.
-type Powers = [f64; 6];
+type Powers = [f64; 8];
 
 fn times(a: &Powers, b: &Powers) -> Powers {
-    let mut out = [0.0; 6];
+    let mut out = [0.0; 8];
     for (i, a) in a.iter().enumerate() {
-        for (j, b) in b.iter().enumerate().take(6 - i) {
+        for (j, b) in b.iter().enumerate().take(8 - i) {
             out[i + j] += a * b;
         }
     }
@@ -260,18 +266,21 @@ fn sum<const N: usize>(parts: [(f64, Powers); N]) -> Powers {
     std::array::from_fn(|k| parts.iter().map(|(by, part)| by * part[k]).sum())
 }
 
-// The console's low shelf, `gain` times up at the very bottom, set to `hz`,
-// with the high one's knob in the middle: that is on the same amplifier and
-// has no switch to take it out, and it is what brings the shelf back to
-// nothing. The two knobs' ends and what is between them are solved as they
-// stand.
-fn console_low(gain: f64, hz: f64) -> Ratio {
+const fn of(still: f64, turns: f64) -> Powers {
+    [still, turns, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+}
+
+// The console's low shelf, `gain` times up at the very bottom, set to `hz`.
+// The high one is on the same amplifier and has no switch to take it out,
+// and it is what brings this one back to nothing: its knob is in the middle,
+// or where the band `beside` this has it. The two knobs' ends and what is
+// between them are solved as they stand.
+fn console_low(gain: f64, hz: f64, beside: Option<EqBeside>) -> Ratio {
     let ends = LOW_ENDS.min(LOW_KNOB / (gain - 1.0));
     let turned = (ends + LOW_KNOB - gain * ends) / (LOW_KNOB * (1.0 + gain));
     // A hair off its end, or it is one capacitor fewer.
     let turned = turned.clamp(1e-5, 0.5);
     let (near, far) = (LOW_KNOB * turned, LOW_KNOB * (1.0 - turned));
-    let of = |still: f64, turns: f64| -> Powers { [still, turns, 0.0, 0.0, 0.0, 0.0] };
     // What the switch's capacitors let through, the one between, all there
     // is at an end but the knob, at the slider and under the capacitors.
     let y = of(0.0, between_places(LOW_CAPS.into_iter(), hz));
@@ -295,9 +304,6 @@ fn console_low(gain: f64, hz: f64) -> Ratio {
         (near * far, times(&slider, &v)),
         (-near * far, times(&qq, &times(&x, &x))),
     ]);
-    // The high one in the middle: so much, and a capacitor in a row.
-    let beside = HIGH_ENDS + 0.5 * CONSOLE_KNOB;
-    let beside = of(1.0 / HIGH_CAPS.0 + 2.0 / HIGH_CAPS.1, beside);
     let side = |near: f64, far: f64| {
         let end = of(1.0 + far / ends, far * y[1]);
         let sent = sum([
@@ -305,15 +311,64 @@ fn console_low(gain: f64, hz: f64) -> Ratio {
             (near - far, yy),
             (near, times(&qy, &end)),
         ]);
-        sum([
-            (1.0 / (ends * LOW_SLIDER), times(&sent, &beside)),
-            (1.0, times(&of(0.0, 1.0), &whole)),
-        ])
+        sent.map(|part| part / (ends * LOW_SLIDER))
     };
+    let sent = [side(near, far), side(far, near)];
     // Past the ends of the switch it is the shape it has there, moved.
     let per = 2.0 * PI * 1e-6 * hz.clamp(LOW_CAPS[0].0, LOW_CAPS[3].0);
-    [side(near, far), side(far, near)]
-        .map(|side| std::array::from_fn(|k| side[k] * per.powi(k as i32)))
+    // What both send there, all over all that is under the two.
+    let both = |low: &Powers, high: &Powers, under: &Powers| {
+        sum([(1.0, times(low, under)), (1.0, times(high, &whole))])
+    };
+    let made = match beside {
+        // So much, and a capacitor in a row.
+        None => {
+            let ends = HIGH_ENDS + 0.5 * CONSOLE_KNOB;
+            let under = of(1.0 / HIGH_CAPS.0 + 2.0 / HIGH_CAPS.1, ends);
+            sent.map(|low| both(&low, &of(0.0, 1.0), &under))
+        }
+        // And without what the high one does by itself, which is its own.
+        Some(other) => {
+            let most = EQ_GAIN as f64;
+            let gain = 10f64.powf((other.gain_db as f64).clamp(-most, most) / 20.0);
+            let up = gain >= 1.0;
+            let far = gain.max(1.0 / gain).max(1.0 + 1e-5);
+            let turned = |both: [f64; 2]| if up { both } else { [both[1], both[0]] };
+            let [near, far_side] = turned(high_knob(far));
+            // Its own pitch in this one's terms.
+            let moved = HIGH_HZ * hz / other.hz.max(10.0) as f64 * 2.0 * PI * 1e-6 / per;
+            let (each, slider) = (1.0 / HIGH_CAPS.0, 1.0 / HIGH_CAPS.1);
+            let under = [
+                each * (each + 2.0 * slider),
+                moved * (near + far_side) * (each + slider),
+                moved * moved * near * far_side,
+            ];
+            let under = std::array::from_fn(|k| *under.get(k).unwrap_or(&0.0));
+            let high = |to: f64| -> Powers {
+                [
+                    0.0,
+                    moved * each,
+                    moved * moved * to,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                ]
+            };
+            let own = console_high(far);
+            let own = if up { own } else { [own[1], own[0]] };
+            let own = own.map(|side| -> Powers {
+                let by = moved / (HIGH_HZ * 2.0 * PI * 1e-6);
+                std::array::from_fn(|k| side.get(k).map_or(0.0, |part| part * by.powi(k as i32)))
+            });
+            [
+                times(&both(&sent[0], &high(far_side), &under), &own[1]),
+                times(&both(&sent[1], &high(near), &under), &own[0]),
+            ]
+        }
+    };
+    made.map(|side| std::array::from_fn(|k| side[k] * per.powi(k as i32)))
 }
 
 /// How narrow the console's middle band is at `hz` and `gain_db`, as a
@@ -347,13 +402,20 @@ pub(super) fn ratio(band: &EqBand) -> Option<Ratio> {
     let low = band.shape == Shape::LowShelf;
     let far = 10f64.powf((band.gain_db as f64).abs().max(1e-4) / 20.0);
     let up = band.gain_db >= 0.0;
-    let plain = |plain: Plain| plain.map(|[a, b, c]| [a, b, c, 0.0, 0.0]);
+    let plain = |plain: Plain| plain.map(|[a, b, c]| [a, b, c, 0.0, 0.0, 0.0, 0.0, 0.0]);
     let lifted = match (curve, low) {
         (EqCurve::Console, _) if band.shape == Shape::Bell => {
             let (q, root) = (console_q(band.hz as f64, band.gain_db as f64), far.sqrt());
             plain([[1.0, root / q, 1.0], [1.0, 1.0 / (root * q), 1.0]])
         }
-        (EqCurve::Console, true) => console_low(far, band.hz as f64),
+        (EqCurve::Console, true) => {
+            // Turned over, the one beside it is as well.
+            let beside = band.beside.map(|other| EqBeside {
+                gain_db: if up { other.gain_db } else { -other.gain_db },
+                ..other
+            });
+            console_low(far, band.hz as f64, beside)
+        }
         (EqCurve::Console, false) => plain(console_high(far)),
         (EqCurve::Feedback, true) => plain(shelf(true, far, 2.0 * far.sqrt() / (1.0 + far))),
         (EqCurve::Feedback, false) => plain(shelf(false, far, feedback_high(far))),
@@ -372,54 +434,61 @@ pub(super) fn ratio(band: &EqBand) -> Option<Ratio> {
 }
 
 /// Whether the band's circuit is one filter: all are but the console's low
-/// shelf, which is two in a row.
+/// shelf, which is several in a row.
 pub(super) fn is_one(band: &EqBand) -> bool {
     band.curve() != EqCurve::Console || band.shape != Shape::LowShelf
 }
 
+// One side at `x` times the band's pitch: what is in step and what is a
+// quarter turn from it.
+fn at(side: &[f64; 8], x: f64) -> (f64, f64) {
+    let xx = -x * x;
+    let every = |first: usize| {
+        side[first..]
+            .iter()
+            .step_by(2)
+            .rev()
+            .fold(0.0, |sum, part| sum * xx + part)
+    };
+    (every(0), x * every(1))
+}
+
 /// How much that is at `x` times the band's pitch, as a ratio of powers.
 pub(super) fn power([top, under]: &Ratio, x: f64) -> f64 {
-    let of = |c: &[f64; 5]| {
-        let xx = x * x;
-        (c[0] - xx * (c[2] - c[4] * xx)).powi(2) + (x * (c[1] - c[3] * xx)).powi(2)
+    let of = |side| {
+        let (still, turns) = at(side, x);
+        still * still + turns * turns
     };
     of(top) / of(under)
 }
 
-/// And how far round, in radians.
+/// And how far round, in radians: never half way, whatever each side is.
 pub(super) fn turn([top, under]: &Ratio, x: f64) -> f64 {
-    let of = |c: &[f64; 5]| {
-        let xx = x * x;
-        let round = (x * (c[1] - c[3] * xx)).atan2(c[0] - xx * (c[2] - c[4] * xx));
-        // Past half way round it goes on, and does not start again.
-        match round < 0.0 {
-            true => round + 2.0 * PI,
-            false => round,
-        }
-    };
-    of(top) - of(under)
+    let ((a, b), (c, d)) = (at(top, x), at(under, x));
+    (b * c - a * d).atan2(a * c + b * d)
 }
 
-/// The sections that do it, one or two, the band's pitch at `w` radians a
+/// The sections that do it and how many, the band's pitch at `w` radians a
 /// sample.
-pub(super) fn sections(band: &EqBand, w: f64, rate: f64) -> ([Coefs; 2], usize) {
+pub(super) fn sections(band: &EqBand, w: f64, rate: f64) -> ([Coefs; ROW], usize) {
+    let mut out = [super::THROUGH; ROW];
     let Some(ratio) = ratio(band) else {
-        return ([super::THROUGH; 2], 0);
+        return (out, 0);
     };
     let [top, under] = &ratio;
     if under[4] > 0.0 {
-        return (two(&ratio, band.gain_db < 0.0, w, rate), 2);
+        return in_a_row(&ratio, band.gain_db < 0.0, w, rate);
     }
-    let none = super::THROUGH;
     // Nothing with s squared in it, or so little that it is past all
     // there is to hear.
     if under[2] < 1e-12 * under[0] {
         // Right at the bottom, at the top and between them, wherever the
         // turn itself is.
         let mid = (w * (under[0] * top[0] / (under[1] * top[1])).sqrt()).min(0.45 * PI);
-        return ([first(mid, |x| power(&ratio, x * mid / w)).svf(), none], 1);
+        out[0] = first(mid, |x| power(&ratio, x * mid / w)).svf();
+        return (out, 1);
     }
-    let parts = |c: &[f64; 5]| -> Analog { [c[1] / c[2], c[0] / c[2]] };
+    let parts = |c: &[f64; 8]| -> Analog { [c[1] / c[2], c[0] / c[2]] };
     let whole = top[2] / under[2];
     let (top, under) = (parts(top), parts(under));
     // The console's is fitted as a cut whichever it is, and turned over for
@@ -432,9 +501,9 @@ pub(super) fn sections(band: &EqBand, w: f64, rate: f64) -> ([Coefs; 2], usize) 
         Rings::Round(ring, _) => ring,
     };
     if w * furthest < LOW {
-        let mut one = second(w, &top, &under, false, rate);
-        one[2..].iter_mut().for_each(|by| *by *= whole);
-        return ([one, none], 1);
+        out[0] = second(w, &top, &under, false, rate);
+        out[0][2..].iter_mut().for_each(|by| *by *= whole);
+        return (out, 1);
     }
     let asked = |turn: f64| {
         let is = power(&ratio, turn / w);
@@ -442,7 +511,8 @@ pub(super) fn sections(band: &EqBand, w: f64, rate: f64) -> ([Coefs; 2], usize) 
     };
     let one = nearest(at.sampled(w), asked, rate);
     let one = if over { one.inverse() } else { one };
-    ([one.svf(), none], 1)
+    out[0] = one.svf();
+    (out, 1)
 }
 
 // Where the two poles of a second order bottom are: one and the other, or
@@ -486,61 +556,89 @@ impl Rings {
     }
 }
 
-// Under this many radians a sample (300 Hz at 44.1 kHz) the console's low
-// shelf is made the usual way, both of its sections turning alike.
+// The most sections one of these has: the console's low shelf's, with the
+// high one it leans on.
+const ROW: usize = 4;
+// Under this many radians a sample (300 Hz at 44.1 kHz) one of several in a
+// row is made the usual way.
 const USUAL: f64 = 0.043;
 
-// The one that is two in a row. The slower poles go with the slower zeros,
+// One that is several in a row. The slower poles go with the slower zeros,
 // but where that would part two that are one ring. A cut is fitted as the
 // lift it undoes, and turned over.
-fn two(ratio: &Ratio, cut: bool, w: f64, rate: f64) -> [Coefs; 2] {
+fn in_a_row(ratio: &Ratio, cut: bool, w: f64, rate: f64) -> ([Coefs; ROW], usize) {
     let ratio = if cut { [ratio[1], ratio[0]] } else { *ratio };
-    let [tops, unders] = ratio.map(|side| pairs(&side));
-    if w < USUAL {
-        let (tops, unders) = if cut { (unders, tops) } else { (tops, unders) };
-        let turn = (0.5 * w).tan();
-        return std::array::from_fn(|k| {
-            let ([top, still], [damps, rings]) = (tops[k], unders[k]);
-            let ring = rings.sqrt();
-            let damped = damps / ring;
-            [
-                turn * ring,
-                damped,
-                1.0,
-                top / ring - damped,
-                still / rings - 1.0,
-            ]
-        });
-    }
-    // The faster first, and the slower for what that leaves.
-    let fast = nearest(
-        Rings::of(unders[1]).sampled(w),
-        |turn| super::parts_power(&tops[1], &unders[1], turn / w),
-        rate,
-    );
-    let is = |turn: f64| {
-        let p = phi(turn);
-        let b = [
-            (fast.b[0] + fast.b[1] + fast.b[2]).powi(2),
-            (fast.b[0] - fast.b[1] + fast.b[2]).powi(2),
-            -4.0 * fast.b[0] * fast.b[2],
-        ];
-        dot(b, p) / dot(powers(fast.a), p)
+    // One more root for both sides where they are odd, past all the rest.
+    let past = {
+        let under = &ratio[1];
+        let order = order(under);
+        let far = under[order - 1] / under[order];
+        (order % 2 == 1).then_some(far)
     };
-    let slow = nearest(
-        Rings::of(unders[0]).sampled(w),
-        |turn| power(&ratio, turn / w) / is(turn),
-        rate,
-    );
-    [slow, fast].map(|fit| if cut { fit.inverse() } else { fit }.svf())
+    let [(tops, count), (unders, _)] = ratio.map(|side| pairs(&side, past));
+    let mut out = [super::THROUGH; ROW];
+    // The slow ones the usual way.
+    let usual = |k: usize| w * unders[k][1].max(tops[k][1]).sqrt() < USUAL;
+    let mut fits: [Option<Fitted>; ROW] = [None; ROW];
+    let slow = (0..count).take_while(|k| usual(*k)).count();
+    for k in 0..slow {
+        let (top, under) = if cut {
+            (unders[k], tops[k])
+        } else {
+            (tops[k], unders[k])
+        };
+        let ring = under[1].sqrt();
+        let damped = under[0] / ring;
+        let whole = under[1] / top[1];
+        out[k] = [
+            (0.5 * w * ring).tan(),
+            damped,
+            whole,
+            whole * (top[0] / ring - damped),
+            1.0 - whole,
+        ];
+    }
+    // The fastest first, each for what those before it leave.
+    for k in (slow..count).rev() {
+        let asked = |turn: f64| {
+            let p = phi(turn);
+            let (own, left) = (k..count).fold((1.0, 1.0), |(own, left), j| {
+                let level = unders[j][1] / tops[j][1];
+                let is = super::parts_power(&tops[j], &unders[j], turn / w) * level * level;
+                let made = fits[j].map_or(1.0, |fit| fit.power(p));
+                (own * is, left * made)
+            });
+            own / left
+        };
+        fits[k] = Some(nearest(Rings::of(unders[k]).sampled(w), asked, rate));
+    }
+    for (k, fit) in fits.iter().enumerate() {
+        if let Some(fit) = fit {
+            out[k] = if cut { fit.inverse() } else { *fit }.svf();
+        }
+    }
+    // What is so at the very bottom.
+    let whole = ratio[0][0] / ratio[1][0];
+    let whole = if cut { 1.0 / whole } else { whole };
+    out[0][2..].iter_mut().for_each(|by| *by *= whole);
+    (out, count)
 }
 
-// The four roots of one side as two pairs, the slower first, each as what
-// goes with s and what is without it.
-fn pairs(side: &[f64; 5]) -> [Analog; 2] {
+// The highest power of s there is.
+fn order(side: &[f64; 8]) -> usize {
+    side.iter().rposition(|part| *part != 0.0).unwrap_or(0)
+}
+
+// The roots of one side, and `past` as one more, as pairs, the slowest
+// first: each what goes with s and what is without it.
+fn pairs(side: &[f64; 8], past: Option<f64>) -> ([Analog; ROW], usize) {
+    let order = order(side);
     // Each starts as far out as its neighbours say, and all of them close in
     // at once.
-    let mut roots: [(f64, f64); 4] = std::array::from_fn(|k| {
+    let mut roots: [(f64, f64); 8] = std::array::from_fn(|k| {
+        if k >= order {
+            return (-past.unwrap_or(0.0), 0.0);
+        }
         let far = side[k] / side[k + 1];
         let round = 2.6 + 0.3 * k as f64;
         (far * round.cos(), far * round.sin())
@@ -548,15 +646,15 @@ fn pairs(side: &[f64; 5]) -> [Analog; 2] {
     let mul = |a: (f64, f64), b: (f64, f64)| (a.0 * b.0 - a.1 * b.1, a.0 * b.1 + a.1 * b.0);
     for _ in 0..80 {
         let mut moved = 0.0f64;
-        for k in 0..4 {
+        for k in 0..order {
             let at = roots[k];
-            let mut value = (side[4], 0.0);
-            for c in side[..4].iter().rev() {
+            let mut value = (side[order], 0.0);
+            for c in side[..order].iter().rev() {
                 value = mul(value, at);
                 value.0 += c;
             }
-            let mut by = (side[4], 0.0);
-            for (j, other) in roots.iter().enumerate() {
+            let mut by = (side[order], 0.0);
+            for (j, other) in roots[..order].iter().enumerate() {
                 if j != k {
                     by = mul(by, (at.0 - other.0, at.1 - other.1));
                 }
@@ -570,16 +668,30 @@ fn pairs(side: &[f64; 5]) -> [Analog; 2] {
             break;
         }
     }
+    let all = order + past.is_some() as usize;
+    let roots = &mut roots[..all];
     roots.sort_by(|a, b| a.0.hypot(a.1).total_cmp(&b.0.hypot(b.1)));
-    let turns = |k: usize| roots[k].1.abs() > 1e-6 * roots[k].0.abs();
-    let order = match turns(1) && !turns(0) {
-        true => [(1, 2), (0, 3)],
-        false => [(0, 1), (2, 3)],
-    };
-    order.map(|(a, b)| {
-        let (a, b) = (roots[a], roots[b]);
-        [-(a.0 + b.0), mul(a, b).0]
-    })
+    let mut out = [[0.0; 2]; ROW];
+    let (mut count, mut waits) = (0, None);
+    let mut k = 0;
+    while k < all {
+        let one = roots[k];
+        let other = if one.1.abs() > 1e-6 * one.0.abs() {
+            // The other half of its ring is next.
+            k += 1;
+            (one.0, -one.1)
+        } else if let Some(before) = waits.take() {
+            before
+        } else {
+            waits = Some(one);
+            k += 1;
+            continue;
+        };
+        out[count] = [-(one.0 + other.0), mul(one, other).0];
+        (count, k) = (count + 1, k + 1);
+    }
+    out[..count].sort_by(|a, b| a[1].total_cmp(&b[1]));
+    (out, count)
 }
 
 // The section with its poles where they are asked for, and its top right at
@@ -639,7 +751,7 @@ fn nearest((a, pa): ([f64; 2], [f64; 3]), asked: impl Fn(f64) -> f64, rate: f64)
 
 #[cfg(test)]
 mod tests {
-    use super::super::{EQ_Q_FLAT, Eq, Place, eq_analog_db};
+    use super::super::{EQ_Q_FLAT, Eq, EqDynamic, Place, eq_analog_db, eq_band_db, eq_lean};
     use super::*;
 
     type C = (f64, f64);
@@ -1109,6 +1221,258 @@ mod tests {
             }
             let whole = |hz: f64| shelves(hz, 0.5, None, knob);
             near(Shape::HighShelf, 12_000.0, &whole, 1e10);
+        }
+    }
+
+    // The two of them as bands, by what each knob gives with the other as it
+    // is when it is alone.
+    fn pair(dial: f32, nano: f64, low: f64, high: f64) -> [EqBand; 2] {
+        let low = shelves(1e-6, low, Some(nano), 0.5) as f32;
+        let high = shelves(1e10, 0.5, None, high) as f32;
+        let mut both = [
+            shelf_of(Shape::LowShelf, EqCurve::Console, dial, low, EQ_Q_FLAT),
+            shelf_of(
+                Shape::HighShelf,
+                EqCurve::Console,
+                12_000.0,
+                high,
+                EQ_Q_FLAT,
+            ),
+        ];
+        eq_lean(&mut both);
+        both
+    }
+
+    const KNOBS: [f64; 7] = [1e-6, 0.05, 0.2, 0.499_999, 0.6, 0.9, 1.0 - 1e-6];
+
+    #[test]
+    fn a_consoles_two_shelves_lean_on_each_other_as_on_the_desk() {
+        let mut most = 0.0f64;
+        for (dial, nano) in LOWS {
+            for low in KNOBS {
+                for high in KNOBS {
+                    let both = pair(dial, nano, low, high);
+                    let of = |band: &EqBand, hz: f64| {
+                        10.0 * power(&ratio(band).unwrap(), hz / band.hz as f64).log10()
+                    };
+                    for hz in HEARD {
+                        let is = shelves(hz, low, Some(nano), high);
+                        let ours: f64 = both.iter().map(|band| of(band, hz)).sum();
+                        assert!(
+                            (is - ours).abs() < 0.002,
+                            "{dial} at {low}, {high}: {hz} Hz is {is}, ours {ours}"
+                        );
+                        let mut alone = both[0];
+                        alone.beside = None;
+                        most = most.max((of(&both[0], hz) - of(&alone, hz)).abs());
+                    }
+                }
+            }
+        }
+        assert!((2.0..3.0).contains(&most), "they lean by {most}");
+    }
+
+    #[test]
+    fn two_shelves_that_lean_are_filters_near_what_they_lean_to() {
+        for (rate, most) in [(44_100.0, 0.4), (48_000.0, 0.4), (96_000.0, 0.2)] {
+            for (dial, nano) in LOWS {
+                for low in KNOBS {
+                    for high in KNOBS {
+                        let both = pair(dial, nano, low, high);
+                        for hz in HEARD {
+                            let off = eq_band_db(&both[0], rate, hz as f32)
+                                - eq_analog_db(&both[0], rate, hz as f32);
+                            assert!(
+                                off.abs() < most,
+                                "{dial} at {low}, {high}, rate {rate}: {hz} Hz is out by {off}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn two_shelves_that_lean_are_filters_wherever_they_are_put() {
+        // Far from any desk's, and with all the gain there is.
+        for (rate, most) in [(44_100.0, 1.2), (96_000.0, 0.3)] {
+            for low in [10.0, 60.0, 400.0, 3e3, 12e3, 21e3] {
+                for high in [10.0, 200.0, 2e3, 12e3, 21e3] {
+                    for (up, over) in [(-30.0, 30.0), (-9.0, 0.0), (0.0, -6.0), (30.0, 9.0)] {
+                        let of = |shape, hz, gain| {
+                            shelf_of(shape, EqCurve::Console, hz, gain, EQ_Q_FLAT)
+                        };
+                        let mut both = [
+                            of(Shape::LowShelf, low, up),
+                            of(Shape::HighShelf, high, over),
+                        ];
+                        eq_lean(&mut both);
+                        for hz in HEARD {
+                            let off = eq_band_db(&both[0], rate, hz as f32)
+                                - eq_analog_db(&both[0], rate, hz as f32);
+                            assert!(
+                                off.abs() < most,
+                                "{low} at {up}, {high} at {over}, rate {rate}: {hz} Hz is out by {off}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_sound_through_both_shelves_is_as_on_the_desk_in_every_phase() {
+        const RATE: f32 = 48_000.0;
+        for (name, make) in [
+            ("as filters", (|| Eq::new(RATE)) as fn() -> Eq),
+            ("with an analog phase", || Eq::analog(RATE)),
+            ("in linear phase", || Eq::linear(RATE, 80)),
+        ] {
+            // The low one lifted, and only switched in.
+            for low in [0.1, 0.499_999] {
+                let mut eq = make();
+                for (n, band) in pair(60.0, 100.0, low, 0.1).iter().enumerate() {
+                    eq.set(n, band);
+                }
+                eq.settle();
+                eq.reset();
+                for hz in [200.0f32, 800.0, 1500.0, 6000.0] {
+                    let (mut came, mut went) = (0.0f64, 0.0f64);
+                    for k in 0..72_000 {
+                        let x = (2.0 * PI * hz as f64 * k as f64 / RATE as f64).sin();
+                        let y = eq.next(x as f32, x as f32).0 as f64;
+                        if k >= 24_000 {
+                            (came, went) = (came + x * x, went + y * y);
+                        }
+                    }
+                    let is = 10.0 * (went / came).log10();
+                    let was = shelves(hz as f64, low, Some(100.0), 0.1);
+                    assert!((is - was).abs() < 0.1, "{name}, {hz} Hz: {is}, was {was}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_high_shelf_that_is_leant_on_follows_the_level_still() {
+        let mut both = pair(60.0, 100.0, 0.1, 0.4);
+        both[1].dynamic = Some(EqDynamic {
+            threshold_db: -30.0,
+            range_db: -6.0,
+            reach_db: 3.0,
+            ..EqDynamic::default()
+        });
+        let mut eq = Eq::new(48_000.0);
+        both.iter()
+            .enumerate()
+            .for_each(|(n, band)| eq.set(n, band));
+        eq.settle();
+        for k in 0..48_000 {
+            let x = (2.0 * PI * 9e3 * k as f64 / 48e3).sin() as f32;
+            eq.next(x, x);
+        }
+        assert!((eq.moved_db(1) + 6.0).abs() < 0.1, "{}", eq.moved_db(1));
+        assert_eq!(eq.moved_db(0), 0.0);
+    }
+
+    #[test]
+    fn a_consoles_low_shelf_leans_as_the_page_draws_it() {
+        // The low one's pitch and gain, the high one's, and what the low one
+        // comes to where. The page's own test has the same figures (`a
+        // console's low shelf leans on the high one as the engine has it`).
+        let cases = [
+            (60.0, 10.0, 12000.0, 15.0, 800.0, -0.0260),
+            (60.0, 10.0, 12000.0, 15.0, 150.0, 6.5084),
+            (60.0, 0.0, 12000.0, 12.0, 1000.0, 1.7056),
+            (220.0, -8.0, 12000.0, 15.0, 700.0, 0.7285),
+            (220.0, 24.0, 5000.0, -20.0, 1500.0, 2.2361),
+            (35.0, -18.0, 3000.0, -6.0, 90.0, -5.7999),
+            (400.0, 6.0, 900.0, 9.0, 500.0, 1.1440),
+            (110.0, -30.0, 15000.0, 30.0, 2500.0, -0.9013),
+        ];
+        for (hz, gain, other, over, at, db) in cases {
+            let mut both = [
+                shelf_of(Shape::LowShelf, EqCurve::Console, hz, gain, EQ_Q_FLAT),
+                shelf_of(Shape::HighShelf, EqCurve::Console, other, over, EQ_Q_FLAT),
+            ];
+            eq_lean(&mut both);
+            let is = eq_analog_db(&both[0], 48_000.0, at);
+            assert!((is - db).abs() < 0.001, "GOT {is}, not {db}");
+        }
+    }
+
+    #[test]
+    fn only_a_consoles_shelves_on_one_part_of_the_sound_lean() {
+        let low = shelf_of(Shape::LowShelf, EqCurve::Console, 60.0, 6.0, EQ_Q_FLAT);
+        let high = shelf_of(Shape::HighShelf, EqCurve::Console, 9e3, 4.0, EQ_Q_FLAT);
+        let leans = |low: EqBand, high: EqBand| {
+            let mut both = [low, high];
+            eq_lean(&mut both);
+            assert_eq!(both[1], high, "the high one is as it was");
+            both[0].beside
+        };
+        let to = EqBeside {
+            hz: 9e3,
+            gain_db: 4.0,
+        };
+        assert_eq!(leans(low, high), Some(to));
+        let side = |band: EqBand| EqBand {
+            place: Place::Side,
+            ..band
+        };
+        assert_eq!(leans(side(low), side(high)), Some(to));
+        let feedback = |band: EqBand| band.curved(EqCurve::Feedback, EQ_Q_FLAT);
+        for (low, high) in [
+            (side(low), high),
+            (low, EqBand { on: false, ..high }),
+            (EqBand { on: false, ..low }, high),
+            (low, feedback(high)),
+            (feedback(low), high),
+        ] {
+            assert_eq!(leans(low, high), None, "{low:?} and {high:?}");
+        }
+        // Once there is nothing to lean on it stands by itself again, and one
+        // desk has one of each.
+        let was = EqBand {
+            beside: Some(to),
+            ..low
+        };
+        assert_eq!(leans(was, EqBand { on: false, ..high }), None);
+        let mut three = [low, low, high];
+        eq_lean(&mut three);
+        assert_eq!(three.map(|band| band.beside), [Some(to), None, None]);
+    }
+
+    #[test]
+    fn a_consoles_low_shelf_switched_in_and_not_turned_widens_the_high_one() {
+        let mut both = [
+            shelf_of(Shape::LowShelf, EqCurve::Console, 60.0, 0.0, EQ_Q_FLAT),
+            shelf_of(Shape::HighShelf, EqCurve::Console, 12e3, 12.0, EQ_Q_FLAT),
+        ];
+        let at = |band: &EqBand, hz: f32| eq_band_db(band, 48e3, hz);
+        assert_eq!(at(&both[0], 800.0), 0.0, "alone it is nothing");
+        eq_lean(&mut both);
+        let by = at(&both[0], 800.0);
+        assert!((1.0..2.5).contains(&by), "it is {by}");
+        // Through nothing to either side it does not jump.
+        for (gain, near) in [(0.001, 0.01), (-0.001, 0.01)] {
+            both[0].gain_db = gain;
+            let is = at(&both[0], 800.0);
+            assert!((is - by).abs() < near, "{gain}: {is} and {by}");
+        }
+        // And a high one not turned leaves the low one as it is alone.
+        both[1].gain_db = 0.0;
+        both[0].gain_db = 9.0;
+        eq_lean(&mut both);
+        for hz in [30.0, 200.0, 800.0, 3e3, 15e3] {
+            let alone = EqBand {
+                beside: None,
+                ..both[0]
+            };
+            let off = at(&both[0], hz) - at(&alone, hz);
+            assert!(off.abs() < 0.05, "{hz} Hz is out by {off}");
         }
     }
 

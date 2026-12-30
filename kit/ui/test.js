@@ -21,7 +21,7 @@ import {
   followNarrowed, followSays, followSnap, stillness,
   followedDb,
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
-  EQ_CONSOLE, EQ_FEEDBACK, EQ_PASSIVE, EQ_STRAIGHT, EQ_WALL, eqCanFollow, eqMakeUp, eqWallSays, eqNew, eqOrder,
+  EQ_CONSOLE, EQ_FEEDBACK, EQ_PASSIVE, EQ_STRAIGHT, EQ_WALL, bandsIn, eqCanFollow, eqLean, eqMakeUp, eqWallSays, eqNew, eqOrder,
   eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
   eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
@@ -1869,6 +1869,57 @@ test('the curve drawn is the analog one the engine is fitted to', (assert) => {
   ))
   assert.is(eqDb(eqBand({ on: false, gain: 12 }), 1000), 0)
   assert.is(eqDb(eqBand({ shape: 8 }), 500), 0)
+})
+
+test('a console\'s low shelf leans on the high one as the engine has it', (
+  assert
+) => {
+  // The figures are a_consoles_low_shelf_leans_as_the_page_draws_it's in
+  // kit/dsp/src/eq/old.rs.
+  const cases = [
+    [60, 10, 12000, 15, 800, -0.0260],
+    [60, 10, 12000, 15, 150, 6.5084],
+    [60, 0, 12000, 12, 1000, 1.7056],
+    [220, -8, 12000, 15, 700, 0.7285],
+    [220, 24, 5000, -20, 1500, 2.2361],
+    [35, -18, 3000, -6, 90, -5.7999],
+    [400, 6, 900, 9, 500, 1.1440],
+    [110, -30, 15000, 30, 2500, -0.9013]
+  ]
+  const low = { shape: 1, curve: EQ_CONSOLE }
+  const high = { shape: 2, curve: EQ_CONSOLE, hz: 9000, gain: 4 }
+  cases.forEach(([hz, gain, other, over, at, want]) => {
+    const [one, two] = eqLean([eqBand({ ...low, hz, gain }),
+      eqBand({ ...high, hz: other, gain: over })])
+    const got = eqDb(one, at)
+    assert.true(Math.abs(got - want) < 0.001, `${got}, not ${want}`)
+    assert.is(two.beside, undefined)
+  })
+
+  // Only on one part of the sound, both heard, and the first of each.
+  const leans = (...bands) => eqLean(bands.map(eqBand))
+    .map(({ beside }) => beside ? beside.hz : 0)
+  const sets = [
+    [[low, high], [9000, 0]],
+    [[high, low], [0, 9000]],
+    [[low, low, high, { ...high, hz: 5000 }], [9000, 0, 0, 0]],
+    [[{ ...low, place: 4 }, high], [0, 0]],
+    [[{ ...low, place: 4 }, { ...high, place: 4 }], [9000, 0]],
+    [[low, { ...high, on: false }], [0, 0]],
+    [[low, { ...high, bypass: true }], [0, 0]],
+    [[{ ...low, bypass: true }, high], [0, 0]],
+    [[low, { ...high, curve: EQ_FEEDBACK }], [0, 0]],
+    [[{ ...low, curve: EQ_FEEDBACK }, high], [0, 0]]
+  ]
+  sets.forEach(([bands, want]) => assert.deepEqual(leans(...bands), want))
+
+  // And so in what a plugin's settings are read as.
+  const set = Object.fromEntries([[1, 1, 60, 0], [3, 2, 9e3, 4]]
+    .flatMap(([n, shape, hz, gain]) =>
+      Object.entries({ on: 1, shape, hz, gain, curve: EQ_CONSOLE })
+        .map(([field, is]) => [`eq${n}_${field}`, is])))
+  assert.deepEqual(bandsIn((key) => set[key]).map(({ beside }) => beside),
+    [{ hz: 9e3, gain: 4 }, undefined])
 })
 
 test('a bell that narrows with its gain is as narrow as the engine has it', (

@@ -86,8 +86,9 @@ pub use echoes::{ECHOES_LONGEST_S, ECHOES_RATE, FirstEchoes, TONE_DB, TONES, ton
 pub use eq::{
     EQ_ANALOG_WAIT, EQ_BAND_SETTINGS, EQ_CONSOLE, EQ_FEEDBACK, EQ_FLAT, EQ_FLAT_SLOPES, EQ_GAIN,
     EQ_PASSIVE, EQ_Q, EQ_Q_FLAT, EQ_SHAPED, EQ_SHELF_Q, EQ_STEEP, EQ_STRAIGHT, EQ_WALL, Eq, EqBand,
-    EqCurve, EqDynamic, EqMakeUp, EqResolution, EqStands, MOST_EQ_BANDS, Place as EqPlace,
-    SLOPE_STEP, STEEPEST, Shape as EqShape, eq_analog_db, eq_band_db, eq_slope,
+    EqBeside, EqCurve, EqDynamic, EqMakeUp, EqResolution, EqStands, MOST_EQ_BANDS,
+    Place as EqPlace, SLOPE_STEP, STEEPEST, Shape as EqShape, eq_analog_db, eq_band_db, eq_lean,
+    eq_slope,
 };
 pub use follow::{
     FOLLOW_BANDS, FOLLOW_FROM, FOLLOW_TO, Follow, FollowBands, Followed, OF_LEFT, OF_MIDDLE,

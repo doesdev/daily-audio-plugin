@@ -202,6 +202,47 @@ pub struct EqBand {
     /// the sound is where it is listening. `None` is a band that
     /// stays as set.
     pub dynamic: Option<EqDynamic>,
+    /// For a console's low shelf: the high one on the same amplifier, which
+    /// it then leans on as they do there. `eq_lean` finds it.
+    pub beside: Option<EqBeside>,
+}
+
+/// The pitch and the gain of a console's high shelf, for the low one that
+/// leans on it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EqBeside {
+    pub hz: f32,
+    pub gain_db: f32,
+}
+
+/// Tells a console's low shelf of the high one on the same amplifier: the
+/// first of each that is on, on each part of the sound. A desk's two are not
+/// two filters in a row. With the low one switched in, turned or not, a high
+/// one is up to 2.5 dB further up round 1 kHz than it is alone. The low band
+/// has that on it, so that the high one can follow the level still, and it is
+/// then as if set where it was. To be called with every band there is each
+/// time any is set.
+pub fn eq_lean(bands: &mut [EqBand]) {
+    for part in PARTS {
+        let first = |bands: &[EqBand], shape: Shape| {
+            bands.iter().position(|band| {
+                band.on
+                    && band.place == part
+                    && band.shape == shape
+                    && band.curve() == EqCurve::Console
+            })
+        };
+        let high = first(bands, Shape::HighShelf).map(|n| EqBeside {
+            hz: bands[n].hz,
+            gain_db: bands[n].gain_db,
+        });
+        let low = first(bands, Shape::LowShelf);
+        for (n, band) in bands.iter_mut().enumerate() {
+            if band.place == part {
+                band.beside = high.filter(|_| low == Some(n));
+            }
+        }
+    }
 }
 
 /// How a band's gain follows the level of the sound. The band
@@ -359,6 +400,7 @@ impl EqBand {
                 spread: 0.0,
                 lean: false,
             }),
+            beside: None,
         }
     }
 }
@@ -380,6 +422,7 @@ impl Default for EqBand {
             slope: 12,
             place: Place::Stereo,
             dynamic: None,
+            beside: None,
         }
     }
 }
@@ -488,6 +531,12 @@ impl EqBand {
         }
     }
 
+    // Whether it is a console's low shelf with a high one beside it, which
+    // does something with no gain of its own.
+    fn leans(&self) -> bool {
+        self.beside.is_some() && !old::is_one(self)
+    }
+
     // Which circuit's it is.
     fn curve(&self) -> EqCurve {
         match (self.shape, self.slope) {
@@ -579,6 +628,17 @@ struct Fitted {
 }
 
 impl Fitted {
+    // How much it does where `phi` is `p`.
+    fn power(&self, p: [f64; 3]) -> f64 {
+        let [b0, b1, b2] = self.b;
+        let top = [
+            (b0 + b1 + b2).powi(2),
+            (b0 - b1 + b2).powi(2),
+            -4.0 * b0 * b2,
+        ];
+        dot(top, p) / dot(powers(self.a), p)
+    }
+
     // The same response upside down. What fits a lift, upside down,
     // is the cut that undoes it exactly; every fit here has its
     // zeros inside the circle, so its inverse is a filter.
@@ -1450,7 +1510,7 @@ fn sections(band: &EqBand, rate: f64) -> ([Coefs; SECTIONS], usize) {
     };
     let gain = 10f64.powf(band.gain_db as f64 / 20.0);
     let (lift, cut) = (gain.max(1.0 / gain), gain < 1.0);
-    let level = (lift - 1.0).abs() < 1e-9;
+    let level = (lift - 1.0).abs() < 1e-9 && !band.leans();
     // Up or down, a fit is made as a lift and turned over for a cut,
     // so that a cut is exactly what undoes the lift.
     let turned = |fit: Fitted| match cut {
@@ -2351,6 +2411,7 @@ impl Lane {
                 slope: 12,
                 place: Place::Stereo,
                 dynamic: None,
+                beside: None,
             },
             ran: EqBand {
                 on: false,
@@ -2361,6 +2422,7 @@ impl Lane {
                 slope: 12,
                 place: Place::Stereo,
                 dynamic: None,
+                beside: None,
             },
             running: EqBand {
                 on: false,
@@ -2371,6 +2433,7 @@ impl Lane {
                 slope: 12,
                 place: Place::Stereo,
                 dynamic: None,
+                beside: None,
             },
             waiting: None,
             place: Place::Stereo,
@@ -3477,6 +3540,7 @@ mod tests {
                 slope: 24,
                 place: Place::Side,
                 dynamic: None,
+                beside: None,
             }
         );
         let bell = EqBand::read(|i| rows[i], EQ_BAND_SETTINGS, 10.0);
@@ -3803,6 +3867,7 @@ mod tests {
             slope,
             place: Place::Stereo,
             dynamic: None,
+            beside: None,
         }
     }
 
@@ -5082,6 +5147,7 @@ mod tests {
                     slope: 12,
                     place: Place::Stereo,
                     dynamic: None,
+                    beside: None,
                 })
                 .collect();
             bands.iter().enumerate().for_each(|(i, b)| eq.set(i, b));
@@ -5403,6 +5469,7 @@ mod tests {
                                     range_db: 12.0 * dice.next() - 6.0,
                                     ..EqDynamic::default()
                                 }),
+                                beside: None,
                             },
                         );
                     }
