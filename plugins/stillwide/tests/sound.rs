@@ -4,8 +4,8 @@
 use kit::{Param, Plugin, Runner};
 use kit_test::signals;
 use stillwide::{
-    AS_MOVING, HEARS, HELD, KEY, LET_GO, MATCH, MIX, MOVING, OUTPUT, SETTLE, SPREAD, STEADY, STILL,
-    STRUCK, Smear, Stillwide, note_fraction, width_at,
+    AS_MOVING, HEARS, HELD, KEY, LET_GO, MATCH, MIX, MOVING, OUTPUT, SETTLE, SIDES_BY, SPREAD,
+    STEADY, STILL, STRUCK, Smear, Stillwide, note_fraction, width_at,
 };
 
 const RATE: f32 = 48_000.0;
@@ -150,6 +150,18 @@ fn a_held_note_opens_out_and_a_run_stays_in_the_middle() {
 }
 
 #[test]
+fn a_held_note_opens_as_far_by_every_way_of_making_the_sides() {
+    // Smeared it is as it always was, and that is what a song from
+    // before there was a choice opens with.
+    assert_eq!(Stillwide::PARAMS[SIDES_BY].default, 0.0);
+    for way in [0.0, 1.0, 2.0] {
+        let settings = [(MOVING, 0.0), (HELD, 100.0), (SIDES_BY, way)];
+        let held = width(&both(&mut with(&settings), &held_note()), 2.0, 3.0);
+        assert!(held.abs() < 0.5, "way {way}: sides at {held} dB");
+    }
+}
+
+#[test]
 fn moving_is_the_width_while_the_pitch_moves() {
     let settings = [(MOVING, 50.0), (HELD, 50.0)];
     let ran = width(&both(&mut with(&settings), &run()), 1.0, 3.0);
@@ -159,15 +171,22 @@ fn moving_is_the_width_while_the_pitch_moves() {
 #[test]
 fn what_is_heard_in_mono_is_the_sound_as_it_came_in() {
     let input = signals::sung(RATE);
-    let settings = [(MOVING, 100.0), (HELD, 100.0), (SPREAD, 30.0)];
-    let out = both(&mut with(&settings), &input);
-    let worst = (0..input.len())
-        .map(|i| ((out[0][i] + out[1][i]) * 0.5 - input[i]).abs())
-        .fold(0.0f32, f32::max);
-    assert!(worst < 1e-5, "mono is off the sound by up to {worst}");
-    // And it did widen it, or the test would prove nothing.
-    let (_, side) = halves(&out, 0.0, input.len() as f32 / RATE);
-    assert!(rms(&side) > 0.3 * rms(&input), "sides {}", rms(&side));
+    for way in [0.0, 1.0, 2.0] {
+        let settings = [
+            (MOVING, 100.0),
+            (HELD, 100.0),
+            (SPREAD, 30.0),
+            (SIDES_BY, way),
+        ];
+        let out = both(&mut with(&settings), &input);
+        let worst = (0..input.len())
+            .map(|i| ((out[0][i] + out[1][i]) * 0.5 - input[i]).abs())
+            .fold(0.0f32, f32::max);
+        assert!(worst < 1e-5, "way {way}: mono is off by up to {worst}");
+        // And it did widen it, or the test would prove nothing.
+        let (_, side) = halves(&out, 0.0, input.len() as f32 / RATE);
+        assert!(rms(&side) > 0.3 * rms(&input), "way {way}: {}", rms(&side));
+    }
 }
 
 #[test]
@@ -309,8 +328,21 @@ fn at_its_widest_a_full_scale_sound_peaks_under_four_times_as_high() {
     // stays under the 16 the suite allows anything.
     let noise = signals::white(RATE, 2.0);
     let came = noise.iter().fold(0.0f32, |m, s| m.max(s.abs()));
-    for spread in [2.0, 9.0, 40.0] {
-        let settings = [(MOVING, 100.0), (HELD, 100.0), (SPREAD, spread)];
+    for (spread, way) in [
+        (2.0, 0.0),
+        (9.0, 0.0),
+        (40.0, 0.0),
+        (2.0, 1.0),
+        (9.0, 1.0),
+        (40.0, 1.0),
+        (9.0, 2.0),
+    ] {
+        let settings = [
+            (MOVING, 100.0),
+            (HELD, 100.0),
+            (SPREAD, spread),
+            (SIDES_BY, way),
+        ];
         let out = both(&mut with(&settings), &noise);
         let went = out.iter().flatten().fold(0.0f32, |m, s| m.max(s.abs()));
         assert!(went < 4.0 * came, "Spread {spread}: {went} for {came}");
