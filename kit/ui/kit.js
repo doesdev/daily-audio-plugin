@@ -2508,7 +2508,8 @@ const makeSession = (store) => {
   // What the page has beside the settings, for A and B to keep too.
   const others = new Set()
   const locked = new Set()
-  // What else is kept for the next page, and is no part of A and B.
+  // What else is kept for the next page and in the project, and is no
+  // part of A and B.
   const notes = new Map()
 
   // The plugin keeps the steps and both sets for the next page, which
@@ -2528,12 +2529,15 @@ const makeSession = (store) => {
     history: packed(history, nameOf, most, idOf),
     other: packedSide(kept[slot === 'A' ? 'B' : 'A'], most)
   })
+  const noted = () => Object.fromEntries(
+    [...notes].map(([name, note]) => [name, note.now()]))
   // What a project saves of it: fewer steps, and nothing of a page
-  // that nothing was done on.
+  // that nothing was done on. One step may be too long to save, and
+  // what is noted goes all the same.
   const saved = () => {
-    const { other, ...mine } = left(STEPS_SAVED)
-    const some = other || mine.history.past.length || mine.history.future.length
-    return some ? { ...mine, other } : null
+    const mine = left(STEPS_SAVED)
+    const some = mine.other || history.past.length || history.future.length
+    return some ? { ...mine, notes: noted() } : null
   }
   let keeping = null
   const keep = () => {
@@ -2541,11 +2545,7 @@ const makeSession = (store) => {
     keeping = null
     post({
       type: 'steps',
-      data: {
-        ...left(STEPS_KEPT),
-        notes: Object.fromEntries(
-          [...notes].map(([name, note]) => [name, note.now()]))
-      },
+      data: { ...left(STEPS_KEPT), notes: noted() },
       saved: saved()
     })
   }
