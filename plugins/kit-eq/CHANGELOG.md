@@ -1,5 +1,10 @@
 # Kit EQ: what changed
 
+## 0.16.0 (2026-12-30)
+
+- Choose how finely bands that turn only what **Stands out** find it, under the phase pill at the top. **Fine** tells notes about half as far apart, for chords that hold, and is about 190 ms late. **Quick** is about 50 ms late and catches short low notes better. **Even** is what it was, and what your projects open with.
+- What the top of the window says of latency is right at once when a band is given a **Flat top**.
+
 ## 0.15.0 (2026-12-30)
 
 - A band that turns only what **Stands out** can go by the sidechain: press **Key** on its Level view. Route a voice there and the band turns a guitar down at the notes the voice is on, only while it is on them. A project that had both **Stands out** and **Key** on sounds as it did, since this **Key** is a setting of its own and starts off.

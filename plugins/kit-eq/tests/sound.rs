@@ -8,7 +8,7 @@ use kit::{
 use kit_dsp::{Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
     AUTO_GAIN, BALANCE, BANDS, FLAT, KitEq, LEAN, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MORE,
-    MOVED, PHASE, PLAYED, RENDER, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY,
+    MOVED, PHASE, PLAYED, RENDER, RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -930,6 +930,14 @@ fn only_a_band_that_goes_by_what_stands_out_makes_it_late() {
     ]
     .concat();
     assert_eq!(late(&linear), stands + 4080);
+    // And how late goes with how finely it is found, which is nothing to
+    // a plugin with no such band.
+    let at = |which: f64| late(&[stood(), vec![(RESOLUTION, which)]].concat());
+    let (quick, fine) = (at(0.0), at(2.0));
+    assert_eq!(at(1.0), stands);
+    assert!((2000..2700).contains(&quick), "{quick} samples");
+    assert!((8500..9300).contains(&fine), "{fine} samples");
+    assert_eq!(late(&[(RESOLUTION, 2.0)]), late(&[]));
 }
 
 #[test]

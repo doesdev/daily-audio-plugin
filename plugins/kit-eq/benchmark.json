@@ -30,7 +30,7 @@
     },
     "precision": {
       "verdict": "under",
-      "note": "Every number is a kit value: typed, stepped, fine with Shift, and the dot and the number are the same setting. The curve drawn is the curve heard, which tests hold on both sides. A cut can be a wall, which says how long it rings, a tilt a straight line, which says how many dB an octave it is, a bell can be flat on top with sides of 12 to 48 dB an octave, and a 12 dB an octave shelf has a width of its own. A band that follows the level can turn only what stands out in it, about 100 ms late, with a Spread for how much of what is round it goes down with it. Under the leaders in that a pitch moves in whole Hz, slopes are in steps of 6 dB, and a band is numbered by pitch on the page and by its slot in a host."
+      "note": "Every number is a kit value: typed, stepped, fine with Shift, and the dot and the number are the same setting. The curve drawn is the curve heard, which tests hold on both sides. A cut can be a wall, which says how long it rings, a tilt a straight line, which says how many dB an octave it is, a bell can be flat on top with sides of 12 to 48 dB an octave, and a 12 dB an octave shelf has a width of its own. A band that follows the level can turn only what stands out in it, 50, 96 or 186 ms late by how finely it is asked to find it, with a Spread for how much of what is round it goes down with it. Under the leaders in that a pitch moves in whole Hz, slopes are in steps of 6 dB, and a band is numbered by pitch on the page and by its slot in a host."
     },
     "compare": {
       "verdict": "under",
