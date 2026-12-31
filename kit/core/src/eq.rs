@@ -1153,7 +1153,7 @@ pub const fn joined<const A: usize, const B: usize, const N: usize>(
 /// end of the list is what it was.
 pub const fn eq_phase(id: u32) -> Param {
     list(id, EQ_PHASE, "Phase", "Equaliser", &PHASES, 0)
-        .about("As filters there is no latency. Analog, the top is turned in time as well as in level as an analog equaliser would, 64 samples late. Linear, every pitch is equally late")
+        .about("As filters there is no latency, unless bands hear ahead. Analog, the top is turned in time as well as in level as an analog equaliser would, 64 samples late. Linear, every pitch is equally late")
 }
 
 /// How long the linear phase equaliser is, which is what it is late
@@ -1237,12 +1237,13 @@ pub const fn eq_resolution(id: u32) -> Param {
         .about("How finely bands that turn what stands out take the sound apart. Fine tells close notes apart and is later. Quick is sooner and catches short low notes")
 }
 
-/// How far ahead of the sound a linear band that follows the level
-/// hears.
+/// How far ahead of the sound a band that follows the level hears. In
+/// linear phase that is part of what it is late by, and as filters it is
+/// all of it (`kit_dsp::Eq::hearing_ahead`).
 pub const fn eq_ahead(id: u32) -> Param {
     list(id, EQ_AHEAD, "Hears ahead", "Equaliser", &AHEAD, 0)
         .short("They hear ahead by")
-        .about("How far ahead of the sound a linear band that follows the level listens, so its gain has moved by the time the sound arrives. No latency is added")
+        .about("How far ahead bands that follow the level listen, so they have moved by the time a hit is heard. As filters, the sound is later by as much")
 }
 
 /// The latency of an equaliser by its two settings, each as a list's

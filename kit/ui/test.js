@@ -2712,6 +2712,12 @@ test('the phase pill says how the equaliser runs and what it costs', (assert) =>
   // Where only the bands from a pitch up are linear.
   assert.is(eqPhaseSays(2, 85, false, 1, 500), 'Mixed, 85 ms')
   assert.is(eqPhaseSays(0, 85, false, 1, 500), 'As filters')
+  // By how far ahead a band hears, which linear phase has already.
+  const ahead = (how, stands) => eqPhaseSays(how, 85, stands, 1, 0, 20)
+  assert.is(ahead(0), 'As filters, 20 ms')
+  assert.is(ahead(1), 'Analog, 20 ms')
+  assert.is(ahead(2), 'Linear, 85 ms')
+  assert.is(ahead(0, true), 'As filters, 120 ms')
   assert.is(eqPhaseSays(1, 85, true), 'Analog, 101 ms')
   assert.is(eqPhaseSays(0, 85, true), 'As filters, 100 ms')
   assert.is(eqPhaseSays(2, 85, true), 'Linear, 185 ms')

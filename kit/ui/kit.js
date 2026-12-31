@@ -2674,12 +2674,14 @@ export const eqWallSays = (hz, linear) => {
 export const EQ_STANDS_MS = [50, 100, 190]
 // `how` is which of `EQ_PHASES`, the ways `kit::eq_phase` lists. With an
 // analog one's phase it is 64 samples late, which is a millisecond or so.
-// `from` is the pitch bands are linear from, where not every one is.
+// `from` is the pitch bands are linear from, where not every one is, and
+// `ahead` how far ahead of the sound a band that follows the level hears, in
+// ms, which is all that filters are late by.
 export const EQ_PHASES = ['As filters', 'Analog', 'Linear']
 const EQ_LINEAR = 2
 export const EQ_LINEAR_FROMS = [0, 250, 500, 1000, 2000, 4000, 8000]
-export const eqPhaseSays = (how, ms, stands, finely = 1, from = 0) => {
-  const own = [0, 1, ms][how]
+export const eqPhaseSays = (how, ms, stands, finely = 1, from = 0, ahead = 0) => {
+  const own = [ahead, ahead || 1, ms][how]
   const late = own + (stands ? EQ_STANDS_MS[finely] : 0)
   const is = how === EQ_LINEAR && from ? 'Mixed' : EQ_PHASES[how]
   const says = late < 1000 ? `${late} ms` : `${(late / 1000).toFixed(1)} s`
@@ -16313,9 +16315,13 @@ const eqPhase = (ui) => {
     h('span.kit-title', {}, handle.row.short),
     choice(handle, { ui }),
     h('p.kit-eq-note', {}, handle.row.about)))
+  // How far ahead a band that follows the level hears, and which can.
+  const hearers = Array.from({ length: ui.p.eq_ahead ? 24 : 0 }, (_, n) => n)
+    .filter((n) => ui.p[`eq${n + 1}_follows`])
+  const hearing = groups[rows.indexOf(ui.p.eq_ahead)]
   // What only linear phase uses is dimmed while the bands are filters.
   const linearOnly = [count, ...groups.filter((_, i) =>
-    [length, mixed, from, ui.p.eq_ahead].includes(rows[i]))].filter(Boolean)
+    [length, mixed, from].includes(rows[i]))].filter(Boolean)
   // One of the two is there, by whether every band is linear.
   const lengths = [length, mixed].map((handle) => groups[rows.indexOf(handle)])
   const longerPill = lengths[1]?.querySelector('.kit-option:last-child')
@@ -16363,8 +16369,15 @@ const eqPhase = (ui) => {
       const band = eqRead(ui, 'eq', n)
       return ui.p[`eq${n + 1}_on`].plain === 1 && band.stands
     })
+    // One that goes by what stands out hears for itself.
+    const hears = hearers.some((n) => {
+      const band = eqRead(ui, 'eq', n)
+      return band.on && band.follows && eqCanFollow(band) && !band.stands
+    })
+    const ahead = hears ? parseFloat(ui.p.eq_ahead.text) || 0 : 0
     said.textContent = eqPhaseSays(phase.plain, ms, stands,
-      ui.p.eq_resolution?.plain, eqFrom(ui))
+      ui.p.eq_resolution?.plain, eqFrom(ui), ahead)
+    if (hearing) hearing.dataset.off = String(!hears)
     if (finely) finely.dataset.off = String(!stands)
     linearOnly.forEach((group) => { group.dataset.off = String(!linear) })
     const following = linears.filter((n) =>
@@ -16377,6 +16390,8 @@ const eqPhase = (ui) => {
   rows.forEach((handle) => handle.on(show))
   linears.forEach((n) => ['on', 'follows', 'linear', 'hz'].forEach((field) =>
     ui.p[`eq${n}_${field}`].on(show)))
+  hearers.forEach((n) => ['on', 'follows', 'shape'].forEach((field) =>
+    eqSetting(ui, 'eq', n, field).on(show)))
   standing.forEach((n) => ['on', 'follows', 'stands', 'shape', 'straight',
     'flat', 'slope', 'steep', 'curve', 'gentle', 'unit'].forEach((field) =>
     eqSetting(ui, 'eq', n, field)?.on(show)))

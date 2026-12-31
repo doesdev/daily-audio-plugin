@@ -5891,14 +5891,21 @@ test('as filters the phase panel dims what only linear phase uses', async (asser
     await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'As filters' })
     // What a render gets, and what playing does, count either way.
     assert.deepEqual(await tab.evaluate(dimmed), ['Length', 'Linear from',
-      'Bands that follow the level', 'They hear ahead by', 'What stands out',
-      'Length of a render'])
-    // With an analog one's phase there is a little latency, and the same
-    // is dimmed.
+      'Bands that follow the level', 'What stands out', 'Length of a render'])
+    // With an analog one's phase it is as late as filters are, by how far
+    // ahead the one band that follows hears, and the same is dimmed.
     await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'Analog' })
-    assert.is(await text(tab, '.kit-eq-phase span'), 'Analog, 1 ms')
+    assert.is(await text(tab, '.kit-eq-phase span'), 'Analog, 10 ms')
     assert.is(await eqValue(tab, 'eq_phase'), 0.5)
-    assert.is((await tab.evaluate(dimmed)).length, 6)
+    assert.is((await tab.evaluate(dimmed)).length, 5)
+    await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'Nothing' })
+    assert.is(await text(tab, '.kit-eq-phase span'), 'Analog, 1 ms')
+    // With none that follows there is nothing to hear ahead for.
+    await STEPS.set(tab, ['eq_ahead', 3])
+    assert.is(await text(tab, '.kit-eq-phase span'), 'Analog, 20 ms')
+    await STEPS.set(tab, ['eq4_follows', 0])
+    assert.is(await text(tab, '.kit-eq-phase span'), 'Analog, 1 ms')
+    assert.true((await tab.evaluate(dimmed)).includes('They hear ahead by'))
     assert.deepEqual(await tab.evaluate(spills), [])
   })
 })
@@ -5933,7 +5940,8 @@ test('the phase pill says what linear phase costs and opens where it is chosen',
     await click(tab, { sel: '.kit-eq-panel .kit-option', text: '340 ms' })
     assert.is(await text(tab, '.kit-eq-phase span'), 'Linear, 340 ms')
     await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'As filters' })
-    assert.is(await text(tab, '.kit-eq-phase span'), 'As filters')
+    // By how far ahead the band that follows hears.
+    assert.is(await text(tab, '.kit-eq-phase span'), 'As filters, 10 ms')
     assert.is(await tab.evaluate(
       'document.querySelectorAll(".kit-eq-group")[1].dataset.off'), 'true',
     'with no linear phase its length is beside the point')
@@ -7850,7 +7858,7 @@ test('linear phase can be for the bands from a pitch up', async (assert) => {
       group.textContent.startsWith('Linear from')).dataset.off`)
     assert.is(await dim(), 'false')
     await STEPS.set(tab, ['eq_phase', 0])
-    assert.is(await said(), 'As filters')
+    assert.is(await said(), 'As filters, 10 ms')
     assert.is(await dim(), 'true')
   })
 })
@@ -8083,14 +8091,14 @@ test('a band can go by what stands out in it, and says how late', async (assert)
     assert.deepEqual(await tab.evaluate(crowded), [])
     // What it changes is not apart from the rest, to be heard alone.
     await STEPS.set(tab, ['eq_phase', 0])
-    assert.is(await text(tab, '.kit-eq-phase'), 'As filters, 100 ms')
+    assert.is(await text(tab, '.kit-eq-phase'), 'As filters, 110 ms')
     await click(tab, '.kit-eq-hear')
     assert.true(await tab.evaluate(
       'document.querySelector(".kit-eq-ways").hidden'))
     await click(tab, pill)
     assert.false(await tab.evaluate(
       'document.querySelector(".kit-eq-ways").hidden'))
-    assert.is(await text(tab, '.kit-eq-phase'), 'As filters')
+    assert.is(await text(tab, '.kit-eq-phase'), 'As filters, 10 ms')
     assert.is((await eqTitles(tab)).at(-1), 'Moves when')
   })
 })
