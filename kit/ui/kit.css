@@ -3677,6 +3677,115 @@ div.kit-others {
   color: var(--g-soft);
 }
 .kit-eq-grow:hover, .kit-eq-grow[aria-pressed='true'] { color: var(--g-ink); }
+/* How much there is of every band: a line in the glass's own margin, past
+   the picture's right edge, with the number over it and the magnet under. */
+.kit-eq-picture > .kit-eq-scale {
+  position: absolute;
+  left: 100%;
+  top: 0;
+  bottom: 0;
+  width: 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--g-soft);
+}
+.kit-eq-scale-said {
+  flex: none;
+  align-self: flex-end;
+  padding-right: 2px;
+  font-size: 10px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.kit-eq-scale[data-moved='true'] .kit-eq-scale-said { color: var(--g-ink); }
+.kit-eq-scale-said .kit-entry { width: 34px; font-size: 10px; }
+.kit-eq-scale-track {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 26px;
+  margin: 6px 0;
+  position: relative;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.kit-eq-scale-track > i { position: absolute; }
+.kit-eq-scale-line {
+  inset: 0 12px;
+  border-radius: 1px;
+  background: var(--g-track);
+}
+.kit-eq-scale-tick {
+  left: 10px;
+  right: 10px;
+  height: 1px;
+  bottom: calc(var(--at) * 100%);
+  background: var(--g-soft);
+  opacity: 0.5;
+}
+.kit-eq-scale-tick[data-main='true'] {
+  left: 7px;
+  right: 7px;
+  opacity: 1;
+}
+.kit-eq-scale[data-snaps='false'] .kit-eq-scale-tick[data-main='false'] {
+  display: none;
+}
+.kit-eq-scale-fill {
+  left: 12px;
+  right: 12px;
+  bottom: calc(min(var(--at), var(--rest)) * 100%);
+  height: calc(max(var(--at) - var(--rest), var(--rest) - var(--at)) * 100%);
+  background: var(--g-ink);
+}
+.kit-eq-scale-grip {
+  left: 4px;
+  width: 18px;
+  height: 8px;
+  margin-bottom: -4px;
+  bottom: calc(var(--at) * 100%);
+  border-radius: 4px;
+  background: var(--g-soft);
+}
+.kit-eq-scale:hover .kit-eq-scale-grip,
+.kit-eq-scale-track:focus-visible .kit-eq-scale-grip,
+.kit-eq-scale[data-moved='true'] .kit-eq-scale-grip { background: var(--g-ink); }
+.kit-eq-scale-near {
+  display: none;
+  position: absolute;
+  right: 26px;
+  top: 50%;
+  translate: 0 -50%;
+  padding: 0 11px;
+  border-radius: 12px;
+  background: var(--g-touch);
+  color: var(--glass);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 24px;
+  white-space: nowrap;
+}
+.kit-eq-scale[data-held] .kit-eq-scale-near { display: block; }
+.kit-eq-scale[data-held] .kit-eq-scale-grip,
+.kit-eq-scale[data-held] .kit-eq-scale-fill { background: var(--g-touch); }
+.kit-eq-scale-snap {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--g-soft);
+  opacity: 0.6;
+}
+.kit-eq-scale-snap[aria-pressed='true'] { color: var(--g-ink); opacity: 1; }
+.kit-eq-scale-snap:hover { color: var(--g-ink); opacity: 1; }
+.kit-eq-scale-snap .kit-icon { width: 14px; height: 14px; }
+
 /* What is done to the sound in the picture, as words on the glass with
    no ground of their own. Each takes a press a little past what is
    seen of it. */
@@ -3863,7 +3972,8 @@ div.kit-others {
 }
 
 .kit-eq-panel { flex-direction: row; gap: 18px; padding: 8px 14px; }
-/* What is done to the whole of an equaliser: two numbers and a switch. */
+/* What is done to all that comes out of an equaliser: a number and a
+   switch. */
 .kit-eq-whole {
   width: 248px;
   display: grid;

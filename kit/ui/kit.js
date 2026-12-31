@@ -985,6 +985,8 @@ export const PREFS = {
   // two: the middle and the sides, or the left and the right.
   parts: ['Together', 'Middle, sides', 'Left, right'],
   piano: ['Shown', 'Away'],
+  // Whether how much there is of every band goes by quarters.
+  snap: ['In quarters', 'Free'],
   // How close a limiter's picture is looked at (`limit.js`).
   zoom: ['1x', '2x', '4x'],
   // Which of the levels in it are drawn: both, one of them, or what
@@ -1011,6 +1013,7 @@ export const PREF_DEFAULTS = {
   lows: 'Quick',
   parts: 'Together',
   piano: 'Shown',
+  snap: 'In quarters',
   zoom: '1x',
   shown: 'In and out',
   taken: 'Shown',
@@ -4349,6 +4352,8 @@ export const ICONS = {
   copy: 'M7.5 7.5h8v8h-8zM4.5 12.5v-8h8',
   paste: 'M6 4.5h8v11H6zM8 4.5v-1.5h4v1.5M8.5 9h3M8.5 12h3',
   // A knob: what is done to the whole of something.
+  magnet: 'M4.5 4.5H8v5.4a2 2 0 0 0 4 0V4.5h3.5v5.4a5.5 5.5 0 0 1-11 0z' +
+    'M4.5 7.4H8M12 7.4h3.5',
   dial: 'M10 4.2a5.8 5.8 0 1 0 0 11.6a5.8 5.8 0 1 0 0-11.6M10 4.2v4.6',
   split: 'M3.5 10H8l4.5-4.5h4M8 10l4.5 4.5h4',
   over: 'M3.5 10h13M7 7l3-3.5L13 7M7 13l3 3.5 3-3.5',
@@ -14683,6 +14688,8 @@ export const equaliser = (ui, opts = {}) => {
     })
   }
 
+  if (set === 'eq') pic.append(eqScaler(ui) ?? '')
+
   // Whether a band is chosen that goes by the sidechain. Where a
   // plugin has equalisers round it, what it follows is its own affair.
   const listensToKey = () => {
@@ -16255,18 +16262,87 @@ const eqPhase = (ui) => {
   }))
 }
 
-// How much of the bands' gain there is and what is done to all that goes
-// out, where a plugin has the settings: one button, lit while any is not as
-// it starts, and a small panel. None of it is what is moved from band to
-// band, so it is a press away and says so when it does something.
+// How much there is of every band, on a handle just past the picture's right
+// edge and as tall as it: up for more of what is drawn, and under nought the
+// other way up. It goes by quarters, or freely with Shift, and always freely
+// where the magnet at its foot is off. The number over it is typed over, and
+// while it is moved it is beside the handle too.
+const SCALE_BY = 25
+const eqScaler = (ui) => {
+  const scale = ui.p.eq_scale
+  if (!scale) return null
+  const { lo, hi } = scale.row
+  const steps = hi - lo
+  const snaps = () => prefs.snap === PREFS.snap[0]
+  const handle = Object.create(scale, {
+    row: {
+      get: () => ({ ...scale.row, steps, coarse: snaps() ? SCALE_BY : 0 })
+    }
+  })
+  const [said, near] = [h('output.kit-eq-scale-said'), h('i.kit-eq-scale-near')]
+  const track = h('div.kit-eq-scale-track', {
+    tabindex: 0,
+    role: 'slider',
+    'aria-orientation': 'vertical',
+    'aria-label': scale.row.title,
+    'aria-valuemin': lo,
+    'aria-valuemax': hi
+  }, h('i.kit-eq-scale-line'),
+  Array.from({ length: steps / SCALE_BY + 1 }, (_, i) => h('i.kit-eq-scale-tick', {
+    style: `--at: ${i * SCALE_BY / steps}`,
+    'data-main': String([0, 100].includes(lo + i * SCALE_BY))
+  })), h('i.kit-eq-scale-fill'), h('i.kit-eq-scale-grip', {}, near))
+  const type = typeOver(said, handle, () => show())
+  said.addEventListener('dblclick', type)
+  const magnet = tipped(h('button.kit-eq-scale-snap', {
+    type: 'button',
+    'aria-label': 'Snap',
+    onclick: () => setPref('snap', PREFS.snap[snaps() ? 1 : 0])
+  }, icon('magnet')), () => ({
+    title: snaps() ? 'Snaps to quarters' : 'Moves freely',
+    text: snaps()
+      ? 'Shift for between them. Press to move freely.'
+      : 'Press to snap to quarters.'
+  }))
+  const el = shell(handle, 'eq-scale', { ui, type }, said, track, magnet)
+  const show = () => {
+    const text = `${Math.round(scale.plain)}%`
+    el.style.setProperty('--at', scale.value)
+    el.style.setProperty('--rest', scale.row.default)
+    el.dataset.moved = String(Math.abs(scale.value - scale.row.default) > 1e-6)
+    if (!said.dataset.editing) said.textContent = text
+    near.textContent = text
+    track.setAttribute('aria-valuenow', Math.round(scale.plain))
+    track.setAttribute('aria-valuetext', scale.text)
+  }
+  const showSnap = () => {
+    el.dataset.snaps = String(snaps())
+    magnet.setAttribute('aria-pressed', String(snaps()))
+  }
+  scale.on(show)
+  window.addEventListener('kit-prefs', showSnap)
+  show()
+  showSnap()
+  adjustable(track, handle, el, ui, { upright: true, type })
+  // It is over the picture's own element, which would take a press on it
+  // for one on a band.
+  ;['pointerdown', 'pointermove', 'dblclick', 'contextmenu', 'wheel']
+    .forEach((name) =>
+      el.addEventListener(name, (event) => event.stopPropagation()))
+  return el
+}
+
+// What is done to all that goes out, where a plugin has the settings: one
+// button, lit while any is not as it starts, and a small panel. None of it
+// is what is moved from band to band, so it is a press away and says so when
+// it does something.
 const eqWhole = (ui) => {
-  const [scale, pan, polarity] =
-    ['eq_scale', 'pan', 'polarity'].map((key) => ui.p[key])
-  const rows = [scale, pan, polarity].filter(Boolean)
+  const [pan, polarity] = ['pan', 'polarity'].map((key) => ui.p[key])
+  const rows = [pan, polarity].filter(Boolean)
   if (!rows.length) return null
   const panel = h('div.kit-pop.kit-eq-whole', {
     role: 'dialog', 'aria-label': 'All of it'
-  }, [scale && value(scale, { ui }), pan && value(pan, { ui, bipolar: true }),
+  }, [pan && value(pan, { ui, bipolar: true }),
     polarity && flag(polarity, { ui })].filter(Boolean))
   let close = null
   const button = roundButton('dial', 'All of it', () => {
@@ -16274,7 +16350,7 @@ const eqWhole = (ui) => {
     close = floated(panel, button, {
       under: true, closed: () => { close = null }
     })
-  }, 'Scales every band, and pans or inverts what goes out')
+  }, 'Pans or inverts what goes out')
   button.classList.add('kit-eq-all')
   button.setAttribute('aria-haspopup', 'dialog')
   button.setAttribute('aria-expanded', 'false')

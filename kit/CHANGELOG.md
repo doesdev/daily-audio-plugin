@@ -5,7 +5,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 ## 2026-12-31
 
 - **Linear phase and a Mix by band are a little cheaper to play:** 4 to 15% less for a whole equaliser with eight bands, most for the longest filters. Processors that do four sums at once do; the sound is the same to the last bit on those that do not.
-- **Every band's gain can be scaled at once:** `kit::eq_scale` is the setting, -100 to 200%, and `kit_dsp::EqBand::scaled` what a plugin does with it to each band before the rest. The page's curve goes by it, a dot stays under the hand, and the foot says what the band comes to.
+- **Every band's gain can be scaled at once:** `kit::eq_scale` is the setting, -100 to 200%, and `kit_dsp::EqBand::scaled` what a plugin does with it to each band before the rest. The page has a handle for it past the picture's right edge, which snaps to quarters unless Shift is held or its magnet is off (a choice of the page's, `snap`). The curve goes by it, a dot stays under the hand, and the foot says what the band comes to.
 - **A notch and a band pass can have sides of 12 to 48 dB an octave:** `kit_dsp::EqBand::flat_at`, by the setting that makes a bell flat, **Steep sides** on the page. As they were without it.
 - **A band can be split, doubled, inverted, copied and pasted** from a right-click on its dot, between any two plugins with the kit's equaliser.
 - **A curve can be drawn by hand,** in one stroke on the picture, and the bands that come to it are placed: `drawnBands` in `tone.js`. A stroke that ends off the bottom is a cut as steep as it was drawn. Every equaliser of the kit's has it.

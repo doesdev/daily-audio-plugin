@@ -123,6 +123,7 @@ test('preferences fall back to their defaults, one by one', (assert) => {
       parts: 'Together',
       lows: 'Quick',
       piano: 'Shown',
+      snap: 'In quarters',
       zoom: '1x',
       shown: 'In and out',
       taken: 'Shown',
@@ -1643,6 +1644,7 @@ test('settings are chosen in the drawer and kept for every editor', async (asser
         parts: 'Together',
         lows: 'Quick',
         piano: 'Shown',
+        snap: 'In quarters',
         zoom: '1x',
         shown: 'In and out',
         taken: 'Shown',
@@ -7465,7 +7467,6 @@ test('what is done to the whole is a press away and lights its button', async (a
   await onGallery('gained', [], async (tab) => {
     assert.is(await lit(tab), 'false')
     await click(tab, '.kit-eq-all')
-    assert.true(await has(tab, '.kit-eq-whole [data-key="eq_scale"]'))
     assert.true(await has(tab, '.kit-eq-whole [data-key="pan"]'))
     await click(tab, { sel: '.kit-eq-whole .kit-option', text: 'Invert' })
     assert.is(await eqValue(tab, 'polarity'), 1)
@@ -7519,6 +7520,54 @@ test('every band\'s gain can be scaled at once, and the picture goes by it', asy
     // With none there is nothing to drag it to but another pitch.
     await STEPS.set(tab, ['eq_scale', 0])
     assert.is(await drags(tab), 0)
+  })
+})
+
+test('a handle beside the picture scales every band, by quarters or freely', async (assert) => {
+  const track = '.kit-eq-scale-track'
+  const says = '.kit-eq-scale-said'
+  const plain = async (tab) =>
+    Math.round(300 * await eqValue(tab, 'eq_scale') - 100)
+  await onEq([], async (tab) => {
+    const tall = await tab.evaluate(
+      `document.querySelector('${track}').clientHeight`)
+    const there = await tab.evaluate(`(() => {
+      const [a, b] = ['${track}', '${EQ_GLASS} canvas'].map((sel) =>
+        document.querySelector(sel).getBoundingClientRect())
+      return a.left >= b.right && a.height > 0.7 * b.height
+    })()`)
+    assert.true(there)
+    assert.is(await text(tab, says), '100%')
+    const gain = await eqValue(tab, 'eq1_gain')
+    const hz = await eqValue(tab, 'eq1_hz')
+    // Near a quarter is that quarter.
+    await STEPS.drag(tab, [track, -tall * 57 / 300])
+    assert.is(await plain(tab), 50)
+    assert.is(await text(tab, says), '50%')
+    // An arrow key is a quarter, and with Shift a hundredth or so.
+    await STEPS.focus(tab, [track])
+    await STEPS.key(tab, ['ArrowUp'])
+    assert.is(await plain(tab), 75)
+    await STEPS.key(tab, ['ArrowUp', { shift: true }])
+    const fine = await plain(tab)
+    assert.true(fine > 75 && fine < 80, `${fine}`)
+    // The magnet off, it goes where it is put, and that is kept.
+    await STEPS.dblclick(tab, [track])
+    assert.is(await plain(tab), 100)
+    await click(tab, '.kit-eq-scale-snap')
+    assert.is(await attr(tab, '.kit-eq-scale-snap', 'aria-pressed'), 'false')
+    await STEPS.drag(tab, [track, -tall * 57 / 300])
+    assert.true(Math.abs(await plain(tab) - 43) < 3, `${await plain(tab)}`)
+    await click(tab, '.kit-eq-scale-snap')
+    assert.is(await attr(tab, '.kit-eq-scale-snap', 'aria-pressed'), 'true')
+    // Typed, it is whatever is said.
+    await STEPS.dblclick(tab, [says])
+    await STEPS.type(tab, ['-33', 'Enter'])
+    assert.is(await plain(tab), -33)
+    // No band is moved or made by any of it.
+    assert.is(await eqValue(tab, 'eq1_gain'), gain)
+    assert.is(await eqValue(tab, 'eq1_hz'), hz)
+    assert.deepEqual(await tab.evaluate(spills), [])
   })
 })
 
