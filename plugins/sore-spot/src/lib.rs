@@ -15,8 +15,8 @@ pub use side::{Desk, PICTURE_BYTES, picture_json, write_picture};
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, Side, meter, quality, range};
 use kit_dsp::{
-    BandRide, Delay, Filters, Follow, Match, Need, OF_MIDDLE, Oversampled, PLAYING_TURNS,
-    RENDERING_TURNS, RideShape, Smooth, Tube, TubeShape, pole,
+    BandRide, Delay, Filters, Follow, LevelPair, Match, Need, OF_MIDDLE, Oversampled,
+    PLAYING_TURNS, RENDERING_TURNS, RideShape, Smooth, Tube, TubeShape, pole,
 };
 pub use kit_dsp::{Ear, RUB_BANDS, WORST, band_of, roughness_by_band};
 
@@ -117,8 +117,7 @@ pub struct SoreSpot {
     waiting: [Delay; 2],
     ups: [Delay; RUB_BANDS],
     matcher: Match,
-    gain_in: Smooth,
-    output: Smooth,
+    levels: LevelPair,
     mix: Smooth,
     smooth: Smooth,
     rough: Smooth,
@@ -173,8 +172,7 @@ fn fresh(rate: f32, rendering: bool, soon: bool, played: bool) -> SoreSpot {
         waiting: std::array::from_fn(|_| Delay::new(bent + 1)),
         ups: std::array::from_fn(|_| Delay::new(bent + 1)),
         matcher: Match::new(rate),
-        gain_in: Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate),
-        output: Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate),
+        levels: LevelPair::new(EASE_MS, rate, 0),
         mix: Smooth::new(at(MIX) / 100.0, EASE_MS, rate),
         smooth: Smooth::new(at(SMOOTH), EASE_MS, rate),
         rough: Smooth::new(at(ROUGH), EASE_MS, rate),
@@ -328,9 +326,11 @@ impl Plugin for SoreSpot {
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         *self = fresh(rate, self.rendering, self.soon, self.played);
+        self.levels = LevelPair::new(EASE_MS, rate, self.latency() as usize);
     }
 
     fn reset(&mut self) {
+        self.levels.reset();
         self.valves.iter_mut().for_each(|v| v.reset(Tube::reset));
         self.held.iter_mut().for_each(Delay::reset);
         self.waiting.iter_mut().for_each(Delay::reset);
@@ -343,8 +343,8 @@ impl Plugin for SoreSpot {
     }
 
     fn process(&mut self, block: &mut Block) {
-        let gain_in = db_to_gain(block.value(GAIN_IN));
-        let output = db_to_gain(block.value(OUTPUT));
+        let gain_in = block.value(GAIN_IN);
+        let output = block.value(OUTPUT);
         let mix = block.value(MIX) / 100.0;
         let matching = block.choice(MATCH) == 1;
         let keyed = block.on(KEY);
@@ -398,7 +398,7 @@ impl Plugin for SoreSpot {
             heard = heard.max(peak(block.input(ch)));
         }
         for i in 0..block.frames() {
-            let (gain_in, output) = (self.gain_in.next(gain_in), self.output.next(output));
+            let (gain_in, output) = self.levels.next(gain_in, output);
             let (smooth, rough) = (self.smooth.next(smooth), self.rough.next(rough));
             let mix = self.mix.next(mix);
             let ins = [sample(block, 0, i), sample(block, 1, i)];

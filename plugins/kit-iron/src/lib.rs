@@ -5,10 +5,10 @@
 //! are the kit's, and what its glass shows is its core's curve with
 //! the sound on it.
 
-use kit::level::{db_to_gain, peak, to_fraction};
+use kit::level::{peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality};
 use kit_dsp::{
-    BandMix, Bands, Delay, Filters, IronShape, Match, Need, Oversampled, Smooth, Transformer,
+    BandMix, Bands, Delay, Filters, IronShape, LevelPair, Match, Need, Oversampled, Transformer,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -61,8 +61,7 @@ pub struct KitIron {
     bands: Bands,
     band_start: BandMix,
     matcher: Match,
-    gain_in: Smooth,
-    output: Smooth,
+    levels: LevelPair,
     fill: f32,
 }
 
@@ -158,8 +157,7 @@ impl Plugin for KitIron {
             bands: Bands::new(rate, 0),
             band_start: BandMix::plain(1.0),
             matcher: Match::new(rate),
-            gain_in: Smooth::new(1.0, EASE_MS, rate),
-            output: Smooth::new(1.0, EASE_MS, rate),
+            levels: LevelPair::new(EASE_MS, rate, 0),
             fill: 0.0,
         }
     }
@@ -189,7 +187,6 @@ impl Plugin for KitIron {
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
-        let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
         self.cores = std::array::from_fn(|_| {
             Oversampled::new(
@@ -204,12 +201,12 @@ impl Plugin for KitIron {
         self.bands = Bands::new(rate, self.band_start.latency_ms());
         self.bands.start(self.band_start);
         self.matcher = Match::new(rate);
-        self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
-        self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.fill = 0.0;
+        self.levels = LevelPair::new(EASE_MS, rate, self.latency() as usize);
     }
 
     fn reset(&mut self) {
+        self.levels.reset();
         self.needs.iter_mut().for_each(Need::reset);
         self.cores
             .iter_mut()
@@ -222,8 +219,8 @@ impl Plugin for KitIron {
     fn process(&mut self, block: &mut Block) {
         self.bands
             .tend(BandMix::read(|i| block.value(i), MIX, BANDS));
-        let gain_in = db_to_gain(block.value(GAIN_IN));
-        let output = db_to_gain(block.value(OUTPUT));
+        let gain_in = block.value(GAIN_IN);
+        let output = block.value(OUTPUT);
         let matching = block.choice(MATCH) == 1;
         // The core is shaped once a block: these are set and left,
         // not ridden.
@@ -254,7 +251,7 @@ impl Plugin for KitIron {
         let mut furthest = 0.0f32;
         let sides = block.outputs().min(2);
         for i in 0..block.frames() {
-            let (gain_in, output) = (self.gain_in.next(gain_in), self.output.next(output));
+            let (gain_in, output) = self.levels.next(gain_in, output);
             let (mut came, mut made) = (0.0, 0.0);
             let mut outs = [0.0f32; 2];
             for (ch, out) in outs.iter_mut().enumerate().take(sides) {

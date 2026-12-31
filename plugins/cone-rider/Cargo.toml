@@ -1,6 +1,6 @@
 [package]
 name = "cone-rider"
-version = "0.8.4"
+version = "0.8.5"
 description = "The sides ride a speaker cone the middle's bass moves"
 edition.workspace = true
 license.workspace = true

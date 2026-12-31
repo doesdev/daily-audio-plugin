@@ -11,9 +11,9 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Filters, Follow, Match, Need, OF_MIDDLE, Oversampled, PLAYING_TURNS,
-    RENDERING_TURNS, REST_HELD, REST_KEEP, REST_MOVING, Smooth, StillPitch, Tube, TubeShape,
-    tube_curve,
+    BandMix, Bands, Delay, Filters, Follow, LevelPair, Match, Need, OF_MIDDLE, Oversampled,
+    PLAYING_TURNS, RENDERING_TURNS, REST_HELD, REST_KEEP, REST_MOVING, Smooth, StillPitch, Tube,
+    TubeShape, tube_curve,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -181,8 +181,7 @@ pub struct Stillglow {
     bands: Bands,
     band_start: BandMix,
     matcher: Match,
-    gain_in: Smooth,
-    output: Smooth,
+    levels: LevelPair,
     moving: Smooth,
     held: Smooth,
     lean: Smooth,
@@ -325,8 +324,7 @@ impl Plugin for Stillglow {
             bands: Bands::new(rate, 0),
             band_start: BandMix::plain(1.0),
             matcher: Match::new(rate),
-            gain_in: Smooth::new(1.0, EASE_MS, rate),
-            output: Smooth::new(1.0, EASE_MS, rate),
+            levels: LevelPair::new(EASE_MS, rate, 0),
             moving: Smooth::new(0.0, EASE_MS, rate),
             held: Smooth::new(12.0, EASE_MS, rate),
             lean: Smooth::new(50.0, EASE_MS, rate),
@@ -376,16 +374,16 @@ impl Plugin for Stillglow {
         self.bands = Bands::new(rate, self.band_start.latency_ms());
         self.bands.start(self.band_start);
         self.matcher = Match::new(rate);
-        self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
-        self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.moving = Smooth::new(at(MOVING), EASE_MS, rate);
         self.held = Smooth::new(at(HELD), EASE_MS, rate);
         self.lean = Smooth::new(at(LEAN), EASE_MS, rate);
         self.follow = Follow::new(rate);
         self.still = StillPitch::new(rate, LOWEST_HZ, HIGHEST_HZ);
+        self.levels = LevelPair::new(EASE_MS, rate, self.latency() as usize);
     }
 
     fn reset(&mut self) {
+        self.levels.reset();
         self.needs.iter_mut().for_each(Need::reset);
         self.valves.iter_mut().for_each(|v| v.reset(Tube::reset));
         self.waiting.iter_mut().for_each(Delay::reset);
@@ -398,8 +396,8 @@ impl Plugin for Stillglow {
     fn process(&mut self, block: &mut Block) {
         self.bands
             .tend(BandMix::read(|i| block.value(i), MIX, BANDS));
-        let gain_in = db_to_gain(block.value(GAIN_IN));
-        let output = db_to_gain(block.value(OUTPUT));
+        let gain_in = block.value(GAIN_IN);
+        let output = block.value(OUTPUT);
         let matching = block.choice(MATCH) == 1;
         let keyed = block.on(KEY);
         let hearing = block.on(KEY_HEAR);
@@ -451,7 +449,7 @@ impl Plugin for Stillglow {
             heard = heard.max(peak(block.input(ch)));
         }
         for i in 0..block.frames() {
-            let (gain_in, output) = (self.gain_in.next(gain_in), self.output.next(output));
+            let (gain_in, output) = self.levels.next(gain_in, output);
             let (moving, held, lean) = (
                 self.moving.next(moving),
                 self.held.next(held),

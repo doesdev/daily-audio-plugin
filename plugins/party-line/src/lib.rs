@@ -15,7 +15,7 @@ pub mod values;
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range, toggle};
-use kit_dsp::{CoilShape, Delay, Filters, IronShape, Match, Need, Oversampled, Smooth};
+use kit_dsp::{CoilShape, Delay, Filters, IronShape, LevelPair, Match, Need, Oversampled, Smooth};
 use strip::Strip;
 use values::PITCHES;
 
@@ -114,12 +114,13 @@ pub struct PartyLine {
     needs: [Need; 2],
     // The sound as it came, waiting as long as the oversampler is late.
     waiting: [Delay; 2],
+    // How hard it was pushed, for as long as that takes to come out.
+    pushes: Delay,
     matcher: Match,
-    gain_in: Smooth,
+    levels: LevelPair,
     pad: Smooth,
     mic: Smooth,
     mix: Smooth,
-    output: Smooth,
     // Each band as it now stands: its gain, and which pitch. None until
     // it has been told.
     hands: [Option<(f32, usize)>; BANDS],
@@ -238,12 +239,12 @@ impl Plugin for PartyLine {
             strips: std::array::from_fn(|_| Oversampled::new(rate, false, Strip::new(rate))),
             needs: [Need::new(rate); 2],
             waiting: std::array::from_fn(|_| Delay::new(1)),
+            pushes: Delay::new(1),
             matcher: Match::new(rate),
-            gain_in: Smooth::new(1.0, EASE_MS, rate),
+            levels: LevelPair::new(EASE_MS, rate, 0),
             pad: Smooth::new(1.0, EASE_MS, rate),
             mic: Smooth::new(0.0, EASE_MS, rate),
             mix: Smooth::new(1.0, EASE_MS, rate),
-            output: Smooth::new(1.0, EASE_MS, rate),
             hands: [None; BANDS],
             held: [0.0; 6],
         }
@@ -282,31 +283,36 @@ impl Plugin for PartyLine {
         let late = self.strips[0].delay();
         self.waiting = std::array::from_fn(|_| Delay::new(late + 1));
         self.matcher = Match::new(rate);
-        self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
+        // Input is put on inside the oversampler, once the sound is up
+        // at its rate, so it is only as late as the way back down.
+        let down = self.strips[0].delay_of_made();
+        self.levels = LevelPair::new(EASE_MS, rate, down);
+        self.pushes = Delay::new(down + 1);
         self.pad = Smooth::new(1.0, EASE_MS, rate);
         self.mic = Smooth::new(0.0, EASE_MS, rate);
         self.mix = Smooth::new(at(MIX) / 100.0, EASE_MS, rate);
-        self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.hands = [None; BANDS];
         self.held = [0.0; 6];
     }
 
     fn reset(&mut self) {
+        self.levels.reset();
         self.needs.iter_mut().for_each(Need::reset);
         self.strips.iter_mut().for_each(|s| s.reset(Strip::reset));
         self.waiting.iter_mut().for_each(Delay::reset);
+        self.pushes.reset();
         self.held = [0.0; 6];
     }
 
     fn process(&mut self, block: &mut Block) {
-        let gain_in = db_to_gain(block.value(GAIN_IN));
+        let gain_in = block.value(GAIN_IN);
         let mic = block.choice(SOURCE) as f32;
         let pad = match block.on(PAD) {
             true => db_to_gain(values::PAD.is as f32),
             false => 1.0,
         };
         let mix = block.value(MIX) / 100.0;
-        let output = db_to_gain(block.value(OUTPUT));
+        let output = block.value(OUTPUT);
         let matching = block.choice(MATCH) == 1;
         let quality = quality(
             block.choice(OVERSAMPLING),
@@ -337,6 +343,7 @@ impl Plugin for PartyLine {
         });
         let least = (self.rate < PLAIN_ENOUGH) as usize;
         let late = self.strips[0].delay();
+        let down = self.strips[0].delay_of_made() as f32;
 
         let mut heard = 0.0f32;
         for ch in 0..block.inputs() {
@@ -354,10 +361,11 @@ impl Plugin for PartyLine {
                     strip.each(|s| s.turn(n, arm));
                 }
             }
-            let (gain_in, pad) = (self.gain_in.next(gain_in), self.pad.next(pad));
-            let (mic, output) = (self.mic.next(mic), self.output.next(output));
+            let (gain_in, output) = self.levels.next(gain_in, output);
+            let (mic, pad) = (self.mic.next(mic), self.pad.next(pad));
             let mix = self.mix.next(mix);
-            let pushed = gain_in * pad;
+            self.pushes.write(gain_in * pad);
+            let pushed = self.pushes.read(down + 1.0);
             let (mut came, mut made) = (0.0, 0.0);
             let mut outs = [0.0f32; 2];
             for (ch, out) in outs.iter_mut().enumerate().take(sides) {

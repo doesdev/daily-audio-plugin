@@ -1,5 +1,9 @@
 # Tickler: what changed
 
+## 0.5.4 (2026-12-30)
+
+- Fixed: with Input up and Output down by as much, or the other way about, the first moments of a song or a render were too loud, by 19 dB at the worst, and so was the moment a preset moved them both. It is now as loud from the first sample as it is once settled, and stays so as the two move.
+
 ## 0.5.3 (2026-12-29)
 
 - Fixed: stopped and played again from the same place, it could sound a little different from the first time, for the first moments. It is now the same each time.

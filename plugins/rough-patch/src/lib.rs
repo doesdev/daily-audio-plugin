@@ -14,8 +14,8 @@ pub use side::{Desk, PICTURE_BYTES, picture_json, write_picture};
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, Side, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Filters, Follow, Match, Need, OF_MIDDLE, Oversampled, PLAYING_TURNS,
-    RENDERING_TURNS, Smooth, Tube, TubeShape, pole,
+    BandMix, Bands, Delay, Filters, Follow, LevelPair, Match, Need, OF_MIDDLE, Oversampled,
+    PLAYING_TURNS, RENDERING_TURNS, Smooth, Tube, TubeShape, pole,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -111,8 +111,7 @@ pub struct RoughPatch {
     bands: Bands,
     band_start: BandMix,
     matcher: Match,
-    gain_in: Smooth,
-    output: Smooth,
+    levels: LevelPair,
     smooth: Smooth,
     rough: Smooth,
     follow: Follow,
@@ -150,8 +149,7 @@ fn fresh(rate: f32, rendering: bool, soon: bool, played: bool) -> RoughPatch {
         bands: Bands::new(rate, 0),
         band_start: BandMix::plain(1.0),
         matcher: Match::new(rate),
-        gain_in: Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate),
-        output: Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate),
+        levels: LevelPair::new(EASE_MS, rate, 0),
         smooth: Smooth::new(at(SMOOTH), EASE_MS, rate),
         rough: Smooth::new(at(ROUGH), EASE_MS, rate),
         follow: Follow::new(rate),
@@ -302,9 +300,13 @@ impl Plugin for RoughPatch {
         self.band_start = start;
         self.bands = Bands::new(rate, start.latency_ms());
         self.bands.start(start);
+        // Input is put on the sound once it has waited for the ear.
+        let late = self.valves[0].delay() + self.bands.delay();
+        self.levels = LevelPair::new(EASE_MS, rate, late);
     }
 
     fn reset(&mut self) {
+        self.levels.reset();
         self.valves.iter_mut().for_each(|v| v.reset(Tube::reset));
         self.held.iter_mut().for_each(Delay::reset);
         self.waiting.iter_mut().for_each(Delay::reset);
@@ -319,8 +321,8 @@ impl Plugin for RoughPatch {
     fn process(&mut self, block: &mut Block) {
         self.bands
             .tend(BandMix::read(|i| block.value(i), MIX, BANDS));
-        let gain_in = db_to_gain(block.value(GAIN_IN));
-        let output = db_to_gain(block.value(OUTPUT));
+        let gain_in = block.value(GAIN_IN);
+        let output = block.value(OUTPUT);
         let matching = block.choice(MATCH) == 1;
         let keyed = block.on(KEY);
         let hearing = block.on(KEY_HEAR);
@@ -369,7 +371,7 @@ impl Plugin for RoughPatch {
             heard = heard.max(peak(block.input(ch)));
         }
         for i in 0..block.frames() {
-            let (gain_in, output) = (self.gain_in.next(gain_in), self.output.next(output));
+            let (gain_in, output) = self.levels.next(gain_in, output);
             let (smooth, rough) = (self.smooth.next(smooth), self.rough.next(rough));
             let ins = [sample(block, 0, i), sample(block, 1, i)];
             // What is read is this sound, or with the sidechain on the

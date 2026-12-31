@@ -25,9 +25,9 @@ pub mod turns;
 pub mod windows;
 pub mod worn;
 
-use kit::level::{db_to_gain, peak, to_fraction};
+use kit::level::{peak, to_fraction};
 use kit::{Asset, Block, Common, Info, Param, Plugin, Role, Side, meter, range};
-use kit_dsp::{BandMix, Bands, Match, Smooth};
+use kit_dsp::{BandMix, Bands, LevelPair, Match};
 use layout::HANDS;
 use side::Shared;
 use stage::{Song, Stage};
@@ -67,11 +67,13 @@ pub struct KitChain {
     pushed: Vec<([f32; 2], f32)>,
     dry: Vec<([f32; 2], f32)>,
     at: usize,
-    gain_in: Smooth,
+    levels: LevelPair,
+    // The output level for each sample of the block, worked out with
+    // the input's before the chain plays.
+    outs: Vec<f32>,
     bands: Bands,
     band_start: BandMix,
     matcher: Match,
-    output: Smooth,
 }
 
 const fn hand(id: u32, key: &'static str, title: &'static str) -> Param {
@@ -187,11 +189,11 @@ impl Plugin for KitChain {
             pushed: Vec::new(),
             dry: Vec::new(),
             at: 0,
-            gain_in: Smooth::new(1.0, EASE_MS, rate),
+            levels: LevelPair::new(EASE_MS, rate, 0),
+            outs: Vec::new(),
             bands: Bands::new(rate, 0),
             band_start: BandMix::plain(1.0),
             matcher: Match::new(rate),
-            output: Smooth::new(1.0, EASE_MS, rate),
         }
     }
 
@@ -237,11 +239,11 @@ impl Plugin for KitChain {
         self.at = 0;
         self.sound = std::array::from_fn(|_| vec![0.0; block]);
         self.key = std::array::from_fn(|_| vec![0.0; block]);
-        self.gain_in = Smooth::new(1.0, EASE_MS, rate);
         self.bands = Bands::new(rate, self.band_start.latency_ms());
         self.bands.start(self.band_start);
         self.matcher = Match::new(rate);
-        self.output = Smooth::new(1.0, EASE_MS, rate);
+        self.levels = LevelPair::new(EASE_MS, rate, self.latency() as usize);
+        self.outs = vec![1.0; block];
     }
 
     fn latency(&self) -> u32 {
@@ -253,6 +255,7 @@ impl Plugin for KitChain {
     }
 
     fn reset(&mut self) {
+        self.levels.reset();
         self.bands.reset();
         self.dry.fill(([0.0; 2], 1.0));
         if let Some(stage) = &mut self.stage {
@@ -263,8 +266,8 @@ impl Plugin for KitChain {
     fn process(&mut self, block: &mut Block) {
         let n = block.frames();
         let sides = block.outputs().min(2);
-        let gain_in = db_to_gain(block.value(GAIN_IN));
-        let output = db_to_gain(block.value(OUTPUT));
+        let gain_in = block.value(GAIN_IN);
+        let output = block.value(OUTPUT);
         let matching = block.choice(MATCH) == 1;
         self.bands
             .tend(BandMix::read(|i| block.value(i), MIX, BANDS));
@@ -284,7 +287,8 @@ impl Plugin for KitChain {
         // with the chain is what went into it.
         let [l, r] = self.sound.each_mut().map(|sound| &mut sound[..n]);
         for i in 0..n {
-            let gain = self.gain_in.next(gain_in);
+            let (gain, out) = self.levels.next(gain_in, output);
+            self.outs[i] = out;
             (l[i], r[i]) = (l[i] * gain, r[i] * gain);
             self.pushed[i] = ([l[i], r[i]], gain);
         }
@@ -315,7 +319,7 @@ impl Plugin for KitChain {
             let came = self.bands.wait(0, came);
             let made = self.matcher.made(0, mixed[0]) + self.matcher.made(1, mixed[1]);
             let gain = self.matcher.next(came, made, matching);
-            let gain = gain * self.output.next(output);
+            let gain = gain * self.outs[i];
             for (ch, mixed) in mixed.iter().enumerate().take(sides) {
                 block.output(ch)[i] = mixed * gain;
             }

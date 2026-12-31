@@ -12,9 +12,11 @@
 
 pub mod values;
 
-use kit::level::{db_to_gain, peak, to_fraction};
+use kit::level::{peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
-use kit_dsp::{Bend, Circuit, Coupling, Delay, Filters, Match, Need, Oversampled, Reach, Smooth};
+use kit_dsp::{
+    Bend, Circuit, Coupling, Delay, Filters, LevelPair, Match, Need, Oversampled, Reach, Smooth,
+};
 use values::{CORES, FULL_SCALE_VOLTS, HIGH_HZ, LOW_HZ, Slides};
 
 // Indexes into PARAMS, for `Block`.
@@ -124,13 +126,12 @@ pub struct SlideRule {
     needs: [Need; 2],
     // The sound as it came, waiting as long as the oversampler is late.
     waiting: [Delay; 2],
+    // How hard it was pushed, for as long as that takes to come out.
+    pushes: Delay,
     matcher: Match,
-    // The levels move in decibels, so that one turned up as far as the
-    // other is turned down leaves the sound as loud all the way.
-    gain_in: Smooth,
+    levels: LevelPair,
     mix: Smooth,
-    output: Smooth,
-    // Nothing has been played yet, so there is nothing to ease from.
+    // Nothing has been played yet, so the Mix has nothing to ease from.
     fresh: bool,
     // None until they have been told.
     hands: Option<Hands>,
@@ -280,10 +281,10 @@ impl Plugin for SlideRule {
             }),
             needs: [Need::new(rate); 2],
             waiting: std::array::from_fn(|_| Delay::new(1)),
+            pushes: Delay::new(1),
             matcher: Match::new(rate),
-            gain_in: Smooth::new(0.0, EASE_MS, rate),
+            levels: LevelPair::new(EASE_MS, rate, 0),
             mix: Smooth::new(1.0, EASE_MS, rate),
-            output: Smooth::new(0.0, EASE_MS, rate),
             fresh: true,
             hands: None,
             until: 0,
@@ -323,9 +324,9 @@ impl Plugin for SlideRule {
         let late = self.boards[0].delay();
         self.waiting = std::array::from_fn(|_| Delay::new(late + 1));
         self.matcher = Match::new(rate);
-        for eased in [&mut self.gain_in, &mut self.mix, &mut self.output] {
-            *eased = Smooth::new(0.0, EASE_MS, rate);
-        }
+        self.levels = LevelPair::new(EASE_MS, rate, late);
+        self.pushes = Delay::new(late + 1);
+        self.mix = Smooth::new(0.0, EASE_MS, rate);
         self.fresh = true;
         (self.hands, self.until) = (None, 0);
         self.held = [0.0; 3];
@@ -335,6 +336,9 @@ impl Plugin for SlideRule {
         self.needs.iter_mut().for_each(Need::reset);
         self.boards.iter_mut().for_each(|b| b.reset(Board::reset));
         self.waiting.iter_mut().for_each(Delay::reset);
+        self.pushes.reset();
+        self.levels.reset();
+        self.fresh = true;
         self.held = [0.0; 3];
     }
 
@@ -343,9 +347,7 @@ impl Plugin for SlideRule {
         let mix = block.value(MIX) / 100.0;
         let output = block.value(OUTPUT);
         if std::mem::take(&mut self.fresh) {
-            self.gain_in.snap(gain_in);
             self.mix.snap(mix);
-            self.output.snap(output);
         }
         let matching = block.choice(MATCH) == 1;
         let quality = quality(
@@ -378,8 +380,9 @@ impl Plugin for SlideRule {
                 self.until = WIRES;
             }
             self.until -= 1;
-            let gain_in = db_to_gain(self.gain_in.next(gain_in));
-            let output = db_to_gain(self.output.next(output));
+            let (gain_in, output) = self.levels.next(gain_in, output);
+            self.pushes.write(gain_in);
+            let pushed = self.pushes.read(late as f32 + 1.0);
             let mix = self.mix.next(mix);
             let (mut came, mut made) = (0.0, 0.0);
             let mut outs = [0.0f32; 2];
@@ -406,7 +409,7 @@ impl Plugin for SlideRule {
                 let waiting = &mut self.waiting[ch];
                 waiting.write(x);
                 let dry = waiting.read(late as f32 + 1.0);
-                *out = dry * gain_in + (bent - dry * gain_in) * mix;
+                *out = dry * pushed + (bent - dry * pushed) * mix;
                 came += self.matcher.came(ch, dry);
                 made += self.matcher.made(ch, *out);
             }

@@ -16,11 +16,11 @@
 //! The loop bends, so it runs through the kit's oversampler; the
 //! track is mixed with it as late as the oversampler is.
 
-use kit::level::{db_to_gain, peak, to_fraction};
+use kit::level::{peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    Delay, Filters, Match, Need, Oversampled, PLAYING_TURNS, RENDERING_TURNS, Smooth, Svf,
-    TubeShape, ValveLoop, quench_at, tank_q,
+    Delay, Filters, LevelPair, Match, Need, Oversampled, PLAYING_TURNS, RENDERING_TURNS, Smooth,
+    Svf, TubeShape, ValveLoop, quench_at, tank_q,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -154,9 +154,8 @@ pub struct Tickler {
     // What of the sound is at the tank's pitch, for the meter alone.
     ears: [Svf; 2],
     matcher: Match,
-    gain_in: Smooth,
+    levels: LevelPair,
     mix: Smooth,
-    output: Smooth,
     // How hard the valve is run now, 0 to 1, and how long nothing has
     // come in, in samples.
     power: f32,
@@ -310,9 +309,8 @@ impl Plugin for Tickler {
             waiting: std::array::from_fn(|_| Delay::new(1)),
             ears: [Svf::new(48_000.0); 2],
             matcher: Match::new(48_000.0),
-            gain_in: Smooth::new(1.0, EASE_MS, 48_000.0),
+            levels: LevelPair::new(EASE_MS, 48_000.0, 0),
             mix: Smooth::new(0.5, EASE_MS, 48_000.0),
-            output: Smooth::new(1.0, EASE_MS, 48_000.0),
             power: 0.0,
             idle: 0.0,
             turn: 0.0,
@@ -355,13 +353,12 @@ impl Plugin for Tickler {
         self.waiting = std::array::from_fn(|_| Delay::new(late + 1));
         self.ears = [Svf::new(rate); 2];
         self.matcher = Match::new(rate);
-        self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.mix = Smooth::new(at(MIX) / 100.0, EASE_MS, rate);
-        self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.power = 0.0;
         self.idle = 0.0;
         self.turn = 0.0;
         self.clocked = Smooth::new(0.0, EASE_MS, rate);
+        self.levels = LevelPair::new(EASE_MS, rate, self.latency() as usize);
     }
 
     // The oversampler is late by the same at every rate.
@@ -370,6 +367,7 @@ impl Plugin for Tickler {
     }
 
     fn reset(&mut self) {
+        self.levels.reset();
         self.sides
             .iter_mut()
             .for_each(|s| s.reset(ValveLoop::restart));
@@ -388,9 +386,9 @@ impl Plugin for Tickler {
 
     fn process(&mut self, block: &mut Block) {
         let rate = self.rate;
-        let gain_in = db_to_gain(block.value(GAIN_IN));
+        let gain_in = block.value(GAIN_IN);
         let mix = block.value(MIX) / 100.0;
-        let output = db_to_gain(block.value(OUTPUT));
+        let output = block.value(OUTPUT);
         let matching = block.choice(MATCH) == 1;
         let quality = quality(
             block.choice(OVERSAMPLING),
@@ -453,7 +451,7 @@ impl Plugin for Tickler {
         let sides = block.outputs().min(2);
         let ins = block.inputs().max(1);
         for i in 0..block.frames() {
-            let (gain_in, output) = (self.gain_in.next(gain_in), self.output.next(output));
+            let (gain_in, output) = self.levels.next(gain_in, output);
             let mix = self.mix.next(mix);
             let came: [f32; 2] = std::array::from_fn(|ch| {
                 block.input(ch.min(ins - 1)).get(i).copied().unwrap_or(0.0)
