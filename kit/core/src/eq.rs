@@ -266,6 +266,10 @@ const OVER_UNDER: [&str; 2] = ["Over", "Under"];
 /// late by, and what `eq_length` chooses between.
 pub const EQ_LENGTHS_MS: [u32; 5] = [40, 85, 170, 340, 680];
 const LENGTHS: [&str; 5] = ["40 ms", "85 ms", "170 ms", "340 ms", "680 ms"];
+/// From which pitch up a band is linear in linear phase, by what
+/// `eq_linear_from` is set to, after the first, which is every band.
+pub const EQ_FROM_HZ: [f32; 4] = [250.0, 500.0, 1000.0, 2000.0];
+const FROM: [&str; 5] = ["All", "250 Hz", "500 Hz", "1 kHz", "2 kHz"];
 /// How far ahead a linear band that follows the level can hear, in
 /// ms, by what `eq_ahead` is set to.
 pub const EQ_AHEAD_MS: [f32; 4] = [0.0, 5.0, 10.0, 20.0];
@@ -281,6 +285,7 @@ const RENDERS: [&str; 2] = ["Best", "As playing"];
 pub const EQ_PHASE: &str = "eq_phase";
 pub const EQ_LENGTH: &str = "eq_length";
 pub const EQ_AHEAD: &str = "eq_ahead";
+pub const EQ_LINEAR_FROM: &str = "eq_linear_from";
 pub const EQ_RESOLUTION: &str = "eq_resolution";
 pub const EQ_RESOLUTIONS: [&str; 3] = ["Quick", "Even", "Fine"];
 
@@ -953,6 +958,20 @@ pub const fn eq_length(id: u32) -> Param {
         .about("How late linear phase is. Longer, and narrow bands are right further down")
 }
 
+/// From which pitch up a band is linear, where not every one is to be: a
+/// phase between a linear one and an analog one's. For `kit_dsp::Eq::mixed`,
+/// by `eq_linear_from_hz`.
+pub const fn eq_linear_from(id: u32) -> Param {
+    list(id, EQ_LINEAR_FROM, "Linear from", "Equaliser", &FROM, 0)
+        .about("Which bands linear phase is for. One an octave or more under this turns time as an analog equaliser would, so nothing of it comes before its sound, and is right however short the length")
+}
+
+/// The pitch that is, or `None` where every band is linear.
+pub fn eq_linear_from_hz(setting: usize) -> Option<f32> {
+    let n = setting.checked_sub(1)?;
+    Some(EQ_FROM_HZ[n.min(EQ_FROM_HZ.len() - 1)])
+}
+
 /// How finely the bands that go by what stands out take the sound apart,
 /// for `kit_dsp::EqResolution::of`. What they make a plugin late by goes
 /// with it, so it belongs in the plugin's `latency_key` while one is on.
@@ -1251,5 +1270,11 @@ mod tests {
         assert_eq!(eq_phase(3).index(0.0), 0);
         assert_eq!(eq_phase(3).index(1.0), EQ_LINEAR_PHASE);
         assert_eq!(eq_phase(3).display(0.5), "Analog");
+        // Every band is, unless a pitch is chosen.
+        let from = eq_linear_from(3);
+        assert_eq!(eq_linear_from_hz(from.default as usize), None);
+        assert_eq!(from.display(1.0), "2 kHz");
+        assert_eq!(eq_linear_from_hz(from.index(1.0)), Some(2000.0));
+        assert_eq!(eq_linear_from_hz(2), Some(500.0));
     }
 }

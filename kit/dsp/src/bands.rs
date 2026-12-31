@@ -847,6 +847,21 @@ impl Bands {
         }
     }
 
+    /// The same in doubles.
+    pub fn reshape_fill_whole(&mut self, from: usize, taps: &[f64]) {
+        let into = self.work.iter_mut().skip(from);
+        into.zip(taps).for_each(|(to, tap)| *to = *tap);
+    }
+
+    /// `shape_now` for a filter that is not alike either side of its
+    /// middle: tap `n` is that many samples late, and there are `reach`.
+    pub fn shape_whole(&mut self, tap: impl Fn(usize) -> f64) {
+        let every = self.work.iter_mut().enumerate();
+        every.for_each(|(n, to)| *to = tap(n));
+        self.cut_whole(self.cur);
+        (self.job, self.cross) = (Job::Idle, Cross::Rest);
+    }
+
     /// Begins a filter that is in use from here on and is still being
     /// given: for before the sound starts, when tap `n` has nothing to
     /// be of until `n` samples in. `reshape_along` has how soon each is

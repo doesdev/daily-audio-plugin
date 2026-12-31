@@ -7007,6 +7007,26 @@ test('a slope goes by sixes, by one with Shift, and is typed as any', async (ass
   })
 })
 
+test('linear phase can be for the bands from a pitch up', async (assert) => {
+  await onGallery('eq', [], async (tab) => {
+    const said = () => tab.evaluate(
+      'document.querySelector(".kit-eq-phase span").textContent')
+    await STEPS.set(tab, ['eq_phase', 2])
+    assert.is(await said(), 'Linear, 85 ms')
+    await click(tab, '.kit-eq-phase')
+    await click(tab, { sel: '.kit-eq-panel .kit-option', text: '500 Hz' })
+    assert.is(await said(), 'Mixed, 85 ms')
+    // It is nothing to a band run as a filter, and is dimmed there.
+    const dim = () => tab.evaluate(`[...document
+      .querySelectorAll('.kit-eq-panel .kit-eq-group')].find((group) =>
+      group.textContent.startsWith('Linear from')).dataset.off`)
+    assert.is(await dim(), 'false')
+    await STEPS.set(tab, ['eq_phase', 0])
+    assert.is(await said(), 'As filters')
+    assert.is(await dim(), 'true')
+  })
+})
+
 test('a slope runs on under 6 by ones, as one number', async (assert) => {
   const slope = '.kit-eq-values [data-key="eq1_slope"] .kit-scrub'
   const says = async (tab) => (await text(tab,

@@ -2572,6 +2572,9 @@ test('the phase pill says how the equaliser runs and what it costs', (assert) =>
   assert.is(eqPhaseSays(0, 85), 'As filters')
   assert.is(eqPhaseSays(2, 85), 'Linear, 85 ms')
   assert.is(eqPhaseSays(1, 85), 'Analog, 1 ms')
+  // Where only the bands from a pitch up are linear.
+  assert.is(eqPhaseSays(2, 85, false, 1, 500), 'Mixed, 85 ms')
+  assert.is(eqPhaseSays(0, 85, false, 1, 500), 'As filters')
   assert.is(eqPhaseSays(1, 85, true), 'Analog, 101 ms')
   assert.is(eqPhaseSays(0, 85, true), 'As filters, 100 ms')
   assert.is(eqPhaseSays(2, 85, true), 'Linear, 185 ms')

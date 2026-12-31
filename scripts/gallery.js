@@ -264,6 +264,10 @@ export const EQ_PARAMS = [
     ['40 ms', '85 ms', '170 ms', '340 ms', '680 ms'],
     'How late linear phase is. Longer, and narrow bands are right ' +
     'further down'), short: 'Length', default: 0.25 },
+  list(1440, 'eq_linear_from', 'Linear from',
+    ['All', '250 Hz', '500 Hz', '1 kHz', '2 kHz'],
+    'Which bands linear phase is for. One an octave or more under this ' +
+    'turns time as an analog equaliser would'),
   // Each band says for itself whether it is linear as it follows
   // the level, as kit::eq_linears has them.
   ...Array.from({ length: 8 }, (_, n) => ({

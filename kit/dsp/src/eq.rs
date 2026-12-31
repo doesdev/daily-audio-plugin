@@ -2849,6 +2849,28 @@ impl Eq {
         eq
     }
 
+    /// The same with only the bands from `from_hz` up linear: one an octave
+    /// under it or more turns each pitch as far round as the circuit it is
+    /// drawn from, so nothing of it is heard before the sound that made it,
+    /// and one between is some of each. It is no later than `linear` for the
+    /// same `ms`, and a low band is as right as at 340. A band that follows
+    /// the level is linear only from `from_hz` up, and is a filter after the
+    /// rest under it. `linear_from` moves the pitch. Allocates.
+    pub fn mixed(rate: f32, ms: u32, from_hz: f32, slots: usize) -> Self {
+        let mut eq = Self::new(rate);
+        let from = Some(from_hz as f64);
+        eq.linear = Some(Box::new(Linear::mixed(eq.rate, ms, from, slots)));
+        eq
+    }
+
+    /// Has the bands of one made by `mixed` linear from another pitch up.
+    /// Crossed to as any change is, and nothing to any other.
+    pub fn linear_from(&mut self, hz: f32) {
+        if let Some(linear) = &mut self.linear {
+            linear.linear_from(hz as f64);
+        }
+    }
+
     /// The equaliser with its phase an analog one's: every band turns each
     /// pitch as far round as the circuit it is drawn from, and is as loud,
     /// to 20 kHz, `EQ_ANALOG_WAIT` samples late. Bands that follow the level
@@ -5092,6 +5114,299 @@ mod tests {
                 most = most.max(eq.next(x, -x).0.abs());
             }
             assert!(most < 1.5, "{shape:?}: {most}");
+        }
+    }
+
+    // How loud and how far round a tone of `hz` comes out of `eq`, its
+    // lateness taken off.
+    fn turned_by(eq: &mut Eq, hz: f64, rate: f64) -> (f64, f64) {
+        let w = 2.0 * PI * hz / rate;
+        let late = eq.latency() as f64;
+        let settle = (0.9 * rate) as usize;
+        let count = ((8000.0 * hz / rate).ceil() * rate / hz).round() as usize;
+        eq.reset();
+        let (mut re, mut im) = (0.0, 0.0);
+        for k in 0..settle + count {
+            let x = (w * k as f64).sin() as f32;
+            let y = eq.next(x, x).0 as f64;
+            if k >= settle {
+                let (sin, cos) = (w * (k as f64 - late)).sin_cos();
+                (re, im) = (re + y * sin, im + y * cos);
+            }
+        }
+        let by = 2.0 / count as f64;
+        ((re * by).hypot(im * by), im.atan2(re))
+    }
+
+    #[test]
+    fn in_a_mixed_phase_low_bands_turn_as_a_circuit_and_high_ones_not_at_all() {
+        const RATE: f64 = 48_000.0;
+        let low = [
+            band(Shape::Bell, 60.0, 9.0, 4.0, 12),
+            band(Shape::LowCut, 40.0, 0.0, 0.71, 24),
+            band(Shape::LowShelf, 120.0, -8.0, 0.71, 6),
+            band(Shape::LowCut, 100.0, 0.0, 0.71, 12).gentle(Some(3)),
+        ];
+        let high = [
+            band(Shape::Bell, 3000.0, 9.0, 2.0, 12),
+            band(Shape::HighCut, 9000.0, 0.0, 0.71, 24),
+            band(Shape::Bell, 500.0, -9.0, 1.0, 12),
+        ];
+        for (bands, turns) in [(&low[..], 1.0), (&high[..], 0.0)] {
+            for b in bands {
+                let mut eq = Eq::mixed(RATE as f32, 40, 500.0, 0);
+                eq.set(0, b);
+                eq.settle();
+                assert_eq!(eq.latency(), 1920);
+                for hz in [45.0, 60.0, 130.0, 700.0, 3100.0, 8000.0] {
+                    let (much, round) = turned_by(&mut eq, hz, RATE);
+                    let was = 10f64.powf(eq_analog_db(b, RATE as f32, hz as f32) as f64 / 20.0);
+                    let off = 20.0 * (much / was).log10();
+                    let shape = b.shape;
+                    assert!(
+                        off.abs() < 0.02,
+                        "{shape:?} at {}, {hz} Hz: {off} dB out",
+                        b.hz
+                    );
+                    let want = turns * analog_turn(b, hz);
+                    let out = (round - want).sin().atan2((round - want).cos()).abs();
+                    assert!(out < 0.002, "{shape:?} at {}, {hz} Hz: {out} round", b.hz);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_mixed_phase_has_low_bands_right_however_short_it_is() {
+        // The furthest a bell of 12 dB and Q 4 is from its analog self, in
+        // dB, linear from 1 kHz up, as `docs/eq.md` has it.
+        for (ms, rows) in [
+            (
+                40,
+                [
+                    (30.0f32, 0.4),
+                    (60.0, 0.03),
+                    (125.0, 0.005),
+                    (250.0, 0.005),
+                    (500.0, 0.005),
+                    (1000.0, 0.07),
+                ],
+            ),
+            (
+                85,
+                [
+                    (30.0, 0.4),
+                    (60.0, 0.03),
+                    (125.0, 0.005),
+                    (250.0, 0.005),
+                    (500.0, 0.005),
+                    (1000.0, 0.07),
+                ],
+            ),
+        ] {
+            for (hz, limit) in rows {
+                let b = band(Shape::Bell, hz, 12.0, 4.0, 12);
+                let mut eq = Eq::mixed(48_000.0, ms, 1000.0, 0);
+                eq.set(0, &b);
+                eq.settle();
+                let worst = (-60..=60)
+                    .map(|k| hz * 2f32.powf(k as f32 / 30.0))
+                    .map(|at| {
+                        (eq.response(at, Place::Stereo).0 - eq_analog_db(&b, 48_000.0, at)).abs()
+                    })
+                    .fold(0.0f32, f32::max);
+                assert!(worst < limit, "{ms} ms, {hz} Hz: {worst}");
+            }
+        }
+    }
+
+    #[test]
+    fn in_a_mixed_phase_nothing_of_a_low_band_is_heard_before_its_sound() {
+        // How loud what comes before a click is against the click, in dB.
+        let early = |make: &dyn Fn() -> Eq, b: &EqBand| {
+            let mut eq = make();
+            eq.set(0, b);
+            eq.settle();
+            eq.reset();
+            let late = eq.latency();
+            let out: Vec<f64> = (0..late)
+                .map(|k| eq.next(if k == 0 { 1.0 } else { 0.0 }, 0.0).0 as f64)
+                .collect();
+            let most = out[..late - 24].iter().fold(0.0f64, |m, y| m.max(y.abs()));
+            20.0 * most.max(1e-12).log10()
+        };
+        let mixed = || Eq::mixed(48_000.0, 85, 500.0, 0);
+        let linear = || Eq::linear(48_000.0, 85);
+        for b in [
+            band(Shape::LowCut, 60.0, 0.0, 0.71, 48),
+            band(Shape::Bell, 100.0, 12.0, 4.0, 12),
+            band(Shape::LowShelf, 200.0, 9.0, 0.71, 12),
+        ] {
+            let shape = b.shape;
+            let (was, is) = (early(&linear, &b), early(&mixed, &b));
+            assert!(was > -60.0, "{shape:?}: linear only {was}");
+            assert!(is < -90.0, "{shape:?}: {is} before, {was} linear");
+        }
+    }
+
+    #[test]
+    fn a_mixed_phase_is_as_drawn_on_every_part_between_and_as_it_is_moved() {
+        const RATE: f32 = 48_000.0;
+        let on = |b: EqBand, place| EqBand { place, ..b };
+        let mut eq = Eq::mixed(RATE, 85, 1000.0, 0);
+        let bands = [
+            on(band(Shape::Bell, 80.0, 8.0, 2.0, 12), Place::Mid),
+            on(band(Shape::LowCut, 150.0, 0.0, 0.71, 24), Place::Side),
+            on(band(Shape::Bell, 700.0, -9.0, 1.5, 12), Place::Left),
+            on(band(Shape::HighShelf, 6000.0, 6.0, 0.71, 12), Place::Right),
+            band(Shape::Bell, 3000.0, 5.0, 1.0, 12),
+        ];
+        bands.iter().enumerate().for_each(|(n, b)| eq.set(n, b));
+        eq.settle();
+        // A tone on one side and nothing on the other, against each band as
+        // a number of its own that turns, in its order.
+        let check = |eq: &mut Eq, from: f64| {
+            let share = |b: &EqBand| {
+                let under = (from / b.hz as f64).log2().clamp(0.0, 1.0);
+                under * under * (3.0 - 2.0 * under)
+            };
+            for hz in [70.0, 200.0, 690.0, 2500.0, 9000.0] {
+                let mut out = [(1.0, 0.0), (0.0, 0.0)];
+                let by =
+                    |a: (f64, f64), g: (f64, f64)| (a.0 * g.0 - a.1 * g.1, a.0 * g.1 + a.1 * g.0);
+                for b in &bands {
+                    let much = 10f64.powf(eq_analog_db(b, RATE, hz as f32) as f64 / 20.0);
+                    let turn = share(b) * analog_turn(b, hz);
+                    let g = (much * turn.cos(), much * turn.sin());
+                    let [l, r] = out;
+                    let half = |a: (f64, f64), b: (f64, f64), way: f64| {
+                        (0.5 * (a.0 + way * b.0), 0.5 * (a.1 + way * b.1))
+                    };
+                    let (mid, side) = (half(l, r, 1.0), half(l, r, -1.0));
+                    let back = |m: (f64, f64), s: (f64, f64)| {
+                        [(m.0 + s.0, m.1 + s.1), (m.0 - s.0, m.1 - s.1)]
+                    };
+                    out = match b.place {
+                        Place::Stereo => [by(l, g), by(r, g)],
+                        Place::Left => [by(l, g), r],
+                        Place::Right => [l, by(r, g)],
+                        Place::Mid => back(by(mid, g), side),
+                        Place::Side => back(mid, by(side, g)),
+                    };
+                }
+                let w = 2.0 * PI * hz / RATE as f64;
+                let late = eq.latency() as f64;
+                let mut is = [(0.0, 0.0); 2];
+                for k in 0..86_400 {
+                    let (l, r) = eq.next((w * k as f64).sin() as f32, 0.0);
+                    if k >= 38_400 {
+                        let (sin, cos) = (w * (k as f64 - late)).sin_cos();
+                        for (to, y) in is.iter_mut().zip([l as f64, r as f64]) {
+                            *to = (to.0 + y * sin / 24_000.0, to.1 + y * cos / 24_000.0);
+                        }
+                    }
+                }
+                for (is, want) in is.iter().zip(out) {
+                    let off = (is.0 - want.0).hypot(is.1 - want.1);
+                    assert!(off < 0.01, "{hz} Hz from {from}: {off} out of {want:?}");
+                }
+            }
+        };
+        check(&mut eq, 1000.0);
+        // Moved while it plays, it is as if it had been made there.
+        eq.linear_from(250.0);
+        (0..96_000).for_each(|_| {
+            eq.next(0.0, 0.0);
+        });
+        check(&mut eq, 250.0);
+    }
+
+    // `DAP_MEASURE=1 cargo test --release -p kit-dsp what_a_mixed -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn what_a_mixed_phase_costs() {
+        if std::env::var("DAP_MEASURE").is_err() {
+            return;
+        }
+        for rate in [48_000.0f32, 96_000.0] {
+            for ms in [40, 85, 340, 680] {
+                for from in [None, Some(500.0)] {
+                    let mut eq = match from {
+                        None => Eq::linear(rate, ms),
+                        Some(hz) => Eq::mixed(rate, ms, hz, 0),
+                    };
+                    let bands: Vec<EqBand> = (0..8)
+                        .map(|n| band(Shape::Bell, 60.0 * 2f32.powi(n), 4.0, 1.5, 12))
+                        .collect();
+                    bands.iter().enumerate().for_each(|(n, b)| eq.set(n, b));
+                    eq.settle();
+                    let mut run = |moving: bool| {
+                        let seconds = 4;
+                        let blocks = seconds * rate as usize / 16;
+                        let (mut worst, start) = (0.0f64, std::time::Instant::now());
+                        for k in 0..blocks {
+                            let one = std::time::Instant::now();
+                            if moving && k % 64 == 0 {
+                                let gain_db = 4.0 + (k / 64 % 3) as f32;
+                                eq.set(
+                                    0,
+                                    &EqBand {
+                                        gain_db,
+                                        ..bands[0]
+                                    },
+                                );
+                            }
+                            for n in 0..16 {
+                                std::hint::black_box(eq.next((n as f32 * 0.3).sin(), 0.1));
+                            }
+                            worst = worst.max(one.elapsed().as_secs_f64());
+                        }
+                        let mean = 100.0 * start.elapsed().as_secs_f64() / seconds as f64;
+                        (mean, 100.0 * worst * rate as f64 / 16.0)
+                    };
+                    let best = |all: [(f64, f64); 3]| {
+                        all.iter()
+                            .fold((f64::MAX, f64::MAX), |b, r| (b.0.min(r.0), b.1.min(r.1)))
+                    };
+                    let still = best([run(false), run(false), run(false)]);
+                    let moved = best([run(true), run(true), run(true)]);
+                    println!(
+                        "{rate} Hz, {ms} ms, {from:?}: {:.2}% ({:.0}%), moved {:.2}% ({:.0}%)",
+                        still.0, still.1, moved.0, moved.1
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn in_a_mixed_phase_a_band_that_follows_is_linear_only_over_the_pitch() {
+        let moving = |hz: f32| EqBand {
+            dynamic: Some(EqDynamic {
+                linear: true,
+                threshold_db: -40.0,
+                range_db: -9.0,
+                ..EqDynamic::default()
+            }),
+            ..band(Shape::Bell, hz, 0.0, 1.0, 12)
+        };
+        for (hz, linear) in [(200.0, false), (2000.0, true)] {
+            let b = moving(hz);
+            let mut eq = Eq::mixed(48_000.0, 85, 1000.0, 1);
+            eq.set(0, &b);
+            eq.settle();
+            assert_eq!(eq.linear.as_ref().is_some_and(|l| l.takes(0, &b)), linear);
+            // It turns the sound down as far either way.
+            let mut most = 0.0f64;
+            for k in 0..96_000 {
+                let x = (2.0 * PI * hz as f64 * k as f64 / 48_000.0).sin() as f32;
+                let y = eq.next(x, x).0 as f64;
+                if k > 72_000 {
+                    most = most.max(y.abs());
+                }
+            }
+            let db = 20.0 * most.log10();
+            assert!((db + 9.0).abs() < 0.3, "{hz} Hz: {db}");
         }
     }
 

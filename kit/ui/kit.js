@@ -2476,12 +2476,15 @@ export const eqWallSays = (hz, linear) => {
 export const EQ_STANDS_MS = [50, 100, 190]
 // `how` is which of `EQ_PHASES`, the ways `kit::eq_phase` lists. With an
 // analog one's phase it is 64 samples late, which is a millisecond or so.
+// `from` is the pitch bands are linear from, where not every one is.
 export const EQ_PHASES = ['As filters', 'Analog', 'Linear']
 const EQ_LINEAR = 2
-export const eqPhaseSays = (how, ms, stands, finely = 1) => {
+export const EQ_LINEAR_FROMS = [0, 250, 500, 1000, 2000]
+export const eqPhaseSays = (how, ms, stands, finely = 1, from = 0) => {
   const own = [0, 1, ms][how]
   const late = own + (stands ? EQ_STANDS_MS[finely] : 0)
-  return `${EQ_PHASES[how]}${late ? `, ${late} ms` : ''}`
+  const is = how === EQ_LINEAR && from ? 'Mixed' : EQ_PHASES[how]
+  return `${is}${late ? `, ${late} ms` : ''}`
 }
 
 // ---- what an effect with a sidechain follows (kit_dsp::Follow)
@@ -13271,6 +13274,8 @@ export const equaliser = (ui, opts = {}) => {
   // round it.
   let how = 'round'
   const linearNow = () => ui.p.eq_phase?.plain === EQ_LINEAR
+  // Whether a band there turns time all the same.
+  const turnsTime = (hz) => hz <= (eqFrom(ui) / 2)
   const wholeOnly = () => linearNow() || (alone >= 0 && read(alone).stands)
   const heardHow = () => (how === 'change' && !wholeOnly() ? 'change' : 'round')
   const hear = (n, again = false) => {
@@ -14994,6 +14999,7 @@ export const equaliser = (ui, opts = {}) => {
     if (alone >= 0) hear(alone, true)
     else show()
   })
+  ui.p.eq_linear_from?.on(() => show())
   // Where the sidechain a band listens to comes from: one for them
   // all, shown with a band that listens to it.
   const keyFrom = opts.key ? senderPick(ui, 0, { routed: true, title: 'Key from' }) : null
@@ -15061,7 +15067,7 @@ export const equaliser = (ui, opts = {}) => {
     const band = picked >= 0 ? read(picked) : null
     showNarrow(band)
     const says = band?.slope === EQ_WALL
-      ? eqWallSays(band.hz, linearNow())
+      ? eqWallSays(band.hz, linearNow() && !turnsTime(band.hz))
       : band?.slope === EQ_STRAIGHT
         ? `${eqSaysDb(band.gain / 5)} an octave`
         : heldSays(band)
@@ -15226,6 +15232,11 @@ export const equaliser = (ui, opts = {}) => {
   }
 }
 
+// The pitch from which bands are linear in linear phase, or nought where
+// every one is.
+const eqFrom = (ui) =>
+  EQ_LINEAR_FROMS[ui.p.eq_linear_from?.plain ?? 0]
+
 // The pill on the header that says how the equaliser runs and what
 // it costs, and opens the panel where that is chosen.
 const eqPhase = (ui) => {
@@ -15233,7 +15244,8 @@ const eqPhase = (ui) => {
   const said = h('span')
   // Where the full path can be played, that is chosen beside what a
   // render gets, as the one is a preview of the other.
-  const rows = [phase, length, ui.p.eq_ahead,
+  const from = ui.p.eq_linear_from
+  const rows = [phase, length, from, ui.p.eq_ahead,
     ui.p.eq_resolution, ui.p.eq_render && ui.p.played, ui.p.eq_render]
     .filter(Boolean)
   // Where each band says for itself whether it is linear as it
@@ -15252,7 +15264,7 @@ const eqPhase = (ui) => {
     h('p.kit-eq-note', {}, handle.row.about)))
   // What only linear phase uses is dimmed while the bands are filters.
   const linearOnly = [count, ...groups.filter((_, i) =>
-    [length, ui.p.eq_ahead].includes(rows[i]))].filter(Boolean)
+    [length, from, ui.p.eq_ahead].includes(rows[i]))].filter(Boolean)
   // How finely what stands out is found, while a band goes by it.
   const finely = groups[rows.indexOf(ui.p.eq_resolution)]
   // How the bands run in one column, and that and what playing and a
@@ -15261,7 +15273,7 @@ const eqPhase = (ui) => {
   const paths = groups.filter((_, i) =>
     [ui.p.eq_resolution, ui.p.played, ui.p.eq_render].includes(rows[i]))
   const runs = groups.filter((group) => !paths.includes(group))
-  if (count) runs.splice(2, 0, count)
+  if (count) runs.splice(from ? 3 : 2, 0, count)
   const panel = h('div.kit-pop.kit-eq-panel', {
     role: 'dialog', 'aria-label': 'Phase and latency'
   }, [runs, paths].filter((column) => column.length)
@@ -15286,16 +15298,18 @@ const eqPhase = (ui) => {
       return ui.p[`eq${n + 1}_on`].plain === 1 && band.stands
     })
     said.textContent = eqPhaseSays(phase.plain, ms, stands,
-      ui.p.eq_resolution?.plain)
+      ui.p.eq_resolution?.plain, eqFrom(ui))
     if (finely) finely.dataset.off = String(!stands)
     linearOnly.forEach((group) => { group.dataset.off = String(!linear) })
     const following = linears.filter((n) =>
       ui.p[`eq${n}_on`].plain === 1 && ui.p[`eq${n}_follows`].plain === 1)
-    const set = following.filter((n) => ui.p[`eq${n}_linear`].plain === 1)
+    // One under where bands are linear from is a filter whatever it says.
+    const set = following.filter((n) => ui.p[`eq${n}_linear`].plain === 1 &&
+      ui.p[`eq${n}_hz`].plain >= eqFrom(ui))
     counted.textContent = eqLinearSays(set.length, following.length)
   }
   rows.forEach((handle) => handle.on(show))
-  linears.forEach((n) => ['on', 'follows', 'linear'].forEach((field) =>
+  linears.forEach((n) => ['on', 'follows', 'linear', 'hz'].forEach((field) =>
     ui.p[`eq${n}_${field}`].on(show)))
   standing.forEach((n) => ['on', 'follows', 'stands', 'shape', 'straight',
     'flat', 'slope', 'steep', 'curve', 'gentle'].forEach((field) =>
