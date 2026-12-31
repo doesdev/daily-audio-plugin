@@ -694,7 +694,35 @@ Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 
 Set down on 30 December 2026, so that the verdict is not moved to fit the work. `kit/benchmarks.json` says `under` until someone who works on Pro-Q 4 or Kirchhoff-EQ every day could sit down at ours and not go without anything they reach for. A threshold that goes on following the sound, one band that goes both ways, linear phase as long as Pro-Q 4's and several other tracks on the picture were on this list with what is left, and were done the same day. **More old units** was the last of it: thirty-two is a count, and what is wanted is one of each kind a person asks for by name: a passive one, a console with bells that keep their width and one whose bells do not, a stepped mastering one, and a tone control. All five were there by the end of the same day, each held to figures published of a unit (above), and the verdict is `meets`.
 
-Not asked for, and said in its gap all the same: surround, more than 24 bands, how far down a cut's slope is right, and tenths of a dB past 18 kHz. `exceeds` may have no gap, so those would have to go first.
+Not asked for, and said in its gap all the same: surround, more than 24 bands, how far down a cut's slope is right, and tenths of a dB past 18 kHz. `exceeds` may have no gap, so those would have to go first. That was for the equaliser as a whole; held by itself, the part that is old units' curves is `under`, since a kind for each thing asked for is fewer than its one leader has.
+
+### The parts, each by itself
+
+On 31 December 2026 the one entry for all of it became nineteen, a part for each thing a person sets out to do, with its leaders looked up again that day at their makers' own pages. As a whole it was `meets`; in parts, one is past its leaders, sixteen meet them and two are under. What is missing in each is its gap in `kit/benchmarks.json`, and the last column is what would be done first about it.
+
+| Part | What a person does | Verdict | Next |
+| --- | --- | --- | --- |
+| `eq-set-a-band` | Putting a band on an equaliser's picture and setting it there | meets | The band a press would make, drawn under the pointer; then the picture closer in at a pitch |
+| `eq-several-bands` | Working on several bands at once, and taking bands from one place to another | meets | The gains of those chosen scaled against each other while a key is held, then several listened to at once |
+| `eq-scale-all` | Turning all that an equaliser does up or down, at once | exceeds |  |
+| `eq-by-note` | Putting a band on a note | under | A press on a key puts the chosen band on it, or makes one there, and a drag along the keys goes by notes |
+| `eq-draw-a-curve` | Drawing the curve wanted by hand and having the bands made for it | meets | The bands offered shown as the stroke goes, then the two side by side with one set of curves, which needs Pro-Q 4 here |
+| `eq-shapes` | The shapes a band can have, and how steep each can be | meets | A cut that does a part of itself, which the handle for all of them could then turn too; then a bell with a sharp top |
+| `eq-true-to-analog` | A band that is the curve drawn, up to the top of hearing, with no delay and as it is moved | meets | Pro-Q 4 run beside it, which needs it installed; then a cut that is right further down its slope |
+| `eq-phase` | Choosing what an equaliser does to the timing of the sound, and what that costs in delay | meets | The cost of linear phase brought to Kirchhoff-EQ's, which would also let 1.5 s be moved at 96 kHz |
+| `eq-old-units` | An old unit's curves, by the unit | under | The passive one's high boost and high cut first, then the middle bells of its kind, each held to a published circuit and a unit's chart as the rest are |
+| `eq-follows-level` | A band whose gain moves with how loud the sound is | meets | How long a level is averaged for, then what a band is held against at a pitch of its own, then one band both ways that takes one place |
+| `eq-stands-out` | Turning only what stands out within a band | meets | What is taken heard alone, then a threshold that goes by how far a pitch stands out and not how loud it is |
+| `eq-see-the-sound` | Seeing the sound behind the curve, going in and coming out | meets | Held still, the most at each pitch goes on building, which a peak taken from it would gain by too |
+| `eq-take-a-peak` | Finding what sticks out of the sound and putting a band on it | meets | The most at each pitch gathered while it is held, a width by how narrow the peak is, and Shift to go on to the next |
+| `eq-beside-another` | Seeing where another track is in the way of this one | meets | What each pitch loses to the other by a published model of partial loudness, in the place of 9 dB |
+| `eq-match-tone` | Making one sound stand as another does | meets | Sounds kept by name, a curve for a balanced sound, and a stretch of pitches to match |
+| `eq-listen` | Hearing a band alone, to find where it should be | meets | Up and down for how loud while it is held, and what comes in as a third thing to hear |
+| `eq-auto-gain` | Taking back what the bands add, so a curve is not liked for being louder | meets | Match's answer put into Output by a press, and Match let go: right for this sound, and still from then on |
+| `eq-parts-of-the-sound` | Equalising one side, the middle or the sides by itself | meets | A band placed anywhere between left and right, or between middle and sides |
+| `eq-either-side` | An equaliser before and after what another effect does | meets | Auto gain for these two as the equaliser by itself has it |
+
+Looking them up again found what the one entry had not said: a band cannot be put on a note from the keyboard, nor stand anywhere between left and right, a held sound does not go on gathering its peaks, and gains dragged together are not scaled against each other. It also took a claim away: ZL Equalizer 2's gain scale goes under nothing as ours does, by its published source, so that is not past anybody.
 
 ## The inductor
 
