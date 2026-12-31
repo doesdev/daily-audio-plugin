@@ -7328,6 +7328,77 @@ test('a band can be split, doubled, turned over and copied', async (assert) => {
   })
 })
 
+test('a curve drawn on the glass is the bands that come to it', async (assert) => {
+  const word = { sel: '.kit-eq-words button', text: 'Draw' }
+  // The bands in use, by what they are.
+  const made = (tab) => tab.evaluate(`(() => {
+    const { params, values } = window.kit.store.get()
+    const by = Object.fromEntries(params.map(({ key }, i) => [key, values[i]]))
+    return Object.keys(by).filter((key) => /^eq\\d+_on$/.test(key) && by[key])
+      .map((key) => ['shape', 'hz', 'gain', 'slope']
+        .map((field) => by[key.replace('_on', '_' + field)]))
+  })()`)
+  await onEq([], async (tab) => {
+    const before = await made(tab)
+    // Those there are taken out of the way, as one that starts would be.
+    await tab.evaluate(`(() => {
+      const { params } = window.kit.store.get()
+      params.forEach(({ key }, i) => {
+        if (/^eq\\d+_on$/.test(key)) window.kit.session.put(i, 0)
+      })
+    })()`)
+    assert.is((await made(tab)).length, 0)
+    const { left, top, width, height } = await tab.evaluate(`(() => {
+      const { left, top, width, height } =
+        document.querySelector('${EQ_GLASS} canvas').getBoundingClientRect()
+      return { left, top, width, height }
+    })()`)
+    const mouse = (type, [x, y]) => tab.send('Input.dispatchMouseEvent', {
+      type,
+      x: left + width * x,
+      y: top + height * y,
+      button: 'left',
+      buttons: type === 'mouseReleased' ? 0 : 1,
+      clickCount: 1
+    })
+    const draw = async (points) => {
+      await click(tab, word)
+      assert.is(await attr(tab, EQ_GLASS, 'data-draws'), 'true')
+      await mouse('mousePressed', points[0])
+      for (const at of points.slice(1)) await mouse('mouseMoved', at)
+      await mouse('mouseReleased', points.at(-1))
+    }
+    // Off the bottom at 40 Hz, up to nothing by 100, and a hill at 3 kHz.
+    const across = (hz) => Math.log(hz / 20) / Math.log(1000)
+    const hill = (hz) => 0.5 - 0.17 / (1 + (Math.log2(hz / 3000) * 1.6) ** 2)
+    await draw([
+      [across(38), 0.98], [across(52), 0.8], [across(72), 0.6],
+      [across(90), 0.53], [across(130), 0.5], [across(300), 0.5],
+      ...[600, 1000, 1500, 2000, 2500, 3000, 3600, 4500, 6000, 9000, 15000]
+        .map((hz) => [across(hz), hill(hz)])
+    ])
+    const bands = await made(tab)
+    assert.true(bands.length >= 2 && bands.length <= 4, `${bands.length}`)
+    // A low cut, the list's fourth of nine, and a bell by 3 kHz.
+    assert.is(bands.filter(([shape]) =>
+      Math.abs(shape - 3 / 8) < 0.02).length, 1, JSON.stringify(bands))
+    assert.true(bands.some(([shape, hz, gain]) => shape === 0 && gain > 0.55),
+      JSON.stringify(bands))
+    // It is left with the stroke, and one undo takes all of it away.
+    assert.is(await attr(tab, EQ_GLASS, 'data-draws'), 'false')
+    await click(tab, '[aria-label^="Undo"]')
+    assert.is((await made(tab)).length, 0)
+    // A mark is not a curve, and Escape leaves it.
+    await draw([[0.5, 0.4], [0.505, 0.4]])
+    assert.is((await made(tab)).length, 0)
+    assert.is(await attr(tab, EQ_GLASS, 'data-draws'), 'true')
+    await STEPS.key(tab, ['Escape'])
+    assert.is(await attr(tab, EQ_GLASS, 'data-draws'), 'false')
+    assert.true(before.length > 0)
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
 test('what is done to the whole is a press away and lights its button', async (assert) => {
   const lit = (tab) => attr(tab, '.kit-eq-all', 'data-lit')
   await onGallery('gained', [], async (tab) => {

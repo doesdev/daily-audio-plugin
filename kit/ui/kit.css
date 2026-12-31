@@ -3693,6 +3693,7 @@ div.kit-others {
   white-space: nowrap;
   max-width: 100%;
 }
+.kit-eq-picture[data-draws='true'] { cursor: crosshair; }
 /* However long the name it says is. */
 .kit-eq-said { overflow: hidden; text-overflow: ellipsis; }
 .kit-eq-besides, .kit-eq-besides > span {
@@ -3726,7 +3727,8 @@ div.kit-others {
 /* As wide pressed as not, so the word after it stays where it is. */
 .kit-eq-words button:nth-child(1) { min-width: 37px; }
 .kit-eq-words button:nth-child(2) { min-width: 65px; }
-.kit-eq-words button:nth-child(3) { min-width: 66px; }
+.kit-eq-words button:nth-child(3) { min-width: 28px; }
+.kit-eq-words button:nth-child(4) { min-width: 66px; }
 .kit-eq-words button[aria-haspopup] { min-width: 76px; }
 .kit-eq-words button::before {
   content: '';

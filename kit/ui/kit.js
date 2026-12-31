@@ -22,8 +22,8 @@ import {
   RATE, readSound, soundField, takesSounds
 } from './sound-file.js'
 import {
-  countsOf, halvesOf, heardFrom, heardKept, heardOn, heardWhole, toneBandsOf,
-  toneHz, toneLine, toneTarget, unheard
+  countsOf, drawnBands, drawnOn, halvesOf, heardFrom, heardKept, heardOn,
+  heardWhole, toneBandsOf, toneHz, toneLine, toneTarget, unheard
 } from './tone.js'
 
 export const VERSION = 2
@@ -13549,12 +13549,13 @@ export const equaliser = (ui, opts = {}) => {
     tell()
   })
   window.addEventListener('keydown', (event) => {
-    const none = alone < 0 && !also.size && !grab && !tone?.open
+    const none = alone < 0 && !also.size && !grab && !stroke && !tone?.open
     if (event.key !== 'Escape' || none) return
     // One press puts one thing away.
     if (event.defaultPrevented || !pic.checkVisibility()) return
     event.preventDefault()
     if (grab) reach(false)
+    else if (stroke) sketch(false)
     else if (tone?.open) match(false)
     else if (alone >= 0) hear(-1)
     else choose([picked])
@@ -13901,6 +13902,7 @@ export const equaliser = (ui, opts = {}) => {
     if (on === tone.open) return
     if (on) {
       if (grab) reach(false)
+      sketch(false)
       if (alone >= 0) hear(-1)
       tone.start()
       row.replaceChildren(...tone.row)
@@ -13937,6 +13939,10 @@ export const equaliser = (ui, opts = {}) => {
   // which of them is pointed at.
   let still = null
   let grab = null
+  // The curve being drawn by hand, or null while none is asked for: what it
+  // is at each pitch so far, and where the pointer was last, while it is
+  // down.
+  let stroke = null
   const soundOf = (signal) => (opts.sound
     ? opts.sound(signal)
     : signal?.around?.[set])
@@ -14414,6 +14420,19 @@ export const equaliser = (ui, opts = {}) => {
       drawn.push([px - 10, py - 10, px + 10, py + 10])
     })
 
+    // The curve as it has been drawn so far, with the hand on it.
+    if (stroke?.last) {
+      ctx.strokeStyle = pen.accent
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      stroke.line.forEach((db, i) => {
+        if (db === null) return
+        const before = i > 0 && stroke.line[i - 1] !== null
+        ;(before ? ctx.lineTo : ctx.moveTo).call(ctx, x(toneHz[i]), y(db))
+      })
+      ctx.stroke()
+    }
+
     // The box being drawn round some of them, which is what is touched.
     if (box?.open) {
       const [[ax, ay], [bx, by]] = [box.from, box.to]
@@ -14655,6 +14674,10 @@ export const equaliser = (ui, opts = {}) => {
     'Press one of them to put a narrow band there, and drag as you press to ' +
     'turn it up or down. From the keyboard, the arrows go from one to the ' +
     'next and Enter takes it. Escape leaves it.', () => reach(!grab))
+  const drawer = wordly('Draw', 'Draw the curve you want straight onto the ' +
+    'picture, in one stroke, and the bands that come to it are put there. ' +
+    'Off the bottom at either end is a cut, as steep as you draw it. ' +
+    'Undo takes them all away again.', () => sketch(!stroke))
   const matcher = wordly('Match tone', 'Sets bands so that this sound ' +
     'stands like another at every pitch: one on the sidechain, or one that ' +
     'came in here a moment ago. How loud the two are makes no difference. ' +
@@ -14765,12 +14788,13 @@ export const equaliser = (ui, opts = {}) => {
     ? null
     : h('div.kit-eq-words', {
       role: 'group', 'aria-label': 'The sound in the picture'
-    }, freezer, grabber, ...(tone ? [matcher] : []), besider, wordSaid,
+    }, freezer, grabber, drawer, ...(tone ? [matcher] : []), besider, wordSaid,
     keyed)
   // While a peak is looked for the sound stands still under the hand,
   // and goes on after if it did before.
   const reach = (on) => {
     if (on === Boolean(grab)) return
+    if (on) sketch(false)
     if (on && tone?.open) match(false)
     if (on) {
       const was = Boolean(still)
@@ -14785,6 +14809,38 @@ export const equaliser = (ui, opts = {}) => {
     }
     tell()
   }
+  // Whether a curve is to be drawn. One stroke is all it takes, and it is
+  // left with that.
+  const sketch = (on) => {
+    if (on === Boolean(stroke)) return
+    if (on) {
+      if (grab) reach(false)
+      if (tone?.open) match(false)
+      if (alone >= 0) hear(-1)
+    }
+    stroke = on ? { line: toneHz.map(() => null), last: null } : null
+    pic.dataset.draws = String(on)
+    tell()
+  }
+  // The bands for what has been drawn. It goes by what the bands on both
+  // sides do as they are set, since that is what these are added to.
+  const drew = () => {
+    const there = eqLive(all()).filter(({ on, place }) => on && place === 0)
+    const now = toneHz.map((hz) =>
+      there.reduce((sum, band) => sum + eqDb(band, hz), 0))
+    const bands = drawnBands(stroke.line, now,
+      { most: Math.min(8, freeOnes().length) })
+    if (!bands.length) {
+      stroke = { line: toneHz.map(() => null), last: null }
+      ui.hint('Nothing drawn', 'Draw a line across the picture, away from ' +
+        'the curve that is there.')
+      return tell()
+    }
+    sketch(false)
+    putDown(bands.map(({ slope, ...band }) => unscaled({
+      ...band, ...(slope ? { slope: slopeAt(slope) } : {})
+    })))
+  }
   // The sidechain at every pitch, or for a plugin that says no more of
   // it, what is followed in coarser steps.
   const keyNow = () => {
@@ -14794,7 +14850,7 @@ export const equaliser = (ui, opts = {}) => {
   const showWords = () => {
     if (!words) return
     const listens = listensToKey()
-    const several = tone?.open || grab || listens || besideNow().length < 2
+    const several = tone?.open || grab || stroke || listens || besideNow().length < 2
       ? []
       : besideNow()
     showBesides(several)
@@ -14802,7 +14858,9 @@ export const equaliser = (ui, opts = {}) => {
       ? ''
       : grab
         ? (grab.peaks.length ? '' : 'No peak stands out')
-        : (!listens
+        : stroke
+          ? 'Draw the curve you want in one stroke'
+          : (!listens
             // One of them: there is no room for both.
             ? besideSays() || partsSay()
             : (keyNow().some((db) => db !== null)
@@ -14816,6 +14874,8 @@ export const equaliser = (ui, opts = {}) => {
     freezer.setAttribute('aria-pressed', String(Boolean(still && !grab)))
     besider.hidden = !store.get().links
     besider.setAttribute('aria-pressed', String(besideNow().length > 0))
+    drawer.setAttribute('aria-pressed', String(Boolean(stroke)))
+    drawer.disabled = !stroke && eqFree(all()) < 0
     grabber.setAttribute('aria-pressed', String(Boolean(grab)))
     grabber.disabled = !grab && eqFree(all()) < 0
     if (wordSaid.textContent !== says) wordSaid.textContent = says
@@ -14851,6 +14911,14 @@ export const equaliser = (ui, opts = {}) => {
   // and stays so, with Shift, and `open` whether it is a box yet and
   // not a press.
   let box = null
+  // What the pointer is at, as a pitch and a level.
+  const placeOf = (event) => {
+    const [[px, py], [width, height]] = where(event)
+    return {
+      hz: eqHz(clamp(px / width, 0, 1)),
+      db: eqGain(clamp(1 - py / height, 0, 1), eqSpan(all()))
+    }
+  }
   // The peak within reach of the pointer, or -1.
   const peakUnder = (event) => {
     const [[px, py], [width, height]] = where(event)
@@ -14885,6 +14953,13 @@ export const equaliser = (ui, opts = {}) => {
   }
   pic.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || tone?.open) return
+    if (stroke) {
+      pic.setPointerCapture(event.pointerId)
+      const last = placeOf(event)
+      stroke = { line: drawnOn(toneHz.map(() => null), last, last), last }
+      tell()
+      return
+    }
     if (grab) {
       const i = peakUnder(event)
       if (i >= 0) {
@@ -14952,6 +15027,13 @@ export const equaliser = (ui, opts = {}) => {
   // How far a press goes before it is a drag, in pixels.
   const DRAGS = 3
   pic.addEventListener('pointermove', (event) => {
+    if (stroke) {
+      if (!stroke.last) return
+      const last = placeOf(event)
+      stroke = { line: drawnOn(stroke.line, stroke.last, last), last }
+      tell()
+      return
+    }
     const [[px, py], [width, height]] = where(event)
     if (box) {
       box.to = [clamp(px, 0, width), clamp(py, 0, height)]
@@ -14988,6 +15070,11 @@ export const equaliser = (ui, opts = {}) => {
     -30, 30)))
   })
   const drop = (event) => {
+    if (stroke?.last) {
+      if (event.type === 'pointerup') drew()
+      else sketch(false)
+      return
+    }
     if (box) {
       // A press on nothing lets several go and leaves the one shown.
       if (!box.open && !box.keep.length && also.size) choose([picked])

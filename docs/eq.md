@@ -493,6 +493,18 @@ The picture draws the sound coming out of the equaliser as dim columns, and acro
 
 **What is still under.** The longest stretch is a third of a second, or 1.4 s at Fine, so a bass note takes about that long to stand at its full height. What goes in is one spectrum for both sides, and only what comes out can be told as two.
 
+## A curve drawn by hand
+
+**Draw** on the page takes one stroke across the picture and places the bands that come to it (`drawnBands` in `kit/ui/tone.js`). It is Match tone's own search for the nearest few bands, with what a stroke needs that a record's tone does not:
+
+- **How loud counts.** Nothing drawn away from the line is nothing asked, so 0 dB is a level to be at. Matching a tone takes the level out first.
+- **An end off the bottom is a cut.** Where a stroke ends 15 dB down or more it is a low or a high cut: its pitch is where the stroke goes through 3 dB down, and its slope is worked back from there to 12 down, to the nearest six. From 6 to 48 dB an octave a stroke along a real cut gives that very slope back, and at 96 one or two steps from it.
+- **What was not drawn stays.** Beyond an end that is not a cut the curve is asked to go on as it was left, at a quarter of the weight.
+- **What is there already counts.** The new bands are for the difference between what was drawn and what the bands on both sides do as they are set.
+- **A hand is not steady.** The stroke is evened over an eighth of an octave, and a band that brings the whole less than 0.2 dB nearer is not made. A curve of one to three bands drawn a third of a dB out all along comes back within a dB everywhere, with one band more at most.
+
+It is one stroke and no more, always for both sides, and never a notch, a band pass or a band that follows the level.
+
 ## One sound's tone made like another's
 
 **Match tone** on the page (`kit/ui/tone.js`) places ordinary bands so that one sound stands as another does. It is worked out on the page, as nothing in it is heard until the bands are placed: the sound code is asked for nothing it did not have, but for a ring of the sidechain (`Scope::key`), read into pitches exactly as what goes in and comes out are.
@@ -662,7 +674,7 @@ Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 - **The steepest cut at the very top**: a 96 dB an octave high cut is within half a dB in its first 20 dB put up to 18 kHz at 44.1 kHz, and a dB put at 19.5 kHz. Everything else is no longer under on this count.
 - **Phase**: linear phase goes to 1.5 s, as Pro-Q 4's does, and fits the smallest buffers there at 48 kHz; at 96 kHz not while a band is moved at 1.5 s, nor past 340 ms with several bands following the level in it. Bands that follow the level are linear in it only with long filters of their own and only where the parts allow, and a quarter of a dB out on their sides at a range of 24 (0.04 at 12). One way of running has an analog equaliser's phase (above), as Pro-Q's Natural Phase and Kirchhoff's Analog do, and neither says how near theirs is; ours is not for a wall, nor for a band as it moves. Kirchhoff-EQ has one mixed between that and linear too, from a pitch that can be set as ours can, and for as much delay ours is linear further down and nearer (measured, above).
 - **Dynamic bands**: bells, shelves and tilts only. Hearing ahead only in linear phase, where it is free. One threshold a band, moving either over it or under it: a band that does both is two of the 24, shown and moved as one, where Kirchhoff-EQ has both in one. Bands that turn only what stands out are late by 50 ms at the least and 96 as they come. How wide what they turn is, Pro-Q 4's [density](https://www.fabfilter.com/help/pro-q/using/spectral-dynamics), is our spread. Both have a choice of three resolutions: at 44.1 kHz ours are 54, 104 and 202 ms late and Pro-Q 4's [70, 116 and 209](https://www.fabfilter.com/help/pro-q/using/processingmode), which take linear phase in where ours adds to it. Which tells nearer notes apart has not been measured side by side.
-- **Slopes**: any whole number of dB an octave from 1 to 96 for cuts, which then have a wall, and for shelves and tilts, of which the one of 12 has a width of its own; 12 to 48 for a bell with a flat top. Only shelves of 6 and 12, and an old circuit's, follow the level, and not the console's low one. Pro-Q 4's go to nothing at all, which is no band. A slope being dragged is a run of short crossings, not a glide. A band between two sixes takes about twice what one of them does.
+- **Slopes**: any whole number of dB an octave from 1 to 96 for cuts, which then have a wall, and for shelves and tilts, of which the one of 12 has a width of its own; 12 to 48 for a bell with a flat top and for the sides of a notch and a band pass, counted on each side, where Pro-Q 4 and Kirchhoff-EQ say up to 96 and which side they count has not been measured. Only shelves of 6 and 12, and an old circuit's, follow the level, and not the console's low one. Pro-Q 4's go to nothing at all, which is no band. A slope being dragged is a run of short crossings, not a glide. A band between two sixes takes about twice what one of them does.
 - **Shapes**: six old units' curves, for shelves, three of them for a bell and one of those for a low cut, where Kirchhoff-EQ has 32 across every shape. A straight tilt and a flat bell do not follow the level.
 - **Bands**: 24, as Pro-Q; Kirchhoff-EQ has 32.
 - **Matching to another sound** can match the middle and the sides apart, but not the left and the right, and not how wide the other is.

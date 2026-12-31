@@ -262,6 +262,8 @@ const heeded = (levels) => {
 }
 // The most that is asked for at any pitch, in dB either way.
 const MOST_ASKED = 18
+// And of a curve drawn by hand: all a band has.
+const MOST_DRAWN = 30
 
 // What would make `now` stand as `like` does: `db` at each pitch, and
 // how much each counts. How loud the two are is taken out, so that a
@@ -365,7 +367,9 @@ const held = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 // a band spent on it would be a band wasted.
 const evenOf = (values, { heed, all }) =>
   values.reduce((sum, v, i) => sum + v * heed[i], 0) / all
+// Where a level is asked for outright it is left in.
 const level = (values, asked) => {
+  if (asked.outright) return values
   const even = evenOf(values, asked)
   return values.map((v) => v - even)
 }
@@ -417,7 +421,7 @@ const settled = (bands, asked, goes) => {
       ...band,
       hz: held(band.hz * Math.exp(held(by[k * 3], -0.7, 0.7)),
         LEAST_HZ, MOST_HZ),
-      gain: held(band.gain + by[k * 3 + 1], -MOST_ASKED, MOST_ASKED),
+      gain: held(band.gain + by[k * 3 + 1], -asked.tall, asked.tall),
       q: held(band.q * Math.exp(held(by[k * 3 + 2], -0.7, 0.7)), ...WIDTHS)
     }))
     const now = cost(next)
@@ -457,7 +461,7 @@ const started = (left, asked) => STARTS.reduce((best, start) => {
         takes,
         band: {
           ...start,
-          gain: held(6 * with_ / of, -MOST_ASKED, MOST_ASKED)
+          gain: held(6 * with_ / of, -asked.tall, asked.tall)
         }
       }
     : best
@@ -475,7 +479,9 @@ const finder = (target, amount) => {
     at: every.map((i) => toneHz[i]),
     db: every.map((i) => target.db[i] * amount),
     heed,
-    all: Math.max(1e-9, heed.reduce((sum, of) => sum + of, 0))
+    all: Math.max(1e-9, heed.reduce((sum, of) => sum + of, 0)),
+    outright: Boolean(target.outright),
+    tall: target.outright ? MOST_DRAWN : MOST_ASKED
   }
   const offOf = (bands) => asked.at.map((hz, i) => asked.db[i] -
     bands.reduce((sum, band) => sum + toneCurve(band, hz)[0], 0))
@@ -542,6 +548,95 @@ const finder = (target, amount) => {
 // nothing.
 export const toneBands = (target, { most = 6, amount = 1 } = {}) =>
   toneBandsOf([{ target, counts: 1 }], { most, amount })[0]
+
+// ---- a curve drawn by hand
+
+// Draws a line onto a curve, from one place to another, each `{ hz, db }`:
+// a value at every pitch it goes over, over whatever was there.
+export const drawnOn = (drawn, from, to) => {
+  const at = ({ hz }) => STEPS * Math.log(hz / 20) / Math.log(1000) - 0.5
+  const [a, b] = at(from) <= at(to) ? [from, to] : [to, from]
+  const [left, right] = [at(a), at(b)]
+  return drawn.map((was, i) => {
+    if (i < Math.round(left) || i > Math.round(right)) return was
+    const along = right > left ? held((i - left) / (right - left), 0, 1) : 1
+    return a.db + (b.db - a.db) * along
+  })
+}
+
+// How far down a stroke ends for that end of it to be a cut, and the two
+// levels its steepness is read between.
+const DIVES = -15
+const [CORNER, DEEP] = [-3, -12]
+const [LOW_CUT, HIGH_CUT] = [3, 4]
+// A pitch past the end of a stroke is asked to stay as the end was left, and
+// counts for less than one drawn.
+const HOLDS = 0.25
+// How much nearer a band has to bring it to be worth having. A hand is not
+// steady, and what it did not mean is not a band.
+const DRAWN_BETTER = 0.2
+
+// The cut a stroke ends in, if it dives at that end, from what is asked at
+// each pitch and the pitches it was drawn over, the end first.
+const cutAt = (asks, along, shape) => {
+  if (!(asks[along[0]] <= DIVES)) return null
+  const corner = along.findIndex((i) => asks[i] >= CORNER)
+  if (corner < 1) return null
+  const before = along.slice(0, corner)
+  // Between the steps on either side of a level, where it was gone through.
+  const pitch = (k, db) => {
+    const [i, j] = [along[k - 1], along[k]]
+    const share = (db - asks[i]) / (asks[j] - asks[i])
+    return toneHz[i] * (toneHz[j] / toneHz[i]) ** share
+  }
+  const hz = pitch(corner, CORNER)
+  const deep = pitch(before.findLastIndex((i) => asks[i] <= DEEP) + 1, DEEP)
+  // A Butterworth's power is one over one and a power of how far off it is:
+  // so many octaves to be 12 dB down is so many dB an octave.
+  const order = Math.log2(10 ** (-DEEP / 10) - 1) /
+    (2 * Math.max(1e-3, Math.abs(Math.log2(hz / deep))))
+  const slope = held(Math.round(order), 1, 16) * 6
+  const way = shape === LOW_CUT ? 1 : -1
+  return {
+    band: { shape, hz: Math.round(hz), gain: 0, q: 0.71, slope },
+    db: toneHz.map((at) =>
+      -TEN * Math.log(1 + (hz / at) ** (way * slope / 3))),
+    past: (at) => (at < hz) === (way > 0)
+  }
+}
+
+// The bands that come to a curve drawn by hand, lowest first, for an
+// equaliser that does `now` already: `drawn` is what the whole is to come to
+// at each pitch, in dB, and null where nothing was drawn. A stroke that ends
+// off the bottom is a cut there, as steep as it was drawn. Beyond an end that
+// is not one it is asked to go on as it was left. None for less than a mark.
+export const drawnBands = (drawn, now, { most = 8 } = {}) => {
+  const along = drawn.flatMap((db, i) => (db === null ? [] : [i]))
+  if (along.length < 4 || most < 1) return []
+  const asks = drawn.map((db, i) => (db === null ? null : db - now[i]))
+  const cuts = [cutAt(asks, along, LOW_CUT),
+    cutAt(asks, along.toReversed(), HIGH_CUT)].filter(Boolean).slice(0, most)
+  const near = asks.map((_, i) => {
+    const some = asks.slice(Math.max(0, i - 2), i + 3)
+      .filter((db) => db !== null)
+    return some.length ? some.reduce((sum, db) => sum + db, 0) / some.length : 0
+  })
+  const [first, last] = [along[0], along.at(-1)]
+  const left = toneHz.map((hz, i) => {
+    const at = held(i, first, last)
+    return near[at] - cuts.reduce((sum, { db }) => sum + db[at], 0)
+  })
+  const heed = toneHz.map((hz, i) => (cuts.some(({ past }) => past(hz))
+    ? 0
+    : (i < first || i > last ? HOLDS : 1)))
+  const rest = finder({ db: left, heed, outright: true }, 1)
+  for (let n = cuts.length; n < most; n++) {
+    if (rest.gains() < DRAWN_BETTER) break
+    rest.take()
+  }
+  return [...cuts.map(({ band }) => band), ...rest.done().bands]
+    .sort((a, b) => a.hz - b.hz)
+}
 
 // The same for several sounds matched apart, the middle and the sides,
 // from one lot of bands: each `{ target, counts }`, `counts` how much a dB

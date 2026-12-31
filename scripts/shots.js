@@ -502,6 +502,19 @@ export const STEPS = {
     await mouse(tab, 'mousePressed', point)
     await mouse(tab, 'mouseMoved', { x: point.x + dx, y: point.y + dy })
   },
+  // Press at the first of some shares of an element's box, go through the
+  // rest and keep hold: a stroke while it is drawn.
+  stroke: async (tab, [spec, points]) => {
+    const [x, y, w, h] = await tab.evaluate(`(() => {
+      const r = window.find(${JSON.stringify(spec)}).getBoundingClientRect()
+      return [r.left, r.top, r.width, r.height]
+    })()`)
+    const [first, ...rest] = points.map(([fx, fy]) =>
+      ({ x: x + fx * w, y: y + fy * h }))
+    await mouse(tab, 'mouseMoved', first, 'none')
+    await mouse(tab, 'mousePressed', first)
+    for (const point of rest) await mouse(tab, 'mouseMoved', point)
+  },
   // The same, and let go: a box drawn on a picture.
   boxAt: async (tab, args) => {
     const [spec, [fx, fy], dx, dy] = args
