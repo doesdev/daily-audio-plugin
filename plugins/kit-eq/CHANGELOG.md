@@ -1,5 +1,10 @@
 # Kit EQ: what changed
 
+## 0.25.0 (2026-12-31)
+
+- **Match tone** can match the left and the right each by itself, as it does the middle and the sides. Choose which where **Mid and side** was; all of it is heard at once, so you can choose after.
+- The sound behind the curve can lean: **Slope of the sound**, in Settings under Look, lifts each octave by 3, 4.5 or 6 dB, so a balanced mix stands near level. **Depth of the sound** is how far down it is drawn, 60 to 120 dB. Both start as it was.
+
 ## 0.24.0 (2026-12-31)
 
 - **Draw** a curve straight onto the picture and the bands that come to it are placed. Draw off the bottom at either end for a cut, as steep as you drew it.
