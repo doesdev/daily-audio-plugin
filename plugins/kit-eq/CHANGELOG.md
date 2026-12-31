@@ -1,5 +1,14 @@
 # Kit EQ: what changed
 
+## 0.21.0 (2026-12-30)
+
+- Three more old units under **Curve**, at the foot while a bell or a shelf is chosen. **Steady** and **Broad** are a later mixing desk's, whose EQ switches between two kinds of band. A **Steady** bell is as wide at 3 dB as it is at 12, or near it, so you can turn it up without it closing in. A **Broad** one is wide until you turn it a long way, so small moves shape the whole tone. Both have a **Width** to set. Their shelves differ too: Broad's dips a little before it rises.
+- **Sliding** is the first tone control of its kind, from the article its inventor published in 1952. Its highs have no top to them: a high shelf does its Gain at its Frequency and goes on rising from there, and turned down it slides up out of hearing. Try it at 12 to 15 kHz for air. Its lows lift the bottom and take a little off just past it.
+- All three follow the level if you ask, and each was held to published measurements of the real thing.
+- Three more presets: a later desk, air that goes on rising, and two broad shelves for a master.
+- **Narrows with gain** is not shown on a bell that is an old unit's, which says for itself what its Gain does to its width.
+- Nothing you have saved changes.
+
 ## 0.20.0 (2026-12-30)
 
 - Linear phase can be for the high bands alone: choose a pitch under **Linear from**, behind the phase pill. Bands an octave or more under it work as an analog equaliser's do, so a low cut or a boost in the bass no longer sounds a moment before its note, while the bands above stay linear. The pill says Mixed.

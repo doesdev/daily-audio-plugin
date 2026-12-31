@@ -141,6 +141,9 @@ A clean shelf or a tilt steeper than 12 dB an octave, between 6 and 12, or under
 - **Feedback** is a shelf of an old tone control. It begins at nearly the same pitch however far you turn it, and more gain is found further out.
 - **Console** is an old mixing desk's, and a bell and a low cut can be one too. Its bell is made with a coil: a little gain is very wide, and it narrows the further you turn it, up or down, so there is no Width to set. Between 360 Hz and 3 kHz it is wider than above, as the desk's own switch has it. Its low shelf swells a little at the bottom, over its Gain where it is set under 150 Hz, and leaves a dip of a dB or so past the lift. It is a little broader lifting than cutting, as the desk's is. Its high shelf dips a little before it rises and starts lower than you may expect: set to 12 kHz it is half its Gain at 2 kHz for a little and at 4 for a lot, so a little of it reaches well into the voice. At 12 kHz it is still 2 dB short of a Gain of 18, and gets nearer above. Its low cut is the desk's own switch: 18 dB an octave, with a slope and a small rise that come with the pitch, so Frequency is all there is to set. It takes hold a little under what it says, as the desk's does: at 80 Hz it is 3 dB down at 61.
 
+- **Steady** and **Broad** are a later desk's, whose EQ has a switch between two kinds of band. A Steady bell keeps its width: 3 dB of it is nearly as narrow as 12, so what you hear at a little is what you get more of. A Broad bell is wide at a little gain and only closes in past 12 dB or so, so a small move leans on everything round it. Turned to 21 dB they are the same bell. Both have a **Width**, which is how narrow the bell is turned all the way. The shelves are 6 dB an octave: Steady's only rises or falls, and Broad's dips a little first, 0.7 dB for a gain of 9, which keeps a lifted top from thickening the middle.
+- **Sliding** is the first tone control of the kind that ended up in most amplifiers, as its inventor drew it in 1952. Its high shelf has no top: Gain is what it does at its Frequency, and it goes on from there, so 6 dB at 8 kHz is about 10 at 16. Turn it down and it is not less of the same lift but the same lift further up. It is most itself at 12 to 15 kHz, as air. Set low it does far more over its Frequency than its Gain says, 11 dB at 15 kHz for 3 at 2, and the curve shows it. Its low shelf crosses over: it lifts the bottom and takes up to a dB off just past it, unless you turn it all the way, to 21 dB, where it only lifts.
+
 Each has a slope of its own, so there is no Slope to set. All can follow the level but the console's low shelf. They are the tone of those units and add none of their grit.
 
 A console's two shelves share one amplifier on the desk, so they lean on each other, and so do these. With a low one there, even at a Gain of 0, a high one does up to 2 dB more round 1 kHz, up or down, as it does on the desk when the low shelf is switched in. Turn the low one and that shrinks again. The curve shows it, as part of the low band; to have the high shelf by itself, turn the low band off or remove it. It is the first console low shelf and the first console high shelf that are paired, and only where both work on the same part of the sound. A high one that follows the level is leaned on as it is set, not as it moves.
@@ -150,6 +153,10 @@ A console's two shelves share one amplifier on the desk, so they lean on each ot
 ![A console's low shelf, with its swell and the dip past it, and its wide bell](images/console.png)
 
 ![A console's low cut under its low shelf: nothing to set but where](images/desk-cut.png)
+
+![A later desk's: a Steady bell between two Broad shelves, which dip before they rise](images/later-desk.png)
+
+![The first tone control's: highs that go on rising, and lows that cross over](images/sliding.png)
 
 **Straight line**, at the foot while a tilt is chosen, makes it one line from the bottom of hearing to the top, the same number of dB for every octave: a fifth of its gain, which the foot says. A plain tilt is level again a few octaves either side of its pitch.
 

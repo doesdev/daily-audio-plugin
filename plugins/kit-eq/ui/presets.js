@@ -140,6 +140,28 @@ export const PRESETS = [
       highShelf(8000, 2.5, { curve: 'Feedback' }))
   },
   {
+    name: 'A later desk, broad at both ends',
+    tags: ['Old units', 'Mix'],
+    values: bands(
+      lowShelf(90, 3, { unit: 'Broad' }),
+      bell(380, -3, 1.6, { unit: 'Steady' }),
+      bell(3600, 2.5, 1.2, { unit: 'Steady' }),
+      highShelf(9000, 3, { unit: 'Broad' }))
+  },
+  {
+    name: 'Air that goes on rising',
+    tags: ['Old units', 'Bright'],
+    values: bands(highShelf(15000, 4, { unit: 'Sliding' }))
+  },
+  {
+    name: 'Two broad shelves for a master',
+    tags: ['Mix', 'Gentle'],
+    values: bands(
+      lowCut(18, 12),
+      lowShelf(210, 1, { slope: '6 dB/oct' }),
+      highShelf(3300, 1, { slope: '6 dB/oct' }))
+  },
+  {
     name: 'A master, the top linear and the bottom not',
     tags: ['Mix', 'Gentle'],
     values: {
