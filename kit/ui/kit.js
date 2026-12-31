@@ -22,8 +22,9 @@ import {
   RATE, readSound, soundField, takesSounds
 } from './sound-file.js'
 import {
-  countsOf, drawnBands, drawnOn, halvesOf, heardFrom, heardKept, heardOn,
-  heardWhole, toneBandsOf, toneHz, toneLine, toneTarget, unheard
+  apartAt, apartOf, countsOf, drawnBands, drawnOn, halvesOf, heardFrom,
+  heardKept, heardOn, heardWhole, toneApart, toneBandsOf, toneHz, toneLine,
+  toneTarget, unheard
 } from './tone.js'
 
 export const VERSION = 2
@@ -13127,6 +13128,14 @@ const TONE_BY = [
     places: ['Mid', 'Side'],
     from: 1,
     again: 'its middle and sides',
+    // What sets the two against each other, whether by the square, and what
+    // the second being louder or quieter is called.
+    apart: {
+      key: 'balance',
+      squared: true,
+      title: 'Width',
+      says: ['wider', 'narrower']
+    },
     lined: ' for the middle and one for the sides'
   },
   {
@@ -13134,6 +13143,12 @@ const TONE_BY = [
     places: ['Left', 'Right'],
     from: 3,
     again: 'its left and right',
+    apart: {
+      key: 'pan',
+      squared: false,
+      title: 'Lean',
+      says: ['to the right', 'to the left']
+    },
     lined: ' for the left and one for the right'
   }
 ]
@@ -13141,8 +13156,9 @@ const TONE_BY = [
 // What an equaliser's sheet shows while a tone is being matched, and
 // what has been heard for it. `sound(signal)` is what goes in and comes
 // out, `free()` how many bands are, `keyed` whether there is a
-// sidechain, `place(bands)` puts them there, `leave()` goes back, and
-// `tell()` has the page look again. Nothing of it is a setting until
+// sidechain, `place(bands, apart)` puts them there and what sets two halves
+// against each other to where `apart` says, if it does, `leave()` goes back,
+// and `tell()` has the page look again. Nothing of it is a setting until
 // the bands are placed, so nothing of it is a step to undo.
 const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
   let open = false
@@ -13162,6 +13178,8 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
   let trouble = ''
   let named = ''
   let [most, amount] = [6, 100]
+  // Whether how the two stand to each other is matched too.
+  let wide = false
   let found = null
   let worked = 0
   const moved = new Set()
@@ -13169,6 +13187,21 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
   // One kept before the two were heard apart has only the whole.
   const pick = (sounds) => sounds.slice(by.from, by.from + by.places.length)
   const isParted = (sounds) => pick(sounds).some(heard)
+  // Where to put what sets the two apart so that they stand as in the other,
+  // from where it is: `db` more than now, to the tenth it is said in.
+  const setApart = (targets, each) => {
+    const handle = by.apart && ui.p[by.apart.key]
+    const more = handle && toneApart(targets, each, amount / 100)
+    if (typeof more !== 'number') return null
+    const { squared, says } = by.apart
+    const db = Math.round(more * 10) / 10
+    const to = apartAt(handle.plain / 100, squared) + db
+    return {
+      key: by.apart.key,
+      plain: Math.round(100 * apartOf(to, squared)),
+      words: db ? `${Math.abs(db).toFixed(1)} dB ${says[db < 0 ? 1 : 0]}` : ''
+    }
+  }
   const work = () => {
     worked = performance.now()
     found = null
@@ -13189,6 +13222,7 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
     found = {
       bands: each.flatMap((one, i) => (one?.bands ?? []).map((band) =>
         ({ ...band, place: places[i] }))),
+      apart: wide ? setApart(parts.map(({ target }) => target), each) : null,
       out: each.reduce((sum, one, i) =>
         sum + (one ? one.out * counts[i] : 0), 0) / Math.max(all, 1e-9),
       // Drawn where the bands put it: how loud it all is is no part of it.
@@ -13260,7 +13294,7 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
     // With a band moved, what comes out is another sound.
     if (state.values !== prev.values && now[0].seconds) {
       const other = state.params.some(({ key }, i) =>
-        /^eq\d+_/.test(key) && state.values[i] !== prev.values[i])
+        /^(eq\d+_|eq_scale$|balance$|pan$)/.test(key) && state.values[i] !== prev.values[i])
       if (other) {
         now = nothing()
         work()
@@ -13351,7 +13385,7 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
   const said = h('span.kit-eq-tone-said', { 'aria-live': 'polite' })
   const placer = helped(h('button.kit-eq-select.kit-eq-place', {
     type: 'button',
-    onclick: () => { if (found?.bands.length) place(found.bands) }
+    onclick: () => { if (isWorth()) place(found.bands, found.apart) }
   }), 'Place the bands', 'Puts them in the equaliser as bands like any ' +
     'other, beside those there are, to hear and to change. One undo takes ' +
     'them all away.')
@@ -13359,6 +13393,26 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
     type: 'button', onclick: () => leave()
   }, 'Leave'), 'Leave', 'Back to the bands with nothing placed. Escape ' +
     'does it too.')
+  const isWorth = () => Boolean(found?.bands.length || found?.apart?.words)
+  const WIDER = {
+    balance: 'How wide it is on the whole is matched too: placing the bands ' +
+      'sets Balance, so that the sides are as loud beside the middle as in ' +
+      'the other sound.',
+    pan: 'Which way it leans is matched too: placing the bands sets Pan, so ' +
+      'that the left and the right are as loud beside each other as in the ' +
+      'other sound.'
+  }
+  const wider = tipped(h('button.kit-option.kit-eq-wide', {
+    type: 'button',
+    onclick: () => {
+      wide = !wide
+      work()
+      show()
+      tell()
+    }
+  }), (help) => (help && by.apart
+    ? { title: by.apart.title, text: WIDER[by.apart.key] }
+    : null))
   const halverSaid = h('span', {}, by.name)
   const halver = helped(h('button.kit-option.kit-list-pill.kit-eq-halves', {
     type: 'button',
@@ -13380,7 +13434,7 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
     'it nearer, and one that is hardly there gets few. All are always heard, ' +
     'so it can be chosen after.')
   const row = [h('span.kit-eq-tone-name', {}, 'Match tone'), said,
-    h('span.kit-eq-gap'), halver, leaver, placer]
+    h('span.kit-eq-gap'), halver, wider, leaver, placer]
   const values = [likeTile.el, nowTile.el]
   const words = () => {
     if (file) return `Reading ${file.name}`
@@ -13396,8 +13450,14 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
       return named ? `${named}: now hear this sound` : 'Then hear this sound'
     }
     if (!found) return 'The two have too little in common'
-    if (!found.bands.length) return 'No band is worth placing'
-    return `Within ${found.out.toFixed(1)} dB of what is asked, on average`
+    const moves = found.apart?.words
+    if (!found.bands.length) {
+      return moves ? `Only ${moves}` : 'No band is worth placing'
+    }
+    const near = `Within ${found.out.toFixed(1)} dB`
+    return moves
+      ? `${near}, and ${moves}`
+      : `${near} of what is asked, on average`
   }
   const show = () => {
     if (!open) return
@@ -13406,16 +13466,21 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
     halverSaid.textContent = by.name
     halver.setAttribute('aria-label', `What is matched: ${by.name}`)
     halver.dataset.lit = String(by !== TONE_BY[0])
+    wider.hidden = !(by.apart && ui.p[by.apart.key])
+    if (by.apart) wider.textContent = by.apart.title
+    wider.setAttribute('aria-pressed', String(wide))
     ;[...likes, ...nows].forEach(([what, button]) =>
       button.setAttribute('aria-pressed', String(what === hears)))
     const says = words()
     if (said.textContent !== says) said.textContent = says
     const count = found?.bands.length ?? 0
-    const places = count === 1 ? 'Place 1 band' : `Place ${count || ''} bands`
+    const places = !count && isWorth()
+      ? `Set the ${by.apart.title.toLowerCase()}`
+      : count === 1 ? 'Place 1 band' : `Place ${count || ''} bands`
     if (placer.textContent !== places) {
       placer.textContent = places.replace('  ', ' ')
     }
-    placer.disabled = !count
+    placer.disabled = !isWorth()
   }
   return {
     get open () { return open },
@@ -13822,15 +13887,16 @@ export const equaliser = (ui, opts = {}) => {
   const putAll = (each) => session.record({ batch: moveAll(each) })
   // The same with no step made of it: what to make one of.
   const moveAll = (each) => {
-    const moves = each.flatMap(([n, fields]) =>
-      Object.entries(fields).map(([field, plain]) => [at(n, field), plain]))
-    return moves.map(([handle, plain]) => {
-      const after = normOf(handle.row, plain)
-      const before = handle.value
-      session.put(handle.index, after)
-      return { index: handle.index, before, after }
-    }).filter((move) => move.before !== move.after)
+    return movedAll(each.flatMap(([n, fields]) =>
+      Object.entries(fields).map(([field, plain]) => [at(n, field), plain])))
   }
+  // Any settings of the plugin's, each with where to put it.
+  const movedAll = (moves) => moves.map(([handle, plain]) => {
+    const after = normOf(handle.row, plain)
+    const before = handle.value
+    session.put(handle.index, after)
+    return { index: handle.index, before, after }
+  }).filter((move) => move.before !== move.after)
   // All of what a band just put there is set to.
   const fresh = (n, fields) => ({
     q: 0.71,
@@ -14005,14 +14071,20 @@ export const equaliser = (ui, opts = {}) => {
       keyed: Boolean(opts.key),
       tell,
       leave: () => match(false),
-      place: (bands) => {
+      place: (bands, apart) => {
         const free = all().flatMap((band, n) => (band.on ? [] : [n]))
         const each = bands.slice(0, free.length)
           .map((band, i) => [free[i], fresh(free[i], unscaled(band))])
         match(false)
         session.rest()
-        putAll(each)
-        choose(each.map(([n]) => n))
+        const handle = apart && ui.p[apart.key]
+        session.record({
+          batch: [
+            ...moveAll(each),
+            ...(handle ? movedAll([[handle, apart.plain]]) : [])
+          ]
+        })
+        if (each.length) choose(each.map(([n]) => n))
       }
     })
     : null

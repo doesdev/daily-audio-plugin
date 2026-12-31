@@ -267,7 +267,8 @@ const MOST_DRAWN = 30
 
 // What would make `now` stand as `like` does: `db` at each pitch, and
 // how much each counts. How loud the two are is taken out, so that a
-// louder record asks for nothing.
+// louder record asks for nothing, and is `level`, in dB: how much louder
+// `like` is.
 export const toneTarget = (like, now) => {
   const [a, b] = [like, now].map(({ power, seconds }) =>
     evened(power).map((sum) =>
@@ -285,7 +286,8 @@ export const toneTarget = (like, now) => {
   return {
     db: apart.map((db) =>
       Math.max(-MOST_ASKED, Math.min(MOST_ASKED, db - level))),
-    heed
+    heed,
+    level
   }
 }
 
@@ -548,6 +550,32 @@ const finder = (target, amount) => {
 // nothing.
 export const toneBands = (target, { most = 6, amount = 1 } = {}) =>
   toneBandsOf([{ target, counts: 1 }], { most, amount })[0]
+
+// How much louder than the first of two the second is to be made, in dB,
+// for one to stand by the other as in the sound to match, `amount` of the
+// way: what is left of how loud each is once its bands are there, which
+// come out a little louder or quieter themselves. `targets` and what
+// `toneBandsOf` gave for them. Null where either has none.
+const MOST_APART = 18
+export const toneApart = (targets, each, amount = 1) => {
+  if (targets.length !== 2 || !targets.every(Boolean)) return null
+  const [first, second] = targets.map(({ level }, i) =>
+    level * amount - each[i].even)
+  return held(second - first, -MOST_APART, MOST_APART)
+}
+
+// What has the second of two stand `db` over the first where only one is
+// ever turned down, -1 to 1: as `mid_side_gains` has it for the middle and
+// the sides, by the square, and `sides_out` for the left and the right.
+export const apartOf = (db, squared) => {
+  const down = 1 - 10 ** (-Math.abs(db) / (squared ? 40 : 20))
+  return Math.sign(db) * down
+}
+// And how far apart, in dB, the two stand at `by`.
+export const apartAt = (by, squared) => {
+  const left = Math.max(1e-3, 1 - Math.abs(by))
+  return -Math.sign(by) * (squared ? 40 : 20) * Math.log10(left)
+}
 
 // ---- a curve drawn by hand
 

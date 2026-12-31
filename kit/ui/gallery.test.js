@@ -7193,6 +7193,49 @@ test('the middle and the sides can be matched each by itself', async (assert) =>
   })
 })
 
+test('how wide the other is can be matched with its tone, in one step', async (assert) => {
+  const sides = (hz) => plainSong(hz) - 6
+  // The sides of the other are 6 dB louder, and nothing else is not alike.
+  const both = [plainSong, sides, plainSong, plainSong]
+  const other = [plainSong, plainSong, plainSong, (hz) => plainSong(hz) - 3]
+  const wide = '.kit-eq-wide'
+  const out = (tab, key) => tab.evaluate(`(() => {
+    const { params, values } = window.kit.store.get()
+    const i = params.findIndex((p) => p.key === '${key}')
+    return Math.round(params[i].lo + values[i] * (params[i].hi - params[i].lo))
+  })()`)
+  // Each in another density, and by the square or not.
+  for (const [name, title, says, key, to, presses] of [
+    ['Mid and side', 'Width', 'Only 6.0 dB wider', 'balance', 29, 0],
+    ['Mid and side', 'Width', 'Only 6.0 dB wider', 'balance', 29, 1],
+    ['Left and right', 'Lean', 'Only 3.0 dB to the left', 'pan', -29, 2]
+  ]) {
+    const steps = Array.from({ length: presses }, () =>
+      ['click', '.kit-density'])
+    await onEq([...steps, ['click', MATCHER]], async (tab) => {
+      const before = await bandsOn(tab)
+      assert.true(await tab.evaluate(`document.querySelector('${wide}').hidden`))
+      await click(tab, HEARS('Sidechain'))
+      await heardWide(tab, 3, both, both, other)
+      await click(tab, HEARS('Sidechain'))
+      await matchBy(tab, name)
+      assert.is(await text(tab, wide), title)
+      assert.is(await toneSaid(tab), 'No band is worth placing')
+      await click(tab, wide)
+      assert.is(await attr(tab, wide, 'aria-pressed'), 'true')
+      assert.is(await toneSaid(tab), says)
+      assert.is(await text(tab, '.kit-eq-place'), `Set the ${title.toLowerCase()}`)
+      assert.deepEqual(await tab.evaluate(spills), [])
+      assert.deepEqual(await tab.evaluate(crowded), [])
+      await click(tab, '.kit-eq-place')
+      assert.is(await bandsOn(tab), before)
+      assert.is(await out(tab, key), to)
+      await click(tab, '[aria-label^="Undo"]')
+      assert.is(await out(tab, key), 0)
+    })
+  }
+})
+
 test('a sound kept before its middle and sides were heard says to hear it again', async (assert) => {
   await onEq([['click', MATCHER]], async (tab) => {
     await click(tab, HEARS('This input'))
