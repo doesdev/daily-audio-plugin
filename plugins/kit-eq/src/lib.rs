@@ -132,8 +132,11 @@ static WITH_FROM: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 8 * EQ_BA
 static WITH_FINDS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 9 * EQ_BANDS + 3] =
     joined(WITH_FROM, kit::eq_finds::<EQ_BANDS>(EqSet::Main, 1115));
 // And the longest of linear phase's lengths.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 9 * EQ_BANDS + 4] =
+static WITH_LONGEST: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 9 * EQ_BANDS + 4] =
     joined(WITH_FINDS, [kit::eq_longest(1139)]);
+// And which other unit's curve each band has.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 4] =
+    joined(WITH_LONGEST, kit::eq_units::<EQ_BANDS>(EqSet::Main, 1140));
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -179,6 +182,9 @@ pub const LINEAR_FROM: usize = GENTLE + EQ_BANDS;
 pub const FINDS: usize = LINEAR_FROM + 1;
 /// Whether linear phase is as long as can be, whatever its length says.
 pub const LONGEST: usize = FINDS + EQ_BANDS;
+/// Which other unit's curve the first band has in place of that one's, and
+/// then the next.
+pub const UNIT: usize = LONGEST + 1;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -260,6 +266,11 @@ impl Run {
     }
 }
 
+// Whose circuit band `n` is.
+fn curve(at: impl Fn(usize) -> f32, n: usize) -> EqCurve {
+    EqCurve::chosen(at(CURVE + n), at(UNIT + n))
+}
+
 // How steep band `n` is where it is to be steeper than a shelf was, in dB
 // an octave. One of a circuit's says its own.
 fn steepness(at: impl Fn(usize) -> f32, n: usize) -> Option<u32> {
@@ -267,7 +278,7 @@ fn steepness(at: impl Fn(usize) -> f32, n: usize) -> Option<u32> {
         at(BANDS + n * EQ_BAND_SETTINGS + EQ_SHAPE).round() as i32,
         1 | 2
     );
-    if shelf && EqCurve::of(at(CURVE + n)) != EqCurve::Clean {
+    if shelf && curve(&at, n) != EqCurve::Clean {
         return None;
     }
     let slope = eq_slope(at(BANDS + n * EQ_BAND_SETTINGS + EQ_SLOPE));
@@ -297,8 +308,9 @@ fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
             .steep(steepness(&at, n))
             .gentle(eq_gentle(at(GENTLE + n)))
             .flat(at(FLAT + n) > 0.5)
-            .narrowing(at(NARROWS + n) > 0.5)
-            .curved(EqCurve::of(at(CURVE + n)), more(2));
+            // An old unit's says for itself what its gain does to its width.
+            .narrowing(at(NARROWS + n) > 0.5 && curve(&at, n) == EqCurve::Clean)
+            .curved(curve(&at, n), more(2));
         if let Some(dynamic) = &mut band.dynamic {
             dynamic.linear = every || at(LINEAR + n) > 0.5;
             dynamic.stands = at(STANDS + n) > 0.5;

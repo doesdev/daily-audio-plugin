@@ -10,7 +10,7 @@ use kit_dsp::{EQ_ANALOG_WAIT, Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
     AUTO_GAIN, BALANCE, BANDS, CURVE, FINDS, FLAT, GENTLE, KitEq, LEAN, LENGTH, LINEAR,
     LINEAR_FROM, LISTEN, LONGEST, MATCH, MID, MID_IN, MORE, MOVED, NARROWS, PHASE, PLAYED, RENDER,
-    RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY, STEEP,
+    RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY, STEEP, UNIT,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -864,6 +864,52 @@ fn a_band_can_be_one_of_a_consoles() {
     let clean = note_db(&bell, 1200.0);
     bell[last].1 = 1.0;
     assert!((note_db(&bell, 1200.0) - clean).abs() < 0.001);
+}
+
+#[test]
+fn a_band_can_be_one_of_a_later_consoles_or_the_first_tone_controls() {
+    // Set to narrow with its gain and to the first console's, neither of
+    // which it goes by: it says for itself how wide it is.
+    let one = |shape: f64, hz: f64, gain: f64, unit: f64| {
+        let mut all = band(
+            0,
+            &[
+                (EQ_SHAPE, shape),
+                (EQ_HZ, hz),
+                (EQ_GAIN, gain),
+                (EQ_Q, 2.5),
+                (EQ_SLOPE, 18.0),
+            ],
+        );
+        all.extend([(CURVE, 3.0), (UNIT, unit), (NARROWS, 1.0), (STEEP, 1.0)]);
+        all
+    };
+    let near = |settings: &[(usize, f64)], hz: f32, want: f32| {
+        let got = note_db(settings, hz);
+        assert!((got - want).abs() < 0.15, "{got} dB at {hz}, not {want}");
+    };
+    for (gain, steady, broad) in [(13.9, 9.95, 11.72), (-15.6, -11.24, -12.76)] {
+        near(&one(0.0, 640.0, gain, 1.0), 640.0, gain as f32);
+        near(&one(0.0, 640.0, gain, 1.0), 450.0, steady);
+        near(&one(0.0, 640.0, gain, 2.0), 450.0, broad);
+    }
+    // Its shelves only turn, or dip before they rise.
+    near(&one(2.0, 1235.0, 20.1, 1.0), 200.0, 5.55);
+    near(&one(2.0, 1235.0, 20.1, 2.0), 200.0, -0.91);
+    // The first tone control's lifts by its gain at its pitch, and twice as
+    // much and more past it.
+    near(&one(2.0, 8000.0, -3.0, 3.0), 8000.0, -3.0);
+    near(&one(2.0, 8000.0, -3.0, 3.0), 15_000.0, -6.0);
+    // It has no low cut: that is as it was set, and not the first one's.
+    let clean = |unit| {
+        let mut all = one(3.0, 300.0, 0.0, unit);
+        let at = all.iter().position(|(at, _)| *at == CURVE).unwrap();
+        all[at].1 = 0.0;
+        note_db(&all, 200.0)
+    };
+    for unit in [1.0, 2.0] {
+        assert_eq!(note_db(&one(3.0, 300.0, 0.0, unit), 200.0), clean(0.0));
+    }
 }
 
 #[test]

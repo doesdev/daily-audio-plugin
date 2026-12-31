@@ -651,10 +651,11 @@ macro_rules! stands_names {
             (concat!($set, $n, "_curve"), concat!($said, $n, " curve")),
             (concat!($set, $n, "_gentle"), concat!($said, $n, " gentler slope")),
             (concat!($set, $n, "_finds"), concat!($said, $n, " finds its threshold")),
+            (concat!($set, $n, "_unit"), concat!($said, $n, " other unit")),
         ]),*]
     };
 }
-static STANDS: [[[(&str, &str); 9]; EQ_BANDS]; 3] = [
+static STANDS: [[[(&str, &str); 10]; EQ_BANDS]; 3] = [
     stands_names!(
         "eq",
         "Band ",
@@ -877,6 +878,36 @@ pub const fn eq_curves<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] 
     let mut i = 0;
     while i < N {
         out[i] = eq_curve(set, first_id + i as u32, i + 1);
+        i += 1;
+    }
+    out
+}
+
+/// Which other unit's curve band `n` (from 1) has in place of the one
+/// `eq_curve` says: none, or one of `EQ_UNITS`. The two together are for
+/// `kit_dsp::EqCurve::chosen`. It is a setting of its own because `EQ_CURVES`
+/// has shipped, and one more at its foot would make every song's Passive a
+/// Feedback. The page has one pill for the two. And since it will ship as
+/// well, whatever is to be in it is in it before it does.
+pub const fn eq_unit(set: EqSet, id: u32, n: usize) -> Param {
+    let (key, title) = STANDS[of_a_plugin(set)][n - 1][9];
+    list(id, key, title, group(set), &EQ_UNITS, 0)
+        .part(band_of(set, n))
+        .short("Unit")
+        .about("Another old unit's curve for a shelf or a bell, in place of the one Curve says. Steady: a later desk's, whose bells keep their width as you turn them. Broad: the same desk switched over, its bells broad until they are turned a long way and its shelves dipping before they rise. Sliding, for a shelf: the first tone control of its kind, whose highs go on rising past their pitch and slide up as you turn them down")
+}
+/// What `eq_unit` chooses between, after `EQ_CURVES` in the order
+/// `kit_dsp::EqCurve` has them.
+pub const EQ_UNITS: [&str; 4] = ["As its curve", "Steady", "Broad", "Sliding"];
+
+/// One such setting for each of the first `N` bands, ids counting up from
+/// `first_id`.
+pub const fn eq_units<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N <= EQ_BANDS);
+    let mut out = [eq_unit(set, first_id, 1); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_unit(set, first_id + i as u32, i + 1);
         i += 1;
     }
     out
@@ -1279,6 +1310,17 @@ mod tests {
         {
             assert_eq!(EqCurve::of(k as f32), curve);
             assert_eq!(EQ_CURVES[k], format!("{curve:?}"));
+            assert_eq!(EqCurve::chosen(k as f32, 0.0), curve);
+        }
+        // And which other unit's, in its place, which is none's.
+        let four: [Param; 4] = eq_units(EqSet::Main, 1140);
+        assert_eq!((four[3].key, four[3].id), ("eq4_unit", 1143));
+        assert_eq!(four[1].title, "Band 2 other unit");
+        assert!(four.iter().all(|p| p.default == 0.0));
+        let units = [EqCurve::Steady, EqCurve::Broad, EqCurve::Sliding];
+        for (k, curve) in units.into_iter().enumerate() {
+            assert_eq!(EqCurve::chosen(1.0, k as f32 + 1.0), curve);
+            assert_eq!(EQ_UNITS[k + 1], format!("{curve:?}"));
         }
         assert!(four.iter().all(|p| p.default == 0.0));
         // And how much gentler than 6 one is, which none is.

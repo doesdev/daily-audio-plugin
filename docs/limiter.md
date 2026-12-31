@@ -86,6 +86,27 @@ Measured on the owner's mix, from the unlimited print to the print with Kraftur 
 
 So on this mix the limiter is asked for very little: a threshold a tenth of a decibel over the ceiling, on a signal already flat at that ceiling. Between the print before it and the master it moves about 2% of the power in every band and leaves peak, level and each band's level where they were, as measured above.
 
+**Kraftur itself, measured**, 31 December 2026: version 1.2.6, in a host of ours, where all before was read off a print.
+
+- **It turns the phase by itself.** A click so quiet that nothing bends comes out level from 60 Hz to 15 kHz within 0.2 dB, with no delay and its phase turned right round and more. Focus is 47 ms late and has it back within 4 degrees. So the turning on the owner's print was Kraftur's.
+- **The bend begins low.** A tone at 1 kHz with Offset and Knee at nought has harmonics 70 dB under it at -20 dB and 29 at full scale; with Offset at 50% and Knee at 40, near where the owner has them, 45 and 24. That is the bend that works all the time.
+- **What the bands are for.** A loud 60 Hz under a quiet 1.5 kHz, 3 dB of Drive: bent as one, what the bass stirs up round the high tone is 4 dB under it; in three bands, 60.
+- **The bend is clean and the clip after it is not.** A tone at 9.1 kHz driven 6 dB: what is no harmonic of it is 56 dB down with the clip off. With it on, 29 dB down under 18 kHz. Kit Limiter's is 92 down and Kit Ceiling's 38, both of them late, where Kraftur is not.
+- **It costs** 7 to 10% of a core at 48 kHz; Kit Limiter 5, Brimful 27 at its best.
+
+One made-up mix of ten seconds (drums, bass, chords and a lead, no recording), brought by each to a peak over mean of 8 dB from 16, both sides together, by the measure below. Lower is better in every column:
+
+| | Over the threshold | Time disturbed | New | Carried | How loud the damage is, in thousandths |
+|---|---|---|---|---|---|
+| Plain hard clip | -5.1 dB | 26% | -25.4 dB | 13.9 dB | 1.6 |
+| Kraftur, as it opens | -4.0 | 46% | -23.6 | 13.1 | 2.4 |
+| Kraftur, as on the owner's mix | -3.0 | 49% | -20.1 | 9.8 | 2.8 |
+| Kit Limiter 0.4.3, as it opens | -6.5 | 18% | -17.4 | 7.4 | 1.6 |
+| bx_limiter True Peak, as it opens | -7.6 | 21% | -18.9 | 11.6 | 1.4 |
+| Brimful 0.5.4, as it opens | -8.4 | 16% | -16.0 | 5.6 | 0.9 |
+
+Kraftur is meant to be heard and a limiter is not, so this says how clean each is and not which is better on a master. It is one mix that no one played, by our own measure, and nobody listened.
+
 What this means for the plan. Reaching the same peak over mean is not the hard part: a plain clip does it and changes half a percent of the power. Which change can be heard is the whole question, and a count of power cannot answer it. Before Stage 1 is judged against this reference there has to be a measure of how audible a change is, band by band, against what the sound itself masks; the kit has none yet. And the limiter after it, set as the owner sets it, moves the print by about 2% of its power in every band while leaving peak, level and each band's level where they were.
 
 **A measure of what is heard** (`kit_test::heard`), built 8 December because the plan could not go on without one.
