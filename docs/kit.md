@@ -385,6 +385,27 @@ For a plugin that ends a chain, a limiter above all: `kit::dither(id)` (Off, or 
 
 Make a `Node { fed, loaded }` in ohms and `Arms::<3>::new(rate, node)`, then `set(n, Some(Arm { ohms, henries, farads, from }))` or `set(n, None)` for one that is off, `wind(&CoilShape)` for the three levers of the coils, and `next(x)` a sample. What it gives is against the point with nothing on it, so with no arm the sound passes to the bit. `node.ohms(gain_db)` is the resistance for a gain at the arm's own pitch, or none where it is as good as off; `node.most_db()` is the most it can lift. An arm changed while it carries sound keeps what is in it, so a gain can be moved every sample; to change its capacitor, bring it to nothing first. `full(n)` is how full a coil is, `reach()` is for `Need`, and `arms_at(&node, &arms, hz)` is the circuit worked out as sums. Party Line is made of one.
 
+### Any circuit
+
+`kit_dsp::Circuit` is a circuit of resistors, capacitors and coils run on a sound as it is wired, for the old equalisers that are neither one band nor bands off one point. Say what is joined to what and it does the sums:
+
+```rust
+// Fed at point 1 through 600 ohms, heard at 2. Point 0 is ground.
+let coil = Wound { henries: 0.5, ohms: 90.0, beside: f64::INFINITY };
+let wiring = Wiring::new(1, 600.0, 2)
+    .resistor(2, 0, 600.0)
+    .coil(0, 1, 2, coil, 100.0)
+    .cap(0, 2, 0, 0.1e-6, 5000.0);
+let mut circuit = Circuit::new(rate, &wiring, &Core::of(DUST, 1.1e-6));
+let y = circuit.next(volts);
+```
+
+Up to 5 coils, 5 capacitors, 24 resistors and 18 points. Each coil and capacitor has a place of its own, the first number, which it keeps from one wiring to the next: `wire(&wiring)` changes everything round it while it plays and what it holds stays in it, so a slide or a knob can be moved every couple of samples, at about a microsecond a time. The pitch each is given is where it is put exactly right at any rate; everything else is right to the extent the rate is high, so run it at 160 kHz or more where the top matters. `wiring.at(hz)` is the same circuit worked out as sums, for a test. `full(place)` is how full a coil is, `left(place)` how magnetised it was left, and `reach()` is for `Need`.
+
+It works in volts: say how many a full scale is, since how full a core gets hangs on it. A resistor of infinity is not there, and one of nothing is a wire. What it is fed through and what it drives are part of it: leave them out and it is another circuit.
+
+What the coils are wound on is a `Core`, a `Metal` and how much of it there is in cubic metres. `DUST`, `NICKEL` and `STEEL` are three to start from, and `docs/tone.md` says what each is held to. Slide Rule is made of one.
+
 ### The store
 
 What plugins keep in common on a machine, between projects and between each other (`docs/decisions/0010`). Not built into a plugin: `kit-store` is a library of its own, `dap_store`, and a plugin loads it through `kit-store-client`, so that a process holds one copy of its engine however many plugins are open.

@@ -1,0 +1,76 @@
+{
+  "plugin": "slide-rule",
+  "kind": "A passive program equaliser of the fifties: two slides over five coils in one circuit",
+  "leaders": [
+    {
+      "who": "Fuse Audio Labs VQP bundle",
+      "does": "Paid. The Langevin 258-A, a passive program equaliser with one control for the lows and one for the highs, and the 259-A passive high and low pass, with band interaction and the saturation of the inductor and transformer cores",
+      "source": "https://www.pluginboutique.com/products/13560-VQP-BUNDLE-Vintage-Passive-EQs"
+    },
+    {
+      "who": "Kazrog True 252",
+      "does": "Paid. The Langevin EQ-252A, a seven band graphic equaliser of inductors, each band's width following its gain, the gains continuous where the unit's are stepped, with a gentle saturation",
+      "source": "https://kazrog.com/collections/audio-plugins/products/true-252"
+    },
+    {
+      "who": "Pulsar MP-EQ (formerly Massive)",
+      "does": "Paid. A component model of the Manley Massive Passive: four parallel passive bands whose gains do not stack but recombine, coils, valves and transformers modelled, a Drive that pushes the coils and valves into saturation, a curve editor over an analyser, mid and side, auto gain and a linear phase option",
+      "source": "https://www.kvraudio.com/product/mp-eq-by-pulsar-audio"
+    },
+    {
+      "who": "Universal Audio Manley Massive Passive",
+      "does": "Paid. The same unit, with its band interdependencies and the hysteresis of its coils modelled; its controls interact by design, as the hardware's do",
+      "source": "https://help.uaudio.com/hc/en-us/articles/18739889642388-Manley-Massive-Passive-EQ-Manual"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "under",
+      "note": "Every curve the two slides can make, the one in use over them, and under it each coil as the loop its core is going round, beside the part that answers it. No equaliser found draws a core's loop. The slides are on the picture and are its scale. Under Pulsar's editor in having no analyser behind it, and in a line and loops worked out from how full the coils are and not measured from the sound."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every number is a kit value: typed, stepped, fine with Shift. On the picture a slide stops at the unit's notches, and between them with Shift, where the unit cannot; a double-click puts it in the middle."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit; Mix to hear it beside the sound as it came, pushed in as hard and as late as the module is."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot. The picture names each part, says which answers which, and says in words how full each coil is."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities."
+    },
+    "character": {
+      "verdict": "under",
+      "note": "The house look. The circuit is a real unit's, read off a drawing made of one with its coils measured, and holds to that circuit worked out as sums to a fifth of a decibel from 30 Hz to 15 kHz, and to a third where it is cut by more than 20. Two of its twelve capacitors have no value on the drawing and are worked back. What the coils are wound on is inferred from what their wire resists. How each metal fills and drags is from its makers' figures, most of them recent, and no unit has been measured. Not modelled: the amplifier that made up the loss, the coils' own capacitance, and hum. The owner has heard a demo of it with its high coils full, and nobody has tried it in a host or beside a unit."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Eight of its own. The older plugins of this kind ship more."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It treats left and right alike, each side a unit of its own, as a pair of them were",
+    "tube": "There is no valve in it: the amplifier that made up its loss was another unit",
+    "transformer": "There is none in the circuit: it was driven from a line and drove one",
+    "quality": true,
+    "levels": true,
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": "Its two slides are its own; a Mix set by band over an equaliser's would be two sets of bands on one picture",
+    "follow": "It is worked by its settings and the sound going through it: a passive unit has no second way in",
+    "eq": "The clean equaliser promises that the curve drawn is the sound; these coils bend, so they are a circuit's and not the equaliser's",
+    "coil": "Its five coils are the kit's, but each is on a real metal in a real circuit (`kit_dsp::Circuit`), where the coil's window is three levers over one band. Here one choice of core says all three",
+    "render": true,
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
+    "played": true,
+    "send": true,
+    "sent": "It is worked by its settings and the sound going through it: a passive unit has no second way in",
+    "brought": "It is an effect: what it works on is the track, and there is no voice in it for a sound to be"
+  }
+}

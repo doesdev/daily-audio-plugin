@@ -22,6 +22,7 @@ mod band_ride;
 mod bands;
 mod body;
 mod ceiling;
+mod circuit;
 mod correlation;
 mod coupling;
 mod course;
@@ -44,6 +45,7 @@ mod level_match;
 mod level_pair;
 mod likeness;
 mod loudness;
+mod metal;
 mod mid_side;
 mod oversample;
 mod partials;
@@ -79,6 +81,7 @@ pub use bands::{
 };
 pub use body::{BODY_MODES, Body, Mode};
 pub use ceiling::{CEILING_MARGIN_DB, Ceiling, Release};
+pub use circuit::{CAPS, COILS, Circuit, Core, POINTS, RESISTORS, Wiring, Wound};
 pub use correlation::Correlation;
 pub use coupling::Coupling;
 pub use course::{COURSE_RATE, Course, Stretch};
@@ -116,6 +119,7 @@ pub use likeness::{
     likeness_while,
 };
 pub use loudness::{Loudness, SILENT, SPREAD};
+pub use metal::{DUST, Magnet, Metal, NICKEL, PLAYS, STEEL};
 pub use mid_side::{BOTH, MID, MidSide, SIDE, SideCut, decode, encode, leak_db, mid_side_gains};
 pub use oversample::{Bend, FLOOR, Filters, Halved, MOST, Need, Oversampled, Reach, Twice, dot};
 pub use partials::{PartialShape, find_partials};

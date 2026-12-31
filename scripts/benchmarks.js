@@ -253,6 +253,7 @@ const RUST = [
   'kit/dsp/src/eq.rs', 'kit/dsp/src/eq/linear.rs',
   'kit/dsp/src/eq/stands.rs', 'kit/dsp/src/eq/old.rs',
   'kit/dsp/src/inductor.rs', 'kit/dsp/src/arms.rs',
+  'kit/dsp/src/circuit.rs', 'kit/dsp/src/metal.rs',
   'plugins/kit-eq/tests/sound.rs',
   'kit/core/src/eq.rs', 'kit/dsp/src/valve_loop.rs',
   'kit/dsp/src/transient.rs', 'kit/dsp/src/transient_split.rs',
