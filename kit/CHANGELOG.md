@@ -26,6 +26,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 - **A band that follows the level adds nothing to a note it holds:** its level is read so that it does not swing with the wave, and its coming back waits out the beats of a chord, for up to four tenths of the release and 40 ms at the most, and is quicker over the rest. A held 40 Hz note had harmonics 53 dB under it and has none that can be told from rounding. On noise and drums it turns on average within 0.6 dB of what it did, at the same threshold. It is no later. `docs/eq.md`, "Its gain stands still on a note". Kit Room 0.18.0 and Stillroom 0.11.0 have it too.
 - **Such a band is right at the top of hearing wherever its gain has moved to,** within a tenth of a dB, where one put high and moved far was over a dB out at 20 kHz.
 - **Linear phase can be longer in a render than while it plays:** `kit::eq_render_length` is the setting and `kit::eq_render_ms` the length a render at Best then has, the longer of the two. The page shows it in the phase panel, under what a render gets. A plugin that has it asks for it where `kit::takes_best` says so, in `prepare` and in `latency_key` alike.
+- **The equaliser is held to its field part by part:** nineteen entries in `kit/benchmarks.json` where there was one, each with its own leaders, gap and tests. One is past its leaders, sixteen meet them and two are under. `docs/benchmarks.md` says how large an entry should be.
 
 ## 2026-12-30
 

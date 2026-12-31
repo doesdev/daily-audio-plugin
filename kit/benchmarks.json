@@ -1920,99 +1920,307 @@
       ]
     },
     {
-      "id": "eq",
-      "what": "Equalising: bands of bell, shelf, cut, notch and tilt, drawn as one curve and set on it",
+      "id": "eq-set-a-band",
+      "what": "Putting a band on an equaliser's picture and setting it there",
       "covers": [
-        "equaliser",
-        "eitherSide"
+        "equaliser"
       ],
       "leaders": [
         {
           "who": "FabFilter Pro-Q 4",
-          "does": "Up to 24 bands of bell, notch, shelves, cuts, band pass, tilt, flat tilt and all pass at any slope from 0 to 96 dB an octave and a brick wall on cuts; zero latency, natural phase and linear phase modes, its zero latency mode matching the analog magnitude 'nearly perfect, except for a small deviation above 18 kHz'; dynamic bands and spectral dynamics; mid, side, left and right per band; an analyser with collisions and spectrum grab; auto gain; EQ match",
+          "does": "A band is made by a click or a drag of the curve, its kind by where, with the curve it would be shown under the pointer first; a dot dragged for pitch and gain, the wheel for width or a cut's slope, Shift for fine, a double-click to type, a right-click for the rest; the numbers beside the dot and a floating panel under the band; the picture goes to 30 kHz, can be drawn closer in at one pitch, spans 3 to 30 dB and opens out by itself",
+          "source": "https://www.fabfilter.com/help/pro-q/using/eqdisplay"
+        },
+        {
+          "who": "Three-Body Technology Kirchhoff-EQ",
+          "does": "A double-click makes a band whose kind goes by where, as set in its settings; a dot dragged, small handles over it for width, slope and listening, and a list along the bottom with every band's numbers, to set, order and sort there",
+          "source": "https://files.plugin-alliance.com/products/tbt_kirchhoff-eq/tbt_kirchhoff-eq_manual.pdf"
+        },
+        {
+          "who": "ZL Equalizer 2",
+          "does": "A double-click makes a band; a dot dragged, the wheel for width and with Ctrl for slope, one axis held by a key; a window by the dot with the band's settings",
+          "source": "https://zl-audio.github.io/plugins/zlequalizer2/manual/"
+        }
+      ],
+      "ours": "equaliser(ui) is its face, built from the boards in design/canvas/eq: a dot for each of up to 24 bands dragged for pitch and gain as one step to undo, a double-click to add a band where it lands (a cut at either end, a bell between), the wheel for width, a right-click for shape and for what else can be done to it; a row to step through the bands, lowest first, or choose one from a list of them; four numbers that follow the shape, each typed, dragged or turned; the chosen band's own shape dotted, and a pill by its dot with its pitch and gain while it is held. The curve drawn is the sound to a hundredth of a dB (the same figures tested on both sides). Where bands work on different parts there is a curve for each, named, the chosen band's part in ink and the rest dim. The picture's lines are at 3, 6, 12 or 24 dB, and it opens out for a band past them. All of it works from the keyboard. The picture can be given the whole window by a mark that stands where nothing is drawn, with the band's numbers still under its row. A band switched off keeps its place and its numbers, as a ring that can still be dragged.",
+      "verdict": "meets",
+      "gap": "The picture cannot be drawn closer in at one pitch, and ends at 20 kHz where Pro-Q 4's goes to 30, though a band can be put past it. What a press would make is not shown before it is pressed. No view has every band's numbers side by side, as Kirchhoff-EQ's list has. 24 bands, as Pro-Q 4 and ZL Equalizer 2 have, where Kirchhoff-EQ has 32. A band is numbered by pitch on the page and by its slot in a host.",
+      "next": "The band a press would make, drawn under the pointer; then the picture closer in at a pitch.",
+      "looked": "2026-12-31",
+      "proof": [
+        "the curve drawn is the analog one the engine is fitted to",
+        "the_analog_curve_is_the_one_the_page_draws",
+        "the_curve_drawn_is_the_sound",
+        "a_band_is_read_from_a_plugins_settings_in_the_order_the_kit_lists_them",
+        "each shape shows the numbers it is set by",
+        "a dot dragged moves its band's pitch and gain, as one step to undo",
+        "a double-click on the glass adds a band there, and it can be taken away",
+        "the band selector lists every band, and choosing one shows it",
+        "the equaliser fits its window in every density and both themes",
+        "how far the picture goes is chosen on its scale, and opens for a band past it",
+        "the picture draws a curve for each part that bands work on apart",
+        "where bands work on different parts each part has its own whole curve",
+        "the name of a curve stands where it is furthest from the others",
+        "the keyboard chooses, moves, switches off and takes away bands on the picture",
+        "a_band_bypassed_is_not_heard_and_keeps_every_number",
+        "with_no_band_on_the_sound_is_untouched"
+      ]
+    },
+    {
+      "id": "eq-several-bands",
+      "what": "Working on several bands at once, and taking bands from one place to another",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-Q 4",
+          "does": "Bands chosen by a box, one by one or as a run; dragged together, their gains scaled against each other, and any control then for all of them; gain traded for how far they move with the level; copied and pasted into any other Pro-Q 4, and split in two",
+          "source": "https://www.fabfilter.com/help/pro-q/using/eqdisplay"
+        },
+        {
+          "who": "Three-Body Technology Kirchhoff-EQ",
+          "does": "Bands chosen by a box or a click and set together, also in its list; copied, and pasted where the pointer is or where they were, upright or upside down; split, doubled and inverted",
+          "source": "https://files.plugin-alliance.com/products/tbt_kirchhoff-eq/tbt_kirchhoff-eq_manual.pdf"
+        },
+        {
+          "who": "TDR Nova",
+          "does": "Several of its four bands chosen by a box or with Shift, set together by any control, and heard alone together",
+          "source": "https://docs.tokyodawn.net/nova-manual/"
+        }
+      ],
+      "ours": "Several bands are chosen with a box, with Shift or from the keyboard and moved, turned, reshaped, given another part, switched off or taken away together as one step to undo, their distances kept: the first to come to its end stops them all. A right-click copies, pastes, doubles or inverts them, or splits each into left and right or middle and sides, with the sound as it was until one is moved. What is copied is words on the clipboard, so it pastes into any other plugin with this equaliser, not only another of the same, and can be sent to a person.",
+      "verdict": "meets",
+      "gap": "Gains dragged together keep their distance and are not scaled against each other, as Pro-Q 4's are; all of them can be, but not only those chosen. A run of bands is not chosen in one press. What is pasted goes where it was, never where the pointer is, and is turned over by a second press. Several bands are not heard alone together, as TDR Nova's are. A gain is not traded for a range in one move.",
+      "next": "The gains of those chosen scaled against each other while a key is held, then several listened to at once.",
+      "looked": "2026-12-31",
+      "proof": [
+        "several bands are chosen with Shift or a box, and one press lets them go",
+        "bands chosen together move together, their distances kept, as one step to undo",
+        "bands moved together keep how far apart they are",
+        "a box drawn on the picture holds the bands whose dots are in it",
+        "bands chosen together are switched off and taken away as one",
+        "the keyboard chooses, moves, switches off and takes away bands on the picture",
+        "a band can be split, doubled, turned over and copied",
+        "bands go to the clipboard as words and come back"
+      ]
+    },
+    {
+      "id": "eq-scale-all",
+      "what": "Turning all that an equaliser does up or down, at once",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-Q 4",
+          "does": "Gain Scale: a slider in the panel of its output options, for every band that has a gain, to be automated; the button that opens the panel can be dragged for it. No range is given in its manual",
+          "source": "https://www.fabfilter.com/help/pro-q/using/output"
+        },
+        {
+          "who": "Three-Body Technology Kirchhoff-EQ",
+          "does": "Global Scaling: a button in its top bar, dragged, that scales the gain of every band",
+          "source": "https://files.plugin-alliance.com/products/tbt_kirchhoff-eq/tbt_kirchhoff-eq_manual.pdf"
+        },
+        {
+          "who": "ZL Equalizer 2",
+          "does": "Scale: a percentage in its output panel and its top bar, for what each band is set to and for where it goes with the level alike; -100 to 200%, by its published source",
+          "source": "https://zl-audio.github.io/plugins/zlequalizer2/manual/"
+        }
+      ],
+      "ours": "kit::eq_scale is a setting like any other, automated by the host, from -100 to 200%: at nothing the bands do nothing, and under it each does the opposite. It is for what each band is set to and for how far it moves with the level alike. The page has it as a handle as tall as the picture, at its right edge, that snaps to quarters unless Shift is held or its magnet is let go, by drag, by the arrow keys or typed. No number moves: the curve, the dots and the sound are what comes of it, a dot stays under the hand that drags it whatever the scale is, and the foot says what the chosen band comes to. Cuts, notches and band passes have no gain and are left, as in Pro-Q 4 and Kirchhoff-EQ; how far a cut goes in one band, which ZL Equalizer 2 has as a setting of the band, is under eq-shapes.",
+      "verdict": "exceeds",
+      "past": [
+        {
+          "what": "It says in dB what the chosen band comes to, beside the number it was set to, which stays. None of the three manuals says that theirs tells what a band then does",
+          "proof": "every band's gain can be scaled at once, and the picture goes by it"
+        },
+        {
+          "what": "It is a handle at the edge of the picture it changes and catches at half, at nothing and at every quarter, so half of it is one move and not a number to aim for. None of the three manuals says that theirs catches anywhere",
+          "proof": "a handle beside the picture scales every band, by quarters or freely"
+        }
+      ],
+      "looked": "2026-12-31",
+      "proof": [
+        "every_bands_gain_can_be_scaled_at_once",
+        "every_bands_gain_can_be_turned_down_or_over_at_once",
+        "every band's gain can be scaled at once, and the picture goes by it",
+        "a handle beside the picture scales every band, by quarters or freely"
+      ]
+    },
+    {
+      "id": "eq-by-note",
+      "what": "Putting a band on a note",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-Q 4",
+          "does": "A keyboard along the bottom with a dot on it for each band: a press puts the band on its nearest note, a drag goes from note to note, and a pitch is said and typed as a note with its cents",
+          "source": "https://www.fabfilter.com/help/pro-q/using/pianodisplay"
+        },
+        {
+          "who": "ZL Equalizer 2",
+          "does": "A keyboard along the bottom: a double-click on a key makes a band there, and a band's mark dragged along it goes from note to note",
+          "source": "https://zl-audio.github.io/plugins/zlequalizer2/manual/"
+        },
+        {
+          "who": "Three-Body Technology Kirchhoff-EQ",
+          "does": "A keyboard along the bottom on which bands are set to whole notes",
+          "source": "https://files.plugin-alliance.com/products/tbt_kirchhoff-eq/tbt_kirchhoff-eq_manual.pdf"
+        }
+      ],
+      "ours": "A piano stands along the bottom, each key at its own pitch, with the key nearest the chosen band lit; a pitch is said as a note with its cents over the number and in the pill, and typed as it is said. It can be put away.",
+      "verdict": "under",
+      "gap": "The keys are to look at: a band cannot be put on a note by pressing one, or dragged from note to note, which all three leaders do. A note has to be typed.",
+      "next": "A press on a key puts the chosen band on it, or makes one there, and a drag along the keys goes by notes.",
+      "looked": "2026-12-31",
+      "proof": [
+        "a pitch is said as a note, which can be typed as it is said",
+        "the keys of the piano stand at their own pitches",
+        "the piano under an equaliser says the note of the band and can be put away"
+      ]
+    },
+    {
+      "id": "eq-draw-a-curve",
+      "what": "Drawing the curve wanted by hand and having the bands made for it",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-Q 4",
+          "does": "One stroke from left to right makes bands as it goes: cuts, bells and shelves by where it is, their width or slope by how steeply it is drawn, and going back a little takes the last away. Its manual calls it a way to begin and not for many or precise bands",
+          "source": "https://www.fabfilter.com/help/pro-q/using/eq-sketch"
+        }
+      ],
+      "ours": "Draw on the picture: one stroke, and the fewest bands that come to it, up to eight, are placed when it is let go, all of them chosen so they move together, as one step to undo. A stroke that ends off the bottom is a cut there as steep as it was drawn. What is drawn is what all the bands come to, so those already there are taken into account, and where nothing is drawn nothing changes.",
+      "verdict": "meets",
+      "gap": "The bands are seen only when the stroke is done, where Pro-Q 4 shows each as it is made and takes one back within the stroke. One stroke for both sides, never a notch or a band that follows the level. Nobody has drawn the same curves on both.",
+      "next": "The bands offered shown as the stroke goes, then the two side by side with one set of curves, which needs Pro-Q 4 here.",
+      "looked": "2026-12-31",
+      "proof": [
+        "a drawn curve is the bands that come to it",
+        "a stroke that ends off the bottom is a cut as steep as it was drawn",
+        "a drawn stroke leaves the rest, and goes by what is there already",
+        "a curve drawn on the glass is the bands that come to it"
+      ]
+    },
+    {
+      "id": "eq-shapes",
+      "what": "The shapes a band can have, and how steep each can be",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-Q 4",
+          "does": "Bell, notch, shelves, cuts, band pass, tilt, flat tilt and all pass, each at any slope between its least (none for cuts and band passes, 12 dB an octave for bells and notches) and 96, tenths included, with a wall for cuts; a bell can narrow with its gain",
+          "source": "https://www.fabfilter.com/help/pro-q/using/bandcontrols"
+        },
+        {
+          "who": "Three-Body Technology Kirchhoff-EQ",
+          "does": "Bell, shelves, tilt, a bell with a flat top, one with a sharp one, a flat tilt, cuts, walls, notch, band pass and two all passes, of slopes that go up steadily",
+          "source": "https://files.plugin-alliance.com/products/tbt_kirchhoff-eq/tbt_kirchhoff-eq_manual.pdf"
+        },
+        {
+          "who": "ZL Equalizer 2",
+          "does": "11 shapes at seven slopes from 6 to 96 dB an octave, one of them plain gain, and for a cut how much of itself it does, from none to all",
+          "source": "https://zl-audio.github.io/plugins/zlequalizer2/manual/"
+        }
+      ],
+      "ours": "A bell, a low or high shelf (any whole number of dB an octave from 1 to 96, as every tilt), a low or high cut (the same, Butterworth at an order that need not be whole, its Q the ring at the corner), a notch, a band pass, a tilt or an all pass. A cut can be a wall: over 90 dB down three semitones past its corner as filters, with how long it rings said beside its switch, and in linear phase 85 dB down there from 250 Hz up at 85 ms and from 60 Hz at 340. A tilt can be a straight line, a fifth of its gain for every octave from 20 Hz to 20 kHz, within 0.12 dB at a gain of 10. A bell can be flat on top, half its gain at the same two pitches as a round one with sides of 12 to 48 dB an octave; a notch and a band pass can have such sides. A 12 dB an octave shelf has a width of its own, from 0.2 to 2. A bell can narrow with its gain: as wide as set at 6 dB, half the Q near nothing, 1.4 times it at 12. Each is a setting beside the band's others (kit::eq_mores), so nothing saved changes.",
+      "verdict": "meets",
+      "gap": "No bell with a sharp top. A slope is a whole number, not a tenth of one, and a slope dragged crosses from one to the next and does not glide. A round bell is of one slope: steeper, it has a flat top, up to 48 dB an octave a side, where Pro-Q 4 has a bell of any slope to 96; a notch and a band pass go to 48 a side as well (as steep as Kirchhoff-EQ's, measured; Pro-Q 4's has not been). A cut is all or nothing, where ZL Equalizer 2's can do a part of itself. A band between two sixes costs about twice one of them. A wall in linear phase is only as steep as the length has room for.",
+      "next": "A cut that does a part of itself, which the handle for all of them could then turn too; then a bell with a sharp top.",
+      "looked": "2026-12-31",
+      "proof": [
+        "a_slope_between_the_sixes_is_between_them",
+        "a_slope_gentler_than_six_falls_by_so_much_an_octave",
+        "a_gentle_slope_is_the_same_in_every_phase",
+        "a slope runs on under 6 by ones, as one number",
+        "a_slope_from_when_there_were_sixteen_is_where_it_was",
+        "a slope goes by sixes, by one with Shift, and is typed as any",
+        "a_cut_falls_as_steeply_as_it_is_asked",
+        "a_wall_leaves_what_is_short_of_it_and_takes_all_that_is_past_it",
+        "in_linear_phase_a_wall_is_as_steep_as_the_length_has_room_for",
+        "a_straight_tilt_is_a_straight_line",
+        "a_flat_bell_is_as_wide_as_a_bell_and_level_between",
+        "a_bell_can_narrow_with_its_gain",
+        "a_notch_and_a_band_pass_can_have_steep_sides",
+        "a_steep_shelf_is_half_way_at_its_pitch_and_level_sooner_either_side",
+        "a_shelf_with_the_usual_width_is_the_usual_shelf_to_the_bit",
+        "a shelf is as steep as is chosen, in one step, and one saved past 12 is held",
+        "a cut can be a wall, which says how it rings",
+        "a tilt can be a straight line, which says how steep it is",
+        "a 12 dB an octave shelf has a width of its own",
+        "a_band_of_many_filters_comes_in_and_goes_without_swelling"
+      ]
+    },
+    {
+      "id": "eq-true-to-analog",
+      "what": "A band that is the curve drawn, up to the top of hearing, with no delay and as it is moved",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-Q 4",
+          "does": "A zero latency mode that has the level of an analog equaliser, by its maker nearly perfect but for a small deviation above 18 kHz, and bands moved with nothing heard of the steps",
           "source": "https://www.fabfilter.com/help/pro-q/using/processingmode"
         },
         {
           "who": "Three-Body Technology Kirchhoff-EQ",
-          "does": "32 bands of 15 shapes at continuous slopes, a 'robust Nyquist-matched transform' on every shape, 64 bit throughout with a 117 bit option, switchable 2x oversampling, zero latency, analog, mixed and linear phase, dynamic bands with two thresholds and relative detection, and 32 curves of old units as their linear parts",
-          "source": "https://www.threebodytech.com/en/products/kirchhoffeq"
+          "does": "A transform fitted to the analog curve for every shape at no delay, in doubles or at 117 bits, with twice the rate as a choice",
+          "source": "https://files.plugin-alliance.com/products/tbt_kirchhoff-eq/tbt_kirchhoff-eq_manual.pdf"
         },
         {
           "who": "ZL Equalizer 2",
-          "does": "Free and open. Up to 24 bands of 11 shapes at 6 to 96 dB an octave, six filter structures including matched and zero phase (with a warning not to automate the matched ones), dynamic bands with a sidechain filter, stereo, left, right, mid and side per band, an analyser of before, after and the sidechain with freeze, EQ match, a threshold it learns, and three kinds of gain compensation",
+          "does": "64 bit, a structure that stands fast automation and others that its manual says not to automate",
           "source": "https://zl-audio.github.io/plugins/zlequalizer2/manual/"
-        },
-        {
-          "who": "TDR Nova",
-          "does": "Free. Four bands, a wideband one and two cuts, each band dynamic with an external sidechain, a spectrum of what comes in, what goes out or the sidechain, gain compensation and a bypass matched in loudness",
-          "source": "https://docs.tokyodawn.net/nova-manual/"
         }
       ],
-      "ours": "kit_dsp::Eq: up to 24 bands, each a bell, a low or high shelf (any whole number of dB an octave from 1 to 96, as every tilt), a low or high cut (the same, Butterworth at an order that need not be whole, its Q the ring at the corner), a notch, a band pass, a tilt or an all pass, on both sides or the left, right, middle or sides. Every section is fitted to its analog curve (after Vicanek's matched designs: sampled poles and a solved numerator) and run as the kit's state variable filter in doubles, so it can be set every sample; a move is eased through two 3 ms smoothers, and a band thrown over an octave or changed in kind, slope or side is eased out and in. What all the bands on a part are still out by toward half the rate is put right by one more second order section after them, found by least squares at twelve pitches. A cut is the lift turned over and undoes it exactly. At 44.1 kHz, over 18 dB either way and Q 0.3 to 10, a bell is within 0.06 dB of analog to 20 kHz put anywhere to 10 kHz and 0.24 put to 16 kHz, where the usual bell at 10 kHz is 3.82 off; a 12 dB shelf within 0.24, a low cut within 0.29, a slope between two sixes within 0.36 put to 12 kHz and 0.78 to 18 in its first 20 dB, and eight bands together within 0.10. At 96 kHz a bell is within 0.01. A 20 Hz bell at 192 kHz is exact to 140 dB. Four bands thrown anywhere every 50 ms leave the top of the spectrum about 60 dB down (measured; the test asks for 45) where uneased throws put it at full scale. A bell, shelf or tilt can follow the level where it listens (its own part of the spectrum through two filters in a row, another pitch, or a key): threshold, range, reach, attack and release, over or under the threshold, absolute or against the whole sound's level; how loud what it hears is marked on its threshold's line, and a press finds the threshold from six seconds of it, or it goes on finding itself as the sound changes (EqDynamic::finds: a take turned down 24 dB is turned as much as it was); one band goes both ways, holding what is loud and lifting what is quiet, with numbers for each and one dot (eqPaired); made at seventeen gains across its range and run between two, it is within 0.06 dB of the band set outright at whatever gain it has moved to, of every slope from 1 to 96 dB an octave and with a flat top (0.12 for a slope between two sixes or a straight tilt), with no latency, at 0.36% of a core. Eq::analog has its phase an analog equaliser's as well: the same bands and one filter of 129 taps after them, 64 samples late, for all they are still out by in level and in turn. Every shape but a wall is within 1.7 degrees and 0.19 dB of its analog self to 20 kHz at 44.1, 48 and 96 kHz where it is less than 30 dB down, and eight bells, shelves and tilts together within 0.02 degrees and 0.003 dB, for 0.27% of a core more at 48 kHz. Eq::linear runs it in linear phase at any length: the bands worked out as analog levels into long filters the same both ways (within 0.001 dB of analog from 150 Hz up at 85 ms when measured; the test asks for 0.05), bands on the left, right, middle and sides in any mixture at the one latency through four long filters of which only those wanted run, and a change worked out a little a sample and crossed to; 0.71% of a core at 40 ms, within the small-buffer budget to 680 ms at 48 kHz now that the long filter's largest pieces are summed a little every block. Eq::mixed has only the bands from a chosen pitch up linear, the rest turning as their circuits do to a thousandth of a radian, eased over the octave between, with nothing of a low band before its sound and a bell of Q 4 at 60 Hz within 0.02 dB at 40 ms of latency (4.3 all linear). Eq::linear_dynamic gives bands that follow the level two long filters each, which share one transform, for what they add as they move, so they are linear too and can hear the sound ahead at no more latency (0.01 dB from the band set outright at a range of 6, 0.04 at 12). A high cut put high has a section more for its corner: half a dB at worst in its first 20 dB from 8 to 18 kHz at 96 dB an octave. The curve from response() is the sound to a hundredth of a dB. 0.10% of a core a bell at 48 kHz, 0.98% for twenty-four. Run beside Kirchhoff-EQ 1.7.4 in one host on 31 December 2026, with no delay at 44.1 kHz: bells within 0.32 dB of analog and theirs within 0.85, shelves 0.13 and 0.47, high cuts 0.28 and 2.85; a following bell at 10 kHz half way moved within 0.04 and 1.11, and a note or a chord one holds down with nothing added to it over the rounding of what comes out, where theirs adds from -40 dB to -154 by the notes and TDR Nova GE from -33. Beside TDR Nova GE 2.2.3: bells within 0.10 dB with no delay and its within 0.03 at 210 samples late, and a following bell half way moved within 0.04 in each. A mixed phase can be 1, 2, 5, 10 or 20 ms late, and for as much delay is linear further down than Kirchhoff-EQ's and nearer where both are linear (0.20 dB and 0.80 for a bell of Q 4 at 4 kHz, 240 and 255 samples late). A render can have a longer linear phase than what is played. docs/eq.md has the table, what went the other way, and the reasons. On the page, equaliser(ui) is its face, built from the boards in design/canvas/eq: the sound coming out as dim columns with a dash across each where it stood going in, the curve over it as the analog curve the filters are fitted to (the same figures tested on both sides), a dot for each band dragged for pitch and gain as one step to undo, a double-click to add a band where it lands (a cut at either end, a bell between), the wheel for width, a right-click for shape; a row to step through the bands or choose one from a list of them, lowest first, and the part a band works on as one selector with a picture; four numbers that follow the shape; a second view for a band that follows the level, with the curve drawn where it was set, where it goes at most and where it is now; and a pill on the header that says what linear phase costs and opens where it is chosen. kit::eq_bands lists a band's seventeen settings for a plugin and kit_dsp::EqBand::read reads them back. Every band's gain is scaled at once by a handle beside the picture, -100 to 200%, by quarters or freely. A band that follows the level can go by another pitch, width and part than its own, of the sound or the key, and by any share of the whole sound, and what it goes by can be heard; and by how sudden that is and not how loud, by any share, so that each hit moves it all of its range and a held note or noise not half a dB. The left and the right can each be listened to alone, and the picture's lines are at 3, 6, 12 or 24 dB, opening out for a band past them. A notch and a band pass can have sides of 12 to 48 dB an octave. A curve drawn by hand in one stroke is the bands that come to it, with a cut as steep as it was drawn where it ends off the bottom. A right-click on a band copies, pastes, doubles or inverts it, or splits it into left and right or middle and sides, and what is copied pastes into any other plugin with this equaliser. What goes out can lean to a side or be turned upside down. eitherSide(ui) is two of them either side of what a plugin does, opened from a row on the glass in the page's own place. A band has a bypass, which keeps it and its numbers and takes it out of the sound, and can be listened to alone: Eq::hear plays the sound after every band through a window at that band's pitch and as wide as it, the side of its pitch a shelf or a cut works on, and the part of the sound it works on alone, eased in and out with no step. Listening is asked for by the editor and is never a setting: it is not saved, stops three seconds after an editor is shut, and is never in a render. On the face both are buttons on the row, a bypassed band is a ring that can still be dragged, and what is heard is lit on a dark glass. The picture can be given the whole window by a mark over it that has no ground and stands where nothing is drawn. A band that follows the level says for itself whether it is linear, and a render can ask for every one; a band's dot is drawn as the part of the sound it works on. The pill that names the chosen band stands by its dot, and with the picture at the whole window the band's numbers stay under its row. Listening stays on a click and lasts as long as a hold, and can be to only what the band adds or takes away: the whole sound less the sound without it. In a render the bands can run at twice the rate (Twice), where a band near the top is true to 19 kHz at 44.1 kHz and to 20 kHz at 48 kHz. The sound drawn is what goes into that equaliser and what comes out of it, at the same moment, also where it stands before or after what a plugin does (Block::around); the dashes can be put away in Settings for every editor, and are no setting of a plugin's. Each pitch is read from as long a stretch as it needs, 341 ms from 200 Hz down to 43 ms from 1.6 kHz up at 48 kHz, joined with no step: 40 and 50 Hz are two notes, and where Lowest notes is set to Fine the two longest stretches are 0.7 and 1.4 s, so that 30 and 35 Hz are too; what comes out can be drawn as the middle and the sides, or the left and the right; a tone at any pitch reads its own level within half a dB, and what is only between the two sides is seen. It is worked out off the audio thread, about 1.2% of a core at 48 kHz while an editor is up. Where bands work on different parts there is a curve for each, named, the chosen band's part in ink and the rest dim. Several bands are chosen with a box or with Shift and moved, turned, reshaped, switched off or taken away together as one step to undo, their distances kept; the picture takes the keyboard for all of it. The sound can be frozen, its columns are of three widths and three speeds, a piano stands along the bottom and a pitch is said as a note, and the peaks that stand out can be ringed and one taken for a band. Another plugin of ours, on any track, can be drawn over it as a line with nothing routed, and the columns are lit where the two are within 9 dB of each other and neither is over 36 dB under its own loudest. While a band that goes by the sidechain is chosen, the sidechain is drawn as a stepped line, in the same 160 steps as the sound and with what is only between its sides seen. With the sound drawn as two parts, that track and the sidechain are too, and the columns are lit where the first parts of both are about as loud. Match tone makes one sound stand as another does, as a whole or its middle and its sides each by itself from one lot of bands: it hears the other from the sidechain, with this one at the same moment, or from what comes in, or reads a file dropped on the window from end to end by the same rule as what plays (within 0.15 dB at every pitch), either of which is kept for any other equaliser, then this one; takes out how loud each is; draws what is asked and the bands that come nearest; and places them as bands like any other in one step to undo, with the most bands and how much of the difference chosen. Six bands are 0.07 dB out on average over twenty made-up differences and 0.12 at worst, and what neither sound has is not asked for. A cut can be a wall: over 90 dB down three semitones past its corner as filters, with how long it rings said beside its switch, and in linear phase 85 dB down there from 250 Hz up at 85 ms and from 60 Hz at 340. A tilt can be a straight line, a fifth of its gain for every octave from 20 Hz to 20 kHz, within 0.12 dB at a gain of 10. A low or high shelf can be one of two old circuits', a passive equaliser's or a feedback tone control's, as their linear halves: within 0.01 and 0.03 dB of the whole circuits solved node by node, the passive one within 0.8 dB of a unit as measured at three places of its dial and 0.3 as a rule, its cut turned up with its lift by the shelf's width for a dip past it, and either following the level. Both shelves, a bell and a low cut can be a console's, from its parts' values: the bell's width goes by its gain and its pitch, the low shelf swells before it turns, dips past it and lifts less than it cuts, the high one's pitch moves with its gain, and the cut is a coil between two capacitors with the slope and rise of each place of its switch. Each is within 0.001 to 0.05 dB of the whole circuit solved, and within 0.47 dB (shelves), 0.54 (bell) and 0.32 (cut) of a hardware unit as an analyser's published chart has it, all the way up and down at every place of its switches; the two shelves lean on each other as in the one amplifier they share, by up to 2 dB, within 0.002 dB of the two solved together. A later console's two kinds of band are a setting further, worked back from its maker's chart: bells that keep their width at any gain and ones broad until turned a long way, within 0.36 dB of ten drawn, and a shelf of each kind, one of which dips before it rises, within 0.16 at one place and 0.51 at another. And the first feedback tone control's shelves from its inventor's own parts, whose bass crosses over at a part turn and whose treble has no top and slides up as it is turned down, within 1.2 dB of the chart he measured in 1952 and 0.45 rms. A stepped mastering equaliser's shelves and high cut are the clean band's, within 0.15 dB of its maker's chart, which a test holds. A bell can narrow with its gain: as wide as set at 6 dB, half the Q near nothing, 1.4 times it at 12. A bell can be flat on top, half its gain at the same two pitches as a round one with sides of 12 to 48 dB an octave, within 0.41 dB of analog at a gain of 12 at 44.1 kHz and 0.02 at 96. A 12 dB an octave shelf has a width of its own, from 0.2 to 2, within 0.36 dB of analog at 44.1 kHz and 0.17 at 96. Each is a setting beside the band's others (kit::eq_mores), so nothing saved changes. Auto gain takes back at once what the bands add, worked out from their curves for a sound with music's average share at each pitch: within 0.13 LU for that sound over eight kinds of band, and up to 2.9 out on pink noise; Match, which measures, can be on with it. A band that follows the level can turn only what stands out in it (EqStands, on frames of 85 ms under 1 kHz and 21 over): a note 12 dB down where asked for 12, steady, sliding or wobbling, two a third apart at 200 Hz each by 11.5 at least, and loud noise with nothing standing out of it left within a tenth of a dB; 96 ms late at 48 kHz and only while a band asks for it, 1.8% of a core for one and 4.7% for twenty-four.",
+      "ours": "Every section is fitted to its analog curve (after Vicanek's matched designs: sampled poles and a solved numerator) and run as the kit's state variable filter in doubles, so it can be set every sample; a move is eased through two 3 ms smoothers, and a band thrown over an octave or changed in kind, slope or side is eased out and in. What all the bands on a part are still out by toward half the rate is put right by one more second order section after them, found by least squares at twelve pitches. A cut is the lift turned over and undoes it exactly. At 44.1 kHz, over 18 dB either way and Q 0.3 to 10, a bell is within 0.06 dB of analog to 20 kHz put anywhere to 10 kHz and 0.24 put to 16 kHz, where the usual bell at 10 kHz is 3.82 off; a 12 dB shelf within 0.24, a low cut within 0.29, a slope between two sixes within 0.36 put to 12 kHz and 0.78 to 18 in its first 20 dB, a flat bell within 0.41 at a gain of 12, a shelf of any width within 0.36, and eight bands together within 0.10. At 96 kHz a bell is within 0.01, a flat one 0.02 and a shelf of any width 0.17. A 20 Hz bell at 192 kHz is exact to 140 dB. A high cut put high has a section more for its corner: half a dB at worst in its first 20 dB from 8 to 18 kHz at 96 dB an octave. In a render the bands can run at twice the rate, where a band near the top is true to 19 kHz at 44.1 kHz and to 20 kHz at 48 kHz. Four bands thrown anywhere every 50 ms leave the top of the spectrum about 60 dB down (measured; the test asks for 45) where uneased throws put it at full scale. 0.10% of a core a bell at 48 kHz, 0.98% for twenty-four. Run beside Kirchhoff-EQ 1.7.4 in one host on 31 December 2026, with no delay at 44.1 kHz: bells within 0.32 dB of analog and theirs within 0.85, shelves 0.13 and 0.47, high cuts 0.28 and 2.85. Beside TDR Nova GE 2.2.3: bells within 0.10 dB with no delay and its within 0.03 at 210 samples late. docs/eq.md has the table, what went the other way, and the reasons.",
       "verdict": "meets",
-      "gap": "A 96 dB an octave high cut is half a dB out in its first 20 dB put up to 18 kHz at 44.1 kHz and a dB at 19.5 kHz, and every cut and band pass a dB or two far down its slope; neither leader publishes a figure, and Pro-Q 4 says only that its zero latency mode has a small deviation above 18 kHz. Linear phase goes to 1.5 s, as Pro-Q 4's does, and fits the smallest buffers there at 48 kHz, but at 96 kHz not while a band is moved, nor past 340 ms with several bands following the level in it. With an analog one's phase a wide notch at 18 kHz is 5 degrees and half a dB out, a wall and how far round a band turns as it moves are as filters have them, and bands on a side and on the middle at once can be 10 degrees out where both are near the top. A phase mixed between that and linear goes by the band, and a band that follows the level is wholly one or the other in it; it is 1 ms late at the least, where Kirchhoff-EQ's is 0.6 and then linear nowhere under 8 kHz (measured), and linear phase costs up to twice what theirs does, about one hundredth of a core against half of that. Dynamic bands are bells, shelves and tilts, linear phase only with long filters of their own and where the parts allow, a quarter of a dB out on their sides at a range of 24, and at 192 kHz too dear for the smallest buffers; they hear ahead by 5, 10 or 20 ms and nothing between; one threshold worked over or under, so a band that does both is two of the 24, though shown and moved as one; a threshold that follows the sound goes by a rule of ours, not set beside a leader's, and starts knowing nothing in a render from the middle of a song. A band that turns only what stands out is 54, 104 or 202 ms late at 44.1 kHz by how finely it finds it, on top of linear phase, where Pro-Q 4 says 70, 116 or 209 with it; which tells nearer notes apart has not been measured, nor have they been set beside one another by ear. A slope dragged crosses from one to the next and does not glide, a band between two sixes costs about twice one of them. Curves of six old units, shelves, three with a bell and one with a low cut, where Kirchhoff-EQ has 32 across every shape; the feedback one is held against its circuit and no unit, with a resistor's value of our own, and the others against published charts of one unit each and not on a bench; the later console's circuit is worked back from its chart, which shows no shelf at a part turn and no low one. A wall in linear phase is only as steep as the length has room for. On the page: the finer reading is of the lowest notes alone, one step finer and no more, and a note there takes over a second to stand at its height; other tracks are four at most, each with a plugin of ours on it, and not lined up to the sample, where Pro-Q 4 lists each instance of itself in the project; where the two clash goes by how alike their levels are and by no model of masking; the sidechain is drawn only in an equaliser that is the whole plugin; the sound can be drawn as two parts, with what goes in of the first alone; a peak is looked for once, in the moment it was frozen, and not over time; auto gain is worked out for one average sound, where ZL Equalizer 2 has three ways to choose from (one of them, measuring, is our Match); a band is numbered by pitch on the page and by its slot in a host. Stereo only, where Pro-Q 4 goes to 9.1.6. A band that goes against the rest goes against the whole sound, where Kirchhoff-EQ's can go against any one part of it at a pitch and a width of its own, and how long a level is averaged for before it counts cannot be set, as ZL Equalizer 2's can; how much it goes by hits is by a rule of ours, not set beside Kirchhoff-EQ's. One that turns what stands out always goes by itself where it is. One band there goes both ways by itself, so ours has fewer when many do: 24 bands to its 32. No choice of a character that bends the sound a little, which Pro-Q 4 has two of; that is Kit Valve and Kit Iron. What is drawn by hand is one stroke for both sides and never a notch or a band that follows the level, and has not been set beside Pro-Q 4's. A notch over 7 kHz with steep sides and wider than an octave is up to 5 dB out near the top at 48 kHz where it has almost come back, and a band pass a dB far down its slope. Listening to a band is heard after every band, where Pro-Q 4's is heard before them; in linear phase only the sound round a band can be heard, not what it changes; bands that follow the level and come after the one listened to hear what it changes and not the whole sound while that lasts; and Match is set aside meanwhile.",
-      "next": "Toward exceeding, by what a person would miss first: more than 24 bands, and a cut that is right further down its slope. docs/eq.md says what meeting them was held to be.",
+      "gap": "A 96 dB an octave high cut is half a dB out in its first 20 dB put up to 18 kHz at 44.1 kHz and a dB at 19.5 kHz, and every cut and band pass a dB or two far down its slope. A notch over 7 kHz with steep sides and wider than an octave is up to 5 dB out near the top at 48 kHz where it has almost come back. No 117 bit. Pro-Q 4 and ZL Equalizer 2 have not been measured: neither publishes a figure, and neither is on this machine.",
+      "next": "Pro-Q 4 run beside it, which needs it installed; then a cut that is right further down its slope.",
       "looked": "2026-12-31",
       "proof": [
-        "the_page_is_told_how_loud_another_plugin_it_has_chosen_is_and_no_more_once_it_lets_go",
-        "a_band_listens_as_narrowly_as_it_is_told_wherever_it_is",
-        "a_band_can_listen_to_another_part_than_it_works_on",
-        "a_band_goes_by_as_much_of_the_whole_sound_as_it_is_told",
-        "listening_to_what_a_band_goes_by_is_what_moves_it",
-        "a_band_can_go_by_another_pitch_and_part_than_its_own",
-        "the_editor_can_ask_to_hear_what_a_band_goes_by",
-        "a band can go by another pitch and part than its own",
-        "what a band goes by is where it is, or where it is told to listen",
-        "bands_that_are_slow_to_make_get_there_with_none_kept_waiting",
-        "a_band_of_any_slope_can_follow_the_level",
-        "every_setting_of_a_circuit_is_a_filter",
-        "a_band_that_goes_by_hits_moves_for_each_and_not_for_what_goes_on",
-        "a_band_can_go_by_hits_and_not_by_what_goes_on",
-        "listening_to_the_left_or_the_right_plays_that_side_alone_after_the_bands",
-        "how far the picture goes is chosen on its scale, and opens for a band past it",
-        "the left and the right can be matched each by itself",
-        "all_of_it_is_told_as_middle_sides_left_and_right_while_a_tone_is_matched",
-        "how far down the sound is drawn, and how it leans, can be chosen",
-        "every_bands_gain_can_be_scaled_at_once",
-        "every_bands_gain_can_be_turned_down_or_over_at_once",
-        "every band's gain can be scaled at once, and the picture goes by it",
-        "a handle beside the picture scales every band, by quarters or freely",
-        "a_notch_and_a_band_pass_can_have_steep_sides",
-        "steep_sides_keep_near_their_analog_self",
-        "a drawn curve is the bands that come to it",
-        "a stroke that ends off the bottom is a cut as steep as it was drawn",
-        "a drawn stroke leaves the rest, and goes by what is there already",
-        "a curve drawn on the glass is the bands that come to it",
-        "a band can be split, doubled, turned over and copied",
-        "bands go to the clipboard as words and come back",
-        "what_goes_out_can_be_upside_down_and_lean_to_a_side",
-        "what is done to the whole is a press away and lights its button",
-        "four_at_once_is_the_same_to_the_last_bit",
-        "another of our plugins can be drawn beside the sound, lit where the two are as loud",
-        "a_project_opened_again_has_the_same_track_beside_it",
-        "read_finely_two_bass_notes_five_hertz_apart_are_told_apart",
-        "the_page_is_told_two_low_notes_apart_when_it_asks_for_them_finely",
-        "the lowest notes behind an equaliser are asked for finely, and quickly again",
-        "two sounds clash where they are about as loud as each other and loud for themselves",
-        "with_no_band_on_the_sound_is_untouched",
         "a_bell_keeps_its_shape_to_the_top_of_hearing_where_the_usual_one_is_squeezed",
         "every_shape_keeps_near_its_analog_self_at_every_pitch",
         "a_band_turns_each_pitch_nearly_as_its_analog_self_does",
-        "in_linear_phase_a_moved_band_is_near_the_band_set_there",
-        "a_linear_band_plays_as_the_band_it_has_moved_to",
-        "started_part_way_into_its_blocks_it_is_the_same_filter",
-        "one_beside_another_is_the_filter_it_would_be_alone",
-        "a_threshold_that_leans_is_reached_sooner_by_what_is_higher",
-        "a_band_can_turn_the_sound_where_the_key_stands_out",
-        "a_key_that_is_the_sound_turns_it_as_if_there_were_none",
-        "a band both ways without its second way is as it was",
-        "finer_tells_closer_notes_apart_and_quicker_is_sooner",
-        "what_is_round_what_stands_out_goes_with_it_as_far_as_is_asked",
-        "spread_far_two_notes_have_the_deeper_of_the_two_between_them",
-        "one_that_starts_late_keeps_its_distance_from_the_first",
         "many_bands_together_are_as_near_as_one",
         "a_cut_is_exactly_what_undoes_the_lift",
-        "a_slope_between_the_sixes_is_between_them",
+        "a_slope_between_the_sixes_keeps_near_its_analog_self",
+        "a_slope_between_the_sixes_is_a_filter_however_it_is_thrown_about",
+        "a_low_bell_at_a_high_rate_is_exact",
+        "a_band_thrown_about_while_a_low_note_sounds_never_clicks",
+        "a_band_swept_every_sample_stays_a_filter",
+        "at_any_rate_and_any_setting_a_band_is_a_filter",
+        "a_high_cut_put_high_is_near_its_analog_self_round_its_corner",
+        "a_flat_bell_keeps_near_its_analog_self",
+        "a_steep_shelf_keeps_near_its_analog_self",
+        "steep_sides_keep_near_their_analog_self",
+        "a_shelf_of_any_width_keeps_near_its_analog_self",
+        "four_at_once_is_the_same_to_the_last_bit"
+      ]
+    },
+    {
+      "id": "eq-phase",
+      "what": "Choosing what an equaliser does to the timing of the sound, and what that costs in delay",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-Q 4",
+          "does": "None late, an analog equaliser's phase, or linear phase at five lengths from about 70 ms to 1.5 s, with bands that follow the level in it to its third length",
+          "source": "https://www.fabfilter.com/help/pro-q/using/processingmode"
+        },
+        {
+          "who": "Three-Body Technology Kirchhoff-EQ",
+          "does": "None late, an analog equaliser's phase 63 samples late, linear at several lengths, and one mixed of the two from a pitch that is chosen",
+          "source": "https://files.plugin-alliance.com/products/tbt_kirchhoff-eq/tbt_kirchhoff-eq_manual.pdf"
+        },
+        {
+          "who": "ZL Equalizer 2",
+          "does": "Six structures, among them an analog phase about 11 ms late, a mixed one 21 and one with nearly none 171, in all of which the bands that follow the level stay filters",
+          "source": "https://zl-audio.github.io/plugins/zlequalizer2/manual/"
+        }
+      ],
+      "ours": "Three, on a pill on the header that says what linear phase costs and opens where it is chosen. As filters there is no delay. Eq::analog has its phase an analog equaliser's as well: the same bands and one filter of 129 taps after them, 64 samples late, for all they are still out by in level and in turn. Every shape but a wall is within 1.7 degrees and 0.19 dB of its analog self to 20 kHz at 44.1, 48 and 96 kHz where it is less than 30 dB down, and eight bells, shelves and tilts together within 0.02 degrees and 0.003 dB, for 0.27% of a core more at 48 kHz. Eq::linear runs it in linear phase at any length, up to 1.5 s: the bands worked out as analog levels into long filters the same both ways (within 0.001 dB of analog from 150 Hz up at 85 ms when measured; the test asks for 0.05), bands on the left, right, middle and sides in any mixture at the one latency through four long filters of which only those wanted run, and a change worked out a little a sample and crossed to; 0.71% of a core at 40 ms, within the small-buffer budget to 680 ms at 48 kHz. Eq::mixed has only the bands from a chosen pitch up linear, the rest turning as their circuits do to a thousandth of a radian, eased over the octave between, with nothing of a low band before its sound and a bell of Q 4 at 60 Hz within 0.02 dB at 40 ms of latency (4.3 all linear). It can be 1, 2, 5, 10 or 20 ms late, and for as much delay is linear further down than Kirchhoff-EQ's and nearer where both are linear (0.20 dB and 0.80 for a bell of Q 4 at 4 kHz, 240 and 255 samples late, measured). A band that follows the level says for itself whether it is linear, and a render can ask for every one. A render can have a longer linear phase than what is played, which none of the three manuals says theirs has.",
+      "verdict": "meets",
+      "gap": "At 1.5 s and 96 kHz linear phase does not fit the smallest buffers while a band is moved, nor past 340 ms with several bands following the level in it, and it costs up to twice what Kirchhoff-EQ's does, about one hundredth of a core against half of that. A mixed phase is 1 ms late at the least, where Kirchhoff-EQ's is 0.6 and then linear nowhere under 8 kHz (measured); it goes by the band, and a band that follows the level is wholly one or the other in it. With an analog one's phase a wide notch at 18 kHz is 5 degrees and half a dB out, a wall and how far round a band turns as it moves are as filters have them, and bands on a side and on the middle at once can be 10 degrees out where both are near the top.",
+      "next": "The cost of linear phase brought to Kirchhoff-EQ's, which would also let 1.5 s be moved at 96 kHz.",
+      "looked": "2026-12-31",
+      "proof": [
         "in_a_mixed_phase_low_bands_turn_as_a_circuit_and_high_ones_not_at_all",
         "a_mixed_phase_has_low_bands_right_however_short_it_is",
         "a_mixed_phase_can_be_shorter_than_a_linear_one",
@@ -2021,25 +2229,99 @@
         "in_a_mixed_phase_nothing_of_a_low_band_is_heard_before_its_sound",
         "a_mixed_phase_is_as_drawn_on_every_part_between_and_as_it_is_moved",
         "linear phase can be for the bands from a pitch up",
-        "a_slope_gentler_than_six_falls_by_so_much_an_octave",
-        "a_gentle_slope_is_the_same_in_every_phase",
-        "a slope runs on under 6 by ones, as one number",
-        "a_band_of_many_filters_comes_in_and_goes_without_swelling",
+        "in_linear_phase_every_pitch_is_equally_late",
+        "in_linear_phase_the_curve_is_the_analog_one_and_the_sound_is_the_curve",
+        "the_longer_the_latency_the_lower_a_narrow_band_is_right",
+        "in_linear_phase_bands_on_every_part_share_one_latency",
+        "in_linear_phase_only_the_long_filters_that_are_wanted_run",
+        "in_linear_phase_a_change_is_crossed_to_and_arrives",
+        "started_part_way_into_its_blocks_it_is_the_same_filter",
+        "one_beside_another_is_the_filter_it_would_be_alone",
+        "one_that_starts_late_keeps_its_distance_from_the_first",
+        "in_linear_phase_the_long_filters_go_to_the_bands_that_can_use_them",
+        "bands_that_are_slow_to_make_get_there_with_none_kept_waiting",
+        "the phase pill says what linear phase costs and opens where it is chosen",
+        "with_an_analog_phase_every_band_turns_and_lifts_as_its_analog_self_does",
+        "with_an_analog_phase_many_bands_together_turn_as_near_as_one",
+        "with_an_analog_phase_a_moved_band_arrives_where_one_put_there_is",
+        "each_band_can_say_whether_it_is_linear_and_a_render_can_ask_for_all",
+        "a_long_filter_goes_to_a_band_that_may_be_linear_and_not_to_one_that_may_not"
+      ]
+    },
+    {
+      "id": "eq-old-units",
+      "what": "An old unit's curves, by the unit",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Three-Body Technology Kirchhoff-EQ",
+          "does": "32 shapes in seven families named for old hardware, as their linear parts: a British desk's cut, shelves and bell; a low and high shelf unit's; three valve ones', with a high boost, a high cut and two middle bells; two consoles', with cuts, shelves and bells; one whose shelves are unlike the usual; and one that only lifts. Each has a pitch that moves smoothly, and those with a gain can follow the level",
+          "source": "https://files.plugin-alliance.com/products/tbt_kirchhoff-eq/tbt_kirchhoff-eq_manual.pdf"
+        }
+      ],
+      "ours": "A low or high shelf can be one of two old circuits', a passive equaliser's or a feedback tone control's, as their linear halves: within 0.01 and 0.03 dB of the whole circuits solved node by node, the passive one within 0.8 dB of a unit as measured at three places of its dial and 0.3 as a rule, its cut turned up with its lift by the shelf's width for a dip past it, and either following the level. Both shelves, a bell and a low cut can be a console's, from its parts' values: the bell's width goes by its gain and its pitch, the low shelf swells before it turns, dips past it and lifts less than it cuts, the high one's pitch moves with its gain, and the cut is a coil between two capacitors with the slope and rise of each place of its switch. Each is within 0.001 to 0.05 dB of the whole circuit solved, and within 0.47 dB (shelves), 0.54 (bell) and 0.32 (cut) of a hardware unit as an analyser's published chart has it, all the way up and down at every place of its switches; the two shelves lean on each other as in the one amplifier they share, by up to 2 dB, within 0.002 dB of the two solved together. A later console's two kinds of band are a setting further, worked back from its maker's chart: bells that keep their width at any gain and ones broad until turned a long way, within 0.36 dB of ten drawn, and a shelf of each kind, one of which dips before it rises, within 0.16 at one place and 0.51 at another. And the first feedback tone control's shelves from its inventor's own parts, whose bass crosses over at a part turn and whose treble has no top and slides up as it is turned down, within 1.2 dB of the chart he measured in 1952 and 0.45 rms. A stepped mastering equaliser's shelves and high cut are the clean band's, within 0.15 dB of its maker's chart, which a test holds. Kirchhoff-EQ's manual says how near none of its own is.",
+      "verdict": "under",
+      "gap": "Six units' curves: shelves, three of them with a bell and one with a low cut, where Kirchhoff-EQ has 32 shapes in seven families. Nothing here for a valve one's high boost, high cut and middle bells, for the family whose shelves are unlike the usual, or for the one that only lifts, and one cut where it has several. How near its shapes and ours are where both have one has not been measured. The feedback one is held against its circuit and no unit, with a resistor's value of our own, and the others against published charts of one unit each and not on a bench; the later console's circuit is worked back from its chart, which shows no shelf at a part turn and no low one.",
+      "next": "The passive one's high boost and high cut first, then the middle bells of its kind, each held to a published circuit and a unit's chart as the rest are.",
+      "looked": "2026-12-31",
+      "proof": [
+        "a_passive_shelf_is_what_the_whole_circuit_does",
+        "a_passive_shelf_is_what_was_measured_of_a_real_one",
+        "a_feedback_shelf_is_what_the_whole_circuit_does",
+        "a_shelf_of_a_circuit_is_near_what_it_was_asked_to_be",
+        "a_shelf_of_a_circuit_can_follow_the_level",
+        "both_low_knobs_of_a_passive_one_leave_a_dip_past_the_lift",
+        "a_consoles_shelf_is_what_the_whole_circuit_does",
+        "a_consoles_middle_band_is_what_the_whole_circuit_does",
+        "a_consoles_curves_agree_with_anothers_working_from_its_drawings",
         "a_consoles_curves_are_what_was_measured_of_a_real_one",
         "a_consoles_low_cut_is_what_was_measured_of_a_real_one",
         "a_consoles_low_cut_is_what_the_whole_circuit_does",
         "a_consoles_low_cut_is_the_circuits_in_every_phase",
-        "a_slope_between_the_sixes_keeps_near_its_analog_self",
-        "a_slope_between_the_sixes_is_a_filter_however_it_is_thrown_about",
-        "a_slope_from_when_there_were_sixteen_is_where_it_was",
-        "a slope goes by sixes, by one with Shift, and is typed as any",
-        "a_cut_falls_as_steeply_as_it_is_asked",
-        "the_curve_drawn_is_the_sound",
-        "a_low_bell_at_a_high_rate_is_exact",
-        "a_band_on_one_part_leaves_the_other_alone",
-        "a_band_thrown_about_while_a_low_note_sounds_never_clicks",
-        "a_band_swept_every_sample_stays_a_filter",
-        "at_any_rate_and_any_setting_a_band_is_a_filter",
+        "a_consoles_middle_band_is_narrower_the_further_it_goes",
+        "a_consoles_low_shelf_leaves_a_dip_past_it_and_a_swell_before",
+        "a_band_can_be_one_of_a_consoles",
+        "a_shelf_can_be_one_of_an_old_circuits",
+        "a shelf can be one of an old circuit's, and has what that has",
+        "a_consoles_two_shelves_lean_on_each_other_as_on_the_desk",
+        "a_sound_through_both_shelves_is_as_on_the_desk_in_every_phase",
+        "a_consoles_two_shelves_lean_on_each_other",
+        "a console's low shelf leans on the high one as the engine has it",
+        "every_setting_of_a_circuit_is_a_filter"
+      ]
+    },
+    {
+      "id": "eq-follows-level",
+      "what": "A band whose gain moves with how loud the sound is",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-Q 4",
+          "does": "Any bell or shelf of any slope, also in linear phase, by a ring round its gain; threshold, attack and release found by itself and followed all the while or set by hand, the level seen in the threshold's slider; hears its own band, a free range or the side chain, which can be listened to",
+          "source": "https://www.fabfilter.com/help/pro-q/using/dynamic-eq"
+        },
+        {
+          "who": "Three-Body Technology Kirchhoff-EQ",
+          "does": "Any shape with a gain, one band both ways about one threshold with a range and a ratio each; a detector and a second one for what it is held against, each with a pitch, a width, a side and a sidechain of its own and any share between; by how sudden the sound is, by any share; up to 20 ms ahead",
+          "source": "https://files.plugin-alliance.com/products/tbt_kirchhoff-eq/tbt_kirchhoff-eq_manual.pdf"
+        },
+        {
+          "who": "ZL Equalizer 2",
+          "does": "A threshold and a knee that are set or found and followed, with an offset; by itself or against the whole; a filter of its own for what is heard, of another part if wanted; peak or an average of a chosen length, and how smooth; ahead by a chosen time",
+          "source": "https://zl-audio.github.io/plugins/zlequalizer2/manual/"
+        },
+        {
+          "who": "TDR Nova",
+          "does": "Each of four bands compresses or expands with a threshold, a ratio and times of its own or as one with the others, from inside or a sidechain, and the change alone can be heard",
+          "source": "https://docs.tokyodawn.net/nova-manual/"
+        }
+      ],
+      "ours": "A bell, shelf or tilt of every slope can follow the level where it listens: threshold, range, reach, attack and release, over or under the threshold. One band goes both ways, holding what is loud and lifting what is quiet, with numbers for each and one dot (eqPaired). How loud what it hears is is marked on its threshold's line, and a press finds the threshold from six seconds of it, or it goes on finding itself as the sound changes (EqDynamic::finds: a take turned down 24 dB is turned as much as it was). It can go by another pitch, width and part than its own, of the sound or a key, and by any share of the whole sound; and by how sudden that is and not how loud, by any share, so that each hit moves it all of its range and a held note or noise not half a dB. The key is the host's sidechain, another plugin of ours with nothing routed, a pulse at the tempo or notes. It hears 5, 10 or 20 ms ahead in every phase, with nothing later in linear phase. A second view has the curve drawn where it was set, where it goes at most and where it is now. Made at seventeen gains across its range and run between two, it is within 0.06 dB of the band set outright at whatever gain it has moved to, of every slope from 1 to 96 dB an octave and with a flat top (0.12 for a slope between two sixes or a straight tilt), with no latency, at 0.36% of a core. Eq::linear_dynamic gives such bands two long filters each, which share one transform, for what they add as they move, so they are linear too (0.01 dB from the band set outright at a range of 6, 0.04 at 12). Beside Kirchhoff-EQ 1.7.4 (measured, 31 December 2026): a following bell at 10 kHz half way moved within 0.04 dB and theirs 1.11, and a note or a chord one holds down with nothing added to it over the rounding of what comes out, where theirs adds from -40 dB to -154 by the notes and TDR Nova GE from -33; Nova GE's half way moved is within 0.04 as well.",
+      "verdict": "meets",
+      "gap": "What a band is held against is the whole sound, where Kirchhoff-EQ's can be any one part of it at a pitch and a width of its own, or a sidechain. How long a level is averaged for before it counts cannot be set, as ZL Equalizer 2's can, nor a threshold that follows be put a little over or under where it finds itself. Attack and release are never found. A band that goes both ways is two of the 24, though shown and moved as one, where Kirchhoff-EQ's is one of 32. It hears 5, 10 or 20 ms ahead and nothing between. In linear phase such bands have long filters of their own only where the parts allow, are a quarter of a dB out on their sides at a range of 24, and at 192 kHz are too dear for the smallest buffers. A threshold that follows the sound, and how much a band goes by hits, are by rules of ours not set beside a leader's, and in a render from the middle of a song the first starts knowing nothing. What moves bands make cannot be heard alone for all of them at once, as TDR Nova's can.",
+      "next": "How long a level is averaged for, then what a band is held against at a pitch of its own, then one band both ways that takes one place.",
+      "looked": "2026-12-31",
+      "proof": [
         "a_dynamic_band_moves_only_for_what_is_past_its_threshold",
         "a_dynamic_band_hears_only_its_own_part_of_the_sound",
         "a_dynamic_band_moves_as_fast_as_it_is_told",
@@ -2052,81 +2334,205 @@
         "a_band_that_holds_a_chord_does_not_ride_its_beats",
         "rumble_under_hearing_does_not_stop_a_band_hearing_the_note_over_it",
         "a_band_that_has_moved_keeps_its_shape_to_the_top_of_hearing",
-        "in_linear_phase_every_pitch_is_equally_late",
-        "in_linear_phase_the_curve_is_the_analog_one_and_the_sound_is_the_curve",
-        "the_longer_the_latency_the_lower_a_narrow_band_is_right",
-        "in_linear_phase_bands_on_every_part_share_one_latency",
-        "in_linear_phase_only_the_long_filters_that_are_wanted_run",
-        "in_linear_phase_a_change_is_crossed_to_and_arrives",
-        "in_linear_phase_a_band_that_follows_the_level_still_does",
-        "a_high_cut_put_high_is_near_its_analog_self_round_its_corner",
-        "in_linear_phase_a_band_that_follows_the_level_can_be_linear_too",
+        "a_band_of_any_slope_can_follow_the_level",
+        "a_band_listens_as_narrowly_as_it_is_told_wherever_it_is",
+        "a_band_can_listen_to_another_part_than_it_works_on",
+        "a_band_goes_by_as_much_of_the_whole_sound_as_it_is_told",
+        "a_band_can_go_by_another_pitch_and_part_than_its_own",
+        "a band can go by another pitch and part than its own",
+        "what a band goes by is where it is, or where it is told to listen",
+        "a_band_that_goes_by_hits_moves_for_each_and_not_for_what_goes_on",
+        "a_band_can_go_by_hits_and_not_by_what_goes_on",
         "in_linear_phase_a_moved_band_is_near_the_band_set_there",
+        "a_linear_band_plays_as_the_band_it_has_moved_to",
+        "in_linear_phase_a_band_that_follows_the_level_still_does",
+        "in_linear_phase_a_band_that_follows_the_level_can_be_linear_too",
         "in_linear_phase_a_band_can_hear_the_sound_before_it_arrives",
         "as_filters_a_band_can_hear_the_sound_before_it_arrives",
         "a_filter_after_linear_phase_can_hear_the_sound_before_it_arrives_too",
-        "in_linear_phase_the_long_filters_go_to_the_bands_that_can_use_them",
-        "the_analog_curve_is_the_one_the_page_draws",
-        "a_band_is_read_from_a_plugins_settings_in_the_order_the_kit_lists_them",
-        "the curve drawn is the analog one the engine is fitted to",
-        "each shape shows the numbers it is set by",
-        "a dot dragged moves its band's pitch and gain, as one step to undo",
-        "a double-click on the glass adds a band there, and it can be taken away",
-        "the band selector lists every band, and choosing one shows it",
-        "the part selector shows the part as a picture and sets it",
         "a band that follows the level has a second view, with how it follows",
-        "the phase pill says what linear phase costs and opens where it is chosen",
-        "the equaliser fits its window in every density and both themes",
-        "two equalisers either side open in the page's place and are put away",
-        "a_band_bypassed_is_not_heard_and_keeps_every_number",
-        "listening_to_a_band_lets_through_the_sound_round_its_pitch_and_little_else",
-        "what_is_heard_is_the_band_after_every_band_has_changed_it",
-        "listening_to_a_shelf_or_a_cut_lets_through_the_side_it_works_on",
-        "listening_to_a_band_on_one_part_plays_that_part_alone",
-        "stopping_listening_gives_the_whole_sound_back_with_no_step",
-        "what_the_editor_wants_heard_alone_is_believed_for_three_seconds_and_no_longer",
-        "a_plugin_is_told_the_band_the_editor_wants_heard_alone_and_never_in_a_render",
-        "the_page_asks_to_hear_one_band_of_one_equaliser_and_to_stop",
-        "a_long_filter_goes_to_a_band_that_may_be_linear_and_not_to_one_that_may_not",
-        "each_band_can_say_whether_it_is_linear_and_a_render_can_ask_for_all",
-        "what_a_band_changes_is_the_whole_sound_less_the_sound_without_it",
-        "in_linear_phase_what_a_band_changes_is_heard_as_the_sound_round_it",
+        "a_band_says_how_loud_what_it_hears_is_as_its_threshold_has_it",
+        "the_page_is_told_what_one_band_hears_while_it_asks",
+        "a threshold is put where the loudest moves the band and the usual does not",
+        "a band shows how loud what it hears is and finds its threshold from it",
+        "a threshold goes on finding itself until somebody takes hold of it",
+        "a band goes both ways in a press, and is one band",
+        "a band both ways without its second way is as it was",
+        "two bands that go opposite ways and are otherwise one, are one",
+        "a_threshold_that_finds_itself_follows_a_take_turned_down_and_one_that_is_set_does_not",
+        "a_threshold_that_finds_itself_takes_as_much_from_a_quiet_take_as_a_loud_one",
+        "a_threshold_found_is_kept_while_its_band_is_moved_and_not_for_another_sound",
+        "silence_leaves_it_where_it_was_and_another_sound_does_not",
+        "it_moves_nothing_until_there_is_enough_to_go_by",
+        "a_band_goes_on_finding_its_threshold_however_loud_the_take_is"
+      ]
+    },
+    {
+      "id": "eq-stands-out",
+      "what": "Turning only what stands out within a band",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-Q 4",
+          "does": "A bell or a shelf that acts on the pitches in it over its threshold and leaves the rest, with how selective it is, a tilt of 3 dB an octave, attack and release, and a side chain; in linear phase, at three resolutions",
+          "source": "https://www.fabfilter.com/help/pro-q/using/spectral-dynamics"
+        },
+        {
+          "who": "oeksound soothe3",
+          "does": "Finds resonances against what is round them, whatever the level, or by level, and turns each down with a curve of up to eight bands for where and how much; how narrow, attack and release, each leaning apart for lows and highs; the most it may take; each side by itself or as one; what is taken can be heard, for one band as well; three qualities, linear phase as a choice, and a way of running with no delay",
+          "source": "https://oeksound.com/manuals/soothe3/"
+        }
+      ],
+      "ours": "A band that follows the level can turn only what stands out in it (EqStands, on frames of 85 ms under 1 kHz and 21 over): a note 12 dB down where asked for 12, steady, sliding or wobbling, two a third apart at 200 Hz each by 11.5 at least, and loud noise with nothing standing out of it left within a tenth of a dB. How much of what is round such a pitch goes with it is a setting, in octaves; the threshold can lean by 3 dB an octave; what stands out in the key can be what is turned here. How finely is one choice of three for all of them, 54, 104 or 202 ms late at 44.1 kHz where Pro-Q 4 says 70, 116 or 209, only while a band asks for it, and said on the header; 1.8% of a core for one and 4.7% for twenty-four. The page says how far down the one turned most is, and the picture shows each column under where it came in.",
+      "verdict": "meets",
+      "gap": "It is late by 50 ms at the least, on top of linear phase, where soothe3 can run with none and Pro-Q 4's figures take linear phase in. It goes by a threshold in dB, where soothe3 can go by how far a pitch stands over what is round it whatever the level. Such a band always goes by itself where it is, and only over its threshold. What it takes cannot be heard alone. Attack and release do not lean by pitch. Which of the three tells nearer notes apart has not been measured, nor have they been set beside one another by ear.",
+      "next": "What is taken heard alone, then a threshold that goes by how far a pitch stands out and not how loud it is.",
+      "looked": "2026-12-31",
+      "proof": [
+        "a_threshold_that_leans_is_reached_sooner_by_what_is_higher",
+        "a_band_can_turn_the_sound_where_the_key_stands_out",
+        "a_key_that_is_the_sound_turns_it_as_if_there_were_none",
+        "finer_tells_closer_notes_apart_and_quicker_is_sooner",
+        "what_is_round_what_stands_out_goes_with_it_as_far_as_is_asked",
+        "spread_far_two_notes_have_the_deeper_of_the_two_between_them",
+        "a band can go by what stands out in it, and says how late",
+        "a_band_says_how_loud_the_loudest_pitch_in_it_is"
+      ]
+    },
+    {
+      "id": "eq-see-the-sound",
+      "what": "Seeing the sound behind the curve, going in and coming out",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-Q 4",
+          "does": "What goes in, what comes out and an outside sound, each on or off; its range, one of four resolutions to 8192 points, how fast it falls and a tilt about 1 kHz; held still while it gathers the most at each pitch; closer in at a pitch",
+          "source": "https://www.fabfilter.com/help/pro-q/using/analyzer"
+        },
+        {
+          "who": "ZL Equalizer 2",
+          "does": "What goes in, what comes out and the sidechain, each on or off and of either side, the middle or the sides; how fast, how much it leans, and how smooth, by octaves or as the ear has it; held while the pointer rests on it",
+          "source": "https://zl-audio.github.io/plugins/zlequalizer2/manual/"
+        }
+      ],
+      "ours": "The sound coming out is dim columns with a dash across each where it stood going in, at the same moment, also where the equaliser stands before or after what a plugin does (Block::around). Each pitch is read from as long a stretch as it needs, 341 ms from 200 Hz down to 43 ms from 1.6 kHz up at 48 kHz, joined with no step: 40 and 50 Hz are two notes, and where Lowest notes is set to Fine the two longest stretches are 0.7 and 1.4 s, so that 30 and 35 Hz are too; a tone at any pitch reads its own level within half a dB, and what is only between the two sides is seen. What comes out can be drawn as the middle and the sides, or the left and the right. The sound can be held still, its columns are of three widths and three speeds, it can lean by 3, 4.5 or 6 dB an octave and be drawn 60 to 120 dB deep, and the dashes can be put away; each for every editor, and none a setting of the plugin's. While a band that goes by the sidechain is chosen, the sidechain is drawn as a stepped line in the same steps. It is worked out off the audio thread, about 1.2% of a core at 48 kHz while an editor is up.",
+      "verdict": "meets",
+      "gap": "Held still, it is one moment, where Pro-Q 4's goes on gathering the most at each pitch. What comes out cannot be put away and what goes in shown alone. The finer reading is of the lowest notes, one step finer and no more, and a note there takes over a second to stand at its height. How smooth it is is by columns, not as the ear has it. Drawn as two parts, what goes in is of the first alone. The sidechain is drawn only in an equaliser that is the whole plugin, and only while a band goes by it. It cannot be drawn closer in at a pitch.",
+      "next": "Held still, the most at each pitch goes on building, which a peak taken from it would gain by too.",
+      "looked": "2026-12-31",
+      "proof": [
         "two_bass_notes_ten_hertz_apart_are_told_apart",
+        "read_finely_two_bass_notes_five_hertz_apart_are_told_apart",
+        "the_page_is_told_two_low_notes_apart_when_it_asks_for_them_finely",
+        "the lowest notes behind an equaliser are asked for finely, and quickly again",
+        "two bass notes ten Hz apart are two columns on a picture of any size we ship",
         "a_tone_at_any_pitch_reads_its_own_level",
         "where_one_length_gives_way_to_the_next_there_is_no_step",
         "the_top_is_quicker_than_the_bottom",
         "what_is_only_on_one_side_or_only_between_them_is_seen",
         "what_goes_into_an_equaliser_is_kept_beside_what_comes_out_of_it",
-        "a_plugin_between_two_equalisers_says_what_goes_either_side_of_each",
-        "what_goes_either_side_of_an_equaliser_is_what_it_does",
         "the_page_is_told_how_loud_each_pitch_is_going_into_an_equaliser_and_coming_out",
         "what went into an equaliser is a dash over or under the top of what comes out",
         "what went into an equaliser can be put away, for every editor",
-        "a plugin is asked for the sound round an equaliser only while it is open",
-        "two bass notes ten Hz apart are two columns on a picture of any size we ship",
-        "where bands work on different parts each part has its own whole curve",
-        "the name of a curve stands where it is furthest from the others",
-        "the picture draws a curve for each part that bands work on apart",
-        "bands moved together keep how far apart they are",
-        "a box drawn on the picture holds the bands whose dots are in it",
-        "several bands are chosen with Shift or a box, and one press lets them go",
-        "bands chosen together move together, their distances kept, as one step to undo",
-        "bands chosen together are switched off and taken away as one",
-        "the keyboard chooses, moves, switches off and takes away bands on the picture",
         "the sound in an equaliser goes as quickly as a person chose",
         "the sound behind an equaliser is held still by a word on the glass",
         "how fine and how quick the sound behind an equaliser is can be chosen",
-        "a pitch is said as a note, which can be typed as it is said",
-        "the keys of the piano stand at their own pitches",
-        "the piano under an equaliser says the note of the band and can be put away",
+        "how far down the sound is drawn, and how it leans, can be chosen",
+        "what_comes_out_of_an_equaliser_is_told_as_two_when_the_page_asks",
+        "what comes out of an equaliser is drawn as two when that is chosen",
+        "a_sidechain_is_told_as_two_when_the_sound_is",
         "the sidechain is drawn while a band that listens to it is chosen",
+        "the_sidechain_of_an_equaliser_is_kept_both_sides_of_it",
+        "the_page_is_told_how_loud_each_pitch_is_on_an_equalisers_sidechain"
+      ]
+    },
+    {
+      "id": "eq-take-a-peak",
+      "what": "Finding what sticks out of the sound and putting a band on it",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-Q 4",
+          "does": "The pointer rested on the sound holds it and names its peaks, by pitch or note; one is dragged into a bell whose width is found for it, or it is kept held to take several",
+          "source": "https://www.fabfilter.com/help/pro-q/using/spectrumgrab"
+        },
+        {
+          "who": "Three-Body Technology Kirchhoff-EQ",
+          "does": "A hand holds the sound while it gathers, marks the peaks near the pointer, and one dragged is a bell",
+          "source": "https://files.plugin-alliance.com/products/tbt_kirchhoff-eq/tbt_kirchhoff-eq_manual.pdf"
+        }
+      ],
+      "ours": "Grab a peak holds the sound and rings the peaks that stand out from what is round them, up to eight, the furthest out first in hand; a press puts a bell there and the same drag turns it, as one step to undo with it. From the keyboard the arrows go from ring to ring and Enter takes one, which neither manual says theirs has.",
+      "verdict": "meets",
+      "gap": "A peak is looked for once, in the moment that was held, and not over time, as both leaders do. The bell put there is always as wide as any other, where Pro-Q 4 finds a width for the peak. It lets go after one, where Pro-Q 4's can stay for several. How little of a peak each finds has not been compared.",
+      "next": "The most at each pitch gathered while it is held, a width by how narrow the peak is, and Shift to go on to the next.",
+      "looked": "2026-12-31",
+      "proof": [
         "the peaks of a sound are where it stands clear of what is round it",
         "a peak of the sound is grabbed to put a band there, as one step to undo",
-        "a peak is chosen and taken from the keyboard, and the sound goes on after",
+        "a peak is chosen and taken from the keyboard, and the sound goes on after"
+      ]
+    },
+    {
+      "id": "eq-beside-another",
+      "what": "Seeing where another track is in the way of this one",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-Q 4",
+          "does": "Any other instance of itself in the project, or the side chain, drawn over this one from a list, with where the two may hide each other lit; the same lights in its list of instances. Its maker calls it an indication and no exact science",
+          "source": "https://www.fabfilter.com/help/pro-q/using/analyzer"
+        },
+        {
+          "who": "iZotope Neutron 4",
+          "does": "Another instance chosen from a list; how much less loud this is heard for the other's being there, by a model of the ear, lit as it happens and counted over time; and the other's equaliser set from here",
+          "source": "https://s3.amazonaws.com/izotopedownloads/docs/neutron4/en/masking-meter/index.html"
+        }
+      ],
+      "ours": "Up to four other plugins of ours, of any kind and on any track, can be drawn over it as lines with nothing routed, each named, where Pro-Q 4 draws one at a time and only its own. The columns are lit where one of them and this are within 9 dB of each other and neither is over 36 dB under its own loudest. With the sound drawn as two parts the other tracks are too, and the columns are lit where the first parts of both are about as loud. A project keeps them, by the plugin and not its name, and what each other does can be seen and set from here too (linking).",
+      "verdict": "meets",
+      "gap": "Where the two clash goes by how alike their levels are and by no model of the ear, as Neutron's does, and is not counted over time. The track needs a plugin of ours on it. They are not lined up to the sample. The list of every instance does not show where they clash, as Pro-Q 4's does, and how readily it lights cannot be set, as ZL Equalizer 2's can.",
+      "next": "What each pitch loses to the other by a published model of partial loudness, in the place of 9 dB.",
+      "looked": "2026-12-31",
+      "proof": [
+        "another of our plugins can be drawn beside the sound, lit where the two are as loud",
+        "a_project_opened_again_has_the_same_track_beside_it",
+        "two sounds clash where they are about as loud as each other and loud for themselves",
+        "the_page_is_told_how_loud_another_plugin_it_has_chosen_is_and_no_more_once_it_lets_go"
+      ]
+    },
+    {
+      "id": "eq-match-tone",
+      "what": "Making one sound stand as another does",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-Q 4",
+          "does": "Hears this sound and another at once, by the side chain or any other instance, or one after the other, or takes a file or one kept before; then makes bands for the difference, as few as it needs or as many as are asked for",
+          "source": "https://www.fabfilter.com/help/pro-q/using/eqmatch"
+        },
+        {
+          "who": "ZL Equalizer 2",
+          "does": "Hears this and the sidechain, or takes a curve of its own for a balanced sound, a flat one or one kept; the difference moved, scaled, tilted and drawn on by hand, held to a most, then bands fitted to it, each count anew",
+          "source": "https://zl-audio.github.io/plugins/zlequalizer2/manual/"
+        },
+        {
+          "who": "iZotope Ozone 9",
+          "does": "A reference and this one captured, also as middle and sides or left and right, and one linear filter of thousands of bands for the difference, with how much, how smooth, and between which pitches",
+          "source": "https://s3.amazonaws.com/izotopedownloads/docs/ozone9/en/match-eq/index.html"
+        }
+      ],
+      "ours": "Match tone makes one sound stand as another does, as a whole, or its middle and its sides or its left and its right each by itself from one lot of bands: it hears the other from the sidechain (or any other plugin of ours, with nothing routed), with this one at the same moment, or from what comes in, or reads a file dropped on the window from end to end by the same rule as what plays (within 0.15 dB at every pitch), either of which is kept for any other equaliser, then this one; takes out how loud each is; draws what is asked and the bands that come nearest, and says how near; and places them as bands like any other, beside those that were there, in one step to undo, with the most bands and how much of the difference chosen. How wide the other is, or which way it leans, can be matched with it, which none of the three manuals says theirs does. Six bands are 0.07 dB out on average over twenty made-up differences and 0.12 at worst, and what neither sound has is not asked for.",
+      "verdict": "meets",
+      "gap": "Only one sound is kept at a time, where Pro-Q 4 keeps any number by name. There is no curve to match to when there is no other sound, as ZL Equalizer 2's balanced one, and what is asked for cannot be tilted, drawn on or held to a stretch of pitches before the bands are made. The most it asks for is 18 dB and not chosen. Nothing has been matched with ours and with a leader's from the same two sounds.",
+      "next": "Sounds kept by name, a curve for a balanced sound, and a stretch of pitches to match.",
+      "looked": "2026-12-31",
+      "proof": [
         "a tone is matched to the sidechain with bands placed as one step",
         "what came in here a moment ago can be what a tone is matched to",
         "a song let go of on the window is what a tone is matched to",
         "the middle and the sides can be matched each by itself",
+        "the left and the right can be matched each by itself",
         "how wide the other is can be matched with its tone, in one step",
         "the middle and the sides are matched apart, from one lot of bands",
         "all_of_it_is_told_as_middle_sides_left_and_right_while_a_tone_is_matched",
@@ -2137,64 +2543,140 @@
         "the ends of hearing are heeded less, down to not at all",
         "a sound put through bands is matched to within a third of a dB",
         "it uses no more bands than it may, and comes nearer with more",
-        "where either sound has nothing, nothing is asked",
-        "the_sidechain_of_an_equaliser_is_kept_both_sides_of_it",
-        "the_page_is_told_how_loud_each_pitch_is_on_an_equalisers_sidechain",
-        "a_wall_leaves_what_is_short_of_it_and_takes_all_that_is_past_it",
-        "in_linear_phase_a_wall_is_as_steep_as_the_length_has_room_for",
-        "a_straight_tilt_is_a_straight_line",
-        "a_flat_bell_is_as_wide_as_a_bell_and_level_between",
-        "a_flat_bell_keeps_near_its_analog_self",
-        "a_bell_can_narrow_with_its_gain",
-        "a_passive_shelf_is_what_the_whole_circuit_does",
-        "a_passive_shelf_is_what_was_measured_of_a_real_one",
-        "a_feedback_shelf_is_what_the_whole_circuit_does",
-        "a_shelf_of_a_circuit_is_near_what_it_was_asked_to_be",
-        "a_shelf_of_a_circuit_can_follow_the_level",
-        "both_low_knobs_of_a_passive_one_leave_a_dip_past_the_lift",
-        "a_consoles_shelf_is_what_the_whole_circuit_does",
-        "a_consoles_middle_band_is_what_the_whole_circuit_does",
-        "a_consoles_curves_agree_with_anothers_working_from_its_drawings",
-        "a_consoles_middle_band_is_narrower_the_further_it_goes",
-        "a_consoles_low_shelf_leaves_a_dip_past_it_and_a_swell_before",
-        "a_band_can_be_one_of_a_consoles",
-        "a_shelf_can_be_one_of_an_old_circuits",
-        "a shelf can be one of an old circuit's, and has what that has",
-        "a_consoles_two_shelves_lean_on_each_other_as_on_the_desk",
-        "a_sound_through_both_shelves_is_as_on_the_desk_in_every_phase",
-        "a_consoles_two_shelves_lean_on_each_other",
-        "a console's low shelf leans on the high one as the engine has it",
-        "a_shelf_of_any_width_keeps_near_its_analog_self",
-        "a_steep_shelf_is_half_way_at_its_pitch_and_level_sooner_either_side",
-        "with_an_analog_phase_every_band_turns_and_lifts_as_its_analog_self_does",
-        "with_an_analog_phase_many_bands_together_turn_as_near_as_one",
-        "with_an_analog_phase_a_moved_band_arrives_where_one_put_there_is",
-        "a_steep_shelf_keeps_near_its_analog_self",
-        "a shelf is as steep as is chosen, in one step, and one saved past 12 is held",
-        "a_shelf_with_the_usual_width_is_the_usual_shelf_to_the_bit",
+        "where either sound has nothing, nothing is asked"
+      ]
+    },
+    {
+      "id": "eq-listen",
+      "what": "Hearing a band alone, to find where it should be",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-Q 4",
+          "does": "Held, it plays what the band has to work on of what comes in, for a cut what is being taken; dragged across for pitch, with Ctrl for width, and up and down for how loud",
+          "source": "https://www.fabfilter.com/help/pro-q/using/solo"
+        },
+        {
+          "who": "Three-Body Technology Kirchhoff-EQ",
+          "does": "Headphones over the dot, held or left on, while the band is still dragged; the detector's sound as well; and the left, the right, the middle or the sides alone, which is never saved and stops when the window is shut",
+          "source": "https://files.plugin-alliance.com/products/tbt_kirchhoff-eq/tbt_kirchhoff-eq_manual.pdf"
+        },
+        {
+          "who": "ZL Equalizer 2",
+          "does": "A band, or what its sidechain hears, for as long as the right button is held, up and down for how loud; one part of what goes out",
+          "source": "https://zl-audio.github.io/plugins/zlequalizer2/manual/"
+        }
+      ],
+      "ours": "Eq::hear plays the sound after every band through a window at that band's pitch and as wide as it, the side of its pitch a shelf or a cut works on, and the part of the sound it works on alone, eased in and out with no step. A click stays and a hold lasts as long; the dot is swept meanwhile, another band chosen is heard in its place, and what is heard is lit on a dark glass. It can be to only what the band adds or takes away: the whole sound less the sound without it, which none of the three manuals says theirs has for a band that stands still. A band switched off can be listened to. What moves a band that follows the level can be heard, the sidechain too. The middle, the sides, the left or the right can each be heard alone. Listening to a band is asked for by the editor and is never a setting: it is not saved, stops three seconds after an editor is shut, and is never in a render.",
+      "verdict": "meets",
+      "gap": "A band is heard after every band, where Pro-Q 4 plays what comes in, and there is no choosing. How loud it is cannot be turned while it lasts, as Pro-Q 4's and ZL Equalizer 2's can: a narrow window on a quiet pitch is quiet. In linear phase only the sound round a band can be heard, not what it changes; bands that follow the level and come after the one listened to hear what it changes and not the whole sound while that lasts; and Match is set aside meanwhile.",
+      "next": "Up and down for how loud while it is held, and what comes in as a third thing to hear.",
+      "looked": "2026-12-31",
+      "proof": [
+        "listening_to_a_band_lets_through_the_sound_round_its_pitch_and_little_else",
+        "what_is_heard_is_the_band_after_every_band_has_changed_it",
+        "listening_to_a_shelf_or_a_cut_lets_through_the_side_it_works_on",
+        "listening_to_a_band_on_one_part_plays_that_part_alone",
+        "stopping_listening_gives_the_whole_sound_back_with_no_step",
+        "what_the_editor_wants_heard_alone_is_believed_for_three_seconds_and_no_longer",
+        "a_plugin_is_told_the_band_the_editor_wants_heard_alone_and_never_in_a_render",
+        "the_page_asks_to_hear_one_band_of_one_equaliser_and_to_stop",
+        "what_a_band_changes_is_the_whole_sound_less_the_sound_without_it",
+        "in_linear_phase_what_a_band_changes_is_heard_as_the_sound_round_it",
+        "listening_to_what_a_band_goes_by_is_what_moves_it",
+        "the_editor_can_ask_to_hear_what_a_band_goes_by",
+        "listening_to_the_left_or_the_right_plays_that_side_alone_after_the_bands"
+      ]
+    },
+    {
+      "id": "eq-auto-gain",
+      "what": "Taking back what the bands add, so a curve is not liked for being louder",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "ZL Equalizer 2",
+          "does": "Three ways: a guess from the bands, the loudness going in and out measured once and set, or measured all the while, which its manual says alters the dynamics and is clipped at full scale",
+          "source": "https://zl-audio.github.io/plugins/zlequalizer2/manual/"
+        },
+        {
+          "who": "FabFilter Pro-Q 4",
+          "does": "Auto Gain: worked out from the bands as they are set, by its maker an educated guess and not measured",
+          "source": "https://www.fabfilter.com/help/pro-q/using/output"
+        },
+        {
+          "who": "Three-Body Technology Kirchhoff-EQ",
+          "does": "Auto Gain: from the curve, which its manual says cannot be exact for want of knowing the sound",
+          "source": "https://files.plugin-alliance.com/products/tbt_kirchhoff-eq/tbt_kirchhoff-eq_manual.pdf"
+        }
+      ],
+      "ours": "Auto gain takes back at once what the bands add, worked out from their curves for a sound with music's average share at each pitch, and says how much that is: within 0.13 LU for that sound over eight kinds of band, and up to 2.9 out on pink noise. Match (level-match), which measures all the while, clips nothing and is too slow to act as a compressor, can be on with it and does what is left.",
+      "verdict": "meets",
+      "gap": "The difference cannot be measured once and set, as ZL Equalizer 2's can: Match goes on measuring for as long as it is on. The guess is for one average sound, and none of the leaders' has been measured beside it.",
+      "next": "Match's answer put into Output by a press, and Match let go: right for this sound, and still from then on.",
+      "looked": "2026-12-31",
+      "proof": [
         "the gain that makes up for bands is the one the engine turns by",
-        "a cut can be a wall, which says how it rings",
-        "a tilt can be a straight line, which says how steep it is",
-        "a 12 dB an octave shelf has a width of its own",
-        "auto gain says how much the bands are made up for, as they move",
-        "a band can go by what stands out in it, and says how late",
-        "a_band_says_how_loud_what_it_hears_is_as_its_threshold_has_it",
-        "a_band_says_how_loud_the_loudest_pitch_in_it_is",
-        "what_comes_out_of_an_equaliser_is_told_as_two_when_the_page_asks",
-        "a_sidechain_is_told_as_two_when_the_sound_is",
-        "the_page_is_told_what_one_band_hears_while_it_asks",
-        "what comes out of an equaliser is drawn as two when that is chosen",
-        "a threshold is put where the loudest moves the band and the usual does not",
-        "a band shows how loud what it hears is and finds its threshold from it",
-        "a threshold goes on finding itself until somebody takes hold of it",
-        "a band goes both ways in a press, and is one band",
-        "two bands that go opposite ways and are otherwise one, are one",
-        "a_threshold_that_finds_itself_follows_a_take_turned_down_and_one_that_is_set_does_not",
-        "a_threshold_that_finds_itself_takes_as_much_from_a_quiet_take_as_a_loud_one",
-        "a_threshold_found_is_kept_while_its_band_is_moved_and_not_for_another_sound",
-        "silence_leaves_it_where_it_was_and_another_sound_does_not",
-        "it_moves_nothing_until_there_is_enough_to_go_by",
-        "a_band_goes_on_finding_its_threshold_however_loud_the_take_is"
+        "auto gain says how much the bands are made up for, as they move"
+      ]
+    },
+    {
+      "id": "eq-parts-of-the-sound",
+      "what": "Equalising one side, the middle or the sides by itself",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-Q 4",
+          "does": "Left, right, middle or sides for a band, a curve in a colour for each, a band split in two for them, and any speakers up to 9.1.6",
+          "source": "https://www.fabfilter.com/help/pro-q/using/stereo"
+        },
+        {
+          "who": "Three-Body Technology Kirchhoff-EQ",
+          "does": "Each band placed anywhere between left and right or between middle and sides by a slider, a mark by its dot, a band split in two; and what goes out made wider, or its sides turned up",
+          "source": "https://files.plugin-alliance.com/products/tbt_kirchhoff-eq/tbt_kirchhoff-eq_manual.pdf"
+        },
+        {
+          "who": "ZL Equalizer 2",
+          "does": "Stereo, left, right, middle or sides for a band and again for what it listens to, a split, and a curve for each",
+          "source": "https://zl-audio.github.io/plugins/zlequalizer2/manual/"
+        }
+      ],
+      "ours": "Each band works on both sides or the left, right, middle or sides, chosen from a selector with a picture; a band's dot is drawn as the part it works on, and there is a curve for each part, the chosen band's in ink. In linear phase any mixture is at the one latency, where Pro-Q 4's manual says left and right with middle and sides is twice as late. A band is split into two in a press. What goes out can be weighed between the middle and the sides, lean to a side or be turned upside down, and each half's level is beside the picture, going in and coming out.",
+      "verdict": "meets",
+      "gap": "A band is wholly on a part or not on it, where Kirchhoff-EQ's can stand anywhere between the two. Stereo only, where Pro-Q 4 goes to 9.1.6.",
+      "next": "A band placed anywhere between left and right, or between middle and sides.",
+      "looked": "2026-12-31",
+      "proof": [
+        "a_band_on_one_part_leaves_the_other_alone",
+        "the part selector shows the part as a picture and sets it",
+        "a band can be split, doubled, turned over and copied",
+        "in_linear_phase_bands_on_every_part_share_one_latency",
+        "what_goes_out_can_be_upside_down_and_lean_to_a_side",
+        "what is done to the whole is a press away and lights its button"
+      ]
+    },
+    {
+      "id": "eq-either-side",
+      "what": "An equaliser before and after what another effect does",
+      "covers": [
+        "eitherSide"
+      ],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-R 2",
+          "does": "A Post EQ on the same picture as its decay: six bands of bell, shelf and cut, each for both sides or one part, chosen and moved together, typed, bypassed; its level made up for what the bands do",
+          "source": "https://www.fabfilter.com/help/pro-r/using/postEQ"
+        }
+      ],
+      "ours": "eitherSide(ui) is two of the whole equaliser either side of what a plugin does, opened from a row on the glass in the page's own place: for a room, what goes into it and what comes out, each with every shape, slope and part the equaliser by itself has. The sound drawn in each is what goes into that equaliser and what comes out of it, not what goes through the plugin, and is worked out only while it is open. One added in the one is never the other's.",
+      "verdict": "meets",
+      "gap": "The level is not made up for what the bands do but by Match, which measures. The equaliser takes the place of the plugin's own picture, where Pro-R 2 has the two on one, so a room's decay and its tone are not seen together. One leader is named: no other was looked up.",
+      "next": "Auto gain for these two as the equaliser by itself has it.",
+      "looked": "2026-12-31",
+      "proof": [
+        "two equalisers either side open in the page's place and are put away",
+        "a_plugin_between_two_equalisers_says_what_goes_either_side_of_each",
+        "what_goes_either_side_of_an_equaliser_is_what_it_does",
+        "a plugin is asked for the sound round an equaliser only while it is open"
       ]
     },
     {

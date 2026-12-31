@@ -21,6 +21,8 @@ One thing a person does: set a value, find a preset, read a level, undo a mistak
 - **Past.** For `exceeds`, each thing ours does that none of the leaders named does, as `"past": [{ "what": "...", "proof": "the test that shows it" }]`.
 - **Gap and next.** For `under`, what is missing and the change that would close it.
 
+**How large one is.** An entry is what a person sets out to do and would say in a few words, and what the leaders give a page or a chapter of their manual. Too large, it says nothing: the equaliser was one entry until 31 December 2026, was `meets` as a whole, and hid that its keyboard could only be looked at. Too small, it flatters: a single thing ours does that nobody else has is not an entry, but a line in `past`. When one is split, its leaders are looked up again for each part, every gap it had goes to a part, and a part may well come out `under`. The tally then counts more things, so it is not to be set beside the tally of the day before.
+
 ## Where they live
 
 - `kit/benchmarks.json` holds one for everything the kit's page does.
