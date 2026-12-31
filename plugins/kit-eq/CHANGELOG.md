@@ -6,6 +6,7 @@
 - With it, low bands are exact at a short **Linear length**: a narrow boost at 60 Hz is right at 40 ms, where it needed 680.
 - A band's threshold can go on finding itself: press the second small button beside **Threshold**, in the band's **Level** view. The loudest of what the band hears moves it all the way and what is usual does not move it, and it stays so when the song gets quieter or the track is turned down. The number shows where it has got to. Move it by hand and it is yours again, from there.
 - The presets that follow the level use it, so they suit a sound of any loudness, **Tames a harsh top when it is loud** among them, which had a fixed threshold.
+- A band can go both ways and stay one band: press the plus beside **Moves when**, and it holds what is loud and lifts what is quiet, with one dot. **Over** and **Under** choose which way's numbers you see. Before, the plus gave you two bands that came apart when you dragged one. Two you made that way are one now.
 - Eighteen more presets, twenty-four in all: a kick, a snare, overheads, basses, guitars, voices, a master, old units, and a few effects.
 - Nothing changes until you choose a pitch: **Linear from** starts at **All**.
 
