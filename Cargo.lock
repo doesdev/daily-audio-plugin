@@ -1239,7 +1239,7 @@ version = "0.1.0"
 
 [[package]]
 name = "kit-eq"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "kit",
  "kit-clap",
