@@ -1,0 +1,71 @@
+{
+  "plugin": "elbow-room",
+  "kind": "A stereo widener, whose width is steered by what it hears",
+  "leaders": [
+    {
+      "who": "Softube Widener",
+      "does": "Mono to stereo and stereo widening or narrowing by five algorithms (Classic, Frequency Spread, Rotation, Ambience and Reflections) set by a Size, with a goniometer and a correlation meter; Frequency Spread and Classic are said to stay mono compatible, and nothing in it moves the width with the sound",
+      "source": "https://www.softube.com/us/plug-ins/widener"
+    },
+    {
+      "who": "Polyverse Wider",
+      "does": "A free pseudo stereo widener of all-passes and combs, one width control up to 200%, said to stay in phase with itself when summed to mono, with a low cut that keeps the bass out of the widening and a button to check mono; the width is a setting and no more",
+      "source": "https://polyversemusic.com/products/wider/"
+    },
+    {
+      "who": "Cableguys WidthShaper 3",
+      "does": "Width in three bands moved by shapes a person draws, synced to beats and bars, by envelope followers that widen as the level rises, and by audio triggering that follows the rhythm of drums and loops",
+      "source": "https://www.cableguys.com/widthshaper"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "The field seen from above over the last seconds, the middle across it and each moment as wide as it was put, with Smooth and Rough dashed either side; at its head the partials sounding now, each at its pitch and as far out as the sound stands, with every pair that rubs joined; under it how rough the sound has read, on its scale, with From and To. Why it opened is seen beside where it went. Softube Widener's goniometer and correlation meter show how wide the sound is now and Wider has one knob; neither shows the harmony, nor why the width moves."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: drag with Shift for fine, wheel and arrows, a default one double-click away, typed values with units. Wider's one control is a knob."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit, saved with the project; the leaders' pages say nothing of either inside the plugin."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot of the sheet as the pointer moves, and the glass says in words how rough the sound reads and how wide that puts it. Neither leader's page tells of help inside the plugin."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole to any window and has three densities."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look: ink on the glass, the field in soft columns with gaps, purple only for what the held setting shapes."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Six of its own that show what it is for (sour chords wide, sweet chords wide, a pad that breathes with its harmony, voices out of tune with each other, a guitar steered by the pad's harmony, a slow bloom). WidthShaper ships a library of shapes. Next: more once a person has listened and said which uses they reach for."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": true,
+    "tube": "There is no valve in it",
+    "transformer": "There is no transformer in it",
+    "quality": "It bends nothing: the sides are made by all-passes at a width eased over milliseconds, which add no harmonics to fold back, so there is nothing to oversample",
+    "levels": "How hard the sound goes in changes nothing, since loudness is divided out of the reading; Output and Match are the levels it needs, and nothing in it is driven harder by a louder input",
+    "stereo": true,
+    "bands": true,
+    "follow": true,
+    "eq": "It widens by the harmony; shaping the tone before or after that is an equaliser's work, and the kit's is a plugin of its own beside this one",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": "It makes nothing cheaper while playing: the ear reads the same frames and the sides are made the same way in a render",
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
+    "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
+    "send": true,
+    "sent": true,
+    "brought": "It is an effect: what it works on is the track, and there is no voice in it for a sound to be"
+  }
+}
