@@ -5418,49 +5418,52 @@ mod tests {
             return;
         }
         for rate in [48_000.0f32, 96_000.0] {
-            for ms in [40, 85, 340, 680] {
-                for from in [None, Some(500.0)] {
-                    let mut eq = match from {
-                        None => Eq::linear(rate, ms),
-                        Some(hz) => Eq::mixed(rate, ms, hz, 0),
-                    };
-                    let bands: Vec<EqBand> = (0..8)
-                        .map(|n| band(Shape::Bell, 60.0 * 2f32.powi(n), 4.0, 1.5, 12))
-                        .collect();
-                    bands.iter().enumerate().for_each(|(n, b)| eq.set(n, b));
-                    eq.settle();
-                    let mut run = |moving: bool| {
-                        let seconds = 4;
-                        let blocks = seconds * rate as usize / 16;
-                        let (mut worst, start) = (0.0f64, std::time::Instant::now());
-                        for k in 0..blocks {
-                            let one = std::time::Instant::now();
-                            if moving && k % 64 == 0 {
-                                let gain_db = 4.0 + (k / 64 % 3) as f32;
-                                eq.set(
-                                    0,
-                                    &EqBand {
-                                        gain_db,
-                                        ..bands[0]
-                                    },
-                                );
+            for ms in [340, 680, 1500] {
+                for (from, slots) in [(None, 0), (Some(500.0), 0), (None, 4)] {
+                    // The same six times over, and of every block its best:
+                    // the slowest of those is ours and not the machine's.
+                    let cost = |moving: bool| {
+                        let blocks = 3 * rate as usize / 16;
+                        let mut best = vec![f64::MAX; blocks];
+                        for _ in 0..6 {
+                            let mut eq = match from {
+                                None => Eq::linear_dynamic(rate, ms, slots),
+                                Some(hz) => Eq::mixed(rate, ms, hz, slots),
+                            };
+                            let follows = |n: i32| (n as usize) < slots;
+                            let bands: Vec<EqBand> = (0..8)
+                                .map(|n| EqBand {
+                                    dynamic: follows(n).then(EqDynamic::default),
+                                    ..band(Shape::Bell, 60.0 * 2f32.powi(n), 4.0, 1.5, 12)
+                                })
+                                .collect();
+                            bands.iter().enumerate().for_each(|(n, b)| eq.set(n, b));
+                            eq.settle();
+                            for (k, best) in best.iter_mut().enumerate() {
+                                let one = std::time::Instant::now();
+                                if moving && k % 64 == 0 {
+                                    let gain_db = 4.0 + (k / 64 % 3) as f32;
+                                    eq.set(
+                                        0,
+                                        &EqBand {
+                                            gain_db,
+                                            ..bands[0]
+                                        },
+                                    );
+                                }
+                                for n in 0..16 {
+                                    std::hint::black_box(eq.next((n as f32 * 0.3).sin(), 0.1));
+                                }
+                                *best = best.min(one.elapsed().as_secs_f64());
                             }
-                            for n in 0..16 {
-                                std::hint::black_box(eq.next((n as f32 * 0.3).sin(), 0.1));
-                            }
-                            worst = worst.max(one.elapsed().as_secs_f64());
                         }
-                        let mean = 100.0 * start.elapsed().as_secs_f64() / seconds as f64;
+                        let mean = 100.0 * best.iter().sum::<f64>() / 3.0;
+                        let worst = best.iter().fold(0.0f64, |a, b| a.max(*b));
                         (mean, 100.0 * worst * rate as f64 / 16.0)
                     };
-                    let best = |all: [(f64, f64); 3]| {
-                        all.iter()
-                            .fold((f64::MAX, f64::MAX), |b, r| (b.0.min(r.0), b.1.min(r.1)))
-                    };
-                    let still = best([run(false), run(false), run(false)]);
-                    let moved = best([run(true), run(true), run(true)]);
+                    let (still, moved) = (cost(false), cost(true));
                     println!(
-                        "{rate} Hz, {ms} ms, {from:?}: {:.2}% ({:.0}%), moved {:.2}% ({:.0}%)",
+                        "{rate} Hz, {ms} ms, {from:?}, {slots} following: {:.2}% ({:.0}%), moved {:.2}% ({:.0}%)",
                         still.0, still.1, moved.0, moved.1
                     );
                 }
@@ -6646,12 +6649,12 @@ mod tests {
         // up at Q 4, by how far it strays from analog at its worst
         // pitch, for each length and where the bell is put. These
         // are what `docs/eq.md` gives for choosing a length.
-        let lengths = [20u32, 40, 85, 170, 340, 680];
+        let lengths = [20u32, 40, 85, 170, 340, 680, 1500];
         // The lowest such a bell is right within half a dB.
-        let lowest = [1000.0f32, 500.0, 250.0, 125.0, 60.0, 30.0];
+        let lowest = [1000.0f32, 500.0, 250.0, 125.0, 60.0, 30.0, 20.0];
         for (ms, least) in lengths.into_iter().zip(lowest) {
             let mut line = Vec::new();
-            for hz in [30.0f32, 60.0, 125.0, 250.0, 500.0, 1000.0] {
+            for hz in [20.0f32, 30.0, 60.0, 125.0, 250.0, 500.0, 1000.0] {
                 let b = band(Shape::Bell, hz, 12.0, 4.0, 12);
                 let mut eq = Eq::linear(48_000.0, ms);
                 eq.set(0, &b);

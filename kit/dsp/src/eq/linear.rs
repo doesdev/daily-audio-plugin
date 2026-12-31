@@ -59,6 +59,9 @@ use std::f64::consts::PI;
 // the transform. About a microsecond either way.
 const BAND_PITCHES: usize = 24;
 const STEPS: usize = 192;
+// Each of its swaps is between two places far apart, which for a long one
+// are in no cache: it is as many of its steps.
+const SWAP_STEPS: usize = 4;
 // And this many numbers moved from one place to another.
 const MOVES: usize = 1024;
 // The same as the first where how far round each band turns is wanted too.
@@ -130,13 +133,13 @@ impl Staged {
     fn work(&mut self, re: &mut [f64], im: &mut [f64], most: usize) -> bool {
         let mut left = most;
         while self.at < self.n && left > 0 {
+            left = left.saturating_sub(SWAP_STEPS);
             let other = self.swap[self.at] as usize;
             if self.at < other {
                 re.swap(self.at, other);
                 im.swap(self.at, other);
             }
             self.at += 1;
-            left -= 1;
         }
         while self.len <= self.n && left > 0 {
             let half = self.len / 2;
@@ -694,7 +697,7 @@ impl Linear {
                     // The same either side of nothing, so what
                     // comes back is a filter the same both ways, or, turned
                     // the other way there, one that is real.
-                    let other = (self.n - i) % self.n;
+                    let other = (self.n - i) & (self.n - 1);
                     let turn = if other == i { 0.0 } else { level.1 };
                     (self.re[i], self.im[i]) = (level.0, turn);
                     (self.re[other], self.im[other]) = (level.0, -turn);
@@ -726,7 +729,7 @@ impl Linear {
                     self.taps[which][i] = match nothing {
                         true => 0.0,
                         false => {
-                            let at = (self.n + first - i) % self.n;
+                            let at = (self.n + first - i) & (self.n - 1);
                             self.re[at] * scale * self.window[i]
                         }
                     };

@@ -266,6 +266,10 @@ const OVER_UNDER: [&str; 2] = ["Over", "Under"];
 /// late by, and what `eq_length` chooses between.
 pub const EQ_LENGTHS_MS: [u32; 5] = [40, 85, 170, 340, 680];
 const LENGTHS: [&str; 5] = ["40 ms", "85 ms", "170 ms", "340 ms", "680 ms"];
+/// The longest there is, which is a setting of its own (`eq_longest`): the
+/// list of lengths had shipped, and where each stands along it is what a
+/// project has saved.
+pub const EQ_LONGEST_MS: u32 = 1500;
 /// From which pitch up a band is linear in linear phase, by what
 /// `eq_linear_from` is set to, after the first, which is every band.
 pub const EQ_FROM_HZ: [f32; 4] = [250.0, 500.0, 1000.0, 2000.0];
@@ -284,6 +288,7 @@ const RENDERS: [&str; 2] = ["Best", "As playing"];
 /// The keys of the settings of the whole equaliser.
 pub const EQ_PHASE: &str = "eq_phase";
 pub const EQ_LENGTH: &str = "eq_length";
+pub const EQ_LONGEST: &str = "eq_longest";
 pub const EQ_AHEAD: &str = "eq_ahead";
 pub const EQ_LINEAR_FROM: &str = "eq_linear_from";
 pub const EQ_RESOLUTION: &str = "eq_resolution";
@@ -984,6 +989,15 @@ pub const fn eq_length(id: u32) -> Param {
         .about("How late it is. Longer, and narrow bands are right further down")
 }
 
+/// Whether it is as long as can be instead, whatever `eq_length` says: right
+/// lower down than any other, and late enough to feel. On the page it is one
+/// more of the lengths. For `eq_ms`.
+pub const fn eq_longest(id: u32) -> Param {
+    toggle(id, EQ_LONGEST, "Longest linear length", "Equaliser", false)
+        .short("Longest")
+        .about("Linear phase is 1.5 seconds late, whatever Linear length says, and right for the lowest and narrowest bands")
+}
+
 /// From which pitch up a band is linear, where not every one is to be: a
 /// phase between a linear one and an analog one's. For `kit_dsp::Eq::mixed`,
 /// by `eq_linear_from_hz`.
@@ -1023,6 +1037,15 @@ pub const fn eq_latency_ms(phase: usize, length: usize) -> u32 {
     match phase {
         0 | EQ_ANALOG => 0,
         _ => EQ_LENGTHS_MS[if length < 5 { length } else { 4 }],
+    }
+}
+
+/// `eq_latency_ms` with `eq_longest` too.
+pub const fn eq_ms(phase: usize, length: usize, longest: bool) -> u32 {
+    match eq_latency_ms(phase, length) {
+        0 => 0,
+        _ if longest => EQ_LONGEST_MS,
+        ms => ms,
     }
 }
 
@@ -1299,6 +1322,10 @@ mod tests {
         assert_eq!(eq_latency_ms(EQ_ANALOG, 3), 0);
         assert_eq!(eq_latency_ms(EQ_LINEAR_PHASE, 1), 85);
         assert_eq!(eq_latency_ms(EQ_LINEAR_PHASE, 9), 680);
+        assert_eq!(eq_ms(EQ_LINEAR_PHASE, 1, false), 85);
+        assert_eq!(eq_ms(EQ_LINEAR_PHASE, 1, true), 1500);
+        assert_eq!(eq_ms(0, 1, true), 0);
+        assert_eq!(eq_ms(EQ_ANALOG, 1, true), 0);
         // The ends of the list are what they were when it was of two.
         assert_eq!(eq_phase(3).index(0.0), 0);
         assert_eq!(eq_phase(3).index(1.0), EQ_LINEAR_PHASE);

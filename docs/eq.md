@@ -317,8 +317,9 @@ A filter that is the same both ways cannot tell pitches apart that are closer th
 | 170 ms | 1.2 | 0.37 | 0.10 | 0.03 | 0.01 |
 | 340 ms | 0.39 | 0.10 | 0.03 | 0.01 | 0.00 |
 | 680 ms | 0.11 | 0.03 | 0.01 | 0.00 | 0.00 |
+| 1.5 s | 0.02 | 0.01 | 0.00 | 0.00 | 0.00 |
 
-Wider bands are right far lower: at 680 ms that bell is within 0.39 dB put at 30 Hz. Pro-Q 4's lengths run from 70 ms to 1.5 s at 44.1 kHz; any length can be asked for here, and 1.5 s works and is right lower still, but is over the small-buffer ceiling.
+Put at 30 Hz that bell is within 0.39 dB at 680 ms and 0.09 at 1.5 s, and at 20 Hz within 0.76 and 0.20. Pro-Q 4's lengths run from 70 ms to 1.5 s at 44.1 kHz. The longest here is a setting of its own (`kit::eq_longest`), since the list of the others had shipped and where each stands along it is what a project has saved; on the page the six are one row.
 
 A band that only turns phase has no level to give, and runs as a filter after the long ones.
 
@@ -375,7 +376,18 @@ So both fit the kit's ceiling of a half up to 96 kHz. At 192 kHz four such bands
 
 What it costs at 48 kHz with bands on both sides: 0.71% of a core at 40 ms, 0.75% at 85, 1.07% at 170, 1.12% at 340 and 1.29% at 680, however many bands; about twice that while a band is on the middle or sides, or on the left or right alone, and three times with both. While a change is being worked out it is about 3% more.
 
-It fits the smallest buffers. The slowest 16 samples take 8% of their own time at 40 ms, 12% at 170 ms, 14% at 340 ms and 19% at 680 ms at 48 kHz (a few more with a change being worked out), and at 96 kHz 22% at 40 ms and 36% at 340 ms, against the kit's ceiling of a half. Before the long-filter engine's largest pieces were summed a little every block (below) those were 33% at 170 ms at 48 kHz and 78% and over from 85 ms at 96 kHz. Past that it is over: 45% at 1.5 s at 48 kHz, and 70% and more from 680 ms at 96 kHz.
+It fits the smallest buffers. The slowest 16 samples take 8% of their own time at 40 ms, 12% at 170 ms, 14% at 340 ms and 19% at 680 ms at 48 kHz (a few more with a change being worked out), and at 96 kHz 22% at 40 ms and 36% at 340 ms, against the kit's ceiling of a half. Before the long-filter engine's largest pieces were summed a little every block (below) those were 33% at 170 ms at 48 kHz and 78% and over from 85 ms at 96 kHz.
+
+Longer than that, one thing was left on a single sample: when a large block filled, both halves of it were set down for the transform and the later half moved up, tens of thousands of numbers at once. A long filter now keeps three such blocks and fills them in turn, so nothing is moved, and the setting down is one more part of the sum that is done a little every block. Measured again on 30 December 2026, eight bells, every block's best of six passes and the slowest of those, so that what is counted is ours and not the machine's:
+
+| Slowest 16 samples | Standing still | While a band is moved | Four bands that follow, linear |
+|---|---|---|---|
+| 48 kHz, 680 ms | 9% | 16% | 20% |
+| 48 kHz, 1.5 s | 9 to 15% | 24% | 51% |
+| 96 kHz, 680 ms | 31% | 47% | over the whole of it |
+| 96 kHz, 1.5 s | 38% | 59% | not measured, and over too |
+
+So 1.5 s is well within the ceiling at 48 kHz, and at 96 kHz while nothing is moved. At 96 kHz with bands that follow the level linear, 340 ms is as long as the smallest buffers bear (48%), and longer wants a larger one. The mean at 1.5 s is 1.2% of a core at 48 kHz and 2.6% at 96.
 
 The long-filter engine sums a filter in pieces of several sizes, and did each large piece's sum in three goes: its transform, the weighing, and the way home. A transform of a 4096 sample piece in one go is a tenth of a millisecond, most of a small buffer. Pieces over 1024 are now summed a few thousand steps every 64 samples, by a transform that can be stopped and picked up anywhere and is the same transform to the last bit; each of the two signals does its share at its own moment in a block, away from where the small pieces do theirs; and a new filter is handed over and cut up a part at a time as well. No latency the Mix by band offers has a piece so large, so nothing that shipped is summed any differently.
 
@@ -488,8 +500,8 @@ Making a bell's sections takes about 110 ns, and a 96 dB cut's about 400 ns, so 
 Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 
 - **The steepest cut at the very top**: a 96 dB an octave high cut is within half a dB in its first 20 dB put up to 18 kHz at 44.1 kHz, and a dB put at 19.5 kHz. Everything else is no longer under on this count.
-- **Phase**: linear phase fits the smallest buffers to 680 ms at 48 kHz and 340 ms at 96 kHz, where Pro-Q 4 goes to 1.5 s. Bands that follow the level are linear in it only with long filters of their own and only where the parts allow, and a quarter of a dB out on their sides at a range of 24 (0.04 at 12). One way of running has an analog equaliser's phase (above), as Pro-Q's Natural Phase and Kirchhoff's Analog do, and neither says how near theirs is; ours is not for a wall, nor for a band as it moves. Kirchhoff-EQ has one mixed between that and linear too, which goes by each band's pitch; from which pitch is not said, and here it is chosen.
-- **Dynamic bands**: bells, shelves and tilts only. Hearing ahead only in linear phase, where it is free. One threshold a band, moving either over it or under it: both at once takes a second band, which one press puts there (below), where Kirchhoff-EQ has both in one. The section that puts the top right is worked out for the band as set, not as moved, so a band moved far near the top is out there by what that section would have changed, a few tenths of a dB at most. Bands that turn only what stands out are late by 50 ms at the least and 96 as they come. How wide what they turn is, Pro-Q 4's [density](https://www.fabfilter.com/help/pro-q/using/spectral-dynamics), is our spread. Both have a choice of three resolutions: at 44.1 kHz ours are 54, 104 and 202 ms late and Pro-Q 4's [70, 116 and 209](https://www.fabfilter.com/help/pro-q/using/processingmode), which take linear phase in where ours adds to it. Which tells nearer notes apart has not been measured side by side.
+- **Phase**: linear phase goes to 1.5 s, as Pro-Q 4's does, and fits the smallest buffers there at 48 kHz; at 96 kHz not while a band is moved at 1.5 s, nor past 340 ms with several bands following the level in it. Bands that follow the level are linear in it only with long filters of their own and only where the parts allow, and a quarter of a dB out on their sides at a range of 24 (0.04 at 12). One way of running has an analog equaliser's phase (above), as Pro-Q's Natural Phase and Kirchhoff's Analog do, and neither says how near theirs is; ours is not for a wall, nor for a band as it moves. Kirchhoff-EQ has one mixed between that and linear too, which goes by each band's pitch; from which pitch is not said, and here it is chosen.
+- **Dynamic bands**: bells, shelves and tilts only. Hearing ahead only in linear phase, where it is free. One threshold a band, moving either over it or under it: a band that does both is two of the 24, shown and moved as one, where Kirchhoff-EQ has both in one. The section that puts the top right is worked out for the band as set, not as moved, so a band moved far near the top is out there by what that section would have changed, a few tenths of a dB at most. Bands that turn only what stands out are late by 50 ms at the least and 96 as they come. How wide what they turn is, Pro-Q 4's [density](https://www.fabfilter.com/help/pro-q/using/spectral-dynamics), is our spread. Both have a choice of three resolutions: at 44.1 kHz ours are 54, 104 and 202 ms late and Pro-Q 4's [70, 116 and 209](https://www.fabfilter.com/help/pro-q/using/processingmode), which take linear phase in where ours adds to it. Which tells nearer notes apart has not been measured side by side.
 - **Slopes**: any whole number of dB an octave from 1 to 96 for cuts, which then have a wall, and for shelves and tilts, of which the one of 12 has a width of its own; 12 to 48 for a bell with a flat top. Only shelves of 6 and 12, and an old circuit's, follow the level, and not the console's low one. Pro-Q 4's go to nothing at all, which is no band. A slope being dragged is a run of short crossings, not a glide. A band between two sixes takes about twice what one of them does.
 - **Shapes**: three old units' curves, for shelves, and one of them for a bell and a low cut, where Kirchhoff-EQ has 32 across every shape, consoles among them. A straight tilt and a flat bell do not follow the level.
 - **Bands**: 24, as Pro-Q; Kirchhoff-EQ has 32.
@@ -498,11 +510,10 @@ Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 
 ### What meeting them takes
 
-Set down on 30 December 2026, so that the verdict is not moved to fit the work. `kit/benchmarks.json` says `under` until someone who works on Pro-Q 4 or Kirchhoff-EQ every day could sit down at ours and not go without anything they reach for. A threshold that goes on following the sound and one band that goes both ways were first on this list, and were done the same day. What they would go without now, the likeliest first:
+Set down on 30 December 2026, so that the verdict is not moved to fit the work. `kit/benchmarks.json` says `under` until someone who works on Pro-Q 4 or Kirchhoff-EQ every day could sit down at ours and not go without anything they reach for. A threshold that goes on following the sound, one band that goes both ways, and linear phase as long as Pro-Q 4's were first on this list, and were done the same day. What they would go without now, the likeliest first:
 
-1. **Linear phase longer than 680 ms**, for a narrow band under 60 Hz with nothing turned in time. For most of what it is wanted for, only some of the bands linear is nearer and sooner.
-2. **More old units.** Three circuits here, for shelves, a bell and a low cut. Thirty-two is a count; what is wanted is one of each kind a person asks for by name: a passive one, a console with bells that keep their width and one whose bells do not, a stepped mastering one, and a tone control.
-3. **More than one other track on the picture**, and found again when a project is opened.
+1. **More old units.** Three circuits here, for shelves, a bell and a low cut. Thirty-two is a count; what is wanted is one of each kind a person asks for by name: a passive one, a console with bells that keep their width and one whose bells do not, a stepped mastering one, and a tone control.
+2. **More than one other track on the picture**, and found again when a project is opened.
 
 Not asked for before it is called `meets`, and said in its gap all the same: surround, more than 24 bands, how far down a cut's slope is right, and tenths of a dB past 18 kHz. `exceeds` may have no gap, so those would have to go first.
 

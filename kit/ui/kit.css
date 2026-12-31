@@ -3873,6 +3873,8 @@ div.kit-others {
   border-radius: calc(var(--target) / 2);
   font-size: 13px;
 }
+/* Six to choose from still go in one row. */
+.kit-eq-panel .kit-options:has(:nth-child(6)) .kit-option { padding: 0 9px; }
 .kit-eq-panel .kit-option[aria-pressed='true'] {
   border-color: var(--g-chosen);
   background: var(--g-chosen);

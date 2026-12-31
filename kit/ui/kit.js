@@ -2537,8 +2537,12 @@ export const eqPhaseSays = (how, ms, stands, finely = 1, from = 0) => {
   const own = [0, 1, ms][how]
   const late = own + (stands ? EQ_STANDS_MS[finely] : 0)
   const is = how === EQ_LINEAR && from ? 'Mixed' : EQ_PHASES[how]
-  return `${is}${late ? `, ${late} ms` : ''}`
+  const says = late < 1000 ? `${late} ms` : `${(late / 1000).toFixed(1)} s`
+  return `${is}${late ? `, ${says}` : ''}`
 }
+// What a length says, in ms.
+export const eqLengthMs = (text) =>
+  parseFloat(text) * (text.endsWith(' s') ? 1000 : 1)
 
 // ---- what an effect with a sidechain follows (kit_dsp::Follow)
 
@@ -15472,10 +15476,54 @@ export const equaliser = (ui, opts = {}) => {
 const eqFrom = (ui) =>
   EQ_LINEAR_FROMS[ui.p.eq_linear_from?.plain ?? 0]
 
+// Every length linear phase can be as one choice, where the longest is a
+// setting of its own: any other lets go of that.
+const EQ_LONGEST = '1.5 s'
+const eqLengths = (ui) => {
+  const [length, longest] = [ui.p.eq_length, ui.p.eq_longest]
+  const choices = [...length.row.choices, EQ_LONGEST]
+  const last = choices.length - 1
+  const at = () => (longest.plain === 1 ? last : length.plain)
+  const set = (value) => {
+    const to = Math.round(value * last)
+    const both = to === last
+      ? [[longest, 1]]
+      : [[longest, 0], [length, to / (last - 1)]]
+    ui.session.rest()
+    const batch = both.map(([handle, after]) => {
+      const { index, value: before } = handle
+      ui.session.put(index, after)
+      return { index, before, after }
+    })
+    const moved = batch.filter((one) => one.before !== one.after)
+    ui.session.record({ batch: moved })
+  }
+  return Object.create(length, {
+    row: {
+      get: () => ({
+        ...length.row,
+        choices,
+        default: length.row.default * (last - 1) / last
+      })
+    },
+    value: { get: () => at() / last },
+    plain: { get: at },
+    text: { get: () => choices[at()] },
+    set: { value: set },
+    on: {
+      value: (fn) => {
+        const offs = [length.on(fn), longest.on(fn)]
+        return () => offs.forEach((off) => off?.())
+      }
+    }
+  })
+}
+
 // The pill on the header that says how the equaliser runs and what
 // it costs, and opens the panel where that is chosen.
 const eqPhase = (ui) => {
-  const [phase, length] = [ui.p.eq_phase, ui.p.eq_length]
+  const phase = ui.p.eq_phase
+  const length = ui.p.eq_longest ? eqLengths(ui) : ui.p.eq_length
   const said = h('span')
   // Where the full path can be played, that is chosen beside what a
   // render gets, as the one is a preview of the other.
@@ -15527,7 +15575,7 @@ const eqPhase = (ui) => {
     .filter((n) => ui.p[`eq${n + 1}_stands`])
   const show = () => {
     const linear = phase.plain === EQ_LINEAR
-    const ms = parseInt(length?.text ?? '0', 10)
+    const ms = eqLengthMs(length?.text ?? '0')
     const stands = standing.some((n) => {
       const band = eqRead(ui, 'eq', n)
       return ui.p[`eq${n + 1}_on`].plain === 1 && band.stands

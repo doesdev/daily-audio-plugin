@@ -508,8 +508,9 @@ struct Tier {
 // so nothing that shipped before this is summed any differently.
 const THREE_GOES: usize = 1024;
 
-// How many steps a spread sum is, both filters wanted, by kind: its
-// transform forth, the telling apart, the keeping; then for each
+// How many steps a spread sum is, both filters wanted, by kind: the
+// setting down of its two blocks (8), its transform forth, the telling
+// apart, the keeping; then for each
 // filter the clearing, the weighing, the way home and the handing
 // over.
 fn spread_len(tier: &Tier, kind: usize) -> usize {
@@ -519,6 +520,7 @@ fn spread_len(tier: &Tier, kind: usize) -> usize {
         1 | 5 => size / 2 + 1,
         2 | 3 => bins,
         4 => tier.pieces * bins,
+        8 => size,
         _ => size / 2,
     }
 }
@@ -526,11 +528,14 @@ fn spread_len(tier: &Tier, kind: usize) -> usize {
 // The kind of step `phase` is, and which filter it is for.
 fn spread_kind(phase: usize) -> (usize, usize) {
     match phase {
-        0..=2 => (phase, 0),
-        _ => (3 + (phase - 3) % 5, (phase - 3) / 5),
+        0 => (8, 0),
+        1..SPREAD_OWN => (phase - 1, 0),
+        _ => (3 + (phase - SPREAD_OWN) % 5, (phase - SPREAD_OWN) / 5),
     }
 }
-const SPREAD_END: usize = 13;
+const SPREAD_END: usize = 14;
+// The phases before this are what one beside another does not do itself.
+const SPREAD_OWN: usize = 4;
 
 // A filter, cut up for the sum: its first `block` taps as they are,
 // newest sample's tap last, and for each size of piece every piece as
@@ -583,8 +588,12 @@ struct Seen {
 // One signal's memory for one size of piece.
 #[derive(Clone)]
 struct Reach {
-    // The block before and the block being filled.
+    // The block before and the block being filled. Of a size whose sums
+    // are spread there are three, filled in turn, since the two before are
+    // still being set down as the next fills: to move a block of 32768 up
+    // on the one sample was most of a small buffer.
     blocks: Vec<f32>,
+    third: usize,
     fill: usize,
     seen: Seen,
     // The two blocks being transformed.
@@ -695,7 +704,8 @@ impl Bands {
             im: vec![0.0; 2 * tier.size],
         };
         let reach = |tier: &Tier| Reach {
-            blocks: vec![0.0; 2 * tier.size],
+            blocks: vec![0.0; if tier.quota > 0 { 3 } else { 2 } * tier.size],
+            third: 0,
             fill: 0,
             seen: Seen {
                 re: vec![0.0; tier.pieces * (tier.size + 1)],
@@ -1386,7 +1396,10 @@ impl Bands {
         let (first, rest) = it.reach.split_first_mut().expect("one size at least");
         for (tier, reach) in self.tiers[1..].iter().zip(rest.iter_mut()) {
             if of.is_none() {
-                let at = tier.size + reach.fill;
+                let at = match tier.quota {
+                    0 => tier.size,
+                    _ => reach.third * tier.size,
+                } + reach.fill;
                 reach.blocks[at..at + block].copy_from_slice(&first.blocks[block..]);
             }
             reach.fill += block;
@@ -1422,7 +1435,9 @@ impl Bands {
                 for sum in &mut reach.sums {
                     std::mem::swap(&mut sum.tail, &mut sum.coming);
                 }
-                if of.is_none() {
+                if tier.quota > 0 {
+                    reach.third = (reach.third + 1) % 3;
+                } else if of.is_none() {
                     take(reach, tier);
                 }
                 reach.fill = 0;
@@ -1487,7 +1502,7 @@ impl Bands {
             let of = of.map(|of| &of.reach[n]);
             // One beside another waits until that has the block's
             // transform, which is the first of what it does.
-            if tier.quota > 0 && of.is_none_or(|of| of.at.0 >= 3) {
+            if tier.quota > 0 && of.is_none_or(|of| of.at.0 >= SPREAD_OWN) {
                 spread(reach, of, tier, &self.taps, n, tier.quota);
             }
         }
@@ -1592,7 +1607,7 @@ fn spread(
             return true;
         }
         let (kind, which) = spread_kind(phase);
-        let len = match phase < 3 {
+        let len = match phase < SPREAD_OWN {
             true if of.is_some() => 0,
             false if !reach.wants[which] => 0,
             _ => spread_len(tier, kind),
@@ -1606,6 +1621,23 @@ fn spread(
         }
         let to = pos + left.min(len - pos);
         match kind {
+            // The two blocks before the one being filled, the earlier first.
+            8 => {
+                let half = size / 2;
+                let from = |third: usize| (reach.third + third) % 3 * size;
+                let (earlier, later) = (from(1), from(2));
+                for (first, last, block) in [(0, half, earlier), (half, size, later)] {
+                    let (a, b) = (pos.max(first), to.min(last));
+                    if a >= b {
+                        continue;
+                    }
+                    let pairs = &reach.blocks[block + 2 * (a - first)..block + 2 * (b - first)];
+                    let parts = reach.re[a..b].iter_mut().zip(&mut reach.im[a..b]);
+                    for ((re, im), pair) in parts.zip(pairs.chunks_exact(2)) {
+                        (*re, *im) = (pair[0] as Bin, pair[1] as Bin);
+                    }
+                }
+            }
             0 => tier
                 .fft
                 .fft
@@ -2179,7 +2211,8 @@ mod tests {
         // in three goes but a little every 64 samples. One sample
         // in: what comes out is the filter, to what a sample holds;
         // and a filter crossed to, cut a part at a time, likewise.
-        for (rate, ms) in [(RATE, 170), (RATE, 340), (96_000.0, 170)] {
+        // 1.5 s has pieces of 32768 too.
+        for (rate, ms) in [(RATE, 170), (RATE, 340), (96_000.0, 170), (RATE, 1500)] {
             let shape = |n: usize| {
                 0.3 / (1.0 + 0.01 * n as f64) * if n.is_multiple_of(3) { 1.0 } else { -0.5 }
             };
@@ -2214,7 +2247,7 @@ mod tests {
                 }
             };
             assert!(bands.reshape(other));
-            for _ in 0..4000 {
+            for _ in 0..4000 * (1 + ms as usize / 500) {
                 bands.shape_on();
                 for _ in 0..64 {
                     bands.next(0, 0.0, 0.0);
@@ -2229,7 +2262,7 @@ mod tests {
                 bands.reshape_fill(1000 * i, part);
             }
             bands.reshape_close();
-            for _ in 0..4000 {
+            for _ in 0..4000 * (1 + ms as usize / 500) {
                 bands.shape_on();
                 for _ in 0..64 {
                     bands.next(0, 0.0, 0.0);

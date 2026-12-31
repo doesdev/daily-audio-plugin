@@ -6430,6 +6430,39 @@ test('a band goes both ways in a press, and is one band', async (assert) => {
   })
 })
 
+test('the longest linear phase is one more of its lengths', async (assert) => {
+  await onEq([
+    ['set', 'eq_phase', 2],
+    ['set', 'eq_length', 2],
+    ['click', '.kit-eq-phase']
+  ], async (tab) => {
+    const pill = () => text(tab, '.kit-eq-phase')
+    const lit = () => tab.evaluate(`[...document.querySelectorAll(
+      '.kit-eq-panel .kit-eq-group')]
+      .find((group) => group.textContent.startsWith('Length'))
+      .querySelector('[aria-pressed="true"]').textContent`)
+    const press = async (name) => {
+      await click(tab, { sel: '.kit-eq-panel .kit-option', text: name })
+      await settle(tab)
+    }
+    const both = async () => [
+      await eqValue(tab, 'eq_length'), await eqValue(tab, 'eq_longest')]
+    assert.is(await lit(), '170 ms')
+    await press('1.5 s')
+    assert.deepEqual([await lit(), await pill()], ['1.5 s', 'Linear, 1.5 s'])
+    assert.deepEqual(await both(), [0.5, 1])
+    // Any other lets go of it, and one step takes both back.
+    await press('680 ms')
+    assert.deepEqual([await lit(), await pill()], ['680 ms', 'Linear, 680 ms'])
+    assert.deepEqual(await both(), [1, 0])
+    await undo(tab)
+    await settle(tab)
+    assert.deepEqual(await both(), [0.5, 1])
+    assert.is(await lit(), '1.5 s')
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
 test('a band both ways without its second way is as it was', async (assert) => {
   await onEq([
     ['set', 'eq2_follows', 1],

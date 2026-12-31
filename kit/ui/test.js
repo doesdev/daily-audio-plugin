@@ -22,7 +22,7 @@ import {
   followedDb,
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest, eqPaired,
   EQ_CONSOLE, EQ_FEEDBACK, EQ_PASSIVE, EQ_STRAIGHT, EQ_WALL, bandsIn, eqCanFollow, eqLean, eqMakeUp, eqWallSays, eqNew, eqOrder,
-  eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
+  eqLengthMs, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
   eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
   eqParts, EQ_PLACES,
@@ -2604,6 +2604,9 @@ test('the phase pill says how the equaliser runs and what it costs', (assert) =>
   assert.is(eqPhaseSays(0, 85), 'As filters')
   assert.is(eqPhaseSays(2, 85), 'Linear, 85 ms')
   assert.is(eqPhaseSays(1, 85), 'Analog, 1 ms')
+  assert.is(eqPhaseSays(2, 1500), 'Linear, 1.5 s')
+  assert.is(eqPhaseSays(2, 1500, true), 'Linear, 1.6 s')
+  assert.deepEqual(['85 ms', '1.5 s', '0'].map(eqLengthMs), [85, 1500, 0])
   // Where only the bands from a pitch up are linear.
   assert.is(eqPhaseSays(2, 85, false, 1, 500), 'Mixed, 85 ms')
   assert.is(eqPhaseSays(0, 85, false, 1, 500), 'As filters')
