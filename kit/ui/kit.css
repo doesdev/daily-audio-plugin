@@ -3869,6 +3869,10 @@ div.kit-others {
   gap: 6px;
   padding: 6px 0;
 }
+
+.kit-eq-group[hidden] {
+  display: none;
+}
 .kit-eq-group[data-off='true'] { opacity: 0.45; }
 .kit-eq-group .kit-title {
   font-size: 13px;
@@ -3888,8 +3892,16 @@ div.kit-others {
   border-radius: calc(var(--target) / 2);
   font-size: 13px;
 }
-/* Six to choose from still go in one row. */
+/* Six to choose from still go in one row, and seven. */
 .kit-eq-panel .kit-options:has(:nth-child(6)) .kit-option { padding: 0 9px; }
+.kit-eq-panel .kit-options:has(:nth-child(7)) { gap: 4px; }
+.kit-eq-panel .kit-options:has(:nth-child(7)) .kit-option {
+  justify-content: center;
+  text-align: center;
+  flex: 1 1 auto;
+  padding: 0 4px;
+  font-size: 12px;
+}
 .kit-eq-panel .kit-option[aria-pressed='true'] {
   border-color: var(--g-chosen);
   background: var(--g-chosen);

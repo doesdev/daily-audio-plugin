@@ -5873,8 +5873,9 @@ test('the phase panel leaves the pill it opens from in sight', async (assert) =>
 })
 
 test('as filters the phase panel dims what only linear phase uses', async (assert) => {
-  const dimmed = `[...document.querySelectorAll(
-    '.kit-eq-panel .kit-eq-group[data-off="true"] .kit-title')]
+  // Two of them are called Length, and one of the two is ever shown.
+  const dimmed = `[...document.querySelectorAll('.kit-eq-panel ' +
+    '.kit-eq-group[data-off="true"]:not([hidden]) .kit-title')]
     .map((el) => el.textContent)`
   await onEq([['click', '.kit-eq-phase']], async (tab) => {
     // No band goes by what stands out, linear or not.
@@ -5898,19 +5899,20 @@ test('the phase pill says what linear phase costs and opens where it is chosen',
   await onEq([['click', '.kit-eq-phase']], async (tab) => {
     assert.is(await text(tab, '.kit-eq-phase span'), 'Linear, 85 ms')
     assert.deepEqual(await tab.evaluate(
-      `[...document.querySelectorAll('.kit-eq-panel .kit-title')]
+      `[...document.querySelectorAll(
+        '.kit-eq-panel .kit-eq-group:not([hidden]) .kit-title')]
         .map((el) => el.textContent)`),
     ['Phase', 'Length', 'Linear from', 'Bands that follow the level',
       'They hear ahead by', 'What stands out', 'When playing',
       'When rendering', 'Length of a render'])
     // How many following bands are linear is said, not chosen, here:
     // each band says for itself.
-    const fourth = '.kit-eq-column:first-child .kit-eq-group:nth-child(4)'
-    const counted = `${fourth} .kit-eq-note`
+    const followers = '.kit-eq-column:first-child .kit-eq-group:nth-child(5)'
+    const counted = `${followers} .kit-eq-note`
     assert.is(await text(tab, counted),
       'The one that does is linear. Each is set on its own Level view.')
     assert.is(await tab.evaluate(
-      `document.querySelectorAll('${fourth} button').length`),
+      `document.querySelectorAll('${followers} button').length`),
     0)
     await tab.evaluate(`(() => {
       const s = window.kit.store.get()
@@ -6461,6 +6463,54 @@ test('the longest linear phase is one more of its lengths', async (assert) => {
     assert.deepEqual(await both(), [0.5, 1])
     assert.is(await lit(), '1.5 s')
     assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a mixed phase has shorter lengths in the place of the long ones', async (assert) => {
+  await onEq([
+    ['set', 'eq_phase', 2],
+    ['set', 'eq_length', 3],
+    ['click', '.kit-eq-phase']
+  ], async (tab) => {
+    const pill = () => text(tab, '.kit-eq-phase')
+    const shown = `[...document.querySelectorAll('.kit-eq-panel .kit-eq-group')]
+      .filter((group) => group.checkVisibility() &&
+        group.querySelector('.kit-title').textContent === 'Length')`
+    const row = () => tab.evaluate(`${shown}.map((group) =>
+      [...group.querySelectorAll('.kit-option')].map((one) =>
+        (one.getAttribute('aria-pressed') === 'true' ? '*' : '') +
+        one.textContent))`)
+    const press = async (name) => {
+      await tab.evaluate(`[...${shown}[0].querySelectorAll('.kit-option')]
+        .find((one) => one.textContent === '${name}').click()`)
+      await settle(tab)
+    }
+    const linear = ['40 ms', '85 ms', '170 ms', '*340 ms', '680 ms', '1.5 s']
+    assert.deepEqual(await row(), [linear])
+    // The long one it is set to is still there, as the last.
+    await STEPS.set(tab, ['eq_linear_from', 4])
+    await settle(tab)
+    const short = ['1 ms', '2 ms', '5 ms', '10 ms', '20 ms', '40 ms']
+    assert.deepEqual(await row(), [[...short, '*340 ms']])
+    assert.is(await pill(), 'Mixed, 340 ms')
+    await press('5 ms')
+    assert.is(await pill(), 'Mixed, 5 ms')
+    assert.deepEqual(await row(),
+      [['1 ms', '2 ms', '*5 ms', '10 ms', '20 ms', '40 ms', '340 ms']])
+    assert.deepEqual(await tab.evaluate(spills), [])
+    // Every band linear again is as long as it was.
+    await STEPS.set(tab, ['eq_linear_from', 0])
+    await settle(tab)
+    assert.deepEqual([await row(), await pill()], [[linear], 'Linear, 340 ms'])
+    await STEPS.set(tab, ['eq_linear_from', 4])
+    await settle(tab)
+    // The shortest linear phase has is both's, and one step to undo.
+    await press('40 ms')
+    assert.deepEqual([await row(), await pill()],
+      [[[...short.slice(0, 5), '*40 ms', '85 ms']], 'Mixed, 40 ms'])
+    await undo(tab)
+    await settle(tab)
+    assert.is(await pill(), 'Mixed, 5 ms')
   })
 })
 
@@ -7454,8 +7504,13 @@ test('a shelf can be one of an old circuit\'s, and has what that has', async (as
     return names.join(' ')
   }
   // What help says of each is its own, and cut nowhere.
-  const whole = (tab, says) => tab.evaluate(`(() => {
+  // It is there a moment after the press, more of one on a busy machine.
+  const whole = (tab, says) => tab.evaluate(`(async () => {
     const line = document.querySelector('.kit-foot > .kit-hint')
+    const until = Date.now() + 2000
+    while (!line.textContent.includes('${says}') && Date.now() < until) {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
     return line.textContent.includes('${says}') &&
       line.scrollHeight <= line.clientHeight + 1
   })()`)

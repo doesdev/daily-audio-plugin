@@ -9,8 +9,9 @@ use kit::{
 use kit_dsp::{EQ_ANALOG_WAIT, Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
     AUTO_GAIN, BALANCE, BANDS, CURVE, FINDS, FLAT, GENTLE, KitEq, LEAN, LENGTH, LINEAR,
-    LINEAR_FROM, LISTEN, LONGEST, MATCH, MID, MID_IN, MORE, MOVED, NARROWS, PHASE, PLAYED, RENDER,
-    RENDER_LENGTH, RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY, STEEP, UNIT,
+    LINEAR_FROM, LISTEN, LONGEST, MATCH, MID, MID_IN, MIXED_LENGTH, MORE, MOVED, NARROWS, PHASE,
+    PLAYED, RENDER, RENDER_LENGTH, RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY, STEEP,
+    UNIT,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -492,6 +493,49 @@ fn linear_phase_can_be_for_the_bands_from_a_pitch_up_and_is_no_later() {
     both(&mut made, &sound);
     let was = both(&mut made, &sound);
     assert!(apart(&is, &was) < 1e-4, "{}", apart(&is, &was));
+}
+
+#[test]
+fn a_mixed_phase_is_as_short_as_it_is_set_and_right_and_linear_phase_is_not_touched() {
+    // A bell at 4 kHz with only the bands from 2 kHz up linear, 5 ms late,
+    // and a cut at 60 under it.
+    let mut settings = band(0, &[(EQ_HZ, 4000.0), (EQ_GAIN, 9.0), (EQ_Q, 1.0)]);
+    settings.extend(band(1, &[(EQ_SHAPE, 3.0), (EQ_HZ, 60.0), (EQ_SLOPE, 18.0)]));
+    settings.extend([(PHASE, 2.0), (LENGTH, 3.0), (MIXED_LENGTH, 3.0)]);
+    let all = with(&settings);
+    assert_eq!(all.latency() as usize, Eq::linear(RATE, 340).latency());
+    settings.push((LINEAR_FROM, 4.0));
+    let mut runner = with(&settings);
+    let late = runner.latency() as usize;
+    assert_eq!(late, (RATE * 0.005).round() as usize);
+    let mut click = vec![0.0f32; RATE as usize];
+    click[0] = 1.0;
+    let out = both(&mut runner, &click);
+    let peak = (0..out.len())
+        .max_by(|&a, &b| out[a].abs().total_cmp(&out[b].abs()))
+        .unwrap_or(0);
+    assert_eq!(peak, late);
+    // The bell is up by its gain and nothing under it is.
+    for (hz, want) in [
+        (4000.0f64, 9.0f64),
+        (400.0, 0.1),
+        (60.0, -3.0),
+        (30.0, -24.1),
+    ] {
+        let (mut c, mut s) = (0.0f64, 0.0f64);
+        for (i, x) in out.iter().enumerate() {
+            let turn = std::f64::consts::TAU * hz * i as f64 / RATE as f64;
+            (c, s) = (c + *x as f64 * turn.cos(), s + *x as f64 * turn.sin());
+        }
+        let db = 10.0 * (c * c + s * s).log10();
+        assert!((db - want).abs() < 0.15, "{hz} Hz: {db} for {want}");
+    }
+    // A longer render is still longer.
+    settings.push((RENDER_LENGTH, 4.0));
+    let mut render = with(&settings);
+    assert_eq!(render.latency() as usize, late);
+    render.set_rendering(true);
+    assert_eq!(render.latency() as usize, (RATE * 1.5) as usize);
 }
 
 #[test]

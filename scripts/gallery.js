@@ -266,8 +266,12 @@ export const EQ_PARAMS = [
   list(1458, 'eq_longest', 'Longest linear length', ['Off', 'On'],
     'Linear phase is 1.5 seconds late, whatever Linear length says, and ' +
     'right for the lowest and narrowest bands'),
+  list(1460, 'eq_mixed_length', 'Mixed length',
+    ['As linear', '1 ms', '2 ms', '5 ms', '10 ms', '20 ms'],
+    'How late a mixed phase is. The higher Linear from is, the shorter it ' +
+    'can be'),
   list(1440, 'eq_linear_from', 'Linear from',
-    ['All', '250 Hz', '500 Hz', '1 kHz', '2 kHz'],
+    ['All', '250 Hz', '500 Hz', '1 kHz', '2 kHz', '4 kHz', '8 kHz'],
     'Which bands it is for. One an octave lower turns time as an analog ' +
     'equaliser would, with nothing before its sound'),
   // Each band says for itself whether it is linear as it follows
