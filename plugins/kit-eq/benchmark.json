@@ -46,7 +46,7 @@
     },
     "character": {
       "verdict": "under",
-      "note": "The house look and one equaliser, the kit's, with curves of eight old units, 22 kinds of band between them, all but one unit's held to one as measured or its maker's chart, where Kirchhoff-EQ has 32: `kit/benchmarks.json` and `docs/eq.md` say exactly where its curves, its linear phase and its dynamic bands stand against Pro-Q 4, Kirchhoff-EQ and ZL Equalizer 2, and where they are under. Against the free ones it has more than TDR Nova's four bands and is near ZL Equalizer 2 in kind. Nobody has set it beside any of them by ear."
+      "note": "The house look and one equaliser, the kit's, with curves of nine old units, 27 kinds of band between them, all but two units' held to one as measured or its maker's chart and those two to their circuits, where Kirchhoff-EQ has 32: `kit/benchmarks.json` and `docs/eq.md` say exactly where its curves, its linear phase and its dynamic bands stand against Pro-Q 4, Kirchhoff-EQ and ZL Equalizer 2, and where they are under. Against the free ones it has more than TDR Nova's four bands and is near ZL Equalizer 2 in kind. Nobody has set it beside any of them by ear."
     },
     "presets": {
       "verdict": "under",

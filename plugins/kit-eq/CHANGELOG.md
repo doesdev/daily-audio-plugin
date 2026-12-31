@@ -1,5 +1,10 @@
 # Kit EQ: what changed
 
+## 0.30.0 (2026-12-31)
+
+- **A whole old console channel under Curve: Channel.** It is for a shelf, a bell, and a cut at either end, and is the first old unit here with a high cut. Turn up **Width** on one of its shelves and the shelf becomes a broad peak that comes back down past its top. Its bells are broader at a little gain than turned all the way.
+- Two presets with it: "A desk channel, on a mix" and "A desk channel's peaks, on a drum bus".
+
 ## 0.29.0 (2026-12-31)
 
 - **Two more old units under Curve.** **Lifting**, for a high shelf or a bell, is a mastering equaliser's known for its air: never steep, and more of it reaches further down. Try it at 20 kHz. **Opened**, for a shelf or a bell, is the first equaliser that gave every band a pitch, a width and a gain: its bell is as wide at any gain, and its shelves are gentle.

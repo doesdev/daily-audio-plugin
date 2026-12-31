@@ -175,6 +175,26 @@ export const PRESETS = [
       highShelf(12000, 2.5, { further: 'Opened' }))
   },
   {
+    name: 'A desk channel, on a mix',
+    tags: ['Old units', 'Mix'],
+    values: bands(
+      lowCut(27, 18, { further: 'Channel' }),
+      lowShelf(56, 2.5, { further: 'Channel' }),
+      bell(330, -2, 0.5, { further: 'Channel' }),
+      highShelf(10000, 2.5, { further: 'Channel' }),
+      highCut(18000, 18, { further: 'Channel' }))
+  },
+  {
+    name: 'A desk channel\'s peaks, on a drum bus',
+    tags: ['Old units', 'Drums'],
+    values: bands(
+      lowCut(27, 18, { further: 'Channel' }),
+      lowShelf(56, 5, { further: 'Channel', shelf: 2 }),
+      bell(390, -4, 0.79, { further: 'Channel' }),
+      bell(4700, 3, 0.6, { further: 'Channel' }),
+      highShelf(10000, 4, { further: 'Channel', shelf: 2 }))
+  },
+  {
     name: 'Two broad shelves for a master',
     tags: ['Mix', 'Gentle'],
     values: bands(
