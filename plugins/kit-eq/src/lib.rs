@@ -141,8 +141,14 @@ static WITH_UNITS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_
 static WITH_RENDER: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 5] =
     joined(WITH_UNITS, [kit::eq_render_length(1164)]);
 // And how short a mixed phase is.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 6] =
+static WITH_MIXED: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 6] =
     joined(WITH_RENDER, [kit::eq_mixed_length(1165)]);
+// And how much of every band's gain there is.
+static WITH_SCALE: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 7] =
+    joined(WITH_MIXED, [kit::eq_scale(1166)]);
+// And which side what goes out leans to, and which way up it is.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 9] =
+    joined(WITH_SCALE, [kit::pan(1167), kit::polarity(1168)]);
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -195,6 +201,12 @@ pub const UNIT: usize = LONGEST + 1;
 pub const RENDER_LENGTH: usize = UNIT + EQ_BANDS;
 /// How late a mixed phase is, where that is less than linear phase can be.
 pub const MIXED_LENGTH: usize = RENDER_LENGTH + 1;
+/// How much of every band's gain there is, in percent.
+pub const SCALE: usize = MIXED_LENGTH + 1;
+/// Which side what goes out leans to.
+pub const PAN: usize = SCALE + 1;
+/// Whether what goes out is upside down.
+pub const INVERT: usize = PAN + 1;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -318,13 +330,17 @@ fn ahead(at: impl Fn(usize) -> f32) -> f32 {
 // the level is linear whatever it says of itself.
 fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
     let ahead = ahead(&at);
+    let scale = at(SCALE) / 100.0;
     let mut bands = std::array::from_fn(|n| {
         let more = |k: usize| at(MORE + n * EQ_MORE + k);
-        let mut band = EqBand::read(&at, BANDS + n * EQ_BAND_SETTINGS, ahead)
+        let first = BANDS + n * EQ_BAND_SETTINGS;
+        let flat = at(FLAT + n) > 0.5;
+        let mut band = EqBand::read(&at, first, ahead)
+            .scaled(scale)
             .with(more(0) > 0.5, more(1) > 0.5, more(2))
             .steep(steepness(&at, n))
             .gentle(eq_gentle(at(GENTLE + n)))
-            .flat(at(FLAT + n) > 0.5)
+            .flat_at(flat.then(|| eq_slope(at(first + EQ_SLOPE))))
             // An old unit's says for itself what its gain does to its width.
             .narrowing(at(NARROWS + n) > 0.5 && curve(&at, n) == EqCurve::Clean)
             .curved(curve(&at, n), more(2));
@@ -366,6 +382,9 @@ pub struct KitEq {
     twice: Option<Twice>,
     matcher: Match,
     output: Smooth,
+    // What each side is times at the very end: which it leans to, and which
+    // way up it is.
+    sides: [Smooth; 2],
     // What the bands add to how loud it is, worked out from them, and the
     // gain that takes it back as it is eased to.
     make_up: EqMakeUp,
@@ -428,6 +447,7 @@ impl Plugin for KitEq {
             twice: None,
             matcher: Match::new(rate),
             output: Smooth::new(1.0, EASE_MS, rate),
+            sides: std::array::from_fn(|_| Smooth::new(1.0, EASE_MS, rate)),
             make_up: EqMakeUp::default(),
             auto: Smooth::new(1.0, EASE_MS, rate),
             halves: MidSide::new(rate),
@@ -507,6 +527,8 @@ impl Plugin for KitEq {
             false => 1.0,
         };
         self.auto = Smooth::new(auto, EASE_MS, self.rate);
+        let sides = kit::sides_out(self.settled[PAN], self.settled[INVERT] > 0.5);
+        self.sides = sides.map(|by| Smooth::new(by, EASE_MS, self.rate));
         let rate = self.rate;
         self.matcher = Match::new(rate);
         self.halves = MidSide::new(rate);
@@ -565,6 +587,7 @@ impl Plugin for KitEq {
             false => 1.0,
         };
 
+        let sides = kit::sides_out(block.value(PAN), block.choice(INVERT) == 1);
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
         let mut most = [0.0f32; 4];
@@ -625,11 +648,16 @@ impl Plugin for KitEq {
                 true => (left, right),
                 false => decode(mid * mid_gain, side * side_gain),
             };
+            // Last of all, so nothing before it goes by a side turned down
+            // or over.
+            let left = left * self.sides[0].next(sides[0]);
+            let right = right * self.sides[1].next(sides[1]);
+            let (mid, side) = encode(left, right);
             let (mid_in, side_in) = encode(ins[0], ins[1]);
             most[0] = most[0].max(mid_in.abs());
             most[1] = most[1].max(side_in.abs());
-            most[2] = most[2].max((mid * mid_gain * gain).abs());
-            most[3] = most[3].max((side * side_gain * gain).abs());
+            most[2] = most[2].max((mid * gain).abs());
+            most[3] = most[3].max((side * gain).abs());
             for (ch, out) in [left, right].iter().enumerate().take(block.outputs()) {
                 block.output(ch)[i] = (out * gain).clamp(-CEILING, CEILING);
             }

@@ -71,6 +71,14 @@ Ten seconds or more of each is better than one. How loud each is makes no differ
 
 A band can work on the middle of the sound or on its sides, so the column shows the sound as those two halves. **Both**, **Mid** and **Side** choose what is heard. **Alike** says how alike the left and the right are, and **Leans** which of the two is louder and by how much. Each half has a bar, as long as that half is loud going out, with a tick where it came in. Under them are the levels in and out, and two small numbers to drag: Output and Balance.
 
+The knob above the column opens three things that are done to all of it. It is lit while any of them does something.
+
+- **Gain scale** turns the gain of every band up or down at once. At 50% each does half of what it is set to, at 0 nothing, at 200% twice as much, and under 0 the opposite, which is a quick way to hear what you have done. How far a band moves with the level is scaled as well. The numbers stay what you set, the picture shows what comes of them, and the foot says what the chosen band comes to. Cuts and notches have no gain and stay as they are.
+- **Pan** leans what goes out to the left or the right by turning the other side down.
+- **Invert** turns what goes out upside down. You hear nothing of it alone; against another microphone on the same thing it can be the difference between thin and full.
+
+![Every band at half its gain](images/scaled.png)
+
 The arrow above the column puts it away, and the picture takes its width; the levels in and out stay as two thin bars. Press it again to bring the column back.
 
 ![The column put away](images/away.png)
@@ -98,6 +106,15 @@ A click on the headphones stays; hold them and it lasts as long as they are held
 ![Listening to what a band changes](images/listening-change.png)
 
 ![A band switched off](images/off.png)
+
+A right-click on a dot has the rest of what can be done to the band, or to all that are chosen:
+
+- **Copy this band** and **Paste** take it to another place, or to another plugin of ours with the same equaliser. It is words on the clipboard, so it can be sent to someone too. Ctrl C and Ctrl V do the same while the picture has the keyboard.
+- **Duplicate**, or Ctrl D, puts a second one on top of it.
+- **Invert** has it do the opposite: what it lifted it cuts.
+- **Split into left and right**, or **into mid and side**, makes two of a band on both sides, one for each part. The sound is as it was until you move one of them.
+
+A right-click where there is no dot adds a band there or pastes one.
 
 ![Switched off, in the light theme](images/off-light.png)
 
@@ -130,6 +147,10 @@ A **Slope** is any whole number of dB an octave: drag it to go by sixes, hold Sh
 **Flat top**, at the foot while a bell is chosen, makes it level across its top and steep at its sides: everything in a stretch is turned by the same, and what is past it is left alone. Width is what it was, so the curve is at half its gain at the same two pitches as before, and **Slope** is how fast it falls away, from 12 to 48 dB an octave. Set gentler or steeper than that, it stays at the nearest of the two, which the foot says. The steeper it is, the longer it rings at its edges. A bell with a flat top does not follow the level.
 
 ![A stretch of the low middle turned down by the same all along it](images/flat.png)
+
+**Steep sides**, there while a notch or a band pass is chosen, is the same for those: a notch that takes out a stretch and leaves what is beside it, or a band pass that keeps one and nothing round it. **Slope** is then how steep, 12 to 48 dB an octave in steps of 6, and Width what it was. Without it both have gentle sides, 6 dB an octave.
+
+![A notch with steep sides](images/steep-notch.png)
 
 A clean shelf or a tilt steeper than 12 dB an octave, between 6 and 12, or under 6, does not follow the level. In a project saved before there were steeper ones a shelf may say 24 and be 12, which the foot says; choose its slope again to have it as steep as it says, and any other such shelf is set to the 12 it was. That switches on **Steep shelves**, one setting for every band, which your host lists too.
 

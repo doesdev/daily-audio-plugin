@@ -8,10 +8,10 @@ use kit::{
 };
 use kit_dsp::{EQ_ANALOG_WAIT, Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
-    AUTO_GAIN, BALANCE, BANDS, CURVE, FINDS, FLAT, GENTLE, KitEq, LEAN, LENGTH, LINEAR,
-    LINEAR_FROM, LISTEN, LONGEST, MATCH, MID, MID_IN, MIXED_LENGTH, MORE, MOVED, NARROWS, PHASE,
-    PLAYED, RENDER, RENDER_LENGTH, RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY, STEEP,
-    UNIT,
+    AUTO_GAIN, BALANCE, BANDS, CURVE, FINDS, FLAT, GENTLE, INVERT, KitEq, LEAN, LENGTH, LINEAR,
+    LINEAR_FROM, LISTEN, LONGEST, MATCH, MID, MID_IN, MIXED_LENGTH, MORE, MOVED, NARROWS, PAN,
+    PHASE, PLAYED, RENDER, RENDER_LENGTH, RESOLUTION, SCALE, SIDE, SIDE_IN, SPREAD, STANDS,
+    STANDS_KEY, STEEP, UNIT,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -1094,6 +1094,99 @@ fn a_consoles_two_shelves_lean_on_each_other() {
     for low in [off, shelf(0, 1.0, 60.0, 0.0, 4.0)] {
         assert!((note_db(&with(low), 1000.0) - alone).abs() < 0.02);
     }
+}
+
+#[test]
+fn a_notch_and_a_band_pass_can_have_steep_sides() {
+    // Whose sides are 6 dB an octave until they are asked to be steep,
+    // whatever their slope is set to.
+    let at = |shape: f64, steep: f64, hz: f32| {
+        let mut settings = band(
+            0,
+            &[
+                (EQ_SHAPE, shape),
+                (EQ_HZ, 1000.0),
+                (EQ_Q, 1.0),
+                (EQ_SLOPE, 18.0),
+            ],
+        );
+        settings.push((FLAT, steep));
+        note_db(&settings, hz)
+    };
+    for (shape, steep, hz, want) in [
+        (5.0, 0.0, 1500.0, -3.88),
+        (5.0, 1.0, 1500.0, -7.24),
+        (6.0, 0.0, 1500.0, -2.29),
+        (6.0, 1.0, 1500.0, -0.91),
+        // Two octaves over: 24 dB an octave, and what it was.
+        (6.0, 0.0, 4000.0, -11.77),
+        (6.0, 1.0, 4000.0, -45.92),
+    ] {
+        let is = at(shape, steep, hz);
+        assert!((is - want).abs() < 0.1, "{shape} {steep} at {hz}: {is}");
+    }
+}
+
+#[test]
+fn what_goes_out_can_be_upside_down_and_lean_to_a_side() {
+    let sound = signals::white(RATE, 0.25);
+    let quiet: Vec<f32> = sound.iter().map(|x| 0.5 * x).collect();
+    let made = |more: &[(usize, f64)]| {
+        let mut settings = band(0, &[(EQ_HZ, 300.0), (EQ_GAIN, 8.0)]);
+        settings.extend(more);
+        sides(&mut with(&settings), &sound, &quiet)
+    };
+    let (left, right) = made(&[]);
+    let times = |x: &[f32], by: f32| x.iter().map(|x| by * x).collect::<Vec<_>>();
+    // Upside down from the first sample, and nothing else changed.
+    assert_eq!(
+        made(&[(INVERT, 1.0)]),
+        (times(&left, -1.0), times(&right, -1.0))
+    );
+    assert_eq!(made(&[(PAN, 50.0)]), (times(&left, 0.5), right.clone()));
+    assert_eq!(made(&[(PAN, -100.0)]), (left, times(&right, 0.0)));
+}
+
+#[test]
+fn every_bands_gain_can_be_turned_down_or_over_at_once() {
+    let set = |scale: f64, by: f64| {
+        let mut settings = band(0, &[(EQ_HZ, 300.0), (EQ_GAIN, 8.0 * by)]);
+        settings.extend(band(
+            1,
+            &[(EQ_SHAPE, 2.0), (EQ_HZ, 5000.0), (EQ_GAIN, -6.0 * by)],
+        ));
+        // One that follows the level goes half as far too, and a cut has no
+        // gain to turn.
+        settings.extend(band(
+            2,
+            &[
+                (EQ_HZ, 1500.0),
+                (EQ_FOLLOWS, 1.0),
+                (EQ_THRESHOLD, -50.0),
+                (EQ_RANGE, -12.0 * by),
+            ],
+        ));
+        settings.extend(band(3, &[(EQ_SHAPE, 3.0), (EQ_HZ, 60.0)]));
+        settings.push((SCALE, scale));
+        settings
+    };
+    let sound = signals::white(RATE, 0.5);
+    for (scale, by) in [(50.0, 0.5), (-100.0, -1.0), (150.0, 1.5), (0.0, 0.0)] {
+        assert_eq!(
+            both(&mut with(&set(scale, 1.0)), &sound),
+            both(&mut with(&set(100.0, by)), &sound),
+            "{scale}"
+        );
+    }
+    // And one after another set the other way over gives the sound back.
+    let still = |scale: f64| {
+        let mut settings = band(0, &[(EQ_HZ, 300.0), (EQ_GAIN, 8.0)]);
+        settings.push((SCALE, scale));
+        settings
+    };
+    let there = both(&mut with(&still(100.0)), &sound);
+    let back = both(&mut with(&still(-100.0)), &there);
+    assert!(apart(&back, &sound) < 1e-6, "{}", apart(&back, &sound));
 }
 
 #[test]

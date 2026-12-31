@@ -22,8 +22,9 @@
   flex: none;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px;
 }
+.eq-top .eq-fold { margin-right: auto; }
 .eq-top .kit-option {
   height: 28px;
   padding: 0 12px;
