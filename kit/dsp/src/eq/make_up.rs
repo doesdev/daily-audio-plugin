@@ -4,7 +4,8 @@
 //! `Match` measures what went by, and is right for that sound and late by
 //! as long as it listens. This is right at once and for no sound in
 //! particular: for one as loud at each pitch as music is on average, heard
-//! as loudness is measured (ITU-R BS.1770).
+//! as loudness is measured (ITU-R BS.1770). Told how one sound differs from
+//! that (`goes_by`), it is right at once and for that sound.
 
 use super::{EqBand, MOST_EQ_BANDS, Place, analog_db};
 
@@ -21,6 +22,8 @@ const COUNTS: [f64; AT] = [
 // How much of the power of a record is in what its two sides share. The
 // rest is what differs between them.
 const MIDDLE: f64 = 0.8;
+/// How many octaves a sound is told in, each three of those thirds.
+pub const MAKE_UP_OCTAVES: usize = AT / 3;
 
 /// The gain that makes up for a set of bands. Made once: `set` neither
 /// allocates nor works out anything for a band that has not moved.
@@ -29,6 +32,10 @@ pub struct EqMakeUp {
     bands: [EqBand; MOST_EQ_BANDS],
     // What each does at each of the pitches, in dB.
     does: Box<[[f32; AT]; MOST_EQ_BANDS]>,
+    // The sound it is for: how many dB more of it there is in each octave
+    // than music has, and how much of that is in what its sides share.
+    more: [f32; MAKE_UP_OCTAVES],
+    middle: [f32; MAKE_UP_OCTAVES],
     db: f32,
     stale: bool,
 }
@@ -38,6 +45,8 @@ impl Default for EqMakeUp {
         Self {
             bands: [EqBand::default(); MOST_EQ_BANDS],
             does: Box::new([[0.0; AT]; MOST_EQ_BANDS]),
+            more: [0.0; MAKE_UP_OCTAVES],
+            middle: [MIDDLE as f32; MAKE_UP_OCTAVES],
             db: 0.0,
             stale: false,
         }
@@ -66,6 +75,17 @@ impl EqMakeUp {
         }
     }
 
+    /// The sound it is to be right for: in each octave from the one round
+    /// 31 Hz, how many dB more there is of it than music has on average,
+    /// and how much of its power is in what its two sides share, 0 to 1.
+    /// Only how the octaves stand to each other counts. Until it is told,
+    /// and with nothing and 0.8 in each, it is that average.
+    pub fn goes_by(&mut self, more: [f32; MAKE_UP_OCTAVES], middle: [f32; MAKE_UP_OCTAVES]) {
+        if (self.more, self.middle) != (more, middle) {
+            (self.more, self.middle, self.stale) = (more, middle, true);
+        }
+    }
+
     /// What to turn the sound by, in dB: the other way from how much
     /// louder the bands make it, and no more than 30 either way.
     pub fn db(&mut self) -> f32 {
@@ -76,6 +96,8 @@ impl EqMakeUp {
     }
 
     fn worked_out(&self) -> f32 {
+        let there: [f64; MAKE_UP_OCTAVES] = self.more.map(|db| 10f64.powf(db as f64 / 10.0));
+        let all: f64 = (0..AT).map(|k| COUNTS[k] * there[k / 3]).sum();
         let louder: f64 = (0..AT)
             .map(|k| {
                 let on = |place: Place| {
@@ -89,8 +111,9 @@ impl EqMakeUp {
                     10f64.powf(db / 10.0)
                 };
                 let sides = 0.5 * (on(Place::Left) + on(Place::Right));
-                let halves = MIDDLE * on(Place::Mid) + (1.0 - MIDDLE) * on(Place::Side);
-                COUNTS[k] * on(Place::Stereo) * sides * halves
+                let middle = (self.middle[k / 3] as f64).clamp(0.0, 1.0);
+                let halves = middle * on(Place::Mid) + (1.0 - middle) * on(Place::Side);
+                COUNTS[k] * there[k / 3] / all * on(Place::Stereo) * sides * halves
             })
             .sum();
         (-10.0 * louder.max(1e-12).log10()).clamp(-30.0, 30.0) as f32
@@ -169,6 +192,54 @@ mod tests {
         let power: f32 = 0.5 * (10f32.powf(0.5) + 1.0);
         assert!((made_up(&[left]) + 10.0 * power.log10()).abs() < 0.05);
         assert!(made_up(&[EqBand { on: false, ..lift }]).abs() < 1e-6);
+    }
+
+    #[test]
+    fn told_the_sound_it_is_on_it_is_right_for_that_one() {
+        // The same as the page's own test: all in the octave round 63 Hz
+        // but for a trace, and on the sides alone round 4 kHz.
+        let mut more = [-60.0; MAKE_UP_OCTAVES];
+        let mut middle = [1.0; MAKE_UP_OCTAVES];
+        (more[1], more[7], middle[7]) = (0.0, 0.0, 0.0);
+        let cases = [
+            (
+                band(Shape::LowShelf, 500.0, 6.0, 0.71, Place::Stereo),
+                -4.3378,
+            ),
+            (
+                band(Shape::HighShelf, 500.0, 6.0, 0.71, Place::Stereo),
+                -3.5496,
+            ),
+            (
+                band(Shape::HighShelf, 500.0, 6.0, 0.71, Place::Side),
+                -3.5490,
+            ),
+            (
+                band(Shape::HighShelf, 500.0, 6.0, 0.71, Place::Mid),
+                -0.0014,
+            ),
+        ];
+        let got = cases.map(|(band, _)| {
+            let mut gain = EqMakeUp::default();
+            gain.set(0, &band);
+            gain.goes_by(more, middle);
+            gain.db()
+        });
+        for ((_, want), got_one) in cases.iter().zip(got) {
+            assert!((got_one - want).abs() < 0.01, "{got:?}");
+        }
+    }
+
+    #[test]
+    fn told_of_music_or_of_it_louder_it_is_as_it_was() {
+        let lift = band(Shape::Bell, 1000.0, 6.0, 1.0, Place::Stereo);
+        let was = made_up(&[lift]);
+        for by in [0.0, 12.0, -20.0] {
+            let mut gain = EqMakeUp::default();
+            gain.set(0, &lift);
+            gain.goes_by([by; MAKE_UP_OCTAVES], [0.8; MAKE_UP_OCTAVES]);
+            assert!((gain.db() - was).abs() < 1e-4, "{by}");
+        }
     }
 
     #[test]

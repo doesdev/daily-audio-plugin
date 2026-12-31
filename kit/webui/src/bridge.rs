@@ -515,7 +515,9 @@ pub type Spread<'a> = (&'a [i32], &'a [Band], Option<&'a [i32]>);
 /// loud what a plugin with a sidechain follows is at each of the
 /// same steps, in dB (`Spread::levels`). `halves` is the middle, the sides,
 /// the left and the right of each way of the main equaliser, in the order
-/// of `around`'s.
+/// of `around`'s. `thirds`, when it is given, is how much power what came in
+/// has in each third of an octave, in the middle and on the sides
+/// (`thirds::Thirds`).
 #[allow(clippy::too_many_arguments)]
 pub fn signal(
     rate: f32,
@@ -532,6 +534,7 @@ pub fn signal(
     halves: &[Vec<Vec<i32>>],
     level: Option<(&str, usize, [Option<f32>; 2])>,
     matched: Option<[f32; 2]>,
+    thirds: Option<[Vec<i32>; 2]>,
     beside: Vec<serde_json::Value>,
 ) -> String {
     let whole = |samples: &[f32]| -> Vec<i32> {
@@ -594,6 +597,9 @@ pub fn signal(
     // Both in dB, for a level to be set by once.
     if let Some(both) = matched {
         told["matched"] = json!(both.map(|db| (db as f64 * 100.0).round() / 100.0));
+    }
+    if let Some(thirds) = thirds {
+        told["thirds"] = json!(thirds);
     }
     if !beside.is_empty() {
         told["beside"] = beside.into();

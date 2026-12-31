@@ -242,6 +242,119 @@ pub const fn auto_gain(id: u32) -> Param {
     )
 }
 
+/// How many octaves a sound is told in for that gain to go by it, the first
+/// round 31 Hz and the last round 16 kHz.
+pub const HEARD_OCTAVES: usize = 10;
+/// How many settings that is: for each octave how much there is, and then
+/// for each how much of it the two sides share.
+pub const HEARD: usize = 2 * HEARD_OCTAVES;
+
+// Each octave's two keys and two names.
+const HEARD_AT: [[&str; 4]; HEARD_OCTAVES] = [
+    [
+        "heard_31",
+        "heard_mid_31",
+        "Sound at 31 Hz",
+        "Middle at 31 Hz",
+    ],
+    [
+        "heard_63",
+        "heard_mid_63",
+        "Sound at 63 Hz",
+        "Middle at 63 Hz",
+    ],
+    [
+        "heard_125",
+        "heard_mid_125",
+        "Sound at 125 Hz",
+        "Middle at 125 Hz",
+    ],
+    [
+        "heard_250",
+        "heard_mid_250",
+        "Sound at 250 Hz",
+        "Middle at 250 Hz",
+    ],
+    [
+        "heard_500",
+        "heard_mid_500",
+        "Sound at 500 Hz",
+        "Middle at 500 Hz",
+    ],
+    [
+        "heard_1k",
+        "heard_mid_1k",
+        "Sound at 1 kHz",
+        "Middle at 1 kHz",
+    ],
+    [
+        "heard_2k",
+        "heard_mid_2k",
+        "Sound at 2 kHz",
+        "Middle at 2 kHz",
+    ],
+    [
+        "heard_4k",
+        "heard_mid_4k",
+        "Sound at 4 kHz",
+        "Middle at 4 kHz",
+    ],
+    [
+        "heard_8k",
+        "heard_mid_8k",
+        "Sound at 8 kHz",
+        "Middle at 8 kHz",
+    ],
+    [
+        "heard_16k",
+        "heard_mid_16k",
+        "Sound at 16 kHz",
+        "Middle at 16 kHz",
+    ],
+];
+
+/// The sound `auto_gain` goes by, ids counting up from `first_id`: how much
+/// more of it there is at each octave than music has on average, and then
+/// how much of that is in what its two sides share. As they start they are
+/// music's average. The editor sets them all at once from what it hears,
+/// they go with the song, and no preset moves them
+/// (`kit_dsp::EqMakeUp::goes_by`).
+pub const fn auto_gain_heard(first_id: u32) -> [Param; HEARD] {
+    let mut out = [auto_gain(first_id); HEARD];
+    let mut k = 0;
+    while k < HEARD_OCTAVES {
+        let [much, middle, much_title, middle_title] = HEARD_AT[k];
+        out[k] = range(
+            first_id + k as u32,
+            much,
+            much_title,
+            "Output",
+            (-60.0, 20.0, 0.0),
+            "dB",
+        )
+        .decimals(1)
+        .part("Auto gain")
+        .about(
+            "How much more there is here than music has on average, in the sound Auto gain goes by. By this sound sets it",
+        );
+        out[HEARD_OCTAVES + k] = range(
+            first_id + (HEARD_OCTAVES + k) as u32,
+            middle,
+            middle_title,
+            "Output",
+            (0.0, 100.0, 80.0),
+            "%",
+        )
+        .decimals(0)
+        .part("Auto gain")
+        .about(
+            "How much of what is here is in the middle, in the sound Auto gain goes by. By this sound sets it",
+        );
+        k += 1;
+    }
+    out
+}
+
 // ---- settings every plugin of a kind shares, so they mean the same
 // thing and sit in the same place everywhere
 

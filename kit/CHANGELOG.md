@@ -4,6 +4,12 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-31
 
+- **Auto gain can be right for one sound and not for music on average:** `kit::auto_gain_heard` is twenty settings a plugin adds, `kit_dsp::EqMakeUp::goes_by` takes them, and the page has a button beside Auto gain that sets them from what it has heard. A plugin that says how loud it came in (`Block::matched`) has the sound told to its page in thirds of an octave (`kit_webui::thirds`). No preset moves them. Kit EQ has it.
+- **A plugin of up to 1,600 settings can be looked at whole** by another, where it was 960.
+- **What a band that goes by what stands out takes can be heard alone:** `kit_dsp::EqStands::hear_change`, in any phase.
+- **The sound held still behind an equaliser goes on gathering** the most there has been at each pitch; with Shift it is one moment.
+- **The band a double-click would make is shown** where the pointer rests on an equaliser's picture.
+- **Gains of several bands can be made more or less of together** by a drag with Alt, and a band that is listened to is made wider by a drag with Ctrl. A click with Alt is the band's power as it was, but on letting go.
 - **Linear phase and a Mix by band are a little cheaper to play:** 4 to 15% less for a whole equaliser with eight bands, most for the longest filters. Processors that do four sums at once do; the sound is the same to the last bit on those that do not.
 - **Every band's gain can be scaled at once:** `kit::eq_scale` is the setting, -100 to 200%, and `kit_dsp::EqBand::scaled` what a plugin does with it to each band before the rest. The page has a handle for it past the picture's right edge, which snaps to quarters unless Shift is held or its magnet is off (a choice of the page's, `snap`). The curve goes by it, a dot stays under the hand, and the foot says what the band comes to.
 - **A notch and a band pass can have sides of 12 to 48 dB an octave:** `kit_dsp::EqBand::flat_at`, by the setting that makes a bell flat, **Steep sides** on the page. As they were without it.

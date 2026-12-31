@@ -570,7 +570,13 @@ Match holds the level out to the level in by measuring both, so it is right for 
 
 That average sound is as much in each third of an octave up to 100 Hz and 1.5 dB an octave less from there, weighed as loudness is measured (ITU-R BS.1770), in thirty thirds from 25 Hz to 20 kHz. Four fifths of its power is taken to be in what its two sides share, so a band on the sides counts for less than one on the middle. A band that follows the level counts as it is set and not as it has moved, since turning that back up would undo it. It is off while one band is listened to alone, and is never more than 30 dB either way.
 
-Noise of just that make-up, through a wide and a narrow lift, a wide cut, shelves up and down, a low cut and a tilt, comes back to within 0.13 LU of where it was, from as much as 4.8 away. A sound unlike it is out by as much as it is unlike it: pink noise, with less at the bottom and more at the top, is held to within 0.2 LU for the wide lift, turned down 2.5 too far for a low shelf of 9 dB at 150 Hz, and left 2.9 too loud by a high shelf of 9 at 3 kHz. For a sound like that Match is the one to use. Match can be on with it, and then has only what is left to do.
+Noise of just that make-up, through a wide and a narrow lift, a wide cut, shelves up and down, a low cut and a tilt, comes back to within 0.13 LU of where it was, from as much as 4.8 away. A sound unlike it is out by as much as it is unlike it: pink noise, with less at the bottom and more at the top, is held to within 0.2 LU for the wide lift, turned down 2.5 too far for a low shelf of 9 dB at 150 Hz, and left 2.9 too loud by a high shelf of 9 at 3 kHz. Match can be on with it, and then has only what is left to do.
+
+**By this sound** has it go by one sound. Two numbers an octave are enough, from the one round 31 Hz to the one round 16 kHz: how much more there is of it than of that average, and how much of its power is in the middle. They are settings (`kit::auto_gain_heard`), so they are the song's, and `EqMakeUp::goes_by` takes them; the average is all of them where they start. The page gathers them (`eqHeardOf`): while there is sound the plugin's side adds up all the power in each third of an octave of the last third of a second, six times a second (`kit_webui::thirds`), which is not what the picture has, since that is how loud the loudest thing at a pitch is. What it was before a press is what was heard over the last half minute, summed as power.
+
+How near, against what each of eleven bands does to how loud each of fourteen sounds is (twelve busses and mixes of one song, another song, and pink noise; 20 s of each, as BS.1770 has it, gated), root mean square: for a band on both sides 1.80 LU out by the average and 0.21 by the sound, on the middle 1.85 and 0.20, on the sides 0.67 and 0.07. At worst 4.8 and 1.0. With all thirty thirds it would be 0.1, for three times the settings.
+
+**Beside Kirchhoff-EQ's Auto Gain** (1.7.4), which is a guess from the curve as well: both with the same sixteen bands set, their gains read from how loud each is with it on, against those same fourteen sounds. On whole mixes ours is nearer, 1.13 LU out against 1.50 for the master, 0.86 against 1.13 for the other song and 1.38 against 1.58 for pink noise. On parts of a mix neither is: a bass by itself is 3.9 and 3.8 out, voices 1.6 and 1.5. Theirs turns less for a shelf at the bottom and more for a cut. Those are both guesses at a sound neither has heard; told the sound, ours is within a few tenths of a dB on all of them. Pro-Q 4 and ZL Equalizer 2 are not here to be run.
 
 ## What it costs
 
@@ -702,12 +708,12 @@ Not asked for, and said in its gap all the same: surround, more than 24 bands, h
 
 ### The parts, each by itself
 
-On 31 December 2026 the one entry for all of it became nineteen, a part for each thing a person sets out to do, with its leaders looked up again that day at their makers' own pages. As a whole it was `meets`; in parts, two are past their leaders, sixteen meet them and one is under. What is missing in each is its gap in `kit/benchmarks.json`, and the last column is what would be done first about it.
+On 31 December 2026 the one entry for all of it became nineteen, a part for each thing a person sets out to do, with its leaders looked up again that day at their makers' own pages. As a whole it was `meets`; in parts, three are past their leaders, fifteen meet them and one is under. What is missing in each is its gap in `kit/benchmarks.json`, and the last column is what would be done first about it.
 
 | Part | What a person does | Verdict | Next |
 | --- | --- | --- | --- |
-| `eq-set-a-band` | Putting a band on an equaliser's picture and setting it there | meets | The band a press would make, drawn under the pointer; then the picture closer in at a pitch |
-| `eq-several-bands` | Working on several bands at once, and taking bands from one place to another | meets | The gains of those chosen scaled against each other while a key is held, then several listened to at once |
+| `eq-set-a-band` | Putting a band on an equaliser's picture and setting it there | meets | The picture closer in at a pitch, then to 30 kHz |
+| `eq-several-bands` | Working on several bands at once, and taking bands from one place to another | meets | Several listened to at once, then a run of them chosen in one press |
 | `eq-scale-all` | Turning all that an equaliser does up or down, at once | exceeds |  |
 | `eq-by-note` | Putting a band on a note | exceeds |  |
 | `eq-draw-a-curve` | Drawing the curve wanted by hand and having the bands made for it | meets | The bands offered shown as the stroke goes, then the two side by side with one set of curves, which needs Pro-Q 4 here |
@@ -716,17 +722,17 @@ On 31 December 2026 the one entry for all of it became nineteen, a part for each
 | `eq-phase` | Choosing what an equaliser does to the timing of the sound, and what that costs in delay | meets | The cost of linear phase brought to Kirchhoff-EQ's, which would also let 1.5 s be moved at 96 kHz |
 | `eq-old-units` | An old unit's curves, by the unit | under | The passive one's high boost and high cut first, then the middle bells of its kind, each held to a published circuit and a unit's chart as the rest are |
 | `eq-follows-level` | A band whose gain moves with how loud the sound is | meets | How long a level is averaged for, then what a band is held against at a pitch of its own, then one band both ways that takes one place |
-| `eq-stands-out` | Turning only what stands out within a band | meets | What is taken heard alone, then a threshold that goes by how far a pitch stands out and not how loud it is |
-| `eq-see-the-sound` | Seeing the sound behind the curve, going in and coming out | meets | Held still, the most at each pitch goes on building, which a peak taken from it would gain by too |
+| `eq-stands-out` | Turning only what stands out within a band | meets | A threshold that goes by how far a pitch stands out and not how loud it is |
+| `eq-see-the-sound` | Seeing the sound behind the curve, going in and coming out | meets | What comes in shown alone, then the picture closer in at a pitch |
 | `eq-take-a-peak` | Finding what sticks out of the sound and putting a band on it | meets | Pro-Q 4 run beside it on the same sounds, for what each finds and how wide it makes it, which needs it installed; then a pitch by every ring where there is room |
 | `eq-beside-another` | Seeing where another track is in the way of this one | meets | What each pitch loses to the other by a published model of partial loudness, in the place of 9 dB |
 | `eq-match-tone` | Making one sound stand as another does | meets | Sounds kept by name, a curve for a balanced sound, and a stretch of pitches to match |
 | `eq-listen` | Hearing a band alone, to find where it should be | meets | What a band changes in linear phase, from a second long filter without it while it is listened to |
-| `eq-auto-gain` | Taking back what the bands add, so a curve is not liked for being louder | meets | The guesses set beside each other over a few songs and the same bands, Kirchhoff-EQ's first, which is here |
+| `eq-auto-gain` | Taking back what the bands add, so a curve is not liked for being louder | exceeds |  |
 | `eq-parts-of-the-sound` | Equalising one side, the middle or the sides by itself | meets | A band placed anywhere between left and right, or between middle and sides |
 | `eq-either-side` | An equaliser before and after what another effect does | meets | Auto gain for these two as the equaliser by itself has it |
 
-Looking them up again found what the one entry had not said: the piano's keys were only to look at, a peak was looked for in one held moment, a band could be heard only after every band and only as loud as it was, and what Match measured could not be kept. Those four were put right the same day. Still so: a band cannot stand anywhere between left and right, a sound held by Freeze does not go on gathering its peaks, and gains dragged together are not scaled against each other. It also took a claim away: ZL Equalizer 2's gain scale goes under nothing as ours does, by its published source, so that is not past anybody.
+Looking them up again found what the one entry had not said: the piano's keys were only to look at, a peak was looked for in one held moment, a band could be heard only after every band and only as loud as it was, and what Match measured could not be kept. Those four were put right the same day, and Freeze gathers since. Still so: a band cannot stand anywhere between left and right, and gains dragged together are not scaled against each other. It also took a claim away: ZL Equalizer 2's gain scale goes under nothing as ours does, by its published source, so that is not past anybody.
 
 ## The inductor
 

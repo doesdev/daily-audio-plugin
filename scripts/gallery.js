@@ -238,7 +238,11 @@ const eqRows = (first, bands, set = 'eq') => Array.from({ length: bands }, (_, n
   ]
 }).flat()
 
-export const EQ_PARAMS = [
+export // The octaves a sound is told in, by their keys' ends and their names.
+const HEARD_IN = [['31', '31 Hz'], ['63', '63 Hz'], ['125', '125 Hz'],
+  ['250', '250 Hz'], ['500', '500 Hz'], ['1k', '1 kHz'], ['2k', '2 kHz'],
+  ['4k', '4 kHz'], ['8k', '8 kHz'], ['16k', '16 kHz']]
+const EQ_PARAMS = [
   ...eqRows(200, 8),
   // Two more, either side of the made-up plugin, as kit::EqSet's
   // Before and After have them.
@@ -421,6 +425,15 @@ export const EQ_PARAMS = [
   list(1330, 'auto_gain', 'Auto gain', ['Off', 'On'],
     'Turns the sound by as much as the bands make it louder or quieter, ' +
     'worked out from the bands as they are set'),
+  // As kit::auto_gain_heard has them.
+  ...HEARD_IN.map((at, k) => range(1800 + k, `heard_${at[0]}`,
+    `Sound at ${at[1]}`, [-60, 20, 0], 'dB',
+    'How much more there is here than music has on average, in the sound ' +
+    'Auto gain goes by. By this sound sets it', { decimals: 1 })),
+  ...HEARD_IN.map((at, k) => range(1810 + k, `heard_mid_${at[0]}`,
+    `Middle at ${at[1]}`, [0, 100, 80], '%',
+    'How much of what is here is in the middle, in the sound Auto gain ' +
+    'goes by. By this sound sets it')),
   {
     ...range(1461, 'eq_scale', 'Gain scale', [-100, 200, 100], '%',
       'Turns the gain of every band up or down at once: at 50% each does ' +

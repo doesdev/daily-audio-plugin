@@ -207,6 +207,10 @@ struct Lane {
     reach: [(usize, usize); MOST_EQ_BANDS],
     // What each part of the sound is turned by, in dB, bin by bin.
     turns: [Vec<f32>; 5],
+    // The band whose doing alone is heard, and what it turns each bin by of
+    // that.
+    alone: Option<usize>,
+    does: Vec<f32>,
 }
 
 const PLACES: [Place; 5] = [
@@ -270,6 +274,8 @@ impl Lane {
             spread: vec![0.0; bins],
             reach: [(0, 0); MOST_EQ_BANDS],
             turns: std::array::from_fn(|_| vec![0.0; bins]),
+            alone: None,
+            does: vec![0.0; bins],
         }
     }
 
@@ -331,6 +337,7 @@ impl Lane {
     fn change(&mut self, asks: &[Asks; MOST_EQ_BANDS], whole: [f64; 2], spectra: Spectra) {
         let ((ar, ai), (br, bi)) = (spectra.first, spectra.second);
         self.turns.iter_mut().for_each(|t| t.fill(0.0));
+        self.does.fill(0.0);
         let mut used = [false; 5];
         for (p, place) in PLACES.into_iter().enumerate() {
             for (keyed, whole) in whole.into_iter().enumerate() {
@@ -348,21 +355,31 @@ impl Lane {
                 }
             }
         }
-        if used.contains(&true) {
+        // What one does by itself is the sound with it less the sound
+        // without it, whatever the others do to both.
+        let its = self.alone.map(|n| {
+            let place = asks[n].band.place;
+            PLACES.iter().position(|one| *one == place).unwrap_or(0)
+        });
+        if let Some(its) = its {
             for k in 0..self.bins {
-                let gain = |p: usize| match self.turns[p][k] {
-                    0.0 => 1.0,
-                    db => (db as f64 * std::f64::consts::LN_10 / 20.0).exp(),
+                let less = |less: f32| {
+                    let mut by = self.turns.each_ref().map(|turns| turns[k]);
+                    by[its] -= less;
+                    turned(by, (ar[k], ai[k]), (br[k], bi[k]))
                 };
-                let (left, right) = (gain(0) * gain(1), gain(0) * gain(2));
-                let (mid, side) = (gain(3), gain(4));
-                // Half the sum and half the difference, each turned, and
-                // put together again.
-                let (same, cross) = (0.5 * (mid + side), 0.5 * (mid - side));
-                for (a, b) in [(&mut ar[k], &mut br[k]), (&mut ai[k], &mut bi[k])] {
-                    let (l, r) = (*a * left, *b * right);
-                    (*a, *b) = (same * l + cross * r, cross * l + same * r);
-                }
+                let (with, without) = (less(0.0), less(self.does[k]));
+                (ar[k], ai[k]) = (with.0.0 - without.0.0, with.0.1 - without.0.1);
+                (br[k], bi[k]) = (with.1.0 - without.1.0, with.1.1 - without.1.1);
+            }
+            // The rest of a length is none of what a band does.
+            for rest in [ar, ai, br, bi] {
+                rest[self.bins..].fill(0.0);
+            }
+        } else if used.contains(&true) {
+            for k in 0..self.bins {
+                let by = self.turns.each_ref().map(|turns| turns[k]);
+                ((ar[k], ai[k]), (br[k], bi[k])) = turned(by, (ar[k], ai[k]), (br[k], bi[k]));
             }
         }
     }
@@ -506,6 +523,12 @@ impl Lane {
             *depth += (want - *depth) * if want > depth { up } else { down };
             *turn += *depth * range;
         }
+        if self.alone == Some(n) {
+            let does = self.does[first..last].iter_mut();
+            for ((does, depth), range) in does.zip(&*depth).zip(range) {
+                *does = *depth * range;
+            }
+        }
         // The furthest either way: a shelf with a width turns some of it
         // the other way.
         let turned = || depth.iter().zip(range).map(|(depth, range)| depth * range);
@@ -527,6 +550,29 @@ impl Lane {
             false => NOTHING,
         };
     }
+}
+
+type Bin = (f64, f64);
+
+// One bin of the left and the right, with each part of the sound turned by
+// so many dB: both, the left, the right, the middle and the sides.
+#[inline]
+fn turned(by: [f32; 5], (ar, ai): Bin, (br, bi): Bin) -> (Bin, Bin) {
+    let gain = |p: usize| match by[p] {
+        0.0 => 1.0,
+        db => (db as f64 * std::f64::consts::LN_10 / 20.0).exp(),
+    };
+    let (left, right) = (gain(0) * gain(1), gain(0) * gain(2));
+    let (mid, side) = (gain(3), gain(4));
+    // Half the sum and half the difference, each turned, and put together
+    // again.
+    let (same, cross) = (0.5 * (mid + side), 0.5 * (mid - side));
+    let both = |a: f64, b: f64| {
+        let (l, r) = (a * left, b * right);
+        (same * l + cross * r, cross * l + same * r)
+    };
+    let ((ar, br), (ai, bi)) = (both(ar, br), both(ai, bi));
+    ((ar, ai), (br, bi))
 }
 
 // The greatest of `all` and `least`, eight side by side: one after another
@@ -699,6 +745,16 @@ impl EqStands {
                 self.short.gather(n);
             }
         }
+    }
+
+    /// Has only what band `index` takes from what stands out in it come out,
+    /// or adds to it: the sound with it less the sound without it, whatever
+    /// the others do, as `Eq::hear_how` gives of the rest. `None` for the
+    /// sound itself. It begins and ends over a frame, so it can be called at
+    /// any time, and for a band that is no part of this it is silence.
+    pub fn hear_change(&mut self, index: Option<usize>) {
+        let index = index.filter(|index| *index < MOST_EQ_BANDS);
+        (self.long.alone, self.short.alone) = (index, index);
     }
 
     /// How far band `index` turns the pitch it turns most, in dB.
@@ -972,6 +1028,61 @@ mod tests {
             let lost = rms_db(&alone) - rms_db(&hiss);
             assert!(lost.abs() < 0.3, "{hz} Hz: the hiss by {lost} dB");
         }
+    }
+
+    #[test]
+    fn what_a_band_takes_is_heard_alone_and_is_what_is_missing() {
+        // Two notes, each with a band of its own, and noise under both. What
+        // the first takes is its own note and nothing of the other's.
+        let n = RATE as usize * 2;
+        let (one, two) = (tone(500.0, 0.25, n), tone(3000.0, 0.25, n));
+        let hiss: Vec<f32> = noise(n).map(|x| x * 0.01).collect();
+        let sound: Vec<f32> = (0..n).map(|i| one[i] + two[i] + hiss[i]).collect();
+        // Narrow, so that neither reaches the other's note.
+        let bands = [500.0, 3000.0].map(|hz| EqBand { q: 6.0, ..bell(hz) });
+        let play = |bands: &[EqBand], alone: Option<usize>| -> Vec<f32> {
+            let mut stands = EqStands::new(RATE);
+            bands.iter().enumerate().for_each(|(n, b)| stands.set(n, b));
+            stands.settle();
+            stands.hear_change(alone);
+            sound.iter().map(|x| stands.next(*x, *x).0).collect()
+        };
+        let taken = play(&bands, Some(0));
+        // Twelve dB down is three quarters of it gone.
+        let level = at(&taken, 500.0) - at(&one, 500.0);
+        assert!((level - 20.0 * 0.749f32.log10()).abs() < 1.0, "{level}");
+        assert!(at(&taken, 3000.0) - at(&two, 3000.0) < -50.0);
+        // To the sample it is the sound with it less the sound without.
+        let (with, without) = (
+            play(&bands, None),
+            play(&[EqBand::default(), bands[1]], None),
+        );
+        let off = (0..n)
+            .map(|i| (taken[i] - (with[i] - without[i])).abs())
+            .fold(0.0, f32::max);
+        assert!(off < 1e-5, "{off}");
+        // One that is not here takes nothing.
+        assert!(play(&bands, Some(5)).iter().all(|x| x.abs() < 1e-9));
+    }
+
+    #[test]
+    fn hearing_what_a_band_takes_begins_and_ends_with_no_step() {
+        let sound = tone(500.0, 0.25, RATE as usize * 2);
+        let mut stands = EqStands::new(RATE);
+        stands.set(0, &bell(500.0));
+        stands.settle();
+        let mut out = Vec::new();
+        for (i, x) in sound.iter().enumerate() {
+            stands.hear_change((i / 20_000 % 2 == 1).then_some(0));
+            out.push(stands.next(*x, *x).0);
+        }
+        // No sample is further from the last than the note itself goes.
+        let most = std::f32::consts::TAU * 500.0 / RATE * 0.25;
+        let step = out
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0, f32::max);
+        assert!(step < 1.2 * most, "{step} against {most}");
     }
 
     #[test]
