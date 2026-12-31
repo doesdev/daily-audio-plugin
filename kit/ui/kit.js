@@ -2650,10 +2650,10 @@ export const EMPTY = {
   // that stands, and `offered`, every instance it could take from.
   // Each is { called, track, name }, with more beside it.
   sends: null,
-  // Another plugin chosen to be drawn beside the sound: { peer }, with
-  // its `levels` at each step of pitch in dB once it has answered, or
+  // The other plugins chosen to be drawn beside the sound, each { peer },
+  // with its `levels` at each step of pitch in dB once it has answered, or
   // `away`, what it went by, where the project had one that is not here.
-  beside: null
+  beside: []
 }
 
 // The levels either side of each equaliser as the host sends them, in
@@ -2679,6 +2679,18 @@ const aroundOf = (told, parted = {}, halves = null) => {
         : {})
     }]
   }))
+}
+
+// How many other plugins can be drawn beside the sound at once.
+export const MOST_BESIDE = 4
+// Those chosen once the page has asked for `peer` alone, for it as well as
+// them (`more`), for all but the one at the place `less`, or for none.
+export const besideAsked = (all, { peer, more, less }) => {
+  if (less !== undefined) return all.filter((_, i) => i !== less)
+  if (!more) return peer ? [{ peer }] : []
+  return all.length < MOST_BESIDE && !all.some((one) => one.peer === peer)
+    ? [...all, { peer }]
+    : all
 }
 
 const besideOf = ({ peer, levels, parted, away }) => {
@@ -2736,7 +2748,7 @@ export const reduce = (state, msg) => {
       // A count that has gone back is another run of sound.
       clippedFrom: clipped < state.clippedFrom ? 0 : state.clippedFrom,
       clippedInFrom: came < state.clippedInFrom ? 0 : state.clippedInFrom,
-      beside: msg.beside ? besideOf(msg.beside) : null,
+      beside: (msg.beside ?? []).map(besideOf),
       signal: {
         rate: msg.rate,
         input: real(msg.input),
@@ -2790,7 +2802,7 @@ export const reduce = (state, msg) => {
   // Said by the page itself as it asks for one, so that it is known
   // before there is any sound.
   if (msg.type === 'beside') {
-    return { ...state, beside: msg.peer ? { peer: msg.peer } : null }
+    return { ...state, beside: besideAsked(state.beside, msg) }
   }
   if (msg.type === 'unclip') {
     const [count, from] = CLIPS[msg.key ?? 'level']
@@ -5788,7 +5800,10 @@ export const popup = (items, [x, y], first = 0, closed = () => {}) => {
   }
   const menu = h('div.kit-pop', { role: 'menu' },
     items.filter(Boolean).map(([name, glyph, key, run]) => h('button', {
-      type: 'button', role: 'menuitem', onclick: () => { close(); run() }
+      type: 'button',
+      role: 'menuitem',
+      disabled: !run,
+      onclick: () => { close(); run() }
     }, icon(glyph), h('span', {}, name), h('kbd', {}, key))))
   menu.style.maxHeight = `${app.clientHeight - 16}px`
   app.append(menu)
@@ -12881,6 +12896,8 @@ const PEAK_Q = 4
 const COLUMN_GAP = 2
 // The second of two parts of a line that is not this sound.
 const DOTS = [0.5, 4]
+// Of several other sounds, each is a line of its own kind.
+const BESIDES = [[], [11, 4], [11, 4, 1, 4], [1, 3.5]]
 
 // How many of a plugin's settings are bands of the equaliser `set`.
 const eqCount = (ui, set) => Array.from({ length: 24 }, (_, n) => n)
@@ -13694,7 +13711,6 @@ export const equaliser = (ui, opts = {}) => {
     after: [],
     second: [],
     beside: [],
-    besideSecond: [],
     clash: [],
     at: 0
   }
@@ -13839,32 +13855,54 @@ export const equaliser = (ui, opts = {}) => {
     // Another plugin's sound beside it: a line along the tops of its
     // columns, and ours lit where the two are about as loud. As two, the
     // first of them is set against our first, and the second is dots.
-    const theirs = besideNow()
-    const other = theirs?.parts?.[0] ?? theirs?.levels
-    if (other && !tone?.open) {
-      const kept = columns.beside.length === n
-      if (!still || !kept) {
-        columns.beside = eqColumns(other, n).map((level, i) =>
-          eqGoes(prefs.pace, kept ? columns.beside[i] : undefined, level, since))
-        columns.clash = eqClash(columns.after, columns.beside)
-          .map((much, i) => eqGoes('Medium', kept
-            ? columns.clash[i]
-            : undefined, much, since))
+    // Of several, each is another kind of line, ours is lit where any of
+    // them is, and only the first of its two is told of each.
+    const theirs = tone?.open
+      ? []
+      : besideNow().map((one, i) => ({ ...one, i }))
+        .filter(({ levels }) => levels)
+    if (theirs.length) {
+      const was = columns.beside
+      const move = (levels, from) => {
+        const kept = from?.length === n
+        return still && kept
+          ? from
+          : eqColumns(levels, n).map((level, i) =>
+            eqGoes(prefs.pace, kept ? from[i] : undefined, level, since))
       }
-      const tops = columns.beside.map(tall)
+      const alone = besideNow().length === 1
+      columns.beside = theirs.map(({ peer, i, levels, parts }) => {
+        const had = was.find((one) => one.peer === peer)
+        const first = move(parts?.[0] ?? levels, had?.first)
+        const second = alone && parts ? move(parts[1], had?.second) : null
+        return { peer, i, first, second }
+      })
+      const clash = columns.beside
+        .map(({ first }) => eqClash(columns.after, first))
+      const kept = columns.clash.length === n
+      if (!still || !kept || was.length !== theirs.length) {
+        columns.clash = columns.after.map((_, i) => eqGoes('Medium',
+          kept ? columns.clash[i] : undefined,
+          Math.max(...clash.map((one) => one[i])), since))
+      }
       ctx.fillStyle = pen.ink
       columns.clash.forEach((much, i) => {
+        if (much <= 0.02) return
+        const near = clash.reduce((best, one, k) =>
+          (one[i] > clash[best][i] ? k : best), 0)
         ctx.globalAlpha = 0.5 * much
-        if (much > 0.02) bar(i, 0, Math.min(goes[i], tops[i]))
+        bar(i, 0, Math.min(goes[i], tall(columns.beside[near].first[i])))
       })
       ctx.globalAlpha = 1
-      along(tops, 0.7)
-    } else [columns.beside, columns.clash] = [[], []]
-    if (other && theirs.parts && !tone?.open) {
-      ctx.setLineDash(DOTS)
-      along(stand('besideSecond', theirs.parts[1]), 0.9)
+      columns.beside.forEach(({ i, first, second }) => {
+        ctx.setLineDash(BESIDES[i])
+        along(first.map(tall), 0.7)
+        if (!second) return
+        ctx.setLineDash(DOTS)
+        along(second.map(tall), 0.9)
+      })
       ctx.setLineDash([])
-    } else columns.besideSecond = []
+    } else [columns.beside, columns.clash] = [[], []]
 
     // What a chosen band listens to, where that is not this sound: in
     // steps, so it is not taken for one of the curves.
@@ -14403,41 +14441,49 @@ export const equaliser = (ui, opts = {}) => {
     'stands like another at every pitch: one on the sidechain, or one that ' +
     'came in here a moment ago. How loud the two are makes no difference. ' +
     'The bands are shown before they are placed.', () => match(!tone.open))
-  // Another of our plugins, whose sound is drawn beside this one. The
-  // other end reads it for as long as it is chosen, for every picture
+  // Others of our plugins, whose sounds are drawn beside this one. The
+  // other end reads each for as long as it is chosen, for every picture
   // this plugin has.
   const besideNow = () => still
     ? still.beside
     : store.get().beside
   const others = () => linkNames(store.get().links?.peers ?? [])
-  const awayOf = (beside) => beside?.away && linkNames([beside.away])[0].label
+  const awayOf = ({ away }) => linkNames([away])[0].label
   const besider = wordly('Another track', 'Draws the sound of another of ' +
     'our plugins over this one, as a line, from wherever in the project it ' +
-    'is. Where the two are about as loud as each other the columns are lit: ' +
-    'there one can hide the other. Nothing is routed and nothing is heard ' +
-    'of it. Your project keeps which.', () => {
+    'is, or of up to four, each its own kind of line. Where one is about as ' +
+    'loud as this the columns are lit: there one can hide the other. ' +
+    'Nothing is routed and nothing is heard of them. Your project keeps ' +
+    'which.', () => {
     const { beside } = store.get()
-    const chosen = beside?.peer ?? null
-    const away = awayOf(beside)
-    const stand = (peer) => () => {
-      post({ type: 'beside', peer })
-      store.receive({ type: 'beside', peer })
+    const ask = (what) => () => {
+      post({ type: 'beside', ...what })
+      store.receive({ type: 'beside', ...what })
       if (still) hold(true)
       tell()
     }
     const all = others()
+    const full = beside.length >= MOST_BESIDE
     const row = (name, on, run) => [name, on ? 'chosen' : 'blank', '', run]
     const box = besider.getBoundingClientRect()
-    popup(all.length || away
-      ? [
-          row('Nothing beside it', chosen === null, stand(null)),
-          ...all.map(({ uid, label }) =>
-            row(label, uid === chosen, stand(uid))),
-          ...(away ? [row(`${away}, not open yet`, true, () => {})] : [])
-        ]
-      : [row('No other DAP plugin is open', false, stand(null))],
+    // Those that are not here come last, and are let go of by a press as
+    // the rest are.
+    const rows = [
+      ...all.map(({ uid, label }) => {
+        const less = beside.findIndex(({ peer }) => peer === uid)
+        return less < 0
+          ? row(label, false, full ? null : ask({ peer: uid, more: true }))
+          : row(label, true, ask({ less }))
+      }),
+      ...beside.flatMap((one, less) => (one.away
+        ? [row(`${awayOf(one)}, not open yet`, true, ask({ less }))]
+        : []))
+    ]
+    popup(rows.length
+      ? [row('Nothing beside it', !beside.length, ask({ peer: null })), ...rows]
+      : [row('No other DAP plugin is open', false, ask({ peer: null }))],
     [box.left, box.bottom + 4],
-    away ? all.length + 1 : 1 + all.findIndex(({ uid }) => uid === chosen))
+    1 + rows.findIndex(([, glyph]) => glyph === 'chosen'))
   })
   besider.setAttribute('aria-haspopup', 'menu')
   // Which is which, of a sound that is told as two.
@@ -14454,23 +14500,55 @@ export const equaliser = (ui, opts = {}) => {
     const second = prefs.parts === 'Left, right' ? 'right' : 'sides'
     return `, the dots its ${second}`
   }
-  const besideSays = () => {
-    const beside = besideNow()
-    if (!beside) return ''
-    if (beside.away) return `${awayOf(beside)} is not open yet`
+  // What one of them is called and what keeps its line away, if anything.
+  const besideIs = (beside) => {
+    if (beside.away) return [awayOf(beside), 'not open yet']
     const one = others().find(({ uid }) => uid === beside.peer)
-    if (!one) return 'It is not open any more'
-    if (!beside.levels) return `Waiting for ${one.label}`
+    if (!one) return [null, 'not open any more']
+    if (!beside.levels) return [one.label, 'waiting']
     return beside.levels.some((db) => db !== null)
-      ? `The line is ${one.label}${dotsSay(beside.parts)}`
-      : `${one.label} is silent`
+      ? [one.label]
+      : [one.label, 'silent']
+  }
+  const besideSays = () => {
+    const [beside] = besideNow()
+    if (!beside) return ''
+    const [name, why] = besideIs(beside)
+    if (!name) return `It is ${why}`
+    if (why === 'waiting') return `Waiting for ${name}`
+    return why
+      ? `${name} is ${why}`
+      : `The line is ${name}${dotsSay(beside.parts)}`
   }
   const wordSaid = h('span.kit-eq-said', { 'aria-live': 'polite' })
+  // Of several, each has its kind of line before its name,
+  const keyed = h('span.kit-eq-besides', { role: 'group', hidden: true })
+  // and its name is its track's alone, but where two are on one.
+  const showBesides = (all) => {
+    keyed.hidden = !all.length
+    const short = all.map(({ peer, away }) => {
+      const one = away ?? others().find(({ uid }) => uid === peer)
+      return one?.called || one?.track
+    })
+    const says = all.map(besideIs).map(([name, why], i) => {
+      const alone = short[i] && short.indexOf(short[i]) ===
+        short.lastIndexOf(short[i])
+      return [alone ? short[i] : name ?? 'One', why].filter(Boolean).join(', ')
+    })
+    if (keyed.dataset.says === says.join('\n')) return
+    keyed.dataset.says = says.join('\n')
+    keyed.replaceChildren(...says.map((said, i) => h('span', {
+      'data-why': String(Boolean(besideIs(all[i])[1]))
+    }, h('svg', { viewBox: '0 0 26 4', 'aria-hidden': 'true' }, h('line', {
+      x1: 0.5, x2: 25.5, y1: 2, y2: 2, 'stroke-dasharray': BESIDES[i].join(' ')
+    })), h('span', {}, said))))
+  }
   const words = opts.sound
     ? null
     : h('div.kit-eq-words', {
       role: 'group', 'aria-label': 'The sound in the picture'
-    }, freezer, grabber, ...(tone ? [matcher] : []), besider, wordSaid)
+    }, freezer, grabber, ...(tone ? [matcher] : []), besider, wordSaid,
+    keyed)
   // While a peak is looked for the sound stands still under the hand,
   // and goes on after if it did before.
   const reach = (on) => {
@@ -14498,7 +14576,11 @@ export const equaliser = (ui, opts = {}) => {
   const showWords = () => {
     if (!words) return
     const listens = listensToKey()
-    const says = tone?.open
+    const several = tone?.open || grab || listens || besideNow().length < 2
+      ? []
+      : besideNow()
+    showBesides(several)
+    const says = tone?.open || several.length
       ? ''
       : grab
         ? (grab.peaks.length ? '' : 'No peak stands out')
@@ -14515,7 +14597,7 @@ export const equaliser = (ui, opts = {}) => {
     }
     freezer.setAttribute('aria-pressed', String(Boolean(still && !grab)))
     besider.hidden = !store.get().links
-    besider.setAttribute('aria-pressed', String(Boolean(besideNow())))
+    besider.setAttribute('aria-pressed', String(besideNow().length > 0))
     grabber.setAttribute('aria-pressed', String(Boolean(grab)))
     grabber.disabled = !grab && eqFree(all()) < 0
     if (wordSaid.textContent !== says) wordSaid.textContent = says

@@ -530,7 +530,7 @@ pub fn signal(
     parted: &[(&str, Vec<Vec<i32>>)],
     halves: &[[Vec<i32>; 2]],
     level: Option<(&str, usize, [Option<f32>; 2])>,
-    beside: Option<serde_json::Value>,
+    beside: Vec<serde_json::Value>,
 ) -> String {
     let whole = |samples: &[f32]| -> Vec<i32> {
         samples
@@ -589,8 +589,8 @@ pub fn signal(
             told["level"]["found"] = json!(found);
         }
     }
-    if let Some(beside) = beside {
-        told["beside"] = beside;
+    if !beside.is_empty() {
+        told["beside"] = beside.into();
     }
     told.to_string()
 }

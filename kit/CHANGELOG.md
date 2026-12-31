@@ -16,6 +16,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 - **A band that goes both ways is one band on the page:** `eqPaired` finds two that are alike but for how they follow the level, one over and one under, and the sheet, the dot, the list and the keys treat them as one. Nothing for a plugin to do.
 - **Linear phase can be 1.5 s long:** `kit::eq_longest` is a switch that goes before `eq_length`, and `eq_ms` gives the length from the two. A plugin with both has one row of six on the phase panel.
 - **A long filter has no one costly moment:** `Bands` no longer sets down or moves up its largest blocks on the sample they fill. It gives the same to the last bit.
+- **An equaliser's picture can have four other tracks on it,** where it had one: `Scope::beside` holds up to `MOST_BESIDE` and the page is told of each in `beside`, now a list. A project keeps them all, and an older build reads the first. Nothing for a plugin to do.
+- **A row of a menu that can do nothing now is dimmed:** `popup` takes one with no `run`.
 - **A plugin may have 768 settings, the kit's with them,** where it was 736.
 - **A plugin's own preset that names a setting or a choice it has not got fails the check,** where it was left at its default and nobody heard of it.
 - **A plugin's own preset can turn a switch on or off by true or false,** which it could be written with and which did nothing. Fifteen presets in four plugins had been written so.

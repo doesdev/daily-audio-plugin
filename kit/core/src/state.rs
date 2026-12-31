@@ -234,7 +234,7 @@ pub struct Loaded {
     pub parts: Parts,
     /// What the kit keeps of sending and taking (`send::Sends::save`).
     pub sends: Option<Vec<u8>>,
-    /// Whose sound its editor had beside its own (`beside::Beside`).
+    /// Whose sounds its editor had beside its own (`beside::Beside`).
     pub beside: Option<Vec<u8>>,
     /// What its page could undo, and its A and B (`Steps`).
     pub steps: Option<String>,
@@ -946,7 +946,7 @@ mod tests {
         let steps = &shared.scope().steps;
         steps.keep("all".into(), Some("{\"slot\":\"B\"}".into()));
         let beside = &shared.scope().beside;
-        beside.load(Some(b"77\t\tKick\tUndertow"));
+        beside.load(Some(b"77\t\tKick\tUndertow\n8\t\tBass\tKit EQ"));
         let project = save(&spec, &shared, &keep);
         assert_ne!(project, bare);
         assert_eq!(without_steps(&project), bare);
@@ -959,7 +959,7 @@ mod tests {
         let whose = || {
             let scope = other.scope();
             let whose = scope.beside.now(&scope.links);
-            whose.map(|other| other.named.track)
+            whose.first().map(|other| other.named.track.clone())
         };
         let said = || other.scope().steps.kept();
         take(&other, &keep, opened(&project));

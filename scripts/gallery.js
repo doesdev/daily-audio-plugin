@@ -1001,6 +1001,16 @@ export const SCENES = [
     ]
   },
   {
+    name: 'eq-besides',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['tell', OTHERS.links],
+      ['sound', 0.3, 0.13, undefined, { beside: ['1', '2', '3'] }],
+      ['away']
+    ]
+  },
+  {
     name: 'eq-beside-list',
     page: 'eq',
     size: EQ_SIZE,

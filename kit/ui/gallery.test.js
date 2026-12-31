@@ -6264,7 +6264,7 @@ test('another track and the sidechain are drawn as two with the sound', async (a
     // The other's middle three fifths up, and its sides two.
     const beside = noted(-96, -96, {
       parted: { eq: ours },
-      beside: { peer: '1', levels: levels(-20), parted: [levels(-24), levels(-48)] }
+      beside: [{ peer: '1', levels: levels(-20), parted: [levels(-24), levels(-48)] }]
     })
     for (let i = 0; i < 60; i++) await hearIt(tab, beside)
     assert.is(await text(tab, said),
@@ -6633,7 +6633,7 @@ test('another of our plugins can be drawn beside the sound, lit where the two ar
   const levels = (db) => Array.from({ length: 160 }, () => db * 10)
   // Ours stands half way up. The other end says who it is by its number.
   const heard = (db) => noted(-48, -48, {
-    beside: { peer: '1', ...(db === null ? {} : { levels: levels(db) }) }
+    beside: [{ peer: '1', ...(db === null ? {} : { levels: levels(db) }) }]
   })
   await onEq([], async (tab) => {
     await tab.evaluate(`window.kit.receive(${JSON.stringify(links)}) ?? true`)
@@ -6656,15 +6656,15 @@ test('another of our plugins can be drawn beside the sound, lit where the two ar
     assert.is(await text(tab, said), 'Bass, Undertow is silent')
     // A project opened before the other is says whose it waits for.
     await hearIt(tab, noted(-48, -48, {
-      beside: { peer: '0', away: { called: '', track: 'Kick', name: 'Drum' } }
+      beside: [{ peer: '0', away: { called: '', track: 'Kick', name: 'Drum' } }]
     }))
     assert.is(await text(tab, said), 'Kick, Drum is not open yet')
     await click(tab, word)
     assert.is(await tab.evaluate("[...document.querySelectorAll('.kit-pop " +
       "button')].at(-1).textContent"), 'Kick, Drum, not open yet')
     await click(tab, { sel: '.kit-pop button', text: 'Kick' })
-    assert.is((await posted(tab)).filter((m) => m.type === 'beside').length,
-      1, 'pressing it changes nothing')
+    assert.is((await posted(tab)).filter((m) => m.type === 'beside')
+      .at(-1).less, 0, 'pressing it lets go of it')
     await hearIt(tab, heard(-120))
     await click(tab, word)
     await click(tab, { sel: '.kit-pop button', text: 'Nothing beside it' })
@@ -6673,6 +6673,85 @@ test('another of our plugins can be drawn beside the sound, lit where the two ar
       `document.querySelector('${said}').hidden`))
     assert.is((await posted(tab)).filter((m) => m.type === 'beside')
       .at(-1).peer, null)
+  })
+})
+
+test('up to four others can be drawn at once, each its own kind of line', async (assert) => {
+  const word = { sel: '.kit-eq-words button', text: 'Another track' }
+  const names = ['Bass', 'Keys', 'Drums', 'Voice', 'Pad']
+  const links = {
+    type: 'links',
+    me: '9',
+    peers: names.map((track, i) =>
+      ({ uid: String(i + 1), name: 'Undertow', track, keys: {} }))
+  }
+  const levels = (db) => Array.from({ length: 160 }, () => db * 10)
+  const said = `[...document.querySelectorAll('.kit-eq-besides > span')]
+    .map((one) => [one.textContent, one.dataset.why, one.querySelector('line')
+      .getAttribute('stroke-dasharray')])`
+  // How much of a row of the picture is lit.
+  const lit = (tab, up) => tab.evaluate(`(() => {
+    const c = document.querySelector('${EQ_GLASS}:not([hidden]) canvas')
+    const y = Math.round((1 - ${up}) * c.height)
+    const one = c.getContext('2d').getImageData(0, y - 2, c.width, 5).data
+    const on = Array.from({ length: c.width }, (_, x) =>
+      [0, 1, 2, 3, 4].some((k) => one[(k * c.width + x) * 4 + 3] > 90))
+    return on.filter(Boolean).length / on.length
+  })()`)
+  await onEq([], async (tab) => {
+    await tab.evaluate(`window.kit.receive(${JSON.stringify(links)}) ?? true`)
+    const choose = async (name) => {
+      await click(tab, word)
+      await click(tab, { sel: '.kit-pop button', text: name })
+    }
+    await hearIt(tab, noted(-96, -96))
+    for (const name of names.slice(0, 4)) await choose(`${name}, Undertow`)
+    const asked = (await posted(tab)).filter((m) => m.type === 'beside')
+    assert.deepEqual(asked.map(({ peer, more }) => [peer, more]),
+      [['1', true], ['2', true], ['3', true], ['4', true]])
+    // There is no room for a fifth.
+    await click(tab, word)
+    assert.deepEqual(await tab.evaluate(
+      `[...document.querySelectorAll('.kit-pop button:disabled')]
+        .map((one) => one.textContent)`), ['Pad, Undertow'])
+    await STEPS.key(tab, ['Escape'])
+
+    const beside = [
+      { peer: '1', levels: levels(-20) },
+      { peer: '2', levels: levels(-42) },
+      { peer: '3', levels: levels(-120) },
+      { peer: '0', away: { called: '', track: 'Kick', name: 'Drum' } }
+    ]
+    const heard = noted(-96, -96, { beside })
+    for (let i = 0; i < 60; i++) await hearIt(tab, heard)
+    assert.deepEqual(await tab.evaluate(said), [
+      ['Bass', 'false', ''],
+      ['Keys', 'false', '11 4'],
+      ['Drums, silent', 'true', '11 4 1 4'],
+      ['Kick, not open yet', 'true', '1 3.5']
+    ])
+    assert.deepEqual(await tab.evaluate(spills), [])
+    const at = (db) => 0.8 * (1 + db / 96)
+    const [whole, dashed] = [await lit(tab, at(-20)), await lit(tab, at(-42))]
+    assert.true(whole > 0.95, `a whole line: ${whole}`)
+    assert.true(dashed > 0.5 && dashed < 0.92, `a dashed one: ${dashed}`)
+    // Ours is lit where any one of them is as loud.
+    const low = noted(-42, -42, { beside })
+    const alone = noted(-42, -42, { beside: beside.slice(2) })
+    for (let i = 0; i < 30; i++) await hearIt(tab, alone)
+    const dim = (await inkAt(tab, 0.301, [0.2]))[0]
+    for (let i = 0; i < 30; i++) await hearIt(tab, low)
+    const bright = (await inkAt(tab, 0.301, [0.2]))[0]
+    assert.true(bright > dim + 40, `lit: ${bright} over ${dim}`)
+
+    // One is let go of by itself, and what is left is said as one is.
+    await tab.evaluate('window.posted.length = 1')
+    await choose('Keys, Undertow')
+    assert.deepEqual((await posted(tab)).filter((m) => m.type === 'beside')
+      .map(({ less }) => less), [1])
+    await hearIt(tab, noted(-96, -96, { beside: beside.slice(0, 1) }))
+    assert.is(await text(tab, '.kit-eq-said'), 'The line is Bass, Undertow')
+    assert.deepEqual(await tab.evaluate(said), [])
   })
 })
 

@@ -360,9 +360,10 @@ const goesOver = (hz) => goesIn(hz) + 3 +
   7 * Math.exp(-((Math.log2(hz / 9000) / 1.6) ** 2))
 // Another plugin's sound, for a picture that has one beside its own: a
 // bass, loud at the bottom with little over it.
-export const soundBeside = (peer, parted) => {
+// Each after the first is a sound two octaves and more over the last.
+export const soundBeside = (peer, parted, over = 0) => {
   const levels = Array.from({ length: 160 }, (_, i) => {
-    const hz = 20 * 1000 ** ((i + 0.5) / 160)
+    const hz = 20 * 1000 ** ((i + 0.5) / 160) / 5 ** over
     const notes = [55, 110, 165, 220, 330, 440, 660, 880]
       .map((note, k) => -17 - 4.5 * k -
         9 * (Math.log2(hz / note) / 0.11) ** 2)
@@ -600,7 +601,10 @@ export const STEPS = {
         ...msg,
         ...(Object.keys(around).length ? { around } : {}),
         ...(more?.beside
-          ? { beside: soundBeside(more.beside, more.parted) }
+          ? {
+              beside: [more.beside].flat().map((peer, k) =>
+                soundBeside(peer, more.parted, k))
+            }
           : {}),
         ...(more?.parted ? { parted: soundParted(around) } : {}),
         ...(more?.level ? { level: more.level } : {})

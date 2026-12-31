@@ -22,7 +22,7 @@ import {
   followedDb,
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest, eqPaired,
   EQ_CONSOLE, EQ_FEEDBACK, EQ_PASSIVE, EQ_STRAIGHT, EQ_WALL, bandsIn, eqCanFollow, eqLean, eqMakeUp, eqWallSays, eqNew, eqOrder,
-  eqLengthMs, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
+  besideAsked, eqLengthMs, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
   eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
   eqParts, EQ_PLACES,
@@ -2922,6 +2922,23 @@ test('a picture has what it is wide enough for, and a little past its edge', (
   const readings = [1, 2, 3, 6].map((at) => ({ at, value: [at] }))
   assert.deepEqual(heardTo(readings, 6.2, 4).map((r) => r.at), [2, 3, 6, 6.2])
   assert.deepEqual(heardTo([], 6, 4), [])
+})
+
+test('other sounds are drawn one, some or none at a time, and never one twice', (
+  assert) => {
+  const all = (...peers) => peers.map((peer) => ({ peer }))
+  const cases = [
+    [all(), { peer: '1' }, all('1')],
+    [all('1', '2'), { peer: '3' }, all('3')],
+    [all('1'), { peer: '2', more: true }, all('1', '2')],
+    [all('1'), { peer: '1', more: true }, all('1')],
+    [all('1', '2', '3', '4'), { peer: '5', more: true },
+      all('1', '2', '3', '4')],
+    [all('1', '2', '3'), { less: 1 }, all('1', '3')],
+    [all('1', '2'), { peer: null }, all()]
+  ]
+  cases.forEach(([was, msg, is]) =>
+    assert.deepEqual(besideAsked(was, msg), is, JSON.stringify(msg)))
 })
 
 test('what a new one starts with is told beside what this one follows', (
