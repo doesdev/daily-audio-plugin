@@ -7,8 +7,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{
     Asset, Block, EQ_AHEAD_MS, EQ_ANALOG, EQ_BAND_SETTINGS, EQ_BANDS, EQ_FOLLOWS, EQ_MORE,
-    EQ_MOVED_DB, EQ_ON, EQ_SHAPE, EQ_SLOPE, EqSet, Info, Param, Plugin, Role, eq_moves, eq_ms,
-    eq_render_ms, joined, meter,
+    EQ_MOVED_DB, EQ_ON, EQ_SHAPE, EQ_SLOPE, EqSet, Info, Param, Plugin, Role, eq_mixed_ms,
+    eq_moves, eq_ms, eq_render_ms, joined, meter,
 };
 use kit_dsp::{
     Eq, EqBand, EqCurve, EqMakeUp, EqResolution, EqStands, Match, MidSide, Smooth, Twice, decode,
@@ -138,8 +138,11 @@ static WITH_LONGEST: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 9 * EQ
 static WITH_UNITS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 4] =
     joined(WITH_LONGEST, kit::eq_units::<EQ_BANDS>(EqSet::Main, 1140));
 // And how long linear phase is in a render at Best.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 5] =
+static WITH_RENDER: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 5] =
     joined(WITH_UNITS, [kit::eq_render_length(1164)]);
+// And how short a mixed phase is.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 6] =
+    joined(WITH_RENDER, [kit::eq_mixed_length(1165)]);
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -190,6 +193,8 @@ pub const LONGEST: usize = FINDS + EQ_BANDS;
 pub const UNIT: usize = LONGEST + 1;
 /// How long linear phase is in a render at Best, where that is longer.
 pub const RENDER_LENGTH: usize = UNIT + EQ_BANDS;
+/// How late a mixed phase is, where that is less than linear phase can be.
+pub const MIXED_LENGTH: usize = RENDER_LENGTH + 1;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -224,7 +229,9 @@ impl Run {
     // the length a render asks for where that is longer.
     fn read(at: impl Fn(usize) -> f32, every: bool) -> Self {
         let which = |i: usize| at(i).round().max(0.0) as usize;
+        let mixed = linear_from(&at).is_some();
         let set = eq_ms(which(PHASE), which(LENGTH), at(LONGEST) > 0.5);
+        let set = eq_mixed_ms(set, mixed, which(MIXED_LENGTH));
         let ms = match every {
             true => eq_render_ms(set, which(RENDER_LENGTH)),
             false => set,
@@ -251,7 +258,7 @@ impl Run {
         Self {
             ms,
             analog: which(PHASE) == EQ_ANALOG,
-            mixed: ms > 0 && linear_from(&at).is_some(),
+            mixed: ms > 0 && mixed,
             slots: match ms {
                 0 => 0,
                 _ => (0..EQ_BANDS).filter(wants).count(),

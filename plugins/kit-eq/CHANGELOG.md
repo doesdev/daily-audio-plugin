@@ -1,5 +1,12 @@
 # Kit EQ: what changed
 
+## 0.23.0 (2026-12-31)
+
+- A band that follows the level is clean. Hold a low note or a chord down and nothing is added to it, where the gain used to wobble a little with the wave and put a faint grit on the bass. It is as quick as it was, and turns about as much at the same threshold.
+- Boosts and cuts near the top keep their shape as they follow the level. One at 14 kHz that had moved a long way was over a dB out at 20 kHz, and is within a tenth.
+- Mixed phase can be short enough to play through: with a pitch chosen under **Linear from**, **Length** goes down to 1 ms, and that pitch can be 4 or 8 kHz as well. From 2 kHz up, 5 ms is as right as 40 ms is from 250 Hz.
+- Your projects open with the lengths and pitches they had, but automation of **Linear from** will point at other pitches than it did. Bands that follow the level will sound a little cleaner in them, and can turn by half a dB more or less than they did.
+
 ## 0.22.0 (2026-12-31)
 
 - A render can have a longer linear phase than what you play: **Length of a render**, behind the phase pill. Work at 170 ms and the file gets 1.5 s, which is right for the lowest and steepest bands. Set **When playing** to **As rendered** to hear it before you export.

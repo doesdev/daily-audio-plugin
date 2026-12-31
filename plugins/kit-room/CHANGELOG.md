@@ -1,5 +1,10 @@
 # Kit Room: what changed
 
+## 0.18.0 (2026-12-31)
+
+- In the equalisers before and after the room, a band that follows the level is clean. Hold a low note or a chord down and nothing is added to it, where the gain used to wobble a little with the wave. It turns on average about as much at the same threshold, give or take half a dB.
+- A band there set near the top keeps its shape as it follows the level, up to 20 kHz.
+
 ## 0.17.1 (2026-12-30)
 
 - Fixed: switching on a low cut with a **Slope** between the sixes, or changing its slope, could let a low note into or out of the room far too loud for a moment, worst at 7 dB an octave, up to 25 dB. If you use slopes such as 7, 8 or 19, take this version.
