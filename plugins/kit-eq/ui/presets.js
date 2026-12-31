@@ -18,9 +18,10 @@ const lowShelf = (hz, gain, more) =>
   ({ shape: 'Low shelf', hz, gain, ...more })
 const highShelf = (hz, gain, more) =>
   ({ shape: 'High shelf', hz, gain, ...more })
-// One that turns down as it gets loud there.
+// One that turns down as it gets loud there, wherever loud is: its
+// threshold finds itself, and is this once a person takes hold of it.
 const follows = (threshold, range, more) =>
-  ({ follows: 'On', threshold, range, ...more })
+  ({ follows: 'On', finds: 'On', threshold, range, ...more })
 
 export const PRESETS = [
   {

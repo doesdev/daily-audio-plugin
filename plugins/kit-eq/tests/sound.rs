@@ -8,9 +8,9 @@ use kit::{
 };
 use kit_dsp::{EQ_ANALOG_WAIT, Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
-    AUTO_GAIN, BALANCE, BANDS, CURVE, FLAT, GENTLE, KitEq, LEAN, LENGTH, LINEAR, LINEAR_FROM,
-    LISTEN, MATCH, MID, MID_IN, MORE, MOVED, NARROWS, PHASE, PLAYED, RENDER, RESOLUTION, SIDE,
-    SIDE_IN, SPREAD, STANDS, STANDS_KEY, STEEP,
+    AUTO_GAIN, BALANCE, BANDS, CURVE, FINDS, FLAT, GENTLE, KitEq, LEAN, LENGTH, LINEAR,
+    LINEAR_FROM, LISTEN, MATCH, MID, MID_IN, MORE, MOVED, NARROWS, PHASE, PLAYED, RENDER,
+    RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY, STEEP,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -1178,6 +1178,44 @@ fn a_band_can_turn_the_sound_down_where_the_sidechain_stands_out() {
     assert!(off < 1.0, "{off} dB apart as it comes and goes");
     // One saved with Key on before there was this goes by itself as it did.
     assert_eq!(run(&band(1, &[(EQ_KEYED, 1.0)])), run(&[]));
+}
+
+#[test]
+fn a_band_goes_on_finding_its_threshold_however_loud_the_take_is() {
+    // A note that is loud a tenth of the time. Set by hand, a threshold
+    // that suits the loud take does nothing to the same take 30 dB down.
+    let take = |by: f32| -> Vec<f32> {
+        signals::sine(RATE, 20.0, 1000.0, 0.5 * by)
+            .iter()
+            .enumerate()
+            .map(|(i, x)| {
+                let beat = (i as f32 / RATE).fract();
+                if beat < 0.1 { *x } else { *x * 0.06 }
+            })
+            .collect()
+    };
+    let turned = |sound: &[f32], finds: f64| {
+        let follows = [
+            (EQ_HZ, 1000.0),
+            (EQ_Q, 1.0),
+            (EQ_FOLLOWS, 1.0),
+            (EQ_THRESHOLD, -20.0),
+            (EQ_RANGE, -12.0),
+            (EQ_RELEASE, 40.0),
+        ];
+        let settings = [band(1, &follows), vec![(FINDS + 1, finds)]].concat();
+        let out = both(&mut with(&settings), sound);
+        // The last of its loud parts, once it has come down.
+        let at = 19 * RATE as usize + RATE as usize / 20;
+        let loud = at..at + RATE as usize / 25;
+        db(rms(&out[loud.clone()]) / rms(&sound[loud]))
+    };
+    let (loud, quiet) = (take(1.0), take(0.0316));
+    assert!(turned(&loud, 0.0) < -5.0, "{}", turned(&loud, 0.0));
+    assert!(turned(&quiet, 0.0).abs() < 0.1, "{}", turned(&quiet, 0.0));
+    let (was, now) = (turned(&loud, 1.0), turned(&quiet, 1.0));
+    assert!(was < -8.0, "{was}");
+    assert!((now - was).abs() < 0.5, "{was} loud, {now} quiet");
 }
 
 #[test]

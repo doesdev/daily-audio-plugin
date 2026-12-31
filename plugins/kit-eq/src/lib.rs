@@ -126,8 +126,11 @@ static WITH_CURVES: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 7 * EQ_
 static WITH_GENTLE: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 8 * EQ_BANDS + 2] =
     joined(WITH_CURVES, kit::eq_gentles::<EQ_BANDS>(EqSet::Main, 1090));
 // And from which pitch up bands are linear in linear phase.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 8 * EQ_BANDS + 3] =
+static WITH_FROM: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 8 * EQ_BANDS + 3] =
     joined(WITH_GENTLE, [kit::eq_linear_from(1114)]);
+// And whether each band's threshold goes on finding itself.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 9 * EQ_BANDS + 3] =
+    joined(WITH_FROM, kit::eq_finds::<EQ_BANDS>(EqSet::Main, 1115));
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -168,6 +171,9 @@ pub const CURVE: usize = STEEP + 1;
 pub const GENTLE: usize = CURVE + EQ_BANDS;
 /// From which pitch up bands are linear in linear phase.
 pub const LINEAR_FROM: usize = GENTLE + EQ_BANDS;
+/// Whether the first band's threshold goes on finding itself, and then the
+/// next's.
+pub const FINDS: usize = LINEAR_FROM + 1;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -293,6 +299,7 @@ fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
             dynamic.stands = at(STANDS + n) > 0.5;
             dynamic.spread = at(SPREAD + n);
             dynamic.lean = at(LEAN + n) > 0.5;
+            dynamic.finds = at(FINDS + n) > 0.5;
             if dynamic.stands {
                 dynamic.keyed = at(STANDS_KEY + n) > 0.5;
             }
@@ -367,7 +374,11 @@ impl Plugin for KitEq {
     const ASSETS: &'static [Asset] = &[
         ("/main.js", "text/javascript", include_str!("../ui/main.js")),
         ("/style.css", "text/css", include_str!("../ui/style.css")),
-        ("/presets.js", "text/javascript", include_str!("../ui/presets.js")),
+        (
+            "/presets.js",
+            "text/javascript",
+            include_str!("../ui/presets.js"),
+        ),
     ];
 
     fn new() -> Self {
@@ -602,6 +613,8 @@ impl Plugin for KitEq {
             // One that goes by what stands out is not `Eq`'s to move.
             let stands = self.stands.as_ref().and_then(|s| s.heard_db(n));
             block.heard_level(stands.or(self.eq.heard_db(n)));
+            let stands = self.stands.as_ref().and_then(|s| s.threshold_db(n));
+            block.found_level(stands.or(self.eq.threshold_db(n)));
         }
         for n in 0..EQ_BANDS {
             let stands = self.stands.as_ref().map_or(0.0, |s| s.moved_db(n));
