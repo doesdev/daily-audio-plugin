@@ -52,14 +52,14 @@ pub use board::{Board, Named, SLOTS};
 pub use calls::{Call, Called, Calls, Going, Sort};
 pub use eq::{
     EQ_AHEAD, EQ_AHEAD_MS, EQ_ANALOG, EQ_ATTACK, EQ_BAND_IDS, EQ_BAND_SETTINGS, EQ_BANDS, EQ_BELOW,
-    EQ_BYPASS, EQ_CURVES, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_LENGTH, EQ_LENGTHS_MS,
-    EQ_LINEAR_PHASE, EQ_MORE, EQ_MOVED_DB, EQ_ON, EQ_PHASE, EQ_PLACE, EQ_PLACES, EQ_Q, EQ_RANGE,
-    EQ_REACH, EQ_RELATIVE, EQ_RELEASE, EQ_RESOLUTION, EQ_RESOLUTIONS, EQ_SHAPE, EQ_SHAPES,
-    EQ_SLOPE, EQ_SLOPES, EQ_THRESHOLD, EqSet, KEY_BAND_SETTINGS, KEY_BANDS, KEY_IDS, KEY_ROWS,
-    KEY_SIDE, eq_ahead, eq_band, eq_bands, eq_curve, eq_curves, eq_flat, eq_flats, eq_latency_ms,
-    eq_lean, eq_leans, eq_length, eq_linear, eq_linears, eq_mores, eq_moved, eq_moves, eq_narrow,
-    eq_narrows, eq_phase, eq_render, eq_resolution, eq_spread, eq_spreads, eq_stand, eq_stand_key,
-    eq_stand_keys, eq_stands, eq_steep, joined,
+    EQ_BYPASS, EQ_CURVES, EQ_FOLLOWS, EQ_GAIN, EQ_GENTLE, EQ_HZ, EQ_KEYED, EQ_LENGTH,
+    EQ_LENGTHS_MS, EQ_LINEAR_PHASE, EQ_MORE, EQ_MOVED_DB, EQ_ON, EQ_PHASE, EQ_PLACE, EQ_PLACES,
+    EQ_Q, EQ_RANGE, EQ_REACH, EQ_RELATIVE, EQ_RELEASE, EQ_RESOLUTION, EQ_RESOLUTIONS, EQ_SHAPE,
+    EQ_SHAPES, EQ_SLOPE, EQ_SLOPES, EQ_THRESHOLD, EqSet, KEY_BAND_SETTINGS, KEY_BANDS, KEY_IDS,
+    KEY_ROWS, KEY_SIDE, eq_ahead, eq_band, eq_bands, eq_curve, eq_curves, eq_flat, eq_flats,
+    eq_gentle, eq_gentles, eq_latency_ms, eq_lean, eq_leans, eq_length, eq_linear, eq_linears,
+    eq_mores, eq_moved, eq_moves, eq_narrow, eq_narrows, eq_phase, eq_render, eq_resolution,
+    eq_spread, eq_spreads, eq_stand, eq_stand_key, eq_stand_keys, eq_stands, eq_steep, joined,
 };
 pub use everywhere::Rule;
 pub use home::Home;

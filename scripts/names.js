@@ -42,7 +42,7 @@ export const OTHERS = [
   'Image-Line', 'Modartt', 'Pianoteq', 'Chromaphone',
   'Applied Acoustics', 'AudioThing', 'Gong Amp', 'Blue Cat',
   'Dragonfly', 'TAL-', 'HoRNet', 'Kuassa', 'LSP', 'APU', 'Kiive',
-  'Thermionic', 'Culture Vulture', 'Rupert Neve', 'Neve', 'Undertone',
+  'Thermionic', 'Culture Vulture', 'Rupert Neve', 'Neve', 'BAE', 'Undertone',
   'MPEQ', 'TBProAudio', 'Panorama Audio', 'SideMinder', 'MousePlugins',
   'ChowTape', 'WOctavia', 'Eplex7', 'Nord Modular', 'Dynawide',
   'veles', 'EffeTune', 'Dystopian', 'Pultec', 'Fairchild', 'SSL',

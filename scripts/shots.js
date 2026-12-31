@@ -409,7 +409,9 @@ export const soundAround = ({ params, meters, values, levels }, keyed) => {
           ? EQ_WALL
           : plain(`${key}straight`) === 1 && shape === 7
             ? EQ_STRAIGHT
-            : plain(`${key}slope`) + 6,
+            : plain(`${key}gentle`) > 0 && [1, 2, 3, 4, 7].includes(shape)
+              ? 6 - plain(`${key}gentle`)
+              : plain(`${key}slope`) + 6,
         bend: plain(`${key}shelf`),
         flat: plain(`${key}flat`) === 1 && shape === 0,
         steep: key.startsWith('eq') && plain('eq_steep') === 1 && [1, 2, 7].includes(shape),

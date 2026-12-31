@@ -350,7 +350,7 @@ pub const fn eq_band(set: EqSet, first_id: u32, n: usize, field: usize) -> Param
             .about("How narrow the band is: higher is narrower. On a cut, how much it rings at its corner, flat at 0.71"),
         EQ_SLOPE => list(id, key, title, group, &EQ_SLOPES, 6)
             .short("Slope")
-            .about("How steeply a cut falls, in dB an octave. A shelf or a tilt is 6 to 12"),
+            .about("How steeply a cut falls, or a shelf or a tilt goes from one level to the other, in dB an octave"),
         EQ_PLACE => list(id, key, title, group, &EQ_PLACES, 0)
             .short("Part")
             .about("The part of the sound the band works on: both sides alike, one side, what they share or what differs between them"),
@@ -639,10 +639,11 @@ macro_rules! stands_names {
             (concat!($set, $n, "_flat"), concat!($said, $n, " flat top")),
             (concat!($set, $n, "_narrows"), concat!($said, $n, " narrows with gain")),
             (concat!($set, $n, "_curve"), concat!($said, $n, " curve")),
+            (concat!($set, $n, "_gentle"), concat!($said, $n, " gentler slope")),
         ]),*]
     };
 }
-const STANDS: [[[(&str, &str); 7]; EQ_BANDS]; 3] = [
+static STANDS: [[[(&str, &str); 8]; EQ_BANDS]; 3] = [
     stands_names!(
         "eq",
         "Band ",
@@ -820,8 +821,8 @@ pub const fn eq_narrows<const N: usize>(set: EqSet, first_id: u32) -> [Param; N]
 /// Whose circuit a shelf or a bell is, in the order `kit_dsp::EqCurve` has them.
 pub const EQ_CURVES: [&str; 4] = ["Clean", "Passive", "Feedback", "Console"];
 
-/// Which circuit band `n` (from 1) is one of, where it is a shelf, or a bell
-/// and the console's. What it
+/// Which circuit band `n` (from 1) is one of, where it is a shelf, or a bell or a
+/// low cut and the console's. What it
 /// says is for `kit_dsp::EqBand::curved`, after all the rest. Clean to
 /// begin with.
 pub const fn eq_curve(set: EqSet, id: u32, n: usize) -> Param {
@@ -829,7 +830,7 @@ pub const fn eq_curve(set: EqSet, id: u32, n: usize) -> Param {
     list(id, key, title, group(set), &EQ_CURVES, 0)
         .part(band_of(set, n))
         .short("Curve")
-        .about("Whose circuit a shelf is. Passive: an old passive equaliser's, reaching further the less it is turned, and Width turns up its cut for a dip past a lift. Feedback: an old tone control's. Console: an old desk's, for a bell too, which narrows as it goes further. Each has its own slope")
+        .about("Whose circuit a shelf is. Passive: an old passive equaliser's, reaching further the less it is turned, and Width turns up its cut for a dip past a lift. Feedback: an old tone control's. Console: an old desk's, for a bell too, which narrows as it goes further, and for a low cut. Each has its own slope")
 }
 
 /// One such setting for each of the first `N` bands, ids counting up from
@@ -840,6 +841,42 @@ pub const fn eq_curves<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] 
     let mut i = 0;
     while i < N {
         out[i] = eq_curve(set, first_id + i as u32, i + 1);
+        i += 1;
+    }
+    out
+}
+
+/// How much gentler than 6 dB an octave band `n` (from 1) is, where it is a
+/// cut, a shelf or a tilt: none, or the slope it has instead. What it says
+/// is for `kit_dsp::EqBand::gentle`, by `kit_dsp::eq_gentle`. It is a
+/// setting of its own because the list of slopes begins at 6, and one more
+/// at its foot would move every song's automation of it. The page has one
+/// number for the two.
+pub const fn eq_gentle(set: EqSet, id: u32, n: usize) -> Param {
+    let (key, title) = STANDS[of_a_plugin(set)][n - 1][7];
+    list(id, key, title, group(set), &EQ_GENTLE, 0)
+        .part(band_of(set, n))
+        .short("Gentler")
+        .about("A slope under 6 dB an octave, for a cut, a shelf or a tilt, in place of the one Slope says. A cut then has no corner to ring, and a shelf or a tilt does not follow the level")
+}
+/// What `eq_gentle` chooses between.
+pub const EQ_GENTLE: [&str; 6] = [
+    "As its slope",
+    "5 dB/oct",
+    "4 dB/oct",
+    "3 dB/oct",
+    "2 dB/oct",
+    "1 dB/oct",
+];
+
+/// One such setting for each of the first `N` bands, ids counting up from
+/// `first_id`.
+pub const fn eq_gentles<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N <= EQ_BANDS);
+    let mut out = [eq_gentle(set, first_id, 1); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_gentle(set, first_id + i as u32, i + 1);
         i += 1;
     }
     out
@@ -1169,6 +1206,16 @@ mod tests {
             assert_eq!(EQ_CURVES[k], format!("{curve:?}"));
         }
         assert!(four.iter().all(|p| p.default == 0.0));
+        // And how much gentler than 6 one is, which none is.
+        let four: [Param; 4] = eq_gentles(EqSet::Main, 1090);
+        assert_eq!((four[3].key, four[3].id), ("eq4_gentle", 1093));
+        assert_eq!(four[1].title, "Band 2 gentler slope");
+        assert!(four.iter().all(|p| p.default == 0.0));
+        for (k, says) in EQ_GENTLE.iter().enumerate().skip(1) {
+            let slope = kit_dsp::eq_gentle(k as f32).unwrap();
+            assert_eq!(*says, format!("{slope} dB/oct"));
+        }
+        assert_eq!(kit_dsp::eq_gentle(0.0), None);
         // And whether a shelf is as steep as it says, which none is.
         assert_eq!(eq_steep(1065).default, 0.0);
     }

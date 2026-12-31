@@ -1837,13 +1837,13 @@ test('the curve drawn is the analog one the engine is fitted to', (assert) => {
       true, EQ_FEEDBACK],
     [2, 2000, -15, 0.71, 24, 1500, -2.9806, 0.71, false,
       true, EQ_FEEDBACK],
-    [1, 60, 10, 0.71, 24, 40, 10.9086, 0.71, false,
+    [1, 60, 10, 0.71, 24, 40, 10.8848, 0.71, false,
       true, EQ_CONSOLE],
-    [1, 60, 10, 0.71, 24, 640, -1.4461, 0.71, false,
+    [1, 60, 10, 0.71, 24, 640, -1.3017, 0.71, false,
       true, EQ_CONSOLE],
-    [1, 150, -6, 0.71, 24, 300, -3.4137, 0.71, false,
+    [1, 150, -6, 0.71, 24, 300, -3.7956, 0.71, false,
       true, EQ_CONSOLE],
-    [1, 500, 24, 0.71, 24, 900, 11.3523, 0.71, false,
+    [1, 500, 24, 0.71, 24, 900, 12.9941, 0.71, false,
       true, EQ_CONSOLE],
     [2, 12000, 15, 0.71, 24, 8000, 12.8194, 0.71, false,
       true, EQ_CONSOLE],
@@ -1856,6 +1856,16 @@ test('the curve drawn is the analog one the engine is fitted to', (assert) => {
     [0, 1000, -16, 0.71, 24, 1500, -13.2414, 0.71, false,
       true, EQ_CONSOLE],
     [0, 200, 24, 0.71, 24, 300, 20.0337, 0.71, false,
+      true, EQ_CONSOLE],
+    [3, 80, 0, 0.71, 24, 60, -4.4784, 0.71, false,
+      true, EQ_CONSOLE],
+    [3, 300, 0, 0.71, 24, 400, 0.2629, 0.71, false,
+      true, EQ_CONSOLE],
+    [3, 30, 0, 0.71, 24, 20, -5.5655, 0.71, false,
+      true, EQ_CONSOLE],
+    [3, 2000, 0, 0.71, 24, 700, -28.4929, 0.71, false,
+      true, EQ_CONSOLE],
+    [3, 120, 0, 0.71, 24, 90, -5.3449, 0.71, false,
       true, EQ_CONSOLE]
   ]
 
@@ -1877,14 +1887,14 @@ test('a console\'s low shelf leans on the high one as the engine has it', (
   // The figures are a_consoles_low_shelf_leans_as_the_page_draws_it's in
   // kit/dsp/src/eq/old.rs.
   const cases = [
-    [60, 10, 12000, 15, 800, -0.0260],
-    [60, 10, 12000, 15, 150, 6.5084],
-    [60, 0, 12000, 12, 1000, 1.7056],
-    [220, -8, 12000, 15, 700, 0.7285],
-    [220, 24, 5000, -20, 1500, 2.2361],
-    [35, -18, 3000, -6, 90, -5.7999],
-    [400, 6, 900, 9, 500, 1.1440],
-    [110, -30, 15000, 30, 2500, -0.9013]
+    [60, 10, 12000, 15, 800, -0.5647],
+    [60, 10, 12000, 15, 150, 7.3665],
+    [60, 0, 12000, 12, 1000, 1.4454],
+    [220, -8, 12000, 15, 700, 0.3225],
+    [220, 24, 5000, -20, 1500, 3.5268],
+    [35, -18, 3000, -6, 90, -6.0876],
+    [400, 6, 900, 9, 500, 1.0604],
+    [110, -30, 15000, 30, 2500, -1.4486]
   ]
   const low = { shape: 1, curve: EQ_CONSOLE }
   const high = { shape: 2, curve: EQ_CONSOLE, hz: 9000, gain: 4 }
@@ -2007,6 +2017,8 @@ test('each shape shows the numbers it is set by', (assert) => {
   // else to set.
   assert.deepEqual(eqShows(3, false), ['hz', 'slope', 'ring', 'wall'])
   assert.deepEqual(eqShows(4, true), ['hz', 'wall'])
+  // A lean has no corner to ring at.
+  assert.deepEqual(eqShows(3, false, { lean: true }), ['hz', 'slope', 'wall'])
   assert.deepEqual(eqShows(0, false), ['hz', 'gain', 'q'])
   // A tilt that is a straight line has no slope, and a shelf that can be
   // as wide as asked says so last.
@@ -2027,6 +2039,7 @@ test('each shape shows the numbers it is set by', (assert) => {
   assert.false(eqCanFollow({ shape: 1, slope: 18, steep: true }))
   assert.true(eqCanFollow({ shape: 1, slope: 18 }))
   assert.false(eqCanFollow({ shape: 1, slope: 9 }))
+  assert.false(eqCanFollow({ shape: 1, slope: 3 }))
   // One of a circuit's says its own slope, and can follow whatever the
   // setting for it is at. Only a passive low one has a width: its cut.
   const circuits = [
@@ -2035,6 +2048,9 @@ test('each shape shows the numbers it is set by', (assert) => {
     [1, EQ_FEEDBACK, ['hz', 'gain']],
     [1, EQ_CONSOLE, ['hz', 'gain']],
     [0, EQ_CONSOLE, ['hz', 'gain']],
+    [3, EQ_CONSOLE, ['hz']],
+    [3, EQ_PASSIVE, ['hz', 'slope', 'ring', 'wall']],
+    [4, EQ_CONSOLE, ['hz', 'slope', 'ring', 'wall']],
     [0, EQ_PASSIVE, ['hz', 'gain', 'q']],
     [7, EQ_PASSIVE, ['hz', 'gain', 'slope']],
     [1, 0, ['hz', 'gain', 'slope', 'bend']]
@@ -2048,13 +2064,18 @@ test('each shape shows the numbers it is set by', (assert) => {
     eqCanFollow({ shape, slope: 12, curve: EQ_CONSOLE })), [true, false, true])
   assert.is(eqSays(eqBand({ shape: 1, gain: 3, curve: EQ_PASSIVE })),
     '+3.0 dB, passive')
+  // A low cut can be the console's, and has nothing but a pitch to set then.
+  assert.deepEqual(eqShows(3, true, { curve: EQ_CONSOLE }), ['hz'])
+  assert.is(eqSays(eqBand({ shape: 3, slope: 48, curve: EQ_CONSOLE })),
+    'console')
 })
 
-test('a cut is any slope to 96, a shelf 6 to 12, the rest 12', (assert) => {
+test('a cut is any slope to 96, a shelf 1 to 12, the rest 12', (assert) => {
   const cases = [
-    [3, 96, 96], [4, 200, 96], [3, 20, 20], [1, 48, 12], [1, 9, 9], [3, 2, 6], [7, 6, 6], [0, 48, 12],
+    [3, 96, 96], [4, 200, 96], [3, 20, 20], [1, 48, 12], [1, 9, 9],
+    [3, 2, 2], [4, 0, 1], [7, 3, 3], [7, 6, 6], [0, 48, 12], [0, 3, 12],
     [3, EQ_WALL, EQ_WALL], [1, EQ_WALL, 12], [7, EQ_STRAIGHT, EQ_STRAIGHT],
-    [1, EQ_STRAIGHT, 6]
+    [1, EQ_STRAIGHT, 1]
   ]
 
   cases.forEach(([shape, slope, want]) =>
