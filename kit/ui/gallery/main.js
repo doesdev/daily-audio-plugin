@@ -137,7 +137,7 @@ const PAGES = {
       glass(
         header(ui, { note: 'With Auto gain', extra: eq.phase }),
         stage(eq.picture)),
-      sheet(eq.row, eq.values, foot(ui, eq.once, eq.whole, eq.gain, eq.foot))
+      sheet(eq.row, eq.values, foot(ui, eq.once, eq.whole, eq.sound, eq.gain, eq.foot))
     ]
   },
   main: (ui) => [

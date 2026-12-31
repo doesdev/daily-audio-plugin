@@ -35,6 +35,7 @@ pub mod spread;
 #[doc(hidden)]
 pub mod testing;
 pub mod themes;
+pub mod thirds;
 pub mod vstpreset;
 #[cfg(windows)]
 mod window;

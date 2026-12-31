@@ -1,5 +1,14 @@
 # Kit EQ: what changed
 
+## 0.27.0 (2026-12-31)
+
+- **Auto gain can go by the sound you are playing.** Play the loud part for a few seconds and press **By this sound**, the headphones beside Auto gain. The level then stays where it was as you move bands, much nearer than before on a single instrument. It is still there at once and never moves with the song, and is kept with your project.
+- **Hear what a band that turns what stands out is taking.** With the headphones on, **Change** plays only that, also in linear phase.
+- **Freeze goes on gathering:** each pitch stands as loud as it has been since you pressed it. Hold Shift as you press for one moment, as it was before.
+- **Rest the pointer on an empty place** and you see the band a double-click would put there.
+- **Alt and drag** one of several chosen bands, and all of their gains get larger or smaller together, each keeping its share. A click with Alt still switches bands off and on.
+- While you listen to a band, **Ctrl and drag** its dot across for how wide it is.
+
 ## 0.26.0 (2026-12-31)
 
 - **The piano keys work.** Press one and the chosen band goes to that note; drag along them and it goes from note to note. Double-click a key for a new band there. N takes a band to the note it is nearest.

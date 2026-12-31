@@ -37,7 +37,7 @@ use analog::AsAnalog;
 use between::Rungs;
 use finds::Finds;
 use linear::Linear;
-pub use make_up::EqMakeUp;
+pub use make_up::{EqMakeUp, MAKE_UP_OCTAVES};
 pub use old::EqCurve;
 pub use stands::{EqResolution, EqStands};
 

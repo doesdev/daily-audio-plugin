@@ -41,9 +41,10 @@ pub const CHAIN: &str = "kit.chain";
 // Every setting and every meter there can be, and how many there could be
 // before: those past that are kept in room at the end of `Head`, so one
 // built before it still fits, and sees the first of them.
-const ROWS: usize = FIRST_ROWS + LATER_ROWS;
+const ROWS: usize = FIRST_ROWS + LATER_ROWS + LAST_ROWS;
 const FIRST_ROWS: usize = 720;
 const LATER_ROWS: usize = 240;
+const LAST_ROWS: usize = 640;
 const MOVES: usize = 4096;
 const ABOUT: usize = 192 << 10;
 const STATE: usize = 2 << 20;
@@ -134,17 +135,23 @@ struct Head {
     // What goes on from `values` and from `trial_values`.
     later: [AtomicU64; LATER_ROWS],
     trial_later: [AtomicU64; LATER_ROWS],
+    // And from those.
+    last: [AtomicU64; LAST_ROWS],
+    trial_last: [AtomicU64; LAST_ROWS],
 }
 
 impl Head {
     // Where every row stands.
     fn all(&self) -> impl Iterator<Item = &AtomicU64> {
-        self.values.iter().chain(&self.later)
+        self.values.iter().chain(&self.later).chain(&self.last)
     }
 
     // And where each is to stand in a trial.
     fn all_tried(&self) -> impl Iterator<Item = &AtomicU64> {
-        self.trial_values.iter().chain(&self.trial_later)
+        self.trial_values
+            .iter()
+            .chain(&self.trial_later)
+            .chain(&self.trial_last)
     }
 }
 
@@ -2402,7 +2409,7 @@ mod tests {
         let mut values = vec![0.5; ROWS + 40];
         guest.tend(&is, &values, RATE, Vec::new);
         let first = look.moved();
-        for row in [3, FIRST_ROWS, ROWS - 1] {
+        for row in [3, FIRST_ROWS, FIRST_ROWS + LATER_ROWS, ROWS - 1] {
             values[row] = 0.25;
         }
         guest.tend(&is, &values, RATE, Vec::new);
@@ -2410,7 +2417,7 @@ mod tests {
         assert_eq!((about.settings(), about.in_all), (ROWS, ROWS + 40));
         assert_eq!(look.values(), values[..ROWS]);
         let moved: Vec<usize> = look.moves(first).iter().map(|m| m.row).collect();
-        assert_eq!(moved, [3, FIRST_ROWS, ROWS - 1]);
+        assert_eq!(moved, [3, FIRST_ROWS, FIRST_ROWS + LATER_ROWS, ROWS - 1]);
     }
 
     #[test]

@@ -4023,15 +4023,15 @@ div.kit-others {
 .kit-eq-whole .kit-number { font-size: 24px; }
 .kit-eq-whole .kit-unit { font-size: 12px; }
 .kit-eq-whole .kit-range { display: none; }
-.kit-eq-all, .kit-eq-once {
+.kit-eq-all, .kit-eq-once, .kit-eq-sound {
   flex: none;
   width: 28px;
   height: 28px;
   border-color: var(--g-edge);
   color: var(--g-ink);
 }
-.kit-eq-all:hover, .kit-eq-once:hover { border-color: var(--g-ink); }
-.kit-eq-all[data-lit='true'] {
+.kit-eq-all:hover, .kit-eq-once:hover, .kit-eq-sound:hover { border-color: var(--g-ink); }
+.kit-eq-all[data-lit='true'], .kit-eq-sound[data-lit='true'] {
   border-color: var(--g-chosen);
   background: var(--g-chosen);
   color: var(--on-g-chosen);

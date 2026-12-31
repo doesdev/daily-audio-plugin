@@ -21,12 +21,12 @@ import {
   followNarrowed, followSays, followSnap, stillness,
   followedDb,
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest, eqPaired,
-  EQ_BROAD, EQ_CONSOLE, EQ_FEEDBACK, EQ_PASSIVE, EQ_SLIDING, EQ_STEADY, EQ_STRAIGHT, EQ_WALL, bandsIn, eqCanFollow, eqLean, eqMakeUp, eqWallSays, eqNew, eqOrder,
+  EQ_BROAD, EQ_CONSOLE, EQ_FEEDBACK, EQ_PASSIVE, EQ_SLIDING, EQ_STEADY, EQ_STRAIGHT, EQ_WALL, bandsIn, eqCanFollow, eqHeardOf, eqLean, eqMakeUp, eqWallSays, eqNew, eqOrder,
   besideAsked, eqBandsIn, eqWords, eqLateMs, eqLengthMs, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqLineDb, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqEar, eqClear,
   eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
   eqParts, EQ_PLACES,
-  eqGoes, eqInBox, eqKeyAt, eqKeys, eqMost, eqNote, eqPeaks, onceDb, eqShifted, noteHz, kept, keep, eqPillAt, coilHardAt, coilBandDb, coilHold, TONES,
+  eqGoes, eqInBox, eqScaled, eqKeyAt, eqKeys, eqMost, eqNote, eqPeaks, onceDb, eqShifted, noteHz, kept, keep, eqPillAt, coilHardAt, coilBandDb, coilHold, TONES,
   choicesFor, themesFrom, lookFor, leftFrom, helpFor, saidBy
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
@@ -2034,6 +2034,63 @@ test('the gain that makes up for bands is the one the engine turns by', (assert)
     const got = eqMakeUp(bands.map(eqBand))
     assert.true(Math.abs(got - want) < 0.001, `${got}, not ${want}`)
   })
+})
+
+test('gains are made more or less of together by the one in hand', (assert) => {
+  const row = { lo: -30, hi: 30, skew: 1 }
+  const cases = [
+    // Twice as much of the one in hand is twice as much of each.
+    [[6, -3, 0], 6, 12, [12, -6, 0]],
+    [[6, -3], -3, -1.5, [3, -1.5]],
+    // Past nothing they are the other way about.
+    [[6, -3], 6, -6, [-6, 3]],
+    // The first to come to an end stops all.
+    [[6, -20], 6, 12, [9, -30]],
+    // One that does nothing is no measure of the rest.
+    [[0, 10], 0, 5, [5 * 0, 15]],
+    [[0, 0], 0, 5, [0, 0]]
+  ]
+  cases.forEach(([froms, from, to, want]) =>
+    eqScaled(row, froms, from, to).forEach((v, i) =>
+      assert.true(Math.abs(v - want[i]) < 1e-9, `${froms} to ${to}: ${v}`)))
+})
+
+test('told the sound it is on, the gain is right for that one', (assert) => {
+  // The same as the engine's own test (kit/dsp/src/eq/make_up.rs).
+  const more = [-60, 0, -60, -60, -60, -60, -60, 0, -60, -60]
+  const middle = [1, 1, 1, 1, 1, 1, 1, 0, 1, 1]
+  const cases = [
+    [{ shape: 1, hz: 500, gain: 6 }, -4.3378],
+    [{ shape: 2, hz: 500, gain: 6 }, -3.5496],
+    [{ shape: 2, hz: 500, gain: 6, place: 4 }, -3.5490],
+    [{ shape: 2, hz: 500, gain: 6, place: 3 }, -0.0014]
+  ]
+  cases.forEach(([band, want]) => {
+    const got = eqMakeUp([eqBand(band)], { more, middle })
+    assert.true(Math.abs(got - want) < 0.001, `${got}, not ${want}`)
+  })
+})
+
+test('what was heard is told by the octave, against what music has', (assert) => {
+  const slope = (k) => -15 * Math.max(0, Math.log2(1000 * 2 ** ((k - 16) / 3) / 100))
+  const music = (up) => Array.from({ length: 30 }, (_, k) => slope(k) + up(k))
+  const near = (got, want, text) => got.forEach((it, i) =>
+    assert.true(Math.abs(it - want[i]) < 0.01, `${text} ${i}: ${it}`))
+  // Music, four fifths of it in the middle, is no more and no less.
+  const both = [music(() => 0), music(() => 100 * Math.log10(0.25))]
+  const plain = eqHeardOf([both])
+  near(plain.more, Array(10).fill(0), 'more')
+  near(plain.middle, Array(10).fill(0.8), 'middle')
+  // However loud, and a quiet stretch of anything counts for next to nothing.
+  const loud = both.map((half) => half.map((db) => db + 200))
+  const hiss = [Array(30).fill(-600), Array(30).fill(-600)]
+  near(eqHeardOf([loud, hiss]).more, Array(10).fill(0), 'loud')
+  // One octave alone is that one, and no sides are none.
+  const bass = eqHeardOf([[music((k) => (k > 2 && k < 6 ? 0 : -1300)),
+    Array(30).fill(-1400)]])
+  assert.true(bass.more[1] > 5 && bass.more[1] < 20, `${bass.more[1]}`)
+  assert.is(bass.more[5], -60)
+  assert.true(bass.middle[1] > 0.9999)
 })
 
 test('a wall says how long it rings', (assert) => {

@@ -24,7 +24,7 @@ The upper number at the left, **+12** to begin with, is how far up and down the 
 
 ![Close in, with lines at 3 dB](images/close-in.png)
 
-**Freeze**, at the top of the picture, holds the sound there as it is, to look at and to set bands by. What you hear goes on, and the line still moves as you drag. Press it again to let it go.
+**Freeze**, at the top of the picture, holds the sound there, to look at and to set bands by, and goes on gathering: each pitch stands as loud as it has been since you pressed it, so a few bars show you all of them. Hold Shift as you press for this one moment and no more. What you hear goes on, and the line still moves as you drag. Press it again to let it go.
 
 **Grab a peak** rings the pitches that stand out, up to eight. The columns only rise while it is on, so a note that comes and goes is found too: let it gather for a few bars. Press a ring to put a bell there, as wide as the peak is, and drag as you press to turn it up or down: one undo takes back both. Hold Ctrl as you press and it goes on to the next, for as many as you want; the pitch then stays on the peak while you drag. With the keyboard, the arrows go from ring to ring and Enter takes one, or with Ctrl takes it and goes on. Escape leaves it, and so does a press anywhere else.
 
@@ -48,9 +48,15 @@ The upper number at the left, **+12** to begin with, is how far up and down the 
 
 While a dot is held it turns purple with its shape filled in, and a pill over it reads its pitch and gain. Hold Shift for a tenth of the speed, and Ctrl to keep the pitch and move the gain alone. The wheel over a dot is its width. Right-click a dot for its shape, or to take the band away. A double-click on a dot puts its gain back to nothing.
 
+Rest the pointer on an empty place for a moment and the band a double-click would put there is dotted in, with what it is. It goes as soon as you move.
+
+![The band a double-click would make](images/offered.png)
+
 ### Several bands at once
 
 Drag from an empty place to draw a box, and every band whose dot is in it is chosen. Shift and a click on a dot chooses one more, or lets it go again. Drag any of them and all go, with how far apart they are kept; the first to come to the end of its range stops them all. The sheet shows the one pressed last, and a number, the shape, the part, the power button or the bin is then for all of them. Each is one step to undo. Escape, or a click on an empty place, lets them go.
+
+Hold Alt as you drag and it is their gains alone that change, each by its share: the one under your hand goes where you take it, and one half as far up or down goes half as far. It is how to have more or less of a few bands together and leave the rest.
 
 The picture works from the keyboard too, once it is clicked or tabbed to:
 
@@ -117,9 +123,9 @@ The sheet shows the chosen band. The arrows step through the bands, lowest first
 
 The power button beside the part switches the chosen band off and keeps it: it stays on the glass as a ring, with its numbers, and the curve is the sound without it. Alt and a click on a dot is the same switch, and every band has its own in the list. The bin is different: it takes the band away.
 
-The headphones listen to the chosen band alone. What is heard is the sound round the band's pitch, as wide as the band, after every band has changed it, so what the other bands do there is heard too; a shelf or a cut is heard on the side of its pitch it works on, and a band on one part of the sound plays that part alone. The glass goes dark but for what is heard. Drag the dot across to sweep, choose another band to hear that one, and press the button again, or Escape, to stop. Listening is never saved and never in a render: a project cannot come back playing one band. Match stands aside while it lasts.
+The headphones listen to the chosen band alone. What is heard is the sound round the band's pitch, as wide as the band, after every band has changed it, so what the other bands do there is heard too; a shelf or a cut is heard on the side of its pitch it works on, and a band on one part of the sound plays that part alone. The glass goes dark but for what is heard. Drag the dot across to sweep, with Ctrl for how wide it is, choose another band to hear that one, and press the button again, or Escape, to stop. Listening is never saved and never in a render: a project cannot come back playing one band. Match stands aside while it lasts.
 
-A click on the headphones stays; hold them and it lasts as long as they are held. While it lasts the line over the picture offers which is heard. **After** is the sound there after every band has worked. **Before** is the same before any of them: what there is to work on, and for a cut what it is taking away. **Change** is only what the band adds or takes away, with every other band still in it; a band that is off changes nothing, and is silence. In linear phase a band is not apart from the rest to be heard so, and that one is not offered.
+A click on the headphones stays; hold them and it lasts as long as they are held. While it lasts the line over the picture offers which is heard. **After** is the sound there after every band has worked. **Before** is the same before any of them: what there is to work on, and for a cut what it is taking away. **Change** is only what the band adds or takes away, with every other band still in it; a band that is off changes nothing, and is silence. In linear phase a band is not apart from the rest to be heard so, and that one is not offered, but for a band set to **Stands out** (below), where it is what that takes out of the sound, whatever the phase.
 
 A band heard alone is often quiet. The number beside those is how loud it is heard, up to 24 dB more or less: drag it up or down, or drag the band's dot, or keep hold of the headphones and drag. A sudden hit in what you turned up is held at full scale. The song is as it was once you stop.
 
@@ -290,7 +296,11 @@ Your host is told the latency; expect a short gap in the sound when it changes.
 
 **Listen** is what is heard: everything, the middle alone, the sides alone, or the left or the right alone. **Balance** weighs the middle against the sides: one way turns the sides down, the other the middle. Both come after the bands and after Match.
 
-**Auto gain** turns the sound by as much as the bands make it louder or quieter, and says how much that is. It is worked out from the bands as they are set, for a sound with as much at each pitch as music has on average, so it is there the moment you move a band and stays put while the song plays. Match, on the header, measures what is playing, and is nearer for that sound, most of all one that is mostly bass or mostly top, but moves with it. Both can be on: Match then does what is left.
+**Auto gain** turns the sound by as much as the bands make it louder or quieter, and says how much that is. It is worked out from the bands as they are set, for a sound with as much at each pitch as music has on average, so it is there the moment you move a band and stays put while the song plays.
+
+**By this sound**, the headphones beside it, has it go by the sound you are playing in place of that average. Play the loudest part for a few seconds, then press. It is worth it most on a single instrument: a bass with its lows turned up is made up for by as much as a bass needs. It is lit from then on, stays with your project and moves no more, and a preset leaves it as it is. Press it again for the average; if the sound has changed a good deal, press twice. Your host lists what it has heard as twenty settings, which you can leave alone.
+
+Match, on the header, measures what is playing all the while, and moves with it. Both can be on: Match then does what is left.
 
 **Output** is the level after everything else. **Match**, the two bars on the header, holds how loud it goes out to how loud it came in, so a curve is judged by its tone and not by being louder. **Match once**, the two bars with a point under them at the top of the column, does it a single time: it sets Output by the last ten seconds or so since you moved a band, and lets Match go, so nothing measures any more and the level stays put. With Match on, what you hear stays as it is. Play a second of the song first. **Bypass** is the power button.
 
@@ -324,6 +334,11 @@ A host lists every band's settings by name, for automation:
 - **Band 22**, **Band 22 shape**, **Band 22 frequency**, **Band 22 gain**, **Band 22 width**, **Band 22 slope**, **Band 22 part**, **Band 22 follows level**, **Band 22 threshold**, **Band 22 range**, **Band 22 reach**, **Band 22 attack**, **Band 22 release**, **Band 22 over or under**, **Band 22 against the whole sound**, **Band 22 key**, **Band 22 bypass**, **Band 22 linear**, **Band 22 wall**, **Band 22 straight line**, **Band 22 shelf width**, **Band 22 stands out**, **Band 22 spread**, **Band 22 highs sooner**, **Band 22 stands out by the key**, **Band 22 flat top**, **Band 22 narrows with gain**, **Band 22 curve**, **Band 22 gentler slope**, **Band 22 finds its threshold**, **Band 22 other unit**, **Band 22 listens elsewhere**, **Band 22 listens at**, **Band 22 listening width**, **Band 22 listens to**, **Band 22 share of the whole sound**, **Band 22 only hits**.
 - **Band 23**, **Band 23 shape**, **Band 23 frequency**, **Band 23 gain**, **Band 23 width**, **Band 23 slope**, **Band 23 part**, **Band 23 follows level**, **Band 23 threshold**, **Band 23 range**, **Band 23 reach**, **Band 23 attack**, **Band 23 release**, **Band 23 over or under**, **Band 23 against the whole sound**, **Band 23 key**, **Band 23 bypass**, **Band 23 linear**, **Band 23 wall**, **Band 23 straight line**, **Band 23 shelf width**, **Band 23 stands out**, **Band 23 spread**, **Band 23 highs sooner**, **Band 23 stands out by the key**, **Band 23 flat top**, **Band 23 narrows with gain**, **Band 23 curve**, **Band 23 gentler slope**, **Band 23 finds its threshold**, **Band 23 other unit**, **Band 23 listens elsewhere**, **Band 23 listens at**, **Band 23 listening width**, **Band 23 listens to**, **Band 23 share of the whole sound**, **Band 23 only hits**.
 - **Band 24**, **Band 24 shape**, **Band 24 frequency**, **Band 24 gain**, **Band 24 width**, **Band 24 slope**, **Band 24 part**, **Band 24 follows level**, **Band 24 threshold**, **Band 24 range**, **Band 24 reach**, **Band 24 attack**, **Band 24 release**, **Band 24 over or under**, **Band 24 against the whole sound**, **Band 24 key**, **Band 24 bypass**, **Band 24 linear**, **Band 24 wall**, **Band 24 straight line**, **Band 24 shelf width**, **Band 24 stands out**, **Band 24 spread**, **Band 24 highs sooner**, **Band 24 stands out by the key**, **Band 24 flat top**, **Band 24 narrows with gain**, **Band 24 curve**, **Band 24 gentler slope**, **Band 24 finds its threshold**, **Band 24 other unit**, **Band 24 listens elsewhere**, **Band 24 listens at**, **Band 24 listening width**, **Band 24 listens to**, **Band 24 share of the whole sound**, **Band 24 only hits**.
+
+And what Auto gain has heard, once you press **By this sound**: how much there is round each pitch beside music's average, and how much of it is in the middle.
+
+- **Sound at 31 Hz**, **Sound at 63 Hz**, **Sound at 125 Hz**, **Sound at 250 Hz**, **Sound at 500 Hz**, **Sound at 1 kHz**, **Sound at 2 kHz**, **Sound at 4 kHz**, **Sound at 8 kHz**, **Sound at 16 kHz**
+- **Middle at 31 Hz**, **Middle at 63 Hz**, **Middle at 125 Hz**, **Middle at 250 Hz**, **Middle at 500 Hz**, **Middle at 1 kHz**, **Middle at 2 kHz**, **Middle at 4 kHz**, **Middle at 8 kHz**, **Middle at 16 kHz**
 
 A band a host switches on appears on the picture; the bands are counted there from the lowest pitch up, not by these numbers.
 

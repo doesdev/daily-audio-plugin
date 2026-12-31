@@ -11,8 +11,8 @@ use kit::{
     eq_moves, eq_ms, eq_render_ms, joined, meter,
 };
 use kit_dsp::{
-    Eq, EqBand, EqCurve, EqMakeUp, EqResolution, EqStands, Match, MidSide, Smooth, Twice, decode,
-    encode, eq_gentle, eq_lean, eq_slope,
+    Eq, EqBand, EqCurve, EqMakeUp, EqResolution, EqStands, MAKE_UP_OCTAVES, Match, MidSide, Smooth,
+    Twice, decode, encode, eq_gentle, eq_lean, eq_slope,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -154,8 +154,12 @@ const EARS: usize = EQ_BANDS * EQ_EAR;
 static WITH_EARS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 9 + EARS] =
     joined(WITH_SIDES, kit::eq_ears::<EARS>(EqSet::Main, 1169));
 // And how much each goes by hits.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 11 * EQ_BANDS + 9 + EARS] =
+static WITH_HITS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 11 * EQ_BANDS + 9 + EARS] =
     joined(WITH_EARS, kit::eq_hits::<EQ_BANDS>(EqSet::Main, 1289));
+// And the sound Auto gain goes by.
+static ALL: [Param;
+    9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 11 * EQ_BANDS + 9 + EARS + kit::HEARD] =
+    joined(WITH_HITS, kit::auto_gain_heard(1313));
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -219,6 +223,9 @@ pub const INVERT: usize = PAN + 1;
 pub const EAR: usize = INVERT + 1;
 /// How much the first band goes by hits, and then the next.
 pub const SUDDEN: usize = EAR + EARS;
+/// How much there is in each octave of the sound Auto gain goes by, and then
+/// how much of each is in the middle.
+pub const HEARD: usize = SUDDEN + EQ_BANDS;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -418,6 +425,14 @@ pub struct KitEq {
     at: usize,
 }
 
+// The sound Auto gain goes by, as `EqMakeUp::goes_by` is told it.
+fn heard(at: impl Fn(usize) -> f32) -> ([f32; MAKE_UP_OCTAVES], [f32; MAKE_UP_OCTAVES]) {
+    (
+        std::array::from_fn(|k| at(HEARD + k)),
+        std::array::from_fn(|k| at(HEARD + kit::HEARD_OCTAVES + k) / 100.0),
+    )
+}
+
 impl Plugin for KitEq {
     // Where a host files it: say what the plugin is.
     const CATEGORY: kit::Category = kit::Category::Eq;
@@ -543,6 +558,8 @@ impl Plugin for KitEq {
         if let Some(stands) = &mut self.stands {
             stands.settle();
         }
+        let (more, middle) = heard(at);
+        self.make_up.goes_by(more, middle);
         // There from the first sample, as the bands are.
         let auto = match self.settled[AUTO_GAIN] > 0.5 {
             true => db_to_gain(self.make_up.db()),
@@ -593,15 +610,20 @@ impl Plugin for KitEq {
         if let Some(hz) = linear_from(|i| block.value(i)) {
             self.eq.linear_from(hz);
         }
+        let (more, middle) = heard(|i| block.value(i));
+        self.make_up.goes_by(more, middle);
         // One band alone, while the editor asks for it. Match stands
         // aside meanwhile: a narrow window is far quieter than what
         // came in, and matched to it would be turned up to no purpose.
         let alone = block.hearing(EqSet::Main);
         // What one that goes by what stands out changes is done after the
-        // rest and is not apart from them to be heard, so with that asked
-        // for it is the sound round it.
-        let after = |n: usize| self.stands.is_some() && block.value(STANDS + n) > 0.5;
-        let change = block.hearing_change() && !alone.is_some_and(after);
+        // rest, which are then all left to play.
+        let change = block.hearing_change();
+        let after = |n: &usize| self.stands.is_some() && block.value(STANDS + n) > 0.5;
+        let taken = alone.filter(after).filter(|_| change);
+        if let Some(stands) = &mut self.stands {
+            stands.hear_change(taken);
+        }
         // What a band goes by, and what came in, are heard as they are:
         // what stands out in them is left too.
         let ear = block.hearing_ear();
@@ -610,6 +632,7 @@ impl Plugin for KitEq {
         match (block.hearing_in(), ear) {
             (true, _) => self.eq.hear_in(alone),
             (_, true) => self.eq.hear_ear(alone),
+            _ if taken.is_some() => self.eq.hear_how(None, false),
             _ => self.eq.hear_how(alone, change),
         }
         let output = db_to_gain(block.value(OUTPUT));

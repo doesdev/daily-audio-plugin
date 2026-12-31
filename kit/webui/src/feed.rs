@@ -6,6 +6,7 @@ use crate::bridge;
 use crate::lasting::Lasting;
 use crate::pitches::{Pitches, reach};
 use crate::spread::{Spread, WIDE};
+use crate::thirds::Thirds;
 use kit::send::Told;
 use kit::{EqSet, LONG, Pair, Scope, Spec, long_for};
 use std::cell::{Cell, RefCell};
@@ -25,6 +26,10 @@ pub const SHOWN: usize = 1024;
 // How much of each pitch is on the sides goes with every this many
 // sendings of the sound.
 const SPREAD_EVERY: usize = 3;
+// And how much there is in each third of an octave with every this many: as
+// they are read from a third of a second and there are thirty in one, each
+// moment is in two of them.
+const THIRDS_EVERY: usize = 5;
 
 /// Asked with each message from the page: whether it was one of ours,
 /// and so dealt with.
@@ -501,6 +506,7 @@ pub fn signal(link: ScopeLink) -> Feed {
     let long = RefCell::new((Vec::new(), Vec::new(), Vec::new()));
     let followed = RefCell::new((Vec::new(), Vec::new()));
     let pitches: RefCell<Option<Pitches>> = RefCell::new(None);
+    let thirds: RefCell<Option<Thirds>> = RefCell::new(None);
     let sides = RefCell::new(<[[Vec<f32>; 2]; 3]>::default());
     let beside = RefCell::new(Besides::default());
     // The same three of each equaliser for as long as the lowest notes
@@ -574,6 +580,10 @@ pub fn signal(link: ScopeLink) -> Feed {
         let mut parted = Vec::new();
         let matching = scope.matches_halves();
         let mut halves = Vec::new();
+        // For a plugin that says how loud it came in, while there is sound.
+        let matched = scope.matches();
+        let adds = matched.is_some() && turn.is_multiple_of(THIRDS_EVERY);
+        let mut came_in = None;
         let around: Vec<_> = EqSet::ALL
             .into_iter()
             .filter(|set| scope.watches_eq(*set))
@@ -581,6 +591,11 @@ pub fn signal(link: ScopeLink) -> Feed {
                 let long = long_for(rate);
                 if !scope.heard_around_until(now, set, long, went_in, came_out) {
                     return None;
+                }
+                if adds && set == EqSet::Main {
+                    let mut thirds = thirds.borrow_mut();
+                    let thirds = thirds.get_or_insert_with(Thirds::default);
+                    came_in = Some(thirds.of(rate, &went_in[0], &went_in[1]));
                 }
                 let mut pitches = pitches.borrow_mut();
                 let pitches = pitches.get_or_insert_with(Pitches::default);
@@ -656,7 +671,8 @@ pub fn signal(link: ScopeLink) -> Feed {
                 .into_iter()
                 .find_map(|set| Some((set.name(), scope.watches_level(set)?)))
                 .map(|(set, band)| (set, band, [scope.level_heard(), scope.level_found()])),
-            scope.matches(),
+            matched,
+            came_in,
             others,
         ))
     })
@@ -1524,6 +1540,36 @@ mod tests {
         assert_eq!(said()["matched"], serde_json::json!([-20.0, -13.98]));
         scope.matched(None);
         assert!(said().get("matched").is_none());
+    }
+
+    #[test]
+    fn the_page_is_told_how_much_there_is_in_each_third_of_what_came_in() {
+        let turn = std::f32::consts::TAU * 1000.0 / 48_000.0;
+        let tone: Vec<f32> = (0..24_000).map(|i| (i as f32 * turn).sin() * 0.5).collect();
+        let told = |says: bool| -> Vec<Value> {
+            let spec = Spec::of::<Halves<false>>();
+            let shared = kit::Shared::new(&spec);
+            let link: ScopeLink = Rc::new(RefCell::new(Some(shared.scope())));
+            let feed = signal(link);
+            let mut runner = kit::Runner::<Halves<false>>::new(48_000.0, 512);
+            runner.watch(shared.scope());
+            (0..10)
+                .map(|_| {
+                    runner.render(&[tone.clone(), tone.clone()], 24_000, 512);
+                    shared.scope().matched(says.then_some([0.1, 0.1]));
+                    serde_json::from_str(&feed().expect("a message")).unwrap()
+                })
+                .collect()
+        };
+        let with = |all: &[Value]| all.iter().filter(|m| m.get("thirds").is_some()).count();
+        assert_eq!(with(&told(false)), 0);
+        let all = told(true);
+        assert_eq!(with(&all), 2);
+        // Half of full scale, in the middle and not on the sides.
+        let last = all.iter().rfind(|m| m.get("thirds").is_some()).unwrap();
+        let level = last["thirds"][0][16].as_i64().unwrap();
+        assert!((level + 90).abs() < 5, "{level}");
+        assert!(last["thirds"][1][16].as_i64().unwrap() < -900);
     }
 
     #[test]

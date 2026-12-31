@@ -252,7 +252,7 @@ const RUST = [
   'kit/dsp/src/least.rs', 'kit/dsp/src/held.rs', 'kit/dsp/src/wait.rs',
   'kit/dsp/src/eq.rs', 'kit/dsp/src/eq/linear.rs',
   'kit/dsp/src/eq/stands.rs', 'kit/dsp/src/eq/finds.rs',
-  'kit/dsp/src/eq/old.rs',
+  'kit/dsp/src/eq/old.rs', 'kit/dsp/src/eq/make_up.rs',
   'kit/dsp/src/inductor.rs', 'kit/dsp/src/arms.rs',
   'kit/dsp/src/circuit.rs', 'kit/dsp/src/metal.rs',
   'plugins/kit-eq/tests/sound.rs',
