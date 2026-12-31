@@ -2158,6 +2158,130 @@ impl Section {
 // What a band takes for hearing nothing, as a power: 100 dB down.
 const HEARD_LEAST: f64 = 1e-10;
 
+// Where the pole more stands of a band that listens to what is under its
+// pitch, in Hz, and of one that listens to what is over, against a quarter
+// of the rate.
+const UNDER_ALL: f64 = 12.0;
+const OVER_ALL: f64 = 20.0;
+
+// How far the level that stands still may be from the plain one, as power.
+// They are the same but for rumble under hearing with a note over it, which
+// can take the first to nothing.
+const APART: f64 = 4.0;
+
+// Power as it stands still under a note, held near the plain square of the
+// same, both smoothed.
+#[inline(always)]
+fn held_near(still: f64, plain: f64) -> f64 {
+    still.min(APART * plain).max(plain / APART)
+}
+
+// The most of its coming back that a band waits before it begins, as a share
+// of the time it takes, and in ms.
+const WAITS: f64 = 0.4;
+const WAITS_MS: f64 = 40.0;
+
+// The most of the last while. Two notes beat, and a gain that rides the
+// beat adds notes of its own to them; the most of a while as long as a
+// beat is the same all the way through it. Kept in `PARTS_HELD` parts, so
+// that it costs a comparison a sample.
+const PARTS_HELD: usize = 16;
+
+#[derive(Debug, Clone, Copy)]
+struct Most {
+    parts: [f64; PARTS_HELD],
+    at: usize,
+    // How many samples a part is, and how many are left of this one.
+    each: u32,
+    left: u32,
+    // The most of the parts that are done, and of this one.
+    done: f64,
+    now: f64,
+}
+
+impl Most {
+    const fn new() -> Self {
+        Self {
+            parts: [0.0; PARTS_HELD],
+            at: 0,
+            each: 1,
+            left: 1,
+            done: 0.0,
+            now: 0.0,
+        }
+    }
+
+    fn over(&mut self, samples: f64) {
+        self.each = ((samples / PARTS_HELD as f64).ceil() as u32).max(1);
+        self.left = self.left.min(self.each);
+    }
+
+    #[inline(always)]
+    fn next(&mut self, depth: f64) -> f64 {
+        self.now = self.now.max(depth);
+        let most = self.now.max(self.done);
+        self.left -= 1;
+        if self.left == 0 {
+            self.parts[self.at] = self.now;
+            self.at = (self.at + 1) % PARTS_HELD;
+            self.done = self.parts.iter().fold(0.0, |most, part| most.max(*part));
+            (self.now, self.left) = (0.0, self.each);
+        }
+        most
+    }
+}
+
+// How loud everything is, read as a band reads what it hears
+// (`Swing::hear`): through a pole under hearing and one over it, for three
+// outputs in a row.
+#[derive(Debug, Clone, Copy)]
+struct Whole {
+    // A quarter turn at 1 kHz, which the poles stand against, and them.
+    g: f64,
+    ends: [f64; 2],
+    held: [[f64; 2]; 2],
+    smooth: [[f64; 2]; 2],
+}
+
+impl Whole {
+    fn new(rate: f64) -> Self {
+        let g = (PI * 1000.0 / rate).tan();
+        Self {
+            g,
+            ends: [(PI * UNDER_ALL / rate).tan() / g, OVER_ALL / g],
+            held: [[0.0; 2]; 2],
+            smooth: [[0.0; 2]; 2],
+        }
+    }
+
+    #[inline(always)]
+    fn hear(&mut self, side: usize, x: f64) -> [f64; 2] {
+        let (g, [under, over]) = (self.g, self.ends);
+        let [first, second] = &mut self.held[side];
+        let low = (*first + g * x) / (1.0 + g * under);
+        *first = 2.0 * low - *first + TINY;
+        let before = (*second + g * low) / (1.0 + g * over);
+        *second = 2.0 * before - *second + TINY;
+        let now = low - over * before;
+        let after = x - under * low - over * now;
+        [0.5 * over * over * (now * now - before * after), x * x]
+    }
+
+    #[inline(always)]
+    fn next(&mut self, left: f64, right: f64, by: f64) {
+        let (left, right) = (self.hear(0, left), self.hear(1, right));
+        for (i, [first, second]) in self.smooth.iter_mut().enumerate() {
+            *first += by * (left[i].max(right[i]) - *first);
+            *second += by * (*first - *second);
+        }
+    }
+
+    #[inline(always)]
+    fn power(&self) -> f64 {
+        held_near(self.smooth[0][1], self.smooth[1][1])
+    }
+}
+
 // What a dynamic band keeps: itself at each of `STEPS` gains across
 // its range, what it listens through, and how far its gain has
 // moved.
@@ -2181,21 +2305,128 @@ struct Swing {
     // Two filters in a row for each side: one alone lets a loud
     // sound far from the band through at only 6 dB an octave down.
     held: [[[f64; 2]; 2]; 2],
-    // How loud what it hears is, as power, smoothed; how fast that
-    // is smoothed; and how far the gain has moved, 0 to 1.
+    // What one more pole keeps for each side, for one that listens to a
+    // side of a pitch.
+    still: [f64; 2],
+    end: f64,
+    // How loud what it hears is, as power: read so that it stands still
+    // under a note, and as the plain square, each through two smoothers.
+    // Then what is made of the two; how fast they are smoothed; and how far
+    // the gain has moved, 0 to 1.
+    smooth: [[f64; 2]; 2],
     power: f64,
     quick: f64,
+    // How far the gain would have moved with nothing held, and the most of
+    // that lately, which is what it comes back from.
+    near: f64,
+    most: Most,
     depth: f64,
     attack: f64,
+    back: f64,
     release: f64,
     // The square root of the gain it adds at the end of its range, and
     // `BETWEEN` of the way there.
     roots: [f64; 2],
     tilts: bool,
+    top: Top,
     // The whole sound's level when that was last heard, in dB.
     whole: f64,
     // What it has heard, for one that finds its own threshold.
     finds: Option<Finds>,
+}
+
+// How many gains along its range what puts a moved band's top right is made
+// at, past the one it is set to.
+const TOPS: usize = 4;
+
+// What puts the top right for a band that follows the level by as much as
+// it is further out where it has moved to than where it is set, which is
+// put right with every other band's (`Eq::mend`). One section, made at
+// `TOPS` gains and run between two of them, so it is there the moment the
+// gain is. Making them takes a while, so it is one a turn.
+#[derive(Debug, Clone, Copy)]
+struct Top {
+    now: [Coefs; TOPS],
+    to: [Coefs; TOPS],
+    section: Section,
+    // Whether there is anything to put right, how many are still to be
+    // made, how far it is out as set, and how many samples are left of
+    // easing to what was made.
+    on: bool,
+    owed: usize,
+    set: [f64; MENDS],
+    left: u32,
+}
+
+impl Top {
+    const fn new() -> Self {
+        Self {
+            now: [THROUGH; TOPS],
+            to: [THROUGH; TOPS],
+            section: Section::new(),
+            on: false,
+            owed: 0,
+            set: [0.0; MENDS],
+            left: 0,
+        }
+    }
+
+    // Makes the next one that is owed for `band`.
+    fn make(&mut self, band: &EqBand, rate: f64, at: &[f64; MENDS], over: u32) {
+        let Some(set) = band.dynamic else {
+            self.owed = 0;
+            return;
+        };
+        let still = |gain: f32| EqBand {
+            gain_db: gain.clamp(-EQ_GAIN, EQ_GAIN),
+            dynamic: None,
+            ..*band
+        };
+        if self.owed == TOPS {
+            self.set = short(&still(band.gain_db), rate, at);
+        }
+        let i = TOPS - self.owed;
+        let range = set.range_db.clamp(-EQ_GAIN, EQ_GAIN);
+        let there = still(band.gain_db + range * (i + 1) as f32 / TOPS as f32);
+        let out_by = short(&there, rate, at);
+        let more = std::array::from_fn(|k| out_by[k] - self.set[k]);
+        self.to[i] = mending(more, at).unwrap_or(THROUGH);
+        self.owed -= 1;
+        self.left = over.max(1);
+        self.on |= self.to[i] != THROUGH;
+        if !self.on {
+            self.left = 0;
+        }
+    }
+
+    #[inline]
+    fn ease(&mut self, by: f64) {
+        self.left -= 1;
+        for (now, to) in self.now.iter_mut().zip(&self.to) {
+            for (now, to) in now.iter_mut().zip(to) {
+                *now += by * (to - *now);
+            }
+        }
+        if self.left == 0 {
+            self.now = self.to;
+            self.on = self.owed > 0 || self.now.iter().any(|c| *c != THROUGH);
+        }
+    }
+
+    // Moved to where the gain is, `depth` of the way along the range.
+    #[inline(always)]
+    fn aim(&mut self, depth: f64) {
+        let along = depth.clamp(0.0, 1.0) * TOPS as f64;
+        let i = (along as usize).min(TOPS - 1);
+        let (part, to) = (along - i as f64, self.now[i]);
+        // As set there is nothing to put right, tuned as the first is.
+        let from = match i {
+            0 => [to[0], to[1], 1.0, 0.0, 0.0],
+            _ => self.now[i - 1],
+        };
+        self.section.now = std::array::from_fn(|k| from[k] + part * (to[k] - from[k]));
+        self.section.sum();
+    }
 }
 
 // Where along its range the second of a linear band's two long filters
@@ -2238,36 +2469,73 @@ impl Swing {
             k: 1.0,
             a: 1.0,
             held: [[[0.0; 2]; 2]; 2],
+            still: [0.0; 2],
+            end: 0.0,
+            smooth: [[0.0; 2]; 2],
             power: 0.0,
             quick: 0.01,
+            most: Most::new(),
+            near: 0.0,
             depth: 0.0,
             attack: 0.01,
+            back: 0.01,
             release: 0.001,
             roots: [1.0; 2],
             tilts: false,
+            top: Top::new(),
             whole: 0.0,
             finds: None,
         }
     }
 
     // One sample of one side of what it listens to, through its
-    // filter, as power.
+    // filter, as power, and as its plain square.
+    //
+    // A wave squared swings twice a cycle, and a gain that goes by it
+    // swings with it, which is heard as harmonics of the note. So the power
+    // is not the square. Of a filter's outputs each is the one before it
+    // turned a quarter and made larger by the pitch: for a steady tone the
+    // middle one of any three in a row, squared, less the product of the
+    // two either side of it, is the tone's power at every sample.
     #[inline(always)]
-    fn hear(&mut self, side: usize, x: f64) -> f64 {
-        let (a, g, k, kind) = (self.a, self.g, self.k, self.kind);
+    fn hear(&mut self, side: usize, x: f64) -> [f64; 2] {
+        let (a, g, k, kind, end) = (self.a, self.g, self.k, self.kind, self.end);
+        let mut last = [0.0; 3];
         let y = self.held[side].iter_mut().fold(x, |x, held| {
             let [s1, s2] = *held;
             let v3 = x - s2;
             let v1 = a * s1 + g * a * v3;
             let v2 = s2 + g * a * s1 + g * g * a * v3;
             *held = [2.0 * v1 - s1 + TINY, 2.0 * v2 - s2 + TINY];
+            last = [v2, v1, x - k * v1 - v2];
             match kind {
                 0 => k * v1,
                 1 => v2,
-                _ => x - k * v1 - v2,
+                _ => last[2],
             }
         });
-        y * y
+        let [low, band, high] = last;
+        let still = &mut self.still[side];
+        // What is under a pitch has nothing before it in the row and what
+        // is over one nothing after, so each has a pole more, far enough
+        // off to change nothing else.
+        let power = match kind {
+            0 => k * k * (band * band - low * high),
+            1 => {
+                let before = (*still + g * low) / (1.0 + end * g);
+                *still = 2.0 * before - *still + TINY;
+                let now = low - end * before;
+                now * now - before * (band - end * now)
+            }
+            _ => {
+                let now = (*still + g * high) / (1.0 + end * g);
+                *still = 2.0 * now - *still + TINY;
+                let before = (band - now) / end;
+                end * end * (now * now - before * (high - end * now))
+            }
+        };
+        // Half, as a square has on the whole.
+        [0.5 * power, y * y]
     }
 
     // How loud what it hears is, as its threshold has it.
@@ -2289,9 +2557,14 @@ impl Swing {
     // Takes how loud what it heard was and moves the gain: `whole`
     // is the whole sound's level in dB, for a band that is relative.
     #[inline(always)]
-    fn follow(&mut self, heard: f64, whole: f64) {
+    fn follow(&mut self, heard: [f64; 2], whole: f64) {
         self.whole = whole;
-        self.power += self.quick * (heard - self.power);
+        for ([first, second], heard) in self.smooth.iter_mut().zip(heard) {
+            *first += self.quick * (heard - *first);
+            *second += self.quick * (*first - *second);
+        }
+        let [[_, still], [_, plain]] = self.smooth;
+        self.power = held_near(still, plain);
         // Twice the power, so that a steady tone reads its peak: a
         // tone that just reaches full scale is 0 dB.
         let level = self.level();
@@ -2312,17 +2585,30 @@ impl Swing {
         // Eased in and out of its range, so there is no corner at
         // the threshold or at the end.
         let want = x * x * (3.0 - 2.0 * x);
-        let by = match want > self.depth {
+        let by = match want > self.near {
             true => self.attack,
-            false => self.release,
+            false => self.back,
         };
-        self.depth += by * (want - self.depth);
+        self.near += by * (want - self.near);
+        let most = self.most.next(self.near);
+        self.depth = match most > self.depth {
+            true => most,
+            false => self.depth + self.release * (most - self.depth),
+        };
     }
 
     // Forgets what it has heard and where its gain had got to.
     fn forget(&mut self) {
-        (self.depth, self.power) = (0.0, 0.0);
+        (self.depth, self.near, self.power) = (0.0, 0.0, 0.0);
         self.held = [[[0.0; 2]; 2]; 2];
+        self.still = [0.0; 2];
+        self.smooth = [[0.0; 2]; 2];
+        let each = self.most.each;
+        self.most = Most {
+            each,
+            left: each,
+            ..Most::new()
+        };
         if let Some(finds) = &mut self.finds {
             finds.forget();
         }
@@ -2356,13 +2642,26 @@ impl Swing {
             _ => 2.0,
         };
         self.a = 1.0 / (1.0 + self.g * (self.g + self.k));
+        self.end = match self.kind {
+            1 => (PI * UNDER_ALL / rate).tan() / self.g,
+            _ => OVER_ALL / self.g,
+        };
         let per = |ms: f64| 1.0 - (-1.0 / (ms.max(0.01) * 0.001 * rate)).exp();
         // What it hears is smoothed over a cycle or so of the pitch
         // it listens at, so that a low band follows the sound's
-        // level and not each swing of its wave.
-        self.quick = per(0.5 + 800.0 / hz);
-        self.attack = per(set.attack_ms as f64);
-        self.release = per(set.release_ms as f64);
+        // level and not each beat of two notes near each other. Two
+        // smoothers of half the time each take as long as one of the whole
+        // and keep out more of what is far faster.
+        self.quick = per(0.5 * (0.5 + 900.0 / hz));
+        // Coming back takes three things in a row, which together take as
+        // long as was asked: letting go as fast as it took hold, waiting,
+        // and the rest of the way.
+        let (attack, release) = (set.attack_ms as f64, set.release_ms as f64);
+        let wait = (WAITS * release).clamp(0.0, WAITS_MS);
+        self.most.over(wait * 0.001 * rate);
+        self.attack = per(attack);
+        self.back = per(attack.min(WAITS * release));
+        self.release = per((release - wait - attack).max(0.25 * release));
         self.tilts = band.shape == Shape::Tilt;
         self.roots = [1.0, BETWEEN].map(|part| root_gain(part * self.range()));
     }
@@ -2373,7 +2672,10 @@ impl Swing {
     fn listen(&mut self, place: Place, heard: (f64, f64), whole: f64) {
         let (mid, side) = (0.5 * (heard.0 + heard.1), 0.5 * (heard.0 - heard.1));
         let power = match place {
-            Place::Stereo => self.hear(0, heard.0).max(self.hear(1, heard.1)),
+            Place::Stereo => {
+                let (left, right) = (self.hear(0, heard.0), self.hear(1, heard.1));
+                std::array::from_fn(|i| left[i].max(right[i]))
+            }
             Place::Left => self.hear(0, heard.0),
             Place::Right => self.hear(1, heard.1),
             Place::Mid => self.hear(0, mid),
@@ -2388,7 +2690,7 @@ impl Swing {
 
     #[cfg(test)]
     fn pin(&mut self, depth: f64) {
-        self.depth = depth;
+        (self.depth, self.near) = (depth, depth);
     }
 
     fn range(&self) -> f64 {
@@ -2613,12 +2915,19 @@ impl Lane {
             (made[0], count) = (made_at[0], 1);
             if !was {
                 self.swing.forget();
+                self.swing.top = Top::new();
             }
             self.swing.on = true;
         }
         self.swing.stay = moving;
+        self.swing.top.owed = 0;
         if moving {
             self.swing.tune(band, rate);
+            self.swing.top.owed = TOPS;
+        } else if self.swing.on {
+            // On its way to standing still, where nothing more is wanted.
+            self.swing.top.to = [THROUGH; TOPS];
+            self.swing.top.left = over.max(1);
         }
         self.aim_at(&made, count, over);
     }
@@ -2687,6 +2996,7 @@ impl Lane {
             }
             if done && !self.swing.stay {
                 self.swing.on = false;
+                self.swing.top = Top::new();
             }
         }
         if done {
@@ -2703,6 +3013,10 @@ impl Lane {
         let all = self.sections[..self.live]
             .iter_mut()
             .fold(x, |x, section| section.next(side, x));
+        let all = match self.swing.on && self.swing.top.on {
+            true => self.swing.top.section.next(side, all),
+            false => all,
+        };
         match self.left {
             0 => all,
             _ => x + self.part[0] * (all - x),
@@ -2716,6 +3030,9 @@ impl Lane {
         self.swing.listen(self.place, heard, whole);
         self.sections[0].now = self.swing.at();
         self.sections[0].sum();
+        if self.swing.top.on {
+            self.swing.top.aim(self.swing.depth);
+        }
     }
 
     #[inline]
@@ -2782,9 +3099,13 @@ pub struct Eq {
     // and how many samples ago that was.
     stale: bool,
     since: u32,
+    // Whether a band that follows the level may be owed what puts it right
+    // where it moves to, and whose turn it is.
+    owing: bool,
+    turn: u32,
     // How loud the whole sound and the whole key are, as power,
     // smoothed: what a relative band's level is taken against.
-    whole: [f64; 2],
+    whole: [Whole; 2],
     slow: f64,
     // In linear phase: what runs the bands that stay as set.
     linear: Option<Box<Linear>>,
@@ -2870,8 +3191,11 @@ impl Eq {
             }),
             stale: false,
             since: MEND_EVERY,
-            whole: [0.0; 2],
-            slow: 1.0 - (-1.0 / (0.05 * rate)).exp(),
+            owing: false,
+            turn: 0,
+            whole: [Whole::new(rate); 2],
+            // Two in a row, of half of 50 ms each.
+            slow: 1.0 - (-1.0 / (0.025 * rate)).exp(),
             linear: None,
             analog: None,
             heard: None,
@@ -3073,6 +3397,7 @@ impl Eq {
         lane.asked = *band;
         self.top = self.top.max(index + 1);
         self.stale = true;
+        self.owing = true;
         if let Some(linear) = &mut self.linear {
             linear.stale = true;
             let asked = self.lanes[..self.top].iter().enumerate();
@@ -3133,6 +3458,18 @@ impl Eq {
         }
     }
 
+    // Makes one more of what puts right the tops of bands that follow the
+    // level, for the first that is owed one.
+    fn mend_moved(&mut self) {
+        let lanes = &mut self.lanes[..self.top];
+        let Some(lane) = lanes.iter_mut().find(|lane| lane.swing.top.owed > 0) else {
+            self.owing = false;
+            return;
+        };
+        let band = lane.running;
+        lane.swing.top.make(&band, self.rate, &self.at, self.over);
+    }
+
     // What puts the top right for one part of the sound with the
     // bands as asked, worked out afresh: for the curve.
     fn mend_of(&self, part: Place) -> Option<Coefs> {
@@ -3185,6 +3522,14 @@ impl Eq {
                 lane.left = 1;
                 lane.ease(self.rate, 1.0, 1);
             }
+            while lane.swing.top.owed > 0 {
+                let band = lane.running;
+                lane.swing.top.make(&band, self.rate, &self.at, 1);
+            }
+            if lane.swing.top.left > 0 {
+                lane.swing.top.left = 1;
+                lane.swing.top.ease(1.0);
+            }
         }
     }
 
@@ -3214,7 +3559,10 @@ impl Eq {
             }
             // How loud the whole sound and key were a sample ago, for
             // the bands done there that are relative.
-            let whole = self.whole.map(|power| 10.0 * (2.0 * power + 1e-30).log10());
+            let whole = self
+                .whole
+                .each_ref()
+                .map(|whole| 10.0 * (2.0 * whole.power() + 1e-30).log10());
             // What went in comes back as late as the sound, and the
             // key with it, so that a band listening to it after hears
             // the two together.
@@ -3224,6 +3572,11 @@ impl Eq {
             (given, key) = ((a, b), (c, d));
         }
         self.since = self.since.saturating_add(1);
+        self.turn = self.turn.wrapping_add(1);
+        // At a moment of its own, away from the rest being put right.
+        if self.owing && self.turn % MEND_EVERY == MEND_EVERY / 2 {
+            self.mend_moved();
+        }
         if self.stale && self.since >= MEND_EVERY {
             self.put_right();
             self.stale = self.analog.as_ref().is_some_and(|analog| analog.stale);
@@ -3233,8 +3586,8 @@ impl Eq {
         // whole down would turn it down further.
         let mut whole = [0.0; 2];
         for (i, (a, b)) in [given, key].into_iter().enumerate() {
-            self.whole[i] += self.slow * ((a * a).max(b * b) - self.whole[i]);
-            whole[i] = self.whole[i];
+            self.whole[i].next(a, b, self.slow);
+            whole[i] = self.whole[i].power();
         }
         let mut in_db = [None; 2];
         // Listening to what one band changes: at that band the sound
@@ -3262,6 +3615,9 @@ impl Eq {
             }
             if lane.live > 0 {
                 if lane.swing.on {
+                    if lane.swing.top.left > 0 {
+                        lane.swing.top.ease(self.by);
+                    }
                     let keyed = lane.swing.set.keyed as usize;
                     // Worked out once a sample, and only if a band
                     // asks.
@@ -6657,7 +7013,7 @@ mod tests {
                 eq.settle();
                 for step in 0..=32 {
                     let depth = step as f64 / 32.0;
-                    eq.lanes[0].swing.depth = depth;
+                    eq.lanes[0].swing.pin(depth);
                     let now = eq.lanes[0].swing.at();
                     let outright = EqBand {
                         gain_db: gain + range * depth as f32,
@@ -6714,6 +7070,262 @@ mod tests {
         let top = click_db(&out);
         println!("EQ dynamic band on a low note: {top:.1} dB at the top");
         assert!(top < -70.0, "{top} dB");
+    }
+
+    // How far under a steady tone what a following band adds to it is, in
+    // dB, with the band holding it part way down, and how far it is held.
+    fn added_to_a_tone(mut eq: Eq, shape: Shape, at: f32, hz: f64, relative: bool) -> (f64, f64) {
+        let loud = 0.3;
+        let rate = 48_000.0;
+        let set = EqDynamic {
+            range_db: -12.0,
+            reach_db: 20.0,
+            attack_ms: 10.0,
+            release_ms: 100.0,
+            // A note by itself is as loud as everything.
+            threshold_db: if relative { -20.0 } else { -26.0 },
+            relative,
+            ..EqDynamic::default()
+        };
+        eq.set(
+            0,
+            &EqBand {
+                shape,
+                ..follower(at, 1.0, set)
+            },
+        );
+        eq.settle();
+        let tone = |i: usize| (loud * (TAU * hz * i as f64 / rate).sin()) as f32;
+        let out: Vec<f64> = (0..3 * 48_000)
+            .map(|i| eq.next(tone(i), tone(i)).0 as f64)
+            .collect();
+        // A second of it, a whole number of cycles, less the tone itself.
+        let last = &out[2 * 48_000..];
+        let (mut s, mut c) = (0.0, 0.0);
+        for (i, x) in last.iter().enumerate() {
+            let turn = TAU * hz * i as f64 / rate;
+            s += x * turn.sin();
+            c += x * turn.cos();
+        }
+        let (s, c) = (s / 24_000.0, c / 24_000.0);
+        let left: f64 = last
+            .iter()
+            .enumerate()
+            .map(|(i, x)| {
+                let turn = TAU * hz * i as f64 / rate;
+                (x - s * turn.sin() - c * turn.cos()).powi(2)
+            })
+            .sum();
+        let own = 24_000.0 * (s * s + c * c);
+        (10.0 * (left / own).log10(), eq.moved_db(0) as f64)
+    }
+
+    #[test]
+    fn a_band_that_has_moved_keeps_its_shape_to_the_top_of_hearing() {
+        // Held part way and all the way along its range, put high: against
+        // the analog curve of the gain it has moved to.
+        let mut worst = [0.0f64; 2];
+        for rate in [44_100.0f64, 48_000.0] {
+            for (way, start) in [("filters", 0), ("analog", 1)] {
+                for (shape, hz) in [
+                    (Shape::Bell, 6000.0),
+                    (Shape::Bell, 10_000.0),
+                    (Shape::Bell, 14_000.0),
+                    (Shape::HighShelf, 8000.0),
+                ] {
+                    for (gain, range, depth) in [
+                        (0.0f32, -12.0f32, 0.5),
+                        (0.0, -12.0, 1.0),
+                        (0.0, 12.0, 0.3),
+                        (6.0, -12.0, 0.8),
+                        (3.0, -6.0, 0.5),
+                        (0.0, -24.0, 0.6),
+                    ] {
+                        let b = EqBand {
+                            shape,
+                            gain_db: gain,
+                            ..follower(
+                                hz,
+                                1.0,
+                                EqDynamic {
+                                    range_db: range,
+                                    // It stays where it is put.
+                                    attack_ms: 1e9,
+                                    release_ms: 1e9,
+                                    ..EqDynamic::default()
+                                },
+                            )
+                        };
+                        let mut eq = match start {
+                            0 => Eq::new(rate as f32),
+                            _ => Eq::analog(rate as f32),
+                        };
+                        eq.set(0, &b);
+                        eq.settle();
+                        (0..4096).for_each(|_| {
+                            eq.next(0.0, 0.0);
+                        });
+                        eq.lanes[0].swing.pin(depth);
+                        let out: Vec<f64> = (0..4096)
+                            .map(|i| eq.next(if i == 0 { 1.0 } else { 0.0 }, 0.0).0 as f64)
+                            .collect();
+                        let there = EqBand {
+                            gain_db: gain + range * depth as f32,
+                            dynamic: None,
+                            ..b
+                        };
+                        let mut most = (0.0f64, 0.0);
+                        for i in 0..60 {
+                            let at = 1000.0 * 20f64.powf(i as f64 / 59.0);
+                            let (mut c, mut s) = (0.0, 0.0);
+                            for (n, x) in out.iter().enumerate() {
+                                let turn = TAU * at * n as f64 / rate;
+                                (c, s) = (c + x * turn.cos(), s + x * turn.sin());
+                            }
+                            let db = 10.0 * (c * c + s * s).log10();
+                            let off =
+                                (db - eq_analog_db(&there, rate as f32, at as f32) as f64).abs();
+                            if off > most.0 {
+                                most = (off, at);
+                            }
+                        }
+                        println!(
+                            "EQ moved, {way} {rate}: {shape:?} at {hz}, {gain} by {range} to {depth}: {:.3} dB at {:.0}",
+                            most.0, most.1
+                        );
+                        worst[start] = worst[start].max(most.0);
+                    }
+                }
+            }
+        }
+        println!("EQ moved, the worst: {worst:.3?}");
+        assert!(worst[0] < 0.15 && worst[1] < 0.15, "{worst:?}");
+    }
+
+    #[test]
+    fn a_band_that_holds_a_steady_note_adds_nothing_to_it() {
+        // Its level is read from three outputs of one filter at once, which
+        // together do not swing as the wave does, so the gain stands still.
+        for (shape, at, hz) in [
+            (Shape::Bell, 40.0, 40.0),
+            (Shape::Bell, 60.0, 60.0),
+            (Shape::Bell, 80.0, 60.0),
+            (Shape::Bell, 120.0, 120.0),
+            (Shape::Bell, 400.0, 400.0),
+            (Shape::Bell, 1000.0, 700.0),
+            (Shape::LowShelf, 100.0, 40.0),
+            (Shape::LowShelf, 200.0, 150.0),
+            (Shape::HighShelf, 100.0, 150.0),
+            (Shape::HighShelf, 4000.0, 9000.0),
+            (Shape::Tilt, 300.0, 1000.0),
+        ] {
+            for (way, linear, relative) in [
+                ("filters", false, false),
+                ("linear", true, false),
+                ("filters, against the whole", false, true),
+                ("linear, against the whole", true, true),
+            ] {
+                let eq = match linear {
+                    true => Eq::linear_dynamic(48_000.0, 85, 1),
+                    false => Eq::new(48_000.0),
+                };
+                let (added, moved) = added_to_a_tone(eq, shape, at, hz, relative);
+                println!("EQ {shape:?} at {at}, a note at {hz}, {way}: {added:.0} dB, {moved:.1}");
+                assert!(moved < -1.0, "{shape:?} {hz} {way}: it only moved {moved}");
+                assert!(added < -100.0, "{shape:?} {hz} {way}: {added} dB");
+            }
+        }
+    }
+
+    #[test]
+    fn a_band_that_holds_a_chord_does_not_ride_its_beats() {
+        // Three low notes, and two higher, each lot beating: what the band
+        // adds is all of the output that is not the notes.
+        for (at, notes, most) in [
+            (100.0f32, &[100.0f64, 125.0, 150.0][..], -100.0f64),
+            (60.0, &[60.0, 90.0], -100.0),
+            (400.0, &[400.0, 600.0], -100.0),
+            (1000.0, &[1000.0, 1200.0, 1500.0], -100.0),
+        ] {
+            let set = EqDynamic {
+                threshold_db: -26.0,
+                range_db: -12.0,
+                reach_db: 20.0,
+                attack_ms: 10.0,
+                release_ms: 100.0,
+                ..EqDynamic::default()
+            };
+            let mut eq = Eq::new(48_000.0);
+            eq.set(0, &follower(at, 1.0, set));
+            eq.settle();
+            let sound = |i: usize| -> f64 {
+                let t = i as f64 / 48_000.0;
+                notes.iter().map(|hz| 0.15 * (TAU * hz * t).sin()).sum()
+            };
+            let out: Vec<f64> = (0..3 * 48_000)
+                .map(|i| eq.next(sound(i) as f32, sound(i) as f32).0 as f64)
+                .collect();
+            // The notes are at whole numbers of Hz, so over a second they
+            // stand apart and each can be taken away by itself.
+            let mut last = out[2 * 48_000..].to_vec();
+            let all: f64 = last.iter().map(|x| x * x).sum();
+            for hz in notes {
+                let turn = |i: usize| TAU * hz * i as f64 / 48_000.0;
+                let (mut s, mut c) = (0.0, 0.0);
+                for (i, x) in last.iter().enumerate() {
+                    (s, c) = (s + x * turn(i).sin(), c + x * turn(i).cos());
+                }
+                let (s, c) = (s / 24_000.0, c / 24_000.0);
+                for (i, x) in last.iter_mut().enumerate() {
+                    *x -= s * turn(i).sin() + c * turn(i).cos();
+                }
+            }
+            let left: f64 = last.iter().map(|x| x * x).sum();
+            let added = 10.0 * (left / all).log10();
+            println!(
+                "EQ a chord at {at}: {added:.0} dB added, {:.1} moved",
+                eq.moved_db(0)
+            );
+            assert!(eq.moved_db(0) < -3.0);
+            assert!(added < most, "{at}: {added}");
+        }
+    }
+
+    #[test]
+    fn rumble_under_hearing_does_not_stop_a_band_hearing_the_note_over_it() {
+        // A shelf holding a 60 Hz note down, with 4 Hz as loud under it: the
+        // level that stands still under one note does not under these two,
+        // and is held to the plain one.
+        for rumble in [0.0f64, 0.3, 1.0] {
+            let mut eq = Eq::new(48_000.0);
+            eq.set(
+                0,
+                &EqBand {
+                    shape: Shape::LowShelf,
+                    ..follower(
+                        200.0,
+                        0.7,
+                        EqDynamic {
+                            threshold_db: -40.0,
+                            range_db: -9.0,
+                            reach_db: 12.0,
+                            ..EqDynamic::default()
+                        },
+                    )
+                },
+            );
+            eq.settle();
+            let mut least = f32::MIN;
+            for i in 0..3 * 48_000 {
+                let t = i as f64 / 48_000.0;
+                let x = 0.3 * (TAU * 60.0 * t).sin() + rumble * (TAU * 4.0 * t).sin();
+                eq.next(x as f32, x as f32);
+                if i > 48_000 {
+                    least = least.max(eq.moved_db(0));
+                }
+            }
+            assert!(least < -8.9, "with {rumble} under it: {least}");
+        }
     }
 
     #[test]

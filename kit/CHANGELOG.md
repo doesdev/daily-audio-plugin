@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-31
 
+- **A band that follows the level adds nothing to a note it holds:** its level is read so that it does not swing with the wave, and its coming back waits out the beats of a chord, for up to four tenths of the release and 40 ms at the most, and is quicker over the rest. A held 40 Hz note had harmonics 53 dB under it and has none that can be told from rounding. On noise and drums it turns on average within 0.6 dB of what it did, at the same threshold. It is no later. `docs/eq.md`, "Its gain stands still on a note". Kit Room and Stillroom, which have such bands, get it when they are next released.
+- **Such a band is right at the top of hearing wherever its gain has moved to,** within a tenth of a dB, where one put high and moved far was over a dB out at 20 kHz.
 - **Linear phase can be longer in a render than while it plays:** `kit::eq_render_length` is the setting and `kit::eq_render_ms` the length a render at Best then has, the longer of the two. The page shows it in the phase panel, under what a render gets. A plugin that has it asks for it where `kit::takes_best` says so, in `prepare` and in `latency_key` alike.
 
 ## 2026-12-30
