@@ -1596,27 +1596,36 @@ const isShelf = (shape) =>
 // Whose circuit a shelf is (`kit::EQ_CURVES`): nobody's, a passive
 // equaliser's, a tone control's or a console's; or one of `kit::EQ_UNITS`,
 // which go on from there: a later console's two and the first tone
-// control's. Only a shelf is one of any, but for the passive one's bell, the
-// consoles' bells and the first one's low cut.
+// control's; or of `kit::EQ_FURTHER`, which go on again: one that only lifts
+// and the first parametric's. `hasCurve` is which shapes each has.
 export const EQ_PASSIVE = 1
 export const EQ_FEEDBACK = 2
 export const EQ_CONSOLE = 3
 export const EQ_STEADY = 4
 export const EQ_BROAD = 5
 export const EQ_SLIDING = 6
+export const EQ_LIFTING = 7
+export const EQ_OPENED = 8
 const EQ_CURVES = [
-  'clean', 'passive', 'feedback', 'console', 'steady', 'broad', 'sliding'
+  'clean', 'passive', 'feedback', 'console', 'steady', 'broad', 'sliding',
+  'lifting', 'opened'
 ]
 const isDesk = (curve) => curve === EQ_STEADY || curve === EQ_BROAD
 // Whether an old unit's bell has a width to set.
-const hasWidth = (curve) => curve === EQ_PASSIVE || isDesk(curve)
+const hasWidth = (curve) =>
+  curve === EQ_PASSIVE || curve === EQ_OPENED || isDesk(curve)
 const hasCurve = (shape, curve = EQ_CONSOLE) =>
-  shape === LOW_SHELF || shape === HIGH_SHELF ||
+  (shape === LOW_SHELF && curve !== EQ_LIFTING) || shape === HIGH_SHELF ||
   ((shape === BELL || shape === LOW_CUT) && curve === EQ_CONSOLE) ||
-  (shape === BELL && hasWidth(curve))
-// Which of those two settings come to, the second going first where it says
-// one (`EqCurve::chosen`).
-const curveBy = (curve, unit) => (unit > 0 ? EQ_CONSOLE + unit : curve)
+  (shape === BELL && (hasWidth(curve) || curve === EQ_LIFTING))
+// Which of those three settings come to, the last going first where it says
+// one (`EqCurve::chosen`). A place it keeps for a later one is none.
+const curveBy = (curve, unit, further = 0) => {
+  if (further > 0 && EQ_CURVES[EQ_SLIDING + further]) {
+    return EQ_SLIDING + further
+  }
+  return unit > 0 ? EQ_CONSOLE + unit : curve
+}
 // What each of `EQ_CURVES` is, for the pill that chooses one.
 const CURVES_SAY = [
   'Clean, or an old unit\'s, with the shape its parts give it.',
@@ -1625,7 +1634,9 @@ const CURVES_SAY = [
   'An old desk\'s. Its low cut has a slope and a rise of its own.',
   'A later desk\'s. Its bell keeps its width as you turn it.',
   'That desk switched over. Its bell is broad until turned far.',
-  'The first tone control\'s. Less of its highs is higher ones.'
+  'The first tone control\'s. Less of its highs is higher ones.',
+  'One whose top only lifts. More of it reaches further down.',
+  'The first parametric\'s: a bell opened out on one side.'
 ]
 // The passive one's bell is a unit's own, with nothing of the shelf's in it.
 const BELL_SAYS =
@@ -2053,6 +2064,27 @@ const toneHigh = (gain) => {
   const more = gives(1) < gain ? further() : most
   return [[1, over * (held(most) + more), 0], [1, over * held(most), 0]]
 }
+// One that only lifts, and the first parametric's: `shelf` and `narrow` in
+// kit/dsp/src/eq/lifting.rs and opened.rs, which say what every number
+// is.
+const liftingShelf = (far, up) => {
+  const at = up ? 0.765 : 1.012
+  return [[1, far / at, 0], [1, 1 / at, 0]]
+}
+const openedShelf = (low, hz, far) => {
+  const [across, earth, row, broad] = low
+    ? [3300e-12, 3.567e-6, 1600, 0.0345]
+    : [100e-12, 0.1587e-6, 1500, 0.0345]
+  const w = 2 * Math.PI * hz
+  const both = 1 / (w * Math.sqrt(across * earth))
+  const [near, away] = low
+    ? [both + 220e3, both]
+    : [both, Math.min(row, both)]
+  const loses = across * (near + away)
+  const turns = w * (loses + broad * (loses + earth * near)) / (1 + broad)
+  const twice = w * w * near * away * across * earth
+  return [[1, far * turns, twice], [1, turns, twice]]
+}
 const bellParts = (q, far) => {
   const root = Math.sqrt(far)
   return [[1, root / q, 1], [1, 1 / (root * q), 1]]
@@ -2078,6 +2110,16 @@ const circuitParts = (band) => {
   const turned = clamp(((band.bend ?? 0) - 0.712) / (2 - 0.712), 0, 1)
   const lifted = () => {
     if (band.curve === EQ_CONSOLE) return consoleParts(band, far)
+    if (band.curve === EQ_LIFTING) {
+      return band.shape === BELL
+        ? bellParts(0.49 / Math.sqrt(gain < 0 ? 1 / far : far), far)
+        : liftingShelf(far, gain >= 0)
+    }
+    if (band.curve === EQ_OPENED) {
+      return band.shape === BELL
+        ? bellParts(band.q / Math.sqrt(far), far)
+        : openedShelf(low, band.hz, far)
+    }
     if (isDesk(band.curve)) return deskParts(band, far)
     if (band.curve === EQ_SLIDING) return low ? toneLow(far) : toneHigh(far)
     if (band.curve === EQ_FEEDBACK) {
@@ -2293,6 +2335,15 @@ export const eqAcross = (hz) =>
 export const eqHz = (across) =>
   EQ_FROM * (EQ_TO / EQ_FROM) ** clamp(across, 0, 1)
 
+// Where a drag takes a pitch, by how far across the picture it goes: to
+// its edges, or as far out as the pitch already was, so that taking hold
+// of one past the edge does not bring it in.
+export const eqPulled = (hz, by) => {
+  const from = eqAcross(hz)
+  const to = clamp(from + by, Math.min(0, from), Math.max(1, from))
+  return EQ_FROM * (EQ_TO / EQ_FROM) ** to
+}
+
 // How many dB the picture shows either side of nothing, by the dB its two
 // lines are at: 21 for 12 unless another is chosen, and more where a band is
 // set or can move half as far again, so that none is ever out of it.
@@ -2493,9 +2544,9 @@ export const eqPeaks = (levels, most = 8) => {
 
 // Where a band's dot stands, across and up: at its pitch and its
 // gain, or for a shape with no gain at its corner, 3 dB down for a
-// cut and on the line for the rest.
+// cut and on the line for the rest. One past the picture is at its edge.
 export const eqSpot = (band, span) => [
-  eqAcross(band.hz),
+  clamp(eqAcross(band.hz), 0, 1),
   eqUp(eqHasGain(band.shape) ? band.gain : (isCut(band.shape) ? -3 : 0), span)
 ]
 
@@ -13728,7 +13779,7 @@ const eqScale = (ui, set) =>
 // What two bands have the same of that are one going both ways.
 const ALIKE = [
   'shape', 'hz', 'q', 'place', 'slope', 'shelf', 'bypass', 'wall',
-  'straight', 'flat', 'narrows', 'curve', 'gentle', 'unit'
+  'straight', 'flat', 'narrows', 'curve', 'gentle', 'unit', 'further'
 ]
 
 // Band `n` of the equaliser `set` as its settings have it, its gain as
@@ -13745,7 +13796,9 @@ const eqRead = (ui, set, n) => {
   const [wall, straight, flatten] = ['wall', 'straight', 'flat']
     .map((field) => at(field)?.plain === 1)
   const curve = curveOf({
-    shape, curve: curveBy(at('curve')?.plain, at('unit')?.plain)
+    shape,
+    curve: curveBy(at('curve')?.plain, at('unit')?.plain,
+      at('further')?.plain)
   })
   const flat = flatten && hasFlat(shape) && !curve
   const narrows = at('narrows')?.plain === 1 && shape === BELL && !curve
@@ -13961,7 +14014,9 @@ export const equaliser = (ui, opts = {}) => {
     if (field === 'straight') return band.shape === TILT
     if (field === 'narrows') return band.shape === BELL
     if (field === 'flat') return hasFlat(band.shape)
-    if (['curve', 'unit'].includes(field)) return hasCurve(band.shape)
+    if (['curve', 'unit', 'further'].includes(field)) {
+      return hasCurve(band.shape)
+    }
     if (field === 'shelf') return hasCurve(band.shape, 0)
     const shown = eqShows(band.shape, band.slope === EQ_WALL,
       { curve: band.curve })
@@ -14094,6 +14149,7 @@ export const equaliser = (ui, opts = {}) => {
     ...(at(n, 'narrows') ? { narrows: 0 } : {}),
     ...(at(n, 'curve') ? { curve: 0 } : {}),
     ...(at(n, 'unit') ? { unit: 0 } : {}),
+    ...(at(n, 'further') ? { further: 0 } : {}),
     ...(at(n, 'gentle') ? { gentle: 0 } : {}),
     ...(at(n, 'finds') ? { finds: 0 } : {}),
     ...(at(n, 'sudden') ? { sudden: 0 } : {}),
@@ -14196,7 +14252,7 @@ export const equaliser = (ui, opts = {}) => {
     if (n < 0 || picked < 0 || otherOf(picked) >= 0) return
     const of = Object.fromEntries(
       ['shape', 'hz', 'q', 'place', 'slope', 'shelf', 'narrows', 'curve',
-        'gentle', 'unit',
+        'gentle', 'unit', 'further',
         'follows', ...LEVELS]
         .filter((field) => at(picked, field))
         .map((field) => [field, at(picked, field).plain]))
@@ -15726,7 +15782,7 @@ export const equaliser = (ui, opts = {}) => {
     const by = isFine(event) ? 0.1 : 1
     if (drag.ear) {
       drag.ear.move(normOf(drag.ear.row,
-        eqHz(eqAcross(drag.hz) + (px - drag.px) / drag.width * by)))
+        eqPulled(drag.hz, (px - drag.px) / drag.width * by)))
       return
     }
     const [hz, gain] = [at(drag.n, 'hz'), at(drag.n, 'gain')]
@@ -15770,9 +15826,9 @@ export const equaliser = (ui, opts = {}) => {
       drag.band = { ...drag.band, gain: now }
       Object.assign(drag, { span, py })
     }
-    const across = eqAcross(drag.band.hz) + (px - drag.px) / drag.width * by
     if (!event.ctrlKey && !event.metaKey) {
-      drag.going.hz?.move(normOf(hz.row, eqHz(across)))
+      drag.going.hz?.move(normOf(hz.row, eqPulled(
+        drag.band.hz, (px - drag.px) / drag.width * by)))
     }
     drag.going.gain?.move(normOf(gain.row, clamp((drag.band.gain +
       (drag.py - py) / drag.height * 2 * drag.span * by) / eqScale(ui, set),
@@ -16186,27 +16242,35 @@ export const equaliser = (ui, opts = {}) => {
     return self
   }
 
-  // Whose circuit a band is, as one choice of the two settings that say:
-  // the second goes on where the first, which could not grow, ends.
+  // Whose circuit a band is, as one choice of the three settings that say:
+  // each goes on where the one before, which could not grow, ends. What the
+  // third keeps room for is not offered.
   const whose = () => {
     const base = chosen('curve')
     const more = at(0, 'unit')?.row.choices.slice(1) ?? []
     if (!more.length) return base
     const own = base.row.choices.length
-    const choices = [...base.row.choices, ...more]
+    const units = own + more.length
+    const further = at(0, 'further')?.row.choices
+      .slice(1, 1 + EQ_CURVES.length - units) ?? []
+    const choices = [...base.row.choices, ...more, ...further]
+    const none = further.length ? { further: 0 } : {}
     const last = choices.length - 1
     return Object.create(base, {
       row: { get: () => ({ ...base.row, choices }) },
       value: {
         get: () => curveBy(base.plain,
-          at(Math.max(picked, 0), 'unit').plain) / last
+          at(Math.max(picked, 0), 'unit').plain,
+          at(Math.max(picked, 0), 'further')?.plain) / last
       },
       set: {
         value: (value) => {
           const is = Math.round(value * last)
           const to = is < own
-            ? { curve: is, unit: 0 }
-            : { unit: is - own + 1 }
+            ? { curve: is, unit: 0, ...none }
+            : is < units
+              ? { unit: is - own + 1, ...none }
+              : { further: is - units + 1 }
           session.rest()
           putAll(halves(members().filter((n) => takes('curve', n)))
             .map((n) => [n, to]))
@@ -16704,8 +16768,8 @@ export const equaliser = (ui, opts = {}) => {
   const WATCHED = [
     'on', 'shape', 'hz', 'place', 'follows', 'bypass', 'wall', 'straight',
     'flat', 'narrows', 'slope', 'steep', 'stands', 'keyed', 'stands_key',
-    'curve', 'gentle', 'finds', 'below', 'unit', 'relative', 'ear',
-    'ear_place', 'ear_hz', 'ear_q'
+    'curve', 'gentle', 'finds', 'below', 'unit', 'further', 'relative',
+    'ear', 'ear_place', 'ear_hz', 'ear_q'
   ]
   store.on((state, prev) => {
     if (state.values === prev.values) return
@@ -17086,7 +17150,8 @@ const eqPhase = (ui) => {
   hearers.forEach((n) => ['on', 'follows', 'shape'].forEach((field) =>
     eqSetting(ui, 'eq', n, field).on(show)))
   standing.forEach((n) => ['on', 'follows', 'stands', 'shape', 'straight',
-    'flat', 'slope', 'steep', 'curve', 'gentle', 'unit'].forEach((field) =>
+    'flat', 'slope', 'steep', 'curve', 'gentle', 'unit',
+    'further'].forEach((field) =>
     eqSetting(ui, 'eq', n, field)?.on(show)))
   show()
   return tipped(pill, (help) => ({

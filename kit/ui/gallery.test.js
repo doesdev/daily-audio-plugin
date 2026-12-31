@@ -5444,6 +5444,25 @@ test('a dot dragged moves its band\'s pitch and gain, as one step to undo', asyn
   })
 })
 
+test('a band past the top of the picture has its dot at the edge, and is dragged from where it is', async (assert) => {
+  await onEq([], async (tab) => {
+    await STEPS.set(tab, ['eq5_hz', 28000])
+    await STEPS.set(tab, ['eq5_gain', 0])
+    const before = await eqValue(tab, 'eq5_hz')
+    await STEPS.pressAt(tab, [EQ_GLASS, [0.997, 0.5], 0, -30])
+    await release(tab)
+    assert.is(await eqBandSaid(tab), 'Band 5 of 5', 'it can be taken hold of')
+    assert.true(await eqValue(tab, 'eq5_gain') > 0.5)
+    assert.true(Math.abs(await eqValue(tab, 'eq5_hz') - before) < 1e-6,
+      'up is its gain and leaves its pitch')
+
+    await STEPS.set(tab, ['eq5_gain', 0])
+    await STEPS.pressAt(tab, [EQ_GLASS, [0.997, 0.5], -120, 0])
+    await release(tab)
+    assert.true(await eqValue(tab, 'eq5_hz') < before - 0.05, 'and left is lower')
+  })
+})
+
 test('a double-click on the glass adds a band there, and it can be taken away', async (assert) => {
   await onEq([], async (tab) => {
     await tab.evaluate(`document.querySelector('${EQ_GLASS}').dispatchEvent(
@@ -8253,7 +8272,7 @@ test('a shelf can be one of an old circuit\'s, and has what that has', async (as
     assert.is(await has(tab), 'hz gain slope shelf shape')
     assert.is(await says(tab), 'Curve false')
     assert.is(await offers(tab),
-      'Clean Passive Feedback Console Steady Broad Sliding')
+      'Clean Passive Feedback Console Steady Broad Sliding Opened')
     await press(tab, 'Passive')
     assert.is(await eqValue(tab, 'eq1_curve'), 1 / 3)
     assert.is(await says(tab), 'Passive true')
@@ -8286,7 +8305,8 @@ test('a shelf can be one of an old circuit\'s, and has what that has', async (as
     await STEPS.set(tab, ['eq1_shape', 0])
     assert.is(await has(tab), 'hz gain q shape')
     assert.is(await says(tab), 'Curve false')
-    assert.is(await offers(tab), 'Clean Passive Console Steady Broad')
+    assert.is(await offers(tab),
+      'Clean Passive Console Steady Broad Lifting Opened')
     // A passive one's has a width to set, and a line of its own.
     await press(tab, 'Passive')
     assert.is(await says(tab), 'Passive true')
@@ -8307,6 +8327,22 @@ test('a shelf can be one of an old circuit\'s, and has what that has', async (as
     assert.deepEqual(await tab.evaluate(crowded), [])
     await click(tab, '[aria-label^="Undo"]')
     assert.is(await says(tab), 'Broad true')
+    // The third setting's go on from there, and put the first two out of it.
+    await press(tab, 'Lifting')
+    assert.deepEqual([await eqValue(tab, 'eq1_further'), await says(tab)],
+      [1 / 7, 'Lifting true'])
+    assert.true(await whole(tab, 'only lifts'))
+    assert.is(await has(tab), 'hz gain shape')
+    await press(tab, 'Opened')
+    assert.deepEqual([await eqValue(tab, 'eq1_further'), await says(tab)],
+      [2 / 7, 'Opened true'])
+    assert.true(await whole(tab, 'opened out'))
+    assert.is(await has(tab), 'hz gain q shape')
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    await press(tab, 'Broad')
+    assert.deepEqual([await eqValue(tab, 'eq1_further'), await says(tab)],
+      [0, 'Broad true'])
     await press(tab, 'Console')
     assert.is(await eqValue(tab, 'eq1_unit'), 0)
     assert.is(await eqValue(tab, 'eq1_curve'), 1)

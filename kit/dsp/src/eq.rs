@@ -29,9 +29,11 @@ mod between;
 mod coils;
 mod desk;
 mod finds;
+mod lifting;
 mod linear;
 mod make_up;
 mod old;
+mod opened;
 mod stands;
 mod tone;
 use analog::AsAnalog;
@@ -90,6 +92,11 @@ pub const EQ_BROAD: u32 = u32::MAX - 7;
 /// And for the first tone control's, a shelf's: a low one has its gain at
 /// its far end, and a high one at its pitch, and goes on from there.
 pub const EQ_SLIDING: u32 = u32::MAX - 8;
+/// And for the one that only lifts, a high shelf's or a bell's, neither with
+/// a width to set, and the first parametric's, a bell's or a shelf's, which
+/// has: `EqBand::q` is its filter's, whatever its gain.
+pub const EQ_LIFTING: u32 = u32::MAX - 9;
+pub const EQ_OPENED: u32 = u32::MAX - 10;
 /// A bell's slope where its top is flat: this and how steep its sides are,
 /// in dB an octave, of `EQ_FLAT_SLOPES`. It is as wide as the bell with its
 /// Q, half its gain at the same two pitches, and level between them. It is
@@ -629,9 +636,8 @@ impl EqBand {
         Self { slope, ..self }
     }
 
-    /// The band as an old circuit has it, where it is a shelf, or a bell and
-    /// the passive one's or a console's, or a low cut and the first console's, `shelf_q` being
-    /// the width `with` takes: a setting of its own, and it goes after all
+    /// The band as an old circuit has it, where that has one of its shape
+    /// (`EqCurve::has`), `shelf_q` being the width `with` takes: a setting of its own, and it goes after all
     /// the rest, since a circuit says its own slope.
     pub fn curved(self, curve: EqCurve, shelf_q: f32) -> Self {
         let slope = match curve {
@@ -642,10 +648,18 @@ impl EqBand {
             EqCurve::Steady => EQ_STEADY,
             EqCurve::Broad => EQ_BROAD,
             EqCurve::Sliding => EQ_SLIDING,
+            EqCurve::Lifting => EQ_LIFTING,
+            EqCurve::Opened => EQ_OPENED,
         };
-        let sets_its_width = matches!(curve, EqCurve::Passive | EqCurve::Steady | EqCurve::Broad);
-        if self.shape == Shape::Bell && sets_its_width {
+        if !curve.has(self.shape) {
+            return self;
+        }
+        if self.shape == Shape::Bell && curve.sets_its_width() {
             return Self { slope, ..self };
+        }
+        if self.shape == Shape::Bell && curve == EqCurve::Lifting {
+            let q = lifting::narrow(self.gain_db as f64) as f32;
+            return Self { slope, q, ..self };
         }
         if self.shape == Shape::Bell && curve == EqCurve::Console {
             let q = old::console_q(self.hz as f64, self.gain_db as f64) as f32;
@@ -655,9 +669,6 @@ impl EqBand {
         if self.shape == Shape::LowCut && curve == EqCurve::Console {
             let q = EQ_Q_FLAT;
             return Self { slope, q, ..self };
-        }
-        if !matches!(self.shape, Shape::LowShelf | Shape::HighShelf) {
-            return self;
         }
         Self {
             slope,
@@ -674,16 +685,21 @@ impl EqBand {
 
     // Which circuit's it is.
     fn curve(&self) -> EqCurve {
-        match (self.shape, self.slope) {
-            (Shape::Bell | Shape::LowShelf | Shape::HighShelf, EQ_PASSIVE) => EqCurve::Passive,
-            (Shape::LowShelf | Shape::HighShelf, EQ_FEEDBACK) => EqCurve::Feedback,
-            (Shape::Bell | Shape::LowShelf | Shape::HighShelf | Shape::LowCut, EQ_CONSOLE) => {
-                EqCurve::Console
-            }
-            (Shape::Bell | Shape::LowShelf | Shape::HighShelf, EQ_STEADY) => EqCurve::Steady,
-            (Shape::Bell | Shape::LowShelf | Shape::HighShelf, EQ_BROAD) => EqCurve::Broad,
-            (Shape::LowShelf | Shape::HighShelf, EQ_SLIDING) => EqCurve::Sliding,
+        let curve = match self.slope {
+            EQ_PASSIVE => EqCurve::Passive,
+            EQ_FEEDBACK => EqCurve::Feedback,
+            EQ_CONSOLE => EqCurve::Console,
+            EQ_STEADY => EqCurve::Steady,
+            EQ_BROAD => EqCurve::Broad,
+            EQ_SLIDING => EqCurve::Sliding,
+            EQ_LIFTING => EqCurve::Lifting,
+            EQ_OPENED => EqCurve::Opened,
             _ => EqCurve::Clean,
+        };
+        if curve.has(self.shape) {
+            curve
+        } else {
+            EqCurve::Clean
         }
     }
 
@@ -697,6 +713,8 @@ impl EqBand {
             (Shape::Bell, curve @ (EqCurve::Steady | EqCurve::Broad)) => {
                 desk::narrow(curve, q, gain_db)
             }
+            (Shape::Bell, EqCurve::Lifting) => lifting::narrow(gain_db),
+            (Shape::Bell, EqCurve::Opened) => opened::narrow(q, gain_db),
             _ => q,
         }
     }
@@ -4505,7 +4523,7 @@ mod tests {
         // The same bands and the same figures as the page's own test
         // of its curve (kit/ui/test.js): what is drawn is what the
         // filters are fitted to.
-        let cases: [(Shape, f32, f32, f32, u32, f32, f32); 91] = [
+        let cases: [(Shape, f32, f32, f32, u32, f32, f32); 105] = [
             (Shape::Bell, 2400.0, 6.0, 1.2, 12, 2400.0, 6.0),
             (Shape::Bell, 2400.0, 6.0, 1.2, 12, 1200.0, 1.4593),
             (Shape::Bell, 220.0, -4.0, 1.4, 12, 300.0, -2.2446),
@@ -4894,6 +4912,68 @@ mod tests {
                 300.0,
                 -3.6405,
             ),
+            (
+                Shape::HighShelf,
+                20000.0,
+                9.0,
+                0.71,
+                EQ_LIFTING,
+                5000.0,
+                2.2271,
+            ),
+            (
+                Shape::HighShelf,
+                2500.0,
+                17.0,
+                0.71,
+                EQ_LIFTING,
+                900.0,
+                9.9587,
+            ),
+            (
+                Shape::HighShelf,
+                10000.0,
+                -8.0,
+                0.71,
+                EQ_LIFTING,
+                6000.0,
+                -3.7675,
+            ),
+            (Shape::HighShelf, 40.0, 28.0, 0.71, EQ_LIFTING, 30.0, 24.91),
+            (Shape::Bell, 160.0, 9.0, 1.0, EQ_LIFTING, 500.0, 5.3189),
+            (Shape::Bell, 1000.0, -14.0, 1.0, EQ_LIFTING, 700.0, -8.2871),
+            (Shape::LowShelf, 40.0, 12.0, 0.71, EQ_OPENED, 15.0, 11.9999),
+            (Shape::LowShelf, 300.0, 6.0, 0.71, EQ_OPENED, 900.0, 1.3689),
+            (
+                Shape::LowShelf,
+                2000.0,
+                -20.0,
+                0.71,
+                EQ_OPENED,
+                6000.0,
+                -11.2223,
+            ),
+            (
+                Shape::HighShelf,
+                8000.0,
+                12.0,
+                0.71,
+                EQ_OPENED,
+                20000.0,
+                11.7387,
+            ),
+            (
+                Shape::HighShelf,
+                900.0,
+                -5.0,
+                0.71,
+                EQ_OPENED,
+                500.0,
+                -2.5339,
+            ),
+            (Shape::HighShelf, 60.0, 26.0, 0.71, EQ_OPENED, 40.0, 22.5393),
+            (Shape::Bell, 1000.0, 9.0, 2.5, EQ_OPENED, 1500.0, 3.6176),
+            (Shape::Bell, 300.0, -12.0, 0.8, EQ_OPENED, 500.0, -9.8192),
         ];
         for (shape, hz, gain_db, q, slope, at, db) in cases {
             let band = EqBand {

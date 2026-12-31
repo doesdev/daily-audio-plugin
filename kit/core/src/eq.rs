@@ -761,10 +761,11 @@ macro_rules! stands_names {
             (concat!($set, $n, "_finds"), concat!($said, $n, " finds its threshold")),
             (concat!($set, $n, "_unit"), concat!($said, $n, " other unit")),
             (concat!($set, $n, "_sudden"), concat!($said, $n, " only hits")),
+            (concat!($set, $n, "_further"), concat!($said, $n, " further unit")),
         ]),*]
     };
 }
-static STANDS: [[[(&str, &str); 11]; EQ_BANDS]; 3] = [
+static STANDS: [[[(&str, &str); 12]; EQ_BANDS]; 3] = [
     stands_names!(
         "eq",
         "Band ",
@@ -994,7 +995,7 @@ pub const fn eq_curves<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] 
 
 /// Which other unit's curve band `n` (from 1) has in place of the one
 /// `eq_curve` says: none, or one of `EQ_UNITS`. The two together are for
-/// `kit_dsp::EqCurve::chosen`. It is a setting of its own because `EQ_CURVES`
+/// `kit_dsp::EqCurve::chosen`, with `eq_further`. It is a setting of its own because `EQ_CURVES`
 /// has shipped, and one more at its foot would make every song's Passive a
 /// Feedback. The page has one pill for the two. And since it will ship as
 /// well, whatever is to be in it is in it before it does.
@@ -1043,6 +1044,45 @@ pub const fn eq_units<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
     let mut i = 0;
     while i < N {
         out[i] = eq_unit(set, first_id + i as u32, i + 1);
+        i += 1;
+    }
+    out
+}
+
+/// What `eq_further` chooses between, after `EQ_UNITS` in the order
+/// `kit_dsp::EqCurve` has them. The rest are for units to come: a list that
+/// has shipped cannot grow, so this one has room in it. A place kept is the
+/// first one's until then, and the page offers none of them.
+pub const EQ_FURTHER: [&str; 8] = [
+    "As its unit",
+    "Lifting",
+    "Opened",
+    "Kept for later 1",
+    "Kept for later 2",
+    "Kept for later 3",
+    "Kept for later 4",
+    "Kept for later 5",
+];
+
+/// Which further unit's curve band `n` (from 1) has in place of what
+/// `eq_curve` and `eq_unit` say: none, or one of `EQ_FURTHER`. The page has
+/// one pill for the three.
+pub const fn eq_further(set: EqSet, id: u32, n: usize) -> Param {
+    let (key, title) = STANDS[of_a_plugin(set)][n - 1][11];
+    list(id, key, title, group(set), &EQ_FURTHER, 0)
+        .part(band_of(set, n))
+        .short("Further unit")
+        .about("A further old unit's curve, in place of those Curve and Unit say. Lifting, for a high shelf or a bell: one whose top only lifts, never steep, more of it reaching further down, with a bell three octaves wide. Opened, for a shelf or a bell: the first to have a pitch, a width and a gain for every band. Its bells are as wide at any gain, and its shelves are bells opened out on one side, never steep and reaching further the more they are turned")
+}
+
+/// One such setting for each of the first `N` bands, ids counting up from
+/// `first_id`.
+pub const fn eq_furthers<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N <= EQ_BANDS);
+    let mut out = [eq_further(set, first_id, 1); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_further(set, first_id + i as u32, i + 1);
         i += 1;
     }
     out
@@ -1553,7 +1593,7 @@ mod tests {
         {
             assert_eq!(EqCurve::of(k as f32), curve);
             assert_eq!(EQ_CURVES[k], format!("{curve:?}"));
-            assert_eq!(EqCurve::chosen(k as f32, 0.0), curve);
+            assert_eq!(EqCurve::chosen(k as f32, 0.0, 0.0), curve);
         }
         // And which other unit's, in its place, which is none's.
         let four: [Param; 4] = eq_hits(EqSet::Main, 1289);
@@ -1566,8 +1606,21 @@ mod tests {
         assert!(four.iter().all(|p| p.default == 0.0));
         let units = [EqCurve::Steady, EqCurve::Broad, EqCurve::Sliding];
         for (k, curve) in units.into_iter().enumerate() {
-            assert_eq!(EqCurve::chosen(1.0, k as f32 + 1.0), curve);
+            assert_eq!(EqCurve::chosen(1.0, k as f32 + 1.0, 0.0), curve);
             assert_eq!(EQ_UNITS[k + 1], format!("{curve:?}"));
+        }
+        // And which further one's, in place of both. A place kept for a
+        // later one is none of them.
+        let four: [Param; 4] = eq_furthers(EqSet::Main, 1337);
+        assert_eq!((four[3].key, four[3].id), ("eq4_further", 1340));
+        assert_eq!(four[1].title, "Band 2 further unit");
+        assert!(four.iter().all(|p| p.default == 0.0));
+        for (k, name) in EQ_FURTHER.iter().enumerate().skip(1) {
+            let curve = EqCurve::chosen(1.0, 2.0, k as f32);
+            match name.starts_with("Kept") {
+                true => assert_eq!(curve, EqCurve::Broad),
+                false => assert_eq!(*name, format!("{curve:?}")),
+            }
         }
         assert!(four.iter().all(|p| p.default == 0.0));
         // And how much gentler than 6 one is, which none is.
