@@ -10,8 +10,8 @@ use kit_dsp::{EQ_ANALOG_WAIT, Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
     AHEAD, AUTO_GAIN, BALANCE, BANDS, CURVE, EAR, FINDS, FLAT, GENTLE, INVERT, KitEq, LEAN, LENGTH,
     LINEAR, LINEAR_FROM, LISTEN, LONGEST, MATCH, MID, MID_IN, MIXED_LENGTH, MORE, MOVED, NARROWS,
-    PAN, PHASE, PLAYED, RENDER, RENDER_LENGTH, RESOLUTION, SCALE, SIDE, SIDE_IN, SPREAD, STANDS,
-    STANDS_KEY, STEEP, SUDDEN, UNIT,
+    OUTPUT, PAN, PHASE, PLAYED, RENDER, RENDER_LENGTH, RESOLUTION, SCALE, SIDE, SIDE_IN, SPREAD,
+    STANDS, STANDS_KEY, STEEP, SUDDEN, UNIT,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -143,6 +143,53 @@ fn sides(runner: &mut Runner<KitEq>, left: &[f32], right: &[f32]) -> (Vec<f32>, 
     let mut out = runner.render(&[left.to_vec(), right.to_vec()], left.len(), 256);
     let right = out.remove(1);
     (out.remove(0), right)
+}
+
+#[test]
+fn a_band_is_heard_as_it_came_in_when_the_editor_asks_whatever_is_done_to_it() {
+    let tone = signals::sine(RATE, 2.0, 1000.0, 0.1);
+    let level = |out: &[f32]| rms(&out[48_000..]);
+    let bell = band(0, &[(EQ_HZ, 1000.0), (EQ_GAIN, -18.0), (EQ_Q, 2.0)]);
+    for (name, n, settings) in [("a bell", 1, bell), ("what stands out", 2, stood())] {
+        let mut runner = with(&settings);
+        let scope = Arc::new(Scope::default());
+        runner.watch(scope.clone());
+        scope.hear(1 << 8 | n);
+        let after = db(level(&both(&mut runner, &tone)) / rms(&tone));
+        scope.hear(kit::HEARS_IN | 1 << 8 | n);
+        let before = db(level(&both(&mut runner, &tone)) / rms(&tone));
+        println!("Kit EQ, {name}: {before:.2} dB as it came, {after:.2} after");
+        assert!(before.abs() < 0.2, "{name}: {before}");
+        assert!(after < -6.0, "{name}: {after}");
+        // And as loud as is asked.
+        scope.hear(kit::hears_db(12.0) | kit::HEARS_IN | 1 << 8 | n);
+        let louder = db(level(&both(&mut runner, &tone)) / rms(&tone));
+        assert!((louder - before - 12.0).abs() < 0.1, "{name}: {louder}");
+    }
+}
+
+#[test]
+fn it_says_how_loud_it_came_in_and_goes_out_for_output_to_be_set_by() {
+    let mut settings = band(0, &[(EQ_HZ, 1000.0), (EQ_GAIN, 6.0), (EQ_Q, 1.0)]);
+    // On top of the bands, so it is no part of what they did.
+    settings.push((OUTPUT, 3.0));
+    let mut runner = with(&settings);
+    let scope = Arc::new(Scope::default());
+    runner.watch(scope.clone());
+    assert_eq!(scope.matches(), None);
+    let tone = signals::sine(RATE, 2.0, 1000.0, 0.1);
+    both(&mut runner, &tone);
+    let [came, goes] = scope.matches().expect("both are heard");
+    assert!((goes - came - 6.0).abs() < 0.1, "{came} {goes}");
+    // One band alone says nothing of the whole, nor does silence.
+    scope.hear(1 << 8 | 1);
+    both(&mut runner, &tone);
+    assert_eq!(scope.matches(), None);
+    scope.hear(0);
+    both(&mut runner, &tone);
+    assert!(scope.matches().is_some());
+    both(&mut runner, &vec![0.0; 48_000]);
+    assert_eq!(scope.matches(), None);
 }
 
 #[test]

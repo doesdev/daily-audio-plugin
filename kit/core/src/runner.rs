@@ -6,6 +6,7 @@
 use crate::eq::{KEY_BAND_SETTINGS, KEY_BANDS, KEY_SIDE_AT, KEY_WALL_AT};
 use crate::keep::{Keep, Made};
 use crate::level;
+use crate::loud::{Loud, asked_db};
 use crate::plugin::key_rows;
 use crate::send::{self, Post};
 use crate::side::Back;
@@ -306,6 +307,12 @@ impl Block<'_> {
         self.hearing & HEARS_EAR != 0
     }
 
+    /// Whether it is the sound as it came in, before any band, for
+    /// `kit_dsp::Eq::hear_in`.
+    pub fn hearing_in(&self) -> bool {
+        self.hearing & HEARS_IN != 0
+    }
+
     /// The bands the person has put in front of what the plugin
     /// follows, for `kit_dsp::Follow::shape`, and the one of them their
     /// editor wants heard alone. They are the kit's own settings, there
@@ -395,6 +402,15 @@ impl Block<'_> {
     pub fn found_level(&self, db: Option<f32>) {
         if let Some(scope) = self.scope {
             scope.found_level(db);
+        }
+    }
+
+    /// How loud what came in and what goes out are, as `kit_dsp::Match` has
+    /// them (`Match::powers`), for an editor to set a level by once.
+    /// Nothing while nobody looks, and in a render.
+    pub fn matched(&self, powers: Option<[f32; 2]>) {
+        if let Some(scope) = self.scope {
+            scope.matched(powers);
         }
     }
 
@@ -577,6 +593,8 @@ pub struct Runner<P: Plugin> {
     /// Takes the sound that came in from what goes out, for only what
     /// the plugin changes to be heard.
     less: Less,
+    /// Turns what an editor hears alone up or down.
+    loud: Loud,
 }
 
 /// What stands for the bands of the Mix in what an editor asks to hear
@@ -594,6 +612,9 @@ pub const HEARS_CHANGE: u32 = 0x1_0000;
 /// Put with an equaliser's, what the band goes by as it follows the level is
 /// wanted.
 pub const HEARS_EAR: u32 = 0x2_0000;
+/// Put with an equaliser's, the sound as it came in is wanted there, before
+/// any band has changed it.
+pub const HEARS_IN: u32 = 0x4_0000;
 
 /// What a host's sound comes in: singles or doubles. A format's
 /// wrapper is written once for both and this picks the runner's way.
@@ -747,6 +768,7 @@ impl<P: Plugin> Runner<P> {
             bands: P::PARAMS.iter().position(|p| p.key == BANDS),
             alone: Alone::new(rate, P::INFO.audio_out as usize),
             less: Less::new(rate),
+            loud: Loud::new(rate),
         }
         .lagged()
     }
@@ -1335,6 +1357,7 @@ impl<P: Plugin> Runner<P> {
         self.leave_the_change(n);
         let part = self.hears_part();
         self.alone.process(part, &mut self.outs, n);
+        self.turn_what_is_heard(n);
         let holds = self.holds() as u64;
         let from = until - n as u64;
         for e in &self.sent {
@@ -1373,6 +1396,16 @@ impl<P: Plugin> Runner<P> {
             own.then_some(Wants::AsItIs).or(scope.looks.differs())
         });
         self.less.take(n, wants, &self.ins, &mut self.outs);
+    }
+
+    /// Turns the one thing an editor is listening to up or down by as much
+    /// as it asks, which is nothing for the whole sound.
+    fn turn_what_is_heard(&mut self, n: usize) {
+        if self.rendering {
+            return self.loud.stop();
+        }
+        let hearing = self.scope.as_ref().map_or(0, |scope| scope.hearing());
+        self.loud.turn(n, asked_db(hearing), &mut self.outs);
     }
 
     /// The band of the Mix the editor wants heard alone, by its edges:
@@ -2365,6 +2398,30 @@ mod tests {
         runner.set_rendering(false);
         scope.hear(0);
         assert_eq!(runner.render(&input, 4, 4)[0][0], 0.0);
+    }
+
+    #[test]
+    fn what_is_heard_alone_is_as_loud_as_the_editor_asks_and_a_render_is_not() {
+        let scope = Arc::new(Scope::default());
+        let mut runner = Runner::<Double>::new(48_000.0, 64);
+        runner.watch(scope.clone());
+        let given = [vec![0.05; 9600], vec![0.05; 9600]];
+        let last = |runner: &mut Runner<Double>| runner.render(&given, 9600, 64)[0][9599];
+        for (what, want) in [
+            (3 << 8 | 5, 0.1),
+            (crate::hears_db(12.0) | 3 << 8 | 5, 0.398),
+            (crate::hears_db(-12.0) | HEARS_IN | 3 << 8 | 5, 0.0251),
+            // The whole sound again is as it was, to the last bit.
+            (0, 0.1),
+        ] {
+            scope.hear(what);
+            let got = last(&mut runner);
+            assert!((got - want).abs() < 0.001, "{what:x}: {got}");
+        }
+        assert_eq!(last(&mut runner), 0.1);
+        scope.hear(crate::hears_db(12.0) | 3 << 8 | 5);
+        runner.set_rendering(true);
+        assert_eq!(last(&mut runner), 0.1);
     }
 
     // Gives back what it is given, and has a Mix set by band.

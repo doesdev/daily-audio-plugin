@@ -531,6 +531,7 @@ pub fn signal(
     parted: &[(&str, Vec<Vec<i32>>)],
     halves: &[Vec<Vec<i32>>],
     level: Option<(&str, usize, [Option<f32>; 2])>,
+    matched: Option<[f32; 2]>,
     beside: Vec<serde_json::Value>,
 ) -> String {
     let whole = |samples: &[f32]| -> Vec<i32> {
@@ -589,6 +590,10 @@ pub fn signal(
         if found.is_some() {
             told["level"]["found"] = json!(found);
         }
+    }
+    // Both in dB, for a level to be set by once.
+    if let Some(both) = matched {
+        told["matched"] = json!(both.map(|db| (db as f64 * 100.0).round() / 100.0));
     }
     if !beside.is_empty() {
         told["beside"] = beside.into();

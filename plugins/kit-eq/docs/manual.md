@@ -16,7 +16,9 @@ Double-click the glass where you want a band. At the very bottom it is a low cut
 
 Pitch runs along the bottom, from 20 Hz to 20 kHz, and dB up the side. The line is what every band does together. Where bands work on different parts of the sound there is a line for each part, with its name by it, and the part the chosen band works on is the bright one; where every part gets the same there is one. Behind it, as dim columns, is the sound coming out, and the dash across each column is how loud that pitch was coming in: a dash standing clear over its column is what was taken away, and one under the top is what was added, by the bands and by Output, Balance and Match. **Before the equaliser**, in Settings under Look, puts the dashes away. Each band is a dot; the chosen one is larger, with a ring, and its own shape is drawn dotted.
 
-A piano stands along the bottom, each key at its own pitch, with the key nearest the chosen band lit. The note is said too, over the number and in the pill while a dot is held: `D7 +37` is 37 cents over D7, and can be typed as it is said. **Piano**, in Settings under Look, puts the keys away. More there are for the sound behind the line. **Detail of the sound** is how narrow its columns are, and **Pace of the sound** how quickly they go to where it is; Slow is nearer to how loud each pitch is over a second or so than to each moment. **Slope of the sound** lifts each octave over the one under it by 3, 4.5 or 6 dB, turning about 1 kHz: most music falls about that much, and with 4.5 a balanced mix stands near level. **Depth of the sound** is how far down it is drawn: 60 dB for the loud of it alone, 120 for the tail of a reverb. **Lowest notes**, at Fine, tells bass notes apart that are one lump at Quick, 30 Hz from 35 for one, and takes a second longer to show them. All of these are for every editor, and change nothing you hear.
+A piano stands along the bottom, each key at its own pitch, with the key nearest the chosen band lit. The note is said too, over the number and in the pill while a dot is held: `D7 +37` is 37 cents over D7, and can be typed as it is said. Press a key and the chosen band goes to that note; keep hold and drag along, and it goes from note to note. A key with another band on it takes hold of that band instead, and a double-click puts a new band there. N on the keyboard takes the band to the note it is nearest, and so does **To the nearest note** on a dot's right-click; with several chosen, each goes to its own. **Piano**, in Settings under Look, puts the keys away. More there are for the sound behind the line. **Detail of the sound** is how narrow its columns are, and **Pace of the sound** how quickly they go to where it is; Slow is nearer to how loud each pitch is over a second or so than to each moment. **Slope of the sound** lifts each octave over the one under it by 3, 4.5 or 6 dB, turning about 1 kHz: most music falls about that much, and with 4.5 a balanced mix stands near level. **Depth of the sound** is how far down it is drawn: 60 dB for the loud of it alone, 120 for the tail of a reverb. **Lowest notes**, at Fine, tells bass notes apart that are one lump at Quick, 30 Hz from 35 for one, and takes a second longer to show them. All of these are for every editor, and change nothing you hear.
+
+![A band taken to the note of a key](images/keys.png)
 
 The upper number at the left, **+12** to begin with, is how far up and down the picture goes. Press it to have its lines at 3, 6, 12 or 24 dB: closer in, small moves are easy to see and to make. A band that is set, or can move, past what is shown opens the picture out by itself, so none is ever out of sight. It is for every editor and changes nothing you hear.
 
@@ -24,7 +26,9 @@ The upper number at the left, **+12** to begin with, is how far up and down the 
 
 **Freeze**, at the top of the picture, holds the sound there as it is, to look at and to set bands by. What you hear goes on, and the line still moves as you drag. Press it again to let it go.
 
-**Grab a peak** holds it too and rings the pitches that stand out, up to eight. Press a ring to put a narrow bell there and drag as you press to turn it up or down: one undo takes back both. With the keyboard, the arrows go from ring to ring and Enter takes one. Escape leaves it, and so does a press anywhere else.
+**Grab a peak** rings the pitches that stand out, up to eight. The columns only rise while it is on, so a note that comes and goes is found too: let it gather for a few bars. Press a ring to put a bell there, as wide as the peak is, and drag as you press to turn it up or down: one undo takes back both. Hold Ctrl as you press and it goes on to the next, for as many as you want; the pitch then stays on the peak while you drag. With the keyboard, the arrows go from ring to ring and Enter takes one, or with Ctrl takes it and goes on. Escape leaves it, and so does a press anywhere else.
+
+![Peaks ringed in the sound](images/peaks.png)
 
 **Draw** puts bands where you draw a curve. Press it, then draw the curve you want across the picture in one stroke: when you let go, the fewest bands that come to it are placed, all of them chosen so you can move them together, and one undo takes them away. Draw off the bottom at the left or the right and you get a cut there, as steep as you drew it. Where you draw nothing, nothing changes. If there are bands already, what you draw is what all of them together come to.
 
@@ -53,10 +57,11 @@ The picture works from the keyboard too, once it is clicked or tabbed to:
 | Keys | What they do |
 | --- | --- |
 | Left, Right | Move what is chosen down or up in pitch, with Shift for fine |
-| Up, Down | Turn it up or down, with Shift for fine |
+| Up, Down | Turn it up or down, with Shift for fine; while you listen to a band, how loud you hear it |
 | Ctrl with Left or Right | The band before or after |
 | Ctrl and Shift with Left or Right | That one as well |
 | Ctrl+A | Every band |
+| N | To the nearest note |
 | Enter | Off, or on again |
 | Delete | Take away |
 | Escape | Let several go |
@@ -114,7 +119,11 @@ The power button beside the part switches the chosen band off and keeps it: it s
 
 The headphones listen to the chosen band alone. What is heard is the sound round the band's pitch, as wide as the band, after every band has changed it, so what the other bands do there is heard too; a shelf or a cut is heard on the side of its pitch it works on, and a band on one part of the sound plays that part alone. The glass goes dark but for what is heard. Drag the dot across to sweep, choose another band to hear that one, and press the button again, or Escape, to stop. Listening is never saved and never in a render: a project cannot come back playing one band. Match stands aside while it lasts.
 
-A click on the headphones stays; hold them and it lasts as long as they are held. While it lasts the foot offers which is heard: the sound round the band, or what it changes, which is only what the band adds or takes away, with every other band still in it. A band that is off changes nothing, and is silence. In linear phase a band is not apart from the rest to be heard so, and only the sound round it is offered.
+A click on the headphones stays; hold them and it lasts as long as they are held. While it lasts the line over the picture offers which is heard. **After** is the sound there after every band has worked. **Before** is the same before any of them: what there is to work on, and for a cut what it is taking away. **Change** is only what the band adds or takes away, with every other band still in it; a band that is off changes nothing, and is silence. In linear phase a band is not apart from the rest to be heard so, and that one is not offered.
+
+A band heard alone is often quiet. The number beside those is how loud it is heard, up to 24 dB more or less: drag it up or down, or drag the band's dot, or keep hold of the headphones and drag. A sudden hit in what you turned up is held at full scale. The song is as it was once you stop.
+
+![A band as it came in, turned up, in the light theme](images/listening-in.png)
 
 ![Listening to what a band changes](images/listening-change.png)
 
@@ -283,7 +292,7 @@ Your host is told the latency; expect a short gap in the sound when it changes.
 
 **Auto gain** turns the sound by as much as the bands make it louder or quieter, and says how much that is. It is worked out from the bands as they are set, for a sound with as much at each pitch as music has on average, so it is there the moment you move a band and stays put while the song plays. Match, on the header, measures what is playing, and is nearer for that sound, most of all one that is mostly bass or mostly top, but moves with it. Both can be on: Match then does what is left.
 
-**Output** is the level after everything else. **Match**, the two bars on the header, holds how loud it goes out to how loud it came in, so a curve is judged by its tone and not by being louder. **Bypass** is the power button.
+**Output** is the level after everything else. **Match**, the two bars on the header, holds how loud it goes out to how loud it came in, so a curve is judged by its tone and not by being louder. **Match once**, the two bars with a point under them at the top of the column, does it a single time: it sets Output by the last ten seconds or so since you moved a band, and lets Match go, so nothing measures any more and the level stays put. With Match on, what you hear stays as it is. Play a second of the song first. **Bypass** is the power button.
 
 The output never goes past 18 dB over full scale: bands stacked to lift far beyond sense stop there.
 

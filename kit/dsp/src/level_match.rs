@@ -176,6 +176,14 @@ impl Match {
         self.gain
     }
 
+    /// How loud what came in and what would go out are just now, as mean
+    /// squares, or `None` where either is next to nothing or what comes in
+    /// has stopped: for a level to be set by once (`Block::matched`).
+    pub fn powers(&self) -> Option<[f32; 2]> {
+        let sounds = self.now > FLOOR && self.now > self.late * STOPPED;
+        (sounds && self.heard > FLOOR && self.made > FLOOR).then_some([self.heard, self.made])
+    }
+
     /// One frame: `heard` is what came in as `came` weighs it and `made`
     /// what would go out as `made` does, each summed over the channels.
     /// The gain to multiply what goes out by. It listens whether or
@@ -225,6 +233,19 @@ mod tests {
             let x = level * (i as f32 * 0.05).sin();
             matcher.next(x * x, x * x * ratio * ratio, on)
         })
+    }
+
+    #[test]
+    fn it_says_how_loud_the_two_are_while_there_is_sound() {
+        let mut matcher = Match::new(RATE);
+        assert_eq!(matcher.powers(), None);
+        settle(&mut matcher, 0.3, 2.0, 3.0, false);
+        let [came, goes] = matcher.powers().expect("both are heard");
+        assert!((goes / came - 4.0).abs() < 0.01, "{came} {goes}");
+        assert!((came - 0.045).abs() < 0.001, "{came}");
+        // Once it has stopped there is nothing to go by.
+        settle(&mut matcher, 0.0, 1.0, 1.0, false);
+        assert_eq!(matcher.powers(), None);
     }
 
     #[test]

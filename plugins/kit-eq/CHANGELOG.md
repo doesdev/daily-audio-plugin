@@ -1,5 +1,14 @@
 # Kit EQ: what changed
 
+## 0.26.0 (2026-12-31)
+
+- **The piano keys work.** Press one and the chosen band goes to that note; drag along them and it goes from note to note. Double-click a key for a new band there. N takes a band to the note it is nearest.
+- **Grab a peak** goes on gathering while it is on, so a note that comes and goes is found. The band it puts there is as wide as the peak. Hold Ctrl to take one peak after another.
+- The headphones can play a band **Before** any band changed it as well as **After**: what there is to work on, and for a cut what you are taking away.
+- What you listen to alone can be turned up or down by 24 dB: drag the band's dot up, or the number over the picture. It is as it was once you stop.
+- **Match once**, at the top of the column, sets Output so it goes out as loud as it came in, and then leaves it alone.
+- A band's pitch is kept to a tenth of a hertz, so low notes are in tune: E1 was 8 cents flat. A band low down in a project you have may move by up to half a hertz.
+
 ## 0.25.0 (2026-12-31)
 
 - **Match tone** can match the left and the right each by itself, as it does the middle and the sides. Choose which where **Mid and side** was; all of it is heard at once, so you can choose after.

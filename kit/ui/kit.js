@@ -2326,6 +2326,17 @@ export const eqKeys = () => {
     .filter(({ from, to }) => to > from)
 }
 
+// The key at a place on them, from 0 to 1 `across` and `down`, as its note's
+// number: a black one as far down as it goes, and the white one under it.
+const BLACK_DOWN = 0.62
+export const eqKeyAt = (keys, across, down) => {
+  const on = ({ from, to }) => across >= from && across < to
+  const black = down < BLACK_DOWN &&
+    keys.find((key) => key.black && on(key))
+  return (black || keys.find((key) => !key.black && on(key)))?.midi ?? null
+}
+const hzOf = (midi) => 440 * 2 ** ((midi - 69) / 12)
+
 // A pitch as the note nearest it and how many cents off that it is, as
 // it can be typed: "D7 +37".
 export const eqNote = (hz) => {
@@ -2335,11 +2346,38 @@ export const eqNote = (hz) => {
     .filter(Boolean).join(' ')
 }
 
+// The most of two readings of a sound at each pitch: what it has been while
+// it is watched.
+export const eqMost = (was, now) => {
+  if (was?.length !== now?.length) return now ?? was
+  const most = (a, b) => (a === null || b === null ? a ?? b : Math.max(a, b))
+  return now?.map((db, i) => most(db, was[i]))
+}
+
+// How wide a bell is that is half of `over` where the sound has come half of
+// that down from its peak in step `i`, either side: over a peak it leaves
+// what is round it as it was. No narrower or broader than is of use, as a
+// low note is read more broadly than it is.
+const PEAK_QS = [1, 12]
+const peakQ = (at, i, over, steps) => {
+  const half = at(i) - over / 2
+  const far = (way) => {
+    let n = 1
+    while (n < PEAK_ROUND && at(i + way * n) > half) n++
+    const [near, next] = [at(i + way * (n - 1)), at(i + way * n)]
+    return n - 1 + clamp((near - half) / Math.max(near - next, 1e-9))
+  }
+  const octaves = (far(1) + far(-1)) / steps * Math.log2(EQ_TO / EQ_FROM)
+  const by = 2 ** octaves
+  return clamp(Math.sqrt(by) / (by - 1), ...PEAK_QS)
+}
+
 // Where the sound stands clear of what is round it: the pitches of
 // `levels` (as `eqColumns` has them) that are over both beside them and
 // well over the middle of those within a few notes, lowest first and no
 // more than `most`, those that stand out furthest. A peak between two
-// steps is put between them, by how loud each side of it is.
+// steps is put between them, by how loud each side of it is. `q` is the
+// width of a bell that fits it.
 const PEAK_OVER = 6
 const PEAK_ROUND = 10
 const PEAK_LEAST = -78
@@ -2355,7 +2393,8 @@ export const eqPeaks = (levels, most = 8) => {
     const [left, right] = [at(i - 1), at(i + 1)]
     const bend = left - 2 * db + right
     const by = bend < 0 ? clamp((left - right) / (2 * bend), -0.5, 0.5) : 0
-    return [{ hz: eqHz((i + 0.5 + by) / all.length), db, over }]
+    const q = peakQ(at, i, over, all.length)
+    return [{ hz: eqHz((i + 0.5 + by) / all.length), db, over, q }]
   }).sort((a, b) => b.over - a.over).slice(0, most)
     .sort((a, b) => a.hz - b.hz)
 }
@@ -2909,6 +2948,7 @@ export const reduce = (state, msg) => {
         input: real(msg.input),
         output: real(msg.output),
         ...(msg.side ? { side: real(msg.side) } : {}),
+        ...(msg.matched ? { matched: msg.matched } : {}),
         // How alike the plugin measured the two sides to be, and how
         // many samples of sound have gone by, where the host says.
         ...(msg.alike === undefined ? {} : { alike: msg.alike }),
@@ -4358,6 +4398,8 @@ export const ICONS = {
   keeps: 'M3.5 11.5c2 0 2-2.500 3.500-2.500s1.500-4.500 3.500-4.500 1.500 3.500 6 3.500' +
     'M6.5 16v-2M10 16V9M13.500 16v-3.500',
   match: 'M5 8h10M5 12h10',
+  // The two of Match, and a point: it is done, and stays.
+  once: 'M5 6h10M5 10h10M10 14h.01',
   learn: 'M10 4.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M10 10l2.6-2.6',
   chosen: 'M5 10.5l3.2 3.2L15 7',
   blank: '',
@@ -4372,6 +4414,8 @@ export const ICONS = {
   full: 'M4.5 8v-3.5h3.5M12 4.5h3.5v3.5M15.5 12v3.5h-3.5M8 15.5h-3.5v-3.5',
   window: 'M8 4.5v3.5h-3.5M15.5 8h-3.5v-3.5M12 15.5v-3.5h3.5M4.5 12h3.5v3.5',
   copy: 'M7.5 7.5h8v8h-8zM4.5 12.5v-8h8',
+  // Three keys of a piano with the black ones between them.
+  keys: 'M4 5h12v10.500H4zM8 11v4.500M12 11v4.500M7 5h2v6H7zM11 5h2v6h-2z',
   paste: 'M6 4.5h8v11H6zM8 4.5v-1.5h4v1.5M8.5 9h3M8.5 12h3',
   // A knob: what is done to the whole of something.
   magnet: 'M4.5 4.5H8v5.4a2 2 0 0 0 4 0V4.5h3.5v5.4a5.5 5.5 0 0 1-11 0z' +
@@ -13042,10 +13086,18 @@ const roundButton = (name, label, onclick, text = '') => {
 // Asks for one band of an equaliser to be heard alone, or with no
 // band for the whole sound again. The plugin believes it for three
 // seconds, so the page says it again every second while it lasts.
-// `how` of 'change' is only what the band adds or takes away.
-const hearBand = (set, n, how = 'round') => post({
-  type: 'hear', set, band: n < 0 ? null : n + 1, ...(n < 0 ? {} : { how })
+// `how` of 'change' is only what the band adds or takes away, and of 'in' the
+// sound before any band changed it; `db` is how much louder than it is.
+const hearBand = (set, n, how = 'round', db = 0) => post({
+  type: 'hear',
+  set,
+  band: n < 0 ? null : n + 1,
+  ...(n < 0 ? {} : { how }),
+  ...(n < 0 || !db ? {} : { db })
 })
+// The most it is turned up or down, and how far the hand goes for one dB.
+const HEARS_DB = 24
+const HEARS_PX = 5
 
 const HEAR_HELP = 'Click and it stays; hold and it lasts as long as it ' +
   'is held. Press again, or Escape, to stop'
@@ -13094,7 +13146,6 @@ const PIANO_LEAST = 3
 const PIANO_ROOM = 140
 // How near a peak a press takes it, and how wide the band put there is.
 const PEAK_REACH = 24
-const PEAK_Q = 4
 const COLUMN_GAP = 2
 // The second of two parts of a line that is not this sound.
 const DOTS = [0.5, 4]
@@ -13704,26 +13755,41 @@ export const equaliser = (ui, opts = {}) => {
   const turnsTime = (hz) => hz <= (eqFrom(ui) / 2)
   const wholeOnly = () => linearNow() || (alone >= 0 && read(alone).stands)
   // Beside what a band goes by, that is what there is to hear.
-  const heardHow = () => (view === 'hears'
-    ? 'ear'
-    : (how === 'change' && !wholeOnly() ? 'change' : 'round'))
+  // What came in is offered where the plugin is an equaliser and no more:
+  // in one round something else it is not what that hears.
+  const hasIn = set === 'eq'
+  const heardHow = () => {
+    if (view === 'hears') return 'ear'
+    if (how === 'in') return hasIn ? 'in' : 'round'
+    return how === 'change' && !wholeOnly() ? 'change' : 'round'
+  }
+  // How loud it is heard, over what it is: gone with the listening.
+  let loud = 0
   let asks = 'round'
   const hear = (n, again = false) => {
     if (n === alone && !again) return
     alone = n
+    if (n < 0) loud = 0
     asks = heardHow()
     clearInterval(saying)
-    hearBand(set, sideOf(n), heardHow())
+    hearBand(set, sideOf(n), heardHow(), loud)
     if (n >= 0) {
       saying = setInterval(() =>
-        hearBand(set, sideOf(alone), heardHow()), 1000)
+        hearBand(set, sideOf(alone), heardHow(), loud), 1000)
       window.dispatchEvent(new CustomEvent('kit-hear', { detail: set }))
     }
     tell()
   }
+  const louder = (db) => {
+    const to = clamp(Math.round(db), -HEARS_DB, HEARS_DB)
+    if (alone < 0 || to === loud) return
+    loud = to
+    hear(alone, true)
+  }
   window.addEventListener('kit-hear', (event) => {
     if (event.detail === set || alone < 0) return
     alone = -1
+    loud = 0
     clearInterval(saying)
     tell()
   })
@@ -13984,6 +14050,12 @@ export const equaliser = (ui, opts = {}) => {
       those.map((n) => [n, { place: one }]))
   }
   // What can be done to the bands chosen, for their menu.
+  // Each of those chosen to the note it is nearest.
+  const toNotes = () => {
+    session.rest()
+    putAll(halves(members()).map((n) =>
+      [n, { hz: hzOf(Math.round(midiOf(read(n).hz))) }]))
+  }
   const deeds = () => {
     const [room, many] = [freeOnes().length, members().length > 1]
     const [left, right, mid, side] = [1, 2, 3, 4]
@@ -13996,6 +14068,7 @@ export const equaliser = (ui, opts = {}) => {
       ['Duplicate', 'plus', 'Ctrl D',
         room >= halves(members()).length && double],
       ['Invert', 'over', '', gains && turnOver],
+      ['To the nearest note', 'keys', 'N', toNotes],
       ['Split into left and right', 'split', '',
         splitting && (() => splitBands(left, right))],
       ['Split into mid and side', 'split', '',
@@ -14129,6 +14202,8 @@ export const equaliser = (ui, opts = {}) => {
   // which of them is pointed at.
   let still = null
   let grab = null
+  // The key of the piano the pointer is over, or null.
+  let overKey = null
   // The curve being drawn by hand, or null while none is asked for: what it
   // is at each pitch so far, and where the pointer was last, while it is
   // down.
@@ -14226,8 +14301,9 @@ export const equaliser = (ui, opts = {}) => {
       const was = columns[way]
       const kept = was.length === n && isSame
       // Held still they stand, and are measured again only when there
-      // are more or fewer of them.
-      if (!still || !kept) {
+      // are more or fewer of them; while a peak is looked for they are the
+      // most there has been, and grow.
+      if (!still || grab || !kept) {
         columns[way] = eqColumns(levels, n, view).map((level, i) =>
           eqGoes(prefs.pace, kept ? was[i] : undefined, level, since))
       }
@@ -14354,6 +14430,10 @@ export const equaliser = (ui, opts = {}) => {
         ? Math.round(midiOf(bands[picked].hz))
         : -1
       const lit = heldBand(pen.touched) === picked ? pen.accent : pen.ink
+      // Those of the other bands stand out less.
+      const held = new Set(tone?.open
+        ? []
+        : eqOrder(bands).map((n) => Math.round(midiOf(bands[n].hz))))
       const top = height - foot
       ctx.fillStyle = token('--glass')
       ctx.fillRect(0, top - 1, width, foot + 1)
@@ -14362,17 +14442,35 @@ export const equaliser = (ui, opts = {}) => {
       }))
       keys.filter(({ black }) => !black).forEach(({ midi, left, right }) => {
         ctx.fillStyle = midi === at ? lit : pen.soft
-        ctx.globalAlpha = midi === at ? 1 : 0.5
+        ctx.globalAlpha = midi === at || held.has(midi)
+          ? 1
+          : midi === overKey ? 0.8 : 0.5
         ctx.fillRect(left + 0.5, top, right - left - 1, foot)
       })
       ctx.globalAlpha = 1
       keys.filter(({ black }) => black).forEach(({ midi, left, right }) => {
         ctx.fillStyle = token('--glass')
-        ctx.fillRect(left - 0.5, top - 1, right - left + 1, foot * 0.62 + 1)
-        if (midi !== at) return
-        ctx.fillStyle = lit
-        ctx.fillRect(left + 0.5, top, right - left - 1, foot * 0.62 - 1)
+        ctx.fillRect(left - 0.5, top - 1, right - left + 1,
+          foot * BLACK_DOWN + 1)
+        if (midi !== at && !held.has(midi) && midi !== overKey) return
+        ctx.fillStyle = midi === at ? lit : pen.soft
+        ctx.fillRect(left + 0.5, top, right - left - 1, foot * BLACK_DOWN - 1)
       })
+      // The one under the pointer is named over it, since they are small.
+      const named = keys.find(({ midi }) => midi === overKey)
+      if (named) {
+        ctx.font = `500 11px ${font}`
+        const wide = ctx.measureText(named.name).width
+        const left = clamp((named.left + named.right - wide) / 2, 6,
+          width - wide - 6)
+        ctx.fillStyle = token('--glass')
+        ctx.beginPath()
+        ctx.roundRect(left - 6, top - 22, wide + 12, 18, 6)
+        ctx.fill()
+        ctx.fillStyle = pen.ink
+        ctx.fillText(named.name, left, top - 9)
+        drawn.push([left - 6, top - 22, left + wide + 6, top])
+      }
     }
 
     // The lines: nothing, and a step either side; three pitches.
@@ -14757,7 +14855,9 @@ export const equaliser = (ui, opts = {}) => {
           : heardHow() === 'ear'
             ? eqHearSays(eqEar(read(sideOf(picked)))) +
               (read(sideOf(picked)).keyed ? ' of the key' : '')
-            : eqHearSays(band))
+            : eqHearSays(band)) +
+        (heardHow() === 'in' ? ' as it came in' : '') +
+        (loud ? `  ${eqSaysDb(loud)}` : '')
       : (isHeld
           ? [eqSaysHz(band.hz), eqNote(band.hz),
               eqHasGain(band.shape) ? eqSaysDb(band.gain) : '', more]
@@ -14925,10 +15025,12 @@ export const equaliser = (ui, opts = {}) => {
     hold(on)
     tell()
   })
-  const grabber = wordly('Grab a peak', 'Marks where the sound stands out. ' +
-    'Press one of them to put a narrow band there, and drag as you press to ' +
-    'turn it up or down. From the keyboard, the arrows go from one to the ' +
-    'next and Enter takes it. Escape leaves it.', () => reach(!grab))
+  const grabber = wordly('Grab a peak', 'Marks where the sound stands out, ' +
+    'and goes on gathering for as long as it is on. Press a ring to put a ' +
+    'band there as wide as the peak, and drag as you press to turn it up or ' +
+    'down. With Ctrl it goes on to the next. From the keyboard, the arrows ' +
+    'go from one to the next and Enter takes it. Escape leaves it.',
+  () => reach(!grab))
   const drawer = wordly('Draw', 'Draw the curve you want straight onto the ' +
     'picture, in one stroke, and the bands that come to it are put there. ' +
     'Off the bottom at either end is a cut, as steep as you draw it. ' +
@@ -15045,6 +15147,40 @@ export const equaliser = (ui, opts = {}) => {
       role: 'group', 'aria-label': 'The sound in the picture'
     }, freezer, grabber, drawer, ...(tone ? [matcher] : []), besider, wordSaid,
     keyed)
+  // The peaks of what has been gathered so far but for those taken. The one
+  // in hand is the furthest out until somebody goes to another, and then
+  // stays that one, wherever it comes to in the row.
+  const PEAK_NEAR = 1 / 6
+  const isNear = (a, b) => Math.abs(Math.log2(a / b)) < PEAK_NEAR
+  const findPeaks = () => {
+    const was = grab.chosen ? grab.peaks[grab.at]?.hz : null
+    grab.peaks = eqPeaks(still.sound?.after)
+      .filter(({ hz }) => !grab.taken.some((one) => isNear(hz, one)))
+    const same = was ? grab.peaks.findIndex(({ hz }) => isNear(hz, was)) : -1
+    const most = Math.max(...grab.peaks.map(({ over }) => over))
+    grab.at = same >= 0
+      ? same
+      : grab.peaks.findIndex(({ over }) => over === most)
+  }
+  // As long as one is looked for the sound is the most it has been at each
+  // pitch, so that a note that comes and goes is found too.
+  store.on((state, prev) => {
+    if (!grab || state.signal === prev.signal) return
+    const [was, now] = [still.sound, soundOf(state.signal)]
+    if (!now?.after) return
+    const two = (field) => (was?.[field] && now[field]
+      ? { [field]: now[field].map((one, i) => eqMost(was[field][i], one)) }
+      : {})
+    still.sound = {
+      ...now,
+      before: eqMost(was?.before, now.before),
+      after: eqMost(was?.after, now.after),
+      ...two('parts'),
+      ...two('partsIn')
+    }
+    // What is in hand stays there till it is let go of.
+    if (!drag?.made) findPeaks()
+  })
   // While a peak is looked for the sound stands still under the hand,
   // and goes on after if it did before.
   const reach = (on) => {
@@ -15054,10 +15190,9 @@ export const equaliser = (ui, opts = {}) => {
     if (on) {
       const was = Boolean(still)
       if (!was) hold(true)
-      const peaks = eqPeaks(still.sound?.after)
-      const most = Math.max(...peaks.map(({ over }) => over))
-      grab = { peaks, was, at: peaks.findIndex(({ over }) => over === most) }
-      if (peaks.length) pic.focus({ preventScroll: true })
+      grab = { peaks: [], was, at: -1, taken: [], chosen: false }
+      findPeaks()
+      if (grab.peaks.length) pic.focus({ preventScroll: true })
     } else {
       if (!grab.was) hold(false)
       grab = null
@@ -15195,28 +15330,90 @@ export const equaliser = (ui, opts = {}) => {
     }).sort(([a], [b]) => a - b)[0] ?? [Infinity, -1]
     return far <= PEAK_REACH ? i : -1
   }
+  const tookPeak = (hz, more) => {
+    if (!more) return reach(false)
+    grab.taken.push(hz)
+    grab.chosen = false
+    findPeaks()
+    tell()
+  }
   // Puts a band on a peak. It is one step with the drag that follows,
   // which starts at once: `drag.made` is how all of it was before.
-  const takePeak = (i, from = null) => {
+  // With `more` there are others to take after it.
+  const takePeak = (i, from = null, more = false) => {
     const n = eqFree(all())
     if (n < 0) return
-    const { hz } = grab.peaks[i]
+    const { hz, q } = grab.peaks[i]
     session.rest()
     const began = session.begun()
-    const fields = fresh(n, { shape: BELL, hz, gain: 0, q: PEAK_Q })
+    const fields = fresh(n, { shape: BELL, hz, gain: 0, q })
     const befores = Object.keys(fields).map((field) => at(n, field))
       .map(({ index, value }) => ({ index, before: value }))
     const batch = moveAll([[n, fields]])
     pick(n)
     if (!from) {
       session.record({ batch }, began)
-      reach(false)
+      tookPeak(hz, more)
       return
     }
-    drag = { n, ...from, clicked: null, going: null, made: { befores, began } }
+    drag = {
+      n,
+      ...from,
+      clicked: null,
+      going: null,
+      made: { befores, began, hz, more }
+    }
     takeUp()
     // What is touched stays under the hand until it is let go.
     grab.peaks = []
+  }
+  // The key of the piano the pointer is on, and the one a drag that began
+  // there has come to, which goes by pitch alone however far up it strays.
+  const keyUnder = (event) => {
+    const [[px, py], [width, height]] = where(event)
+    const foot = pianoTall(width, height)
+    if (!foot || tone?.open || stroke || py < height - foot) return null
+    return eqKeyAt(PIANO_KEYS, px / width, (py - height + foot) / foot)
+  }
+  const noteAcross = (px, width) =>
+    Math.round(midiOf(eqHz(clamp(px / width))))
+  const pointKey = (key) => {
+    overKey = key
+    pic.toggleAttribute('data-keys', key !== null)
+    tell()
+  }
+  pic.addEventListener('pointerleave', () => {
+    if (overKey !== null) pointKey(null)
+  })
+  // A press on a key takes the band that is on it, or else the one chosen,
+  // to that note, and it goes from note to note for as long as it is held.
+  // With no band at all it puts one there.
+  const TWICE_MS = 500
+  let struck = null
+  const strike = (event, midi) => {
+    const bands = all()
+    const on = eqOrder(bands)
+      .filter((n) => Math.round(midiOf(bands[n].hz)) === midi)
+    const n = on.includes(picked) ? picked : on[0] ?? picked
+    // The second press of two is the first one's.
+    const again = struck?.midi === midi &&
+      event.timeStamp - struck.at < TWICE_MS
+    if (!again) struck = { midi, at: event.timeStamp, on: on.length, went: false }
+    if (n < 0) {
+      struck.on = 1
+      add(hzOf(midi))
+      return
+    }
+    const [[px, py], [width, height]] = where(event)
+    pic.setPointerCapture(event.pointerId)
+    session.rest()
+    if (!members().includes(n)) pick(n)
+    drag = { n, px, py, width, height, clicked: null, going: null, keys: true }
+    takeUp()
+    const { hz } = drag.going
+    const was = at(n, 'hz').value
+    hz.move(normOf(at(n, 'hz').row, hzOf(midi)))
+    if (at(n, 'hz').value !== was) struck.went = true
   }
   pic.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || tone?.open) return
@@ -15232,11 +15429,14 @@ export const equaliser = (ui, opts = {}) => {
       if (i >= 0) {
         const [[px, py], [width, height]] = where(event)
         pic.setPointerCapture(event.pointerId)
-        takePeak(i, { px, py, width, height })
+        takePeak(i, { px, py, width, height },
+          event.ctrlKey || event.metaKey)
         return
       }
       reach(false)
     }
+    const key = keyUnder(event)
+    if (key !== null) return strike(event, key)
     const [[px, py], [width, height]] = where(event)
     if (onEar(event)) {
       const { hz } = read(sideOf(picked)).hears
@@ -15291,7 +15491,7 @@ export const equaliser = (ui, opts = {}) => {
       return
     }
     if (!members().includes(n)) pick(n)
-    const fields = alone >= 0 || !canSet() ||
+    const fields = drag.keys || alone >= 0 || !canSet() ||
       !members().some((one) => takes('gain', one))
       ? ['hz']
       : ['hz', 'gain']
@@ -15302,10 +15502,13 @@ export const equaliser = (ui, opts = {}) => {
     drag.going = Object.fromEntries(going)
     drag.band = read(n)
     drag.span = eqSpan(all())
+    // While it is listened to, up and down is how loud.
+    drag.loud = alone >= 0 && !drag.keys ? { from: loud, py: null } : null
     ui.touch(at(n, 'hz').row.key)
   }
   // How far a press goes before it is a drag, in pixels.
   const DRAGS = 3
+  const LOUD_AFTER = 12
   pic.addEventListener('pointermove', (event) => {
     if (stroke) {
       if (!stroke.last) return
@@ -15329,10 +15532,16 @@ export const equaliser = (ui, opts = {}) => {
     }
     if (!drag) {
       const i = grab ? peakUnder(event) : -1
-      if (i < 0 || i === grab.at) return
-      grab.at = i
-      tell()
+      if (i >= 0) grab.chosen = true
+      const key = grab ? null : keyUnder(event)
+      if (key === overKey && (i < 0 || i === grab.at)) return
+      if (i >= 0) grab.at = i
+      pointKey(key)
       return
+    }
+    if (drag.keys && !drag.moved) {
+      if (Math.abs(px - drag.px) <= DRAGS) return
+      drag.moved = true
     }
     if (!drag.going) {
       if (Math.hypot(px - drag.px, py - drag.py) <= DRAGS) return
@@ -15346,6 +15555,20 @@ export const equaliser = (ui, opts = {}) => {
       return
     }
     const [hz, gain] = [at(drag.n, 'hz'), at(drag.n, 'gain')]
+    if (drag.keys) {
+      drag.going.hz.move(normOf(hz.row, hzOf(noteAcross(px, width))))
+      return
+    }
+    // Only once it is clearly meant: a sweep is never quite level.
+    if (drag.loud) {
+      const off = py - drag.py
+      if (Math.abs(off) > LOUD_AFTER) {
+        drag.loud.py ??= drag.py + Math.sign(off) * LOUD_AFTER
+      }
+      if (drag.loud.py !== null) {
+        louder(drag.loud.from + (drag.loud.py - py) / HEARS_PX)
+      }
+    }
     // A picture that has opened out or closed in goes on from where it is.
     const span = eqSpan(all())
     if (drag.going.gain && span !== drag.span) {
@@ -15387,7 +15610,7 @@ export const equaliser = (ui, opts = {}) => {
             .map((move) => ({ ...move, after: values[move.index] }))
             .filter((move) => move.before !== move.after)
         }, made.began)
-        reach(false)
+        tookPeak(made.hz, made.more)
       }
     } else if (event.type === 'pointerup') clicked?.()
     ui.touch(null)
@@ -15398,6 +15621,16 @@ export const equaliser = (ui, opts = {}) => {
   // glass it adds a band there.
   pic.addEventListener('dblclick', (event) => {
     if (tone?.open) return
+    const key = keyUnder(event)
+    if (key !== null) {
+      // One more band on that key, and the one the first press took there
+      // back where it was.
+      if (struck?.midi !== key || struck.on) return
+      if (struck.went) session.undo()
+      struck = null
+      add(hzOf(key))
+      return
+    }
     const n = under(event)
     const [[px, py], [width, height]] = where(event)
     if (n >= 0) {
@@ -15455,8 +15688,9 @@ export const equaliser = (ui, opts = {}) => {
     const by = ARROWS[event.key]
     if (grab?.peaks.length && (by || event.key === 'Enter')) {
       event.preventDefault()
-      if (!by) return takePeak(grab.at)
+      if (!by) return takePeak(grab.at, null, mod)
       const { length } = grab.peaks
+      grab.chosen = true
       grab.at = (grab.at + by + length) % length
       return tell()
     }
@@ -15466,6 +15700,7 @@ export const equaliser = (ui, opts = {}) => {
       c: mod && copyBands,
       v: mod && pasteBands,
       d: mod && double,
+      n: !mod && picked >= 0 && toNotes,
       Enter: () => bypass(),
       Delete: () => remove(),
       Backspace: () => remove()
@@ -15477,6 +15712,7 @@ export const equaliser = (ui, opts = {}) => {
     if (mod) return step(by, event.shiftKey)
     if (picked < 0) return
     const handle = upright ? moveGain : moveHz
+    if (upright && alone >= 0) return louder(loud + by)
     if (upright && !members().some((n) => takes('gain', n))) return
     handle.press(nudged(handle.row, handle.value, by, isFine(event)))
   })
@@ -15575,8 +15811,9 @@ export const equaliser = (ui, opts = {}) => {
   clickOrHold(listener, () => alone === picked, (on) => {
     if (picked >= 0) hear(on ? picked : -1)
   })
-  // While listening, at the foot: which of the two is heard.
-  const wayButton = (name, title) => h('button.kit-option', {
+  // While listening: which of the three is heard, and how loud. On the
+  // picture's line of words, or at the foot where it has none.
+  const wayButton = (name, title) => h(words ? 'button' : 'button.kit-option', {
     type: 'button',
     onclick: () => {
       how = name
@@ -15584,16 +15821,65 @@ export const equaliser = (ui, opts = {}) => {
       else tell()
     }
   }, title)
-  const waysOf = { round: 'Round the band', change: 'What it changes' }
+  const waysOf = {
+    round: 'After',
+    ...(hasIn ? { in: 'Before' } : {}),
+    change: 'Change'
+  }
   const wayHelp = {
-    round: 'What sounds within the band, and nothing outside it.',
+    round: 'What sounds within the band after every band has changed it, ' +
+      'and nothing outside it.',
+    in: 'The same before any band has changed it: what there is to work on, ' +
+      'and for a cut what it takes away.',
     change: 'Only what the band adds or takes away.'
   }
   const wayButtons = Object.entries(waysOf).map(([name, title]) =>
     [name, helped(wayButton(name, title), title, wayHelp[name])])
-  const ways = h('span.kit-options.kit-eq-ways', {
+  const ways = h(words ? 'span.kit-eq-ways' : 'span.kit-options.kit-eq-ways', {
     role: 'group', 'aria-label': 'What is heard while listening'
   }, wayButtons.map(([, button]) => button))
+  // How loud: dragged up or down, with the arrows or the wheel.
+  const loudly = helped(h(words ? 'button.kit-eq-loud' : 'button.kit-option.kit-eq-loud', {
+    type: 'button',
+    role: 'slider',
+    'aria-label': 'How loud it is heard',
+    'aria-valuemin': -HEARS_DB,
+    'aria-valuemax': HEARS_DB
+  }), 'How loud it is heard', 'Drag up or down, or the band\'s dot. What is ' +
+    'heard alone is often quiet. It is never turned up past full scale, and ' +
+    'is as it was once you stop. Double-click for no louder than it is.')
+  const drags = (el, starts) => {
+    let from = null
+    el.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return
+      from = { y: event.clientY, loud, far: starts, held: false }
+    })
+    window.addEventListener('pointermove', (event) => {
+      if (!from || alone < 0) return
+      const up = from.y - event.clientY
+      if (Math.abs(up) < from.far) return
+      // Off the button by now, or soon: its release is still the button's.
+      if (!from.held) el.setPointerCapture(event.pointerId)
+      Object.assign(from, { far: 0, held: true })
+      louder(from.loud + up / HEARS_PX)
+    })
+    ;['pointerup', 'pointercancel'].forEach((name) =>
+      window.addEventListener(name, () => { from = null }))
+  }
+  if (words) besider.before(ways, loudly)
+  drags(loudly, 0)
+  drags(listener, LOUD_AFTER)
+  loudly.addEventListener('dblclick', () => louder(0))
+  loudly.addEventListener('keydown', (event) => {
+    const by = ARROWS[event.key]
+    if (!by) return
+    event.preventDefault()
+    louder(loud + by)
+  })
+  loudly.addEventListener('wheel', (event) => {
+    event.preventDefault()
+    louder(loud + notchOf(event))
+  }, { passive: false })
   const switcher = roundButton('power', 'This band is on', () => bypass(),
     'Off, the band keeps its place and its numbers and is not heard. ' +
     'Alt and a click on its dot is the same')
@@ -16029,7 +16315,7 @@ export const equaliser = (ui, opts = {}) => {
     })
     : null
   const comesTo = h('span.kit-eq-comes')
-  const foot = h('span.kit-eq-foot', {}, ways, footLevel, comesTo, walled,
+  const foot = h('span.kit-eq-foot', {}, ...(words ? [] : [ways, loudly]), footLevel, comesTo, walled,
     straightened, flattened, steepened, curves, follow)
   // The gain worked out from the bands, with how much it is.
   const gained = ui.p.auto_gain
@@ -16186,9 +16472,15 @@ export const equaliser = (ui, opts = {}) => {
     showShape()
     showGain()
     // Which way is heard shows while listening, where there are two.
-    ways.hidden = alone < 0 || wholeOnly() || view === 'hears'
-    wayButtons.forEach(([name, button]) =>
-      button.setAttribute('aria-pressed', String(name === how)))
+    ways.hidden = alone < 0 || view === 'hears' || (wholeOnly() && !hasIn)
+    wayButtons.forEach(([name, button]) => {
+      button.hidden = name === 'change' && wholeOnly()
+      button.setAttribute('aria-pressed', String(name === heardHow()))
+    })
+    loudly.hidden = alone < 0
+    loudly.textContent = loud ? eqSaysDb(loud) : '0 dB'
+    loudly.setAttribute('aria-valuenow', loud)
+    loudly.setAttribute('aria-valuetext', loudly.textContent)
     footLevel.hidden = view === 'band'
     // What stands out is done in frames that are linear already.
     const stands = Boolean(band?.stands)
@@ -16244,6 +16536,7 @@ export const equaliser = (ui, opts = {}) => {
     foot,
     phase: ui.p.eq_phase ? eqPhase(ui) : null,
     gain: gained,
+    once: set === 'eq' ? matchOnce(ui) : null,
     whole: set === 'eq' ? eqWhole(ui) : null,
     pick,
     picked: () => picked,
@@ -16252,6 +16545,63 @@ export const equaliser = (ui, opts = {}) => {
     grow,
     shrink: () => { if (grow) grown(false) }
   }
+}
+
+// Output set so that it goes out as loud as it came in, by what has been
+// heard since anything but the levels was last moved, up to ten seconds of
+// it; and Match let go, whose work that then is. With Match on what is heard
+// stays as it is. It needs a plugin that says how loud the two are
+// (`Block::matched`).
+const ONCE_MS = 10000
+const ONCE_LEAST_MS = 1000
+export const onceDb = (heard) => {
+  const powers = [0, 1].map((way) =>
+    heard.reduce((sum, { both }) => sum + 10 ** (both[way] / 10), 0))
+  return heard.length ? 10 * Math.log10(powers[0] / powers[1]) : 0
+}
+const matchOnce = (ui) => {
+  const { store, session } = ui
+  const [output, match] = [ui.p.output, ui.p.match]
+  if (!output || !match) return null
+  const levels = new Set(['output', 'match', 'listen', 'balance']
+    .map((key) => ui.p[key]?.index))
+  let heard = []
+  const isEnough = () => heard.length > 1 &&
+    heard.at(-1).at - heard[0].at >= ONCE_LEAST_MS
+  const button = roundButton('once', 'Match once', () => {
+    if (!isEnough()) return
+    const on = match.value > 0.5
+    const db = onceDb(heard) + (on ? output.plain : 0)
+    session.rest()
+    const moves = [
+      [output, normOf(output.row, clamp(db, output.row.lo, output.row.hi))],
+      [match, 0]
+    ].map(([handle, after]) => {
+      const before = handle.value
+      session.put(handle.index, after)
+      return { index: handle.index, before, after }
+    }).filter((move) => move.before !== move.after)
+    session.record({ batch: moves })
+  }, 'Sets Output so it goes out as loud as it came in, by the last few ' +
+    'seconds, and lets Match go. It stays put from then on. Play a moment ' +
+    'of the song first.')
+  button.classList.add('kit-eq-once')
+  const show = () => { button.disabled = !isEnough() }
+  store.on((state, prev) => {
+    if (state.values !== prev.values && heard.length) {
+      const moved = state.values.some((value, i) =>
+        value !== prev.values[i] && !levels.has(i))
+      if (moved) heard = []
+    }
+    if (state.signal !== prev.signal && state.signal?.matched) {
+      const at = performance.now()
+      heard = [...heard.filter((one) => at - one.at < ONCE_MS),
+        { at, both: state.signal.matched }]
+    }
+    show()
+  })
+  show()
+  return button
 }
 
 // The pitch from which bands are linear in linear phase, or nought where

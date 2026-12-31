@@ -377,12 +377,16 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                 let how = match how {
                     Some("change") => kit::HEARS_CHANGE,
                     Some("ear") if set <= 3 => kit::HEARS_EAR,
+                    // And of "in" the sound before any band changed it.
+                    Some("in") if set <= 3 => kit::HEARS_IN,
                     _ => 0,
                 };
                 // Of the whole sound, only what is changed.
                 let all = change && set == kit::HEARS_MIX && band == 0;
+                // And how loud it is to be, in dB.
+                let loud = msg.get("db").and_then(|db| db.as_f64()).unwrap_or(0.0);
                 scope.hear(if fits || all {
-                    how | set << 8 | band as u32
+                    kit::hears_db(loud as f32) | how | set << 8 | band as u32
                 } else {
                     0
                 });
@@ -652,6 +656,7 @@ pub fn signal(link: ScopeLink) -> Feed {
                 .into_iter()
                 .find_map(|set| Some((set.name(), scope.watches_level(set)?)))
                 .map(|(set, band)| (set, band, [scope.level_heard(), scope.level_found()])),
+            scope.matches(),
             others,
         ))
     })
@@ -1506,6 +1511,22 @@ mod tests {
     }
 
     #[test]
+    fn the_page_is_told_how_loud_it_came_in_and_goes_out_while_both_are_heard() {
+        let (link, scope) = linked();
+        scope.set_rate(48_000.0);
+        let feed = signal(link);
+        let said = || -> Value {
+            scope.push(0.1, 0.1, 0.0);
+            serde_json::from_str(&feed().expect("a message")).unwrap()
+        };
+        assert!(said().get("matched").is_none());
+        scope.matched(Some([0.01, 0.04]));
+        assert_eq!(said()["matched"], serde_json::json!([-20.0, -13.98]));
+        scope.matched(None);
+        assert!(said().get("matched").is_none());
+    }
+
+    #[test]
     fn the_page_is_told_two_low_notes_apart_when_it_asks_for_them_finely() {
         kit::send::alone();
         let own = std::sync::Arc::new(kit::Shared::new(&Spec::of::<Halves<false>>()));
@@ -1628,6 +1649,16 @@ mod tests {
         assert_eq!(scope.hearing(), 0x1_0000 | 1 << 8 | 2);
         assert!(hear(r#"{"type":"hear","set":"eq","band":2,"how":"ear"}"#));
         assert_eq!(scope.hearing(), kit::HEARS_EAR | 1 << 8 | 2);
+        assert!(hear(
+            r#"{"type":"hear","set":"eq","band":2,"how":"in","db":-7.2}"#
+        ));
+        let want = kit::hears_db(-7.0) | kit::HEARS_IN | 1 << 8 | 2;
+        assert_eq!(scope.hearing(), want);
+        assert!(hear(r#"{"type":"hear","set":"mix","band":2,"db":12}"#));
+        assert_eq!(
+            scope.hearing(),
+            kit::hears_db(12.0) | kit::HEARS_MIX << 8 | 2
+        );
         assert!(hear(r#"{"type":"hear","set":"mix","band":2,"how":"ear"}"#));
         assert_eq!(scope.hearing(), kit::HEARS_MIX << 8 | 2);
         assert!(hear(r#"{"type":"hear","set":"key","band":6}"#));
@@ -1649,6 +1680,7 @@ mod tests {
             r#"{"type":"hear","set":"mix","band":null}"#,
             r#"{"type":"hear","set":"key","band":7}"#,
             r#"{"type":"hear","set":"side","band":2}"#,
+            r#"{"type":"hear","set":"eq","band":null,"db":12}"#,
         ] {
             assert!(hear(r#"{"type":"hear","set":"pre","band":2}"#));
             assert!(hear(odd));

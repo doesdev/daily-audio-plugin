@@ -30,6 +30,7 @@ mod less;
 pub mod level;
 pub mod link;
 pub mod look;
+mod loud;
 pub mod made;
 pub mod others;
 mod param;
@@ -72,6 +73,7 @@ pub use kit_dsp::MOST_BANDS;
 pub use learn::{LEARNABLE, Learn, Map, PRESSES};
 pub use less::{Less, Wants};
 pub use link::{Links, Peer, Tied};
+pub use loud::{HEARS_DB, hears_db};
 pub use param::{
     BAND_SETTINGS, BANDS, BYPASS, FILTERS, HEARS, HELD_LIGHT, HELD_PRISTINE, HELD_WAYS, KEY_FROM,
     KEY_HEAR, KEY_OF, KEY_TO, Kind, MATCH, MIX, Param, Quality, Rate, SIDES_FROM, SIDES_MAKEUP,
@@ -90,8 +92,8 @@ pub use param::{
 pub use plugin::{Adopted, Asset, Carries, Category, Info, OPENS_AT, Plugin, Role, Spec, opens_at};
 pub use record::Record;
 pub use runner::{
-    Block, EVENTS, Event, Frames, HEARS_CHANGE, HEARS_EAR, HEARS_GUARD, HEARS_KEY, HEARS_MIX,
-    Runner, Sample, Scale, Transport, source,
+    Block, EVENTS, Event, Frames, HEARS_CHANGE, HEARS_EAR, HEARS_GUARD, HEARS_IN, HEARS_KEY,
+    HEARS_MIX, Runner, Sample, Scale, Transport, source,
 };
 pub use scope::{
     Around, LONG, Levels, MOST_LEANS, MOST_SAVED, MOST_STEPS, OnLater, Pair, SCOPE, Scope, Steps,

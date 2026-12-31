@@ -27,6 +27,10 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 - **Such a band is right at the top of hearing wherever its gain has moved to,** within a tenth of a dB, where one put high and moved far was over a dB out at 20 kHz.
 - **Linear phase can be longer in a render than while it plays:** `kit::eq_render_length` is the setting and `kit::eq_render_ms` the length a render at Best then has, the longer of the two. The page shows it in the phase panel, under what a render gets. A plugin that has it asks for it where `kit::takes_best` says so, in `prepare` and in `latency_key` alike.
 - **The equaliser is held to its field part by part:** nineteen entries in `kit/benchmarks.json` where there was one, each with its own leaders, gap and tests. One is past its leaders, sixteen meet them and two are under. `docs/benchmarks.md` says how large an entry should be.
+- **The keys under an equaliser are played:** a press takes the band to the note, a drag goes from note to note, a double-click adds one there, and N takes what is chosen to the nearest. Pitches are kept to a tenth of a hertz, so that a low note is in tune.
+- **Grab a peak gathers** the most at each pitch for as long as it is on, puts a bell as wide as the peak, and with Ctrl goes on to the next.
+- **What is listened to alone can be turned up or down** in every plugin that has a band to listen to (`Scope::hear`, `kit::hears_db`), never past full scale and never in a render. An equaliser by itself can play a band as the sound came in (`Block::hearing_in`, `Eq::hear_in`).
+- **Match once** (`matchOnce`, `Block::matched`, `Match::powers`): Output set by what Match has measured, and Match let go, in a plugin that says how loud the two are. Kit EQ has it.
 
 ## 2026-12-30
 

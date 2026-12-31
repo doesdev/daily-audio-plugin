@@ -357,7 +357,9 @@ pub const fn eq_band(set: EqSet, first_id: u32, n: usize, field: usize) -> Param
             .about("What the band does: lifts or cuts round a pitch, to one side of it, or takes a side away"),
         EQ_HZ => range(id, key, title, group, (10.0, 30_000.0, 1000.0), "Hz")
             .skew(4.0)
-            .step(1.0)
+            // Finer than it is said: a hertz is a third of a semitone at
+            // the foot of a piano.
+            .step(0.1)
             .decimals(0)
             .short("Frequency")
             .about("The pitch the band is at"),

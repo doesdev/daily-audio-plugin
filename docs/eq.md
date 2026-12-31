@@ -474,9 +474,11 @@ A band has two things beside being there or not. Bypassed, it keeps its place an
 
 Listening to a band alone is not a setting, on purpose. The editor asks for it (`Scope::hear`), a plugin reads it each block (`Block::hearing`) and hands it to `Eq::hear`. Nothing saved, no preset and no undo holds it; it stops three seconds after the editor last said it, so an editor shut while listening leaves nothing behind; and a render to a file never has it.
 
-What is heard was the owner's choice on 5 December: the sound after every band has changed it, through a window at the band's pitch and as wide as the band (a Q from 0.4 to 12), so what the other bands do round there is heard with it. Pro-Q 4 plays the sound before its bands. A shelf or a cut is heard on the side of its pitch it works on; a band on the left, the right, the middle or the sides plays that part alone. A band that is bypassed can still be listened to, which is how a place for it is found.
+What is heard was the owner's choice on 5 December: the sound after every band has changed it, through a window at the band's pitch and as wide as the band (a Q from 0.4 to 12), so what the other bands do round there is heard with it. Since 31 December the same can be heard before any band has changed it (`Eq::hear_in`), as Pro-Q 4 has it: for a cut that is what it takes away, and what is left to be heard after a deep one is next to nothing. The input is as late as the bands are, so going from one to the other makes no step. A shelf or a cut is heard on the side of its pitch it works on; a band on the left, the right, the middle or the sides plays that part alone. A band that is bypassed can still be listened to, which is how a place for it is found.
 
 The other thing to hear is only what a band adds or takes away (`Eq::hear_how`). Filters in a row can be taken in any order, so at the band listened to the sound gives way to what the band did to it, and every band after works on that: the whole sound less the sound without the band, at the cost of nothing. Two things follow. A band after it that follows the level hears that and not the whole sound, so it moves differently while this lasts. And in linear phase the bands that stay as set are one long filter with no band apart, so there it is the sound round the band that is heard.
+
+A narrow window on a quiet pitch is quiet, so the editor can ask for up to 24 dB more or less with it (`Scope::hear`, `kit::hears_db`). The runner turns it, last of all, in every plugin that has a band to listen to; it is eased, held at full scale, and never in a render.
 
 ## Doubles
 
@@ -563,6 +565,8 @@ It hears the band's own sound and not a key, and what is loud and not what is qu
 ## A gain worked out from the bands
 
 Match holds the level out to the level in by measuring both, so it is right for the sound that is playing, late by as long as it listens, and moves with the song. **Auto gain** (`kit::auto_gain`, `kit_dsp::EqMakeUp`) is the other way: how much louder a set of bands makes a sound that is as loud at each pitch as music is on average, worked out from their curves, and taken back at once. It is one number that changes only when a band does.
+
+**Match once** is between the two. `Match::powers` is the mean square of what came in and of what would go out before Output, both as the ear weighs them, and a plugin that hands it to `Block::matched` has it told to its page thirty times a second. The page keeps the last ten seconds, begins again when anything but a level moves, and a press puts the difference into Output and lets Match go. The two are summed as power over all of that time, so the loud of a passage counts for most, as it does to the ear. Match's own gain is no part of it. Kit EQ is the only plugin that hands it over so far: the button is one line in a plugin that has Match and Output, and the others are to be looked at for it.
 
 That average sound is as much in each third of an octave up to 100 Hz and 1.5 dB an octave less from there, weighed as loudness is measured (ITU-R BS.1770), in thirty thirds from 25 Hz to 20 kHz. Four fifths of its power is taken to be in what its two sides share, so a band on the sides counts for less than one on the middle. A band that follows the level counts as it is set and not as it has moved, since turning that back up would undo it. It is off while one band is listened to alone, and is never more than 30 dB either way.
 
@@ -698,14 +702,14 @@ Not asked for, and said in its gap all the same: surround, more than 24 bands, h
 
 ### The parts, each by itself
 
-On 31 December 2026 the one entry for all of it became nineteen, a part for each thing a person sets out to do, with its leaders looked up again that day at their makers' own pages. As a whole it was `meets`; in parts, one is past its leaders, sixteen meet them and two are under. What is missing in each is its gap in `kit/benchmarks.json`, and the last column is what would be done first about it.
+On 31 December 2026 the one entry for all of it became nineteen, a part for each thing a person sets out to do, with its leaders looked up again that day at their makers' own pages. As a whole it was `meets`; in parts, two are past their leaders, sixteen meet them and one is under. What is missing in each is its gap in `kit/benchmarks.json`, and the last column is what would be done first about it.
 
 | Part | What a person does | Verdict | Next |
 | --- | --- | --- | --- |
 | `eq-set-a-band` | Putting a band on an equaliser's picture and setting it there | meets | The band a press would make, drawn under the pointer; then the picture closer in at a pitch |
 | `eq-several-bands` | Working on several bands at once, and taking bands from one place to another | meets | The gains of those chosen scaled against each other while a key is held, then several listened to at once |
 | `eq-scale-all` | Turning all that an equaliser does up or down, at once | exceeds |  |
-| `eq-by-note` | Putting a band on a note | under | A press on a key puts the chosen band on it, or makes one there, and a drag along the keys goes by notes |
+| `eq-by-note` | Putting a band on a note | exceeds |  |
 | `eq-draw-a-curve` | Drawing the curve wanted by hand and having the bands made for it | meets | The bands offered shown as the stroke goes, then the two side by side with one set of curves, which needs Pro-Q 4 here |
 | `eq-shapes` | The shapes a band can have, and how steep each can be | meets | A cut that does a part of itself, which the handle for all of them could then turn too; then a bell with a sharp top |
 | `eq-true-to-analog` | A band that is the curve drawn, up to the top of hearing, with no delay and as it is moved | meets | Pro-Q 4 run beside it, which needs it installed; then a cut that is right further down its slope |
@@ -714,15 +718,15 @@ On 31 December 2026 the one entry for all of it became nineteen, a part for each
 | `eq-follows-level` | A band whose gain moves with how loud the sound is | meets | How long a level is averaged for, then what a band is held against at a pitch of its own, then one band both ways that takes one place |
 | `eq-stands-out` | Turning only what stands out within a band | meets | What is taken heard alone, then a threshold that goes by how far a pitch stands out and not how loud it is |
 | `eq-see-the-sound` | Seeing the sound behind the curve, going in and coming out | meets | Held still, the most at each pitch goes on building, which a peak taken from it would gain by too |
-| `eq-take-a-peak` | Finding what sticks out of the sound and putting a band on it | meets | The most at each pitch gathered while it is held, a width by how narrow the peak is, and Shift to go on to the next |
+| `eq-take-a-peak` | Finding what sticks out of the sound and putting a band on it | meets | Pro-Q 4 run beside it on the same sounds, for what each finds and how wide it makes it, which needs it installed; then a pitch by every ring where there is room |
 | `eq-beside-another` | Seeing where another track is in the way of this one | meets | What each pitch loses to the other by a published model of partial loudness, in the place of 9 dB |
 | `eq-match-tone` | Making one sound stand as another does | meets | Sounds kept by name, a curve for a balanced sound, and a stretch of pitches to match |
-| `eq-listen` | Hearing a band alone, to find where it should be | meets | Up and down for how loud while it is held, and what comes in as a third thing to hear |
-| `eq-auto-gain` | Taking back what the bands add, so a curve is not liked for being louder | meets | Match's answer put into Output by a press, and Match let go: right for this sound, and still from then on |
+| `eq-listen` | Hearing a band alone, to find where it should be | meets | What a band changes in linear phase, from a second long filter without it while it is listened to |
+| `eq-auto-gain` | Taking back what the bands add, so a curve is not liked for being louder | meets | The guesses set beside each other over a few songs and the same bands, Kirchhoff-EQ's first, which is here |
 | `eq-parts-of-the-sound` | Equalising one side, the middle or the sides by itself | meets | A band placed anywhere between left and right, or between middle and sides |
 | `eq-either-side` | An equaliser before and after what another effect does | meets | Auto gain for these two as the equaliser by itself has it |
 
-Looking them up again found what the one entry had not said: a band cannot be put on a note from the keyboard, nor stand anywhere between left and right, a held sound does not go on gathering its peaks, and gains dragged together are not scaled against each other. It also took a claim away: ZL Equalizer 2's gain scale goes under nothing as ours does, by its published source, so that is not past anybody.
+Looking them up again found what the one entry had not said: the piano's keys were only to look at, a peak was looked for in one held moment, a band could be heard only after every band and only as loud as it was, and what Match measured could not be kept. Those four were put right the same day. Still so: a band cannot stand anywhere between left and right, a sound held by Freeze does not go on gathering its peaks, and gains dragged together are not scaled against each other. It also took a claim away: ZL Equalizer 2's gain scale goes under nothing as ours does, by its published source, so that is not past anybody.
 
 ## The inductor
 

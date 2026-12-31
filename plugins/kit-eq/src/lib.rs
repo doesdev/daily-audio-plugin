@@ -406,6 +406,9 @@ pub struct KitEq {
     // What the bands add to how loud it is, worked out from them, and the
     // gain that takes it back as it is eased to.
     make_up: EqMakeUp,
+    // How far what stands out is left as it is, for what came in to be
+    // heard.
+    as_it_is: Smooth,
     auto: Smooth,
     // The kit's balance and solo of the two halves, after the bands.
     halves: MidSide,
@@ -467,6 +470,7 @@ impl Plugin for KitEq {
             output: Smooth::new(1.0, EASE_MS, rate),
             sides: std::array::from_fn(|_| Smooth::new(1.0, EASE_MS, rate)),
             make_up: EqMakeUp::default(),
+            as_it_is: Smooth::new(0.0, EASE_MS, rate),
             auto: Smooth::new(1.0, EASE_MS, rate),
             halves: MidSide::new(rate),
             came: vec![0.0; 1],
@@ -549,6 +553,7 @@ impl Plugin for KitEq {
         self.sides = sides.map(|by| Smooth::new(by, EASE_MS, self.rate));
         let rate = self.rate;
         self.matcher = Match::new(rate);
+        self.as_it_is = Smooth::new(0.0, EASE_MS, rate);
         self.halves = MidSide::new(rate);
         self.output = Smooth::new(
             db_to_gain(Self::PARAMS[OUTPUT].default as f32),
@@ -597,9 +602,15 @@ impl Plugin for KitEq {
         // for it is the sound round it.
         let after = |n: usize| self.stands.is_some() && block.value(STANDS + n) > 0.5;
         let change = block.hearing_change() && !alone.is_some_and(after);
-        match block.hearing_ear() {
-            true => self.eq.hear_ear(alone),
-            false => self.eq.hear_how(alone, change),
+        // What a band goes by, and what came in, are heard as they are:
+        // what stands out in them is left too.
+        let ear = block.hearing_ear();
+        let asked = alone.is_some() && (ear || block.hearing_in());
+        let asked = if asked { 1.0 } else { 0.0 };
+        match (block.hearing_in(), ear) {
+            (true, _) => self.eq.hear_in(alone),
+            (_, true) => self.eq.hear_ear(alone),
+            _ => self.eq.hear_how(alone, change),
         }
         let output = db_to_gain(block.value(OUTPUT));
         let matching = block.choice(MATCH) == 1 && alone.is_none();
@@ -642,7 +653,12 @@ impl Plugin for KitEq {
                         None => keys,
                     };
                     self.key_at = (self.key_at + 1) % self.keys.len().max(1);
-                    stands.next_keyed(left, right, l, r)
+                    let made = stands.next_keyed(left, right, l, r);
+                    let by = self.as_it_is.next(asked);
+                    (
+                        made.0 + by * (left - made.0),
+                        made.1 + by * (right - made.1),
+                    )
                 }
                 None => (left, right),
             };
@@ -692,6 +708,8 @@ impl Plugin for KitEq {
         for ch in 0..block.outputs() {
             loudest = loudest.max(peak(block.output(ch)));
         }
+        // For Output to be set by once: not while one band is heard alone.
+        block.matched(self.matcher.powers().filter(|_| alone.is_none()));
         block.meter(INPUT, to_fraction(heard));
         block.meter(LEVEL, to_fraction(loudest));
         if let Some(n) = block.levelled(EqSet::Main) {
