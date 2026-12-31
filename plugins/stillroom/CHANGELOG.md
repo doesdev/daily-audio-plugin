@@ -1,5 +1,9 @@
 # Stillroom: what changed
 
+## 0.12.0 (2026-12-31)
+
+- The equalisers before and after the room each have an **Auto gain**, beside their names while one is open. It takes back what the bands add, so cutting the lows from what goes in no longer makes the room quieter, and you hear the change as tone. It says how many dB that is, starts off, and never touches the dry sound.
+
 ## 0.11.0 (2026-12-31)
 
 - In the equalisers before and after the room, a band that follows the level is clean. Hold a low note or a chord down and nothing is added to it, where the gain used to wobble a little with the wave. It turns on average about as much at the same threshold, give or take half a dB.

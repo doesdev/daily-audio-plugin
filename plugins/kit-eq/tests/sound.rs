@@ -1205,13 +1205,29 @@ fn a_band_can_be_one_of_a_consoles() {
     near(&one(3.0, 80.0, 9.0), 60.0, -4.48);
     near(&one(3.0, 300.0, 9.0), 400.0, 0.26);
     near(&one(3.0, 300.0, 9.0), 4000.0, 0.0);
-    // The passive and the feedback one have no bell: it is as it was set.
+    // The feedback one has no bell: it is as it was set.
     let mut bell = one(0.0, 1000.0, 6.0);
     let last = bell.iter().position(|(at, _)| *at == CURVE).unwrap();
     bell[last].1 = 0.0;
     let clean = note_db(&bell, 1200.0);
-    bell[last].1 = 1.0;
+    bell[last].1 = 2.0;
     assert!((note_db(&bell, 1200.0) - clean).abs() < 0.001);
+}
+
+#[test]
+fn a_bell_can_be_one_of_an_old_passive_equalisers() {
+    // As the circuit worked out apart from the kit says: a lift broader than
+    // its Width asks, and a dip broader still.
+    for (hz, gain, q, at, want) in [
+        (5000.0, 6.0, 1.0, 8000.0, 3.738),
+        (500.0, 3.0, 1.2, 700.0, 1.251),
+        (700.0, -4.0, 0.9, 1000.0, -3.387),
+    ] {
+        let mut all = band(0, &[(EQ_HZ, hz), (EQ_GAIN, gain), (EQ_Q, q)]);
+        all.push((CURVE, 1.0));
+        let got = note_db(&all, at);
+        assert!((got - want).abs() < 0.1, "{got} dB at {at}, not {want}");
+    }
 }
 
 #[test]

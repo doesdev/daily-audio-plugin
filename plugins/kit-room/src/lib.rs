@@ -18,8 +18,8 @@ use kit::{
     Side, eq_moves, joined, list, meter, range, toggle,
 };
 use kit_dsp::{
-    BandMix, Bands, Decay, ECHOES_LONGEST_S, Eq, EqBand, LOWS_UNDER, MakeWay, Match, NEAREST,
-    Point, Reverb, Room, Shape, Smooth, Stands, Style, Way,
+    BandMix, Bands, Decay, ECHOES_LONGEST_S, Eq, EqAutoGain, EqBand, LOWS_UNDER, MakeWay, Match,
+    NEAREST, Point, Reverb, Room, Shape, Smooth, Stands, Style, Way,
 };
 use side::Rooms;
 
@@ -71,6 +71,9 @@ pub const POINTS: usize = 10;
 pub const BREADTH: usize = STANDS + POINTS;
 /// Whether two points may stand closer than a third of an octave.
 pub const CLOSE: usize = BREADTH + 3;
+/// Whether the level is made up for what the bands of each equaliser do, of
+/// the one before the room and then of the one after it.
+pub const AUTO_GAIN: usize = CLOSE + 1;
 
 /// Where the settings of one point are.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -298,7 +301,7 @@ const EQ_SETTINGS: usize = EQ_EACH * EQ_BAND_SETTINGS;
 // from 300, twenty a band.
 // And last, what a render gets, what playing gets and the predelay, each
 // after every setting that shipped before it, so none of theirs moves.
-static ALL: [Param; 24 + 2 * EQ_SETTINGS + 60] = joined(
+static ALL: [Param; 24 + 2 * EQ_SETTINGS + 62] = joined(
     joined::<24, { 2 * EQ_SETTINGS }, { 24 + 2 * EQ_SETTINGS }>(
         OWN,
         joined::<EQ_SETTINGS, EQ_SETTINGS, { 2 * EQ_SETTINGS }>(
@@ -404,6 +407,8 @@ static ALL: [Param; 24 + 2 * EQ_SETTINGS + 60] = joined(
         toggle(86, "close", "Close points", "Decay", true)
             .before(0.0)
             .about("Lets two points stand as close as a quarter tone. Off, they keep a third of an octave between them, as in a song made before there was this"),
+        kit::auto_gain_of(EqSet::Before, 87),
+        kit::auto_gain_of(EqSet::After, 88),
     ],
 );
 
@@ -443,6 +448,10 @@ pub struct KitRoom {
     // The bands as they stood when the plugin was last started, so
     // that they are there from the first sample and not eased to.
     start: [[EqBand; EQ_EACH]; 2],
+    // The level made up for what each one's bands do, and whether each was
+    // when the plugin was last started.
+    made_up: [EqAutoGain; 2],
+    makes_up: [bool; 2],
     // What the room was last set to: it is set again only when a
     // setting has moved.
     set: Option<Room>,
@@ -511,6 +520,8 @@ impl Plugin for KitRoom {
             before: Eq::new(rate),
             after: Eq::new(rate),
             start: [[EqBand::default(); EQ_EACH]; 2],
+            made_up: std::array::from_fn(|_| EqAutoGain::new(rate)),
+            makes_up: [false; 2],
             set: None,
             began: None,
             bands: Bands::new(rate, 0),
@@ -569,6 +580,7 @@ impl Plugin for KitRoom {
         self.tail_secs = longest + echoes + at(PREDELAY) * 0.001;
         self.began = Some(room);
         self.start = [PRE, POST].map(|first| bands(at, first));
+        self.makes_up = [0, 1].map(|k| at(AUTO_GAIN + k) > 0.5);
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
@@ -600,6 +612,15 @@ impl Plugin for KitRoom {
                 eq.set(n, band);
             }
             eq.settle();
+        }
+        for (k, start) in self.start.iter().enumerate() {
+            let mut gain = EqAutoGain::new(rate);
+            for (n, band) in start.iter().enumerate() {
+                gain.set(n, band);
+            }
+            gain.turn(self.makes_up[k]);
+            gain.settle();
+            self.made_up[k] = gain;
         }
         self.set = self.began;
         if let Some(room) = &self.set {
@@ -656,10 +677,18 @@ impl Plugin for KitRoom {
 
         // The equalisers are set once a block too: a band that has not
         // moved costs a comparison.
-        for (eq, first) in [(&mut self.before, PRE), (&mut self.after, POST)] {
+        let sets = [
+            (EqSet::Before, &mut self.before, PRE),
+            (EqSet::After, &mut self.after, POST),
+        ];
+        for (k, (set, eq, first)) in sets.into_iter().enumerate() {
             for (n, band) in bands(|i| block.value(i), first).iter().enumerate() {
                 eq.set(n, band);
+                self.made_up[k].set(n, band);
             }
+            // A band heard by itself is heard as it is.
+            let on = block.on(AUTO_GAIN + k) && block.hearing(set).is_none();
+            self.made_up[k].turn(on);
         }
         // One band alone, while the editor asks for it: of what goes
         // into the room, or of what comes out of it.
@@ -679,12 +708,16 @@ impl Plugin for KitRoom {
             // and only what comes out of it after: the sound itself,
             // in the Mix, is as it came.
             let sent = self.before.next(ins[0], ins[1]);
+            let up = self.made_up[0].gain();
+            let sent = (sent.0 * up, sent.1 * up);
             let rung = self.reverb.next(sent.0, sent.1);
             // It is turned before what is let out of it, so a band
             // after the room that follows the level hears it turned.
             let gain = self.way.next(ins[0], ins[1]);
             let rung = (rung.0 * gain, rung.1 * gain);
             let (left, right) = self.after.next(rung.0, rung.1);
+            let up = self.made_up[1].gain();
+            let (left, right) = (left * up, right * up);
             // For the picture behind each one's curve.
             block.around(EqSet::Before, i, (ins[0], ins[1]), sent);
             block.around(EqSet::After, i, rung, (left, right));

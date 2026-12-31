@@ -121,6 +121,8 @@ The picture is the curve: pitch along the bottom, dB up the side, and a dot for 
 
 On the sheet, the arrows step through the bands, lowest first, and the pill between them lists every band to choose from. The plus adds a band and the bin takes the chosen one away. Each equaliser has up to eight.
 
+**Auto gain**, beside the names on the glass while an equaliser is open, takes back what its bands add or take away, and says how many dB that is. It is worked out from the bands as they are set, for a sound with as much at each pitch as music has on average, so it is there as soon as you move a band and stays put while the song plays. Cut the lows from what goes into the room and the room stays about as loud. Each of the two has its own, it starts off, and it turns only what goes into the room or what comes out of it: the dry sound is never touched. While you listen to one band alone it stands aside.
+
 The mark at a corner of the equaliser's picture gives the picture the whole window: the sheet keeps the band's row, with its numbers small in a line under it. Press it again, or Escape, to come back.
 
 ![The equaliser's picture as large as the window](images/eq-full.png)
@@ -149,6 +151,7 @@ A host lists every band's settings by name, for automation. Before the room:
 - **Before, band 6**, **Before, band 6 shape**, **Before, band 6 frequency**, **Before, band 6 gain**, **Before, band 6 width**, **Before, band 6 slope**, **Before, band 6 part**, **Before, band 6 follows level**, **Before, band 6 threshold**, **Before, band 6 range**, **Before, band 6 reach**, **Before, band 6 attack**, **Before, band 6 release**, **Before, band 6 over or under**, **Before, band 6 against the whole sound**, **Before, band 6 key**, **Before, band 6 bypass**.
 - **Before, band 7**, **Before, band 7 shape**, **Before, band 7 frequency**, **Before, band 7 gain**, **Before, band 7 width**, **Before, band 7 slope**, **Before, band 7 part**, **Before, band 7 follows level**, **Before, band 7 threshold**, **Before, band 7 range**, **Before, band 7 reach**, **Before, band 7 attack**, **Before, band 7 release**, **Before, band 7 over or under**, **Before, band 7 against the whole sound**, **Before, band 7 key**, **Before, band 7 bypass**.
 - **Before, band 8**, **Before, band 8 shape**, **Before, band 8 frequency**, **Before, band 8 gain**, **Before, band 8 width**, **Before, band 8 slope**, **Before, band 8 part**, **Before, band 8 follows level**, **Before, band 8 threshold**, **Before, band 8 range**, **Before, band 8 reach**, **Before, band 8 attack**, **Before, band 8 release**, **Before, band 8 over or under**, **Before, band 8 against the whole sound**, **Before, band 8 key**, **Before, band 8 bypass**.
+- **Before, auto gain**.
 
 And after it:
 
@@ -160,6 +163,7 @@ And after it:
 - **After, band 6**, **After, band 6 shape**, **After, band 6 frequency**, **After, band 6 gain**, **After, band 6 width**, **After, band 6 slope**, **After, band 6 part**, **After, band 6 follows level**, **After, band 6 threshold**, **After, band 6 range**, **After, band 6 reach**, **After, band 6 attack**, **After, band 6 release**, **After, band 6 over or under**, **After, band 6 against the whole sound**, **After, band 6 key**, **After, band 6 bypass**.
 - **After, band 7**, **After, band 7 shape**, **After, band 7 frequency**, **After, band 7 gain**, **After, band 7 width**, **After, band 7 slope**, **After, band 7 part**, **After, band 7 follows level**, **After, band 7 threshold**, **After, band 7 range**, **After, band 7 reach**, **After, band 7 attack**, **After, band 7 release**, **After, band 7 over or under**, **After, band 7 against the whole sound**, **After, band 7 key**, **After, band 7 bypass**.
 - **After, band 8**, **After, band 8 shape**, **After, band 8 frequency**, **After, band 8 gain**, **After, band 8 width**, **After, band 8 slope**, **After, band 8 part**, **After, band 8 follows level**, **After, band 8 threshold**, **After, band 8 range**, **After, band 8 reach**, **After, band 8 attack**, **After, band 8 release**, **After, band 8 over or under**, **After, band 8 against the whole sound**, **After, band 8 key**, **After, band 8 bypass**.
+- **After, auto gain**.
 
 A band a host switches on appears on the picture; the bands are counted there from the lowest pitch up, not by these numbers.
 

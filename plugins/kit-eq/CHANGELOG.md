@@ -1,5 +1,11 @@
 # Kit EQ: what changed
 
+## 0.28.0 (2026-12-31)
+
+- **A bell can be an old passive equaliser's:** choose **Passive** under **Curve** while a bell is chosen. A little lift is narrow, 5 to 10 dB is broad, and all the way up it is narrow again. A dip is broad until it is deep. **Width** is how narrow it is turned all the way.
+- A bell that was made from a shelf with Curve on Passive kept that and sounded clean. It now sounds Passive: set its Curve to Clean to have it as it was.
+- A preset with them, for a voice: "Two old passive boxes, one over the other".
+
 ## 0.27.0 (2026-12-31)
 
 - **Auto gain can go by the sound you are playing.** Play the loud part for a few seconds and press **By this sound**, the headphones beside Auto gain. The level then stays where it was as you move bands, much nearer than before on a single instrument. It is still there at once and never moves with the song, and is kept with your project.
