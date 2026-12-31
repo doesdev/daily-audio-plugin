@@ -8,10 +8,10 @@ use kit::{
 };
 use kit_dsp::{EQ_ANALOG_WAIT, Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
-    AHEAD, AUTO_GAIN, BALANCE, BANDS, CURVE, EAR, FINDS, FLAT, GENTLE, INVERT, KitEq, LEAN, LENGTH,
-    LINEAR, LINEAR_FROM, LISTEN, LONGEST, MATCH, MID, MID_IN, MIXED_LENGTH, MORE, MOVED, NARROWS,
-    OUTPUT, PAN, PHASE, PLAYED, RENDER, RENDER_LENGTH, RESOLUTION, SCALE, SIDE, SIDE_IN, SPREAD,
-    STANDS, STANDS_KEY, STEEP, SUDDEN, UNIT,
+    AHEAD, AUTO_GAIN, BALANCE, BANDS, CURVE, EAR, FINDS, FLAT, GENTLE, HEARD, INVERT, KitEq, LEAN,
+    LENGTH, LINEAR, LINEAR_FROM, LISTEN, LONGEST, MATCH, MID, MID_IN, MIXED_LENGTH, MORE, MOVED,
+    NARROWS, OUTPUT, PAN, PHASE, PLAYED, RENDER, RENDER_LENGTH, RESOLUTION, SCALE, SIDE, SIDE_IN,
+    SPREAD, STANDS, STANDS_KEY, STEEP, SUDDEN, UNIT,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -165,6 +165,35 @@ fn a_band_is_heard_as_it_came_in_when_the_editor_asks_whatever_is_done_to_it() {
         scope.hear(kit::hears_db(12.0) | kit::HEARS_IN | 1 << 8 | n);
         let louder = db(level(&both(&mut runner, &tone)) / rms(&tone));
         assert!((louder - before - 12.0).abs() < 0.1, "{name}: {louder}");
+    }
+}
+
+#[test]
+fn what_a_band_takes_from_what_stands_out_is_heard_alone_in_any_phase() {
+    // `stood` takes from a note at 1 kHz, and made narrow from no other. What
+    // it takes is that note, and nothing of one far from it.
+    let tones = [1000.0, 150.0].map(|hz| signals::sine(RATE, 2.0, hz, 0.1));
+    for (phase, name) in [(0.0, "as filters"), (2.0, "in linear phase")] {
+        let narrow = vec![(BANDS + EQ_BAND_SETTINGS + EQ_Q, 6.0), (PHASE, phase)];
+        let settings = [stood(), narrow].concat();
+        let level = |tone: &[f32], asks: u32| {
+            let mut runner = with(&settings);
+            let scope = Arc::new(Scope::default());
+            runner.watch(scope.clone());
+            scope.hear(asks);
+            db(rms(&both(&mut runner, tone)[48_000..]) / rms(tone))
+        };
+        let [note, other] = tones
+            .each_ref()
+            .map(|tone| level(tone, kit::HEARS_CHANGE | 1 << 8 | 2));
+        let left = level(&tones[0], 0);
+        // What is left and what is taken are the whole of it.
+        let whole = db(10f32.powf(note / 20.0) + 10f32.powf(left / 20.0));
+        println!(
+            "Kit EQ, {name}: {note:.2} dB of the note taken, {left:.2} left, {other:.1} of another"
+        );
+        assert!(note > -6.0 && whole.abs() < 0.5, "{name}: {note} {left}");
+        assert!(other < -50.0, "{name}: {other}");
     }
 }
 
@@ -1508,6 +1537,52 @@ fn auto_gain_takes_back_at_once_what_the_bands_add() {
     let quiet = note_db(&settings, 20.0) - note_db(&without, 20.0);
     let high = note_db(&settings, 15_000.0) - note_db(&without, 15_000.0);
     assert!((quiet - high).abs() < 0.01 && high < -3.0, "{quiet} {high}");
+}
+
+#[test]
+fn told_the_sound_it_is_on_auto_gain_is_right_for_that_one() {
+    // Pink noise is what the average is furthest out on (the test before):
+    // it has less in the bass than music and more at the top, and no more in
+    // the middle than its two sides being alike puts there, which is all.
+    let sound = pink(6.0);
+    let loud = |settings: &[(usize, f64)]| {
+        let mut meter = kit_dsp::Loudness::new(RATE);
+        let out = both(&mut with(settings), &sound);
+        out.iter().for_each(|x| meter.next(*x, *x));
+        meter.integrated()
+    };
+    // A dB and a half more an octave from 100 Hz up, and all of it middle.
+    let told: Vec<(usize, f64)> = (0..kit::HEARD_OCTAVES)
+        .flat_map(|k| {
+            let over = (k as f64 - (100.0f64 / 31.25).log2()).max(0.0);
+            let middle = HEARD + kit::HEARD_OCTAVES + k;
+            [(HEARD + k, 1.5 * over - 5.0), (middle, 100.0)]
+        })
+        .collect();
+    let none = loud(&[]);
+    for (what, shape, hz, gain, place) in [
+        ("a low shelf up", 1.0, 150.0, 9.0, 0.0),
+        ("a high shelf up", 2.0, 3000.0, 9.0, 0.0),
+        ("a wide lift in the middle", 0.0, 1000.0, 9.0, 3.0),
+        ("a wide lift on the sides", 0.0, 1000.0, 9.0, 4.0),
+    ] {
+        let bands = band(
+            0,
+            &[
+                (EQ_SHAPE, shape),
+                (EQ_HZ, hz),
+                (EQ_GAIN, gain),
+                (EQ_Q, 0.71),
+                (EQ_PLACE, place),
+            ],
+        );
+        let on = [&bands[..], &[(AUTO_GAIN, 1.0)]].concat();
+        let average = loud(&on) - none;
+        let by = loud(&[&on[..], &told].concat()) - none;
+        println!("Kit EQ auto gain, {what}: {average:+.2} LU, told the sound {by:+.2}");
+        assert!(by.abs() < 0.25, "{what}: {by} LU");
+        assert!(average.abs() > 2.0 * by.abs(), "{what}: {average} LU");
+    }
 }
 
 #[test]

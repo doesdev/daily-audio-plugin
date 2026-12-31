@@ -22,21 +22,27 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
 }
-.eq-top .eq-fold { margin-right: auto; }
+.eq-top .eq-fold { width: 28px; margin-right: auto; }
 .eq-top .kit-option {
   height: 28px;
-  padding: 0 12px;
+  padding: 0 10px;
   border-color: var(--g-edge);
   color: var(--g-ink);
   font-size: 12px;
 }
 .eq-top .kit-option:hover { border-color: var(--g-ink); }
 .eq-top .kit-option[aria-pressed='true'] {
+  padding: 0 7px;
   border-color: var(--g-chosen);
   background: var(--g-chosen);
   color: var(--on-g-chosen);
+}
+/* On, the figure has the room of its second word, which is still read out. */
+.eq-top .kit-option[aria-pressed='true'] .kit-eq-gain-word {
+  position: absolute;
+  clip-path: inset(50%);
 }
 .eq-side[data-away='true'] .eq-top > :not(.eq-fold) { display: none; }
 
