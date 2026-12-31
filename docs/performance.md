@@ -196,6 +196,25 @@ Since 26 December 2026 steel's lag is worked between the samples in a coil too, 
 
 So it is dearer by up to twice where the plain rate did before and still does, and costs the same where it is pushed. A little iron costs more than all of it: its play is small, so the lag is always letting go. Print them again with `cargo test --release -p kit-dsp what_three_coils_cost -- --ignored --nocapture`.
 
+## Three coils at one point
+
+Party Line went past its tenth of a core on CI's slower machines (10.04% at 96 kHz), so it was looked at line by line: a thread that stops the one that plays a few thousand times a second and asks where it is. At 96 kHz in blocks of 64, on a Ryzen AI Max+ 395, the least of three:
+
+| | Was | Now |
+|---|---|---|
+| As it opens | 4.64% | 3.81% |
+| No band turned | 2.07% | 1.60% |
+| Through the mic side, 12 dB up | 13.93% | 11.48% |
+| 18 dB up, coils at 90% | 19.66% | 16.96% |
+
+What it gives is the same: the sung test signal is out by 147 dB or more under it over its length, and by no sample of more than -113 dB of full scale.
+
+**The coils and the amplifiers are chains of waits, and what costs is how long the chain is.** Fewer divisions, with the same number of them waiting on each other, gave 7%. A series of nine terms in place of an amplifier's three roots gave nothing: each term waits for the last, and nine of those are as long as three roots. Five terms taken in pairs did it. In the coils (`kit_dsp::Arms`) each core's own division now goes on beside the one that finds where the point stands, where it was waited for first.
+
+**The transformer** worked its curve out three times a sample at two places, one of which seldom moves. It is once now, and to the bit what it was.
+
+Driven hard it is still dear, as it runs at 8 and 16 times the rate for much of it: that is what its corners ask for, and it is not cut.
+
 ## The equaliser
 
 `kit_dsp::Eq` costs 0.10% of a core for a bell on both sides at 48 kHz, 0.35% for eight and 0.98% for twenty-four, all in doubles; 0.05% of each is the one section that puts the top right. Making a bell's sections is about 110 ns, so a band set once a block is free; one set anew every sample is 1.09% a band, nearly all of it the making. A band that follows the level is 0.36%, and eight of them 2.8%. In linear phase it is 0.71% at 40 ms and 1.03% at 340 ms whatever the bands, twice that with a band on the middle or sides, and about 3% more while a change is worked out; the slowest 16 samples are within budget to 680 ms at 48 kHz and 340 ms at 96 kHz, now that the long filter's largest pieces are summed a little every block (`docs/eq.md`, "Linear phase"). A band that follows the level in linear phase costs as much again: 1.0% at 85 ms. A band that turns only what stands out is 1.8%, nearly all of it the frames, and twenty-four are 4.7%, the slowest block of 64 within 28% of its time. Making a steep high cut put high takes 6 microseconds, against half of one lower down. Running a whole block through one band before the next was tried and was no quicker, so there is one way in, a sample at a time. `docs/eq.md` has the table.
