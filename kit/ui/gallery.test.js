@@ -7209,6 +7209,8 @@ test('a tilt can be a straight line, which says how steep it is', async (assert)
     assert.is(await tab.evaluate(`find({
       sel: '.kit-eq-foot .kit-option', text: 'Straight line'
     }).offsetParent`), null)
+    // The words beside them are fitted to what is left as it is drawn.
+    await settle(tab)
     assert.deepEqual(await tab.evaluate(spills), [])
   })
 })
