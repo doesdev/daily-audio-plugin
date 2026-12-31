@@ -22,6 +22,10 @@ A piano stands along the bottom, each key at its own pitch, with the key nearest
 
 **Grab a peak** holds it too and rings the pitches that stand out, up to eight. Press a ring to put a narrow bell there and drag as you press to turn it up or down: one undo takes back both. With the keyboard, the arrows go from ring to ring and Enter takes one. Escape leaves it, and so does a press anywhere else.
 
+**Draw** puts bands where you draw a curve. Press it, then draw the curve you want across the picture in one stroke: when you let go, the fewest bands that come to it are placed, all of them chosen so you can move them together, and one undo takes them away. Draw off the bottom at the left or the right and you get a cut there, as steep as you drew it. Where you draw nothing, nothing changes. If there are bands already, what you draw is what all of them together come to.
+
+![A curve being drawn](images/drawn.png)
+
 **Parts of the sound**, in Settings under **Look**, draws what comes out as two: the middle as columns with the sides as a dashed line, or the left and the right. The dash across each column is then how loud that part alone was coming in. Another track you draw beside it, and the sidechain a band goes by, are drawn as two as well: the middle, or the left, as the line and the sides, or the right, as dots. The columns are then lit where the two middles, or the two lefts, are about as loud. **Together** is one again.
 
 ![The middle as columns and the sides as a dashed line, thin in the bass](images/parts.png)

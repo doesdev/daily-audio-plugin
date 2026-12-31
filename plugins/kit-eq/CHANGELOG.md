@@ -1,5 +1,14 @@
 # Kit EQ: what changed
 
+## 0.24.0 (2026-12-31)
+
+- **Draw** a curve straight onto the picture and the bands that come to it are placed. Draw off the bottom at either end for a cut, as steep as you drew it.
+- **Gain scale**, behind the new knob above the meters, turns every band up or down at once: half of what you set, twice as much, or under 0 the opposite.
+- A notch or a band pass can have **Steep sides**, 12 to 48 dB an octave, to take out a stretch and leave what is beside it.
+- Right-click a band to copy, paste, duplicate or invert it, or to split it into left and right or into mid and side. Ctrl C, Ctrl V and Ctrl D work on the picture too, and a band copied here pastes into any plugin with the same equaliser.
+- **Pan** and **Invert** for what goes out, behind the same knob.
+- Linear phase takes 4 to 15% less to play. Everything you had set sounds the same.
+
 ## 0.23.0 (2026-12-31)
 
 - A band that follows the level is clean. Hold a low note or a chord down and nothing is added to it, where the gain used to wobble a little with the wave and put a faint grit on the bass. It is as quick as it was, and turns about as much at the same threshold.

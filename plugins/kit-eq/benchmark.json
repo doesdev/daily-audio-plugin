@@ -54,7 +54,7 @@
     }
   },
   "tools": {
-    "mix": "A mix of an equalised sound with itself is another curve, not less of this one, and as filters the two are not in step. What is wanted is every band's gain scaled at once, which is next for the kit's equaliser",
+    "mix": "A mix of an equalised sound with itself is another curve, not less of this one, and as filters the two are not in step. What is wanted is less of every band, which is Gain scale: each band's gain at once, from the opposite of what is set to twice as much",
     "match": true,
     "mid_side": true,
     "tube": "It is the kit's equaliser alone; Kit Valve is the valve alone",
