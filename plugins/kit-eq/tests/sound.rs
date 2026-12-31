@@ -1791,15 +1791,18 @@ fn hearing_ahead_as_filters_a_hit_is_turned_down_from_its_start() {
         let out = both(&mut runner, &hits);
         db(rms(&out[RATE as usize + late..][..96]) / rms(&hits[RATE as usize..][..96]))
     };
-    for rendering in [false, true] {
-        for phase in [0.0, 1.0] {
-            let at = |ahead: f64| first(&[(PHASE, phase), (AHEAD, ahead)], rendering);
-            let (level, ahead) = (at(0.0), at(2.0));
-            assert!(
-                ahead < level - 3.0,
-                "render {rendering}, phase {phase}: {level} dB, ahead {ahead}"
-            );
-        }
+    // In linear phase too, for a band that is a filter after it (a render at
+    // Best has it linear) and for one that is not.
+    for (rendering, phase) in [false, true]
+        .into_iter()
+        .flat_map(|rendering| [0.0, 1.0, 2.0].map(|phase| (rendering, phase)))
+    {
+        let at = |ahead: f64| first(&[(PHASE, phase), (AHEAD, ahead)], rendering);
+        let (level, ahead) = (at(0.0), at(2.0));
+        assert!(
+            ahead < level - 3.0,
+            "render {rendering}, phase {phase}: {level} dB, ahead {ahead}"
+        );
     }
 }
 

@@ -239,7 +239,8 @@ static METERS: [Param; 6 + EQ_BANDS] = joined(
 // bands that follow the level. And whether any goes by what stands out,
 // which is done after it and is late by as much again as it takes. As
 // filters, or with an analog one's phase, it is late by how far ahead a band
-// that follows the level hears, while there is one.
+// that follows the level hears, while there is one, and in linear phase it is
+// late enough already.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Run {
     ms: u32,
@@ -283,7 +284,7 @@ impl Run {
                 0 => 0,
                 _ => (0..EQ_BANDS).filter(wants).count(),
             },
-            ahead: match ms == 0 && (0..EQ_BANDS).any(hears) {
+            ahead: match (0..EQ_BANDS).any(hears) {
                 true => which(AHEAD),
                 false => 0,
             },
@@ -300,13 +301,13 @@ impl Run {
         let ahead = (ahead_ms(self.ahead) * 0.001 * rate).round() as usize * times;
         let rate = rate * times as f32;
         if let (true, Some(hz)) = (self.mixed, from) {
-            return Eq::mixed(rate, self.ms, hz, self.slots);
+            return Eq::mixed(rate, self.ms, hz, self.slots).hearing_ahead(ahead);
         }
         match (self.ms, self.slots) {
             (0, _) if self.analog => Eq::analog(rate).hearing_ahead(ahead),
             (0, _) => Eq::new(rate).hearing_ahead(ahead),
-            (ms, 0) => Eq::linear(rate, ms),
-            (ms, slots) => Eq::linear_dynamic(rate, ms, slots),
+            (ms, 0) => Eq::linear(rate, ms).hearing_ahead(ahead),
+            (ms, slots) => Eq::linear_dynamic(rate, ms, slots).hearing_ahead(ahead),
         }
     }
 }
