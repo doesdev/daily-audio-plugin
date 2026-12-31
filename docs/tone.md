@@ -144,6 +144,26 @@ The way the bands of a real passive equaliser lean on one another is the circuit
 
 Or they can share the circuit, as a passive equaliser's bands do (`kit_dsp::Arms`), each coil on a core of its own. There a coil that fills has less inductance, so its arm rings higher and takes a different part of the current the others have to share: every band moves, by the point they meet at and not by the iron. Which coil works hardest is not the one a person might guess: one that lifts stands between what feeds the point and the point, and one that cuts has only what is left at the point across it, so for the same sound at the same number of dB a lifted coil is worked about six times as hard as a cut one, and fills long before it.
 
+Or the circuit can be any other. `kit_dsp::Circuit` takes what is joined to what and solves it whole, so a coil can be what cuts by itself, or stand in the sound's way with another below it that answers it, as in Slide Rule.
+
+### A core that remembers
+
+The coils of a `Circuit` are on another model of a core, `kit_dsp::Metal`. The first model has one play in it: under it nothing is lost, and past it everything is. A real core is a great many small regions that each let go at their own moment. This one is twelve plays side by side, spread so that three things every real core does come out of it, none of them put in by hand:
+
+- **It bends at a whisper.** What a small swing loses goes as its cube (Rayleigh's law), and what it adds is a third harmonic in step with that. So the harmonic falls by a decibel for each decibel the sound does, where most things that bend fall by two.
+- **It makes small loops inside large ones,** so a quiet high sound over a loud low one is treated by where the low one has taken it.
+- **It is left magnetised** when a loud sound stops short, and the next quiet sound then has an even harmonic it would not have had. In a core with a gap, as all three of these have, that is far too faint to hear.
+
+| Metal | What it is | What is held to published figures | What is chosen |
+| --- | --- | --- | --- |
+| Dust | Permalloy powder in a ring, 125 times air | How it fills under a steady current ([its maker's curve](https://www.mag-inc.com/Products/Powder-Cores/MPP-Cores/MPP-Material-Curves), to 4% down to half and 10% to a third); what it loses ([Legg's coefficient, 1.6 millionths a gauss](https://pccomponents.com/datasheets/ARN-POWCORE.pdf)); what holds it on ([0.3 oersted](https://coefs.charlotte.edu/mnoras/files/2013/03/Transformer-and-Inductor-Design-Handbook_Chapter_2.pdf)) | Nothing |
+| Nickel | Four parts nickel to one of iron, rolled thin | Its permeability at rest and at most, what holds it on, how much it carries | A gap that leaves it 1,000 times air, and how sharply it fills |
+| Steel | Silicon steel, stacked | The same | A gap that leaves it 500 times air, and how sharply it fills |
+
+What does not fit: for dust, the maker also draws how much easier it gets to magnetise at a middle swing, and no core that obeys Rayleigh's law has that and the published loss at once. The loss was kept, since it is what is heard, and the other is several times what is drawn. All the figures are of metals sold since 2003; none is of a coil from the years these circuits are from. No coil has been measured here.
+
+Which to choose for a plugin: dust where the coil should hardly be there, nickel where it should be clean and then not, steel where it should always be heard a little.
+
 A band on a core can be off (`Coils::on`), and off means it is not there: no part in the sound, none in the core, and the others are sample for sample what they would be had it never been wound. That is the owner's rule of 7 December 2026 for every plugin with bands of its own, where it makes sense: a band that is switched off has no effect at all. A band set to do nothing is not the same thing, since its coil is still on the core and still fills it.
 
 A band can be taken off a second winding on the core (`Inductor::tapped`, `Coils::tapped`): the owner's choice of 7 December 2026, for a loudness contour that gives way by itself. A plain band is the coil's own circuit, and as its core fills it moves up and widens but stays as tall. That was measured: an 8 dB shelf under 100 Hz lost half a dB under a loud note. A tapped band is the same circuit with what it adds to the sound picked up by another winding, and a winding is given only what the core passes to it: all of it with the core empty, and when it is full no more than a winding in air would get, which is the coil's floor (0.15). So what a tapped band adds falls as the core fills: the same shelf went from 7.7 dB to 3.1 dB under the same note, and on one core the lift at the top went with it. Quiet, tapped and plain are the same band to the sample. It is a plain reading of a real thing, mutual inductance falling with the core's permeability, and not a model of any circuit; the fall follows the wave, as everything on this core does.
