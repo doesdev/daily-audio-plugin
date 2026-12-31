@@ -1695,6 +1695,13 @@ test('a column of the sound is as tall as the loudest pitch in it', (assert) => 
   }
   // More columns than steps: between two, it is between the two.
   near(eqColumns([-96, 0], 4), [0, 0.25, 0.75, 1])
+  // Drawn deeper or less deep, and with each octave lifted over the last:
+  // a sound that falls as much an octave as it is lifted stands level.
+  near(eqColumns([-30, -60, null], 3, { deep: 60 }), [0.5, 0, 0])
+  const falls = Array.from({ length: 160 }, (_, i) =>
+    -40 - 4.5 * Math.log2(20 * 1000 ** ((i + 0.5) / 160) / 1000))
+  near(eqColumns(falls, 80, { deep: 80, leans: 4.5 }),
+    Array.from({ length: 80 }, () => 0.5))
   // Nothing sent yet, and no room for a column.
   near(eqColumns(undefined, 3), [0, 0, 0])
   assert.deepEqual(eqColumns([0], 0), [])
@@ -1710,6 +1717,10 @@ test('two sounds clash where they are about as loud as each other and loud for t
     [1, 0.5, 0, 0, 0])
   // Silence hides nothing.
   assert.deepEqual(eqClash([0, 0], [0, 0]), [0, 0])
+  // As far apart in dB however deep they are drawn.
+  const deep = (db) => 1 + db / 60
+  assert.is(Math.round(100 *
+    eqClash([-20].map(deep), [-24.5].map(deep), 60)[0]), 50)
 })
 
 test('two bass notes ten Hz apart are two columns on a picture of any size we ship', (assert) => {

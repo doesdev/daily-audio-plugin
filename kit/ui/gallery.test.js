@@ -120,6 +120,8 @@ test('preferences fall back to their defaults, one by one', (assert) => {
       before: 'Shown',
       grain: 'Fine',
       pace: 'Quick',
+      leans: 'As it is',
+      deep: '96 dB',
       parts: 'Together',
       lows: 'Quick',
       piano: 'Shown',
@@ -1642,6 +1644,8 @@ test('settings are chosen in the drawer and kept for every editor', async (asser
         before: 'Shown',
         grain: 'Fine',
         pace: 'Quick',
+        leans: 'As it is',
+        deep: '96 dB',
         parts: 'Together',
         lows: 'Quick',
         piano: 'Shown',
@@ -6186,6 +6190,37 @@ test('how fine and how quick the sound behind an equaliser is can be chosen', as
   })
 })
 
+test('how far down the sound is drawn, and how it leans, can be chosen', async (assert) => {
+  const choose = async (tab, setting, text) => {
+    await click(tab, '.kit-settings')
+    await click(tab, { sel: `[data-setting="${setting}"] .kit-option`, text })
+    await STEPS.key(tab, ['Escape'])
+    // Frozen, it is still seen the new way.
+    await settle(tab)
+  }
+  const isThere = async (tab, across, up) =>
+    (await inkAt(tab, across, [up]))[0] > 20
+  await onEq([], async (tab) => {
+    // As loud at every pitch, three quarters of the way down the 96 dB.
+    await hearIt(tab, noted(-72, -72))
+    await click(tab, { sel: '.kit-eq-words button', text: 'Freeze' })
+    assert.deepEqual([await isThere(tab, 0.6, 0.15), await isThere(tab, 0.6, 0.27)],
+      [true, false])
+    await choose(tab, 'depth-of-the-sound', '60 dB')
+    assert.false(await isThere(tab, 0.6, 0.15))
+    await choose(tab, 'depth-of-the-sound', '120 dB')
+    assert.true(await isThere(tab, 0.6, 0.27))
+    // 6 dB more an octave is 20 more by 10 kHz, and none at 1.
+    await choose(tab, 'depth-of-the-sound', '96 dB')
+    await choose(tab, 'slope-of-the-sound', '6 dB')
+    assert.deepEqual([await isThere(tab, 0.9, 0.3), await isThere(tab, 0.58, 0.3)],
+      [true, false])
+    const sent = (await posted(tab)).filter((m) => m.type === 'choice')
+    assert.deepEqual(sent.map(({ key, value }) => [key, value]).at(-1),
+      ['leans', '6 dB'])
+  })
+})
+
 test('the lowest notes behind an equaliser are asked for finely, and quickly again', async (assert) => {
   const pick = (text) =>
     ({ sel: '[data-setting="lowest-notes"] .kit-option', text })
@@ -7047,14 +7082,16 @@ test('a song let go of on the window is what a tone is matched to', async (asser
   })
 })
 
-// The same with the middle and the sides of each way beside it: what
-// each of [before, after, key] is, as [middle, sides].
+// The same with the middle and the sides of each way beside it, and the left
+// and the right: what each of [before, after, key] is, as [middle, sides] or
+// with those two after them.
 const tunedWide = (...ways) => (_, k) => {
   const levels = (of) => Array.from({ length: 160 }, (_, i) =>
     Math.round(10 * of(20 * 1000 ** ((i + 0.5) / 160))))
   return {
     ...tuned(...ways.map(([mid]) => mid))(_, k),
-    halves: ways.map((two) => two.map(levels))
+    halves: ways.map((parts) => [...parts, parts[0], parts[0]].slice(0, 4)
+      .map(levels))
   }
 }
 const heardWide = async (tab, seconds, ...ways) => {
@@ -7076,8 +7113,42 @@ const partsPlaced = (tab, before) => tab.evaluate(`(() => {
     .map((key) => ['Both', 'Left', 'Right', 'Mid', 'Side'][plain(key + 'place')])
 })()`)
 
+const matchBy = async (tab, name) => {
+  await click(tab, '.kit-eq-halves')
+  await click(tab, { sel: '.kit-pop [role="menuitem"]', text: name })
+  await settle(tab)
+}
+
+test('the left and the right can be matched each by itself', async (assert) => {
+  // The right of the other has more top, and its left is as this is.
+  const airy = (hz) => plainSong(hz) + 6 / (1 + (4000 / hz) ** 4)
+  const plain = [plainSong, plainSong, plainSong, plainSong]
+  await onEq([['click', MATCHER]], async (tab) => {
+    const before = await bandsOn(tab)
+    await click(tab, HEARS('Sidechain'))
+    await heardWide(tab, 3, plain, plain,
+      [plainSong, plainSong, plainSong, airy])
+    await click(tab, HEARS('Sidechain'))
+    // By the middle and the sides there is nothing between them.
+    await matchBy(tab, 'Mid and side')
+    assert.is(await toneSaid(tab), 'No band is worth placing')
+    await matchBy(tab, 'Left and right')
+    assert.true(/^Within 0\.\d dB/.test(await toneSaid(tab)),
+      await toneSaid(tab))
+    assert.is(await text(tab, '.kit-eq-halves'), 'Left and right')
+    assert.true(/one for the right/i.test(
+      await attr(tab, EQ_GLASS, 'aria-description')),
+    await attr(tab, EQ_GLASS, 'aria-description'))
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    await click(tab, '.kit-eq-place')
+    const parts = await partsPlaced(tab, before)
+    assert.true(parts.length > 0 && parts.every((part) => part === 'Right'),
+      String(parts))
+  })
+})
+
 test('the middle and the sides can be matched each by itself', async (assert) => {
-  const HALVES = { sel: '.kit-eq-row .kit-option', text: 'Mid and side' }
   const sides = (hz) => plainSong(hz) - 6
   // The sides of the other have more top, and its middle is as this is.
   const airy = (hz) => sides(hz) + 6 / (1 + (4000 / hz) ** 4)
@@ -7093,8 +7164,7 @@ test('the middle and the sides can be matched each by itself', async (assert) =>
     await click(tab, HEARS('Sidechain'))
     assert.is(await toneSaid(tab), 'No band is worth placing')
     // Heard already, it can be turned on after.
-    await click(tab, HALVES)
-    await settle(tab)
+    await matchBy(tab, 'Mid and side')
     assert.true(/^Within 0\.\d dB/.test(await toneSaid(tab)),
       await toneSaid(tab))
     assert.true(/one for the sides/.test(
@@ -7120,8 +7190,12 @@ test('a sound kept before its middle and sides were heard says to hear it again'
     await click(tab, HEARS('This input'))
     await heardFor(tab, 3, fuller, plainSong)
     await click(tab, HEARS('This input'))
-    await click(tab, { sel: '.kit-eq-row .kit-option', text: 'Mid and side' })
+    await matchBy(tab, 'Mid and side')
     assert.is(await toneSaid(tab), 'Hear it again, for its middle and sides')
+    await matchBy(tab, 'Left and right')
+    assert.is(await toneSaid(tab), 'Hear it again, for its left and right')
+    await matchBy(tab, 'Both sides')
+    assert.is(await toneSaid(tab), 'Then hear this sound')
   })
 })
 

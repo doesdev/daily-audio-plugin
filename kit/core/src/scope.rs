@@ -515,7 +515,8 @@ impl Scope {
 
     /// From the editor, while a tone is being matched: whether what goes
     /// into the equaliser, what comes out of it and what is on the
-    /// sidechain are each told as their middle and their sides as well.
+    /// sidechain are each told as their middle and their sides, and as their
+    /// left and their right, as well.
     pub fn match_halves(&self, on: bool) {
         self.matching.store(on, Ordering::Relaxed);
     }
