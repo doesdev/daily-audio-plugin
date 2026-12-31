@@ -18,7 +18,8 @@
 
 use super::{
     Coefs, EQ_Q_FLAT, EqBand, MOST_EQ_BANDS, Place, Rungs, SECTIONS, SLOPE_STEP, Shape, THROUGH,
-    TOP_HZ, WALL, analog_db, between, butterworth, flat_whole, old, section_at, sections,
+    TOP_HZ, WALL, analog_db, between, butterworth, flat_parts, flat_whole, old, section_at,
+    sections,
 };
 use std::f64::consts::PI;
 
@@ -91,6 +92,19 @@ pub(super) fn analog_turn(band: &EqBand, rungs: &Rungs, hz: f64) -> f64 {
         // The steps are a lift's, and what undoes it turns the other way.
         let way = if root < 1.0 { -1.0 } else { 1.0 };
         return pairs + odd + way * rungs.turn(x);
+    }
+    if let Some(order) = band.sides() {
+        let under: f64 = flat_parts(order as f64, q, 1.0)[..order]
+            .iter()
+            .map(|c| round([c[1], c[0], 1.0], x))
+            .sum();
+        // Each has a zero at its pitch, or one at nothing.
+        let each = match band.shape {
+            Shape::Notch if x > 1.0 => PI,
+            Shape::Notch => 0.0,
+            _ => 0.5 * PI,
+        };
+        return order as f64 * each - under;
     }
     match band.shape {
         Shape::Bell => over([1.0, root / q, 1.0], [1.0, 1.0 / (root * q), 1.0], x),

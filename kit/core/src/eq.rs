@@ -305,6 +305,7 @@ pub const EQ_AHEAD: &str = "eq_ahead";
 pub const EQ_LINEAR_FROM: &str = "eq_linear_from";
 pub const EQ_MIXED_LENGTH: &str = "eq_mixed_length";
 pub const EQ_RESOLUTION: &str = "eq_resolution";
+pub const EQ_SCALE: &str = "eq_scale";
 pub const EQ_RESOLUTIONS: [&str; 3] = ["Quick", "Even", "Fine"];
 
 const fn names(set: EqSet, n: usize) -> &'static Names {
@@ -821,14 +822,15 @@ pub const fn eq_stand_keys<const N: usize>(set: EqSet, first_id: u32) -> [Param;
 }
 
 /// Whether band `n` (from 1), where it is a bell, is level across its top,
-/// with sides as steep as its slope says. What it says is for
-/// `kit_dsp::EqBand::flat`, after `with`. Off to begin with.
+/// with sides as steep as its slope says, or where it is a notch or a band
+/// pass has such sides. What it says is for `kit_dsp::EqBand::flat_at`, after
+/// `with`. Off to begin with.
 pub const fn eq_flat(set: EqSet, id: u32, n: usize) -> Param {
     let (key, title) = STANDS[of_a_plugin(set)][n - 1][4];
     toggle(id, key, title, group(set), false)
         .part(band_of(set, n))
         .short("Flat top")
-        .about("A bell is level across its top and falls away as fast as its Slope says, 12 to 48 dB an octave, as wide as it was. It does not follow the level")
+        .about("A bell is level across its top and falls away as fast as its Slope says, 12 to 48 dB an octave, as wide as it was. It does not follow the level. A notch or a band pass has sides as steep as its Slope says")
 }
 
 /// One such setting for each of the first `N` bands, ids counting up from
@@ -1088,6 +1090,23 @@ pub const fn eq_mixed_ms(ms: u32, mixed: bool, setting: usize) -> u32 {
     }
     let last = EQ_MIXED_LENGTHS_MS.len();
     EQ_MIXED_LENGTHS_MS[if setting < last { setting } else { last } - 1]
+}
+
+/// How much of every band's gain there is, in percent, with how far each
+/// moves where it follows the level: for `kit_dsp::EqBand::scaled`, on every
+/// band before the rest is asked of it. Under nought each does the opposite.
+pub const fn eq_scale(id: u32) -> Param {
+    range(
+        id,
+        EQ_SCALE,
+        "Gain scale",
+        "Equaliser",
+        (-100.0, 200.0, 100.0),
+        "%",
+    )
+    .decimals(0)
+    .short("Scale")
+    .about("Turns the gain of every band up or down at once: at 50% each does half of what it is set to, at 0 nothing, and under 0 the opposite")
 }
 
 /// How finely the bands that go by what stands out take the sound apart,
@@ -1456,6 +1475,9 @@ mod tests {
                 "{ms} {mixed} {setting}"
             );
         }
+        let scale = eq_scale(4);
+        assert_eq!(scale.default, 100.0);
+        assert_eq!(scale.display(0.0), "-100 %");
         let row = eq_mixed_length(3);
         assert_eq!((row.default, row.display(1.0)), (0.0, "20 ms".to_owned()));
     }

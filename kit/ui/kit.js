@@ -1667,18 +1667,25 @@ export const eqShows = (shape, wall, how = {}) => {
   }
   return shape === BELL
     ? ['hz', 'gain', 'q', ...(flat ? ['slope'] : [])]
-    : ['hz', 'q']
+    : ['hz', 'q', ...(flat && hasFlat(shape) ? ['slope'] : [])]
 }
+
+// Whether a shape can have a flat top: a bell, and a notch or a band pass,
+// which has steep sides then.
+const hasFlat = (shape) =>
+  shape === BELL || shape === NOTCH || shape === BAND_PASS
 
 // The slope a band of this shape really has: a cut 1 to 96 or a wall, a
 // shelf or a tilt 1 to 12, or to 96 where it is to be `steep`, a `flat`
-// bell 12 to 48, and the rest what they are.
+// bell 12 to 48, such a notch or band pass one of the sixes there, and the
+// rest what they are.
 export const eqSlope = (shape, slope, flat, steep) => {
   if (shape === TILT && slope === EQ_STRAIGHT) return slope
   if (isCut(shape) && slope === EQ_WALL) return slope
   const whole = Math.round(slope)
   if (isCut(shape)) return clamp(whole, 1, 96)
   if (shape === BELL && flat) return clamp(whole, 12, 48)
+  if (hasFlat(shape) && flat) return Math.round(clamp(whole, 12, 48) / 6) * 6
   return isShelf(shape) ? clamp(whole, 1, steep ? 96 : 12) : 12
 }
 
@@ -2087,9 +2094,15 @@ const eqPower = (band, hz) => {
         ? wallPower(band.shape === LOW_CUT, x)
         : cutPower(band.shape === LOW_CUT, slope / 6, q, x)
     case NOTCH:
-      return power([1, 0, 1]) / power([1, 1 / q, 1])
-    case BAND_PASS:
-      return (x / q) ** 2 / power([1, 1 / q, 1])
+    case BAND_PASS: {
+      if (!band.flat) {
+        return (band.shape === NOTCH ? power([1, 0, 1]) : (x / q) ** 2) /
+          power([1, 1 / q, 1])
+      }
+      // The same measure as a flat bell's.
+      const v = clamp(Math.abs(q * (x - 1 / x)), 1e-9, 1e9) ** (slope / 3)
+      return (band.shape === NOTCH ? v : 1) / (1 + v)
+    }
     default:
       return 1
   }
@@ -2367,6 +2380,22 @@ export const eqPaired = (bands) => {
       })
 }
 
+// Bands as words for the clipboard, each as what its settings say in their
+// own terms, and those in some words, or null where there are none. A band
+// goes from any equaliser of ours into any other, which takes the settings
+// it has.
+export const eqWords = (bands) => JSON.stringify({ bands }, null, 2)
+export const eqBandsIn = (text) => {
+  const said = (() => { try { return JSON.parse(text) } catch { return null } })()
+  if (!Array.isArray(said?.bands)) return null
+  const bands = said.bands.slice(0, 24)
+    .filter((band) => band && typeof band === 'object')
+    .map((band) => Object.fromEntries(Object.entries(band)
+      .filter(([, plain]) => Number.isFinite(plain))))
+    .filter(({ shape, hz }) => shape !== undefined && hz !== undefined)
+  return bands.length ? bands : null
+}
+
 // The first band that is not in use, or -1 when every one is.
 export const eqFree = (bands) => bands.findIndex((band) => !band.on)
 
@@ -2568,7 +2597,11 @@ export const eqSays = (band) => {
     return eqHasGain(band.shape) ? `${eqSaysDb(band.gain)}, ${whose}` : whose
   }
   if (slope === EQ_STRAIGHT) return `${eqSaysDb(band.gain)}, straight`
-  if (band.flat) return `${eqSaysDb(band.gain)}, flat`
+  if (band.flat && eqHasGain(band.shape)) return `${eqSaysDb(band.gain)}, flat`
+  if (band.flat && hasFlat(band.shape)) {
+    const steep = eqSlope(band.shape, band.slope, true)
+    return `${EQ_SHAPES[band.shape].toLowerCase()}, ${steep} dB/oct`
+  }
   if (eqHasGain(band.shape)) return eqSaysDb(band.gain)
   return isCut(band.shape)
     ? slope === EQ_WALL ? 'wall' : `${slope} dB/oct`
@@ -4304,6 +4337,10 @@ export const ICONS = {
   window: 'M8 4.5v3.5h-3.5M15.5 8h-3.5v-3.5M12 15.5v-3.5h3.5M4.5 12h3.5v3.5',
   copy: 'M7.5 7.5h8v8h-8zM4.5 12.5v-8h8',
   paste: 'M6 4.5h8v11H6zM8 4.5v-1.5h4v1.5M8.5 9h3M8.5 12h3',
+  // A knob: what is done to the whole of something.
+  dial: 'M10 4.2a5.8 5.8 0 1 0 0 11.6a5.8 5.8 0 1 0 0-11.6M10 4.2v4.6',
+  split: 'M3.5 10H8l4.5-4.5h4M8 10l4.5 4.5h4',
+  over: 'M3.5 10h13M7 7l3-3.5L13 7M7 13l3 3.5 3-3.5',
   // A square on its corner with the middle drawn through it: the
   // picture of left against right that the Stereo sheet opens on.
   stereo: 'M10 3.5 16.5 10 10 16.500 3.500 10ZM10 7v6',
@@ -13356,15 +13393,23 @@ const eqSetting = (ui, set, n, field) => (field === 'steep'
   ? set === 'eq' ? ui.p.eq_steep : undefined
   : ui.p[`${set}${n + 1}_${field}`])
 
-// Band `n` of the equaliser `set` as its settings have it. The kit's
-// own, in front of what is followed, follows no level itself.
+// How much of every band's gain there is: one setting for all of a
+// plugin's own, where it has it.
+const eqScale = (ui, set) =>
+  (set === 'eq' ? ui.p.eq_scale?.plain ?? 100 : 100) / 100
+
 // What two bands have the same of that are one going both ways.
 const ALIKE = [
   'shape', 'hz', 'q', 'place', 'slope', 'shelf', 'bypass', 'wall',
   'straight', 'flat', 'narrows', 'curve', 'gentle', 'unit'
 ]
 
+// Band `n` of the equaliser `set` as its settings have it, its gain as
+// much as there is of it. The kit's own, in front of what is followed,
+// follows no level itself.
 const eqRead = (ui, set, n) => {
+  const scale = eqScale(ui, set)
+  const scaled = (db) => clamp(db * scale, -30, 30)
   const at = (field) => eqSetting(ui, set, n, field)
   const plain = (field) => at(field).plain
   const shape = plain('shape')
@@ -13375,7 +13420,7 @@ const eqRead = (ui, set, n) => {
   const curve = curveOf({
     shape, curve: curveBy(at('curve')?.plain, at('unit')?.plain)
   })
-  const flat = flatten && shape === BELL && !curve
+  const flat = flatten && hasFlat(shape) && !curve
   const narrows = at('narrows')?.plain === 1 && shape === BELL && !curve
   // At 0.71 a shelf's bend is the one it always had, to the last digit.
   const bend = at('shelf')?.plain ?? EQ_FLAT
@@ -13385,6 +13430,7 @@ const eqRead = (ui, set, n) => {
   const steep = !curve && at('steep')?.plain === 1 && isShelf(shape) &&
     slope > 12
   const follows = at('follows')?.plain === 1
+  const [gain, moves] = [scaled(plain('gain')), scaled(at('range')?.plain ?? 0)]
   // One that goes by what stands out in it hears itself, and no key.
   const stands = follows && at('stands')?.plain === 1 &&
     eqCanFollow({ shape, slope, flat, steep, curve })
@@ -13392,10 +13438,9 @@ const eqRead = (ui, set, n) => {
     on: plain('on') === 1,
     shape: plain('shape'),
     hz: plain('hz'),
-    gain: plain('gain'),
+    gain,
     q: narrows
-      ? eqNarrowed(plain('q'), plain('gain'),
-        follows && !flat ? plain('range') : 0)
+      ? eqNarrowed(plain('q'), gain, follows && !flat ? moves : 0)
       : plain('q'),
     slope,
     ...(Math.abs(bend - EQ_FLAT) > 0.005 ? { bend } : {}),
@@ -13405,7 +13450,7 @@ const eqRead = (ui, set, n) => {
     place: plain('place'),
     follows,
     stands,
-    range: at('range')?.plain ?? 0,
+    range: moves,
     below: at('below')?.plain === 1,
     like: ALIKE.map((field) => at(field)?.value ?? 0),
     bypass: at('bypass')?.plain === 1,
@@ -13554,7 +13599,8 @@ export const equaliser = (ui, opts = {}) => {
     if (field === 'follows') return eqCanFollow(band)
     if (field === 'gain') return eqHasGain(band.shape)
     if (field === 'straight') return band.shape === TILT
-    if (['flat', 'narrows'].includes(field)) return band.shape === BELL
+    if (field === 'narrows') return band.shape === BELL
+    if (field === 'flat') return hasFlat(band.shape)
     if (['curve', 'unit'].includes(field)) return hasCurve(band.shape)
     if (field === 'shelf') return hasCurve(band.shape, 0)
     const shown = eqShows(band.shape, band.slope === EQ_WALL,
@@ -13688,11 +13734,88 @@ export const equaliser = (ui, opts = {}) => {
     ...(at(n, 'finds') ? { finds: 0 } : {}),
     ...fields
   })
+  // What a gain on the picture is set to, with only so much of each there.
+  // With nearly none there is no saying.
+  const canSet = () => Math.abs(eqScale(ui, set)) >= 0.05
+  const unscaled = (band) => (canSet() && band.gain
+    ? { ...band, gain: clamp(band.gain / eqScale(ui, set), -30, 30) }
+    : band)
   const add = (hz = 1000, db = 0) => {
     const n = eqFree(all())
     if (n < 0) return
-    putAll([[n, fresh(n, eqNew(hz, db))]])
+    putAll([[n, fresh(n, unscaled(eqNew(hz, db)))]])
     pick(n)
+  }
+  // All that a band is set to, in its own terms.
+  const wholeOf = (n) => {
+    const is = `${set}${n + 1}_`
+    return Object.fromEntries(store.get().params
+      .filter(({ key }) => key.startsWith(is))
+      .map(({ key }) => [key.slice(is.length), ui.p[key].plain]))
+  }
+  const freeOnes = () => all().flatMap((band, n) => (band.on ? [] : [n]))
+  // Puts bands where there are none, as many as there is room for, and
+  // chooses them: one step to undo, with whatever `and` moves.
+  const putDown = (bands, and = []) => {
+    const free = freeOnes()
+    const each = bands.slice(0, free.length).map((band, i) => {
+      const has = Object.entries(band).filter(([field]) => at(free[i], field))
+      return [free[i], fresh(free[i], Object.fromEntries(has))]
+    })
+    if (!each.length) return
+    session.rest()
+    putAll([...and, ...each])
+    const made = all()
+    choose(each.map(([n]) => n).filter((n) => !made[n].second))
+  }
+  const copyBands = () => {
+    if (!members().length) return
+    clip = eqWords(halves(members()).map(wholeOf))
+    navigator.clipboard?.writeText(clip).catch(() => {})
+  }
+  const pasteBands = async () => {
+    const text = await navigator.clipboard?.readText?.().catch(() => null)
+    const bands = eqBandsIn(text) ?? eqBandsIn(clip)
+    if (!bands) return ui.hint('Not pasted', 'No band has been copied.')
+    putDown(bands)
+  }
+  const double = () => putDown(halves(members()).map(wholeOf))
+  // The opposite of what each does, the way it moves as well.
+  const turnOver = () => {
+    session.rest()
+    putAll(halves(members()).filter((n) => eqHasGain(read(n).shape))
+      .map((n) => [n, {
+        gain: -at(n, 'gain').plain,
+        ...(at(n, 'range') ? { range: -at(n, 'range').plain } : {})
+      }]))
+    tell()
+  }
+  // One for both sides as two alike, one for each of the two parts: the
+  // sound is as it was until one of them is moved.
+  const splits = () => halves(members().filter((n) => read(n).place === 0))
+  const splitBands = (one, other) => {
+    const those = splits()
+    putDown(those.map((n) => ({ ...wholeOf(n), place: other })),
+      those.map((n) => [n, { place: one }]))
+  }
+  // What can be done to the bands chosen, for their menu.
+  const deeds = () => {
+    const [room, many] = [freeOnes().length, members().length > 1]
+    const [left, right, mid, side] = [1, 2, 3, 4]
+    const splitting = splits().length > 0 && splits().length <= room
+    const gains = members().some((n) => eqHasGain(read(n).shape))
+    return [
+      [many ? 'Copy these bands' : 'Copy this band', 'copy', 'Ctrl C',
+        copyBands],
+      ['Paste', 'paste', 'Ctrl V', room && pasteBands],
+      ['Duplicate', 'plus', 'Ctrl D',
+        room >= halves(members()).length && double],
+      ['Invert', 'over', '', gains && turnOver],
+      ['Split into left and right', 'split', '',
+        splitting && (() => splitBands(left, right))],
+      ['Split into mid and side', 'split', '',
+        splitting && (() => splitBands(mid, side))]
+    ]
   }
   // A second band for the one chosen, on its pitch and as wide, that moves
   // the other way on the other side of the same threshold.
@@ -13766,7 +13889,7 @@ export const equaliser = (ui, opts = {}) => {
       place: (bands) => {
         const free = all().flatMap((band, n) => (band.on ? [] : [n]))
         const each = bands.slice(0, free.length)
-          .map((band, i) => [free[i], fresh(free[i], band)])
+          .map((band, i) => [free[i], fresh(free[i], unscaled(band))])
         match(false)
         session.rest()
         putAll(each)
@@ -14813,7 +14936,8 @@ export const equaliser = (ui, opts = {}) => {
   const takeUp = () => {
     const { n } = drag
     if (!members().includes(n)) pick(n)
-    const fields = alone >= 0 || !members().some((one) => takes('gain', one))
+    const fields = alone >= 0 || !canSet() ||
+      !members().some((one) => takes('gain', one))
       ? ['hz']
       : ['hz', 'gain']
     const going = fields.map((field) => [field, drag.made
@@ -14859,8 +14983,9 @@ export const equaliser = (ui, opts = {}) => {
     if (!event.ctrlKey && !event.metaKey) {
       drag.going.hz.move(normOf(hz.row, eqHz(across)))
     }
-    drag.going.gain?.move(normOf(gain.row, clamp(drag.band.gain +
-      (drag.py - py) / drag.height * 2 * drag.span * by, -30, 30)))
+    drag.going.gain?.move(normOf(gain.row, clamp((drag.band.gain +
+      (drag.py - py) / drag.height * 2 * drag.span * by) / eqScale(ui, set),
+    -30, 30)))
   })
   const drop = (event) => {
     if (box) {
@@ -14916,13 +15041,24 @@ export const equaliser = (ui, opts = {}) => {
     }
   }, { passive: false })
   pic.addEventListener('contextmenu', (event) => {
-    const n = tone?.open ? -1 : under(event)
-    if (n < 0) return
+    if (tone?.open) return
+    const n = under(event)
     event.preventDefault()
+    if (n < 0) {
+      const [[px, py], [width, height]] = where(event)
+      const room = freeOnes().length > 0
+      popup([
+        ['Add a band here', 'plus', '', room && (() =>
+          add(eqHz(px / width), eqGain(1 - py / height, eqSpan(all()))))],
+        ['Paste', 'paste', 'Ctrl V', room && pasteBands]
+      ], [event.clientX, event.clientY])
+      return
+    }
     if (!members().includes(n)) pick(n)
     const shape = chosen('shape')
     const count = members().length
     popup([
+      ...deeds(),
       ...EQ_SHAPES.map((name, i) => [
         name, i === shape.plain ? 'chosen' : 'blank', '',
         () => shape.set(i / (EQ_SHAPES.length - 1))
@@ -14948,6 +15084,9 @@ export const equaliser = (ui, opts = {}) => {
     const does = {
       a: mod && (() => choose([
         ...new Set([...members(), ...eqOrder(all())])])),
+      c: mod && copyBands,
+      v: mod && pasteBands,
+      d: mod && double,
       Enter: () => bypass(),
       Delete: () => remove(),
       Backspace: () => remove()
@@ -15463,6 +15602,10 @@ export const equaliser = (ui, opts = {}) => {
   const flattened = at(0, 'flat')
     ? flag(chosen('flat'), { ui, title: 'Flat top' })
     : h('span')
+  // The same to a notch or a band pass, whose sides it makes steep.
+  const steepened = at(0, 'flat')
+    ? flag(chosen('flat'), { ui, title: 'Steep sides' })
+    : h('span')
   // Whose circuit a shelf or a bell is.
   const curves = at(0, 'curve')
     ? listPill(whose(), {
@@ -15474,7 +15617,7 @@ export const equaliser = (ui, opts = {}) => {
     : null
   const comesTo = h('span.kit-eq-comes')
   const foot = h('span.kit-eq-foot', {}, ways, footLevel, comesTo, walled,
-    straightened, flattened, curves, follow)
+    straightened, flattened, steepened, curves, follow)
   // The gain worked out from the bands, with how much it is.
   const gained = ui.p.auto_gain
     ? flag(ui.p.auto_gain, { ui, title: 'Auto gain' })
@@ -15494,6 +15637,11 @@ export const equaliser = (ui, opts = {}) => {
     const is = eqSlope(band.shape, band.slope, band.flat, band.steep)
     return is === band.slope ? '' : `Held at ${is} dB/oct`
   }
+  // What a band does where that is not what its Gain says.
+  const scaledSays = (band) => (band && eqScale(ui, set) !== 1 &&
+    eqHasGain(band.shape)
+    ? `Scaled to ${eqSaysDb(band.gain)}`
+    : '')
   const showShape = () => {
     const band = picked >= 0 ? read(picked) : null
     showNarrow(band)
@@ -15501,7 +15649,7 @@ export const equaliser = (ui, opts = {}) => {
       ? eqWallSays(band.hz, linearNow() && !turnsTime(band.hz))
       : band?.slope === EQ_STRAIGHT
         ? `${eqSaysDb(band.gain / 5)} an octave`
-        : heldSays(band)
+        : heldSays(band) || scaledSays(band)
     if (comesTo.textContent !== says) comesTo.textContent = says
     comesTo.hidden = !says || view === 'level'
   }
@@ -15605,6 +15753,7 @@ export const equaliser = (ui, opts = {}) => {
     straightened.hidden = none || band.shape !== TILT
     flattened.hidden = none || band.shape !== BELL || band.curve > 0 ||
       view === 'level'
+    steepened.hidden = none || band.shape === BELL || !hasFlat(band.shape)
     if (curves) {
       curves.hidden = none || !hasCurve(band.shape) || view === 'level'
       curves.show()
@@ -15668,6 +15817,7 @@ export const equaliser = (ui, opts = {}) => {
     foot,
     phase: ui.p.eq_phase ? eqPhase(ui) : null,
     gain: gained,
+    whole: set === 'eq' ? eqWhole(ui) : null,
     pick,
     picked: () => picked,
     hear,
@@ -15882,6 +16032,38 @@ const eqPhase = (ui) => {
     title: 'Phase and latency',
     text: help ? phase.row.about : ''
   }))
+}
+
+// How much of the bands' gain there is and what is done to all that goes
+// out, where a plugin has the settings: one button, lit while any is not as
+// it starts, and a small panel. None of it is what is moved from band to
+// band, so it is a press away and says so when it does something.
+const eqWhole = (ui) => {
+  const [scale, pan, polarity] =
+    ['eq_scale', 'pan', 'polarity'].map((key) => ui.p[key])
+  const rows = [scale, pan, polarity].filter(Boolean)
+  if (!rows.length) return null
+  const panel = h('div.kit-pop.kit-eq-whole', {
+    role: 'dialog', 'aria-label': 'All of it'
+  }, [scale && value(scale, { ui }), pan && value(pan, { ui, bipolar: true }),
+    polarity && flag(polarity, { ui })].filter(Boolean))
+  let close = null
+  const button = roundButton('dial', 'All of it', () => {
+    if (close) return close()
+    close = floated(panel, button, {
+      under: true, closed: () => { close = null }
+    })
+  }, 'Scales every band, and pans or inverts what goes out')
+  button.classList.add('kit-eq-all')
+  button.setAttribute('aria-haspopup', 'dialog')
+  button.setAttribute('aria-expanded', 'false')
+  const show = () => {
+    button.dataset.lit = String(rows.some(({ value, row }) =>
+      Math.abs(value - row.default) > 1e-6))
+  }
+  rows.forEach((handle) => handle.on(show))
+  show()
+  return button
 }
 
 // Two equalisers either side of what a plugin does (`kit::EqSet`'s

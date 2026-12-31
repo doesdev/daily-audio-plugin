@@ -95,6 +95,10 @@ pub const EQ_SLIDING: u32 = u32::MAX - 8;
 /// Q, half its gain at the same two pitches, and level between them. It is
 /// as many filters in a row as its slope has sixes, and up to three more
 /// between two of them, and does not follow the level of the sound.
+///
+/// A notch or a band pass can have it too: 3 dB down at the same two pitches
+/// as with its Q alone, whose sides are 6 dB an octave, and flat between
+/// them or gone for longer. Its slope is then one of the sixes.
 pub const EQ_FLAT: u32 = u32::MAX - 128;
 /// The gentlest and the steepest sides a flat bell has.
 pub const EQ_FLAT_SLOPES: (u32, u32) = (12, 48);
@@ -207,8 +211,9 @@ pub struct EqBand {
     /// dB an octave: 6 to 96 in sixes for a cut, or `EQ_WALL`, and 6
     /// or 12 for a shelf or a tilt, or `EQ_SHAPED` for a shelf and
     /// `EQ_STRAIGHT` for a tilt, or for either `EQ_STEEP` and how steep
-    /// it is past those. For a bell with a flat top, `EQ_FLAT` and how
-    /// steep its sides are. The rest are what they are.
+    /// it is past those. For a bell with a flat top, and for a notch or a
+    /// band pass with steep sides, `EQ_FLAT` and how steep they are. The
+    /// rest are what they are.
     pub slope: u32,
     pub place: Place,
     /// For a bell, a shelf or a tilt: how its gain follows how loud
@@ -506,12 +511,40 @@ impl EqBand {
         }
     }
 
-    /// The band with a flat top where it is a bell, its sides as steep as
-    /// its slope says, within `EQ_FLAT_SLOPES`: a setting of its own as
-    /// those of `with` are, and nothing to a band of another shape.
+    /// The band with its gain, and how far it moves where it follows the
+    /// level, times `by`: at a half half as much of it, at nought nothing
+    /// and under that the other way. For every band of an equaliser at once,
+    /// before all that goes by how much gain there is.
+    pub fn scaled(self, by: f32) -> Self {
+        let times = |db: f32| (db * by).clamp(-EQ_GAIN, EQ_GAIN);
+        Self {
+            gain_db: times(self.gain_db),
+            dynamic: self.dynamic.map(|set| EqDynamic {
+                range_db: times(set.range_db),
+                ..set
+            }),
+            ..self
+        }
+    }
+
+    /// The band with a flat top where it is a bell, a notch or a band pass,
+    /// its sides as steep as its slope says, within `EQ_FLAT_SLOPES`: a
+    /// setting of its own as those of `with` are, and nothing to a band of
+    /// another shape. It wants the slope as it was set, which `flat_at`
+    /// takes: `read` has a notch's at what it is without.
     pub fn flat(self, flat: bool) -> Self {
-        let slope = match self.shape {
-            Shape::Bell if flat => EQ_FLAT + self.slope.clamp(EQ_FLAT_SLOPES.0, EQ_FLAT_SLOPES.1),
+        self.flat_at(flat.then_some(self.slope))
+    }
+
+    /// The same, as steep as `slope` where there is one.
+    pub fn flat_at(self, slope: Option<u32>) -> Self {
+        let held = slope.map(|slope| slope.clamp(EQ_FLAT_SLOPES.0, EQ_FLAT_SLOPES.1));
+        let slope = match (self.shape, held) {
+            (Shape::Bell, Some(slope)) => EQ_FLAT + slope,
+            // To the nearest of the sixes.
+            (Shape::Notch | Shape::BandPass, Some(slope)) => {
+                EQ_FLAT + (slope + SLOPE_STEP / 2) / SLOPE_STEP * SLOPE_STEP
+            }
             _ => self.slope,
         };
         Self { slope, ..self }
@@ -639,6 +672,14 @@ impl EqBand {
         flat.then(|| steep.max(EQ_FLAT_SLOPES.0))
     }
 
+    // How many notches or band passes in a row a steep one is, or none for
+    // any other band.
+    fn sides(&self) -> Option<usize> {
+        let steep = self.slope.checked_sub(EQ_FLAT)?;
+        let has = matches!(self.shape, Shape::Notch | Shape::BandPass) && steep <= EQ_FLAT_SLOPES.1;
+        has.then(|| (steep.max(EQ_FLAT_SLOPES.0) / SLOPE_STEP) as usize)
+    }
+
     // How many a steep shelf or tilt is, or none for any other band.
     fn steepness(&self) -> Option<u32> {
         let slope = self.slope.checked_sub(EQ_STEEP)?;
@@ -682,7 +723,7 @@ impl EqBand {
             Shape::LowCut | Shape::HighCut => self.slope.clamp(1, STEEPEST),
             _ if self.steepness().is_some() => self.slope,
             Shape::LowShelf | Shape::HighShelf | Shape::Tilt => sixes.min(12),
-            _ if self.flatness().is_some() => self.slope,
+            _ if self.flatness().is_some() || self.sides().is_some() => self.slope,
             _ => 12,
         };
         self
@@ -945,6 +986,132 @@ fn low_cut(w: f64, q: f64, rises: bool) -> Fitted {
             if one.0 < best.0 { one } else { best }
         })
         .1
+}
+
+// A section with these poles and that much power at the bottom, right at two
+// pitches in radians a sample: `asked` is the power there.
+fn through(a: [f64; 2], bottom: f64, at: [f64; 2], asked: [f64; 2]) -> Fitted {
+    let pa = powers(a);
+    let (one, two) = (phi(at[0]), phi(at[1]));
+    let b0 = pa[0] * bottom;
+    let need = [
+        dot(pa, one) * asked[0] - b0 * one[0],
+        dot(pa, two) * asked[1] - b0 * two[0],
+    ];
+    let det = one[1] * two[2] - one[2] * two[1];
+    let b1 = (need[0] * two[2] - one[2] * need[1]) / det;
+    let b2 = (one[1] * need[1] - need[0] * two[1]) / det;
+    Fitted {
+        b: numerator([b0, b1, b2]),
+        a,
+    }
+}
+
+// Part of a band pass over its pitch, as `high_cut` is, for one that may
+// ring past what the rate can hold: it is held under that, and asked to be
+// right further down.
+fn high_part(w: f64, q: f64) -> Fitted {
+    if w < 0.6 * PI {
+        return high_cut(w, q);
+    }
+    let at = [0.45 * PI, 0.9 * PI];
+    let asked = at.map(|at| {
+        let x = at / w;
+        1.0 / ((1.0 - x * x).powi(2) + (x / q).powi(2))
+    });
+    through(poles(w.min(0.95 * PI), q), 1.0, at, asked)
+}
+
+// Over this many radians a sample part of a notch may be fitted higher up and
+// not where it rings.
+const NOTCH_MEND: f64 = 0.9 * PI;
+
+// Part of a notch: nothing at `w`, the notch's own pitch, and right at the
+// bottom. Its poles are where the analog ones ring, held under what the rate
+// has; or, for one that rings near there or past it, those that make it right
+// at two more pitches, whichever comes nearest all the way up.
+fn notch_part(w: f64, part: Analog) -> Fitted {
+    let [wide, square] = part;
+    let ring = square.sqrt();
+    let b = [1.0, -2.0 * w.cos(), 1.0];
+    let bottom = (b[0] + b[1] + b[2]).powi(2) * square * square;
+    // As many times down as its poles are to have it.
+    let whole = |a: [f64; 2]| Fitted {
+        b: b.map(|b| b * (1.0 + a[0] + a[1]) / bottom.sqrt()),
+        a,
+    };
+    let rings = whole(poles((w * ring).min(0.95 * PI), ring / wide));
+    if w * ring < NOTCH_MEND {
+        return rings;
+    }
+    // One over what is asked, over the square of what its zeros leave, and
+    // those zeros' power over the same.
+    let under = |at: f64| {
+        let x = at / w;
+        (square - x * x).powi(2) + (wide * x).powi(2)
+    };
+    let zeros = |at: f64| {
+        let left = 2.0 * (at.cos() - w.cos()) / (1.0 - (at / w).powi(2));
+        left * left
+    };
+    let through = |at: [f64; 2]| {
+        let [one, two] = at.map(phi);
+        let need = [
+            zeros(at[0]) * under(at[0]) - bottom * one[0],
+            zeros(at[1]) * under(at[1]) - bottom * two[0],
+        ];
+        let det = one[1] * two[2] - one[2] * two[1];
+        let power = [
+            bottom,
+            (need[0] * two[2] - one[2] * need[1]) / det,
+            (one[1] * need[1] - need[0] * two[1]) / det,
+        ];
+        let half = 0.5 * (power[0].sqrt() + power[1].max(0.0).sqrt());
+        // One that is the power of no filter at some pitch is no use.
+        (power[1] > 0.0 && half * half + power[2] > 0.0).then(|| {
+            let a = numerator(power);
+            whole([a[1] / a[0], a[2] / a[0]])
+        })
+    };
+    let worst = |fit: &Fitted| {
+        (1..24)
+            .map(|k| k as f64 / 24.0 * 0.92 * PI)
+            .filter(|at| (at / w - 1.0).abs() > 0.02)
+            .map(|at| {
+                let is = fit.b[0].powi(2) * zeros(at) * under(at) / dot(powers(fit.a), phi(at));
+                is.ln().abs()
+            })
+            .fold(0.0, |all: f64, one| match one.is_finite() {
+                true => all.max(one),
+                false => f64::INFINITY,
+            })
+    };
+    [
+        [0.5, 0.92],
+        [0.7, 0.92],
+        [0.8, 0.88],
+        [0.3, 0.7],
+        [0.6, 0.8],
+    ]
+    .into_iter()
+    .filter_map(|at| through(at.map(|at| at * PI + 1e-3)))
+    .map(|fit| (worst(&fit), fit))
+    .fold((worst(&rings), rings), |best, one| {
+        if one.0 < best.0 { one } else { best }
+    })
+    .1
+}
+
+// The part of one at its pitch: right there, and well up its slope.
+fn middle_part(w: f64, q: f64) -> Fitted {
+    let far = (4.0 * w).min(0.9 * PI);
+    if far < 1.2 * w {
+        return band_pass(w, q);
+    }
+    let x = far / w;
+    let slope = (x / q).powi(2);
+    let asked = [1.0, slope / ((1.0 - x * x).powi(2) + slope)];
+    through(poles(w, q), 0.0, [w, far], asked)
 }
 
 // A band pass: nothing at the bottom, all of it at its pitch, and
@@ -1368,6 +1535,62 @@ fn flat_bell(w: f64, lift: f64, band: &EqBand, rate: f64) -> ([Coefs; SECTIONS],
     (made, count)
 }
 
+// A notch or a band pass with steep sides: `order` of them in a row, tuned
+// either side of its pitch and each as wide as a Butterworth filter's, in the
+// measure `flat_parts` has. What they come to is `v` to twice the order, or
+// one, over the two together.
+//
+// A band pass's go in twos, one that rings over the pitch and one as far
+// under it: those are a high cut and a low cut for the same sum, and each of
+// them is right on its slope up to the top, where a band pass is not.
+fn steep_sides(w: f64, q: f64, (order, passes): (usize, bool), rate: f64) -> [Coefs; SECTIONS] {
+    let unders = flat_parts(order as f64, q, 1.0);
+    let mut made = std::array::from_fn(|k| {
+        let [wide, square] = unders[k];
+        let ring = square.sqrt();
+        if k >= order {
+            return THROUGH;
+        }
+        let narrow = ring / wide;
+        let at = (w * ring).min(0.95 * PI);
+        if passes && k < order / 2 * 2 {
+            let over = k % 2 == 0;
+            let mut c = match (w * ring < LOW, over) {
+                (true, true) => plain(at, narrow, [0.0, 0.0, 1.0]),
+                (true, false) => plain(at, narrow, [1.0, -1.0 / narrow, -1.0]),
+                (false, true) => high_part(w * ring, narrow).svf(),
+                (false, false) => low_cut(at, narrow, true).svf(),
+            };
+            if over {
+                c[2..].iter_mut().for_each(|one| *one /= q * q * square);
+            }
+            return c;
+        }
+        if w * ring < LOW {
+            let g = (0.5 * w * ring).tan();
+            return match passes {
+                true => [g, 1.0 / narrow, 0.0, 1.0 / (q * ring), 0.0],
+                false => [g, 1.0 / narrow, 1.0, -1.0 / narrow, 1.0 / square - 1.0],
+            };
+        }
+        // The one in the middle of an odd few, at the band's own pitch.
+        if passes {
+            return middle_part(at, narrow).svf();
+        }
+        notch_part(w, unders[k]).svf()
+    });
+    if passes {
+        // Whole at its pitch, whatever each is out by there.
+        let t = (0.5 * w.min(2.0 * PI * TOP_HZ / rate)).tan();
+        let power: f64 = made[..order].iter().map(|c| power_at(c, t)).product();
+        let asked = |x: f64| 1.0 / (1.0 + (q * (x - 1.0 / x)).powi(2 * order as i32));
+        let x = w.min(2.0 * PI * TOP_HZ / rate) / w;
+        let by = (asked(x) / power).sqrt();
+        made[0][2..].iter_mut().for_each(|one| *one *= by);
+    }
+    made
+}
+
 // ---- each shape the usual way, for the lowest pitches
 
 fn plain(w: f64, q: f64, mix: [f64; 3]) -> Coefs {
@@ -1771,6 +1994,11 @@ fn sections(band: &EqBand, rate: f64) -> ([Coefs; SECTIONS], usize) {
             }
             count
         }
+        Shape::Notch | Shape::BandPass if band.sides().is_some() => {
+            let order = band.sides().unwrap_or(1);
+            out = steep_sides(w, q, (order, band.shape == Shape::BandPass), rate);
+            order
+        }
         Shape::Notch => {
             out[0] = match w < LOW {
                 true => plain(w, q, [1.0, -1.0 / q, 0.0]),
@@ -1821,6 +2049,15 @@ fn analog_power(band: &EqBand, hz: f64) -> f64 {
         // Far off either way it is nothing, and not a number no more.
         let v = raised((q * (x - 1.0 / x)).abs().min(1e9), slope);
         return (v + root * root) / (v + 1.0 / (root * root));
+    }
+    if let Some(order) = band.sides() {
+        // The same measure, gone where it is little or where it is much.
+        let v = (q * (x - 1.0 / x)).abs().clamp(1e-9, 1e9);
+        let v = v.powi(2 * order as i32);
+        return match band.shape {
+            Shape::Notch => v / (1.0 + v),
+            _ => 1.0 / (1.0 + v),
+        };
     }
     if let Some(slope) = band.steepness() {
         let x = if band.shape == Shape::LowShelf {
@@ -4750,6 +4987,10 @@ mod tests {
             at(Shape::LowCut, EQ_CONSOLE),
             flat(300.0, -9.0, 1.1, 36),
             flat(300.0, 9.0, 1.1, 21),
+            at(Shape::Notch, 12).flat_at(Some(18)),
+            at(Shape::Notch, 12).flat_at(Some(48)),
+            at(Shape::BandPass, 12).flat_at(Some(12)),
+            at(Shape::BandPass, 12).flat_at(Some(30)),
         ];
         for slope in [
             6,
@@ -5291,6 +5532,130 @@ mod tests {
 
     fn flat(hz: f32, gain_db: f32, q: f32, slope: u32) -> EqBand {
         band(Shape::Bell, hz, gain_db, q, slope).flat(true)
+    }
+
+    #[test]
+    fn a_notch_and_a_band_pass_can_have_steep_sides() {
+        let one = |shape, q, slope| band(shape, 1000.0, 0.0, q, 12).flat_at(Some(slope));
+        for q in [0.5f32, 1.0, 4.0] {
+            // The two pitches one with no slope is 3 dB down at, and an
+            // octave outside the upper.
+            let half = 0.5 / q as f64;
+            let edge = 1000.0 * (half + (1.0 + half * half).sqrt());
+            for slope in [12u32, 18, 24, 36, 48] {
+                let (notch, pass) = (one(Shape::Notch, q, slope), one(Shape::BandPass, q, slope));
+                for hz in [edge, 1e6 / edge] {
+                    for b in [&notch, &pass] {
+                        assert!((analog_db(b, hz) + 3.01).abs() < 0.01, "{b:?} at {hz}");
+                    }
+                }
+                // Where it is `v` of its half widths off. Far off a band pass
+                // falls by its slope each time that doubles, and near its
+                // pitch a notch rises by it.
+                let at = |v: f64| {
+                    let half = 0.5 * v / q as f64;
+                    1000.0 * (half + (1.0 + half * half).sqrt())
+                };
+                let want = slope as f64 / 6.0 * 20.0 * 2f64.log10();
+                for each in [
+                    analog_db(&pass, at(8.0)) - analog_db(&pass, at(16.0)),
+                    analog_db(&notch, at(0.125)) - analog_db(&notch, at(0.0625)),
+                ] {
+                    assert!((each - want).abs() < 0.01, "{slope}: {each}");
+                }
+                assert!(analog_db(&pass, 1000.0).abs() < 1e-9);
+                assert!(analog_db(&notch, 1000.0) < -200.0);
+            }
+        }
+        // Held to what there is, to the nearest six, and nothing to others.
+        for (shape, asked, want) in [
+            (Shape::Notch, 6, EQ_FLAT + 12),
+            (Shape::Notch, 20, EQ_FLAT + 18),
+            (Shape::BandPass, 21, EQ_FLAT + 24),
+            (Shape::BandPass, 96, EQ_FLAT + 48),
+            (Shape::AllPass, 24, 12),
+            (Shape::HighShelf, 24, 12),
+        ] {
+            let b = one(shape, 1.0, asked);
+            assert_eq!(b.slope, want, "{shape:?} {asked}");
+            assert_eq!(b.held(48_000.0).slope, want, "{shape:?} {asked}");
+        }
+        let plain = band(Shape::Notch, 900.0, 0.0, 2.0, 12);
+        assert_eq!(plain.flat_at(None), plain);
+        // From a plugin's settings, as every other slope is.
+        let mut settings = [0.0; 17];
+        (settings[0], settings[1], settings[2], settings[5]) = (1.0, 5.0, 500.0, 18.0);
+        let read = EqBand::read(|k| settings[k], 0, 0.0);
+        assert_eq!(read.slope, 12);
+        assert_eq!(read.flat_at(Some(eq_slope(18.0))).slope, EQ_FLAT + 24);
+    }
+
+    // The worst there is anywhere down to 40 dB under, by where the band is:
+    // up to 1, 5, 10 and 16 kHz. A band pass is out only deep on its slope; a
+    // notch only where a wide one's upper side is past what the rate can hold.
+    #[test]
+    fn steep_sides_keep_near_their_analog_self() {
+        let edges = [1000.0f32, 5000.0, 10_000.0, 16_000.0];
+        for (rate, notch, pass) in [
+            (
+                44_100.0f32,
+                [0.01f64, 0.08, 1.6, 8.5],
+                [1.0f64, 2.6, 2.6, 3.8],
+            ),
+            (48_000.0, [0.01, 0.05, 1.6, 6.0], [0.6, 1.6, 1.3, 1.3]),
+            (96_000.0, [0.01, 0.01, 0.02, 0.35], [0.03, 0.06, 0.1, 0.3]),
+        ] {
+            for (shape, most) in [(Shape::Notch, notch), (Shape::BandPass, pass)] {
+                let mut worst = [(0.0f64, 0.0f32, 0.0f32, 0u32); 4];
+                for hz in [
+                    20.0f32, 30.0, 100.0, 300.0, 1000.0, 3000.0, 5000.0, 7000.0, 10_000.0,
+                    13_000.0, 16_000.0,
+                ] {
+                    let at = edges.iter().position(|e| hz <= *e).unwrap_or(3);
+                    for q in [0.3f32, EQ_Q_FLAT, 2.0, 10.0] {
+                        for slope in [12, 18, 24, 48] {
+                            let b = band(shape, hz, 0.0, q, 12).flat_at(Some(slope));
+                            let off = strays(&b, rate);
+                            if off > worst[at].0 {
+                                worst[at] = (off, hz, q, slope);
+                            }
+                        }
+                    }
+                }
+                println!("EQ {rate} steep {shape:?} {worst:.2?}");
+                for (got, most) in worst.iter().zip(most) {
+                    assert!(got.0 < most, "{shape:?} at {rate}: {got:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_bands_gain_can_be_scaled_at_once() {
+        let of = |gain: f32, range: Option<f32>| EqBand {
+            dynamic: range.map(|range_db| EqDynamic {
+                range_db,
+                ..EqDynamic::default()
+            }),
+            ..band(Shape::Bell, 1000.0, gain, 1.0, 12)
+        };
+        for (by, gain, range, want) in [
+            (1.0f32, 6.0f32, Some(-9.0f32), (6.0f32, Some(-9.0f32))),
+            (0.5, 6.0, Some(-9.0), (3.0, Some(-4.5))),
+            (0.0, 6.0, None, (0.0, None)),
+            (-1.0, 6.0, Some(-9.0), (-6.0, Some(9.0))),
+            (2.0, 20.0, None, (30.0, None)),
+        ] {
+            assert_eq!(of(gain, range).scaled(by), of(want.0, want.1), "{by}");
+        }
+        // What has no gain is as it was, and the width goes by what it
+        // comes to.
+        let cut = band(Shape::LowCut, 80.0, 0.0, 1.0, 24);
+        assert_eq!(cut.scaled(0.5), cut);
+        assert_eq!(
+            of(12.0, None).scaled(0.5).narrowing(true),
+            of(6.0, None).narrowing(true)
+        );
     }
 
     #[test]

@@ -503,6 +503,31 @@ pub const fn output_level(id: u32) -> Param {
         .about("Level after everything else")
 }
 
+/// Whether what goes out is upside down: every push a pull. By itself
+/// nothing is heard of it, and against another microphone on the same thing
+/// it can be the difference between thin and full. `sides_out` has what each
+/// side is then times.
+pub const fn polarity(id: u32) -> Param {
+    toggle(id, "polarity", "Invert", "Level", false).about(
+        "Turns what goes out upside down. Heard only against the same sound from somewhere else, which can come out fuller or thinner for it",
+    )
+}
+
+/// Which side what goes out leans to: the other is turned down, to nothing
+/// at the end.
+pub const fn pan(id: u32) -> Param {
+    range(id, "pan", "Pan", "Level", (-100.0, 100.0, 0.0), "%")
+        .decimals(0)
+        .about("Toward the left or the right: the other side is turned down")
+}
+
+/// What the left and the right are each times for those two settings.
+pub fn sides_out(pan: f32, inverted: bool) -> [f32; 2] {
+    let by = (pan / 100.0).clamp(-1.0, 1.0);
+    let way = if inverted { -1.0 } else { 1.0 };
+    [way * (1.0 - by.max(0.0)), way * (1.0 + by.min(0.0))]
+}
+
 pub const fn level_link(id: u32) -> Param {
     toggle(id, "level_link", "Link levels", "Level", true)
         .about("Input and output move as one in the editor: one up, the other down by the same")
@@ -1429,6 +1454,21 @@ mod tests {
     const MIX: Param = range(2, "mix", "Mix", "Out", (0.0, 1.0, 0.5), "");
     const MODE: Param = list(3, "mode", "Mode", "Out", &["Soft", "Hard", "Fold"], 1);
     const BYPASS: Param = toggle(4, "bypass", "Bypass", "Out", false);
+
+    #[test]
+    fn what_goes_out_leans_by_turning_the_other_side_down() {
+        for (by, inverted, want) in [
+            (0.0, false, [1.0, 1.0]),
+            (50.0, false, [0.5, 1.0]),
+            (-25.0, false, [1.0, 0.75]),
+            (100.0, true, [0.0, -1.0]),
+            (0.0, true, [-1.0, -1.0]),
+        ] {
+            assert_eq!(sides_out(by, inverted), want, "{by} {inverted}");
+        }
+        assert_eq!(pan(3).default, 0.0);
+        assert_eq!(polarity(4).default, 0.0);
+    }
 
     #[test]
     fn the_coils_settings_are_four_and_rest_where_a_coil_is_plain_or_shared() {

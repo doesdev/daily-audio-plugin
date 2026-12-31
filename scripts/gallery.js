@@ -378,6 +378,16 @@ export const EQ_PARAMS = [
   list(1330, 'auto_gain', 'Auto gain', ['Off', 'On'],
     'Turns the sound by as much as the bands make it louder or quieter, ' +
     'worked out from the bands as they are set'),
+  {
+    ...range(1461, 'eq_scale', 'Gain scale', [-100, 200, 100], '%',
+      'Turns the gain of every band up or down at once: at 50% each does ' +
+      'half of what it is set to, at 0 nothing, and under 0 the opposite'),
+    short: 'Scale'
+  },
+  range(1462, 'pan', 'Pan', [-100, 100, 0], '%',
+    'Toward the left or the right: the other side is turned down'),
+  list(1463, 'polarity', 'Invert', ['Off', 'On'],
+    'Turns what goes out upside down'),
   { ...list(404, 'eq_render', 'When rendering', ['Best', 'As playing'],
     'What a render to a file gets. Best: in linear phase every band ' +
     'that follows the level is linear too, where the parts allow, and ' +

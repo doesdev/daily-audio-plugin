@@ -3861,6 +3861,50 @@ div.kit-others {
 }
 
 .kit-eq-panel { flex-direction: row; gap: 18px; padding: 8px 14px; }
+/* What is done to the whole of an equaliser: two numbers and a switch. */
+.kit-eq-whole {
+  width: 248px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 18px;
+  padding: 14px 16px;
+  --ink: var(--g-ink);
+  --soft: var(--g-soft);
+  --track: var(--g-track);
+  --touch: var(--g-touch);
+  color: var(--g-ink);
+}
+.kit-eq-whole span { flex: none; }
+.kit-eq-whole .kit-option {
+  height: var(--target);
+  padding: 0 14px;
+  border: 1px solid var(--g-edge);
+  border-radius: calc(var(--target) / 2);
+  font-size: 13px;
+}
+.kit-eq-whole .kit-option[aria-pressed='true'] {
+  border-color: var(--g-chosen);
+  background: var(--g-chosen);
+  color: var(--on-g-chosen);
+}
+.kit-eq-whole .kit-setting, .kit-eq-whole .kit-scrub { gap: 4px; }
+.kit-eq-whole .kit-value { height: 28px; line-height: 28px; }
+.kit-eq-whole .kit-number { font-size: 24px; }
+.kit-eq-whole .kit-unit { font-size: 12px; }
+.kit-eq-whole .kit-range { display: none; }
+.kit-eq-all {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-color: var(--g-edge);
+  color: var(--g-ink);
+}
+.kit-eq-all:hover { border-color: var(--g-ink); }
+.kit-eq-all[data-lit='true'] {
+  border-color: var(--g-chosen);
+  background: var(--g-chosen);
+  color: var(--on-g-chosen);
+}
 .kit-eq-column { flex: none; width: 386px; }
 .kit-eq-panel span { flex: none; }
 .kit-eq-group {

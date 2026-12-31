@@ -129,15 +129,15 @@ const PAGES = {
       sheet(eq.row, eq.values, foot(ui, eq.foot))
     ]
   },
-  // The same with the gain worked out from its bands, in a foot that no
-  // sidechain takes room in.
+  // The same with the gain worked out from its bands and how much of theirs
+  // there is, in a foot that no sidechain takes room in.
   gained: (ui) => {
     const eq = equaliser(ui, { grow: true })
     return [
       glass(
         header(ui, { note: 'With Auto gain', extra: eq.phase }),
         stage(eq.picture)),
-      sheet(eq.row, eq.values, foot(ui, eq.gain, eq.foot))
+      sheet(eq.row, eq.values, foot(ui, eq.whole, eq.gain, eq.foot))
     ]
   },
   main: (ui) => [

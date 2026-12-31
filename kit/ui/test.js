@@ -22,7 +22,7 @@ import {
   followedDb,
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest, eqPaired,
   EQ_BROAD, EQ_CONSOLE, EQ_FEEDBACK, EQ_PASSIVE, EQ_SLIDING, EQ_STEADY, EQ_STRAIGHT, EQ_WALL, bandsIn, eqCanFollow, eqLean, eqMakeUp, eqWallSays, eqNew, eqOrder,
-  besideAsked, eqLateMs, eqLengthMs, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
+  besideAsked, eqBandsIn, eqWords, eqLateMs, eqLengthMs, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
   eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
   eqParts, EQ_PLACES,
@@ -1811,6 +1811,10 @@ test('the curve drawn is the analog one the engine is fitted to', (assert) => {
     [0, 1000, 6, 1, 12, 1500, 4.0127, undefined, true],
     [0, 1000, 6, 1, 24, 2400, 0.027, undefined, true],
     [0, 3000, -9, 0.71, 96, 1500, -2.5438, undefined, true],
+    // Notches and band passes with steep sides.
+    [5, 1000, 0, 1, 24, 1500, -7.2426, undefined, true],
+    [6, 1000, 0, 1, 24, 1500, -0.9081, undefined, true],
+    [6, 1000, 0, 2, 12, 800, -2.1909, undefined, true],
     // Shelves and a tilt steeper than 12, whatever their width says, and
     // one that is not to be.
     [2, 1000, 6, 0.71, 24, 1200, 4.8233, 1.6, false, true],
@@ -2083,6 +2087,9 @@ test('each shape shows the numbers it is set by', (assert) => {
   // A bell with a flat top has a slope as well, and cannot follow either.
   assert.deepEqual(eqShows(0, false, { flat: true }),
     ['hz', 'gain', 'q', 'slope'])
+  // So have a notch and a band pass with steep sides, and nothing else.
+  assert.deepEqual([5, 6, 8].map((shape) => eqShows(shape, false,
+    { flat: true })), [['hz', 'q', 'slope'], ['hz', 'q', 'slope'], ['hz', 'q']])
   assert.false(eqCanFollow({ shape: 0, slope: 12, flat: true }))
   assert.true(eqCanFollow({ shape: 1, slope: 12, flat: true }))
   // Nor can a shelf steeper than 12, where it is one.
@@ -2141,6 +2148,9 @@ test('a cut is any slope to 96, a shelf 1 to 12, the rest 12', (assert) => {
 
   cases.forEach(([shape, slope, want]) =>
     assert.is(eqSlope(shape, slope), want))
+  // A notch or a band pass with steep sides is at one of the sixes.
+  assert.deepEqual([6, 20, 21, 96].map((slope) => eqSlope(5, slope, true)),
+    [12, 18, 24, 48])
   // Or as steep as a cut, for one that is to be.
   assert.deepEqual([6, 12, 47, 200, EQ_STRAIGHT]
     .map((slope) => eqSlope(7, slope, false, true)),
@@ -2241,8 +2251,22 @@ test('a band says what it is in a few words', (assert) => {
   assert.is(eqSays(eqBand({ shape: 3, slope: EQ_WALL })), 'wall')
   assert.is(eqSays(eqBand({ shape: 5 })), 'notch')
   assert.is(eqSays(eqBand({ gain: 4, flat: true })), '+4.0 dB, flat')
+  assert.is(eqSays(eqBand({ shape: 5, slope: 24, flat: true })),
+    'notch, 24 dB/oct')
   assert.is(eqSays(eqBand({ shape: 7, gain: 3, slope: EQ_STRAIGHT })),
     '+3.0 dB, straight')
+})
+
+test('bands go to the clipboard as words and come back', (assert) => {
+  const bands = [{ shape: 0, hz: 220, gain: -3 }, { shape: 5, hz: 60, q: 4 }]
+  assert.deepEqual(eqBandsIn(eqWords(bands)), bands)
+  // What is no number is let go, and what is no band.
+  const mixed = JSON.stringify({
+    bands: [{ shape: 0, hz: 90, gain: 'loud' }, null, { gain: 3 }, 7]
+  })
+  assert.deepEqual(eqBandsIn(mixed), [{ shape: 0, hz: 90 }])
+  ;['', 'hello', '{}', '[]', '{"bands":[]}', '{"values":{}}', null]
+    .forEach((text) => assert.is(eqBandsIn(text), null))
 })
 
 test('a bypassed band is on the glass and not in the curve', (assert) => {
