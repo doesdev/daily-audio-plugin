@@ -3845,7 +3845,7 @@ div.kit-others {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px 0;
+  padding: 6px 0;
 }
 .kit-eq-group[data-off='true'] { opacity: 0.45; }
 .kit-eq-group .kit-title {

@@ -7,7 +7,7 @@ import test from 'mvt'
 import {
   EMPTY, ICONS, NO_HISTORY, TIES, fallFor, fallen, fingerprint, helpFor, holdFor,
   ironCurve, linkNames, linkState, linkedTo, prefsFor, textFit, tubeCurve,
-  ago, placeSaid, plainOf, presetBy, presetIn, presetMoves, presetValues, presetWords, savedValues,
+  ago, placeSaid, plainOf, presetBy, presetIn, presetFaults, presetMoves, presetValues, presetWords, savedValues,
   presetsIn, presetsTagged, recorded, redone, reduce, songsBy, tagFor, tagsFrom,
   takenSays, tidyOf, twiceOf, undone, groupsOf, mainOf, othersIn, bandsIn,
   eqCurve, eqFound, glanceHz, pinned, pinsFrom
@@ -33,6 +33,32 @@ test('a preset names settings in their own terms and leaves the rest', (assert) 
   assert.deepEqual(values, [0.5, TONE.default, 1])
   assert.deepEqual(presetValues(rows), rows.map((row) => row.default))
   assert.deepEqual(presetValues(rows, { shape: 'Nope' }), rows.map((r) => r.default))
+})
+
+test('a preset turns a switch on or off by true or false', (assert) => {
+  const rows = [true, false].map((on, i) =>
+    ({ ...SHAPE, key: `s${i}`, choices: ['Off', 'On'], default: Number(!on) }))
+
+  assert.deepEqual(presetValues(rows, { s0: true, s1: false }), [1, 0])
+  assert.deepEqual(
+    presetFaults(rows, { name: 'One', values: { s0: true, s1: false } }), [])
+  assert.is(presetFaults([SHAPE],
+    { name: 'One', values: { shape: true } }).length, 1)
+})
+
+test('a preset that says what no setting has is told of', (assert) => {
+  const rows = [DRIVE, SHAPE]
+  const cases = [
+    [{ drive: DRIVE.lo, shape: SHAPE.choices[0] }, 0],
+    [{ shape: 1 }, 0], [{}, 0], [undefined, 0],
+    [{ drive: DRIVE.hi + 1 }, 1], [{ shape: 'Nope' }, 1], [{ shape: 99 }, 1],
+    [{ gone: 3, shape: 'Nope' }, 2]
+  ]
+
+  cases.forEach(([values, many]) => assert.is(
+    presetFaults(rows, { name: 'One', values }).length, many))
+  assert.is(presetFaults(rows, { name: 'One', values: { gone: 3 } })[0],
+    'the preset "One" sets gone to 3, and there is no such setting')
 })
 
 test('what was saved before a setting has it as things were then', (assert) => {
@@ -5855,14 +5881,14 @@ test('as filters the phase panel dims what only linear phase uses', async (asser
     assert.deepEqual(await tab.evaluate(dimmed), ['What stands out'])
     await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'As filters' })
     // What a render gets, and what playing does, count either way.
-    assert.deepEqual(await tab.evaluate(dimmed), ['Length',
+    assert.deepEqual(await tab.evaluate(dimmed), ['Length', 'Linear from',
       'Bands that follow the level', 'They hear ahead by', 'What stands out'])
     // With an analog one's phase there is a little latency, and the same
     // is dimmed.
     await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'Analog' })
     assert.is(await text(tab, '.kit-eq-phase span'), 'Analog, 1 ms')
     assert.is(await eqValue(tab, 'eq_phase'), 0.5)
-    assert.is((await tab.evaluate(dimmed)).length, 4)
+    assert.is((await tab.evaluate(dimmed)).length, 5)
     assert.deepEqual(await tab.evaluate(spills), [])
   })
 })
@@ -5873,16 +5899,17 @@ test('the phase pill says what linear phase costs and opens where it is chosen',
     assert.deepEqual(await tab.evaluate(
       `[...document.querySelectorAll('.kit-eq-panel .kit-title')]
         .map((el) => el.textContent)`),
-    ['Phase', 'Length', 'Bands that follow the level', 'They hear ahead by',
-      'What stands out', 'When playing', 'When rendering'])
+    ['Phase', 'Length', 'Linear from', 'Bands that follow the level',
+      'They hear ahead by', 'What stands out', 'When playing',
+      'When rendering'])
     // How many following bands are linear is said, not chosen, here:
     // each band says for itself.
-    const third = '.kit-eq-column:first-child .kit-eq-group:nth-child(3)'
-    const counted = `${third} .kit-eq-note`
+    const fourth = '.kit-eq-column:first-child .kit-eq-group:nth-child(4)'
+    const counted = `${fourth} .kit-eq-note`
     assert.is(await text(tab, counted),
       'The one that does is linear. Each is set on its own Level view.')
     assert.is(await tab.evaluate(
-      `document.querySelectorAll('${third} button').length`),
+      `document.querySelectorAll('${fourth} button').length`),
     0)
     await tab.evaluate(`(() => {
       const s = window.kit.store.get()

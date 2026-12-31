@@ -495,6 +495,18 @@ Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 - **Matching to another sound** can match the middle and the sides apart, but not the left and the right, and not how wide the other is.
 - **Stereo only**: no surround.
 
+### What meeting them takes
+
+Set down on 30 December 2026, so that the verdict is not moved to fit the work. `kit/benchmarks.json` says `under` until someone who works on Pro-Q 4 or Kirchhoff-EQ every day could sit down at ours and not go without anything they reach for. What they would go without now, the likeliest first:
+
+1. **A threshold that goes on following the sound.** Ours is found from six seconds when asked, and stays where it was put.
+2. **One band that moves the other way under a second threshold.** One press gives a second band for it here, which is two dots on the picture and two to keep in step.
+3. **Linear phase longer than 680 ms**, for a narrow band under 60 Hz with nothing turned in time. For most of what it is wanted for, only some of the bands linear is nearer and sooner.
+4. **More old units.** Three circuits here, for shelves, a bell and a low cut. Thirty-two is a count; what is wanted is one of each kind a person asks for by name: a passive one, a console with bells that keep their width and one whose bells do not, a stepped mastering one, and a tone control.
+5. **More than one other track on the picture**, and found again when a project is opened.
+
+Not asked for before it is called `meets`, and said in its gap all the same: surround, more than 24 bands, how far down a cut's slope is right, and tenths of a dB past 18 kHz. `exceeds` may have no gap, so those would have to go first.
+
 ## The inductor
 
 The owner raised an equaliser built on an inductor that can be leaned on as the kit's transformer can. It is not in this: the leaders keep their clean equaliser free of anything that bends (Kirchhoff-EQ's models of old units are, in its own words, their linear parts only), and a band that bends cannot promise that the curve drawn is the sound. It is a good piece for the kit on its own and for daily plugins: a resonant band whose inductance falls as the flux in its core rises (Moro and McPherson, "Approximating Non-Linear Inductors Using Time-Variant Linear Filters", 2015), so that pushed hard at the bottom it shifts up, widens and adds harmonics. What that would not give is the way the bands of a passive equaliser lean on one another, which is the circuit and not the inductor, and needs the whole circuit modelled. It is built next to the transformer, not inside the equaliser: `kit_dsp::Inductor`, with the transformer's levers (`docs/tone.md`, "Inductor").

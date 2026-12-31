@@ -738,6 +738,16 @@ export const TIES = {
 
 // ---- presets: named sets of settings
 
+// Which of a list's choices a preset means: by its name or its place, or a
+// switch by true or false. -1 for one it has not got.
+const chosenBy = ({ choices }, given) => {
+  const at = {
+    number: () => given,
+    boolean: () => choices.length === 2 ? Number(given) : -1
+  }[typeof given]?.() ?? choices.indexOf(given)
+  return choices[at] == null ? -1 : at
+}
+
 // A preset's settings, given by key in their own terms (a number, a
 // choice's name), as a value for every setting: one it does not name
 // stays at its default.
@@ -745,9 +755,24 @@ export const presetValues = (params, values = {}) => params.map((row) => {
   const given = values[row.key]
   if (given == null) return row.default
   if (row.kind !== 'list') return snap(row, normOf(row, given))
-  const at = typeof given === 'number' ? given : row.choices.indexOf(given)
+  const at = chosenBy(row, given)
   return at < 0 ? row.default : normOf(row, at)
 })
+
+// What a plugin's own preset says that no setting of it has: a key it does
+// not know, a choice a list has not got, a number out of reach. Such a one
+// would only be left at its default, and nobody would hear of it. One that
+// is `newer` says so on purpose.
+export const presetFaults = (params, { name, values = {} }) =>
+  Object.entries(values).flatMap(([key, given]) => {
+    const row = params.find((row) => row.key === key)
+    const known = row && (row.kind === 'list'
+      ? chosenBy(row, given) >= 0
+      : given >= row.lo && given <= row.hi)
+    if (known) return []
+    return [`the preset "${name}" sets ${key} to ${given}, ` +
+      (row ? 'which it cannot be' : 'and there is no such setting')]
+  })
 
 // Every setting from what was saved, `of` saying what that has of one,
 // from 0 to 1. What it does not say is as it was before there was such a
@@ -3829,6 +3854,10 @@ const join = (opts, made) => {
     document.title = state.name
     whose = state.name
     drawTheme()
+    // For who writes the plugin: a scene with an error fails the check.
+    ;(opts.presets ?? []).filter((one) => !one.newer)
+      .flatMap((one) => presetFaults(state.params, one))
+      .forEach((fault) => console.error(fault))
     const presets = makePresets(store, session, state.name, opts.presets ?? [])
     window.kit.presets = presets
     const ui = {

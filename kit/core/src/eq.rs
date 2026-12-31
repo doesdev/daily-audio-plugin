@@ -955,7 +955,7 @@ pub const fn eq_phase(id: u32) -> Param {
 pub const fn eq_length(id: u32) -> Param {
     list(id, EQ_LENGTH, "Linear length", "Equaliser", &LENGTHS, 1)
         .short("Length")
-        .about("How late linear phase is. Longer, and narrow bands are right further down")
+        .about("How late it is. Longer, and narrow bands are right further down")
 }
 
 /// From which pitch up a band is linear, where not every one is to be: a
@@ -963,7 +963,7 @@ pub const fn eq_length(id: u32) -> Param {
 /// by `eq_linear_from_hz`.
 pub const fn eq_linear_from(id: u32) -> Param {
     list(id, EQ_LINEAR_FROM, "Linear from", "Equaliser", &FROM, 0)
-        .about("Which bands linear phase is for. One an octave or more under this turns time as an analog equaliser would, so nothing of it comes before its sound, and is right however short the length")
+        .about("Which bands it is for. One an octave lower turns time as an analog equaliser would, with nothing before its sound")
 }
 
 /// The pitch that is, or `None` where every band is linear.

@@ -34,7 +34,7 @@ const PRESETS = [
   { name: 'Warm tape', values: { drive: 18, tone: 3200, mix: 80 } },
   { name: 'Broken radio', values: { drive: 34, tone: 1800, shape: 'Fold' } },
   { name: 'Glue', values: { drive: 6, mix: 40, output: 0 } },
-  { name: 'From the future', values: { drive: 20, sparkle: 3, air: 1 } }
+  { name: 'From the future', newer: true, values: { drive: 20, sparkle: 3, air: 1 } }
 ]
 
 // A flat line with a bump where Cutoff is: enough to show the glass

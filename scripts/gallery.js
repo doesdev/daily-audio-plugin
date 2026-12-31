@@ -262,12 +262,11 @@ export const EQ_PARAMS = [
     'Linear, every pitch is equally late'), default: 1 },
   { ...list(401, 'eq_length', 'Linear length',
     ['40 ms', '85 ms', '170 ms', '340 ms', '680 ms'],
-    'How late linear phase is. Longer, and narrow bands are right ' +
-    'further down'), short: 'Length', default: 0.25 },
+    'How late it is. Longer, and narrow bands are right further down'), short: 'Length', default: 0.25 },
   list(1440, 'eq_linear_from', 'Linear from',
     ['All', '250 Hz', '500 Hz', '1 kHz', '2 kHz'],
-    'Which bands linear phase is for. One an octave or more under this ' +
-    'turns time as an analog equaliser would'),
+    'Which bands it is for. One an octave lower turns time as an analog ' +
+    'equaliser would, with nothing before its sound'),
   // Each band says for itself whether it is linear as it follows
   // the level, as kit::eq_linears has them.
   ...Array.from({ length: 8 }, (_, n) => ({
