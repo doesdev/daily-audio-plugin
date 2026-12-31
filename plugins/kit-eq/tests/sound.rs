@@ -2,13 +2,13 @@
 //! else. Written before the code that keeps each promise.
 
 use kit::{
-    EQ_BAND_SETTINGS, EQ_BELOW, EQ_BYPASS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_MORE, EQ_ON,
-    EQ_PLACE, EQ_Q, EQ_RANGE, EQ_REACH, EQ_RELATIVE, EQ_RELEASE, EQ_SHAPE, EQ_SLOPE, EQ_THRESHOLD,
-    Param, Plugin, Runner, Scope,
+    EQ_ATTACK, EQ_BAND_SETTINGS, EQ_BELOW, EQ_BYPASS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED,
+    EQ_MORE, EQ_ON, EQ_PLACE, EQ_Q, EQ_RANGE, EQ_REACH, EQ_RELATIVE, EQ_RELEASE, EQ_SHAPE,
+    EQ_SLOPE, EQ_THRESHOLD, Param, Plugin, Runner, Scope,
 };
 use kit_dsp::{EQ_ANALOG_WAIT, Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
-    AUTO_GAIN, BALANCE, BANDS, CURVE, EAR, FINDS, FLAT, GENTLE, INVERT, KitEq, LEAN, LENGTH,
+    AHEAD, AUTO_GAIN, BALANCE, BANDS, CURVE, EAR, FINDS, FLAT, GENTLE, INVERT, KitEq, LEAN, LENGTH,
     LINEAR, LINEAR_FROM, LISTEN, LONGEST, MATCH, MID, MID_IN, MIXED_LENGTH, MORE, MOVED, NARROWS,
     PAN, PHASE, PLAYED, RENDER, RENDER_LENGTH, RESOLUTION, SCALE, SIDE, SIDE_IN, SPREAD, STANDS,
     STANDS_KEY, STEEP, SUDDEN, UNIT,
@@ -1723,6 +1723,84 @@ fn only_a_band_that_goes_by_what_stands_out_makes_it_late() {
     assert!((2000..2700).contains(&quick), "{quick} samples");
     assert!((8500..9300).contains(&fine), "{fine} samples");
     assert_eq!(late(&[(RESOLUTION, 2.0)]), late(&[]));
+}
+
+// One band that follows the level and turns hits at 1 kHz down.
+fn turns_hits_down() -> Vec<(usize, f64)> {
+    let mut settings = band(
+        0,
+        &[
+            (EQ_HZ, 1000.0),
+            (EQ_FOLLOWS, 1.0),
+            (EQ_THRESHOLD, -36.0),
+            (EQ_RANGE, -12.0),
+            (EQ_ATTACK, 2.0),
+        ],
+    );
+    settings.extend(band(1, &[(EQ_HZ, 5000.0), (EQ_GAIN, 3.0)]));
+    settings
+}
+
+#[test]
+fn as_filters_it_is_late_by_how_far_ahead_a_band_hears_and_only_then() {
+    let late = |more: &[(usize, f64)]| {
+        let all = [turns_hits_down(), more.to_vec()].concat();
+        let mut runner = with(&all);
+        let playing = runner.latency();
+        runner.set_rendering(true);
+        (playing, runner.latency())
+    };
+    let twice = Twice::new(true).delay() as u32;
+    assert_eq!(late(&[]), (0, twice));
+    for (which, samples) in [(1.0, 240), (2.0, 480), (3.0, 960)] {
+        let ahead = (AHEAD, which);
+        assert_eq!(late(&[ahead]), (samples, samples + twice));
+        // With an analog phase it is that and no more.
+        assert_eq!(late(&[ahead, (PHASE, 1.0)]), (samples, samples));
+        // In linear phase it was late already.
+        let linear = [(PHASE, 2.0), (LINEAR, 1.0)];
+        assert_eq!(late(&[&linear[..], &[ahead]].concat()), late(&linear));
+        // With no band that follows the level there is nothing to hear for.
+        assert_eq!(late(&[ahead, (BANDS + EQ_FOLLOWS, 0.0)]), (0, twice));
+        assert_eq!(late(&[ahead, (BANDS + EQ_ON, 0.0)]), (0, twice));
+    }
+    // And a host is told as it changes.
+    let key = |which: f64| {
+        let all = with(&[turns_hits_down(), vec![(AHEAD, which)]].concat());
+        KitEq::latency_key(&all.params)
+    };
+    let keys = [0.0, 1.0, 2.0, 3.0].map(key);
+    (1..4).for_each(|n| assert!(!keys[..n].contains(&keys[n]), "{keys:?}"));
+}
+
+#[test]
+fn hearing_ahead_as_filters_a_hit_is_turned_down_from_its_start() {
+    // A hit of 1 kHz every half second.
+    let hits: Vec<f32> = (0..2 * RATE as usize)
+        .map(|i| {
+            let since = (i % (RATE as usize / 2)) as f32 / RATE;
+            0.5 * (-since / 0.05).exp() * (since * 1000.0 * std::f32::consts::TAU).sin()
+        })
+        .collect();
+    // The level of the third hit's first two waves, as what comes out is
+    // late by.
+    let first = |more: &[(usize, f64)], rendering: bool| {
+        let mut runner = with(&[turns_hits_down(), more.to_vec()].concat());
+        runner.set_rendering(rendering);
+        let late = runner.latency() as usize;
+        let out = both(&mut runner, &hits);
+        db(rms(&out[RATE as usize + late..][..96]) / rms(&hits[RATE as usize..][..96]))
+    };
+    for rendering in [false, true] {
+        for phase in [0.0, 1.0] {
+            let at = |ahead: f64| first(&[(PHASE, phase), (AHEAD, ahead)], rendering);
+            let (level, ahead) = (at(0.0), at(2.0));
+            assert!(
+                ahead < level - 3.0,
+                "render {rendering}, phase {phase}: {level} dB, ahead {ahead}"
+            );
+        }
+    }
 }
 
 #[test]

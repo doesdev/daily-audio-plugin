@@ -243,7 +243,7 @@ The same list has two that need no other track at all. **A pulse at the tempo** 
 
 The pill on the header says how the equaliser runs. **Phase** is one of three:
 
-- **As filters** has no latency.
+- **As filters** has no latency, unless bands that follow the level are to hear ahead (below).
 - **Analog** turns every pitch in time as an analog equaliser would, as well as in level, all the way to the top. It is 64 samples late, a millisecond or so. Pick it for steep cuts and wide boosts high up, and wherever this track is mixed with a copy of itself that went through something analog. A wall stays as it is, and a band that follows the level is put right for where you set it, not where it has moved to.
 - **Linear** has every pitch equally late, and the curve exactly as drawn to the top.
 
@@ -269,7 +269,7 @@ A band that follows the level can be linear too. Each says for itself: **Linear*
 
 Your host is told the latency; expect a short gap in the sound when it changes.
 
-**Hears ahead** is how far ahead of the sound those bands listen, so the gain has moved by the time the sound arrives. It adds no latency.
+**Hears ahead** is how far ahead bands that follow the level listen: 5, 10 or 20 ms, so they have moved by the time a hit is heard and none of it slips by. Set it longer than the band's **Attack**. As filters or Analog the sound is later by as much, which your host is told, and only while a band follows the level: for mixing, not for playing through. A linear band hears ahead for nothing, since linear phase is late already. Bands that turn what **Stands out** hear for themselves, and this is nothing to them.
 
 **When rendering** is what a render to a file gets. With the phase as filters, in a 44.1 or 48 kHz project, Best runs the bands at twice the rate, where a band near the top is the curve drawn and not a tenth of a dB off it; the render is 53 samples late for it, which your host is told. With the phase Analog, a render is what you heard. With the phase Linear, Best makes every band that follows the level linear, where the parts allow, whatever each is set to: it costs time, which a render has, and is no later. As playing leaves each as it is set. A band that is linear turns no phase, and the same band run as a filter does, so at Best a render of bands not set linear is not quite what was heard.
 
@@ -322,7 +322,7 @@ A band a host switches on appears on the picture; the bands are counted there fr
 
 **Nothing changes when I add a band.** A new bell has no gain until its dot is dragged up or down.
 
-**The sound is late.** Linear phase is: the pill on the header says by how much. With the phase Analog it is 64 samples. As filters there is no latency.
+**The sound is late.** Linear phase is: the pill on the header says by how much. With the phase Analog it is 64 samples. As filters there is none, unless a band follows the level and **They hear ahead by** is set.
 
 **A band will not follow the level.** Only a bell, a shelf or a tilt can: a cut, a notch, a band pass and an all pass have no gain to move.
 
