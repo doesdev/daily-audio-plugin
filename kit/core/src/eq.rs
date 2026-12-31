@@ -1057,11 +1057,11 @@ pub const EQ_FURTHER: [&str; 8] = [
     "As its unit",
     "Lifting",
     "Opened",
+    "Channel",
     "Kept for later 1",
     "Kept for later 2",
     "Kept for later 3",
     "Kept for later 4",
-    "Kept for later 5",
 ];
 
 /// Which further unit's curve band `n` (from 1) has in place of what
@@ -1072,7 +1072,7 @@ pub const fn eq_further(set: EqSet, id: u32, n: usize) -> Param {
     list(id, key, title, group(set), &EQ_FURTHER, 0)
         .part(band_of(set, n))
         .short("Further unit")
-        .about("A further old unit's curve, in place of those Curve and Unit say. Lifting, for a high shelf or a bell: one whose top only lifts, never steep, more of it reaching further down, with a bell three octaves wide. Opened, for a shelf or a bell: the first to have a pitch, a width and a gain for every band. Its bells are as wide at any gain, and its shelves are bells opened out on one side, never steep and reaching further the more they are turned")
+        .about("A further old unit's curve, in place of those Curve and Unit say. Lifting, for a high shelf or a bell: one whose top only lifts, never steep, more of it reaching further down, with a bell three octaves wide. Opened, for a shelf or a bell: the first to have a pitch, a width and a gain for every band. Its bells are as wide at any gain, and its shelves are bells opened out on one side, never steep and reaching further the more they are turned. Channel, for a shelf, a bell or a cut: a whole console channel. Its shelves dip a little before they rise, and the shelf's width brings them back down past their top, as broad peaks. Its bells are broader turned part of the way and narrowest all the way round, and the broader one is set the less it can lift before it narrows. Its cuts are 18 dB an octave, and a pitch is all they have to set")
 }
 
 /// One such setting for each of the first `N` bands, ids counting up from

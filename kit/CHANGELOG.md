@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-31
 
+- **A whole console channel's curves:** `EqCurve::Channel`, the third of `kit::EQ_FURTHER`, has a shelf at each end that a shelf's width turns into a broad peak, a bell, a low cut and the first high cut of an old unit's. A plugin with `kit::eq_furthers` has it with nothing to do.
+- **A band that is Lifting or Opened is drawn as that** where another plugin shows it, and in a plugin's own picture of its equaliser. It was drawn clean.
 - **Two more old units' curves:** one whose top shelf only lifts, with its wide bell, and the first parametric's bell and shelves. `kit::eq_furthers` is a third list a plugin adds for each band, with room in it for later ones, and `EqCurve::chosen` takes it after the other two. `EqCurve::has` says which shapes a unit has. Kit EQ has them.
 - **A band pitched past the picture has its dot at the edge,** where it had none, and a drag goes on from the pitch it is at.
 - **A bell can be one of an old passive equaliser's:** a lift is narrow at a little, broad about half way and narrow again all the way, and a dip is broad until it is deep. `kit::eq_curves` needs nothing new. A bell whose Curve was already Passive, which did nothing until now, takes it.

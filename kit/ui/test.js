@@ -22,7 +22,7 @@ import {
   followedDb,
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest, eqPaired,
   eqPulled,
-  EQ_BROAD, EQ_CONSOLE, EQ_FEEDBACK, EQ_LIFTING, EQ_PASSIVE, EQ_OPENED, EQ_SLIDING, EQ_STEADY, EQ_STRAIGHT, EQ_WALL, bandsIn, eqCanFollow, eqHeardOf, eqLean, eqMakeUp, eqWallSays, eqNew, eqOrder,
+  EQ_BROAD, EQ_CHANNEL, EQ_CONSOLE, EQ_FEEDBACK, EQ_LIFTING, EQ_PASSIVE, EQ_OPENED, EQ_SLIDING, EQ_STEADY, EQ_STRAIGHT, EQ_WALL, bandsIn, eqCanFollow, eqHeardOf, eqLean, eqMakeUp, eqWallSays, eqNew, eqOrder,
   besideAsked, eqBandsIn, eqWords, eqLateMs, eqLengthMs, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqLineDb, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqEar, eqClear,
   eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
@@ -1978,7 +1978,41 @@ test('the curve drawn is the analog one the engine is fitted to', (assert) => {
     [0, 1000, 9, 2.5, 24, 1500, 3.6176, 0.71, false,
       true, EQ_OPENED],
     [0, 300, -12, 0.8, 24, 500, -9.8192, 0.71, false,
-      true, EQ_OPENED]
+      true, EQ_OPENED],
+    [1, 100, 12, 1, 24, 60, 11.1201, 0.71, false,
+      true, EQ_CHANNEL],
+    [1, 56, 6, 1, 24, 40, 5.2545, 2, false,
+      true, EQ_CHANNEL],
+    [1, 200, -9, 1, 24, 500, -3.5008, 1.2, false,
+      true, EQ_CHANNEL],
+    [1, 330, 28, 1, 24, 90, 9.5805, 2, false,
+      true, EQ_CHANNEL],
+    [2, 10000, 12, 1, 24, 6000, 10.5298, 0.71, false,
+      true, EQ_CHANNEL],
+    [2, 15000, 8, 1, 24, 12000, 7.6972, 2, false,
+      true, EQ_CHANNEL],
+    [2, 4000, -15, 1, 24, 9000, -14.7853, 1.4, false,
+      true, EQ_CHANNEL],
+    [2, 2000, 26, 1, 24, 500, 7.6485, 0.71, false,
+      true, EQ_CHANNEL],
+    [0, 1000, 9, 0.8, 24, 1500, 7.3723, 0.71, false,
+      true, EQ_CHANNEL],
+    [0, 300, -15, 0.4, 24, 500, -10.7143, 0.71, false,
+      true, EQ_CHANNEL],
+    [0, 5000, 4, 3, 24, 4000, 2.4753, 0.71, false,
+      true, EQ_CHANNEL],
+    [3, 47, 0, 0.71, 24, 40, -5.3369, 0.71, false,
+      true, EQ_CHANNEL],
+    [3, 120, 0, 0.71, 24, 150, -1.6341, 0.71, false,
+      true, EQ_CHANNEL],
+    [3, 300, 0, 0.71, 24, 100, -25.8697, 0.71, false,
+      true, EQ_CHANNEL],
+    [4, 3900, 0, 0.71, 24, 5000, -6.4802, 0.71, false,
+      true, EQ_CHANNEL],
+    [4, 10000, 0, 0.71, 24, 9000, -1.6821, 0.71, false,
+      true, EQ_CHANNEL],
+    [4, 18000, 0, 0.71, 24, 15000, -0.9848, 0.71, false,
+      true, EQ_CHANNEL]
   ]
 
   cases.forEach(([
@@ -2042,6 +2076,27 @@ test('a console\'s low shelf leans on the high one as the engine has it', (
         .map(([field, is]) => [`eq${n}_${field}`, is])))
   assert.deepEqual(bandsIn((key) => set[key]).map(({ beside }) => beside),
     [{ hz: 9e3, gain: 4 }, undefined])
+})
+
+test('a plugin\'s bands are drawn as whichever of the three settings says', (
+  assert
+) => {
+  const cases = [
+    // curve, unit, further, and whose it is
+    [EQ_CONSOLE, 0, 0, EQ_CONSOLE],
+    [EQ_CONSOLE, 3, 0, EQ_SLIDING],
+    [0, 0, 1, EQ_LIFTING],
+    [EQ_CONSOLE, 2, 3, EQ_CHANNEL],
+    // One kept for later is none.
+    [0, 2, 7, EQ_BROAD]
+  ]
+  cases.forEach(([curve, unit, further, want]) => {
+    const set = {
+      eq1_on: 1, eq1_shape: 2, eq1_hz: 8e3, eq1_gain: 6, eq1_q: 1,
+      eq1_curve: curve, eq1_unit: unit, eq1_further: further
+    }
+    assert.is(bandsIn((key) => set[key])[0].curve, want)
+  })
 })
 
 test('a bell that narrows with its gain is as narrow as the engine has it', (
@@ -2223,6 +2278,14 @@ test('each shape shows the numbers it is set by', (assert) => {
     [1, EQ_OPENED, ['hz', 'gain']],
     [0, EQ_OPENED, ['hz', 'gain', 'q']],
     [3, EQ_CONSOLE, ['hz']],
+    // Its shelves' width is how much of a peak each is, and it is the one
+    // with a high cut.
+    [1, EQ_CHANNEL, ['hz', 'gain', 'bend']],
+    [2, EQ_CHANNEL, ['hz', 'gain', 'bend']],
+    [0, EQ_CHANNEL, ['hz', 'gain', 'q']],
+    [3, EQ_CHANNEL, ['hz']],
+    [4, EQ_CHANNEL, ['hz']],
+    [7, EQ_CHANNEL, ['hz', 'gain', 'slope']],
     [3, EQ_PASSIVE, ['hz', 'slope', 'ring', 'wall']],
     [4, EQ_CONSOLE, ['hz', 'slope', 'ring', 'wall']],
     [0, EQ_PASSIVE, ['hz', 'gain', 'q']],
