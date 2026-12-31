@@ -1,5 +1,10 @@
 # Fall In: what changed
 
+## 0.7.3 (2026-12-30)
+
+- Fixed: the presets that bring a sound of their own (**Gong comes to order**, **Glass, a hair out** and **Blocks that find a note**) brought it in and then went on striking the body. They strike the sound now, as they were made to.
+- A linked setting moved alone no longer now and then takes the others with it, on a busy machine.
+
 ## 0.7.2 (2026-12-29)
 
 - Kit Introspect can show what your host has asked of it, in the order it asked, and a capture takes that along, so that what goes wrong in one host alone can be found.

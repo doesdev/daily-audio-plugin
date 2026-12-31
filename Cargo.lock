@@ -466,7 +466,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "fall-in"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1053,7 +1053,7 @@ dependencies = [
 
 [[package]]
 name = "inrush"
-version = "0.7.3"
+version = "0.7.4"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1171,7 +1171,7 @@ dependencies = [
 
 [[package]]
 name = "kit-ceiling"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "kit",
  "kit-clap",
@@ -3132,7 +3132,7 @@ dependencies = [
 
 [[package]]
 name = "wound-bells"
-version = "0.7.3"
+version = "0.7.4"
 dependencies = [
  "kit",
  "kit-clap",

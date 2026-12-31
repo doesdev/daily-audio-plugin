@@ -367,6 +367,7 @@ impl Plugin for KitEq {
     const ASSETS: &'static [Asset] = &[
         ("/main.js", "text/javascript", include_str!("../ui/main.js")),
         ("/style.css", "text/css", include_str!("../ui/style.css")),
+        ("/presets.js", "text/javascript", include_str!("../ui/presets.js")),
     ];
 
     fn new() -> Self {

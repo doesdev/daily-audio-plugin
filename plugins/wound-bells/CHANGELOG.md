@@ -1,5 +1,11 @@
 # Wound Bells: what changed
 
+## 0.7.4 (2026-12-30)
+
+- Fixed: the presets that bring a sound of their own (the gong, the glasses, the blocks, the choir and the strings) brought it in and then went on striking the body. They strike the sound now, as they were made to.
+- It takes a tenth less of the processor.
+- A linked setting moved alone no longer now and then takes the others with it, on a busy machine.
+
 ## 0.7.3 (2026-12-29)
 
 - Fixed: notes landed a little early in a host, by four tenths of a millisecond as you play and seven in an export, because Wound Bells said it was later than it is. They now land where they were put, and the same in both. The sound is the same.

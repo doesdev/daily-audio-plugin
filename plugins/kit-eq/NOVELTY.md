@@ -31,6 +31,6 @@ Against Pro-Q 4, Kirchhoff-EQ, ZL Equalizer 2 and TDR Nova, by `docs/design.md`'
 - Explaining itself: every setting says what it does at the foot, and the phase pill says what linear phase costs.
 - Fitting the screen: scales whole, three densities.
 - Character: the house look and the kit's one equaliser. Curves of three old units, for the shelves and one of them for the bell and the low cut, where Kirchhoff-EQ has 32.
-- Presets: six of its own. Far fewer than any of the four ship.
+- Presets: twenty-four of its own, for the jobs an equaliser is opened for. Fewer than Pro-Q 4 or Kirchhoff-EQ ship, and set by figures and not by ear.
 
 The engine itself, curve by curve and figure by figure, is in `docs/eq.md`: where it is level with them, where it is under, and what is next.

@@ -1,5 +1,10 @@
 # Inrush: what changed
 
+## 0.7.4 (2026-12-30)
+
+- Fixed: the five presets that bring a sound of their own, from **Gong on the mains** to **Snare with its wires loose**, brought it in and did not play it. They do now, as they were made to.
+- A linked setting moved alone no longer now and then takes the others with it, on a busy machine.
+
 ## 0.7.3 (2026-12-29)
 
 - Fixed: notes landed a little early in a host, by four tenths of a millisecond as you play and seven in an export, because Inrush said it was later than it is. They now land where they were put, and the same in both. The sound is the same.
