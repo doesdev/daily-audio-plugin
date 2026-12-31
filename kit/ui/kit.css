@@ -3821,6 +3821,7 @@ div.kit-others {
   max-width: 100%;
 }
 .kit-eq-picture[data-draws='true'] { cursor: crosshair; }
+.kit-eq-picture[data-keys] { cursor: pointer; }
 /* However long the name it says is. */
 .kit-eq-said { overflow: hidden; text-overflow: ellipsis; }
 .kit-eq-besides, .kit-eq-besides > span {
@@ -4022,14 +4023,14 @@ div.kit-others {
 .kit-eq-whole .kit-number { font-size: 24px; }
 .kit-eq-whole .kit-unit { font-size: 12px; }
 .kit-eq-whole .kit-range { display: none; }
-.kit-eq-all {
+.kit-eq-all, .kit-eq-once {
   flex: none;
   width: 28px;
   height: 28px;
   border-color: var(--g-edge);
   color: var(--g-ink);
 }
-.kit-eq-all:hover { border-color: var(--g-ink); }
+.kit-eq-all:hover, .kit-eq-once:hover { border-color: var(--g-ink); }
 .kit-eq-all[data-lit='true'] {
   border-color: var(--g-chosen);
   background: var(--g-chosen);
@@ -4128,6 +4129,23 @@ div.kit-others {
 /* What a wall or a straight line comes to, beside its switch. */
 .kit-eq-comes { color: var(--soft); white-space: nowrap; }
 .kit-eq-gain { font-variant-numeric: tabular-nums; }
+.kit-eq-loud {
+  cursor: ns-resize;
+  touch-action: none;
+  font-variant-numeric: tabular-nums;
+}
+.kit-eq-loud.kit-option { min-width: 78px; }
+.kit-eq-words .kit-eq-ways {
+  display: flex;
+  gap: 14px;
+  padding-left: 14px;
+  border-left: 1px solid var(--g-edge);
+}
+.kit-eq-words .kit-eq-ways[hidden] { display: none; }
+.kit-eq-words .kit-eq-ways button:nth-child(1) { min-width: 30px; }
+.kit-eq-words .kit-eq-ways button:nth-child(2) { min-width: 38px; }
+.kit-eq-words .kit-eq-ways button:nth-child(3) { min-width: 44px; }
+.kit-eq-words button.kit-eq-loud { min-width: 50px; color: var(--g-ink); }
 /* While a tone is matched: what has been heard of each sound, with what
    hears it under it where a number has its line. Three things can be
    what to sound like, and stand on one line. */

@@ -26,7 +26,7 @@ import {
   eqSpan, eqLineDb, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqEar, eqClear,
   eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
   eqParts, EQ_PLACES,
-  eqGoes, eqInBox, eqKeys, eqNote, eqPeaks, eqShifted, noteHz, kept, keep, eqPillAt, coilHardAt, coilBandDb, coilHold, TONES,
+  eqGoes, eqInBox, eqKeyAt, eqKeys, eqMost, eqNote, eqPeaks, onceDb, eqShifted, noteHz, kept, keep, eqPillAt, coilHardAt, coilBandDb, coilHold, TONES,
   choicesFor, themesFrom, lookFor, leftFrom, helpFor, saidBy
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
@@ -2666,6 +2666,34 @@ test('the keys of the piano stand at their own pitches', (assert) => {
     5)
 })
 
+test('a key of the piano is found where it is drawn, the black over the white', (assert) => {
+  const keys = eqKeys()
+  const across = (hz) => eqAcross(hz)
+  // By how far down the keys it is: over A#4, and under it.
+  assert.is(eqKeyAt(keys, across(466.16), 0.2), 70)
+  assert.true([69, 71].includes(eqKeyAt(keys, across(466.16), 0.9)))
+  assert.is(eqKeyAt(keys, across(440), 0.2), 69)
+  assert.is(eqKeyAt(keys, across(440), 0.9), 69)
+  assert.is(eqKeyAt(keys, 0, 0.9), keys.find(({ black }) => !black).midi)
+  assert.is(eqKeyAt(keys, 1.2, 0.9), null)
+})
+
+test('what is gathered of a sound is the most it was at each pitch', (assert) => {
+  assert.deepEqual(eqMost([-60, null, -20], [-40, -50, -30]), [-40, -50, -20])
+  assert.deepEqual(eqMost([null, -9], [null, null]), [null, -9])
+  // Nothing before it, or read another way: it begins with this.
+  assert.deepEqual(eqMost(undefined, [-3]), [-3])
+  assert.deepEqual(eqMost([-1, -2], [-3]), [-3])
+})
+
+test('a level set once is by all that was heard, the loud of it most', (assert) => {
+  const heard = (...all) => all.map((both, at) => ({ at, both }))
+  assert.is(onceDb([]), 0)
+  assert.true(Math.abs(onceDb(heard([-20, -14], [-20, -14])) + 6) < 1e-9)
+  const db = onceDb(heard([-10, -13], [-50, -30]))
+  assert.true(Math.abs(db - 3) < 0.1, `${db} dB`)
+})
+
 test('the peaks of a sound are where it stands clear of what is round it', (assert) => {
   const step = (hz) => Math.round(eqAcross(hz) * 160 - 0.5)
   const levels = Array.from({ length: 160 }, () => -60)
@@ -2683,6 +2711,14 @@ test('the peaks of a sound are where it stands clear of what is round it', (asse
     assert.true(Math.abs(off) < 0.5, `${off} semitones off`)
   })
   assert.is(found[0].db, -20)
+  // A bell to take it down is as wide as it stands: broader, a lower Q.
+  const narrow = found[1].q
+  note(440, -20, -22)
+  levels[step(440) + 2] = levels[step(440) - 2] = -34
+  const broad = eqPeaks(levels)[1].q
+  assert.true(narrow > broad && broad > 2 && narrow <= 12, `${narrow} ${broad}`)
+  note(440, -30)
+  levels[step(440) + 2] = levels[step(440) - 2] = -60
   // Louder on one side, it is toward that side.
   levels[step(440) + 1] = -33
   assert.true(eqPeaks(levels)[1].hz > found[1].hz)

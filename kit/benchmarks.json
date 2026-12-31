@@ -2065,15 +2065,22 @@
           "source": "https://files.plugin-alliance.com/products/tbt_kirchhoff-eq/tbt_kirchhoff-eq_manual.pdf"
         }
       ],
-      "ours": "A piano stands along the bottom, each key at its own pitch, with the key nearest the chosen band lit; a pitch is said as a note with its cents over the number and in the pill, and typed as it is said. It can be put away.",
-      "verdict": "under",
-      "gap": "The keys are to look at: a band cannot be put on a note by pressing one, or dragged from note to note, which all three leaders do. A note has to be typed.",
-      "next": "A press on a key puts the chosen band on it, or makes one there, and a drag along the keys goes by notes.",
+      "ours": "A piano stands along the bottom, each key at its own pitch, with the key nearest the chosen band lit, those of the others fainter, and the one under the pointer named. A press on any key brings the chosen band to it, or takes hold of the band that is there already; a drag goes from note to note; a double-click puts a new band on it. A pitch is said as a note with its cents over the number and in the pill, and typed as it is said, and is kept to a tenth of a hertz, so that E1 is within a cent. N, or a dot's own menu, takes every band chosen to the note it is nearest. The keys can be put away.",
+      "verdict": "exceeds",
+      "past": [
+        {
+          "what": "One key, or one row of a dot's menu, takes several chosen bands to a note at once, each to the one it is nearest, as one step to undo. The three manuals put one band on a note at a time, by its mark on the keys, and none says theirs has it from the keyboard but by typing",
+          "proof": "several bands go to the notes they are nearest, each to its own, by one key"
+        }
+      ],
       "looked": "2026-12-31",
       "proof": [
         "a pitch is said as a note, which can be typed as it is said",
         "the keys of the piano stand at their own pitches",
-        "the piano under an equaliser says the note of the band and can be put away"
+        "the piano under an equaliser says the note of the band and can be put away",
+        "a key of the piano is found where it is drawn, the black over the white",
+        "a key of the piano takes the band to its note, and a drag goes from note to note",
+        "several bands go to the notes they are nearest, each to its own, by one key"
       ]
     },
     {
@@ -2462,15 +2469,17 @@
           "source": "https://files.plugin-alliance.com/products/tbt_kirchhoff-eq/tbt_kirchhoff-eq_manual.pdf"
         }
       ],
-      "ours": "Grab a peak holds the sound and rings the peaks that stand out from what is round them, up to eight, the furthest out first in hand; a press puts a bell there and the same drag turns it, as one step to undo with it. From the keyboard the arrows go from ring to ring and Enter takes one, which neither manual says theirs has.",
+      "ours": "Grab a peak rings what stands out from what is round it, up to eight, the furthest out first in hand, and goes on gathering the most there has been at each pitch for as long as it is on, so a note that comes and goes is found. A press puts a bell there as wide as the peak is, and the same drag turns it, as one step to undo with it. With Ctrl it goes on to the next, for as many as are wanted, and one taken is not offered again. From the keyboard the arrows go from ring to ring and Enter takes one, which neither manual says theirs has.",
       "verdict": "meets",
-      "gap": "A peak is looked for once, in the moment that was held, and not over time, as both leaders do. The bell put there is always as wide as any other, where Pro-Q 4 finds a width for the peak. It lets go after one, where Pro-Q 4's can stay for several. How little of a peak each finds has not been compared.",
-      "next": "The most at each pitch gathered while it is held, a width by how narrow the peak is, and Shift to go on to the next.",
+      "gap": "It is asked for by a button, where in Pro-Q 4 the pointer has only to rest on the sound. A peak is ringed and its pitch said for the one in hand, not for all of them at once. How small a peak each finds, and how near the width each gives it comes, has not been compared.",
+      "next": "Pro-Q 4 run beside it on the same sounds, for what each finds and how wide it makes it, which needs it installed; then a pitch by every ring where there is room.",
       "looked": "2026-12-31",
       "proof": [
         "the peaks of a sound are where it stands clear of what is round it",
         "a peak of the sound is grabbed to put a band there, as one step to undo",
-        "a peak is chosen and taken from the keyboard, and the sound goes on after"
+        "a peak is chosen and taken from the keyboard, and the sound goes on after",
+        "what is gathered of a sound is the most it was at each pitch",
+        "peaks go on gathering while one is looked for, and Ctrl takes several"
       ]
     },
     {
@@ -2567,10 +2576,10 @@
           "source": "https://zl-audio.github.io/plugins/zlequalizer2/manual/"
         }
       ],
-      "ours": "Eq::hear plays the sound after every band through a window at that band's pitch and as wide as it, the side of its pitch a shelf or a cut works on, and the part of the sound it works on alone, eased in and out with no step. A click stays and a hold lasts as long; the dot is swept meanwhile, another band chosen is heard in its place, and what is heard is lit on a dark glass. It can be to only what the band adds or takes away: the whole sound less the sound without it, which none of the three manuals says theirs has for a band that stands still. A band switched off can be listened to. What moves a band that follows the level can be heard, the sidechain too. The middle, the sides, the left or the right can each be heard alone. Listening to a band is asked for by the editor and is never a setting: it is not saved, stops three seconds after an editor is shut, and is never in a render.",
+      "ours": "Eq::hear plays the sound after every band through a window at that band's pitch and as wide as it, the side of its pitch a shelf or a cut works on, and the part of the sound it works on alone, eased in and out with no step. A click stays and a hold lasts as long; the dot is swept meanwhile, another band chosen is heard in its place, and what is heard is lit on a dark glass. It can be to the same before any band has changed it, which for a cut is what it takes away, and what is heard can be turned 24 dB up or down by the dot, by a number or by the arrows, never past full scale. It can be to only what the band adds or takes away: the whole sound less the sound without it, which none of the three manuals says theirs has for a band that stands still. A band switched off can be listened to. What moves a band that follows the level can be heard, the sidechain too. The middle, the sides, the left or the right can each be heard alone. Listening to a band is asked for by the editor and is never a setting: it is not saved, stops three seconds after an editor is shut, and is never in a render.",
       "verdict": "meets",
-      "gap": "A band is heard after every band, where Pro-Q 4 plays what comes in, and there is no choosing. How loud it is cannot be turned while it lasts, as Pro-Q 4's and ZL Equalizer 2's can: a narrow window on a quiet pitch is quiet. In linear phase only the sound round a band can be heard, not what it changes; bands that follow the level and come after the one listened to hear what it changes and not the whole sound while that lasts; and Match is set aside meanwhile.",
-      "next": "Up and down for how loud while it is held, and what comes in as a third thing to hear.",
+      "gap": "In linear phase what a band changes cannot be heard; bands that follow the level and come after the one listened to hear what it changes and not the whole sound while that lasts; and Match is set aside meanwhile. The width of what is heard is the band's own and is turned at its number or by the wheel, where Pro-Q 4 has it on a drag with Ctrl.",
+      "next": "What a band changes in linear phase, from a second long filter without it while it is listened to.",
       "looked": "2026-12-31",
       "proof": [
         "listening_to_a_band_lets_through_the_sound_round_its_pitch_and_little_else",
@@ -2585,13 +2594,20 @@
         "in_linear_phase_what_a_band_changes_is_heard_as_the_sound_round_it",
         "listening_to_what_a_band_goes_by_is_what_moves_it",
         "the_editor_can_ask_to_hear_what_a_band_goes_by",
-        "listening_to_the_left_or_the_right_plays_that_side_alone_after_the_bands"
+        "listening_to_the_left_or_the_right_plays_that_side_alone_after_the_bands",
+        "a_band_can_be_heard_as_the_sound_was_before_any_band_changed_it",
+        "a_band_is_heard_as_it_came_in_when_the_editor_asks_whatever_is_done_to_it",
+        "going_from_what_came_in_to_what_was_made_of_it_makes_no_step",
+        "what_is_heard_alone_is_as_loud_as_the_editor_asks_and_a_render_is_not",
+        "what is listened to is turned up and down, and is as it was after"
       ]
     },
     {
       "id": "eq-auto-gain",
       "what": "Taking back what the bands add, so a curve is not liked for being louder",
-      "covers": [],
+      "covers": [
+        "onceDb"
+      ],
       "leaders": [
         {
           "who": "ZL Equalizer 2",
@@ -2609,14 +2625,18 @@
           "source": "https://files.plugin-alliance.com/products/tbt_kirchhoff-eq/tbt_kirchhoff-eq_manual.pdf"
         }
       ],
-      "ours": "Auto gain takes back at once what the bands add, worked out from their curves for a sound with music's average share at each pitch, and says how much that is: within 0.13 LU for that sound over eight kinds of band, and up to 2.9 out on pink noise. Match (level-match), which measures all the while, clips nothing and is too slow to act as a compressor, can be on with it and does what is left.",
+      "ours": "Three ways. Auto gain takes back at once what the bands add, worked out from their curves for a sound with music's average share at each pitch, and says how much that is: within 0.13 LU for that sound over eight kinds of band, and up to 2.9 out on pink noise. Match (level-match) measures all the while, clips nothing and is too slow to act as a compressor, and can be on with it and does what is left. Match once puts into Output what up to ten seconds measured since a band was last moved come to, as the ear weighs it, and lets Match go, as one step to undo: there is nothing to start first, since it has been listening.",
       "verdict": "meets",
-      "gap": "The difference cannot be measured once and set, as ZL Equalizer 2's can: Match goes on measuring for as long as it is on. The guess is for one average sound, and none of the leaders' has been measured beside it.",
-      "next": "Match's answer put into Output by a press, and Match let go: right for this sound, and still from then on.",
+      "gap": "Whose guess from the bands is nearest is not known: Pro-Q 4 and ZL Equalizer 2 are not here to be run beside ours, and Kirchhoff-EQ has not been.",
+      "next": "The guesses set beside each other over a few songs and the same bands, Kirchhoff-EQ's first, which is here.",
       "looked": "2026-12-31",
       "proof": [
         "the gain that makes up for bands is the one the engine turns by",
-        "auto gain says how much the bands are made up for, as they move"
+        "auto gain says how much the bands are made up for, as they move",
+        "a level set once is by all that was heard, the loud of it most",
+        "Match once sets Output by what was heard, and lets Match go, as one step",
+        "it_says_how_loud_it_came_in_and_goes_out_for_output_to_be_set_by",
+        "the_page_is_told_how_loud_it_came_in_and_goes_out_while_both_are_heard"
       ]
     },
     {

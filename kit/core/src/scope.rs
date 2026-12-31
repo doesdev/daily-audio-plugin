@@ -182,6 +182,9 @@ pub struct Scope {
     band_level: AtomicU32,
     // And where its threshold is, for one that finds its own.
     band_found: AtomicU32,
+    // How loud what came in and what goes out are, as Match has them.
+    came_as: AtomicU32,
+    goes_as: AtomicU32,
     written: AtomicU64,
     rate: AtomicU32,
     // For a plugin whose latency follows its settings
@@ -382,6 +385,8 @@ impl Default for Scope {
             levelled: AtomicU32::new(0),
             band_level: AtomicU32::new(UNHEARD.to_bits()),
             band_found: AtomicU32::new(UNHEARD.to_bits()),
+            came_as: AtomicU32::new(UNHEARD.to_bits()),
+            goes_as: AtomicU32::new(UNHEARD.to_bits()),
             written: AtomicU64::new(0),
             rate: AtomicU32::new(0),
             wanted: AtomicU32::new(0),
@@ -580,6 +585,22 @@ impl Scope {
     pub fn level_found(&self) -> Option<f32> {
         let db = f32::from_bits(self.band_found.load(Ordering::Relaxed));
         Some(db).filter(|db| db.is_finite())
+    }
+
+    /// From the audio thread, once a block: how loud what came in and what
+    /// goes out are, as mean squares, or `None` while there is nothing to
+    /// compare (`Block::matched`).
+    pub fn matched(&self, powers: Option<[f32; 2]>) {
+        let db = powers.map_or([UNHEARD; 2], |both| both.map(|p| 10.0 * p.log10()));
+        self.came_as.store(db[0].to_bits(), Ordering::Relaxed);
+        self.goes_as.store(db[1].to_bits(), Ordering::Relaxed);
+    }
+
+    /// The two in dB, as they were last told. Not for the audio thread.
+    pub fn matches(&self) -> Option<[f32; 2]> {
+        let both = [&self.came_as, &self.goes_as];
+        let both = both.map(|db| f32::from_bits(db.load(Ordering::Relaxed)));
+        Some(both).filter(|both| both.iter().all(|db| db.is_finite()))
     }
 
     /// Where what goes either side of the equaliser `set` is written:

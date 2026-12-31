@@ -215,7 +215,7 @@ const eqRows = (first, bands, set = 'eq') => Array.from({ length: bands }, (_, n
       'Band pass', 'Tilt', 'All pass'
     ]),
     num(2, 'hz', 'Frequency', [10, 30000, 1000], 'Hz',
-      { skew: 4, step: 1, steps: 29990 }),
+      { skew: 4, step: 0.1, steps: 299900 }),
     num(3, 'gain', 'Gain', [-30, 30, 0], 'dB',
       { decimals: 1, step: 0.1, steps: 600 }),
     num(4, 'q', 'Width', [0.1, 40, 0.71], 'Q',

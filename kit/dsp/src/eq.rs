@@ -3616,6 +3616,10 @@ pub struct Eq {
     change: bool,
     // Or to what the band goes by, where it follows the level.
     ear: bool,
+    // Or to the sound as it came in, before any band: asked for, and how
+    // far in it is.
+    raw: bool,
+    rawness: f64,
     changing: f64,
     // Where bands that follow the level hear ahead as filters.
     lead: Option<Box<Lead>>,
@@ -3797,6 +3801,8 @@ impl Eq {
             hearing: 0.0,
             change: false,
             ear: false,
+            raw: false,
+            rawness: 0.0,
             changing: 0.0,
             lead: None,
             only_ears: false,
@@ -3950,6 +3956,16 @@ impl Eq {
     /// so, and this is the sound round it, as `hear` gives.
     pub fn hear_how(&mut self, index: Option<usize>, change: bool) {
         self.change = change && self.linear.is_none();
+        self.raw = false;
+        self.hear_at(index, false);
+    }
+
+    /// Listens to band `index` alone as `hear` does, but to the sound as it
+    /// came in, before any band has changed it: what there is there to work
+    /// on, and for a cut what it is taking away. In linear phase that is
+    /// sooner than the sound is played.
+    pub fn hear_in(&mut self, index: Option<usize>) {
+        (self.change, self.raw) = (false, true);
         self.hear_at(index, false);
     }
 
@@ -3958,7 +3974,7 @@ impl Eq {
     /// pitch, the width and on the part it listens to. For one that goes by
     /// nothing it is the sound round it, as `hear` gives.
     pub fn hear_ear(&mut self, index: Option<usize>) {
-        self.change = false;
+        (self.change, self.raw) = (false, false);
         self.hear_at(index, true);
     }
 
@@ -4023,7 +4039,16 @@ impl Eq {
         }
         let goes_by = self.heard.filter(|_| self.ear);
         let goes_by = goes_by.and_then(|i| self.lanes[i].asked.dynamic);
-        let (x, y) = goes_by.map_or((l, r), |set| came[set.keyed as usize]);
+        // Put in from nothing it is one or the other at once; changed while
+        // it is heard, one goes over into the other.
+        let raw = if self.raw { 1.0 } else { 0.0 };
+        self.rawness = match self.hearing < 1e-3 {
+            true => raw,
+            false => self.rawness + self.by * (raw - self.rawness),
+        };
+        let own = |made: f64, came: f64| made + self.rawness * (came - made);
+        let own = (own(l, came[0].0), own(r, came[0].1));
+        let (x, y) = goes_by.map_or(own, |set| came[set.keyed as usize]);
         let (a, b) = match self.part {
             Place::Stereo => (x, y),
             Place::Left => (x, 0.0),
@@ -5041,6 +5066,56 @@ mod tests {
         // Its own lift and the other band's cut are both in it.
         assert!(whole < 1.0 && whole > -4.0, "{whole}");
         assert!((alone - whole).abs() < 0.1, "{alone} against {whole}");
+    }
+
+    #[test]
+    fn a_band_can_be_heard_as_the_sound_was_before_any_band_changed_it() {
+        for linear in [false, true] {
+            let mut eq = match linear {
+                true => Eq::linear(48_000.0, 40),
+                false => Eq::new(48_000.0),
+            };
+            eq.set(0, &band(Shape::Bell, 1000.0, -12.0, 2.0, 12));
+            eq.set(1, &band(Shape::LowCut, 200.0, 0.0, EQ_Q_FLAT, 48));
+            eq.settle();
+            eq.hear_in(Some(0));
+            let at = |eq: &mut Eq, hz: f64| comes_out(eq, hz, (1.0, 1.0)).0;
+            let there = at(&mut eq, 1000.0);
+            assert!(there.abs() < 0.1, "{linear}: {there}");
+            assert!(at(&mut eq, 100.0) < -24.0);
+            // For a cut it is what the cut takes away.
+            eq.hear_in(Some(1));
+            let cut = at(&mut eq, 50.0);
+            assert!(cut.abs() < 1.0, "{linear}: {cut}");
+            assert!(at(&mut eq, 2000.0) < -25.0);
+            // And after the bands again, there is next to nothing of it.
+            eq.hear(Some(1));
+            assert!(at(&mut eq, 50.0) < -40.0, "{linear}");
+        }
+    }
+
+    #[test]
+    fn going_from_what_came_in_to_what_was_made_of_it_makes_no_step() {
+        let mut eq = Eq::new(48_000.0);
+        eq.set(0, &band(Shape::HighShelf, 300.0, -18.0, EQ_Q_FLAT, 12));
+        eq.settle();
+        let turn = std::f64::consts::TAU * 400.0 / 48_000.0;
+        let mut most = 0.0f32;
+        let mut was = 0.0;
+        for i in 0..48_000 {
+            match (i / 6000) % 2 {
+                0 => eq.hear(Some(0)),
+                _ => eq.hear_in(Some(0)),
+            }
+            let x = (0.5 * (turn * i as f64).sin()) as f32;
+            let y = eq.next(x, x).0;
+            if i > 0 {
+                most = most.max((y - was).abs());
+            }
+            was = y;
+        }
+        // A 400 Hz sine at a half moves by 0.026 a sample at most.
+        assert!(most < 0.035, "{most}");
     }
 
     #[test]

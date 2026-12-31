@@ -5533,7 +5533,8 @@ test('several bands are chosen with Shift or a box, and one press lets them go',
       'choosing moves nothing')
     assert.deepEqual(await tab.evaluate(spills), [])
 
-    await pressGlass(tab, [0.5, 0.95])
+    // Over the keys, which are pressed for what they are.
+    await pressGlass(tab, [0.5, 0.85])
     assert.is(await eqChosen(tab), '', 'a press on the glass lets them go')
     assert.true((await eqBandSaid(tab)).startsWith('Band '))
   })
@@ -5665,6 +5666,42 @@ test('a band\'s power button switches it off and keeps it', async (assert) => {
   })
 })
 
+test('what is listened to is turned up and down, and is as it was after', async (assert) => {
+  await onEq([], async (tab) => {
+    const said = async () => {
+      const last = (await posted(tab)).filter((m) => m.type === 'hear').pop()
+      return [last.band, last.db ?? 0]
+    }
+    const loud = '.kit-eq-loud'
+    const isShown = () => tab.evaluate(
+      `!document.querySelector('${loud}').hidden`)
+    await pressGlass(tab, THIRD)
+    assert.false(await isShown())
+    await click(tab, '.kit-eq-hear')
+    assert.true(await isShown())
+    assert.is(await text(tab, loud), '0 dB')
+    // The dot, up: how loud, and not the band's gain.
+    const gain = await eqValue(tab, 'eq3_gain')
+    await STEPS.pressAt(tab, [EQ_GLASS, THIRD, 0, -60])
+    await release(tab)
+    assert.is(await eqValue(tab, 'eq3_gain'), gain)
+    const [band, db] = await said()
+    assert.is(band, 3)
+    assert.true(db > 0 && db <= 12, `${db} dB`)
+    assert.is(await text(tab, loud), `+${db.toFixed(1)} dB`)
+    // From the keyboard, on the picture.
+    await tab.evaluate(`document.querySelector('${EQ_GLASS}').focus()`)
+    await STEPS.key(tab, ['ArrowDown'])
+    assert.deepEqual(await said(), [3, db - 1])
+    // It goes with the listening to another band, and stops with it.
+    await click(tab, '.kit-eq-round[aria-label="The band before"]')
+    assert.deepEqual(await said(), [2, db - 1])
+    await click(tab, '.kit-eq-hear')
+    await click(tab, '.kit-eq-hear')
+    assert.deepEqual(await said(), [2, 0])
+  })
+})
+
 test('listening to a band latches, goes with the band chosen, and stops', async (assert) => {
   await onEq([], async (tab) => {
     await tab.evaluate('window.posted.length = 1')
@@ -5705,16 +5742,35 @@ test('listening to a band latches, goes with the band chosen, and stops', async 
       'document.querySelector(".kit-eq-ways").hidden'))
     assert.is((await hows()).pop(), 'round')
     await click(tab,
-      { sel: '.kit-eq-ways .kit-option', text: 'What it changes' })
+      { sel: '.kit-eq-ways button', text: 'Change' })
     assert.is((await hows()).pop(), 'change')
     assert.deepEqual((await eqHeard(tab)).pop(), ['eq', 2])
     // In linear phase a band is not apart from the rest: the choice
     // goes, and what is asked for is the sound round it.
     await phase(1)
     assert.is((await hows()).pop(), 'round')
-    assert.true(await tab.evaluate(
-      'document.querySelector(".kit-eq-ways").hidden'))
+    const offered = () => tab.evaluate(
+      '[...document.querySelectorAll(".kit-eq-ways button")]' +
+      '.filter((b) => !b.hidden).map((b) => b.textContent)')
+    assert.deepEqual(await offered(), ['After', 'Before'])
     await phase(0)
+    assert.is((await offered()).length, 3)
+    // Before any band changed it.
+    await click(tab, { sel: '.kit-eq-ways button', text: 'Before' })
+    assert.is((await hows()).pop(), 'in')
+    // They are on the picture's line of words and leave the foot as it was,
+    // whatever the band has there.
+    assert.is(await tab.evaluate(
+      'document.querySelectorAll(".kit-foot .kit-eq-ways, ' +
+      '.kit-foot .kit-eq-loud").length'), 0)
+    const over = `(() => {
+      const right = (el) => el.getBoundingClientRect().right
+      return right(document.querySelector('.kit-eq-loud')) -
+        right(document.querySelector('${EQ_GLASS}'))
+    })()`
+    assert.true(await tab.evaluate(over) < 0)
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    await click(tab, { sel: '.kit-eq-ways button', text: 'After' })
     await click(tab, '.kit-eq-hear')
     assert.is(await pressed(tab, '.kit-eq-hear'), 'false')
 
@@ -6142,6 +6198,58 @@ const noted = (level, note, more = {}) => {
     ...more
   }
 }
+
+test('peaks go on gathering while one is looked for, and Ctrl takes several', async (assert) => {
+  const grab = '.kit-eq-words button:nth-child(2)'
+  const at = (i, db) => [(i + 0.5) / 160, 1 - 0.8 * (1 + db / 96)]
+  // A note in one step of the sound, and nothing else standing out.
+  const only = (step, db) => {
+    const levels = Array.from({ length: 160 }, (_, i) =>
+      10 * (Math.abs(i - step) < 2 ? db - 12 * Math.abs(i - step) : -60))
+    return { ...noted(-60, -60), around: { eq: [levels, levels] } }
+  }
+  await onEq([], async (tab) => {
+    await hearIt(tab, only(71, -20))
+    await click(tab, grab)
+    // Another note comes, and the first has gone: both are there.
+    await hearIt(tab, only(110, -24))
+    await hearIt(tab, only(40, -60))
+    const press = (i, db, ctrl) => tab.evaluate(`(() => {
+      const pic = document.querySelector('${EQ_GLASS}')
+      const r = pic.getBoundingClientRect()
+      const [x, y] = ${JSON.stringify(at(i, db))}
+      const fire = (type, by) => pic.dispatchEvent(new PointerEvent(type, {
+        button: 0, bubbles: true, pointerId: 1, ctrlKey: ${ctrl},
+        clientX: r.left + x * r.width, clientY: r.top + y * r.height + by
+      }))
+      pic.setPointerCapture = () => {}
+      fire('pointerdown', 0)
+      fire('pointermove', 30)
+      fire('pointerup', 30)
+    })()`)
+    await press(71, -20, true)
+    assert.is(await pressed(tab, grab), 'true', 'it goes on')
+    await press(110, -24, false)
+    assert.is(await pressed(tab, grab), 'false')
+    const [one, two] = await eqPlains(tab, 'hz', [6, 7])
+    const step = (hz) => Math.log(hz / 20) / Math.log(1000) * 160 - 0.5
+    assert.true(Math.abs(step(one) - 71) < 0.6, `${one} Hz`)
+    assert.true(Math.abs(step(two) - 110) < 0.6, `${two} Hz`)
+    // Each is a step of its own.
+    await undo(tab)
+    assert.deepEqual([await eqValue(tab, 'eq6_on'), await eqValue(tab,
+      'eq7_on')], [1, 0])
+    // One that is taken is not offered again while it goes on, by the
+    // keyboard too.
+    await undo(tab)
+    await hearIt(tab, only(71, -20))
+    await click(tab, grab)
+    await hearIt(tab, only(110, -24))
+    await STEPS.key(tab, ['Enter', 'Escape'])
+    const [third] = await eqPlains(tab, 'hz', [6])
+    assert.true(Math.abs(step(third) - 71) < 0.6, 'the furthest out first')
+  })
+})
 
 test('the sound behind an equaliser is held still by a word on the glass', async (assert) => {
   const freeze = '.kit-eq-words button:first-child'
@@ -8132,17 +8240,81 @@ test('a band can go by what stands out in it, and says how late', async (assert)
     assert.is(await eqValue(tab, 'eq2_lean'), 1)
     assert.deepEqual(await tab.evaluate(spills), [])
     assert.deepEqual(await tab.evaluate(crowded), [])
-    // What it changes is not apart from the rest, to be heard alone.
+    // Change is not apart from the rest, to be heard alone.
     await STEPS.set(tab, ['eq_phase', 0])
     assert.is(await text(tab, '.kit-eq-phase'), 'As filters, 110 ms')
     await click(tab, '.kit-eq-hear')
-    assert.true(await tab.evaluate(
-      'document.querySelector(".kit-eq-ways").hidden'))
+    const change = `find(${JSON.stringify({
+      sel: '.kit-eq-ways button', text: 'Change'
+    })})`
+    const isOffered = () => tab.evaluate(`!!${change} && !${change}.hidden`)
+    assert.false(await isOffered())
     await click(tab, pill)
-    assert.false(await tab.evaluate(
-      'document.querySelector(".kit-eq-ways").hidden'))
+    assert.true(await isOffered())
     assert.is(await text(tab, '.kit-eq-phase'), 'As filters, 10 ms')
     assert.is((await eqTitles(tab)).at(-1), 'Moves when')
+  })
+})
+
+test('several bands go to the notes they are nearest, each to its own, by one key', async (assert) => {
+  await onEq([], async (tab) => {
+    await pressGlass(tab, SECOND)
+    await pressGlass(tab, THIRD, true)
+    const was = await eqPlains(tab, 'hz', [2, 3])
+    const from = (hz) => 12 * Math.log2(hz / 440)
+    await STEPS.key(tab, ['n'])
+    const now = await eqPlains(tab, 'hz', [2, 3])
+    now.forEach((hz, i) => {
+      const off = Math.abs(from(hz) - Math.round(from(was[i])))
+      assert.true(off < 0.01, `${was[i]} Hz to ${hz}, ${off} of a semitone off`)
+    })
+    assert.notDeepEqual(now, was)
+    await undo(tab)
+    assert.deepEqual(await eqPlains(tab, 'hz', [2, 3]), was, 'one step')
+  })
+})
+
+test('Match once sets Output by what was heard, and lets Match go, as one step', async (assert) => {
+  const once = '[aria-label="Match once"]'
+  await onGallery('gained', [], async (tab) => {
+    const isOff = () => tab.evaluate(
+      `document.querySelector('${once}').disabled`)
+    const at = async () => [
+      Math.round(10 * await eqValue(tab, 'output') * 36 - 240) / 10,
+      await eqValue(tab, 'match')
+    ]
+    const says = (came, goes) => hearIt(tab,
+      { ...noted(-20, -20), matched: [came, goes] })
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    assert.true(await isOff(), 'nothing has been heard')
+    await STEPS.set(tab, ['match', 1])
+    await STEPS.set(tab, ['output', 2])
+    await says(-20, -14)
+    assert.true(await isOff(), 'nor for long enough')
+    await wait(1100)
+    await says(-20, -14)
+    assert.false(await isOff())
+    // The page is told of a level in tenths and Match had it 2 dB over what
+    // came in: it stays so.
+    await click(tab, once)
+    assert.deepEqual(await at(), [-4, 0])
+    await undo(tab)
+    assert.deepEqual(await at(), [2, 1], 'one step for the two')
+    // With Match off it is by the two alone, and pressed again it stays.
+    await STEPS.set(tab, ['match', 0])
+    await click(tab, once)
+    assert.deepEqual(await at(), [-6, 0])
+    await click(tab, once)
+    assert.deepEqual(await at(), [-6, 0])
+    // A band moved, and what was heard before it is no measure of it.
+    await STEPS.set(tab, ['eq3_gain', 12])
+    assert.true(await isOff())
+    // What is sent without the two, as while a band is listened to, counts
+    // for nothing.
+    await hearIt(tab, noted(-20, -20))
+    await wait(1100)
+    await hearIt(tab, noted(-20, -20))
+    assert.true(await isOff())
   })
 })
 
@@ -8193,6 +8365,76 @@ test('the piano under an equaliser says the note of the band and can be put away
   })
 })
 
+// A press on the piano under the picture at a pitch, let go of after a drag
+// of so many pixels along it, a few at a time.
+const pressKeys = async (tab, hz, by = 0, { count = 1, hold = false } = {}) => {
+  const [left, foot, wide] = await tab.evaluate(`(() => {
+    const r = document.querySelector('${EQ_GLASS}').getBoundingClientRect()
+    return [r.left, r.bottom, r.width]
+  })()`)
+  const x = left + Math.log(hz / 20) / Math.log(1000) * wide
+  // Low on it, where the white keys are.
+  const at = (type, more) => tab.send('Input.dispatchMouseEvent', {
+    type, y: foot - 3, button: 'left', buttons: 1, clickCount: count, ...more
+  })
+  await at('mouseMoved', { x, button: 'none', buttons: 0 })
+  await at('mousePressed', { x })
+  for (let i = 1; i <= 4 && by; i++) {
+    await at('mouseMoved', { x: x + by * i / 4 })
+  }
+  if (!hold) await at('mouseReleased', { x: x + by })
+}
+
+test('a key of the piano takes the band to its note, and a drag goes from note to note', async (assert) => {
+  await onEq([], async (tab) => {
+    const hz = async (n) => (await eqPlains(tab, 'hz', [n]))[0]
+    const cents = (is, want) => Math.abs(1200 * Math.log2(is / want))
+    await pressGlass(tab, THIRD)
+    const before = await hz(3)
+    await pressKeys(tab, 440)
+    assert.true(cents(await hz(3), 440) < 1, `${await hz(3)} Hz`)
+    assert.is(await attr(tab, '.kit-eq-values .kit-title', 'data-note'), 'A4')
+    await undo(tab)
+    assert.is(await hz(3), before, 'one step')
+
+    // Dragged, every place it comes to is a note.
+    await pressKeys(tab, 440, 61, { hold: true })
+    const there = 12 * Math.log2(await hz(3) / 440)
+    assert.true(there > 4 && Math.abs(there - Math.round(there)) < 0.01,
+      `${there} semitones`)
+    await release(tab)
+    await undo(tab)
+    assert.is(await hz(3), before, 'and is one step as well')
+    assert.is(await tab.evaluate('window.kit.session.canUndo'), false)
+
+    // Low down a note is as true: E1 is no whole number of hertz.
+    await pressKeys(tab, 41.2)
+    assert.true(cents(await hz(3), 41.203) < 1, `${await hz(3)} Hz`)
+    await undo(tab)
+
+    // One with another band on it is that band's.
+    await pressKeys(tab, await hz(2))
+    assert.is(await eqBandSaid(tab), 'Band 2 of 5')
+    // Two presses put one more there, and leave the one chosen be.
+    const second = await hz(2)
+    await pressKeys(tab, 1046.5)
+    await pressKeys(tab, 1046.5, 0, { count: 2 })
+    assert.is(await hz(2), second)
+    assert.true(cents(await hz(6), 1046.5) < 1, `${await hz(6)} Hz`)
+    assert.is(await eqValue(tab, 'eq6_on'), 1)
+    assert.is(await eqBandSaid(tab), 'Band 3 of 6')
+    await undo(tab)
+    assert.is(await eqValue(tab, 'eq6_on'), 0)
+
+    // From the keyboard, to the note it is nearest.
+    await pressGlass(tab, THIRD)
+    await STEPS.key(tab, ['n'])
+    const off = 12 * Math.log2(await hz(3) / 440)
+    assert.true(Math.abs(off - Math.round(off)) < 0.01, `${off}`)
+    assert.is(Math.round(off), 29, 'D7')
+  })
+})
+
 test('a peak of the sound is grabbed to put a band there, as one step to undo', async (assert) => {
   const grab = '.kit-eq-words button:nth-child(2)'
   // The note's place: its step of 160 across, and its height of 96 dB.
@@ -8209,6 +8451,8 @@ test('a peak of the sound is grabbed to put a band there, as one step to undo', 
     assert.true(Math.abs(12 * Math.log2(hz / 440)) < 0.6, `at ${hz} Hz`)
     assert.true((await eqPlains(tab, 'gain', [6]))[0] < -1, 'pulled down')
     assert.is(await pressed(tab, grab), 'false', 'one press, one band')
+    const [q] = await eqPlains(tab, 'q', [6])
+    assert.true(q > 6 && q <= 12, `as narrow as the peak: ${q}`)
     await undo(tab)
     assert.is(await eqValue(tab, 'eq6_on'), 0)
     assert.is(await tab.evaluate('window.kit.session.canUndo'), false)
