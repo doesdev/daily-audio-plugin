@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-31
 
+- **A bell can be one of an old passive equaliser's:** a lift is narrow at a little, broad about half way and narrow again all the way, and a dip is broad until it is deep. `kit::eq_curves` needs nothing new. A bell whose Curve was already Passive, which did nothing until now, takes it.
+- **Each of two equalisers either side of an effect can have an Auto gain:** `kit::auto_gain_of` is the setting and `kit_dsp::EqAutoGain` plays it. The page shows it where that equaliser is open. Kit Room and Stillroom have it.
 - **Auto gain can be right for one sound and not for music on average:** `kit::auto_gain_heard` is twenty settings a plugin adds, `kit_dsp::EqMakeUp::goes_by` takes them, and the page has a button beside Auto gain that sets them from what it has heard. A plugin that says how loud it came in (`Block::matched`) has the sound told to its page in thirds of an octave (`kit_webui::thirds`). No preset moves them. Kit EQ has it.
 - **A plugin of up to 1,600 settings can be looked at whole** by another, where it was 960.
 - **What a band that goes by what stands out takes can be heard alone:** `kit_dsp::EqStands::hear_change`, in any phase.

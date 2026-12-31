@@ -242,6 +242,21 @@ pub const fn auto_gain(id: u32) -> Param {
     )
 }
 
+/// The same for one of two equalisers either side of what a plugin does. Each
+/// has its own, since what goes in is one sound and what comes out another;
+/// `kit_dsp::EqAutoGain` plays it. The page has it where that one is open.
+pub const fn auto_gain_of(set: crate::EqSet, id: u32) -> Param {
+    use crate::EqSet;
+    let (key, title, group) = match set {
+        EqSet::Before => ("pre_auto_gain", "Before, auto gain", "Equaliser before"),
+        EqSet::After => ("post_auto_gain", "After, auto gain", "Equaliser after"),
+        _ => panic!("one of two either side has it"),
+    };
+    toggle(id, key, title, group, false).short("Auto gain").about(
+        "Turns what this equaliser gives by as much as its bands make it louder or quieter, worked out from the bands as they are set. So a change is heard as tone, and the sound itself is left alone",
+    )
+}
+
 /// How many octaves a sound is told in for that gain to go by it, the first
 /// round 31 Hz and the last round 16 kHz.
 pub const HEARD_OCTAVES: usize = 10;

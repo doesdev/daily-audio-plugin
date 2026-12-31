@@ -8,6 +8,7 @@
 //! that (`goes_by`), it is right at once and for that sound.
 
 use super::{EqBand, MOST_EQ_BANDS, Place, analog_db};
+use crate::Smooth;
 
 const AT: usize = 30;
 // How much each third of an octave from 25 Hz to 20 kHz counts: what music
@@ -120,10 +121,86 @@ impl EqMakeUp {
     }
 }
 
+/// That gain as a plugin with an equaliser among other things plays it: eased
+/// as it moves, and one while it is off.
+#[derive(Debug, Clone)]
+pub struct EqAutoGain {
+    makes: EqMakeUp,
+    to: f32,
+    eased: Smooth,
+}
+
+impl EqAutoGain {
+    pub fn new(rate: f32) -> Self {
+        Self {
+            makes: EqMakeUp::default(),
+            to: 1.0,
+            eased: Smooth::new(1.0, EASE_MS, rate),
+        }
+    }
+
+    /// Band `index` as it is now set, as `EqMakeUp::set` takes it.
+    pub fn set(&mut self, index: usize, band: &EqBand) {
+        self.makes.set(index, band);
+    }
+
+    /// Whether it is on, once a block and after the bands.
+    pub fn turn(&mut self, on: bool) {
+        self.to = match on {
+            true => 10f32.powf(self.makes.db() / 20.0),
+            false => 1.0,
+        };
+    }
+
+    /// There at once, for a start.
+    pub fn settle(&mut self) {
+        self.eased.snap(self.to);
+    }
+
+    /// What to turn the next sample by.
+    #[inline]
+    pub fn gain(&mut self) -> f32 {
+        self.eased.next(self.to)
+    }
+}
+const EASE_MS: f32 = 20.0;
+
 #[cfg(test)]
 mod tests {
     use super::super::{EQ_WALL, Shape};
     use super::*;
+
+    #[test]
+    fn an_auto_gain_is_eased_to_what_the_bands_ask_and_is_nothing_off() {
+        let band = EqBand {
+            on: true,
+            gain_db: 12.0,
+            hz: 1000.0,
+            ..EqBand::default()
+        };
+        let mut makes = EqMakeUp::default();
+        makes.set(0, &band);
+        let to = 10f32.powf(makes.db() / 20.0);
+        assert!(to < 0.9, "{to}");
+        let mut gain = EqAutoGain::new(48_000.0);
+        gain.set(0, &band);
+        gain.turn(false);
+        assert_eq!(gain.gain(), 1.0);
+        gain.turn(true);
+        let mut was = 1.0;
+        for _ in 0..12_000 {
+            let is = gain.gain();
+            assert!(is <= was && was - is < 0.001, "{was} to {is}");
+            was = is;
+        }
+        assert!((was - to).abs() < 1e-4, "{was}, not {to}");
+        // From a start it is there.
+        let mut gain = EqAutoGain::new(48_000.0);
+        gain.set(0, &band);
+        gain.turn(true);
+        gain.settle();
+        assert_eq!(gain.gain(), to);
+    }
 
     fn band(shape: Shape, hz: f32, gain_db: f32, q: f32, place: Place) -> EqBand {
         EqBand {

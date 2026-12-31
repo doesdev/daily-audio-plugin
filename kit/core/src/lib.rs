@@ -77,8 +77,8 @@ pub use loud::{HEARS_DB, hears_db};
 pub use param::{
     BAND_SETTINGS, BANDS, BYPASS, FILTERS, HEARD, HEARD_OCTAVES, HEARS, HELD_LIGHT, HELD_PRISTINE,
     HELD_WAYS, KEY_FROM, KEY_HEAR, KEY_OF, KEY_TO, Kind, MATCH, MIX, Param, Quality, Rate,
-    SIDES_FROM, SIDES_MAKEUP, SIDES_SLOPE, STRUCK, auto_gain, auto_gain_heard, balance,
-    band_border, band_count, band_mix, bypass, ceiling, ceiling_ahead, ceiling_auto,
+    SIDES_FROM, SIDES_MAKEUP, SIDES_SLOPE, STRUCK, auto_gain, auto_gain_heard, auto_gain_of,
+    balance, band_border, band_count, band_mix, bypass, ceiling, ceiling_ahead, ceiling_auto,
     ceiling_between, ceiling_sides, coil_drive, coil_iron, coil_key, coil_on, coil_share,
     coil_size, dither, dither_bits, dither_shape, filters, hears, held_file, held_follow,
     held_playing, held_tones, held_way, input_level, iron_drive, iron_grip, iron_material,

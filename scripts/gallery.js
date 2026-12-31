@@ -244,6 +244,13 @@ const HEARD_IN = [['31', '31 Hz'], ['63', '63 Hz'], ['125', '125 Hz'],
   ['4k', '4 kHz'], ['8k', '8 kHz'], ['16k', '16 kHz']]
 const EQ_PARAMS = [
   ...eqRows(200, 8),
+  // As kit::auto_gain_of has them, for the two after these.
+  list(1331, 'pre_auto_gain', 'Before, auto gain', ['Off', 'On'],
+    'Turns what this equaliser gives by as much as its bands make it ' +
+    'louder or quieter'),
+  list(1332, 'post_auto_gain', 'After, auto gain', ['Off', 'On'],
+    'Turns what this equaliser gives by as much as its bands make it ' +
+    'louder or quieter'),
   // Two more, either side of the made-up plugin, as kit::EqSet's
   // Before and After have them.
   ...eqRows(600, 2, 'pre'),
@@ -360,9 +367,10 @@ const EQ_PARAMS = [
       ['Clean', 'Passive', 'Feedback', 'Console'],
       'Whose circuit a shelf is. Passive: an old passive equaliser\'s, ' +
       'reaching further the less it is turned, and Width turns up its cut ' +
-      'for a dip past a lift. Feedback: an old tone control\'s. Console: ' +
-      'an old desk\'s, for a bell too, which narrows as it goes further, ' +
-      'and for a low cut. Each has its own slope'),
+      'for a dip past a lift. A bell of one is broadest turned some of the ' +
+      'way. Feedback: an old tone control\'s. Console: an old desk\'s, for ' +
+      'a bell too, which narrows as it goes further, and for a low cut. ' +
+      'Each has its own slope'),
     short: 'Curve'
   })),
   ...Array.from({ length: 8 }, (_, n) => {

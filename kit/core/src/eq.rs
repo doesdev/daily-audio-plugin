@@ -968,16 +968,15 @@ pub const fn eq_narrows<const N: usize>(set: EqSet, first_id: u32) -> [Param; N]
 /// Whose circuit a shelf or a bell is, in the order `kit_dsp::EqCurve` has them.
 pub const EQ_CURVES: [&str; 4] = ["Clean", "Passive", "Feedback", "Console"];
 
-/// Which circuit band `n` (from 1) is one of, where it is a shelf, or a bell or a
-/// low cut and the console's. What it
-/// says is for `kit_dsp::EqBand::curved`, after all the rest. Clean to
+/// Which circuit band `n` (from 1) is one of, where it is a shelf, a bell of a
+/// passive one or the console, or the console's low cut. What it says is for `kit_dsp::EqBand::curved`, after all the rest. Clean to
 /// begin with.
 pub const fn eq_curve(set: EqSet, id: u32, n: usize) -> Param {
     let (key, title) = STANDS[of_a_plugin(set)][n - 1][6];
     list(id, key, title, group(set), &EQ_CURVES, 0)
         .part(band_of(set, n))
         .short("Curve")
-        .about("Whose circuit a shelf is. Passive: an old passive equaliser's, reaching further the less it is turned, and Width turns up its cut for a dip past a lift. Feedback: an old tone control's. Console: an old desk's, for a bell too, which narrows as it goes further, and for a low cut. Each has its own slope")
+        .about("Whose circuit a shelf is. Passive: an old passive equaliser's, reaching further the less it is turned, and Width turns up its cut for a dip past a lift. A bell of one is broadest turned some of the way. Feedback: an old tone control's. Console: an old desk's, for a bell too, which narrows as it goes further, and for a low cut. Each has its own slope")
 }
 
 /// One such setting for each of the first `N` bands, ids counting up from

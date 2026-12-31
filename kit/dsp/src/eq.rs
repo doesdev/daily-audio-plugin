@@ -26,6 +26,7 @@ use std::f64::consts::PI;
 
 mod analog;
 mod between;
+mod coils;
 mod desk;
 mod finds;
 mod linear;
@@ -37,7 +38,7 @@ use analog::AsAnalog;
 use between::Rungs;
 use finds::Finds;
 use linear::Linear;
-pub use make_up::{EqMakeUp, MAKE_UP_OCTAVES};
+pub use make_up::{EqAutoGain, EqMakeUp, MAKE_UP_OCTAVES};
 pub use old::EqCurve;
 pub use stands::{EqResolution, EqStands};
 
@@ -629,7 +630,7 @@ impl EqBand {
     }
 
     /// The band as an old circuit has it, where it is a shelf, or a bell and
-    /// one of the consoles', or a low cut and the first's, `shelf_q` being
+    /// the passive one's or a console's, or a low cut and the first console's, `shelf_q` being
     /// the width `with` takes: a setting of its own, and it goes after all
     /// the rest, since a circuit says its own slope.
     pub fn curved(self, curve: EqCurve, shelf_q: f32) -> Self {
@@ -642,7 +643,8 @@ impl EqBand {
             EqCurve::Broad => EQ_BROAD,
             EqCurve::Sliding => EQ_SLIDING,
         };
-        if self.shape == Shape::Bell && matches!(curve, EqCurve::Steady | EqCurve::Broad) {
+        let sets_its_width = matches!(curve, EqCurve::Passive | EqCurve::Steady | EqCurve::Broad);
+        if self.shape == Shape::Bell && sets_its_width {
             return Self { slope, ..self };
         }
         if self.shape == Shape::Bell && curve == EqCurve::Console {
@@ -673,7 +675,7 @@ impl EqBand {
     // Which circuit's it is.
     fn curve(&self) -> EqCurve {
         match (self.shape, self.slope) {
-            (Shape::LowShelf | Shape::HighShelf, EQ_PASSIVE) => EqCurve::Passive,
+            (Shape::Bell | Shape::LowShelf | Shape::HighShelf, EQ_PASSIVE) => EqCurve::Passive,
             (Shape::LowShelf | Shape::HighShelf, EQ_FEEDBACK) => EqCurve::Feedback,
             (Shape::Bell | Shape::LowShelf | Shape::HighShelf | Shape::LowCut, EQ_CONSOLE) => {
                 EqCurve::Console
@@ -690,6 +692,7 @@ impl EqBand {
     fn narrow(&self) -> f64 {
         let (q, gain_db) = (self.q as f64, self.gain_db as f64);
         match (self.shape, self.curve()) {
+            (Shape::Bell, EqCurve::Passive) => coils::narrow(self.hz as f64, q, gain_db),
             (Shape::Bell, EqCurve::Console) => old::console_q(self.hz as f64, gain_db),
             (Shape::Bell, curve @ (EqCurve::Steady | EqCurve::Broad)) => {
                 desk::narrow(curve, q, gain_db)
@@ -4502,7 +4505,7 @@ mod tests {
         // The same bands and the same figures as the page's own test
         // of its curve (kit/ui/test.js): what is drawn is what the
         // filters are fitted to.
-        let cases: [(Shape, f32, f32, f32, u32, f32, f32); 82] = [
+        let cases: [(Shape, f32, f32, f32, u32, f32, f32); 91] = [
             (Shape::Bell, 2400.0, 6.0, 1.2, 12, 2400.0, 6.0),
             (Shape::Bell, 2400.0, 6.0, 1.2, 12, 1200.0, 1.4593),
             (Shape::Bell, 220.0, -4.0, 1.4, 12, 300.0, -2.2446),
@@ -4775,6 +4778,15 @@ mod tests {
                 -28.4929,
             ),
             (Shape::LowCut, 120.0, 0.0, 0.71, EQ_CONSOLE, 90.0, -5.3449),
+            (Shape::Bell, 5000.0, 6.0, 1.0, EQ_PASSIVE, 8000.0, 3.7379),
+            (Shape::Bell, 5000.0, 1.0, 0.8, EQ_PASSIVE, 7000.0, 0.5053),
+            (Shape::Bell, 16000.0, 19.0, 0.6, EQ_PASSIVE, 9000.0, 14.5754),
+            (Shape::Bell, 500.0, 3.0, 1.2, EQ_PASSIVE, 700.0, 1.2512),
+            (Shape::Bell, 200.0, 26.0, 0.4, EQ_PASSIVE, 500.0, 22.3981),
+            (Shape::Bell, 1700.0, 9.0, 2.0, EQ_PASSIVE, 2300.0, 4.2616),
+            (Shape::Bell, 700.0, -4.0, 0.9, EQ_PASSIVE, 1000.0, -3.3873),
+            (Shape::Bell, 3000.0, -18.0, 1.5, EQ_PASSIVE, 2500.0, -8.2676),
+            (Shape::Bell, 12000.0, 28.0, 3.0, EQ_PASSIVE, 9000.0, 13.6858),
             (Shape::Bell, 1000.0, 9.0, 2.5, EQ_STEADY, 1500.0, 5.6424),
             (Shape::Bell, 1000.0, -14.0, 1.2, EQ_STEADY, 600.0, -11.491),
             (Shape::Bell, 300.0, 28.0, 0.7, EQ_STEADY, 900.0, 21.5068),
