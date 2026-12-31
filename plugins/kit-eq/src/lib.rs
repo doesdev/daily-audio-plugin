@@ -11,8 +11,8 @@ use kit::{
     eq_moves, eq_ms, eq_render_ms, joined, meter,
 };
 use kit_dsp::{
-    Eq, EqBand, EqCurve, EqMakeUp, EqResolution, EqStands, MAKE_UP_OCTAVES, Match, MidSide, Smooth,
-    Twice, decode, encode, eq_gentle, eq_lean, eq_slope,
+    Eq, EqBand, EqCurve, EqMakeUp, EqResolution, EqShape, EqStands, MAKE_UP_OCTAVES, Match,
+    MidSide, Smooth, Twice, decode, encode, eq_gentle, eq_lean, eq_slope,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -157,9 +157,16 @@ static WITH_EARS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_B
 static WITH_HITS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 11 * EQ_BANDS + 9 + EARS] =
     joined(WITH_EARS, kit::eq_hits::<EQ_BANDS>(EqSet::Main, 1289));
 // And the sound Auto gain goes by.
-static ALL: [Param;
+static WITH_HEARD: [Param;
     9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 11 * EQ_BANDS + 9 + EARS + kit::HEARD] =
     joined(WITH_HITS, kit::auto_gain_heard(1313));
+// And which further unit's curve each band has.
+static ALL: [Param;
+    9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 12 * EQ_BANDS + 9 + EARS + kit::HEARD] = joined(
+    WITH_HEARD,
+    kit::eq_furthers::<EQ_BANDS>(EqSet::Main, FURTHER_ID),
+);
+const FURTHER_ID: u32 = 1313 + kit::HEARD as u32;
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -226,6 +233,9 @@ pub const SUDDEN: usize = EAR + EARS;
 /// How much there is in each octave of the sound Auto gain goes by, and then
 /// how much of each is in the middle.
 pub const HEARD: usize = SUDDEN + EQ_BANDS;
+/// Which further unit's curve the first band has in place of what the two
+/// lists before say, and then the next.
+pub const FURTHER: usize = HEARD + kit::HEARD;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -321,17 +331,18 @@ impl Run {
 
 // Whose circuit band `n` is.
 fn curve(at: impl Fn(usize) -> f32, n: usize) -> EqCurve {
-    EqCurve::chosen(at(CURVE + n), at(UNIT + n))
+    EqCurve::chosen(at(CURVE + n), at(UNIT + n), at(FURTHER + n))
 }
 
 // How steep band `n` is where it is to be steeper than a shelf was, in dB
 // an octave. One of a circuit's says its own.
 fn steepness(at: impl Fn(usize) -> f32, n: usize) -> Option<u32> {
-    let shelf = matches!(
-        at(BANDS + n * EQ_BAND_SETTINGS + EQ_SHAPE).round() as i32,
-        1 | 2
-    );
-    if shelf && curve(&at, n) != EqCurve::Clean {
+    let shape = match at(BANDS + n * EQ_BAND_SETTINGS + EQ_SHAPE).round() as i32 {
+        1 => EqShape::LowShelf,
+        2 => EqShape::HighShelf,
+        _ => EqShape::Tilt,
+    };
+    if curve(&at, n).has(shape) {
         return None;
     }
     let slope = eq_slope(at(BANDS + n * EQ_BAND_SETTINGS + EQ_SLOPE));
@@ -366,7 +377,7 @@ fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
             .gentle(eq_gentle(at(GENTLE + n)))
             .flat_at(flat.then(|| eq_slope(at(first + EQ_SLOPE))))
             // An old unit's says for itself what its gain does to its width.
-            .narrowing(at(NARROWS + n) > 0.5 && curve(&at, n) == EqCurve::Clean)
+            .narrowing(at(NARROWS + n) > 0.5 && !curve(&at, n).has(EqShape::Bell))
             .curved(curve(&at, n), more(2));
         if let Some(dynamic) = &mut band.dynamic {
             dynamic.linear = every || at(LINEAR + n) > 0.5;

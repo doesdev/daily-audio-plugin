@@ -8,10 +8,10 @@ use kit::{
 };
 use kit_dsp::{EQ_ANALOG_WAIT, Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
-    AHEAD, AUTO_GAIN, BALANCE, BANDS, CURVE, EAR, FINDS, FLAT, GENTLE, HEARD, INVERT, KitEq, LEAN,
-    LENGTH, LINEAR, LINEAR_FROM, LISTEN, LONGEST, MATCH, MID, MID_IN, MIXED_LENGTH, MORE, MOVED,
-    NARROWS, OUTPUT, PAN, PHASE, PLAYED, RENDER, RENDER_LENGTH, RESOLUTION, SCALE, SIDE, SIDE_IN,
-    SPREAD, STANDS, STANDS_KEY, STEEP, SUDDEN, UNIT,
+    AHEAD, AUTO_GAIN, BALANCE, BANDS, CURVE, EAR, FINDS, FLAT, FURTHER, GENTLE, HEARD, INVERT,
+    KitEq, LEAN, LENGTH, LINEAR, LINEAR_FROM, LISTEN, LONGEST, MATCH, MID, MID_IN, MIXED_LENGTH,
+    MORE, MOVED, NARROWS, OUTPUT, PAN, PHASE, PLAYED, RENDER, RENDER_LENGTH, RESOLUTION, SCALE,
+    SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY, STEEP, SUDDEN, UNIT,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -1274,6 +1274,57 @@ fn a_band_can_be_one_of_a_later_consoles_or_the_first_tone_controls() {
     for unit in [1.0, 2.0] {
         assert_eq!(note_db(&one(3.0, 300.0, 0.0, unit), 200.0), clean(0.0));
     }
+}
+
+#[test]
+fn a_band_can_be_one_that_only_lifts_or_one_of_the_first_parametrics() {
+    // Behind a curve and another unit, and it goes before both.
+    let one = |shape: f64, hz: f64, gain: f64, further: f64| {
+        let set = [
+            (EQ_SHAPE, shape),
+            (EQ_HZ, hz),
+            (EQ_GAIN, gain),
+            (EQ_Q, 2.5),
+            (EQ_SLOPE, 18.0),
+        ];
+        let mut all = band(0, &set);
+        all.extend([(CURVE, 1.0), (UNIT, 2.0), (NARROWS, 1.0), (STEEP, 1.0)]);
+        all.push((FURTHER, further));
+        all
+    };
+    for (settings, hz, want) in [
+        // The first as it was measured at its fourth place, all it has.
+        (one(2.0, 15_000.0, 12.807, 1.0), 3978.0, 8.58 - 3.765),
+        (one(2.0, 15_000.0, 12.807, 1.0), 7966.0, 12.21 - 3.765),
+        (one(0.0, 154.0, 8.68, 1.0), 500.0, 8.4 - 3.63),
+        // The other's low shelf off its maker's chart, which is 0.9 up where
+        // it is flat.
+        (one(1.0, 917.0, 12.0, 2.0), 1815.0, 7.4 - 0.9),
+        (one(1.0, 917.0, 12.0, 2.0), 2766.0, 5.2 - 0.9),
+        (one(0.0, 1000.0, 9.0, 2.0), 1500.0, 3.62),
+    ] {
+        let got = note_db(&settings, hz);
+        // The kit holds each law to its chart, by up to 0.2, and the filter
+        // to its law: here it is both at once.
+        assert!((got - want).abs() < 0.25, "{got} dB at {hz}, not {want}");
+    }
+    // A place kept for a later unit is as if it said nothing.
+    let same = |further| note_db(&one(2.0, 3000.0, 9.0, further), 2000.0);
+    assert_eq!(same(3.0), same(0.0));
+    assert_eq!(same(7.0), same(0.0));
+    assert!((same(1.0) - same(0.0)).abs() > 1.0);
+}
+
+#[test]
+fn a_bell_narrows_where_its_unit_has_no_bell() {
+    // The first tone control's: its bell is a clean one, with all that has.
+    let at = |unit: f64, narrows: f64| {
+        let mut all = band(0, &[(EQ_HZ, 1000.0), (EQ_GAIN, 3.0), (EQ_Q, 2.0)]);
+        all.extend([(UNIT, unit), (NARROWS, narrows)]);
+        note_db(&all, 1300.0)
+    };
+    assert_eq!(at(3.0, 1.0), at(0.0, 1.0));
+    assert!((at(0.0, 1.0) - at(0.0, 0.0)).abs() > 0.2);
 }
 
 #[test]

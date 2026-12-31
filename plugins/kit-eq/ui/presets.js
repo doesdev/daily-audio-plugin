@@ -162,6 +162,19 @@ export const PRESETS = [
     values: bands(highShelf(15000, 4, { unit: 'Sliding' }))
   },
   {
+    name: 'Air that only lifts',
+    tags: ['Old units', 'Bright'],
+    values: bands(highShelf(20000, 7, { further: 'Lifting' }))
+  },
+  {
+    name: 'A little at both ends, never steep',
+    tags: ['Old units', 'Mix'],
+    values: bands(
+      lowShelf(70, 2.5, { further: 'Opened' }),
+      bell(420, -2, 0.9, { further: 'Opened' }),
+      highShelf(12000, 2.5, { further: 'Opened' }))
+  },
+  {
     name: 'Two broad shelves for a master',
     tags: ['Mix', 'Gentle'],
     values: bands(
