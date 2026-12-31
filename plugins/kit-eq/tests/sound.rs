@@ -3,15 +3,15 @@
 
 use kit::{
     EQ_BAND_SETTINGS, EQ_BELOW, EQ_BYPASS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_MORE, EQ_ON,
-    EQ_PLACE, EQ_Q, EQ_RANGE, EQ_RELEASE, EQ_SHAPE, EQ_SLOPE, EQ_THRESHOLD, Param, Plugin, Runner,
-    Scope,
+    EQ_PLACE, EQ_Q, EQ_RANGE, EQ_REACH, EQ_RELATIVE, EQ_RELEASE, EQ_SHAPE, EQ_SLOPE, EQ_THRESHOLD,
+    Param, Plugin, Runner, Scope,
 };
 use kit_dsp::{EQ_ANALOG_WAIT, Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
-    AUTO_GAIN, BALANCE, BANDS, CURVE, FINDS, FLAT, GENTLE, KitEq, LEAN, LENGTH, LINEAR,
-    LINEAR_FROM, LISTEN, LONGEST, MATCH, MID, MID_IN, MIXED_LENGTH, MORE, MOVED, NARROWS, PHASE,
-    PLAYED, RENDER, RENDER_LENGTH, RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY, STEEP,
-    UNIT,
+    AUTO_GAIN, BALANCE, BANDS, CURVE, EAR, FINDS, FLAT, GENTLE, INVERT, KitEq, LEAN, LENGTH,
+    LINEAR, LINEAR_FROM, LISTEN, LONGEST, MATCH, MID, MID_IN, MIXED_LENGTH, MORE, MOVED, NARROWS,
+    PAN, PHASE, PLAYED, RENDER, RENDER_LENGTH, RESOLUTION, SCALE, SIDE, SIDE_IN, SPREAD, STANDS,
+    STANDS_KEY, STEEP, SUDDEN, UNIT,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -165,6 +165,26 @@ fn listening_to_a_half_plays_that_half_after_the_bands() {
         assert!((ml[i] - mr[i]).abs() < 1e-5 && (sl[i] + sr[i]).abs() < 1e-5);
         assert!((ml[i] + sl[i] - l[i]).abs() < 1e-5, "sample {i}");
         assert!((mr[i] + sr[i] - r[i]).abs() < 1e-5, "sample {i}");
+    }
+}
+
+#[test]
+fn listening_to_the_left_or_the_right_plays_that_side_alone_after_the_bands() {
+    let sound = signals::white(RATE, 0.25);
+    let other: Vec<f32> = sound.iter().rev().copied().collect();
+    let lift = band(0, &[(EQ_HZ, 1000.0), (EQ_GAIN, 6.0)]);
+    let (l, r) = sides(&mut with(&lift), &sound, &other);
+    for listen in [3.0, 4.0] {
+        let alone = [&lift[..], &[(LISTEN, listen)]].concat();
+        let (al, ar) = sides(&mut with(&alone), &sound, &other);
+        let (whole, played, silent) = match listen == 3.0 {
+            true => (&l, al, ar),
+            false => (&r, ar, al),
+        };
+        for i in 24_000..sound.len() {
+            assert!((played[i] - whole[i]).abs() < 1e-6, "sample {i}");
+            assert!(silent[i].abs() < 1e-6, "sample {i}");
+        }
     }
 }
 
@@ -691,6 +711,98 @@ fn a_keyed_band_moves_for_the_sidechain_and_says_how_far() {
 }
 
 #[test]
+fn a_band_can_go_by_another_pitch_and_part_than_its_own() {
+    // A bell at 5 kHz on the middle that goes by 100 Hz on the sides.
+    let mut settings = band(
+        0,
+        &[
+            (EQ_HZ, 5000.0),
+            (EQ_PLACE, 3.0),
+            (EQ_FOLLOWS, 1.0),
+            (EQ_THRESHOLD, -60.0),
+            (EQ_RANGE, -12.0),
+        ],
+    );
+    let ears = [(EAR, 1.0), (EAR + 1, 100.0), (EAR + 2, 1.0), (EAR + 3, 5.0)];
+    let moved = |settings: &[(usize, f64)], hz: f32, right: f32| {
+        let left = signals::sine(RATE, 0.5, hz, 0.5);
+        let other = left.iter().map(|x| right * x).collect();
+        let mut runner = with(settings);
+        runner.render(&[left.clone(), other], left.len(), 256);
+        (runner.meters()[MOVED] - 0.5).abs() > 0.05
+    };
+    assert!(!moved(&settings, 100.0, -1.0) && moved(&settings, 5000.0, 1.0));
+    settings.extend(ears);
+    assert!(moved(&settings, 100.0, -1.0));
+    assert!(!moved(&settings, 100.0, 1.0), "the middle is not the sides");
+    assert!(!moved(&settings, 5000.0, 1.0), "nor its own pitch");
+}
+
+#[test]
+fn a_band_can_go_by_hits_and_not_by_what_goes_on() {
+    // A held note well over the threshold: by how loud it is the band is as
+    // far down as it goes, and by hits it is where it is set.
+    let at = |hits: f64| {
+        let mut settings = band(
+            0,
+            &[
+                (EQ_HZ, 1000.0),
+                (EQ_FOLLOWS, 1.0),
+                (EQ_THRESHOLD, -40.0),
+                (EQ_RANGE, -12.0),
+            ],
+        );
+        settings.push((SUDDEN, hits));
+        note_db(&settings, 1000.0)
+    };
+    assert!((at(0.0) + 12.0).abs() < 0.1, "{}", at(0.0));
+    assert!(at(100.0).abs() < 0.1, "{}", at(100.0));
+}
+
+#[test]
+fn a_band_against_the_whole_sound_can_go_by_a_part_of_it() {
+    // As loud as everything there is, it is at nought against all of that,
+    // and at half its own level against half.
+    let at = |share: f64| {
+        let mut settings = band(
+            0,
+            &[
+                (EQ_HZ, 1000.0),
+                (EQ_FOLLOWS, 1.0),
+                (EQ_RELATIVE, 1.0),
+                (EQ_THRESHOLD, -20.0),
+                (EQ_RANGE, -12.0),
+                (EQ_REACH, 40.0),
+            ],
+        );
+        settings.push((EAR + 4, share));
+        let sound = signals::sine(RATE, 1.0, 1000.0, 0.01);
+        let mut runner = with(&settings);
+        runner.render(&[sound.clone(), sound.clone()], sound.len(), 256);
+        0.5 - runner.meters()[MOVED]
+    };
+    let (all, half, none) = (at(100.0), at(50.0), at(0.0));
+    assert!((all - 0.1).abs() < 0.01, "half of 12 dB: {all}");
+    assert!(half < 0.01 && none < 0.01, "{half} {none}");
+}
+
+#[test]
+fn the_editor_can_ask_to_hear_what_a_band_goes_by() {
+    let mut settings = band(0, &[(EQ_HZ, 5000.0), (EQ_FOLLOWS, 1.0), (EQ_KEYED, 1.0)]);
+    settings.extend([(EAR, 1.0), (EAR + 1, 200.0), (EAR + 2, 1.0)]);
+    let mut runner = with(&settings);
+    let scope = Arc::new(Scope::default());
+    runner.watch(scope.clone());
+    scope.hear(kit::HEARS_EAR | 1 << 8 | 1);
+    let sound = signals::sine(RATE, 1.0, 5000.0, 0.5);
+    let key = signals::sine(RATE, 1.0, 200.0, 0.25);
+    let sides = [sound.clone(), sound.clone(), key.clone(), key.clone()];
+    let out = runner.render(&sides, sound.len(), 256).remove(0);
+    let level = db(rms(&out[24_000..]) / rms(&key[24_000..]));
+    assert!(level.abs() < 0.1, "the key at 200 Hz: {level} dB");
+}
+
+#[test]
 fn the_editor_is_shown_the_sidechain_and_not_the_sound() {
     let n = RATE as usize / 2;
     let key = signals::sine(RATE, 0.5, 300.0, 0.25);
@@ -741,7 +853,7 @@ fn a_cut_can_be_a_wall_as_filters_and_in_linear_phase() {
 }
 
 #[test]
-fn a_tilt_can_be_a_straight_line_and_then_asks_for_no_long_filter() {
+fn a_tilt_can_be_a_straight_line_and_has_long_filters_to_follow_by() {
     let mut settings = band(
         0,
         &[
@@ -757,8 +869,8 @@ fn a_tilt_can_be_a_straight_line_and_then_asks_for_no_long_filter() {
         let got = note_db(&settings, hz);
         assert!((got - want).abs() < 0.1, "{got} dB at {hz}");
     }
-    // It stays as set, so in linear phase it is no reason to be made
-    // again with a long filter.
+    // In linear phase it asks for the long filters one that follows needs,
+    // as any tilt does.
     settings.extend([(PHASE, 2.0), (LINEAR, 1.0)]);
     let normal = |settings: &[(usize, f64)]| {
         let mut all: Vec<f64> = KitEq::PARAMS.iter().map(|p| p.default).collect();
@@ -769,13 +881,13 @@ fn a_tilt_can_be_a_straight_line_and_then_asks_for_no_long_filter() {
     };
     let straight = normal(&settings);
     settings.push((LINEAR, 0.0));
-    assert_eq!(normal(&settings), straight);
-    settings.extend([(LINEAR, 1.0), (MORE + 1, 0.0)]);
     assert_ne!(normal(&settings), straight);
+    settings.extend([(LINEAR, 1.0), (MORE + 1, 0.0)]);
+    assert_eq!(normal(&settings), straight);
 }
 
 #[test]
-fn a_bell_can_be_flat_on_top_and_then_asks_for_no_long_filter() {
+fn a_bell_can_be_flat_on_top_and_has_long_filters_to_follow_by() {
     let mut settings = band(
         0,
         &[
@@ -815,9 +927,9 @@ fn a_bell_can_be_flat_on_top_and_then_asks_for_no_long_filter() {
     };
     let flat = normal(&settings);
     settings.push((LINEAR, 0.0));
-    assert_eq!(normal(&settings), flat);
-    settings.extend([(LINEAR, 1.0), (FLAT, 0.0)]);
     assert_ne!(normal(&settings), flat);
+    settings.extend([(LINEAR, 1.0), (FLAT, 0.0)]);
+    assert_eq!(normal(&settings), flat);
 }
 
 #[test]
@@ -852,7 +964,7 @@ fn a_shelf_can_be_steep_and_one_saved_steeper_than_it_was_is_as_it_was() {
             assert!((got - want).abs() < 0.1, "{got} dB at {hz}");
         }
     }
-    // It follows no level, so it asks for no long filter to follow it with.
+    // It can follow the level, for which it asks for its long filters.
     let key = |settings: &[(usize, f64)]| {
         let mut all: Vec<f64> = KitEq::PARAMS.iter().map(|p| p.default).collect();
         for &(i, plain) in settings.iter().chain(&linear) {
@@ -861,8 +973,46 @@ fn a_shelf_can_be_steep_and_one_saved_steeper_than_it_was_is_as_it_was() {
         KitEq::latency_key(&all)
     };
     let off = [steep(18.0), vec![(BANDS + EQ_FOLLOWS, 0.0)]].concat();
-    assert_eq!(key(&steep(18.0)), key(&off));
-    assert_ne!(key(&steep(6.0)), key(&off));
+    assert_ne!(key(&steep(18.0)), key(&off));
+    assert_eq!(key(&steep(18.0)), key(&steep(6.0)));
+}
+
+#[test]
+fn a_band_of_any_slope_can_follow_the_level() {
+    // A shelf of 48 dB an octave, a flat bell and a straight tilt, each turned
+    // down 12 dB by a tone that is well over its threshold: what comes out is
+    // as far down as the band set there has it.
+    let shapes = [
+        (2.0, 500.0, 1500.0, (STEEP, 1.0)),
+        (0.0, 1000.0, 1000.0, (FLAT, 1.0)),
+        (7.0, 1000.0, 4000.0, (MORE + 1, 1.0)),
+    ];
+    for (shape, hz, at, how) in shapes {
+        for phase in [0.0, 2.0] {
+            let set = |gain: f64, follows: f64| {
+                let mut all = band(
+                    0,
+                    &[
+                        (EQ_SHAPE, shape),
+                        (EQ_HZ, hz),
+                        (EQ_GAIN, gain),
+                        (EQ_SLOPE, 42.0),
+                        (EQ_FOLLOWS, follows),
+                        (EQ_THRESHOLD, -60.0),
+                        (EQ_RANGE, -12.0),
+                    ],
+                );
+                all.extend([how, (PHASE, phase), (LINEAR, 1.0)]);
+                all
+            };
+            let (moved, there) = (note_db(&set(0.0, 1.0), at), note_db(&set(-12.0, 0.0), at));
+            assert!(there < -3.0, "{shape}: {there} dB");
+            assert!(
+                (moved - there).abs() < 0.2,
+                "{shape} {phase}: {moved}, {there}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -930,7 +1080,7 @@ fn a_shelf_can_be_one_of_an_old_circuits() {
     let share =
         |curve: f64, gain: f64| note_db(&shelf(1.0, gain, curve, 0.71), 240.0) / gain as f32;
     assert!((share(2.0, 3.0) - share(2.0, 12.0)).abs() < 0.06);
-    // And it can follow the level, which one of 24 cannot.
+    // And it can follow the level, as one of 24 can.
     let key = |curve: f64| {
         let mut all: Vec<f64> = KitEq::PARAMS.iter().map(|p| p.default).collect();
         let more = [(BANDS + EQ_FOLLOWS, 1.0), (PHASE, 2.0), (LINEAR, 1.0)];
@@ -939,7 +1089,7 @@ fn a_shelf_can_be_one_of_an_old_circuits() {
         }
         KitEq::latency_key(&all)
     };
-    assert_ne!(key(0.0), key(1.0));
+    assert_eq!(key(0.0), key(1.0));
     assert_eq!(key(1.0), key(2.0));
 }
 
@@ -1094,6 +1244,99 @@ fn a_consoles_two_shelves_lean_on_each_other() {
     for low in [off, shelf(0, 1.0, 60.0, 0.0, 4.0)] {
         assert!((note_db(&with(low), 1000.0) - alone).abs() < 0.02);
     }
+}
+
+#[test]
+fn a_notch_and_a_band_pass_can_have_steep_sides() {
+    // Whose sides are 6 dB an octave until they are asked to be steep,
+    // whatever their slope is set to.
+    let at = |shape: f64, steep: f64, hz: f32| {
+        let mut settings = band(
+            0,
+            &[
+                (EQ_SHAPE, shape),
+                (EQ_HZ, 1000.0),
+                (EQ_Q, 1.0),
+                (EQ_SLOPE, 18.0),
+            ],
+        );
+        settings.push((FLAT, steep));
+        note_db(&settings, hz)
+    };
+    for (shape, steep, hz, want) in [
+        (5.0, 0.0, 1500.0, -3.88),
+        (5.0, 1.0, 1500.0, -7.24),
+        (6.0, 0.0, 1500.0, -2.29),
+        (6.0, 1.0, 1500.0, -0.91),
+        // Two octaves over: 24 dB an octave, and what it was.
+        (6.0, 0.0, 4000.0, -11.77),
+        (6.0, 1.0, 4000.0, -45.92),
+    ] {
+        let is = at(shape, steep, hz);
+        assert!((is - want).abs() < 0.1, "{shape} {steep} at {hz}: {is}");
+    }
+}
+
+#[test]
+fn what_goes_out_can_be_upside_down_and_lean_to_a_side() {
+    let sound = signals::white(RATE, 0.25);
+    let quiet: Vec<f32> = sound.iter().map(|x| 0.5 * x).collect();
+    let made = |more: &[(usize, f64)]| {
+        let mut settings = band(0, &[(EQ_HZ, 300.0), (EQ_GAIN, 8.0)]);
+        settings.extend(more);
+        sides(&mut with(&settings), &sound, &quiet)
+    };
+    let (left, right) = made(&[]);
+    let times = |x: &[f32], by: f32| x.iter().map(|x| by * x).collect::<Vec<_>>();
+    // Upside down from the first sample, and nothing else changed.
+    assert_eq!(
+        made(&[(INVERT, 1.0)]),
+        (times(&left, -1.0), times(&right, -1.0))
+    );
+    assert_eq!(made(&[(PAN, 50.0)]), (times(&left, 0.5), right.clone()));
+    assert_eq!(made(&[(PAN, -100.0)]), (left, times(&right, 0.0)));
+}
+
+#[test]
+fn every_bands_gain_can_be_turned_down_or_over_at_once() {
+    let set = |scale: f64, by: f64| {
+        let mut settings = band(0, &[(EQ_HZ, 300.0), (EQ_GAIN, 8.0 * by)]);
+        settings.extend(band(
+            1,
+            &[(EQ_SHAPE, 2.0), (EQ_HZ, 5000.0), (EQ_GAIN, -6.0 * by)],
+        ));
+        // One that follows the level goes half as far too, and a cut has no
+        // gain to turn.
+        settings.extend(band(
+            2,
+            &[
+                (EQ_HZ, 1500.0),
+                (EQ_FOLLOWS, 1.0),
+                (EQ_THRESHOLD, -50.0),
+                (EQ_RANGE, -12.0 * by),
+            ],
+        ));
+        settings.extend(band(3, &[(EQ_SHAPE, 3.0), (EQ_HZ, 60.0)]));
+        settings.push((SCALE, scale));
+        settings
+    };
+    let sound = signals::white(RATE, 0.5);
+    for (scale, by) in [(50.0, 0.5), (-100.0, -1.0), (150.0, 1.5), (0.0, 0.0)] {
+        assert_eq!(
+            both(&mut with(&set(scale, 1.0)), &sound),
+            both(&mut with(&set(100.0, by)), &sound),
+            "{scale}"
+        );
+    }
+    // And one after another set the other way over gives the sound back.
+    let still = |scale: f64| {
+        let mut settings = band(0, &[(EQ_HZ, 300.0), (EQ_GAIN, 8.0)]);
+        settings.push((SCALE, scale));
+        settings
+    };
+    let there = both(&mut with(&still(100.0)), &sound);
+    let back = both(&mut with(&still(-100.0)), &there);
+    assert!(apart(&back, &sound) < 1e-6, "{}", apart(&back, &sound));
 }
 
 #[test]

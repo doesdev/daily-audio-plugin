@@ -124,7 +124,7 @@ export const registerProblems = (register, built, tests) => {
 export const TOOLS = {
   mix: 'kit::mix(',
   match: 'kit::level_match(',
-  mid_side: 'kit::listen(',
+  mid_side: ['kit::listen(', 'kit::listen_sides('],
   tube: 'kit::tube_bias(',
   transformer: 'kit::iron_drive(',
   quality: 'kit::oversampling(',

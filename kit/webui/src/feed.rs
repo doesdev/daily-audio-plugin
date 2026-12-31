@@ -371,8 +371,14 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                 let fits = (1..=most as u64).contains(&band);
                 // `how` of "change" is only what the band adds or
                 // takes away, not the sound round it.
-                let change = msg.get("how").and_then(|h| h.as_str()) == Some("change");
-                let how = if change { kit::HEARS_CHANGE } else { 0 };
+                // And of "ear" what it goes by as it follows the level.
+                let how = msg.get("how").and_then(|h| h.as_str());
+                let change = how == Some("change");
+                let how = match how {
+                    Some("change") => kit::HEARS_CHANGE,
+                    Some("ear") if set <= 3 => kit::HEARS_EAR,
+                    _ => 0,
+                };
                 // Of the whole sound, only what is changed.
                 let all = change && set == kit::HEARS_MIX && band == 0;
                 scope.hear(if fits || all {
@@ -1613,6 +1619,10 @@ mod tests {
             r#"{"type":"hear","set":"eq","band":2,"how":"change"}"#
         ));
         assert_eq!(scope.hearing(), 0x1_0000 | 1 << 8 | 2);
+        assert!(hear(r#"{"type":"hear","set":"eq","band":2,"how":"ear"}"#));
+        assert_eq!(scope.hearing(), kit::HEARS_EAR | 1 << 8 | 2);
+        assert!(hear(r#"{"type":"hear","set":"mix","band":2,"how":"ear"}"#));
+        assert_eq!(scope.hearing(), kit::HEARS_MIX << 8 | 2);
         assert!(hear(r#"{"type":"hear","set":"key","band":6}"#));
         assert_eq!(scope.hearing(), kit::HEARS_KEY << 8 | 6);
         assert!(hear(r#"{"type":"hear","set":"mix","band":6}"#));

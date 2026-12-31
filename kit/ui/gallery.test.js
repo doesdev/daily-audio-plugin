@@ -123,6 +123,8 @@ test('preferences fall back to their defaults, one by one', (assert) => {
       parts: 'Together',
       lows: 'Quick',
       piano: 'Shown',
+      reach: '12 dB',
+      snap: 'In quarters',
       zoom: '1x',
       shown: 'In and out',
       taken: 'Shown',
@@ -1643,6 +1645,8 @@ test('settings are chosen in the drawer and kept for every editor', async (asser
         parts: 'Together',
         lows: 'Quick',
         piano: 'Shown',
+        reach: '12 dB',
+        snap: 'In quarters',
         zoom: '1x',
         shown: 'In and out',
         taken: 'Shown',
@@ -7198,10 +7202,15 @@ test('a tilt can be a straight line, which says how steep it is', async (assert)
     await click(tab, straight)
     assert.is(await text(tab, '.kit-eq-comes'), '+1.2 dB an octave')
     assert.false(await has(tab, '.kit-eq-values [data-key="eq1_slope"]'))
-    // It is many filters, and stays as it is set.
+    // It follows the level as any with a gain does.
+    await click(tab, { sel: '.kit-eq-foot .kit-option', text: 'Follows level' })
+    assert.is(await eqValue(tab, 'eq1_follows'), 1)
+    // Its switches for that have the room its own had.
     assert.is(await tab.evaluate(`find({
-      sel: '.kit-eq-foot .kit-option', text: 'Follows level'
+      sel: '.kit-eq-foot .kit-option', text: 'Straight line'
     }).offsetParent`), null)
+    // The words beside them are fitted to what is left as it is drawn.
+    await settle(tab)
     assert.deepEqual(await tab.evaluate(spills), [])
   })
 })
@@ -7224,8 +7233,10 @@ test('how finely what stands out is found is chosen with the phase', async (asse
     assert.is(await text(tab, '.kit-eq-phase'), 'Linear, 275 ms')
     await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'Quick' })
     assert.is(await text(tab, '.kit-eq-phase'), 'Linear, 135 ms')
-    // A bell with a flat top follows nothing, so nothing is later.
+    // So does a bell with a flat top; a notch has no gain to follow with.
     await STEPS.set(tab, ['eq2_flat', 1])
+    assert.is(await text(tab, '.kit-eq-phase'), 'Linear, 135 ms')
+    await STEPS.set(tab, ['eq2_shape', 5])
     assert.is(await text(tab, '.kit-eq-phase'), 'Linear, 85 ms')
   })
 })
@@ -7244,18 +7255,372 @@ test('a bell can be flat on top, and then has a slope', async (assert) => {
     await click(tab, pill('Flat top'))
     assert.is(await eqValue(tab, 'eq1_flat'), 1)
     assert.true(await has(tab, slope))
-    // It is many filters, and stays as it is set.
-    assert.false(await seen(tab, 'Follows level'))
+    assert.true(await seen(tab, 'Follows level'))
     assert.is(await text(tab, '.kit-eq-comes'), '')
     assert.deepEqual(await tab.evaluate(spills), [])
     assert.deepEqual(await tab.evaluate(crowded), [])
     // A slope it cannot have says what it has.
     await STEPS.set(tab, ['eq1_slope', 90])
     assert.is(await text(tab, '.kit-eq-comes'), 'Held at 48 dB/oct')
-    // Nothing to a band of another shape.
+    // A notch has steep sides by it, and says so.
     await STEPS.set(tab, ['eq1_shape', 5])
     assert.false(await seen(tab, 'Flat top'))
+    assert.true(await seen(tab, 'Steep sides'))
+    assert.true(await has(tab, slope))
+    await click(tab, pill('Steep sides'))
+    assert.is(await eqValue(tab, 'eq1_flat'), 0)
     assert.false(await has(tab, slope))
+    await click(tab, pill('Steep sides'))
+    // Nothing to a band of another shape.
+    await STEPS.set(tab, ['eq1_shape', 8])
+    assert.false(await seen(tab, 'Steep sides'))
+    assert.false(await has(tab, slope))
+  })
+})
+
+test('a band can be split, doubled, turned over and copied', async (assert) => {
+  const press = (tab, text) =>
+    click(tab, { sel: '.kit-pop button', text })
+  const third = `document.querySelector('${EQ_GLASS} canvas')`
+  const menuOn = (tab) => tab.evaluate(`(() => {
+    const { left, top, width, height } = ${third}.getBoundingClientRect()
+    ${third}.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: left + width * ${THIRD[0]},
+      clientY: top + height * ${THIRD[1]}
+    }))
+  })()`)
+  // Every band in use, by one of its settings, nought to one.
+  const of = (tab, field) => tab.evaluate(`(() => {
+    const { params, values } = window.kit.store.get()
+    const by = Object.fromEntries(params.map(({ key }, i) => [key, values[i]]))
+    return Object.keys(by).filter((key) => /^eq\\d+_on$/.test(key) && by[key])
+      .map((key) => by[key.replace('_on', '_${field}')])
+  })()`)
+  await onEq([], async (tab) => {
+    await tab.evaluate(`Object.defineProperty(navigator, 'clipboard', { value: {
+      writeText: async (text) => { window.copied = text },
+      readText: async () => window.copied
+    } }) && true`)
+    const [places, gains] = [await of(tab, 'place'), await of(tab, 'gain')]
+    const count = places.length
+    await menuOn(tab)
+    await press(tab, 'Split into left and right')
+    const split = await of(tab, 'place')
+    assert.is(split.length, count + 1)
+    assert.is(split.filter((place) => place === 0.25).length,
+      places.filter((place) => place === 0.25).length + 1)
+    assert.is(split.filter((place) => place === 0.5).length,
+      places.filter((place) => place === 0.5).length + 1)
+    // One step to undo, whichever of the two it was.
+    await click(tab, '[aria-label^="Undo"]')
+    assert.deepEqual(await of(tab, 'place'), places)
+
+    await menuOn(tab)
+    await press(tab, 'Invert')
+    assert.true(Math.abs((await of(tab, 'gain'))[2] + gains[2] - 1) < 1e-6)
+    await click(tab, '[aria-label^="Undo"]')
+
+    await menuOn(tab)
+    await press(tab, 'Copy this band')
+    const copied = JSON.parse(await tab.evaluate('window.copied'))
+    assert.is(copied.bands.length, 1)
+    assert.true(Math.abs(copied.bands[0].hz - 2400) < 5)
+    await tab.evaluate(
+      'document.querySelector(".kit-eq-picture").focus() ?? true')
+    await STEPS.key(tab, ['v', { ctrl: true }])
+    await STEPS.wait(tab, [50])
+    const pitches = await of(tab, 'hz')
+    assert.is(pitches.length, count + 1)
+    assert.is(pitches.filter((hz) =>
+      Math.abs(hz - pitches[2]) < 1e-4).length, 2)
+  })
+})
+
+test('a band can go by another pitch and part than its own', async (assert) => {
+  const tab3 = { sel: '.kit-eq-row .kit-option', text: 'Hears' }
+  const hz = async (tab) => {
+    const at = await eqValue(tab, 'eq2_ear_hz')
+    return 10 + 29990 * at ** 4
+  }
+  const heard = async (tab) => (await posted(tab))
+    .filter((m) => m.type === 'hear').at(-1)
+  await onEq([
+    ['set', 'eq2_follows', 1],
+    ['click', '.kit-eq-round[aria-label="The band after"]'],
+    ['click', tab3]
+  ], async (tab) => {
+    assert.deepEqual(await eqTitles(tab), ['Listens', 'To', 'Only hits'])
+    // Told to listen elsewhere it starts from where it is, as one step.
+    const own = 10 + 29990 * (await eqValue(tab, 'eq2_hz')) ** 4
+    await click(tab, '.kit-eq-values > .kit-menu .kit-chooser')
+    await click(tab, { sel: '.kit-pop [role="menuitem"]', text: 'Elsewhere' })
+    assert.deepEqual(await eqTitles(tab), ['Listens', 'At', 'Width', 'To', 'Only hits'])
+    assert.true(Math.abs(await hz(tab) / own - 1) < 0.01, `${await hz(tab)}`)
+    await click(tab, '.kit-undo')
+    assert.deepEqual([await eqValue(tab, 'eq2_ear'), await eqTitles(tab)],
+      [0, ['Listens', 'To', 'Only hits']])
+    await STEPS.set(tab, ['eq2_ear', 1])
+    await STEPS.set(tab, ['eq2_ear_hz', 1000])
+
+    // Its mark on the glass moves it, and nothing of the band.
+    const was = await eqValue(tab, 'eq2_hz')
+    const at = Math.log(50) / Math.log(1000)
+    await STEPS.pressAt(tab, [`${EQ_GLASS} canvas`, [at, 0.5], 60, 0])
+    await STEPS.boxAt(tab, [`${EQ_GLASS} canvas`, [at, 0.5], 60, 0])
+    assert.true(await hz(tab) > 1200, `${await hz(tab)}`)
+    assert.is(await eqValue(tab, 'eq2_hz'), was)
+
+    // Against the whole sound, by how much.
+    await click(tab, { sel: '.kit-eq-foot .kit-option', text: 'Whole sound' })
+    assert.deepEqual((await eqTitles(tab)).slice(-2),
+      ['Whole sound', 'Only hits'])
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
+
+    // The headphones play what it goes by, and beside its own numbers the
+    // sound round it again.
+    await click(tab, '.kit-eq-hear')
+    assert.is((await heard(tab)).how, 'ear')
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    await click(tab, { sel: '.kit-eq-row .kit-option', text: 'Band' })
+    assert.is((await heard(tab)).how, 'round')
+    await click(tab, tab3)
+    assert.is((await heard(tab)).how, 'ear')
+    await click(tab, '.kit-eq-hear')
+    assert.is((await heard(tab)).band, null)
+
+    // One that goes by what stands out hears itself.
+    await STEPS.set(tab, ['eq2_stands', 1])
+    assert.false(await tab.evaluate(`find({
+      sel: '.kit-eq-row .kit-option', text: 'Hears'
+    }).checkVisibility()`))
+    assert.is((await eqTitles(tab))[0], 'Threshold')
+  })
+})
+
+test('a curve drawn on the glass is the bands that come to it', async (assert) => {
+  const word = { sel: '.kit-eq-words button', text: 'Draw' }
+  // The bands in use, by what they are.
+  const made = (tab) => tab.evaluate(`(() => {
+    const { params, values } = window.kit.store.get()
+    const by = Object.fromEntries(params.map(({ key }, i) => [key, values[i]]))
+    return Object.keys(by).filter((key) => /^eq\\d+_on$/.test(key) && by[key])
+      .map((key) => ['shape', 'hz', 'gain', 'slope']
+        .map((field) => by[key.replace('_on', '_' + field)]))
+  })()`)
+  await onEq([], async (tab) => {
+    const before = await made(tab)
+    // Those there are taken out of the way, as one that starts would be.
+    await tab.evaluate(`(() => {
+      const { params } = window.kit.store.get()
+      params.forEach(({ key }, i) => {
+        if (/^eq\\d+_on$/.test(key)) window.kit.session.put(i, 0)
+      })
+    })()`)
+    assert.is((await made(tab)).length, 0)
+    const { left, top, width, height } = await tab.evaluate(`(() => {
+      const { left, top, width, height } =
+        document.querySelector('${EQ_GLASS} canvas').getBoundingClientRect()
+      return { left, top, width, height }
+    })()`)
+    const mouse = (type, [x, y]) => tab.send('Input.dispatchMouseEvent', {
+      type,
+      x: left + width * x,
+      y: top + height * y,
+      button: 'left',
+      buttons: type === 'mouseReleased' ? 0 : 1,
+      clickCount: 1
+    })
+    const draw = async (points) => {
+      await click(tab, word)
+      assert.is(await attr(tab, EQ_GLASS, 'data-draws'), 'true')
+      await mouse('mousePressed', points[0])
+      for (const at of points.slice(1)) await mouse('mouseMoved', at)
+      await mouse('mouseReleased', points.at(-1))
+    }
+    // Off the bottom at 40 Hz, up to nothing by 100, and a hill at 3 kHz.
+    const across = (hz) => Math.log(hz / 20) / Math.log(1000)
+    const hill = (hz) => 0.5 - 0.17 / (1 + (Math.log2(hz / 3000) * 1.6) ** 2)
+    await draw([
+      [across(38), 0.98], [across(52), 0.8], [across(72), 0.6],
+      [across(90), 0.53], [across(130), 0.5], [across(300), 0.5],
+      ...[600, 1000, 1500, 2000, 2500, 3000, 3600, 4500, 6000, 9000, 15000]
+        .map((hz) => [across(hz), hill(hz)])
+    ])
+    const bands = await made(tab)
+    assert.true(bands.length >= 2 && bands.length <= 4, `${bands.length}`)
+    // A low cut, the list's fourth of nine, and a bell by 3 kHz.
+    assert.is(bands.filter(([shape]) =>
+      Math.abs(shape - 3 / 8) < 0.02).length, 1, JSON.stringify(bands))
+    assert.true(bands.some(([shape, hz, gain]) => shape === 0 && gain > 0.55),
+      JSON.stringify(bands))
+    // It is left with the stroke, and one undo takes all of it away.
+    assert.is(await attr(tab, EQ_GLASS, 'data-draws'), 'false')
+    await click(tab, '[aria-label^="Undo"]')
+    assert.is((await made(tab)).length, 0)
+    // A mark is not a curve, and Escape leaves it.
+    await draw([[0.5, 0.4], [0.505, 0.4]])
+    assert.is((await made(tab)).length, 0)
+    assert.is(await attr(tab, EQ_GLASS, 'data-draws'), 'true')
+    await STEPS.key(tab, ['Escape'])
+    assert.is(await attr(tab, EQ_GLASS, 'data-draws'), 'false')
+    assert.true(before.length > 0)
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('what is done to the whole is a press away and lights its button', async (assert) => {
+  const lit = (tab) => attr(tab, '.kit-eq-all', 'data-lit')
+  await onGallery('gained', [], async (tab) => {
+    assert.is(await lit(tab), 'false')
+    await click(tab, '.kit-eq-all')
+    assert.true(await has(tab, '.kit-eq-whole [data-key="pan"]'))
+    await click(tab, { sel: '.kit-eq-whole .kit-option', text: 'Invert' })
+    assert.is(await eqValue(tab, 'polarity'), 1)
+    assert.is(await lit(tab), 'true')
+    await click(tab, { sel: '.kit-eq-whole .kit-option', text: 'Invert' })
+    assert.is(await lit(tab), 'false')
+    assert.deepEqual(await tab.evaluate(spills), [])
+    await STEPS.key(tab, ['Escape'])
+    assert.false(await has(tab, '.kit-eq-whole'))
+  }, [960, 640])
+})
+
+test('every band\'s gain can be scaled at once, and the picture goes by it', async (assert) => {
+  const says = '.kit-eq-comes'
+  // How far a drag of the first band's dot, from no gain, turns its Gain.
+  const drags = async (tab) => {
+    await STEPS.set(tab, ['eq1_gain', 0])
+    await settle(tab)
+    const at = await tab.evaluate(`(() => {
+      const { left, top, width, height } =
+        document.querySelector('${EQ_GLASS} canvas').getBoundingClientRect()
+      const across = Math.log(700 / 20) / Math.log(1000)
+      return { x: left + width * across, y: top + height / 2 }
+    })()`)
+    await STEPS.dragAt(tab, [at, 20])
+    return 60 * await eqValue(tab, 'eq1_gain') - 30
+  }
+  await onEq([], async (tab) => {
+    await STEPS.set(tab, ['eq1_shape', 0])
+    await STEPS.set(tab, ['eq1_gain', 12])
+    assert.is(await text(tab, says), '')
+    await STEPS.set(tab, ['eq_scale', 50])
+    assert.is(await text(tab, says), 'Scaled to +6.0 dB')
+    // What it is set to stays as it was.
+    assert.true((await text(tab, '.kit-eq-values [data-key="eq1_gain"]'))
+      .includes('12.0'))
+    await STEPS.set(tab, ['eq_scale', -100])
+    assert.is(await text(tab, says), 'Scaled to -12.0 dB')
+    // A dot stays under the hand, so the same drag asks for twice as much
+    // of a half, and of less than nothing the other way.
+    await STEPS.set(tab, ['eq1_hz', 700])
+    await STEPS.set(tab, ['eq_scale', 100])
+    const whole = await drags(tab)
+    assert.true(whole > 1, `${whole} dB`)
+    await STEPS.set(tab, ['eq_scale', 50])
+    const half = await drags(tab)
+    assert.true(Math.abs(half - 2 * whole) < 0.21, `${half}, ${whole}`)
+    await STEPS.set(tab, ['eq_scale', -100])
+    const over = await drags(tab)
+    assert.true(Math.abs(over + whole) < 0.11, `${over}, ${whole}`)
+    // With none there is nothing to drag it to but another pitch.
+    await STEPS.set(tab, ['eq_scale', 0])
+    assert.is(await drags(tab), 0)
+  })
+})
+
+test('how far the picture goes is chosen on its scale, and opens for a band past it', async (assert) => {
+  const number = '.kit-eq-reach'
+  const at = (tab, db) => click(tab,
+    { sel: '.kit-pop button', text: `Lines at ${db} dB` })
+  // It is written as the picture is drawn, on the frame after.
+  const says = async (tab) => {
+    await tab.evaluate(`new Promise((resolve) => requestAnimationFrame(() =>
+      requestAnimationFrame(() => resolve(1))))`)
+    return text(tab, number)
+  }
+  await onEq([], async (tab) => {
+    assert.is(await says(tab), '+12')
+    await click(tab, number)
+    await at(tab, 3)
+    assert.is(await says(tab), '+6', 'as close as a band that is up 6 lets it')
+    for (const n of [1, 2, 3, 4, 5]) {
+      await STEPS.set(tab, [`eq${n}_follows`, 0])
+      await STEPS.set(tab, [`eq${n}_gain`, 1])
+    }
+    assert.is(await says(tab), '+3')
+    // A drag is as fine as it looks: the same way is a quarter as far.
+    const spot = [THIRD[0], 0.5 - 1 / 10.5]
+    const from = await eqValue(tab, 'eq3_gain')
+    await STEPS.pressAt(tab, [EQ_GLASS, spot, 0, -20])
+    await release(tab)
+    const near = await eqValue(tab, 'eq3_gain') - from
+    assert.true(near > 0)
+    await STEPS.set(tab, ['eq3_gain', 1])
+    await click(tab, number)
+    await at(tab, 12)
+    assert.is(await says(tab), '+12')
+    await STEPS.pressAt(tab, [EQ_GLASS, [THIRD[0], 0.5 - 1 / 42], 0, -20])
+    await release(tab)
+    const far = await eqValue(tab, 'eq3_gain') - from
+    assert.true(Math.abs(far / near - 4) < 0.4, `${far / near}`)
+    // The number itself is no place to put a band.
+    assert.is(await eqBandSaid(tab), 'Band 3 of 5')
+    // Each side by itself is a letter, and says which.
+    const side = '.kit-listen [aria-label="Left"]'
+    if (await has(tab, side)) assert.is(await text(tab, side), 'L')
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a handle beside the picture scales every band, by quarters or freely', async (assert) => {
+  const track = '.kit-eq-scale-track'
+  const says = '.kit-eq-scale-said'
+  const plain = async (tab) =>
+    Math.round(300 * await eqValue(tab, 'eq_scale') - 100)
+  await onEq([], async (tab) => {
+    const tall = await tab.evaluate(
+      `document.querySelector('${track}').clientHeight`)
+    const there = await tab.evaluate(`(() => {
+      const [a, b] = ['${track}', '${EQ_GLASS} canvas'].map((sel) =>
+        document.querySelector(sel).getBoundingClientRect())
+      return a.left >= b.right && a.height > 0.7 * b.height
+    })()`)
+    assert.true(there)
+    assert.is(await text(tab, says), '100%')
+    const gain = await eqValue(tab, 'eq1_gain')
+    const hz = await eqValue(tab, 'eq1_hz')
+    // Near a quarter is that quarter.
+    await STEPS.drag(tab, [track, -tall * 57 / 300])
+    assert.is(await plain(tab), 50)
+    assert.is(await text(tab, says), '50%')
+    // An arrow key is a quarter, and with Shift a hundredth or so.
+    await STEPS.focus(tab, [track])
+    await STEPS.key(tab, ['ArrowUp'])
+    assert.is(await plain(tab), 75)
+    await STEPS.key(tab, ['ArrowUp', { shift: true }])
+    const fine = await plain(tab)
+    assert.true(fine > 75 && fine < 80, `${fine}`)
+    // The magnet off, it goes where it is put, and that is kept.
+    await STEPS.dblclick(tab, [track])
+    assert.is(await plain(tab), 100)
+    await click(tab, '.kit-eq-scale-snap')
+    assert.is(await attr(tab, '.kit-eq-scale-snap', 'aria-pressed'), 'false')
+    await STEPS.drag(tab, [track, -tall * 57 / 300])
+    assert.true(Math.abs(await plain(tab) - 43) < 3, `${await plain(tab)}`)
+    await click(tab, '.kit-eq-scale-snap')
+    assert.is(await attr(tab, '.kit-eq-scale-snap', 'aria-pressed'), 'true')
+    // Typed, it is whatever is said.
+    await STEPS.dblclick(tab, [says])
+    await STEPS.type(tab, ['-33', 'Enter'])
+    assert.is(await plain(tab), -33)
+    // No band is moved or made by any of it.
+    assert.is(await eqValue(tab, 'eq1_gain'), gain)
+    assert.is(await eqValue(tab, 'eq1_hz'), hz)
+    assert.deepEqual(await tab.evaluate(spills), [])
   })
 })
 
@@ -7332,8 +7697,8 @@ test('a shelf is as steep as is chosen, in one step, and one saved past 12 is he
       'the other held one is set to what it was')
     assert.is(await text(tab, says), '')
     assert.false(await has(tab, '.kit-eq-values [data-key="eq1_shelf"]'))
-    // It is many filters, and stays as it is set.
-    assert.false(await follows(tab))
+    // It is many filters, and follows the level as one does.
+    assert.true(await follows(tab))
     assert.deepEqual(await tab.evaluate(spills), [])
     assert.deepEqual(await tab.evaluate(crowded), [])
     await click(tab, '[aria-label^="Undo"]')
@@ -7386,11 +7751,11 @@ test('a slope goes by sixes, by one with Shift, and is typed as any', async (ass
     assert.is(await is(tab), 12)
     assert.is(await eqValue(tab, 'eq_steep'), 0)
     assert.is(await eqValue(tab, 'eq2_slope'), 30 / 90)
-    // Between 6 and 12 it is many filters, and follows no level.
+    // Between 6 and 12 it is many filters, and can follow the level too.
     await type(tab, '9')
     assert.is(await is(tab), 9)
     assert.is(await eqValue(tab, 'eq_steep'), 0)
-    assert.false(await tab.evaluate(`find({
+    assert.true(await tab.evaluate(`find({
       sel: '.kit-eq-foot .kit-option', text: 'Follows level'
     })?.checkVisibility() ?? false`))
   })
@@ -7456,16 +7821,15 @@ test('a slope runs on under 6 by ones, as one number', async (assert) => {
     assert.deepEqual((await are(tab))[1], 0)
     assert.deepEqual(await tab.evaluate(spills), [])
     assert.deepEqual(await tab.evaluate(crowded), [])
-    // A shelf that gentle follows no level, and a bell has no slope at all.
+    // A shelf that gentle can follow the level, and a bell has no slope.
     await STEPS.set(tab, ['eq1_shape', 1])
     await type(tab, '4')
     assert.deepEqual(await are(tab), [6, 2])
     const follows = () => tab.evaluate(`find({
       sel: '.kit-eq-foot .kit-option', text: 'Follows level'
     })?.checkVisibility() ?? false`)
-    assert.false(await follows())
-    await type(tab, '12')
     assert.true(await follows())
+    await type(tab, '12')
     // The number keeps the keyboard where another goes from beside it.
     await STEPS.focus(tab, [slope])
     await STEPS.key(tab, ['ArrowDown'])
@@ -7524,6 +7888,8 @@ test('a shelf can be one of an old circuit\'s, and has what that has', async (as
     await press(tab, 'Passive')
     assert.is(await eqValue(tab, 'eq1_curve'), 1 / 3)
     assert.is(await says(tab), 'Passive true')
+    // And it stays, whatever the list was in front of.
+    await tab.evaluate('new Promise((resolve) => setTimeout(resolve, 400))')
     assert.true(await whole(tab, 'old passive'))
     // The slope is the circuit's own, and a width is its cut turned up.
     assert.is(await has(tab), 'hz gain shelf shape')

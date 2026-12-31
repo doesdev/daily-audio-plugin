@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs'
 import test from 'mvt'
 import {
-  LONG, STEPS, countsOf, halvesOf, heardAt, heardDb, heardFrom, heardKept,
+  LONG, STEPS, countsOf, drawnBands, drawnOn, halvesOf, heardAt, heardDb, heardFrom, heardKept,
   heardOn, heardWhole, pitchReader, toneBands, toneBandsOf, toneCurve, toneHz,
   toneLine, toneTarget, unheard
 } from './tone.js'
@@ -312,4 +312,99 @@ test('a file at another rate has what that rate can carry', (assert) => {
   assert.true(Math.abs(Math.log2(toneHz[top] / 1000)) < 1 / 16)
   assert.true(Math.abs(levels[top] - -6) < 0.1, `${levels[top]} dB`)
   assert.is(levels.at(-1), -120)
+})
+
+// ---- a curve drawn by hand
+
+const flat = toneHz.map(() => 0)
+const lineOf = (bands) => through(flat, bands.map((one) =>
+  ({ on: true, place: 0, slope: 12, ...one })))
+const between = (values, from, to) => values.map((db, i) =>
+  (toneHz[i] >= from && toneHz[i] <= to ? db : null))
+
+test('a line is drawn onto a curve at every pitch it goes over', (assert) => {
+  const none = toneHz.map(() => null)
+  const one = drawnOn(none, { hz: 100, db: 0 }, { hz: 1600, db: 8 })
+  const there = one.filter((db) => db !== null)
+  // Four octaves of sixteen, and both ends.
+  assert.true(Math.abs(there.length - 65) <= 1, there.length)
+  assert.true(there.every((db, i) => i === 0 || db >= there[i - 1]))
+  const at = toneHz.findIndex((hz) => hz > 400)
+  assert.true(Math.abs(one[at] - 4) < 0.2, one[at])
+  // The other way over is the same line, and one over another replaces it.
+  assert.deepEqual(drawnOn(none, { hz: 1600, db: 8 }, { hz: 100, db: 0 }), one)
+  const over = drawnOn(one, { hz: 390, db: -5 }, { hz: 410, db: -5 })
+  assert.true(over.includes(-5))
+  assert.is(over.filter((db) => db !== null).length, there.length)
+  // A press that has gone nowhere yet is one place.
+  assert.is(drawnOn(none, { hz: 500, db: 3 }, { hz: 500, db: 3 })
+    .filter((db) => db === 3).length, 1)
+})
+
+test('a drawn curve is the bands that come to it', (assert) => {
+  const cases = [
+    [band(BELL, 1000, 6, 1.4)],
+    [band(BELL, 300, -5, 0.8), band(BELL, 3000, 7, 2)],
+    [band(LOW_SHELF, 120, 5), band(HIGH_SHELF, 6000, -6)],
+    [band(LOW_SHELF, 90, 4), band(BELL, 400, -4, 1), band(HIGH_SHELF, 9000, 5)]
+  ]
+  for (const bands of cases) {
+    const asked = lineOf(bands)
+    // As a hand has it: some of it out by a third of a dB.
+    for (const drawn of [asked, uneven(asked, 0.33)]) {
+      const made = drawnBands(drawn, flat)
+      assert.true(made.length <= bands.length + 1,
+        `${made.length} for ${bands.length}`)
+      const off = lineOf(made).map((db, i) => db - asked[i])
+      assert.true(most(off) < 1, `${most(off)} ${JSON.stringify(made)}`)
+    }
+  }
+})
+
+test('a stroke that ends off the bottom is a cut as steep as it was drawn', (assert) => {
+  for (const [shape, near, gentle] of [[3, 80, 300], [4, 6000, 1500]]) {
+    for (const slope of [6, 12, 24, 48, 96]) {
+      // So gentle a one has to begin further in to leave the glass at all.
+      const hz = slope === 6 ? gentle : near
+      const whole = lineOf([{ shape, hz, slope, gain: 0, q: Math.SQRT1_2 },
+        ...(slope === 6 ? [] : [band(BELL, 1000, 5, 1)])])
+      // Down to the bottom of the glass and no further, as it can be drawn.
+      const deepest = shape === 3
+        ? whole.findIndex((db) => db > -21)
+        : whole.findLastIndex((db) => db > -21)
+      const drawn = whole.map((db, i) =>
+        ((shape === 3 ? i < deepest : i > deepest) ? null : db))
+      const made = drawnBands(drawn, flat)
+      const cut = made.find((one) => one.shape === shape)
+      // The steepest goes from one level to the other in three steps.
+      assert.true(Math.abs(cut?.slope - slope) <= (slope > 48 ? 12 : 0),
+        `${shape} ${slope} ${JSON.stringify(made)}`)
+      assert.true(Math.abs(Math.log2(cut.hz / hz)) < 0.06, `${cut.hz}`)
+      assert.true(made.length <= 3, `${made.length}`)
+      const off = lineOf(made).map((db, i) =>
+        (drawn[i] === null || drawn[i] < -12 ? 0 : db - drawn[i]))
+      assert.true(most(off) < 1.2, `${slope}: ${most(off)}`)
+    }
+  }
+})
+
+test('a drawn stroke leaves the rest, and goes by what is there already', (assert) => {
+  const bump = lineOf([band(BELL, 1000, 8, 2)])
+  const made = drawnBands(between(bump, 250, 4000), flat)
+  assert.is(made.length, 1)
+  assert.true(Math.abs(made[0].hz - 1000) < 60 &&
+    Math.abs(made[0].gain - 8) < 0.8, JSON.stringify(made))
+  // Nothing where nothing was drawn, but for what a bell there does.
+  assert.true(most(between(lineOf(made), 20, 100).filter(Boolean)) < 0.4)
+  // Another at 200 Hz stays, and only what is drawn past it is made.
+  const there = lineOf([band(BELL, 200, -6, 1)])
+  const both = lineOf([band(BELL, 200, -6, 1), band(BELL, 3000, 6, 1)])
+  const more = drawnBands(both, there)
+  assert.is(more.length, 1, JSON.stringify(more))
+  assert.true(Math.abs(more[0].hz - 3000) < 150)
+  // Drawn along what is there: nothing. A mark: nothing. No room: nothing.
+  assert.deepEqual(drawnBands(there, there), [])
+  assert.deepEqual(drawnBands(between(bump, 990, 1010), flat), [])
+  assert.deepEqual(drawnBands(bump, flat, { most: 0 }), [])
+  assert.true(drawnBands(both, flat, { most: 1 }).length === 1)
 })

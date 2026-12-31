@@ -62,7 +62,7 @@ pub const EQ_ANALOG_WAIT: usize = analog::WAIT;
 /// the same at every octave, a fifth of the band's gain, so that five
 /// octaves over its pitch it is up by all of it and five under down by as
 /// much. It is held level under 10 Hz. Such a tilt is many small steps in
-/// a row and does not follow the level of the sound.
+/// a row.
 pub const EQ_STRAIGHT: u32 = u32::MAX - 1;
 /// A shelf's slope where it is 12 dB an octave and its bend is as wide as
 /// its Q says, within `EQ_SHELF_Q`: gentler under `EQ_Q_FLAT`, and over
@@ -78,8 +78,7 @@ pub const EQ_PASSIVE: u32 = u32::MAX - 3;
 pub const EQ_FEEDBACK: u32 = u32::MAX - 4;
 /// The same for a console's, which a bell can be as well: `EqBand::q` is
 /// nothing to that either, since how narrow it is goes by its pitch and its
-/// gain. Its low shelf is two filters in a row and does not follow the level
-/// of the sound. A low cut can be the console's too, and then its slope and
+/// gain. Its low shelf is two filters in a row. A low cut can be the console's too, and then its slope and
 /// how much it rings are the circuit's.
 pub const EQ_CONSOLE: u32 = u32::MAX - 5;
 /// The same for a later console's, a bell's or a shelf's, one filter each.
@@ -94,15 +93,19 @@ pub const EQ_SLIDING: u32 = u32::MAX - 8;
 /// in dB an octave, of `EQ_FLAT_SLOPES`. It is as wide as the bell with its
 /// Q, half its gain at the same two pitches, and level between them. It is
 /// as many filters in a row as its slope has sixes, and up to three more
-/// between two of them, and does not follow the level of the sound.
+/// between two of them.
+///
+/// A notch or a band pass can have it too: 3 dB down at the same two pitches
+/// as with its Q alone, whose sides are 6 dB an octave, and flat between
+/// them or gone for longer. Its slope is then one of the sixes.
 pub const EQ_FLAT: u32 = u32::MAX - 128;
 /// The gentlest and the steepest sides a flat bell has.
 pub const EQ_FLAT_SLOPES: (u32, u32) = (12, 48);
 /// A shelf's or a tilt's slope past 12, or between 6 and 12: this and how
 /// steep it is, in dB an octave, to `STEEPEST`. It is half its gain at its pitch, as
 /// every shelf is, and level sooner either side the steeper it is. It has
-/// no width of its own, is as many filters in a row as its slope has
-/// twelves, and does not follow the level of the sound.
+/// no width of its own, and is as many filters in a row as its slope has
+/// twelves.
 pub const EQ_STEEP: u32 = u32::MAX - 256;
 /// The widest and the narrowest bend a shelf has.
 pub const EQ_SHELF_Q: (f32, f32) = (0.2, 2.0);
@@ -207,8 +210,9 @@ pub struct EqBand {
     /// dB an octave: 6 to 96 in sixes for a cut, or `EQ_WALL`, and 6
     /// or 12 for a shelf or a tilt, or `EQ_SHAPED` for a shelf and
     /// `EQ_STRAIGHT` for a tilt, or for either `EQ_STEEP` and how steep
-    /// it is past those. For a bell with a flat top, `EQ_FLAT` and how
-    /// steep its sides are. The rest are what they are.
+    /// it is past those. For a bell with a flat top, and for a notch or a
+    /// band pass with steep sides, `EQ_FLAT` and how steep they are. The
+    /// rest are what they are.
     pub slope: u32,
     pub place: Place,
     /// For a bell, a shelf or a tilt: how its gain follows how loud
@@ -291,6 +295,16 @@ pub struct EqDynamic {
     pub keyed: bool,
     /// Listens round this pitch and not the band's own.
     pub listen_hz: Option<f32>,
+    /// How narrow what it hears round `listen_hz` is, and not as narrow as
+    /// the band is. Nothing without that pitch.
+    pub listen_q: Option<f32>,
+    /// Listens to this part of the sound, or of the key, and not to the one
+    /// the band works on.
+    pub listen_place: Option<Place>,
+    /// With `relative`, how much of the whole sound's level is taken off
+    /// what it hears: at 1 all of it, and at a half a take 10 dB louder is
+    /// 5 dB louder to it.
+    pub share: f32,
     /// In linear phase, with a long filter of its own
     /// (`Eq::linear_dynamic`): how far ahead of the sound the band
     /// hears, so that its gain has moved by the time the sound
@@ -320,6 +334,11 @@ pub struct EqDynamic {
     /// usual moves it not at all, and `threshold_db` is not heeded.
     /// `Eq::threshold_db` says where it is.
     pub finds: bool,
+    /// How much it goes by how sudden what it hears is, 0 to 1. At nought it
+    /// goes by how loud that is; at one only by what has just begun, which
+    /// reads as loud as it is, and as next to nothing once it goes on, so
+    /// that a hit moves the band and what it rings into does not.
+    pub sudden: f32,
 }
 
 impl Default for EqDynamic {
@@ -334,12 +353,16 @@ impl Default for EqDynamic {
             relative: false,
             keyed: false,
             listen_hz: None,
+            listen_q: None,
+            listen_place: None,
+            share: 1.0,
             ahead_ms: 0.0,
             linear: true,
             stands: false,
             spread: 0.0,
             lean: false,
             finds: false,
+            sudden: 0.0,
         }
     }
 }
@@ -378,13 +401,6 @@ impl EqBand {
             Shape::Tilt,
             Shape::AllPass,
         ];
-        const PLACES: [Place; 5] = [
-            Place::Stereo,
-            Place::Left,
-            Place::Right,
-            Place::Mid,
-            Place::Side,
-        ];
         let shape = SHAPES[which(1).min(SHAPES.len() - 1)];
         let slope = eq_slope(at(first + 5));
         Self {
@@ -413,17 +429,30 @@ impl EqBand {
                 relative: on(14),
                 keyed: on(15),
                 listen_hz: None,
+                listen_q: None,
+                listen_place: None,
+                share: 1.0,
                 ahead_ms,
                 linear: true,
                 stands: false,
                 spread: 0.0,
                 lean: false,
                 finds: false,
+                sudden: 0.0,
             }),
             beside: None,
         }
     }
 }
+
+// The parts of a sound, in the order the settings for one have them.
+const PLACES: [Place; 5] = [
+    Place::Stereo,
+    Place::Left,
+    Place::Right,
+    Place::Mid,
+    Place::Side,
+];
 
 /// The slope a band's setting for it says (`kit::EQ_SLOPES`), in dB an
 /// octave.
@@ -486,8 +515,7 @@ impl EqBand {
     /// bell: as wide as it says at 6 dB, twice as wide by the time it does
     /// nothing, and 1.4 times as narrow at 12 dB, up or down. One that
     /// follows the level is as wide as it is at the end it goes furthest
-    /// to, all the way there. A setting of its own, and it goes after
-    /// `flat`, since a flat one follows nothing.
+    /// to, all the way there. A setting of its own.
     pub fn narrowing(self, narrows: bool) -> Self {
         if !narrows || self.shape != Shape::Bell {
             return self;
@@ -506,12 +534,61 @@ impl EqBand {
         }
     }
 
-    /// The band with a flat top where it is a bell, its sides as steep as
-    /// its slope says, within `EQ_FLAT_SLOPES`: a setting of its own as
-    /// those of `with` are, and nothing to a band of another shape.
+    /// The band as it listens by five settings of `at`, from `first`, in
+    /// the order `kit::eq_ears` has them: whether elsewhere than where it
+    /// is, at what pitch and how narrowly, on which part of the sound (its
+    /// own, or one of `Place`), and what percentage of the whole sound's
+    /// level one that is `relative` goes by. Nothing to a band that does
+    /// not follow the level.
+    pub fn ears(self, at: impl Fn(usize) -> f32, first: usize) -> Self {
+        let elsewhere = at(first) > 0.5;
+        let part = at(first + 3).round().max(0.0) as usize;
+        Self {
+            dynamic: self.dynamic.map(|set| EqDynamic {
+                listen_hz: elsewhere.then(|| at(first + 1)),
+                listen_q: elsewhere.then(|| at(first + 2)),
+                listen_place: part.checked_sub(1).and_then(|i| PLACES.get(i).copied()),
+                share: at(first + 4) / 100.0,
+                ..set
+            }),
+            ..self
+        }
+    }
+
+    /// The band with its gain, and how far it moves where it follows the
+    /// level, times `by`: at a half half as much of it, at nought nothing
+    /// and under that the other way. For every band of an equaliser at once,
+    /// before all that goes by how much gain there is.
+    pub fn scaled(self, by: f32) -> Self {
+        let times = |db: f32| (db * by).clamp(-EQ_GAIN, EQ_GAIN);
+        Self {
+            gain_db: times(self.gain_db),
+            dynamic: self.dynamic.map(|set| EqDynamic {
+                range_db: times(set.range_db),
+                ..set
+            }),
+            ..self
+        }
+    }
+
+    /// The band with a flat top where it is a bell, a notch or a band pass,
+    /// its sides as steep as its slope says, within `EQ_FLAT_SLOPES`: a
+    /// setting of its own as those of `with` are, and nothing to a band of
+    /// another shape. It wants the slope as it was set, which `flat_at`
+    /// takes: `read` has a notch's at what it is without.
     pub fn flat(self, flat: bool) -> Self {
-        let slope = match self.shape {
-            Shape::Bell if flat => EQ_FLAT + self.slope.clamp(EQ_FLAT_SLOPES.0, EQ_FLAT_SLOPES.1),
+        self.flat_at(flat.then_some(self.slope))
+    }
+
+    /// The same, as steep as `slope` where there is one.
+    pub fn flat_at(self, slope: Option<u32>) -> Self {
+        let held = slope.map(|slope| slope.clamp(EQ_FLAT_SLOPES.0, EQ_FLAT_SLOPES.1));
+        let slope = match (self.shape, held) {
+            (Shape::Bell, Some(slope)) => EQ_FLAT + slope,
+            // To the nearest of the sixes.
+            (Shape::Notch | Shape::BandPass, Some(slope)) => {
+                EQ_FLAT + (slope + SLOPE_STEP / 2) / SLOPE_STEP * SLOPE_STEP
+            }
             _ => self.slope,
         };
         Self { slope, ..self }
@@ -536,7 +613,7 @@ impl EqBand {
     /// The band as gentle as `slope`, in dB an octave, where that is 1 to 5
     /// and it is a cut, a shelf or a tilt: a setting of its own as `steep`
     /// is, since the setting for a slope begins at 6. Such a cut has no
-    /// corner to ring, and such a shelf or tilt does not follow the level.
+    /// corner to ring.
     pub fn gentle(self, slope: Option<u32>) -> Self {
         let Some(slope) = slope.filter(|slope| (1..SLOPE_STEP).contains(slope)) else {
             return self;
@@ -639,6 +716,14 @@ impl EqBand {
         flat.then(|| steep.max(EQ_FLAT_SLOPES.0))
     }
 
+    // How many notches or band passes in a row a steep one is, or none for
+    // any other band.
+    fn sides(&self) -> Option<usize> {
+        let steep = self.slope.checked_sub(EQ_FLAT)?;
+        let has = matches!(self.shape, Shape::Notch | Shape::BandPass) && steep <= EQ_FLAT_SLOPES.1;
+        has.then(|| (steep.max(EQ_FLAT_SLOPES.0) / SLOPE_STEP) as usize)
+    }
+
     // How many a steep shelf or tilt is, or none for any other band.
     fn steepness(&self) -> Option<u32> {
         let slope = self.slope.checked_sub(EQ_STEEP)?;
@@ -682,7 +767,7 @@ impl EqBand {
             Shape::LowCut | Shape::HighCut => self.slope.clamp(1, STEEPEST),
             _ if self.steepness().is_some() => self.slope,
             Shape::LowShelf | Shape::HighShelf | Shape::Tilt => sixes.min(12),
-            _ if self.flatness().is_some() => self.slope,
+            _ if self.flatness().is_some() || self.sides().is_some() => self.slope,
             _ => 12,
         };
         self
@@ -945,6 +1030,132 @@ fn low_cut(w: f64, q: f64, rises: bool) -> Fitted {
             if one.0 < best.0 { one } else { best }
         })
         .1
+}
+
+// A section with these poles and that much power at the bottom, right at two
+// pitches in radians a sample: `asked` is the power there.
+fn through(a: [f64; 2], bottom: f64, at: [f64; 2], asked: [f64; 2]) -> Fitted {
+    let pa = powers(a);
+    let (one, two) = (phi(at[0]), phi(at[1]));
+    let b0 = pa[0] * bottom;
+    let need = [
+        dot(pa, one) * asked[0] - b0 * one[0],
+        dot(pa, two) * asked[1] - b0 * two[0],
+    ];
+    let det = one[1] * two[2] - one[2] * two[1];
+    let b1 = (need[0] * two[2] - one[2] * need[1]) / det;
+    let b2 = (one[1] * need[1] - need[0] * two[1]) / det;
+    Fitted {
+        b: numerator([b0, b1, b2]),
+        a,
+    }
+}
+
+// Part of a band pass over its pitch, as `high_cut` is, for one that may
+// ring past what the rate can hold: it is held under that, and asked to be
+// right further down.
+fn high_part(w: f64, q: f64) -> Fitted {
+    if w < 0.6 * PI {
+        return high_cut(w, q);
+    }
+    let at = [0.45 * PI, 0.9 * PI];
+    let asked = at.map(|at| {
+        let x = at / w;
+        1.0 / ((1.0 - x * x).powi(2) + (x / q).powi(2))
+    });
+    through(poles(w.min(0.95 * PI), q), 1.0, at, asked)
+}
+
+// Over this many radians a sample part of a notch may be fitted higher up and
+// not where it rings.
+const NOTCH_MEND: f64 = 0.9 * PI;
+
+// Part of a notch: nothing at `w`, the notch's own pitch, and right at the
+// bottom. Its poles are where the analog ones ring, held under what the rate
+// has; or, for one that rings near there or past it, those that make it right
+// at two more pitches, whichever comes nearest all the way up.
+fn notch_part(w: f64, part: Analog) -> Fitted {
+    let [wide, square] = part;
+    let ring = square.sqrt();
+    let b = [1.0, -2.0 * w.cos(), 1.0];
+    let bottom = (b[0] + b[1] + b[2]).powi(2) * square * square;
+    // As many times down as its poles are to have it.
+    let whole = |a: [f64; 2]| Fitted {
+        b: b.map(|b| b * (1.0 + a[0] + a[1]) / bottom.sqrt()),
+        a,
+    };
+    let rings = whole(poles((w * ring).min(0.95 * PI), ring / wide));
+    if w * ring < NOTCH_MEND {
+        return rings;
+    }
+    // One over what is asked, over the square of what its zeros leave, and
+    // those zeros' power over the same.
+    let under = |at: f64| {
+        let x = at / w;
+        (square - x * x).powi(2) + (wide * x).powi(2)
+    };
+    let zeros = |at: f64| {
+        let left = 2.0 * (at.cos() - w.cos()) / (1.0 - (at / w).powi(2));
+        left * left
+    };
+    let through = |at: [f64; 2]| {
+        let [one, two] = at.map(phi);
+        let need = [
+            zeros(at[0]) * under(at[0]) - bottom * one[0],
+            zeros(at[1]) * under(at[1]) - bottom * two[0],
+        ];
+        let det = one[1] * two[2] - one[2] * two[1];
+        let power = [
+            bottom,
+            (need[0] * two[2] - one[2] * need[1]) / det,
+            (one[1] * need[1] - need[0] * two[1]) / det,
+        ];
+        let half = 0.5 * (power[0].sqrt() + power[1].max(0.0).sqrt());
+        // One that is the power of no filter at some pitch is no use.
+        (power[1] > 0.0 && half * half + power[2] > 0.0).then(|| {
+            let a = numerator(power);
+            whole([a[1] / a[0], a[2] / a[0]])
+        })
+    };
+    let worst = |fit: &Fitted| {
+        (1..24)
+            .map(|k| k as f64 / 24.0 * 0.92 * PI)
+            .filter(|at| (at / w - 1.0).abs() > 0.02)
+            .map(|at| {
+                let is = fit.b[0].powi(2) * zeros(at) * under(at) / dot(powers(fit.a), phi(at));
+                is.ln().abs()
+            })
+            .fold(0.0, |all: f64, one| match one.is_finite() {
+                true => all.max(one),
+                false => f64::INFINITY,
+            })
+    };
+    [
+        [0.5, 0.92],
+        [0.7, 0.92],
+        [0.8, 0.88],
+        [0.3, 0.7],
+        [0.6, 0.8],
+    ]
+    .into_iter()
+    .filter_map(|at| through(at.map(|at| at * PI + 1e-3)))
+    .map(|fit| (worst(&fit), fit))
+    .fold((worst(&rings), rings), |best, one| {
+        if one.0 < best.0 { one } else { best }
+    })
+    .1
+}
+
+// The part of one at its pitch: right there, and well up its slope.
+fn middle_part(w: f64, q: f64) -> Fitted {
+    let far = (4.0 * w).min(0.9 * PI);
+    if far < 1.2 * w {
+        return band_pass(w, q);
+    }
+    let x = far / w;
+    let slope = (x / q).powi(2);
+    let asked = [1.0, slope / ((1.0 - x * x).powi(2) + slope)];
+    through(poles(w, q), 0.0, [w, far], asked)
 }
 
 // A band pass: nothing at the bottom, all of it at its pitch, and
@@ -1368,6 +1579,62 @@ fn flat_bell(w: f64, lift: f64, band: &EqBand, rate: f64) -> ([Coefs; SECTIONS],
     (made, count)
 }
 
+// A notch or a band pass with steep sides: `order` of them in a row, tuned
+// either side of its pitch and each as wide as a Butterworth filter's, in the
+// measure `flat_parts` has. What they come to is `v` to twice the order, or
+// one, over the two together.
+//
+// A band pass's go in twos, one that rings over the pitch and one as far
+// under it: those are a high cut and a low cut for the same sum, and each of
+// them is right on its slope up to the top, where a band pass is not.
+fn steep_sides(w: f64, q: f64, (order, passes): (usize, bool), rate: f64) -> [Coefs; SECTIONS] {
+    let unders = flat_parts(order as f64, q, 1.0);
+    let mut made = std::array::from_fn(|k| {
+        let [wide, square] = unders[k];
+        let ring = square.sqrt();
+        if k >= order {
+            return THROUGH;
+        }
+        let narrow = ring / wide;
+        let at = (w * ring).min(0.95 * PI);
+        if passes && k < order / 2 * 2 {
+            let over = k % 2 == 0;
+            let mut c = match (w * ring < LOW, over) {
+                (true, true) => plain(at, narrow, [0.0, 0.0, 1.0]),
+                (true, false) => plain(at, narrow, [1.0, -1.0 / narrow, -1.0]),
+                (false, true) => high_part(w * ring, narrow).svf(),
+                (false, false) => low_cut(at, narrow, true).svf(),
+            };
+            if over {
+                c[2..].iter_mut().for_each(|one| *one /= q * q * square);
+            }
+            return c;
+        }
+        if w * ring < LOW {
+            let g = (0.5 * w * ring).tan();
+            return match passes {
+                true => [g, 1.0 / narrow, 0.0, 1.0 / (q * ring), 0.0],
+                false => [g, 1.0 / narrow, 1.0, -1.0 / narrow, 1.0 / square - 1.0],
+            };
+        }
+        // The one in the middle of an odd few, at the band's own pitch.
+        if passes {
+            return middle_part(at, narrow).svf();
+        }
+        notch_part(w, unders[k]).svf()
+    });
+    if passes {
+        // Whole at its pitch, whatever each is out by there.
+        let t = (0.5 * w.min(2.0 * PI * TOP_HZ / rate)).tan();
+        let power: f64 = made[..order].iter().map(|c| power_at(c, t)).product();
+        let asked = |x: f64| 1.0 / (1.0 + (q * (x - 1.0 / x)).powi(2 * order as i32));
+        let x = w.min(2.0 * PI * TOP_HZ / rate) / w;
+        let by = (asked(x) / power).sqrt();
+        made[0][2..].iter_mut().for_each(|one| *one *= by);
+    }
+    made
+}
+
 // ---- each shape the usual way, for the lowest pitches
 
 fn plain(w: f64, q: f64, mix: [f64; 3]) -> Coefs {
@@ -1771,6 +2038,11 @@ fn sections(band: &EqBand, rate: f64) -> ([Coefs; SECTIONS], usize) {
             }
             count
         }
+        Shape::Notch | Shape::BandPass if band.sides().is_some() => {
+            let order = band.sides().unwrap_or(1);
+            out = steep_sides(w, q, (order, band.shape == Shape::BandPass), rate);
+            order
+        }
         Shape::Notch => {
             out[0] = match w < LOW {
                 true => plain(w, q, [1.0, -1.0 / q, 0.0]),
@@ -1821,6 +2093,15 @@ fn analog_power(band: &EqBand, hz: f64) -> f64 {
         // Far off either way it is nothing, and not a number no more.
         let v = raised((q * (x - 1.0 / x)).abs().min(1e9), slope);
         return (v + root * root) / (v + 1.0 / (root * root));
+    }
+    if let Some(order) = band.sides() {
+        // The same measure, gone where it is little or where it is much.
+        let v = (q * (x - 1.0 / x)).abs().clamp(1e-9, 1e9);
+        let v = v.powi(2 * order as i32);
+        return match band.shape {
+            Shape::Notch => v / (1.0 + v),
+            _ => 1.0 / (1.0 + v),
+        };
     }
     if let Some(slope) = band.steepness() {
         let x = if band.shape == Shape::LowShelf {
@@ -2181,6 +2462,12 @@ fn held_near(still: f64, plain: f64) -> f64 {
 const WAITS: f64 = 0.4;
 const WAITS_MS: f64 = 40.0;
 
+// What goes on is taken in slowly and forgotten sooner, in ms, so that each of
+// a run of hits begins again; and a hit is four times as loud as that, 6 dB,
+// which steady noise in a band hardly ever is over itself.
+const GOES_ON_MS: [f64; 2] = [150.0, 60.0];
+const WAVERS: f64 = 4.0;
+
 // The most of the last while. Two notes beat, and a gain that rides the
 // beat adds notes of its own to them; the most of a while as long as a
 // beat is the same all the way through it. Kept in `PARTS_HELD` parts, so
@@ -2282,19 +2569,32 @@ impl Whole {
     }
 }
 
+// Every filter of a dynamic band's at each of `STEPS` gains across its range.
+type Steps = [[Coefs; STEPS]; SECTIONS];
+
+// All of them wires, on the heap from the first: they are seven thousand
+// bytes, four times a band, and a plugin is made on whatever stack it is
+// given.
+fn wires() -> Box<Steps> {
+    match vec![[THROUGH; STEPS]; SECTIONS].try_into() {
+        Ok(steps) => steps,
+        Err(_) => unreachable!("as many were made as were asked for"),
+    }
+}
+
 // What a dynamic band keeps: itself at each of `STEPS` gains across
 // its range, what it listens through, and how far its gain has
 // moved.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Swing {
     on: bool,
     // Whether it is still to be dynamic once the move now going is
     // done.
     stay: bool,
     set: EqDynamic,
-    now: [Coefs; STEPS],
-    mid: [Coefs; STEPS],
-    to: [Coefs; STEPS],
+    now: Box<Steps>,
+    mid: Box<Steps>,
+    to: Box<Steps>,
     // The filter it listens through: 0 a band round a pitch, 1 what
     // is under it, 2 what is over it.
     kind: usize,
@@ -2315,6 +2615,10 @@ struct Swing {
     // the gain has moved, 0 to 1.
     smooth: [[f64; 2]; 2],
     power: f64,
+    // The same over the last tenth of a second or so, which is what goes on
+    // and not what begins, and how fast it is smoothed.
+    went_on: f64,
+    going_on: [f64; 2],
     quick: f64,
     // How far the gain would have moved with nothing held, and the most of
     // that lately, which is what it comes back from.
@@ -2377,17 +2681,12 @@ impl Top {
             self.owed = 0;
             return;
         };
-        let still = |gain: f32| EqBand {
-            gain_db: gain.clamp(-EQ_GAIN, EQ_GAIN),
-            dynamic: None,
-            ..*band
-        };
         if self.owed == TOPS {
-            self.set = short(&still(band.gain_db), rate, at);
+            self.set = short(&moved_to(band, band.gain_db), rate, at);
         }
         let i = TOPS - self.owed;
         let range = set.range_db.clamp(-EQ_GAIN, EQ_GAIN);
-        let there = still(band.gain_db + range * (i + 1) as f32 / TOPS as f32);
+        let there = moved_to(band, band.gain_db + range * (i + 1) as f32 / TOPS as f32);
         let out_by = short(&there, rate, at);
         let more = std::array::from_fn(|k| out_by[k] - self.set[k]);
         self.to[i] = mending(more, at).unwrap_or(THROUGH);
@@ -2440,7 +2739,7 @@ fn root_gain(db: f64) -> f64 {
 }
 
 impl Swing {
-    const fn new() -> Self {
+    fn new() -> Self {
         Self {
             on: false,
             stay: false,
@@ -2454,16 +2753,20 @@ impl Swing {
                 relative: false,
                 keyed: false,
                 listen_hz: None,
+                listen_q: None,
+                listen_place: None,
+                share: 1.0,
                 ahead_ms: 0.0,
                 linear: true,
                 stands: false,
                 spread: 0.0,
                 lean: false,
                 finds: false,
+                sudden: 0.0,
             },
-            now: [THROUGH; STEPS],
-            mid: [THROUGH; STEPS],
-            to: [THROUGH; STEPS],
+            now: wires(),
+            mid: wires(),
+            to: wires(),
             kind: 0,
             g: 0.1,
             k: 1.0,
@@ -2473,6 +2776,8 @@ impl Swing {
             end: 0.0,
             smooth: [[0.0; 2]; 2],
             power: 0.0,
+            went_on: 0.0,
+            going_on: [0.001; 2],
             quick: 0.01,
             most: Most::new(),
             near: 0.0,
@@ -2542,10 +2847,22 @@ impl Swing {
     #[inline(always)]
     fn level(&self) -> f64 {
         let level = 10.0 * (2.0 * self.power + 1e-30).log10();
+        let level = match self.set.sudden > 0.0 {
+            true => level + self.set.sudden as f64 * self.begun(),
+            false => level,
+        };
         match self.set.relative {
-            true => level - self.whole,
+            true => level - self.set.share as f64 * self.whole,
             false => level,
         }
+    }
+
+    // How far under what it hears the part of it is that has just begun, in
+    // dB: what is well over what goes on, so that what only wavers begins
+    // nothing.
+    fn begun(&self) -> f64 {
+        let on = WAVERS * self.went_on / (self.power + 1e-30);
+        10.0 * (1.0 - on).max(1e-4).log10()
     }
 
     // The same for who looks: nothing where it hears nothing, which
@@ -2565,6 +2882,12 @@ impl Swing {
         }
         let [[_, still], [_, plain]] = self.smooth;
         self.power = held_near(still, plain);
+        let [rises, falls] = self.going_on;
+        let by = match self.power > self.went_on {
+            true => rises,
+            false => falls,
+        };
+        self.went_on += by * (self.power - self.went_on);
         // Twice the power, so that a steady tone reads its peak: a
         // tone that just reaches full scale is 0 dB.
         let level = self.level();
@@ -2600,6 +2923,7 @@ impl Swing {
     // Forgets what it has heard and where its gain had got to.
     fn forget(&mut self) {
         (self.depth, self.near, self.power) = (0.0, 0.0, 0.0);
+        self.went_on = 0.0;
         self.held = [[[0.0; 2]; 2]; 2];
         self.still = [0.0; 2];
         self.smooth = [[0.0; 2]; 2];
@@ -2623,7 +2947,8 @@ impl Swing {
         let hz = (set.listen_hz.unwrap_or(held.hz) as f64).clamp(10.0, 0.45 * rate);
         // What it heard is worth nothing where it now hears another sound,
         // or takes the same one against something else.
-        let other = |was: &EqDynamic| (was.keyed, was.relative) != (set.keyed, set.relative);
+        let to = |of: &EqDynamic| (of.keyed, of.relative, of.share, of.listen_place);
+        let other = |was: &EqDynamic| to(was) != to(&set);
         if set.finds && (!self.set.finds || other(&self.set)) {
             self.finds.get_or_insert_with(|| Finds::new(rate)).forget();
         }
@@ -2638,7 +2963,11 @@ impl Swing {
         // by as much: together they are as wide as the band. On a
         // shelf's side, two that together are flat to the corner.
         self.k = match self.kind {
-            0 => 1.0 / (0.644 * held.narrow()).max(0.3),
+            0 => {
+                let own = set.listen_q.filter(|_| set.listen_hz.is_some());
+                let q = own.map_or(held.narrow(), |q| q.clamp(EQ_Q.0, EQ_Q.1) as f64);
+                1.0 / (0.644 * q).max(0.3)
+            }
             _ => 2.0,
         };
         self.a = 1.0 / (1.0 + self.g * (self.g + self.k));
@@ -2652,7 +2981,9 @@ impl Swing {
         // level and not each beat of two notes near each other. Two
         // smoothers of half the time each take as long as one of the whole
         // and keep out more of what is far faster.
-        self.quick = per(0.5 * (0.5 + 900.0 / hz));
+        let slow = 0.5 * (0.5 + 900.0 / hz);
+        self.quick = per(slow);
+        self.going_on = GOES_ON_MS.map(|ms| per(ms + 2.0 * slow));
         // Coming back takes three things in a row, which together take as
         // long as was asked: letting go as fast as it took hold, waiting,
         // and the rest of the way.
@@ -2670,6 +3001,7 @@ impl Swing {
     // moved for it.
     #[inline(always)]
     fn listen(&mut self, place: Place, heard: (f64, f64), whole: f64) {
+        let place = self.set.listen_place.unwrap_or(place);
         let (mid, side) = (0.5 * (heard.0 + heard.1), 0.5 * (heard.0 - heard.1));
         let power = match place {
             Place::Stereo => {
@@ -2729,57 +3061,129 @@ impl Swing {
         [through(end, near), through(near, end)]
     }
 
-    // The band at the gain it has moved to: between two of its
-    // steps, mixed.
+    // The band at the gain it has moved to: each of its filters between
+    // two of its steps, mixed.
     #[inline(always)]
-    fn at(&self) -> Coefs {
+    fn at(&self, filters: &mut [Section]) {
         let along = self.depth.clamp(0.0, 1.0) * (STEPS - 1) as f64;
         let i = (along as usize).min(STEPS - 2);
         let part = along - i as f64;
-        std::array::from_fn(|k| self.now[i][k] + part * (self.now[i + 1][k] - self.now[i][k]))
+        for (filter, steps) in filters.iter_mut().zip(&self.now) {
+            let (from, to) = (&steps[i], &steps[i + 1]);
+            filter.now = std::array::from_fn(|k| from[k] + part * (to[k] - from[k]));
+            filter.sum();
+        }
     }
 }
 
-// Whether a band of this shape can be dynamic: those that are one
-// section with a gain.
+// Whether a band of this shape can be dynamic: those with a gain.
 fn swings(band: &EqBand) -> bool {
     band.dynamic.is_some()
-        && !band.is_straight()
-        && band.flatness().is_none()
-        && band.steepness().is_none()
-        && old::is_one(band)
         && matches!(
             band.shape,
             Shape::Bell | Shape::LowShelf | Shape::HighShelf | Shape::Tilt
         )
 }
 
-// A dynamic band's one section at each step of its range. A step
-// that comes to no gain at all is made with a hair of gain, so that
-// it is still tuned as its neighbours are.
-fn steps(band: &EqBand, rate: f64) -> [Coefs; STEPS] {
+// A dynamic band where it stands at `gain_db`, with as far still to go to the
+// furthest from nought it gets: made of as many filters there as anywhere.
+fn moved_to(band: &EqBand, gain_db: f32) -> EqBand {
+    let held = |db: f32| db.clamp(-EQ_GAIN, EQ_GAIN);
+    let gain_db = held(gain_db);
+    let dynamic = band.dynamic.map(|set| {
+        let end = held(band.gain_db + set.range_db);
+        let far = match end.abs() > band.gain_db.abs() {
+            true => end,
+            false => band.gain_db,
+        };
+        EqDynamic {
+            range_db: far - gain_db,
+            ..set
+        }
+    });
+    EqBand {
+        on: true,
+        gain_db,
+        dynamic,
+        ..*band
+    }
+}
+
+// Each of a dynamic band's filters at each step of its range, and how many
+// it is. A step that comes to no gain at all is made with a hair of gain, so
+// that it is still tuned as its neighbours are.
+fn steps(band: &EqBand, rate: f64) -> (Steps, usize) {
+    let mut out = [[THROUGH; STEPS]; SECTIONS];
+    if band.dynamic.is_none_or(|set| set.range_db == 0.0) {
+        // It goes nowhere, and is the one band at every step.
+        let (made, count) = step(band, 0, rate);
+        for (steps, made) in out.iter_mut().zip(made) {
+            *steps = [made; STEPS];
+        }
+        return (out, count);
+    }
+    let mut most = 0;
+    for i in 0..STEPS {
+        let (made, count) = step(band, i, rate);
+        most = most.max(count);
+        for (steps, made) in out.iter_mut().zip(made) {
+            steps[i] = made;
+        }
+    }
+    (out, most)
+}
+
+// The same at the one step.
+fn step(band: &EqBand, i: usize, rate: f64) -> ([Coefs; SECTIONS], usize) {
     let range = band
         .dynamic
         .map_or(0.0, |d| d.range_db.clamp(-EQ_GAIN, EQ_GAIN));
-    std::array::from_fn(|i| {
-        let gain = (band.gain_db + range * i as f32 / (STEPS - 1) as f32).clamp(-EQ_GAIN, EQ_GAIN);
-        let gain = match gain.abs() < 1e-3 {
-            true => 1e-3,
-            false => gain,
-        };
-        sections(
-            &EqBand {
-                on: true,
-                gain_db: gain,
-                ..*band
-            },
-            rate,
-        )
-        .0[0]
-    })
+    let gain = band.gain_db + range * i as f32 / (STEPS - 1) as f32;
+    let gain = match gain.abs() < 1e-3 {
+        true => 1e-3,
+        false => gain,
+    };
+    sections(&moved_to(band, gain), rate)
 }
 
-#[derive(Debug, Clone, Copy)]
+// Whether a band that moves takes so long to make at all its steps that it
+// is made one at a time as the sound goes on: up to half a millisecond, and
+// every band of an equaliser may be changed at once.
+fn is_slow(band: &EqBand) -> bool {
+    band.flatness().is_some() || band.steepness().is_some() || band.curve() != EqCurve::Clean
+}
+
+// A slow band being made: which, how far it has got, and one asked for since
+// that is made after it.
+#[derive(Debug, Clone)]
+struct Making {
+    band: Option<EqBand>,
+    next: Option<EqBand>,
+    at: usize,
+    many: usize,
+    made: Box<Steps>,
+}
+
+impl Making {
+    fn new() -> Self {
+        Self {
+            band: None,
+            next: None,
+            at: 0,
+            many: 0,
+            made: wires(),
+        }
+    }
+
+    // Nothing to be made, and nothing let go of or taken: it is the audio
+    // thread that asks.
+    fn stop(&mut self) {
+        (self.band, self.next) = (None, None);
+        (self.at, self.many) = (0, 0);
+    }
+}
+
+#[derive(Debug, Clone)]
 struct Lane {
     // The band as it was last asked for; the band its sections are
     // or were last eased to; and one waiting for those to be eased
@@ -2809,11 +3213,14 @@ struct Lane {
     short: [f64; MENDS],
     // Whether that has yet to be worked out for the band as asked.
     stale: bool,
+    // Whether there is a band to go on making (`Making`).
+    busy: bool,
     swing: Swing,
+    making: Making,
 }
 
 impl Lane {
-    const fn new() -> Self {
+    fn new() -> Self {
         Self {
             asked: EqBand {
                 on: false,
@@ -2857,7 +3264,9 @@ impl Lane {
             part: [0.0; 3],
             short: [0.0; MENDS],
             stale: false,
+            busy: false,
             swing: Swing::new(),
+            making: Making::new(),
         }
     }
 
@@ -2893,43 +3302,108 @@ impl Lane {
     // So a band turned on or off, or changed in kind or slope, glides.
     fn aim(&mut self, band: &EqBand, rate: f64, over: u32) {
         let moving = band.on && swings(band);
-        let (mut made, mut count) = sections(band, rate);
+        if moving && is_slow(band) {
+            // It goes on as it is until this is made, and by its new
+            // threshold and times at once.
+            self.swing.tune(band, rate);
+            match self.making.band {
+                Some(_) => self.making.next = Some(*band),
+                None => self.making.band = Some(*band),
+            }
+            self.busy = true;
+            return;
+        }
+        if self.busy {
+            self.busy = false;
+            self.making.stop();
+        }
         if moving || (self.swing.on && band.on) {
+            return self.aim_steps(band, &steps(band, rate), rate, over);
+        }
+        let (made, count) = sections(band, rate);
+        self.rest(false, over);
+        self.aim_at(&made, count, over);
+    }
+
+    // Makes the next step of a band that is made one at a time, and once
+    // that is the last starts easing to it.
+    fn make(&mut self, rate: f64, over: u32) {
+        let making = &mut self.making;
+        let Some(band) = making.band else {
+            self.busy = false;
+            return;
+        };
+        let (made, count) = step(&band, making.at, rate);
+        making.many = making.many.max(count);
+        for (steps, made) in making.made.iter_mut().zip(made) {
+            steps[making.at] = made;
+        }
+        making.at += 1;
+        if making.at < STEPS {
+            return;
+        }
+        let ready = (*making.made, making.many);
+        making.band = making.next.take();
+        (making.at, making.many) = (0, 0);
+        self.busy = making.band.is_some();
+        self.aim_steps(&band, &ready, rate, over);
+    }
+
+    // The same to a band at every step of its range.
+    fn aim_steps(&mut self, band: &EqBand, steps: &(Steps, usize), rate: f64, over: u32) {
+        let moving = swings(band);
+        let (made, count) = {
             // A dynamic band is there even where it is set to no
             // gain, and one that has just stopped being dynamic
             // glides to the band it is set as.
-            let made_at = steps(band, rate);
+            let (made_at, many) = (&steps.0, steps.1);
             let was = self.live > 0 && self.swing.on;
-            for (i, step) in made_at.iter().enumerate() {
-                self.swing.to[i] = *step;
-                if !was {
-                    let from = match self.live > 0 {
+            let wire = |c: Coefs| [c[0], c[1], 1.0, 0.0, 0.0];
+            for (k, steps) in made_at.iter().enumerate().take(many.max(self.live)) {
+                let there = k < self.live;
+                for (i, step) in steps.iter().enumerate() {
+                    // One more filter than it was comes in as a wire tuned
+                    // as it will be, and one it has no more use for goes
+                    // as one tuned as it was.
+                    let stands = self.sections[k].now;
+                    self.swing.to[k][i] = match k < many {
+                        true => *step,
+                        false => wire(stands),
+                    };
+                    let from = match (self.live > 0, there) {
+                        (true, true) if was => continue,
                         // A band that was not dynamic starts every
                         // step from where it stands.
-                        true => self.sections[0].now,
-                        false => *step,
+                        (true, true) => stands,
+                        (true, false) => wire(*step),
+                        (false, _) => *step,
                     };
-                    (self.swing.now[i], self.swing.mid[i]) = (from, from);
+                    (self.swing.now[k][i], self.swing.mid[k][i]) = (from, from);
                 }
             }
-            (made[0], count) = (made_at[0], 1);
             if !was {
                 self.swing.forget();
                 self.swing.top = Top::new();
             }
             self.swing.on = true;
-        }
-        self.swing.stay = moving;
-        self.swing.top.owed = 0;
-        if moving {
+            (made_at.map(|steps| steps[0]), many)
+        };
+        self.rest(moving, over);
+        if moving && !is_slow(band) {
             self.swing.tune(band, rate);
-            self.swing.top.owed = TOPS;
-        } else if self.swing.on {
-            // On its way to standing still, where nothing more is wanted.
+        }
+        self.aim_at(&made, count, over);
+    }
+
+    // What puts its top right as it moves is to be made anew, or, on its way
+    // to standing still, is wanted no more.
+    fn rest(&mut self, moving: bool, over: u32) {
+        self.swing.stay = moving;
+        self.swing.top.owed = if moving { TOPS } else { 0 };
+        if !moving && self.swing.on {
             self.swing.top.to = [THROUGH; TOPS];
             self.swing.top.left = over.max(1);
         }
-        self.aim_at(&made, count, over);
     }
 
     fn aim_at(&mut self, made: &[Coefs; SECTIONS], count: usize, over: u32) {
@@ -2985,13 +3459,17 @@ impl Lane {
             section.sum();
         }
         if self.swing.on {
-            for i in 0..STEPS {
-                for k in 0..5 {
-                    self.swing.mid[i][k] += by * (self.swing.to[i][k] - self.swing.mid[i][k]);
-                    self.swing.now[i][k] += by * (self.swing.mid[i][k] - self.swing.now[i][k]);
+            let Swing { now, mid, to, .. } = &mut self.swing;
+            let all = now.iter_mut().zip(mid.iter_mut()).zip(to.iter());
+            for ((now, mid), to) in all.take(self.live) {
+                for i in 0..STEPS {
+                    for k in 0..5 {
+                        mid[i][k] += by * (to[i][k] - mid[i][k]);
+                        now[i][k] += by * (mid[i][k] - now[i][k]);
+                    }
                 }
                 if done {
-                    (self.swing.now[i], self.swing.mid[i]) = (self.swing.to[i], self.swing.to[i]);
+                    (*now, *mid) = (*to, *to);
                 }
             }
             if done && !self.swing.stay {
@@ -3028,8 +3506,7 @@ impl Lane {
     #[inline]
     fn listen(&mut self, heard: (f64, f64), whole: f64) {
         self.swing.listen(self.place, heard, whole);
-        self.sections[0].now = self.swing.at();
-        self.sections[0].sum();
+        self.swing.at(&mut self.sections[..self.live]);
         if self.swing.top.on {
             self.swing.top.aim(self.swing.depth);
         }
@@ -3103,6 +3580,10 @@ pub struct Eq {
     // where it moves to, and whose turn it is.
     owing: bool,
     turn: u32,
+    // How often a slow band has a step more made, in samples, and which
+    // was the last to.
+    every: u32,
+    maker: usize,
     // How loud the whole sound and the whole key are, as power,
     // smoothed: what a relative band's level is taken against.
     whole: [Whole; 2],
@@ -3122,6 +3603,8 @@ pub struct Eq {
     // Listening not to the sound round the band but to what the band
     // adds or takes away: asked for, and how far in it is.
     change: bool,
+    // Or to what the band goes by, where it follows the level.
+    ear: bool,
     changing: f64,
 }
 
@@ -3193,6 +3676,8 @@ impl Eq {
             since: MEND_EVERY,
             owing: false,
             turn: 0,
+            every: ((rate / 3000.0) as u32).max(1),
+            maker: 0,
             whole: [Whole::new(rate); 2],
             // Two in a row, of half of 50 ms each.
             slow: 1.0 - (-1.0 / (0.025 * rate)).exp(),
@@ -3204,6 +3689,7 @@ impl Eq {
             part: Place::Stereo,
             hearing: 0.0,
             change: false,
+            ear: false,
             changing: 0.0,
             at: UNDER_TOP.map(|share| 2.0 * PI * share * TOP_HZ.min(0.45 * rate) / rate),
         }
@@ -3312,10 +3798,24 @@ impl Eq {
     /// so, and this is the sound round it, as `hear` gives.
     pub fn hear_how(&mut self, index: Option<usize>, change: bool) {
         self.change = change && self.linear.is_none();
+        self.hear_at(index, false);
+    }
+
+    /// Listens to what band `index` goes by, where it follows the level: the
+    /// sound, or the key for one that is `keyed`, as it came in, at the
+    /// pitch, the width and on the part it listens to. For one that goes by
+    /// nothing it is the sound round it, as `hear` gives.
+    pub fn hear_ear(&mut self, index: Option<usize>) {
+        self.change = false;
+        self.hear_at(index, true);
+    }
+
+    fn hear_at(&mut self, index: Option<usize>, ear: bool) {
         let index = index.filter(|i| *i < MOST_EQ_BANDS);
-        if index == self.heard {
+        if (index, ear) == (self.heard, self.ear) {
             return;
         }
+        self.ear = ear;
         if self.heard.is_none() && self.hearing == 0.0 {
             self.window.iter_mut().for_each(Svf::reset);
         }
@@ -3333,21 +3833,32 @@ impl Eq {
         let Some(band) = self.heard.map(|i| self.lanes[i].asked) else {
             return;
         };
-        let q = (band.narrow() as f32).clamp(WINDOW_Q.0, WINDOW_Q.1);
+        let ear = band.dynamic.filter(|_| self.ear);
+        let own = ear.and_then(|set| set.listen_hz.and(set.listen_q));
+        let narrow = own.unwrap_or(band.narrow() as f32);
+        let q = narrow.clamp(WINDOW_Q.0, WINDOW_Q.1);
+        let elsewhere = ear.and_then(|set| set.listen_hz);
         let (passes, q) = match band.shape {
+            _ if elsewhere.is_some() => (Passes::Round(1.0 / q as f64), q),
             Shape::LowShelf | Shape::LowCut => (Passes::Under, EQ_Q_FLAT),
             Shape::HighShelf | Shape::HighCut => (Passes::Over, EQ_Q_FLAT),
+            // One of these hears what is over its pitch.
+            Shape::Tilt if ear.is_some() => (Passes::Over, EQ_Q_FLAT),
             // The band output of the filter is one over this at its
             // pitch, so it is scaled back to nothing gained.
             _ => (Passes::Round(1.0 / q as f64), q),
         };
-        (self.passes, self.part) = (passes, band.place);
-        self.window.iter_mut().for_each(|w| w.set(band.hz, q));
+        let place = ear.and_then(|set| set.listen_place);
+        (self.passes, self.part) = (passes, place.unwrap_or(band.place));
+        let hz = elsewhere.unwrap_or(band.hz);
+        self.window.iter_mut().for_each(|w| w.set(hz, q));
     }
 
-    // The sound through the window, by as much as it is in.
+    // The sound through the window, by as much as it is in: what has been
+    // made of it by then, or what a band goes by, `came` being the sound and
+    // the key as they came in.
     #[inline]
-    fn windowed(&mut self, l: f64, r: f64) -> (f64, f64) {
+    fn windowed(&mut self, l: f64, r: f64, came: [(f64, f64); 2]) -> (f64, f64) {
         // Listening to what a band changes, there is no window.
         let want = match self.heard.is_some() && !self.change {
             true => 1.0,
@@ -3358,12 +3869,15 @@ impl Eq {
             self.hearing = 0.0;
             return (l, r);
         }
+        let goes_by = self.heard.filter(|_| self.ear);
+        let goes_by = goes_by.and_then(|i| self.lanes[i].asked.dynamic);
+        let (x, y) = goes_by.map_or((l, r), |set| came[set.keyed as usize]);
         let (a, b) = match self.part {
-            Place::Stereo => (l, r),
-            Place::Left => (l, 0.0),
-            Place::Right => (0.0, r),
-            Place::Mid => (0.5 * (l + r), 0.5 * (l + r)),
-            Place::Side => (0.5 * (l - r), 0.5 * (l - r)),
+            Place::Stereo => (x, y),
+            Place::Left => (x, 0.0),
+            Place::Right => (0.0, y),
+            Place::Mid => (0.5 * (x + y), 0.5 * (x + y)),
+            Place::Side => (0.5 * (x - y), 0.5 * (x - y)),
         };
         let passes = self.passes;
         let mut through = |side: usize, x: f64| {
@@ -3458,6 +3972,20 @@ impl Eq {
         }
     }
 
+    // Makes one more step of a band that is slow to make: each of those there
+    // are in turn, so that one that is always being moved keeps none waiting.
+    fn make_one(&mut self) {
+        let lanes = &mut self.lanes[..self.top];
+        let next = (1..=lanes.len())
+            .map(|k| (self.maker + k) % lanes.len())
+            .find(|k| lanes[*k].busy);
+        if let Some(next) = next {
+            lanes[next].make(self.rate, self.over);
+            self.maker = next;
+            self.owing = true;
+        }
+    }
+
     // Makes one more of what puts right the tops of bands that follow the
     // level, for the first that is owed one.
     fn mend_moved(&mut self) {
@@ -3518,9 +4046,14 @@ impl Eq {
             .iter_mut()
             .chain(self.mends.iter_mut())
         {
-            while lane.left > 0 {
-                lane.left = 1;
-                lane.ease(self.rate, 1.0, 1);
+            while lane.left > 0 || lane.busy {
+                if lane.busy {
+                    lane.make(self.rate, 1);
+                }
+                if lane.left > 0 {
+                    lane.left = 1;
+                    lane.ease(self.rate, 1.0, 1);
+                }
             }
             while lane.swing.top.owed > 0 {
                 let band = lane.running;
@@ -3603,6 +4136,11 @@ impl Eq {
         if alone.is_none() && self.changing < 1e-5 {
             self.changing = 0.0;
         }
+        if self.turn.is_multiple_of(self.every)
+            && self.lanes[..self.top].iter().any(|lane| lane.busy)
+        {
+            self.make_one();
+        }
         let (changed, less) = (self.heard.filter(|i| *i >= self.top), self.changing);
         if less > 0.0 && changed.is_some() {
             // A band past the last one in use changes nothing.
@@ -3646,7 +4184,7 @@ impl Eq {
             (l, r) = analog.next(l, r);
         }
         if self.heard.is_some() || self.hearing > 0.0 {
-            (l, r) = self.windowed(l, r);
+            (l, r) = self.windowed(l, r, [given, key]);
         }
         (l as f32, r as f32)
     }
@@ -4199,12 +4737,16 @@ mod tests {
                 relative: true,
                 keyed: true,
                 listen_hz: None,
+                listen_q: None,
+                listen_place: None,
+                share: 1.0,
                 ahead_ms: 10.0,
                 linear: true,
                 stands: false,
                 spread: 0.0,
                 lean: false,
                 finds: false,
+                sudden: 0.0,
             })
         );
         // Off, it is a band that is not there, whatever else it says.
@@ -4374,6 +4916,61 @@ mod tests {
         assert!(l < -100.0 && r < -100.0, "{l} {r}");
         let (l, r) = hear(Place::Side, (1.0, 0.0));
         assert!((l + 6.02).abs() < 0.1 && (r + 6.02).abs() < 0.1, "{l} {r}");
+    }
+
+    #[test]
+    fn listening_to_what_a_band_goes_by_is_what_moves_it() {
+        // A band on the middle at 3 kHz that goes by the sides of the key at
+        // 200 Hz: of the sound there is nothing, of the key what is there.
+        let set = EqDynamic {
+            keyed: true,
+            listen_hz: Some(200.0),
+            listen_q: Some(2.0),
+            listen_place: Some(Place::Side),
+            ..EqDynamic::default()
+        };
+        let of = EqBand {
+            place: Place::Mid,
+            dynamic: Some(set),
+            ..band(Shape::Bell, 3000.0, 0.0, 1.0, 12)
+        };
+        for linear in [false, true] {
+            let comes = |sound: (f32, f64), key: (f32, f64)| {
+                let mut eq = match linear {
+                    true => Eq::linear(48_000.0, 40),
+                    false => Eq::new(48_000.0),
+                };
+                eq.set(0, &of);
+                eq.settle();
+                eq.hear_ear(Some(0));
+                let of = |hz: f64| tone(48_000.0, hz, 0.5, 48_000);
+                let (a, b) = (of(sound.1), of(key.1));
+                let out: Vec<f32> = (a.iter().zip(&b))
+                    .map(|(x, k)| eq.next_keyed(*x, sound.0 * x, *k, key.0 * k).0)
+                    .collect();
+                20.0 * (level_at(&out[24_000..], 48_000.0, key.1) / 0.5).log10()
+            };
+            // The sides of the key at 200 Hz, as loud as they are.
+            let there = comes((1.0, 3000.0), (-1.0, 200.0));
+            assert!(there.abs() < 0.1, "{linear}: {there}");
+            // Its middle, and another pitch of it, and the sound itself.
+            assert!(comes((1.0, 3000.0), (1.0, 200.0)) < -80.0);
+            assert!(comes((1.0, 3000.0), (-1.0, 2000.0)) < -15.0);
+            assert!(comes((-1.0, 200.0), (-1.0, 900.0)) < -10.0);
+        }
+        // One that goes by nothing is heard as it is without.
+        let mut one = Eq::new(48_000.0);
+        let still = EqBand {
+            dynamic: None,
+            ..of
+        };
+        one.set(0, &still);
+        let mut two = one.clone();
+        one.hear(Some(0));
+        two.hear_ear(Some(0));
+        for x in tone(48_000.0, 700.0, 0.5, 4800) {
+            assert_eq!(one.next(x, x), two.next(x, x));
+        }
     }
 
     #[test]
@@ -4750,6 +5347,10 @@ mod tests {
             at(Shape::LowCut, EQ_CONSOLE),
             flat(300.0, -9.0, 1.1, 36),
             flat(300.0, 9.0, 1.1, 21),
+            at(Shape::Notch, 12).flat_at(Some(18)),
+            at(Shape::Notch, 12).flat_at(Some(48)),
+            at(Shape::BandPass, 12).flat_at(Some(12)),
+            at(Shape::BandPass, 12).flat_at(Some(30)),
         ];
         for slope in [
             6,
@@ -5294,6 +5895,130 @@ mod tests {
     }
 
     #[test]
+    fn a_notch_and_a_band_pass_can_have_steep_sides() {
+        let one = |shape, q, slope| band(shape, 1000.0, 0.0, q, 12).flat_at(Some(slope));
+        for q in [0.5f32, 1.0, 4.0] {
+            // The two pitches one with no slope is 3 dB down at, and an
+            // octave outside the upper.
+            let half = 0.5 / q as f64;
+            let edge = 1000.0 * (half + (1.0 + half * half).sqrt());
+            for slope in [12u32, 18, 24, 36, 48] {
+                let (notch, pass) = (one(Shape::Notch, q, slope), one(Shape::BandPass, q, slope));
+                for hz in [edge, 1e6 / edge] {
+                    for b in [&notch, &pass] {
+                        assert!((analog_db(b, hz) + 3.01).abs() < 0.01, "{b:?} at {hz}");
+                    }
+                }
+                // Where it is `v` of its half widths off. Far off a band pass
+                // falls by its slope each time that doubles, and near its
+                // pitch a notch rises by it.
+                let at = |v: f64| {
+                    let half = 0.5 * v / q as f64;
+                    1000.0 * (half + (1.0 + half * half).sqrt())
+                };
+                let want = slope as f64 / 6.0 * 20.0 * 2f64.log10();
+                for each in [
+                    analog_db(&pass, at(8.0)) - analog_db(&pass, at(16.0)),
+                    analog_db(&notch, at(0.125)) - analog_db(&notch, at(0.0625)),
+                ] {
+                    assert!((each - want).abs() < 0.01, "{slope}: {each}");
+                }
+                assert!(analog_db(&pass, 1000.0).abs() < 1e-9);
+                assert!(analog_db(&notch, 1000.0) < -200.0);
+            }
+        }
+        // Held to what there is, to the nearest six, and nothing to others.
+        for (shape, asked, want) in [
+            (Shape::Notch, 6, EQ_FLAT + 12),
+            (Shape::Notch, 20, EQ_FLAT + 18),
+            (Shape::BandPass, 21, EQ_FLAT + 24),
+            (Shape::BandPass, 96, EQ_FLAT + 48),
+            (Shape::AllPass, 24, 12),
+            (Shape::HighShelf, 24, 12),
+        ] {
+            let b = one(shape, 1.0, asked);
+            assert_eq!(b.slope, want, "{shape:?} {asked}");
+            assert_eq!(b.held(48_000.0).slope, want, "{shape:?} {asked}");
+        }
+        let plain = band(Shape::Notch, 900.0, 0.0, 2.0, 12);
+        assert_eq!(plain.flat_at(None), plain);
+        // From a plugin's settings, as every other slope is.
+        let mut settings = [0.0; 17];
+        (settings[0], settings[1], settings[2], settings[5]) = (1.0, 5.0, 500.0, 18.0);
+        let read = EqBand::read(|k| settings[k], 0, 0.0);
+        assert_eq!(read.slope, 12);
+        assert_eq!(read.flat_at(Some(eq_slope(18.0))).slope, EQ_FLAT + 24);
+    }
+
+    // The worst there is anywhere down to 40 dB under, by where the band is:
+    // up to 1, 5, 10 and 16 kHz. A band pass is out only deep on its slope; a
+    // notch only where a wide one's upper side is past what the rate can hold.
+    #[test]
+    fn steep_sides_keep_near_their_analog_self() {
+        let edges = [1000.0f32, 5000.0, 10_000.0, 16_000.0];
+        for (rate, notch, pass) in [
+            (
+                44_100.0f32,
+                [0.01f64, 0.08, 1.6, 8.5],
+                [1.0f64, 2.6, 2.6, 3.8],
+            ),
+            (48_000.0, [0.01, 0.05, 1.6, 6.0], [0.6, 1.6, 1.3, 1.3]),
+            (96_000.0, [0.01, 0.01, 0.02, 0.35], [0.03, 0.06, 0.1, 0.3]),
+        ] {
+            for (shape, most) in [(Shape::Notch, notch), (Shape::BandPass, pass)] {
+                let mut worst = [(0.0f64, 0.0f32, 0.0f32, 0u32); 4];
+                for hz in [
+                    20.0f32, 30.0, 100.0, 300.0, 1000.0, 3000.0, 5000.0, 7000.0, 10_000.0,
+                    13_000.0, 16_000.0,
+                ] {
+                    let at = edges.iter().position(|e| hz <= *e).unwrap_or(3);
+                    for q in [0.3f32, EQ_Q_FLAT, 2.0, 10.0] {
+                        for slope in [12, 18, 24, 48] {
+                            let b = band(shape, hz, 0.0, q, 12).flat_at(Some(slope));
+                            let off = strays(&b, rate);
+                            if off > worst[at].0 {
+                                worst[at] = (off, hz, q, slope);
+                            }
+                        }
+                    }
+                }
+                println!("EQ {rate} steep {shape:?} {worst:.2?}");
+                for (got, most) in worst.iter().zip(most) {
+                    assert!(got.0 < most, "{shape:?} at {rate}: {got:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_bands_gain_can_be_scaled_at_once() {
+        let of = |gain: f32, range: Option<f32>| EqBand {
+            dynamic: range.map(|range_db| EqDynamic {
+                range_db,
+                ..EqDynamic::default()
+            }),
+            ..band(Shape::Bell, 1000.0, gain, 1.0, 12)
+        };
+        for (by, gain, range, want) in [
+            (1.0f32, 6.0f32, Some(-9.0f32), (6.0f32, Some(-9.0f32))),
+            (0.5, 6.0, Some(-9.0), (3.0, Some(-4.5))),
+            (0.0, 6.0, None, (0.0, None)),
+            (-1.0, 6.0, Some(-9.0), (-6.0, Some(9.0))),
+            (2.0, 20.0, None, (30.0, None)),
+        ] {
+            assert_eq!(of(gain, range).scaled(by), of(want.0, want.1), "{by}");
+        }
+        // What has no gain is as it was, and the width goes by what it
+        // comes to.
+        let cut = band(Shape::LowCut, 80.0, 0.0, 1.0, 24);
+        assert_eq!(cut.scaled(0.5), cut);
+        assert_eq!(
+            of(12.0, None).scaled(0.5).narrowing(true),
+            of(6.0, None).narrowing(true)
+        );
+    }
+
+    #[test]
     fn a_bell_can_narrow_with_its_gain() {
         // The figures are the page's as well (`eqNarrowed` in
         // kit/ui/test.js).
@@ -5319,7 +6044,7 @@ mod tests {
             assert_eq!(EqBand { q: 1.0, ..got }, set);
             assert_eq!(set.narrowing(false), set);
         }
-        // A flat one does not follow, whatever it was set to.
+        // A flat one by as much.
         let flat = EqBand {
             dynamic: Some(EqDynamic {
                 range_db: -30.0,
@@ -5327,7 +6052,7 @@ mod tests {
             }),
             ..band(Shape::Bell, 1000.0, 6.0, 1.0, 12)
         };
-        assert_eq!(flat.flat(true).narrowing(true).q, 1.0);
+        assert_eq!(flat.flat(true).narrowing(true).q, flat.narrowing(true).q);
         // Nothing to another shape, and no further than a width can go.
         let shelf = band(Shape::HighShelf, 1000.0, 12.0, 0.71, 12);
         assert_eq!(shelf.narrowing(true), shelf);
@@ -5418,7 +6143,7 @@ mod tests {
     }
 
     #[test]
-    fn a_steep_shelf_cut_undoes_the_lift_and_does_not_follow_the_level() {
+    fn a_steep_shelf_cut_undoes_the_lift_and_follows_the_level() {
         for shape in [Shape::HighShelf, Shape::LowShelf, Shape::Tilt] {
             for hz in [30.0f32, 700.0, 6000.0, 17_000.0] {
                 let (up, down) = (steep(shape, hz, 9.0, 30), steep(shape, hz, -9.0, 30));
@@ -5428,13 +6153,12 @@ mod tests {
                 }
             }
         }
-        // As set, however loud, and still a filter thrown about.
+        // It follows, and is still a filter thrown about as it does.
         let mut eq = Eq::new(48_000.0);
         let follows = EqBand {
             dynamic: Some(EqDynamic::default()),
             ..steep(Shape::HighShelf, 1000.0, 5.0, 24)
         };
-        assert!(!follows.stands());
         eq.set(0, &follows);
         let most = (0..96_000).fold(0.0f32, |most, i| {
             if i > 48_000 && i % 480 == 0 {
@@ -5446,13 +6170,17 @@ mod tests {
                     Shape::LowShelf,
                 ][k];
                 let hz = [20.0, 300.0, 19_000.0, 45.0][k];
+                let gain = [9.0, -20.0, 3.0, 15.0][k];
                 eq.set(
                     0,
-                    &steep(shape, hz, [9.0, -20.0, 3.0, 15.0][k], [18, 96, 24, 48][k]),
+                    &EqBand {
+                        dynamic: follows.dynamic,
+                        ..steep(shape, hz, gain, [18, 96, 24, 48][k])
+                    },
                 );
             }
-            if i < 48_000 {
-                assert_eq!(eq.moved_db(0), 0.0);
+            if i == 48_000 {
+                assert!(eq.moved_db(0) < -3.0, "{}", eq.moved_db(0));
             }
             let x = (i as f32 * 0.37).sin() * 0.5;
             most.max(eq.next(x, -x).0.abs())
@@ -6151,7 +6879,7 @@ mod tests {
     }
 
     #[test]
-    fn a_flat_bell_cut_undoes_the_lift_and_does_not_follow_the_level() {
+    fn a_flat_bell_cut_undoes_the_lift_and_follows_the_level() {
         for hz in [30.0f32, 700.0, 6000.0, 17_000.0] {
             let (up, down) = (flat(hz, 9.0, 0.9, 30), flat(hz, -9.0, 0.9, 30));
             for at in [30.0f32, 500.0, 5000.0, 16_000.0] {
@@ -6159,13 +6887,12 @@ mod tests {
                 assert!(both.abs() < 1e-3, "{hz}: {both} dB at {at}");
             }
         }
-        // As set, however loud, and still a filter thrown about.
+        // It follows, and is still a filter thrown about as it does.
         let mut eq = Eq::new(48_000.0);
         let follows = EqBand {
             dynamic: Some(EqDynamic::default()),
             ..flat(1000.0, 5.0, 0.71, 24)
         };
-        assert!(!follows.stands());
         eq.set(0, &follows);
         let most = (0..96_000).fold(0.0f32, |most, i| {
             if i > 48_000 && i % 480 == 0 {
@@ -6173,10 +6900,16 @@ mod tests {
                 let slope = [12, 48, 18, 36][k];
                 let hz = [20.0, 300.0, 19_000.0, 45.0][k];
                 let q = [0.1, 40.0, 2.0, 0.7][k];
-                eq.set(0, &flat(hz, [9.0, -20.0, 3.0, 15.0][k], q, slope));
+                eq.set(
+                    0,
+                    &EqBand {
+                        dynamic: follows.dynamic,
+                        ..flat(hz, [9.0, -20.0, 3.0, 15.0][k], q, slope)
+                    },
+                );
             }
-            if i < 48_000 {
-                assert_eq!(eq.moved_db(0), 0.0);
+            if i == 48_000 {
+                assert!(eq.moved_db(0) < -3.0, "{}", eq.moved_db(0));
             }
             let x = (i as f32 * 0.37).sin() * 0.5;
             most.max(eq.next(x, -x).0.abs())
@@ -6185,7 +6918,7 @@ mod tests {
     }
 
     #[test]
-    fn a_straight_tilt_stays_as_set_and_is_a_filter_thrown_about() {
+    fn a_straight_tilt_follows_the_level_and_is_a_filter_thrown_about() {
         let mut eq = Eq::new(48_000.0);
         let follows = EqBand {
             dynamic: Some(EqDynamic::default()),
@@ -6204,8 +6937,8 @@ mod tests {
                     },
                 );
             }
-            if i < 48_000 {
-                assert_eq!(eq.moved_db(0), 0.0);
+            if i == 48_000 {
+                assert!(eq.moved_db(0) < -3.0, "{}", eq.moved_db(0));
             }
             let x = (i as f32 * 0.37).sin() * 0.5;
             most.max(eq.next(x, -x).0.abs())
@@ -6735,6 +7468,87 @@ mod tests {
     }
 
     #[test]
+    fn a_band_listens_as_narrowly_as_it_is_told_wherever_it_is() {
+        // A wide band at 3 kHz that listens at 200 Hz: how far a tone two
+        // thirds of an octave off is down by is how narrow it listens, and
+        // not how narrow it is.
+        let set = EqDynamic {
+            threshold_db: -40.0,
+            range_db: -20.0,
+            reach_db: 40.0,
+            listen_hz: Some(200.0),
+            ..EqDynamic::default()
+        };
+        for linear in [false, true] {
+            let heard = |listen_q: Option<f32>, q: f32, hz: f64| {
+                let mut eq = match linear {
+                    true => Eq::linear_dynamic(48_000.0, 85, 1),
+                    false => Eq::new(48_000.0),
+                };
+                eq.set(0, &follower(3000.0, q, EqDynamic { listen_q, ..set }));
+                eq.settle();
+                settled(&mut eq, 48_000.0, hz, -12.0);
+                eq.heard_db(0).expect("it hears a tone")
+            };
+            let mut last = 0.0;
+            for q in [0.7, 2.0, 8.0] {
+                let (at, off) = (heard(Some(q), 0.5, 200.0), heard(Some(q), 0.5, 320.0));
+                assert!((at + 12.0).abs() < 0.3, "{linear} {q}: {at}");
+                assert!(off - at < last - 1.0, "{linear} {q}: {off}");
+                last = off - at;
+                let of_a_narrow_one = heard(Some(q), 20.0, 320.0);
+                assert!((of_a_narrow_one - off).abs() < 0.01, "{linear} {q}");
+            }
+            // Told only where, it is as narrow as the band.
+            let own = heard(None, 2.0, 320.0) - heard(Some(2.0), 0.5, 320.0);
+            assert!(own.abs() < 0.01, "{linear}: {own}");
+        }
+    }
+
+    #[test]
+    fn a_band_can_listen_to_another_part_than_it_works_on() {
+        // A tone in the sides alone moves a band on the middle that listens
+        // to them, and one on the left moves a band on the right.
+        let set = EqDynamic {
+            threshold_db: -40.0,
+            range_db: -12.0,
+            ..EqDynamic::default()
+        };
+        for linear in [false, true] {
+            for (sound, works, listens, moves) in [
+                ((1.0f32, -1.0f32), Place::Mid, None, false),
+                ((1.0, -1.0), Place::Mid, Some(Place::Side), true),
+                ((1.0, -1.0), Place::Side, Some(Place::Mid), false),
+                ((1.0, 0.0), Place::Right, None, false),
+                ((1.0, 0.0), Place::Right, Some(Place::Left), true),
+                ((1.0, 0.0), Place::Right, Some(Place::Stereo), true),
+                ((1.0, 0.0), Place::Stereo, Some(Place::Right), false),
+            ] {
+                let mut eq = match linear {
+                    true => Eq::linear_dynamic(48_000.0, 85, 1),
+                    false => Eq::new(48_000.0),
+                };
+                let to = EqDynamic {
+                    listen_place: listens,
+                    ..set
+                };
+                let of = follower(1000.0, 2.0, to);
+                eq.set(0, &EqBand { place: works, ..of });
+                eq.settle();
+                for x in tone(48_000.0, 1000.0, 0.5, 48_000) {
+                    eq.next(sound.0 * x, sound.1 * x);
+                }
+                let moved = eq.moved_db(0);
+                let by = if moves { -12.0 } else { 0.0 };
+                assert!(
+                    (moved - by).abs() < 0.2,
+                    "{linear} {works:?} by {listens:?}: {moved}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_dynamic_band_moves_as_fast_as_it_is_told() {
         // A loud tone starts: the gain is 63% of the way in about
         // the attack. It stops: the gain is 63% of the way back in
@@ -6847,6 +7661,35 @@ mod tests {
         assert!(moved(false, 0.0) < -3.0 && moved(false, -30.0) > -0.2);
     }
 
+    #[test]
+    fn a_band_goes_by_as_much_of_the_whole_sound_as_it_is_told() {
+        // The same take 20 dB down is heard as so much less of 20 dB as the
+        // band goes by the whole of it.
+        for share in [0.0f32, 0.25, 0.5, 1.0] {
+            let heard = |down: f64| {
+                let mut eq = Eq::new(48_000.0);
+                let set = EqDynamic {
+                    relative: true,
+                    share,
+                    ..EqDynamic::default()
+                };
+                eq.set(0, &follower(6000.0, 2.0, set));
+                eq.settle();
+                let size = 10f64.powf(down / 20.0);
+                for i in 0..48_000 {
+                    let t = i as f64 / 48_000.0;
+                    let low = 0.5 * (TAU * 300.0 * t).sin();
+                    let x = (size * (low + 0.1 * (TAU * 6000.0 * t).sin())) as f32;
+                    eq.next(x, x);
+                }
+                eq.heard_db(0).expect("it hears a tone")
+            };
+            let less = heard(0.0) - heard(-20.0);
+            let want = 20.0 * (1.0 - share);
+            assert!((less - want).abs() < 0.1, "{share}: {less}, not {want}");
+        }
+    }
+
     // A tone that is 20 dB louder a tenth of the time, `secs` of it, and
     // how far the first band's gain moved at the most and as is usual over
     // the last four seconds.
@@ -6865,6 +7708,96 @@ mod tests {
         }
         by.sort_by(f64::total_cmp);
         (by[0], by[by.len() / 2])
+    }
+
+    #[test]
+    fn a_band_that_goes_by_hits_moves_for_each_and_not_for_what_goes_on() {
+        // Under it all a held note, as loud as the threshold is 18 dB under;
+        // over that, from the first second, a hit twice a second as loud
+        // again and more.
+        let mut noise = 7u64;
+        let mut hiss = || {
+            noise = noise
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
+            (noise >> 33) as f64 / (1u64 << 30) as f64 - 1.0
+        };
+        for (name, hz) in [("low", 60.0), ("mid", 800.0), ("top", 8000.0)] {
+            for held in ["note", "noise"] {
+                let made = |sudden: f32| {
+                    let mut eq = Eq::new(48_000.0);
+                    let set = EqDynamic {
+                        threshold_db: -30.0,
+                        range_db: 9.0,
+                        reach_db: 12.0,
+                        attack_ms: 1.0,
+                        release_ms: 60.0,
+                        sudden,
+                        ..EqDynamic::default()
+                    };
+                    let bell = band(Shape::Bell, hz as f32, 0.0, 1.0, 12);
+                    eq.set(
+                        0,
+                        &EqBand {
+                            dynamic: Some(set),
+                            ..bell
+                        },
+                    );
+                    eq.settle();
+                    eq
+                };
+                let (mut loud, mut hits) = (made(0.0), made(1.0));
+                // The most and the least it is moved: before there is a hit,
+                // on each, and between them.
+                let (mut before, mut least, mut between) = (0.0f32, 99.0f32, 0.0f32);
+                let (mut most, mut still) = (0.0f32, 99.0f32);
+                for i in 0..4 * 48_000 {
+                    let t = i as f64 / 48_000.0;
+                    let tone = (std::f64::consts::TAU * hz * t).sin();
+                    let on = match held {
+                        "note" => 0.12 * tone,
+                        _ => 0.5 * hiss(),
+                    };
+                    let since = t % 0.5;
+                    let hit = if t < 1.0 {
+                        0.0
+                    } else {
+                        (-since / 0.05).exp() * tone
+                    };
+                    let x = (on + hit) as f32;
+                    hits.next(x, x);
+                    loud.next(x, x);
+                    let by = hits.moved_db(0);
+                    if t > 0.6 {
+                        still = still.min(loud.moved_db(0));
+                    }
+                    match t {
+                        _ if t < 0.6 => (),
+                        _ if t < 1.0 => before = before.max(by),
+                        _ if since < 0.1 => most = most.max(by),
+                        _ => {
+                            if most > 0.0 {
+                                (least, most) = (least.min(most), 0.0);
+                            }
+                            if since > 0.4 {
+                                between = between.max(by);
+                            }
+                        }
+                    }
+                }
+                // As far as loudness has it on each hit, and none of the way
+                // for what goes on. Noise moves it a little now and then.
+                assert!(
+                    before < 0.5 && between < 0.5 && least > 7.0,
+                    "{name} {held}"
+                );
+                assert!(held == "noise" || still > 8.9, "{name}: {still}");
+                println!(
+                    "HITS {name} on a held {held}: {before:.1} before, {least:.1} on each, \
+                     {between:.1} between; by loudness {still:.1} at least"
+                );
+            }
+        }
     }
 
     #[test]
@@ -6944,6 +7877,7 @@ mod tests {
             },
             EqDynamic {
                 finds: false,
+                sudden: 0.0,
                 ..moved
             },
         ] {
@@ -6991,14 +7925,25 @@ mod tests {
         // A dynamic band is not made anew every sample: it is made
         // at seventeen gains across its range and run between two of
         // them. Held anywhere in its range, it is within 0.06 dB of
-        // the same band set to that gain outright, at every pitch.
-        let mut worst = 0.0f64;
-        for (shape, hz, q) in [
-            (Shape::Bell, 300.0, 0.5),
-            (Shape::Bell, 3000.0, 4.0),
-            (Shape::Bell, 9000.0, 1.0),
-            (Shape::HighShelf, 6000.0, 0.7),
-            (Shape::LowShelf, 150.0, 0.7),
+        // the same band set to that gain outright, at every pitch. One of
+        // many filters is as near where its slope is a six, and a tenth where
+        // it is between two or a straight line.
+        let mut worst = [0.0f64; 2];
+        for (shape, hz, q, slope) in [
+            (Shape::Bell, 300.0, 0.5, 12),
+            (Shape::Bell, 3000.0, 4.0, 12),
+            (Shape::Bell, 9000.0, 1.0, 12),
+            (Shape::HighShelf, 6000.0, 0.7, 12),
+            (Shape::LowShelf, 150.0, 0.7, 12),
+            (Shape::Bell, 200.0, 1.0, EQ_FLAT + 24),
+            (Shape::Bell, 2500.0, 2.0, EQ_FLAT + 48),
+            (Shape::Bell, 1000.0, 0.7, EQ_FLAT + 15),
+            (Shape::LowShelf, 120.0, 0.7, EQ_STEEP + 96),
+            (Shape::HighShelf, 5000.0, 0.7, EQ_STEEP + 30),
+            (Shape::HighShelf, 1000.0, 0.7, EQ_STEEP + 4),
+            (Shape::LowShelf, 300.0, 0.7, EQ_STEEP + 9),
+            (Shape::Tilt, 700.0, 0.7, EQ_STEEP + 24),
+            (Shape::Tilt, 1000.0, 0.7, EQ_STRAIGHT),
         ] {
             for (gain, range) in [(0.0f32, -24.0f32), (6.0, 18.0), (-12.0, 30.0), (3.0, -6.0)] {
                 let b = EqBand {
@@ -7006,15 +7951,19 @@ mod tests {
                         range_db: range,
                         ..EqDynamic::default()
                     }),
-                    ..band(shape, hz, gain, q, 12)
+                    ..band(shape, hz, gain, q, slope)
                 };
                 let mut eq = Eq::new(48_000.0);
                 eq.set(0, &b);
                 eq.settle();
+                let mut here = 0.0f64;
                 for step in 0..=32 {
                     let depth = step as f64 / 32.0;
                     eq.lanes[0].swing.pin(depth);
-                    let now = eq.lanes[0].swing.at();
+                    let lane = &mut eq.lanes[0];
+                    let live = lane.live;
+                    lane.swing.at(&mut lane.sections[..live]);
+                    let now = lane.sections.map(|section| section.now);
                     let outright = EqBand {
                         gain_db: gain + range * depth as f32,
                         dynamic: None,
@@ -7022,15 +7971,101 @@ mod tests {
                     };
                     for i in 0..120 {
                         let at = 20.0 * 1000f64.powf(i as f64 / 119.0);
-                        let ours = 20.0 * section_at(&now, TAU * at / 48_000.0).0.log10();
+                        let through = |c| section_at(c, TAU * at / 48_000.0).0;
+                        let ours = 20.0 * now[..live].iter().map(through).product::<f64>().log10();
                         let off = ours - eq_band_db(&outright, 48_000.0, at as f32) as f64;
-                        worst = worst.max(off.abs());
+                        here = here.max(off.abs());
                     }
                 }
+                println!("EQ steps: {shape:?} {slope} {gain} by {range}: {here:.3} dB");
+                let between = slope == EQ_STRAIGHT || b.between().is_some();
+                let worst = &mut worst[usize::from(between)];
+                *worst = worst.max(here);
             }
         }
-        println!("EQ dynamic band between its steps: {worst:.3} dB");
-        assert!(worst < 0.06, "{worst}");
+        println!("EQ dynamic band between its steps: {worst:.3?} dB");
+        assert!(worst[0] < 0.06 && worst[1] < 0.12, "{worst:?}");
+    }
+
+    #[test]
+    fn an_equaliser_is_made_and_runs_on_a_small_stack() {
+        // A host makes a plugin on whatever thread it likes, and a build for
+        // finding faults takes the most: each band stands in a few
+        // kilobytes, what it moves by being elsewhere.
+        assert!(size_of::<Lane>() < 8192, "{}", size_of::<Lane>());
+        let runs = || {
+            let mut eq = Eq::new(48_000.0);
+            for n in 0..MOST_EQ_BANDS {
+                let slope = [12, EQ_STEEP + 95][n % 2];
+                let mut set = band(Shape::LowShelf, 90.0, 6.0, 0.7, slope);
+                set.dynamic = Some(EqDynamic::default());
+                eq.set(n, &set);
+            }
+            eq.settle();
+            eq.next(0.1, 0.1)
+        };
+        let small = std::thread::Builder::new().stack_size(256 * 1024);
+        let out = small.spawn(runs).unwrap().join().unwrap();
+        assert!(out.0.is_finite());
+    }
+
+    #[test]
+    fn bands_that_are_slow_to_make_get_there_with_none_kept_waiting() {
+        // Every band of an equaliser steep, following and moved at once, and
+        // the first of them moved again each block, as a hand on it or a lane
+        // of a host's would: each is what it is asked to be within a quarter
+        // of a second, and the first once it is let go.
+        let slopes = [EQ_STEEP + 96, EQ_STEEP + 27, EQ_STEEP + 48];
+        let asked = |n: usize, gain: f32| EqBand {
+            dynamic: Some(EqDynamic::default()),
+            ..band(
+                Shape::HighShelf,
+                60.0 * 1.25f32.powi(n as i32),
+                gain,
+                0.7,
+                slopes[n % 3],
+            )
+        };
+        let (mut eq, mut there) = (Eq::new(48_000.0), Eq::new(48_000.0));
+        for n in 0..MOST_EQ_BANDS {
+            eq.set(n, &asked(n, 2.0));
+            there.set(n, &asked(n, -4.0));
+        }
+        eq.settle();
+        for n in 0..MOST_EQ_BANDS {
+            eq.set(n, &asked(n, -4.0));
+        }
+        there.settle();
+        let same = |eq: &Eq, n: usize| {
+            let at = |eq: &Eq| (eq.lanes[n].live, *eq.lanes[n].swing.now);
+            at(eq) == at(&there)
+        };
+        for block in 0..188 {
+            eq.set(0, &asked(0, -4.0 + block as f32 * 0.01));
+            (0..64).for_each(|_| {
+                eq.next(0.0, 0.0);
+            });
+        }
+        assert!((1..MOST_EQ_BANDS).all(|n| same(&eq, n)));
+        assert!(!same(&eq, 0));
+        eq.set(0, &asked(0, -4.0));
+        (0..4800).for_each(|_| {
+            eq.next(0.0, 0.0);
+        });
+        assert!(same(&eq, 0) && eq.lanes.iter().all(|lane| !lane.busy));
+        // One switched off while it is being made does not come back.
+        eq.set(3, &asked(3, 5.0));
+        eq.set(
+            3,
+            &EqBand {
+                on: false,
+                ..asked(3, 5.0)
+            },
+        );
+        (0..9600).for_each(|_| {
+            eq.next(0.0, 0.0);
+        });
+        assert_eq!(eq.lanes[3].live, 0);
     }
 
     #[test]
@@ -7124,14 +8159,18 @@ mod tests {
     fn a_band_that_has_moved_keeps_its_shape_to_the_top_of_hearing() {
         // Held part way and all the way along its range, put high: against
         // the analog curve of the gain it has moved to.
-        let mut worst = [0.0f64; 2];
+        let mut worst = [0.0f64; 3];
         for rate in [44_100.0f64, 48_000.0] {
             for (way, start) in [("filters", 0), ("analog", 1)] {
-                for (shape, hz) in [
-                    (Shape::Bell, 6000.0),
-                    (Shape::Bell, 10_000.0),
-                    (Shape::Bell, 14_000.0),
-                    (Shape::HighShelf, 8000.0),
+                for (shape, hz, slope) in [
+                    (Shape::Bell, 6000.0, 12),
+                    (Shape::Bell, 10_000.0, 12),
+                    (Shape::Bell, 14_000.0, 12),
+                    (Shape::HighShelf, 8000.0, 12),
+                    (Shape::Bell, 6000.0, EQ_FLAT + 24),
+                    (Shape::HighShelf, 8000.0, EQ_STEEP + 48),
+                    (Shape::LowShelf, 5000.0, EQ_STEEP + 24),
+                    (Shape::Tilt, 1000.0, EQ_STRAIGHT),
                 ] {
                     for (gain, range, depth) in [
                         (0.0f32, -12.0f32, 0.5),
@@ -7143,6 +8182,7 @@ mod tests {
                     ] {
                         let b = EqBand {
                             shape,
+                            slope,
                             gain_db: gain,
                             ..follower(
                                 hz,
@@ -7190,16 +8230,19 @@ mod tests {
                             }
                         }
                         println!(
-                            "EQ moved, {way} {rate}: {shape:?} at {hz}, {gain} by {range} to {depth}: {:.3} dB at {:.0}",
+                            "EQ moved, {way} {rate}: {shape:?} {slope} at {hz}, {gain} by {range} to {depth}: {:.3} dB at {:.0}",
                             most.0, most.1
                         );
-                        worst[start] = worst[start].max(most.0);
+                        let which = if slope == EQ_STRAIGHT { 2 } else { start };
+                        worst[which] = worst[which].max(most.0);
                     }
                 }
             }
         }
         println!("EQ moved, the worst: {worst:.3?}");
         assert!(worst[0] < 0.15 && worst[1] < 0.15, "{worst:?}");
+        // A straight tilt is as near but for a long way moved.
+        assert!(worst[2] < 0.2, "{worst:?}");
     }
 
     #[test]
@@ -7644,24 +8687,32 @@ mod tests {
         // down, or two, and that is not quite the band made at each gain:
         // it is right at the band's own pitch and at both ends of its
         // range, and a little out on its sides between, far less with
-        // two. How far, by range, for `docs/eq.md`: with one and with two,
-        // bells and shelves and then a tilt.
+        // two. How far, by range, for `docs/eq.md`: bells and shelves, a
+        // tilt, those of many filters, and a straight tilt, which is the
+        // furthest.
         let rate = 48_000.0f32;
         let furthest = |range: f32| {
-            let mut worst = [0.0f64; 2];
-            for (shape, hz, q) in [
-                (Shape::Bell, 2000.0, 1.0),
-                (Shape::Bell, 6000.0, 4.0),
-                (Shape::HighShelf, 4000.0, 0.7),
-                (Shape::LowShelf, 1000.0, 0.7),
-                (Shape::Tilt, 1500.0, 0.7),
+            let mut worst = [0.0f64; 4];
+            for (shape, hz, q, slope) in [
+                (Shape::Bell, 2000.0, 1.0, 12),
+                (Shape::Bell, 6000.0, 4.0, 12),
+                (Shape::HighShelf, 4000.0, 0.7, 12),
+                (Shape::LowShelf, 1000.0, 0.7, 12),
+                (Shape::Tilt, 1500.0, 0.7, 12),
+                (Shape::Bell, 2000.0, 1.0, EQ_FLAT + 48),
+                (Shape::Bell, 3000.0, 1.0, EQ_FLAT + 15),
+                (Shape::HighShelf, 4000.0, 0.7, EQ_STEEP + 96),
+                (Shape::LowShelf, 1000.0, 0.7, EQ_STEEP + 27),
+                (Shape::HighShelf, 1500.0, 0.7, EQ_STEEP + 3),
+                (Shape::Tilt, 1500.0, 0.7, EQ_STEEP + 48),
+                (Shape::Tilt, 1500.0, 0.7, EQ_STRAIGHT),
             ] {
                 let b = EqBand {
                     dynamic: Some(EqDynamic {
                         range_db: range,
                         ..EqDynamic::default()
                     }),
-                    ..band(shape, hz, 3.0, q, 12)
+                    ..band(shape, hz, 3.0, q, slope)
                 };
                 let other = band(Shape::LowShelf, 300.0, -4.0, 0.7, 12);
                 let mut eq = Eq::linear_dynamic(rate, 85, 1);
@@ -7681,7 +8732,14 @@ mod tests {
                         let at = 400.0 * 50f64.powf(i as f64 / 59.0);
                         let got = 20.0 * linear.response(at, Place::Stereo, true).abs().log10();
                         let want = analog_db(&there, at) + analog_db(&other, at);
-                        let worst = &mut worst[usize::from(shape == Shape::Tilt)];
+                        let which = if slope == EQ_STRAIGHT {
+                            3
+                        } else if slope != 12 {
+                            2
+                        } else {
+                            usize::from(shape == Shape::Tilt)
+                        };
+                        let worst = &mut worst[which];
                         *worst = worst.max((got - want).abs());
                     }
                 }
@@ -7698,7 +8756,10 @@ mod tests {
         ] {
             let off = furthest(range);
             println!("EQ linear band moving {range} dB: {off:.3?} dB from the band set there");
-            assert!(off.iter().all(|off| *off < most), "range {range}: {off:?}");
+            assert!(
+                off[..3].iter().all(|off| *off < most) && off[3] < 2.5 * most,
+                "range {range}: {off:?}"
+            );
         }
     }
 

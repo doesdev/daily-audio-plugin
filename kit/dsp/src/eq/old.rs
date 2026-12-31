@@ -696,7 +696,7 @@ const USUAL: f64 = 0.043;
 // but where that would part two that are one ring. A cut is fitted as the
 // lift it undoes, and turned over.
 fn in_a_row(ratio: &Ratio, cut: bool, w: f64, rate: f64) -> ([Coefs; ROW], usize) {
-    let ratio = if cut { [ratio[1], ratio[0]] } else { *ratio };
+    let ratio = held(if cut { [ratio[1], ratio[0]] } else { *ratio });
     // One more root for both sides where they are odd, past all the rest.
     let past = {
         let under = &ratio[1];
@@ -752,6 +752,21 @@ fn in_a_row(ratio: &Ratio, cut: bool, w: f64, rate: f64) -> ([Coefs; ROW], usize
     out[0][2..].iter_mut().for_each(|by| *by *= whole);
     (out, count)
 }
+
+// The two sides without what is only what rounding left of nothing: a
+// highest power so small that its root is a thousand million times past the
+// pitch. Read as a root it is further out than any sum can hold.
+fn held(mut ratio: Ratio) -> Ratio {
+    for k in (1..ratio[0].len()).rev() {
+        let least = |side: &[f64; 8]| (side[k] * PAST_ALL).abs() < side[k - 1].abs();
+        if ratio.iter().any(|side| side[k] != 0.0 && !least(side)) {
+            break;
+        }
+        ratio.iter_mut().for_each(|side| side[k] = 0.0);
+    }
+    ratio
+}
+const PAST_ALL: f64 = 1e9;
 
 // The highest power of s there is.
 fn order(side: &[f64; 8]) -> usize {
@@ -2240,6 +2255,60 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn every_setting_of_a_circuit_is_a_filter() {
+        // Not only the round ones: at every pitch and gain, with the other
+        // shelf there and without, each filter is made of numbers and is one
+        // that settles.
+        use super::super::{EqBeside, SECTIONS};
+        let beside = EqBeside {
+            hz: 8000.0,
+            gain_db: 3.0,
+        };
+        let curves = [
+            EqCurve::Passive,
+            EqCurve::Feedback,
+            EqCurve::Console,
+            EqCurve::Steady,
+            EqCurve::Broad,
+            EqCurve::Sliding,
+        ];
+        let shapes = [
+            Shape::Bell,
+            Shape::LowShelf,
+            Shape::HighShelf,
+            Shape::LowCut,
+        ];
+        let mut bad = 0;
+        for curve in curves {
+            for shape in shapes {
+                for (rate, step) in [(44_100.0, 0.211f32), (96_000.0, 0.277)] {
+                    for h in 0..24 {
+                        let hz = 20.0 * 1.35f32.powi(h) + 0.0371;
+                        for k in 0..(48.0 / step) as i32 {
+                            let gain_db = -24.0 + k as f32 * step;
+                            for beside in [None, Some(beside)] {
+                                let band = EqBand {
+                                    beside: beside.filter(|_| shape == Shape::LowShelf),
+                                    ..shelf_of(shape, curve, hz, gain_db, EQ_Q_FLAT)
+                                };
+                                let made: [Coefs; SECTIONS] = super::super::sections(&band, rate).0;
+                                let right = made.iter().all(|c| {
+                                    c.iter().all(|v| v.is_finite()) && c[0] > 0.0 && c[1] > 0.0
+                                });
+                                if !right && bad < 3 {
+                                    println!("{curve:?} {shape:?} {hz} Hz {gain_db} dB {rate}");
+                                }
+                                bad += usize::from(!right);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(bad, 0);
+    }
+
+    #[test]
     fn a_shelf_of_a_circuit_can_follow_the_level() {
         use super::super::{EqDynamic, STEPS, steps, swings};
         for curve in [EqCurve::Passive, EqCurve::Feedback, EqCurve::Console] {
@@ -2251,20 +2320,21 @@ pub(super) mod tests {
                     }),
                     ..shelf_of(shape, curve, 300.0, 8.0, 1.1)
                 };
-                // The console's low shelf is two filters, and stays put; and
-                // only the console has a bell.
-                let two = curve == EqCurve::Console && shape == Shape::LowShelf;
-                assert_eq!(swings(&band), !two);
-                if two || band.curve() != curve {
+                assert!(swings(&band));
+                // Only the console has a bell.
+                if band.curve() != curve {
                     continue;
                 }
                 // At each step it is the shelf it would be set to that gain.
-                for (k, made) in steps(&band, 48_000.0).iter().enumerate() {
+                let (made, count) = steps(&band, 48_000.0);
+                for k in 0..STEPS {
                     let gain_db = 8.0 - 16.0 * k as f32 / (STEPS - 1) as f32;
                     let set = EqBand { gain_db, ..band };
                     for hz in [40.0f32, 300.0, 2000.0] {
                         let at = 2.0 * PI * hz as f64 / 48_000.0;
-                        let is = 20.0 * super::super::section_at(made, at).0.log10();
+                        let through =
+                            |filter: &[Coefs; STEPS]| super::super::section_at(&filter[k], at).0;
+                        let is = 20.0 * made[..count].iter().map(through).product::<f64>().log10();
                         let asked = eq_analog_db(&set, 48_000.0, hz) as f64;
                         assert!((is - asked).abs() < 0.12, "{set:?} {hz}: {is}, {asked}");
                     }

@@ -305,6 +305,7 @@ pub const EQ_AHEAD: &str = "eq_ahead";
 pub const EQ_LINEAR_FROM: &str = "eq_linear_from";
 pub const EQ_MIXED_LENGTH: &str = "eq_mixed_length";
 pub const EQ_RESOLUTION: &str = "eq_resolution";
+pub const EQ_SCALE: &str = "eq_scale";
 pub const EQ_RESOLUTIONS: [&str; 3] = ["Quick", "Even", "Fine"];
 
 const fn names(set: EqSet, n: usize) -> &'static Names {
@@ -641,7 +642,7 @@ const fn eq_more(set: EqSet, id: u32, n: usize, k: usize) -> Param {
         1 => toggle(id, key, title, group(set), false)
         .part(band_of(set, n))
             .short("Straight")
-            .about("A tilt is one straight line across the whole range, a fifth of its gain for every octave. It does not follow the level"),
+            .about("A tilt is one straight line across the whole range, a fifth of its gain for every octave"),
         _ => range(id, key, title, group(set), (0.2, 2.0, 0.71), "Q")
             .part(band_of(set, n))
             .skew(2.0)
@@ -650,6 +651,98 @@ const fn eq_more(set: EqSet, id: u32, n: usize, k: usize) -> Param {
             .short("Width")
             .about("How narrow the bend of a 12 dB an octave shelf is: higher is sharper, with a dip on one side of it and a rise on the other"),
     }
+}
+
+macro_rules! ear_names {
+    ($set:literal, $said:literal, [$($n:literal),*]) => {
+        [$([
+            (concat!($set, $n, "_ear"), concat!($said, $n, " listens elsewhere")),
+            (concat!($set, $n, "_ear_hz"), concat!($said, $n, " listens at")),
+            (concat!($set, $n, "_ear_q"), concat!($said, $n, " listening width")),
+            (concat!($set, $n, "_ear_place"), concat!($said, $n, " listens to")),
+            (concat!($set, $n, "_ear_share"), concat!($said, $n, " share of the whole sound")),
+        ]),*]
+    };
+}
+static EARS: [[[(&str, &str); EQ_EAR]; EQ_BANDS]; 3] = [
+    ear_names!(
+        "eq",
+        "Band ",
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+        ]
+    ),
+    ear_names!(
+        "pre",
+        "Before, band ",
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+        ]
+    ),
+    ear_names!(
+        "post",
+        "After, band ",
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+        ]
+    ),
+];
+
+/// How many settings a band has in `eq_ears`, in the order
+/// `kit_dsp::EqBand::ears` reads them.
+pub const EQ_EAR: usize = 5;
+/// Where a band that follows the level listens: at its own pitch, or at one
+/// of its own choosing.
+pub const EQ_EAR_AT: [&str; 2] = ["Where it is", "Elsewhere"];
+/// The part of the sound a band that follows the level listens to: its own,
+/// or one of `EQ_PLACES`.
+pub const EQ_EAR_PLACES: [&str; 6] = ["As the band", "Both", "Left", "Right", "Mid", "Side"];
+
+/// Where bands that follow the level listen, for `kit_dsp::EqBand::ears`
+/// after the rest is read: whether at another pitch than their own, which
+/// one and how narrowly, on which part of the sound, and how much of the
+/// whole sound's level one that goes against it goes by. As they start they
+/// are nothing to a band. `N` is `EQ_EAR` for each band, from the first, ids
+/// counting up from `first_id`.
+pub const fn eq_ears<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N.is_multiple_of(EQ_EAR) && N <= EQ_EAR * EQ_BANDS);
+    let mut out = [eq_ear(set, first_id, 1, 0); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_ear(set, first_id + i as u32, i / EQ_EAR + 1, i % EQ_EAR);
+        i += 1;
+    }
+    out
+}
+
+const fn eq_ear(set: EqSet, id: u32, n: usize, k: usize) -> Param {
+    let (key, title) = EARS[of_a_plugin(set)][n - 1][k];
+    let made = match k {
+        0 => list(id, key, title, group(set), &EQ_EAR_AT, 0)
+            .short("Listens")
+            .about("The band goes by how loud the sound is at another pitch than its own, so a kick can move the bass or an S the whole top"),
+        1 => range(id, key, title, group(set), (10.0, 30_000.0, 1000.0), "Hz")
+            .skew(4.0)
+            .step(1.0)
+            .decimals(0)
+            .short("Listens at")
+            .about("The pitch it listens round, where that is not its own"),
+        2 => range(id, key, title, group(set), (0.1, 40.0, 1.0), "Q")
+            .skew(3.0)
+            .step(0.01)
+            .decimals(2)
+            .short("Width")
+            .about("How narrow what it hears there is: higher is narrower"),
+        3 => list(id, key, title, group(set), &EQ_EAR_PLACES, 0)
+            .short("Listens to")
+            .about("The part of the sound it goes by, which need not be the one it works on: the sides can be turned down by how loud the middle is"),
+        _ => range(id, key, title, group(set), (0.0, 100.0, 100.0), "%")
+            .step(1.0)
+            .decimals(0)
+            .short("Whole sound")
+            .about("How much of the whole sound's level is taken off what it hears, with Whole sound on: at 100% a loud take and a quiet one are treated alike, and at 50% a take 10 dB louder is 5 dB louder to it"),
+    };
+    made.part(band_of(set, n))
 }
 
 macro_rules! stands_names {
@@ -665,10 +758,11 @@ macro_rules! stands_names {
             (concat!($set, $n, "_gentle"), concat!($said, $n, " gentler slope")),
             (concat!($set, $n, "_finds"), concat!($said, $n, " finds its threshold")),
             (concat!($set, $n, "_unit"), concat!($said, $n, " other unit")),
+            (concat!($set, $n, "_sudden"), concat!($said, $n, " only hits")),
         ]),*]
     };
 }
-static STANDS: [[[(&str, &str); 10]; EQ_BANDS]; 3] = [
+static STANDS: [[[(&str, &str); 11]; EQ_BANDS]; 3] = [
     stands_names!(
         "eq",
         "Band ",
@@ -821,14 +915,15 @@ pub const fn eq_stand_keys<const N: usize>(set: EqSet, first_id: u32) -> [Param;
 }
 
 /// Whether band `n` (from 1), where it is a bell, is level across its top,
-/// with sides as steep as its slope says. What it says is for
-/// `kit_dsp::EqBand::flat`, after `with`. Off to begin with.
+/// with sides as steep as its slope says, or where it is a notch or a band
+/// pass has such sides. What it says is for `kit_dsp::EqBand::flat_at`, after
+/// `with`. Off to begin with.
 pub const fn eq_flat(set: EqSet, id: u32, n: usize) -> Param {
     let (key, title) = STANDS[of_a_plugin(set)][n - 1][4];
     toggle(id, key, title, group(set), false)
         .part(band_of(set, n))
         .short("Flat top")
-        .about("A bell is level across its top and falls away as fast as its Slope says, 12 to 48 dB an octave, as wide as it was. It does not follow the level")
+        .about("A bell is level across its top and falls away as fast as its Slope says, 12 to 48 dB an octave, as wide as it was. A notch or a band pass has sides as steep as its Slope says")
 }
 
 /// One such setting for each of the first `N` bands, ids counting up from
@@ -909,6 +1004,32 @@ pub const fn eq_unit(set: EqSet, id: u32, n: usize) -> Param {
         .short("Unit")
         .about("Another old unit's curve for a shelf or a bell, in place of the one Curve says. Steady: a later desk's, whose bells keep their width as you turn them. Broad: the same desk switched over, its bells broad until they are turned a long way and its shelves dipping before they rise. Sliding, for a shelf: the first tone control of its kind, whose highs go on rising past their pitch and slide up as you turn them down")
 }
+/// How much band `n` (from 1) goes by how sudden what it hears is, where it
+/// follows the level: what it says over a hundred goes in
+/// `kit_dsp::EqDynamic::sudden`. None of it to begin with.
+pub const fn eq_hit(set: EqSet, id: u32, n: usize) -> Param {
+    let (key, title) = STANDS[of_a_plugin(set)][n - 1][10];
+    range(id, key, title, group(set), (0.0, 100.0, 0.0), "%")
+        .step(1.0)
+        .decimals(0)
+        .part(band_of(set, n))
+        .short("Only hits")
+        .about("How much the band goes by what has just begun and not by how loud it is: at 100% a hit moves it and what rings on after does not")
+}
+
+/// One such setting for each of the first `N` bands, ids counting up from
+/// `first_id`.
+pub const fn eq_hits<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N <= EQ_BANDS);
+    let mut out = [eq_hit(set, first_id, 1); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_hit(set, first_id + i as u32, i + 1);
+        i += 1;
+    }
+    out
+}
+
 /// What `eq_unit` chooses between, after `EQ_CURVES` in the order
 /// `kit_dsp::EqCurve` has them.
 pub const EQ_UNITS: [&str; 4] = ["As its curve", "Steady", "Broad", "Sliding"];
@@ -937,7 +1058,7 @@ pub const fn eq_gentle(set: EqSet, id: u32, n: usize) -> Param {
     list(id, key, title, group(set), &EQ_GENTLE, 0)
         .part(band_of(set, n))
         .short("Gentler")
-        .about("A slope under 6 dB an octave, for a cut, a shelf or a tilt, in place of the one Slope says. A cut then has no corner to ring, and a shelf or a tilt does not follow the level")
+        .about("A slope under 6 dB an octave, for a cut, a shelf or a tilt, in place of the one Slope says. A cut then has no corner to ring")
 }
 /// What `eq_gentle` chooses between.
 pub const EQ_GENTLE: [&str; 6] = [
@@ -971,7 +1092,7 @@ pub const fn eq_gentles<const N: usize>(set: EqSet, first_id: u32) -> [Param; N]
 pub const fn eq_steep(id: u32) -> Param {
     toggle(id, "eq_steep", "Steep shelves", "Equaliser", false)
         .short("Steep")
-        .about("Shelves and tilts are as steep as their slopes say, to 96 dB an octave, and not held to 12. One steeper than 12 does not follow the level")
+        .about("Shelves and tilts are as steep as their slopes say, to 96 dB an octave, and not held to 12")
 }
 
 /// What a render to a file gets, for a plugin whose equaliser can be
@@ -1090,6 +1211,23 @@ pub const fn eq_mixed_ms(ms: u32, mixed: bool, setting: usize) -> u32 {
     EQ_MIXED_LENGTHS_MS[if setting < last { setting } else { last } - 1]
 }
 
+/// How much of every band's gain there is, in percent, with how far each
+/// moves where it follows the level: for `kit_dsp::EqBand::scaled`, on every
+/// band before the rest is asked of it. Under nought each does the opposite.
+pub const fn eq_scale(id: u32) -> Param {
+    range(
+        id,
+        EQ_SCALE,
+        "Gain scale",
+        "Equaliser",
+        (-100.0, 200.0, 100.0),
+        "%",
+    )
+    .decimals(0)
+    .short("Scale")
+    .about("Turns the gain of every band up or down at once: at 50% each does half of what it is set to, at 0 nothing, and under 0 the opposite")
+}
+
 /// How finely the bands that go by what stands out take the sound apart,
 /// for `kit_dsp::EqResolution::of`. What they make a plugin late by goes
 /// with it, so it belongs in the plugin's `latency_key` while one is on.
@@ -1162,7 +1300,7 @@ mod tests {
 
     #[test]
     fn every_setting_of_a_band_is_with_its_band_in_a_hosts_list() {
-        let later: [Vec<Param>; 9] = [
+        let later: [Vec<Param>; 10] = [
             eq_linears::<8>(EqSet::Before, 500).to_vec(),
             eq_mores::<{ 8 * EQ_MORE }>(EqSet::Before, 520).to_vec(),
             eq_stands::<8>(EqSet::Before, 560).to_vec(),
@@ -1172,6 +1310,7 @@ mod tests {
             eq_flats::<8>(EqSet::Before, 600).to_vec(),
             eq_narrows::<8>(EqSet::Before, 610).to_vec(),
             eq_finds::<8>(EqSet::Before, 620).to_vec(),
+            eq_ears::<{ 8 * EQ_EAR }>(EqSet::Before, 630).to_vec(),
         ];
         let ours = eq_bands::<{ 8 * EQ_BAND_SETTINGS }>(EqSet::Before, 100);
         let ours = ours.into_iter().chain(later.into_iter().flatten());
@@ -1185,6 +1324,26 @@ mod tests {
             assert_eq!(row.path(), format!("{}/{of}", row.group));
         }
         assert_eq!(key_row(KEY_SIDE_AT).path(), "Followed");
+    }
+
+    #[test]
+    fn where_a_band_listens_is_read_in_the_order_the_kit_lists_it() {
+        let rows: [Param; 2 * EQ_EAR] = eq_ears(EqSet::Main, 0);
+        assert_eq!(rows[EQ_EAR + 3].key, "eq2_ear_place");
+        let follows = kit_dsp::EqBand {
+            dynamic: Some(kit_dsp::EqDynamic::default()),
+            ..kit_dsp::EqBand::default()
+        };
+        // As they start it is the band it was.
+        assert_eq!(follows.ears(|i| rows[i].default as f32, 0), follows);
+        let set = [1.0, 250.0, 3.0, 5.0, 40.0];
+        let heard = follows.ears(|i| set[i - EQ_EAR], EQ_EAR).dynamic.unwrap();
+        assert_eq!((heard.listen_hz, heard.listen_q), (Some(250.0), Some(3.0)));
+        assert_eq!(heard.listen_place, Some(kit_dsp::EqPlace::Side));
+        assert_eq!(heard.share, 0.4);
+        // And one that does not follow the level listens to nothing.
+        let still = kit_dsp::EqBand::default();
+        assert_eq!(still.ears(|i| set[i], 0), still);
     }
 
     #[test]
@@ -1395,6 +1554,10 @@ mod tests {
             assert_eq!(EqCurve::chosen(k as f32, 0.0), curve);
         }
         // And which other unit's, in its place, which is none's.
+        let four: [Param; 4] = eq_hits(EqSet::Main, 1289);
+        assert_eq!((four[3].key, four[3].id), ("eq4_sudden", 1292));
+        assert_eq!(four[1].title, "Band 2 only hits");
+        assert!(four.iter().all(|p| p.default == 0.0));
         let four: [Param; 4] = eq_units(EqSet::Main, 1140);
         assert_eq!((four[3].key, four[3].id), ("eq4_unit", 1143));
         assert_eq!(four[1].title, "Band 2 other unit");
@@ -1456,6 +1619,9 @@ mod tests {
                 "{ms} {mixed} {setting}"
             );
         }
+        let scale = eq_scale(4);
+        assert_eq!(scale.default, 100.0);
+        assert_eq!(scale.display(0.0), "-100 %");
         let row = eq_mixed_length(3);
         assert_eq!((row.default, row.display(1.0)), (0.0, "20 ms".to_owned()));
     }
