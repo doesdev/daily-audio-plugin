@@ -1,11 +1,5 @@
 # Kit EQ: what changed
 
-## 0.25.0 (2026-12-31)
-
-- A band that follows the level can go by **Only hits**, in its **Hears** view: a snare's crack moves it and its ring does not. Lift the hits, or turn them down, and what is held stays where it was.
-- **L** and **R** beside Both, Mid and Side play the left or the right by itself.
-- Press the number at the top left of the picture to have it go 3, 6, 12 or 24 dB up and down. Closer in, small moves are easy to see and to make.
-
 ## 0.24.0 (2026-12-31)
 
 - **Draw** a curve straight onto the picture and the bands that come to it are placed. Draw off the bottom at either end for a cut, as steep as you drew it.
@@ -13,6 +7,9 @@
 - A notch or a band pass can have **Steep sides**, 12 to 48 dB an octave, to take out a stretch and leave what is beside it.
 - A band that follows the level can listen somewhere else than where it works: **Hears**, beside **Band** and **Level**, sets the pitch, the width and the part of the sound it goes by. Drag its mark on the picture, and press the headphones there to hear exactly what moves the band. With **Whole sound** on it also has how much of the whole sound counts.
 - **Follows level** works at every slope: steep and gentle shelves, a bell with a **Flat top**, a **Straight line** and the console's low shelf move with the sound as well. If one of yours had it switched on from before, it moves now.
+- A band that follows the level can go by **Only hits**, in its **Hears** view: a snare's crack moves it and its ring does not. Lift the hits, or turn them down, and what is held stays where it was.
+- **L** and **R** beside Both, Mid and Side play the left or the right by itself.
+- Press the number at the top left of the picture to have it go 3, 6, 12 or 24 dB up and down. Closer in, small moves are easy to see and to make.
 - Right-click a band to copy, paste, duplicate or invert it, or to split it into left and right or into mid and side. Ctrl C, Ctrl V and Ctrl D work on the picture too, and a band copied here pastes into any plugin with the same equaliser.
 - **Pan** and **Invert** for what goes out, behind a new knob above the meters.
 - Linear phase takes 4 to 15% less to play. Everything you had set sounds the same.
