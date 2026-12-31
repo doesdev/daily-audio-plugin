@@ -1,6 +1,7 @@
-//! Shelves, and a bell, as three old circuits have them, worked out from their parts
-//! (`docs/eq.md`, "Old units' curves"). Nothing in here bends: it is the
-//! linear half of each and no more.
+//! Shelves, and a bell, as three old circuits have them, worked out from
+//! their parts (`docs/eq.md`, "Old units' curves"). Nothing in here bends:
+//! it is the linear half of each and no more. A later console's are in
+//! `desk`, and the first tone control's in `tone`.
 //!
 //! What sets one apart is what moves when its gain does. A clean shelf is
 //! half its gain at its pitch whatever that is. A knob in a circuit is a
@@ -8,14 +9,14 @@
 //! its own way.
 
 use super::{
-    Analog, Coefs, EQ_GAIN, EQ_SHELF_Q, EqBand, EqBeside, Fitted, LOW, Shape, TOP_HZ, dot, first,
-    numerator, phi, poles, powers, second,
+    Analog, Coefs, EQ_GAIN, EQ_SHELF_Q, EqBand, EqBeside, Fitted, LOW, Shape, TOP_HZ, desk, dot,
+    first, numerator, phi, poles, powers, second, tone,
 };
 use std::f64::consts::PI;
 
 /// Which circuit a shelf is one of, in the order `kit::EQ_CURVES` has
-/// them. Nothing to a band that is no shelf, but for the console's, which
-/// has a bell and a low cut too.
+/// them, and then `kit::EQ_UNITS`. Nothing to a band that is no shelf, but
+/// for the consoles', which have a bell, and the first of those a low cut.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EqCurve {
     /// No circuit: half its gain at its pitch, always.
@@ -34,15 +35,37 @@ pub enum EqCurve {
     /// bell, wide when it does little and narrower the more it does, and a
     /// low cut that is a coil between two capacitors.
     Console,
+    /// A later console's: a bell as wide as it was at any gain, and shelves
+    /// that only turn. See `desk`.
+    Steady,
+    /// The same one switched over: a bell broad until it is turned a long
+    /// way, and shelves that dip before they rise.
+    Broad,
+    /// The first tone control's in an amplifier's feedback, of 1952: a bass
+    /// that crosses over the middle at a part turn, and a treble that slides
+    /// up as it is turned down. See `tone`.
+    Sliding,
 }
 
 impl EqCurve {
-    /// From a setting's place in `kit::EQ_CURVES`.
+    /// From two settings' places: in `kit::EQ_CURVES`, and in
+    /// `kit::EQ_UNITS`, which goes before it where it says one.
+    pub fn chosen(curve: f32, unit: f32) -> Self {
+        match unit.round() > 0.0 {
+            true => Self::of(3.0 + unit),
+            false => Self::of(curve.min(3.0)),
+        }
+    }
+
+    /// From a place in the order they are in here.
     pub fn of(setting: f32) -> Self {
         match setting.round().max(0.0) as usize {
             1 => Self::Passive,
             2 => Self::Feedback,
             3 => Self::Console,
+            4 => Self::Steady,
+            5 => Self::Broad,
+            6 => Self::Sliding,
             _ => Self::Clean,
         }
     }
@@ -505,10 +528,12 @@ pub(super) fn ratio(band: &EqBand) -> Option<Ratio> {
     let up = band.gain_db >= 0.0;
     let plain = |plain: Plain| plain.map(|[a, b, c]| [a, b, c, 0.0, 0.0, 0.0, 0.0, 0.0]);
     let lifted = match (curve, low) {
-        (EqCurve::Console, _) if band.shape == Shape::Bell => {
-            let (q, root) = (console_q(band.hz as f64, band.gain_db as f64), far.sqrt());
+        _ if band.shape == Shape::Bell => {
+            let (q, root) = (band.narrow(), far.sqrt());
             plain([[1.0, root / q, 1.0], [1.0, 1.0 / (root * q), 1.0]])
         }
+        (EqCurve::Steady | EqCurve::Broad, _) => plain(desk::shelf(band, far)),
+        (EqCurve::Sliding, _) => plain(tone::shelf(band, far)),
         // Its amplifier is not the same both ways.
         (EqCurve::Console, true) => {
             let gain = if up { far } else { 1.0 / far };
@@ -592,12 +617,18 @@ pub(super) fn sections(band: &EqBand, w: f64, rate: f64) -> ([Coefs; ROW], usize
     // The console's is fitted as a cut whichever it is, and turned over for
     // a lift: its poles are the nearer of the two then, and the lift is
     // exactly what undoes the cut.
-    let over = band.curve() == EqCurve::Console && band.gain_db > 0.0;
-    let at = Rings::of(if over { top } else { under });
-    let furthest = match at {
+    let furthest = |at: &Rings| match *at {
         Rings::Apart([_, far]) => far,
         Rings::Round(ring, _) => ring,
     };
+    let [tops, unders] = [top, under].map(Rings::of);
+    // A later one's is by whichever has its poles the nearer.
+    let over = match band.curve() {
+        EqCurve::Broad => furthest(&tops) < furthest(&unders),
+        curve => curve == EqCurve::Console && band.gain_db > 0.0,
+    };
+    let at = if over { tops } else { unders };
+    let furthest = furthest(&at);
     if w * furthest < LOW {
         out[0] = second(w, &top, &under, false, rate);
         out[0][2..].iter_mut().for_each(|by| *by *= whole);
@@ -848,20 +879,20 @@ fn nearest((a, pa): ([f64; 2], [f64; 3]), asked: impl Fn(f64) -> f64, rate: f64)
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::{EQ_Q_FLAT, Eq, EqDynamic, Place, eq_analog_db, eq_band_db, eq_lean};
     use super::*;
 
-    type C = (f64, f64);
+    pub(in super::super) type C = (f64, f64);
     const NONE: C = (0.0, 0.0);
     // As good as a wire, in thousands of ohms.
-    const WIRE: f64 = 1e-7;
+    pub(in super::super) const WIRE: f64 = 1e-7;
 
-    fn times(a: C, b: C) -> C {
+    pub(in super::super) fn times(a: C, b: C) -> C {
         (a.0 * b.0 - a.1 * b.1, a.0 * b.1 + a.1 * b.0)
     }
 
-    fn part(a: C, b: C) -> C {
+    pub(in super::super) fn part(a: C, b: C) -> C {
         let size = b.0 * b.0 + b.1 * b.1;
         let (re, im) = times(a, (b.0, -b.1));
         (re / size, im / size)
@@ -870,20 +901,20 @@ mod tests {
     // A circuit as what is let through between its points, solved as it
     // stands: nothing in `ratio` is used here, so the one is a check of the
     // other.
-    struct Net {
+    pub(in super::super) struct Net {
         rows: Vec<Vec<C>>,
         into: Vec<C>,
     }
 
     impl Net {
-        fn new(points: usize) -> Self {
+        pub(in super::super) fn new(points: usize) -> Self {
             Self {
                 rows: vec![vec![NONE; points]; points],
                 into: vec![NONE; points],
             }
         }
 
-        fn lets(&mut self, a: usize, b: usize, by: C) {
+        pub(in super::super) fn lets(&mut self, a: usize, b: usize, by: C) {
             for (i, j) in [(a, b), (b, a)] {
                 self.rows[i][i].0 += by.0;
                 self.rows[i][i].1 += by.1;
@@ -892,12 +923,12 @@ mod tests {
             }
         }
 
-        fn ohms(&mut self, a: usize, b: usize, k: f64) {
+        pub(in super::super) fn ohms(&mut self, a: usize, b: usize, k: f64) {
             self.lets(a, b, (1.0 / k.max(WIRE), 0.0));
         }
 
         // To nought, or from the one volt that goes in.
-        fn ground(&mut self, a: usize, by: C) {
+        pub(in super::super) fn ground(&mut self, a: usize, by: C) {
             self.rows[a][a].0 += by.0;
             self.rows[a][a].1 += by.1;
         }
@@ -908,7 +939,15 @@ mod tests {
             self.into[a].0 += by;
         }
 
-        fn solve(mut self) -> Vec<C> {
+        // Held at one volt, or at nought.
+        pub(in super::super) fn fed_if(&mut self, a: usize, k: f64, one: bool) {
+            match one {
+                true => self.fed(a, k),
+                false => self.ground(a, (1.0 / k, 0.0)),
+            }
+        }
+
+        pub(in super::super) fn solve(mut self) -> Vec<C> {
             let many = self.into.len();
             let size = |c: C| c.0.hypot(c.1);
             for col in 0..many {
@@ -956,7 +995,7 @@ mod tests {
         net.solve()[4]
     }
 
-    fn db(c: C) -> f64 {
+    pub(in super::super) fn db(c: C) -> f64 {
         20.0 * c.0.hypot(c.1).log10()
     }
 

@@ -364,7 +364,7 @@ pub struct Spec {
 }
 
 // The most settings a plugin may have, the kit's with them.
-const MOST_ROWS: usize = 768;
+const MOST_ROWS: usize = 1024;
 
 // How many sidechains: none for a plugin that takes no sound in.
 const fn keys_of<P: Plugin>() -> u32 {

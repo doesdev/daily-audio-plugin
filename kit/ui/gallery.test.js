@@ -7419,7 +7419,8 @@ test('a shelf can be one of an old circuit\'s, and has what that has', async (as
     await STEPS.set(tab, ['eq1_slope', 6])
     assert.is(await has(tab), 'hz gain slope shelf shape')
     assert.is(await says(tab), 'Curve false')
-    assert.is(await offers(tab), 'Clean Passive Feedback Console')
+    assert.is(await offers(tab),
+      'Clean Passive Feedback Console Steady Broad Sliding')
     await press(tab, 'Passive')
     assert.is(await eqValue(tab, 'eq1_curve'), 1 / 3)
     assert.is(await says(tab), 'Passive true')
@@ -7432,6 +7433,14 @@ test('a shelf can be one of an old circuit\'s, and has what that has', async (as
     assert.is(await has(tab), 'hz gain shape')
     assert.deepEqual(await tab.evaluate(spills), [])
     assert.deepEqual(await tab.evaluate(crowded), [])
+    // The first tone control's, of the second setting, and back to this.
+    await press(tab, 'Sliding')
+    assert.deepEqual([await eqValue(tab, 'eq1_unit'), await says(tab)],
+      [1, 'Sliding true'])
+    assert.true(await whole(tab, 'Less of its highs'))
+    assert.is(await has(tab), 'hz gain shape')
+    await press(tab, 'Feedback')
+    assert.is(await eqValue(tab, 'eq1_unit'), 0)
     // One undo has it back from clean.
     await press(tab, 'Clean')
     assert.is(await eqValue(tab, 'eq1_curve'), 0)
@@ -7442,8 +7451,23 @@ test('a shelf can be one of an old circuit\'s, and has what that has', async (as
     await STEPS.set(tab, ['eq1_shape', 0])
     assert.is(await has(tab), 'hz gain q shape')
     assert.is(await says(tab), 'Curve false')
-    assert.is(await offers(tab), 'Clean Console')
+    assert.is(await offers(tab), 'Clean Console Steady Broad')
+    // The later desk's two have a width as well, and are a setting of their
+    // own behind the one pill: one press, and one undo.
+    await press(tab, 'Broad')
+    assert.deepEqual([await eqValue(tab, 'eq1_unit'), await says(tab)],
+      [2 / 3, 'Broad true'])
+    assert.true(await whole(tab, 'broad until turned far'))
+    assert.is(await has(tab), 'hz gain q shape')
+    await press(tab, 'Steady')
+    assert.is(await says(tab), 'Steady true')
+    assert.true(await whole(tab, 'keeps its width'))
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    await click(tab, '[aria-label^="Undo"]')
+    assert.is(await says(tab), 'Broad true')
     await press(tab, 'Console')
+    assert.is(await eqValue(tab, 'eq1_unit'), 0)
     assert.is(await eqValue(tab, 'eq1_curve'), 1)
     assert.true(await whole(tab, 'old desk'))
     assert.is(await has(tab), 'hz gain shape')

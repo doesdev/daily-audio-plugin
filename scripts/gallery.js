@@ -352,6 +352,13 @@ export const EQ_PARAMS = [
     short: 'Curve'
   })),
   ...Array.from({ length: 8 }, (_, n) => ({
+    ...list(1470 + n, `eq${n + 1}_unit`, `Band ${n + 1} other unit`,
+      ['As its curve', 'Steady', 'Broad', 'Sliding'],
+      'Another old unit\'s curve for a shelf or a bell, in place of the ' +
+      'one Curve says'),
+    short: 'Unit'
+  })),
+  ...Array.from({ length: 8 }, (_, n) => ({
     ...list(1420 + n, `eq${n + 1}_gentle`, `Band ${n + 1} gentler slope`,
       ['As its slope', '5 dB/oct', '4 dB/oct', '3 dB/oct', '2 dB/oct',
         '1 dB/oct'],

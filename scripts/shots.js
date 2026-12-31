@@ -403,7 +403,8 @@ export const soundAround = ({ params, meters, values, levels }, keyed) => {
         shape,
         hz: plain(`${key}hz`),
         gain: plain(`${key}gain`) + (stands ? 0 : moved),
-        q: plain(`${key}narrows`) === 1 && shape === 0
+        q: plain(`${key}narrows`) === 1 && shape === 0 &&
+          !plain(`${key}curve`) && !plain(`${key}unit`)
           ? eqNarrowed(plain(`${key}q`), plain(`${key}gain`))
           : plain(`${key}q`),
         slope: plain(`${key}wall`) === 1 && [3, 4].includes(shape)
@@ -416,7 +417,9 @@ export const soundAround = ({ params, meters, values, levels }, keyed) => {
         bend: plain(`${key}shelf`),
         flat: plain(`${key}flat`) === 1 && shape === 0,
         steep: key.startsWith('eq') && plain('eq_steep') === 1 && [1, 2, 7].includes(shape),
-        curve: plain(`${key}curve`),
+        curve: plain(`${key}unit`) > 0
+          ? 3 + plain(`${key}unit`)
+          : plain(`${key}curve`),
         bypass: plain(`${key}bypass`) === 1
       }
     })

@@ -21,7 +21,7 @@ import {
   followNarrowed, followSays, followSnap, stillness,
   followedDb,
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest, eqPaired,
-  EQ_CONSOLE, EQ_FEEDBACK, EQ_PASSIVE, EQ_STRAIGHT, EQ_WALL, bandsIn, eqCanFollow, eqLean, eqMakeUp, eqWallSays, eqNew, eqOrder,
+  EQ_BROAD, EQ_CONSOLE, EQ_FEEDBACK, EQ_PASSIVE, EQ_SLIDING, EQ_STEADY, EQ_STRAIGHT, EQ_WALL, bandsIn, eqCanFollow, eqLean, eqMakeUp, eqWallSays, eqNew, eqOrder,
   besideAsked, eqLengthMs, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
   eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
@@ -1878,7 +1878,45 @@ test('the curve drawn is the analog one the engine is fitted to', (assert) => {
     [3, 2000, 0, 0.71, 24, 700, -28.4929, 0.71, false,
       true, EQ_CONSOLE],
     [3, 120, 0, 0.71, 24, 90, -5.3449, 0.71, false,
-      true, EQ_CONSOLE]
+      true, EQ_CONSOLE],
+    [0, 1000, 9, 2.5, 24, 1500, 5.6424, 0.71, false,
+      true, EQ_STEADY],
+    [0, 1000, -14, 1.2, 24, 600, -11.491, 0.71, false,
+      true, EQ_STEADY],
+    [0, 300, 28, 0.7, 24, 900, 21.5068, 0.71, false,
+      true, EQ_STEADY],
+    [0, 1000, 6, 2.5, 24, 1500, 5.3258, 0.71, false,
+      true, EQ_BROAD],
+    [0, 4000, -18, 2.5, 24, 2500, -12.2841, 0.71, false,
+      true, EQ_BROAD],
+    [1, 200, 8, 0.71, 24, 150, 7.2552, 0.71, false,
+      true, EQ_STEADY],
+    [2, 3000, -20, 0.71, 24, 2000, -15.0031, 0.71, false,
+      true, EQ_STEADY],
+    [1, 200, 12, 0.71, 24, 500, 2.2456, 0.71, false,
+      true, EQ_BROAD],
+    [2, 5000, 15, 0.71, 24, 900, -0.7315, 0.71, false,
+      true, EQ_BROAD],
+    [2, 1200, -26, 0.71, 24, 4000, -24.7025, 0.71, false,
+      true, EQ_BROAD],
+    [1, 112, 20.83, 0.71, 24, 60, 14.7533, 0.71, false,
+      true, EQ_SLIDING],
+    [1, 112, 13, 0.71, 24, 400, -0.8518, 0.71, false,
+      true, EQ_SLIDING],
+    [1, 200, -6, 0.71, 24, 500, 0.3975, 0.71, false,
+      true, EQ_SLIDING],
+    [1, 60, 28, 0.71, 24, 250, 3.8761, 0.71, false,
+      true, EQ_SLIDING],
+    [2, 15300, 20, 0.71, 24, 4000, 8.9522, 0.71, false,
+      true, EQ_SLIDING],
+    [2, 15300, 6, 0.71, 24, 7000, 2.3081, 0.71, false,
+      true, EQ_SLIDING],
+    [2, 8000, -3, 0.71, 24, 15000, -6.0002, 0.71, false,
+      true, EQ_SLIDING],
+    [2, 5000, 28, 0.71, 24, 1500, 17.6471, 0.71, false,
+      true, EQ_SLIDING],
+    [2, 1200, -12, 0.71, 24, 300, -3.6405, 0.71, false,
+      true, EQ_SLIDING]
   ]
 
   cases.forEach(([
@@ -2060,6 +2098,10 @@ test('each shape shows the numbers it is set by', (assert) => {
     [1, EQ_FEEDBACK, ['hz', 'gain']],
     [1, EQ_CONSOLE, ['hz', 'gain']],
     [0, EQ_CONSOLE, ['hz', 'gain']],
+    [0, EQ_STEADY, ['hz', 'gain', 'q']],
+    [0, EQ_BROAD, ['hz', 'gain', 'q']],
+    [2, EQ_BROAD, ['hz', 'gain']],
+    [2, EQ_SLIDING, ['hz', 'gain']],
     [3, EQ_CONSOLE, ['hz']],
     [3, EQ_PASSIVE, ['hz', 'slope', 'ring', 'wall']],
     [4, EQ_CONSOLE, ['hz', 'slope', 'ring', 'wall']],
@@ -2076,6 +2118,13 @@ test('each shape shows the numbers it is set by', (assert) => {
     eqCanFollow({ shape, slope: 12, curve: EQ_CONSOLE })), [true, false, true])
   assert.is(eqSays(eqBand({ shape: 1, gain: 3, curve: EQ_PASSIVE })),
     '+3.0 dB, passive')
+  // A later console's are one each, and it has no low cut.
+  assert.true([0, 1, 2].every((shape) =>
+    eqCanFollow({ shape, slope: 12, curve: EQ_BROAD })))
+  assert.is(eqSays(eqBand({ shape: 0, gain: 3, curve: EQ_STEADY })),
+    '+3.0 dB, steady')
+  assert.is(eqSays(eqBand({ shape: 3, slope: 48, curve: EQ_STEADY })),
+    '48 dB/oct')
   // A low cut can be the console's, and has nothing but a pitch to set then.
   assert.deepEqual(eqShows(3, true, { curve: EQ_CONSOLE }), ['hz'])
   assert.is(eqSays(eqBand({ shape: 3, slope: 48, curve: EQ_CONSOLE })),
