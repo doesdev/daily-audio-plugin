@@ -556,13 +556,72 @@ So on strikes it does what no release does, and on a bass nearly what a slow one
 
 ### How far the sides may part
 
-`Ceiling::set_link`, Link sides in the same two, wholly together as they open and then the ceiling it was to the bit. Below that each side has its own gain, and the side that wants less taken gives that much of what the other wants, in decibels. Neither is ever given more than it wants, so the ceiling holds on both whatever the amount. On a made mix with a hard strike on the left alone three times a second, driven 6 dB in with no release, the strikes lose 6.9 dB of their edge held together, 5.8 at half and 4.0 each on its own, and the sides stand 7.6 dB apart at the worst instant and 0.2 on the whole: that is the picture moving. At 100% it costs nothing. Under it the second gain costs 0.05 to 0.1% of a core at 48 kHz, where reading for true peaks costs about 2. One amount serves every peak; Pro-L 2 has one for its fast stage and one for its slow.
+`Ceiling::set_link`, Link sides in the same two, wholly together as they open and then the ceiling it was to the bit. Below that each side has its own gain, and the side that wants less taken gives that much of what the other wants, in decibels. Neither is ever given more than it wants, so the ceiling holds on both whatever the amount. On a made mix with a hard strike on the left alone three times a second, driven 6 dB in with no release, the strikes lose 6.9 dB of their edge held together, 5.8 at half and 4.0 each on its own, and the sides stand 7.6 dB apart at the worst instant and 0.2 on the whole: that is the picture moving. At 100% it costs nothing. Under it the second gain costs 0.05 to 0.1% of a core at 48 kHz, where reading for true peaks costs about 2. One amount served every peak until two gains came, below, which have one each.
 
-Not in Brimful either: past Light its least change is each side's own already, and before its ceiling the bands turn both sides alike, which is what the owner approved.
+Not in Brimful until 31 December 2026: past Light its least change is each side's own already, and before its ceiling the bands turn both sides alike, which is what the owner approved.
+
+### Two gains
+
+`Ceiling::set_two`, since 31 December 2026, and what Kit Ceiling, Kit Limiter and Brimful open with at Light. A slow gain first, and then a quick one that is worked out from what the slow one leaves over. The quick one holds the ceiling by the same construction as one gain did, so whatever the slow one does nothing passes; every sound the ceiling is tested on, at 44.1, 48 and 96 kHz, reads at or under the mark on all three meters and the last clamp never acts.
+
+- **The slow one** takes half of what is over, in decibels, or all of it that has been over for a tenth of a second. It looks over two thirds of the lookahead and comes back in 10 ms.
+- **The quick one** takes the rest over the last third, and has no release.
+- **Under a bass** the slow one stays where it is from one wave to the next, and comes back in 60 ms. It does so only as what is under 220 Hz goes from 85 to 97% of the sound's power, because holding on costs level on everything else.
+- **Each has its own link.** The slow one's is Link sides, all the way as it opens. The quick one's is Link strikes, half way. At its 99th hundredth moment the balance of the sides then moves 0.7 dB on five made pieces brought 7 dB nearer the ceiling, where one gain moves it 0.3, Limiter 6 GE 1.4 to 1.7, bx_limiter True Peak 0.7 and Kraftur 1.4. At nought it moves 1.3, and scores a little better.
+- **Ahead is 4.5 ms,** 3 and 1.5. Under 64 samples there is no room for two: the quick one would turn fast enough to reach the top of the band, and the hardest noise passed by up to 0.4 dB. There it is one gain.
+
+It was found on a bench of ways to hold a ceiling, by the sample, chosen on five made pieces and checked on four that were kept back. What was tried and was worse: a clip before the gain; the low band taken first; one short lookahead alone; a slow gain with a plain half of what is over, which lost badly on a finished master.
+
+**A mistake worth keeping.** Holding the slow gain at its running average for every sound, and not only a bass, scored best of all by HAAQI, twice as well on a finished master. It got there by staying down: it needed up to 31 dB of push for 7 dB of loudness, and on two pieces never reached it. HAAQI does not hear a slow change of level. So a way is now compared only on the pieces where every way reached the loudness, and with the push it needed beside its score.
+
+### Beside the others
+
+31 December 2026, in a host of ours, at 48 kHz: Limiter 6 GE as it opens with only its peak limiter and true peak output on, and near how the owner has it; bx_limiter, bx_limiter True Peak (as it opens and in its Classic mode), bx_clipper, and Kraftur near how the owner has it. Each into a -1 dB ceiling.
+
+**What passes the mark.** On tones that peak between their samples, a square wave, noise clipped to its sign, a sweep and a mix driven 18 dB, ours is at the mark or up to 0.01 dB under it on a meter that reads between the samples without limit, and within 0.01 dB on the standard one. Limiter 6 GE passes by 0.2 dB on the mix on the standard meter, and by 0.1 on the noise on the fine one. bx_limiter True Peak passes by 0.1 on the mix and by up to 1.1 on the noise. The other three do not promise a true peak, and pass by 1 to 7.
+
+**What is added to a tone** 6 dB over, in dB of it:
+
+| | 40 Hz | 60 Hz | 1 kHz | 60 Hz with 7 kHz |
+|---|---|---|---|---|
+| Kit Ceiling, two gains | -44 | -52 | -88 | -22 |
+| Kit Ceiling, two gains, Auto release | -44 | -52 | -88 | -39 |
+| Kit Limiter, two gains | -41 | -45 | -54 | -25 |
+| Kit Ceiling 0.4.5 | -19 | -23 | -87 | -19 |
+| Limiter 6 GE | -33 | -43 | -92 | -27 |
+| bx_limiter True Peak | -17 | -17 | -120 | -15 |
+
+**At one loudness.** Each is driven until the sound is so many decibels nearer the ceiling than it came, by loudness. The loss HAAQI's nonlinear part finds, in thousandths, and in brackets the loudness of the damage by our own measure. Lower is better in both. Left out of each column is any piece that one of them did not bring there.
+
+| | 2 dB, three pieces | 4 dB, two pieces | 7 dB, four pieces |
+|---|---|---|---|
+| Kit Ceiling, two gains | 39.6 (0.35) | 44.7 (0.44) | 97.4 (6.6) |
+| Kit Limiter, two gains | 39.4 (0.35) | 44.7 (0.44) | 98.7 (5.9) |
+| Kit Ceiling, one gain at 3 ms, as it was | 41.9 (0.40) | 47.8 (0.51) | 104.2 (4.8) |
+| Kit Ceiling at Pristine | 44.4 (0.19) | 54.2 (0.20) | 133.8 (2.0) |
+| Limiter 6 GE, near the owner's | 44.2 (0.30) | 50.7 (0.39) | 121.3 (3.5) |
+| Limiter 6 GE, peak limiter as it opens | 46.8 (0.41) | 60.5 (0.58) | 155.2 (4.7) |
+| bx_limiter | 44.8 (0.40) | 50.8 (0.46) | 120.8 (4.8) |
+| bx_limiter True Peak, Classic | 47.5 (0.33) | 50.6 (0.26) | 127.4 (4.7) |
+| bx_limiter True Peak | 49.1 (0.32) | 51.3 (0.25) | 141.6 (4.4) |
+| bx_clipper | 48.1 (0.63) | 41.5 (0.24) | 158.3 (3.8) |
+| Kraftur, near the owner's | 111.3 (1.9) | 107.5 (1.6) | 171.1 (4.6) |
+
+Read plainly:
+
+- **HAAQI puts ours first** at 2 and 7 dB, and at 4 behind bx_clipper alone. Our own measure does not: it has Pristine first and ours in the middle, and at 7 dB two gains behind one. Where the two agree is at 2 and 4 dB, that two gains are better than the one we had.
+- **At 7 dB on a sub bass and little else** two gains need 3 dB more push than one, and score worse (162 for 154).
+- **The front of a strike.** At 2 dB all lose about 0.6 dB of it. At 4 ours loses 1.4 and Limiter 6 GE, near the owner's, 1.0; at 7, 5.0 and 3.5. Pristine loses 0.4. That is where Light is under.
+- **Auto release on a dense sound** pushed 7 dB stays down, needs 1 to 3 dB more push, and on one piece never got there.
+- **Kraftur is meant to be heard,** so its figures say how much it does and not how well.
+
+By the numbers of the proofs below: 6 passes. 7 does not as it opens, by 2 to 7 dB, and does with Auto release. 8 passes against Limiter 6 GE (what a kick's ducking adds is 25 to 30 dB down, and theirs 21 to 23) and not for Kit Ceiling against bx_limiter True Peak (27). 10 passes at 2 dB only. 11 passes by HAAQI and not by our own measure.
+
+All of this is on made sounds and one lent stretch of music, HAAQI on the left side alone for five seconds of each. Nobody has listened. It costs 0.4% of a core more than one gain: Kit Ceiling 2.4% and Kit Limiter 3.0, at 48 kHz.
 
 ## The proofs
 
-Run at 44.1, 48, 88.2, 96 and 192 kHz and at blocks of 1, 17, 64, 512 and 4096 samples and of changing size. Where a line says "the leaders", that is their own plugins measured here on the same sounds, which has not been done yet.
+Run at 44.1, 48, 88.2, 96 and 192 kHz and at blocks of 1, 17, 64, 512 and 4096 samples and of changing size. Where a line says "the leaders", that is their own plugins measured here on the same sounds, which was done on 31 December 2026 for those that are installed ("Beside the others", below).
 
 | | Test | Passes when |
 |---|---|---|
@@ -604,19 +663,18 @@ Free to use, by their dates: looking ahead (1984), the smoother that cannot over
 ## Not verified
 
 - The ceiling and the ridden bands in a plugin, in a host, or by ear past the one minute: only the kit's tests and the same minute run through both in a row.
-- The ceiling against any leader's on the same sounds; the figures for theirs are their makers' words.
+- The ceiling against Pro-L 2, Limitless, Ozone or Uni-L on the same sounds: they are not installed here, and the figures for theirs are their makers' words.
 - The ridden bands on any mix but the owner's one. Their speeds, how far, and the shifts that set the marks are his settings and one sketch's.
 - The measure of what is heard against any listening, or against PEAQ or Rnonlin on the same sounds. Its spreading, its margin and its floor are from memory. The papers it leans on were read as abstracts.
 - What Kraftur does inside. Only its manual, its changelog and one minute of one mix through it at the owner's settings, written down above. Nothing of its method is known or taken; what is measured is what it did to that minute.
 - Where the -1.1 dBFS ceiling of the print "with Kraftur added" comes from, as said above.
 - The figures on the owner's mix are of the middle of the two sides only. A peak is a matter of each side, and the sides were not measured apart.
-- That any leader holds its ceiling. There are only makers' words and forum posts that disagree.
 - The under-reading figures above are worked out from the standard's own formula, not measured.
 - The codec figures are one author's, on FFmpeg's limiter, not on any product.
 - Not read at all: Waves L2 and L3, PSP Xenon, Voxengo Elephant, Leapwing LimitOne, sonible smart:limit, bx_limiter True Peak, StandardCLIP, Gold Clip and others. Each is a gap in the register until its manual is read.
 - Not read first-hand: Giannoulis, Massberg and Reiss on compressor design, Lemire's sliding minimum, PEAQ and the other measures of damage, polyBLAMP.
 - Which measure of damage agrees with trained ears on limiters. Nothing found says. The kit's own listening tests have to.
-- The leaders' own numbers on tests 6 to 11. Until they are taken, "no worse than the leaders" cannot pass or fail.
+- Two gains by anybody's ear, and in a host.
 
 ## What only listening settles
 

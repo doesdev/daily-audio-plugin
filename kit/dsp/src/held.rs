@@ -100,6 +100,15 @@ impl Held {
         self.ceiling.set_link(amount);
     }
 
+    /// Whether the ceiling is held by two gains and not one
+    /// (`Ceiling::set_two`), and how far the quick one of them holds the
+    /// sides together (`Ceiling::set_strikes`). Told before the first
+    /// sample or after `reset`, there is nothing to change over from.
+    pub fn set_two(&mut self, two: bool, strikes: f32) {
+        self.ceiling.set_two(two);
+        self.ceiling.set_strikes(strikes);
+    }
+
     /// How late what comes out is, in samples.
     pub fn delay(&self) -> usize {
         self.least.as_ref().map_or(0, LeastChange::delay) + self.ceiling.delay()
@@ -171,6 +180,11 @@ mod tests {
                 least
             });
             for (i, v) in x.iter().enumerate() {
+                if i == x.len() / 2 {
+                    held.set_two(true, 0.3);
+                    ceiling.set_two(true);
+                    ceiling.set_strikes(0.3);
+                }
                 let (l, r) = least.as_mut().map_or((*v, *v), |least| least.next(*v, *v));
                 assert_eq!(held.next(*v, *v), ceiling.next(l, r), "way {way}, at {i}");
             }

@@ -849,11 +849,11 @@ pub const fn ceiling(id: u32) -> Param {
 }
 
 pub const fn ceiling_ahead(id: u32) -> Param {
-    range(id, "ahead", "Ahead", "Ceiling", (0.5, 10.0, 3.0), "ms")
+    range(id, "ahead", "Ahead", "Ceiling", (0.5, 10.0, 4.5), "ms")
         .skew(2.0)
         .step(0.1)
         .decimals(1)
-        .about("How far the ceiling looks ahead: its gain falls over this long before a peak and rises as fast after")
+        .about("How far the ceiling looks ahead. One gain falls over this long before a peak and rises as fast after; of Two, the slow one falls over two thirds of it and the quick one over the last third")
 }
 
 pub const fn ceiling_between(id: u32) -> Param {
@@ -875,6 +875,28 @@ pub const fn ceiling_sides(id: u32) -> Param {
         .step(1.0)
         .decimals(0)
         .about("How far a peak on one side turns the other down with it. At 100% the picture holds still; at 0% each side is turned down for its own peaks alone, which keeps more level and lets the picture move")
+}
+
+/// What a ceiling that is held by a gain is held by: one, or a slow one
+/// with a quick one after it (`kit_dsp::Ceiling::set_two`).
+pub const CEILING_GAINS: [&str; 2] = ["One", "Two"];
+
+/// Two as it opens: at one loudness it does less to the sound
+/// (`docs/limiter.md`, "Two gains").
+pub const fn ceiling_gains(id: u32) -> Param {
+    list(id, "gains", "Gains", "Ceiling", &CEILING_GAINS, 1)
+        .about("What turns the peaks down. One gain does it all, and is as low between two peaks as it was at them when they are close. Two share it: a slow one takes what is over most of the time and holds steady, and a quick one only what sticks out of that. Under 1.5 ms of Ahead there is no room for two, and there is one")
+}
+
+/// And how far the quick one of two holds the sides together
+/// (`kit_dsp::Ceiling::set_strikes`): half, where the picture moves
+/// about as little as with one gain and the most of what is to be had
+/// is had.
+pub const fn ceiling_strikes(id: u32) -> Param {
+    range(id, "link_strikes", "Link strikes", "Ceiling", (0.0, 100.0, 50.0), "%")
+        .step(1.0)
+        .decimals(0)
+        .about("With Two gains, how far a strike on one side turns the other down with it, for as long as the strike lasts. Link sides is then how the slow gain holds them")
 }
 
 /// The four settings of how a ceiling is held, on a plugin's face and

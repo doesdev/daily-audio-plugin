@@ -250,6 +250,40 @@ impl Least {
     }
 }
 
+/// How much of what is over the slow gain of two takes, in decibels:
+/// half, and never less than is being taken on the whole
+/// (`Ceiling::set_two`).
+const SLOW_SHARE: f64 = 0.5;
+// How long the slow gain takes to come back when no release is told,
+// and over how long what is being taken on the whole is counted, in ms.
+const SLOW_BACK_MS: f32 = 10.0;
+// A bass has to be held through each of its waves, or the gain draws
+// them: this much slower where the sound is little else than one. That
+// costs level on everything else, so it comes in only as what is under
+// `BASS_HZ` goes from the first of these shares of the sound's power to
+// the second, over `BASS_MS`.
+const BASS_BACK_MS: f32 = 60.0;
+const BASS_HZ: f64 = 220.0;
+const BASS_SHARES: [f64; 2] = [0.85, 0.97];
+const BASS_MS: f32 = 50.0;
+const WHOLE_MS: f32 = 100.0;
+// The quick gain has this share of the lookahead, and the slow one what
+// is left of it. But a gain with fewer samples to turn in than this
+// reaches into the top of the band, where what it adds is read wrong
+// between the samples: so of a short lookahead the quick one has up to
+// half, and where half is not enough there is no room for two gains.
+const QUICK_LOOK: usize = 3;
+const FEW: usize = 32;
+/// Left under the ceiling besides `CEILING_MARGIN_DB` where one gain has
+/// so few samples: at half a millisecond the hardest noise went 0.005 dB
+/// over without it.
+const FEW_MARGIN_DB: f32 = 0.01;
+// How fast the gain goes over from one way to the other, in ms.
+const GOES_OVER_MS: f32 = 5.0;
+
+// A gain this near to none is none, as a logarithm: 180 dB under.
+const NOTHING: f64 = 1e-9;
+
 /// How the gain comes back up after it has been held down
 /// (`docs/limiter.md`, "Release"). With none set it comes back as fast
 /// as it fell, over the lookahead. With one there are two gains: a
@@ -370,7 +404,19 @@ impl Ride {
 
     #[inline]
     fn next(&mut self, back: Option<Back>, want: f64) -> f64 {
-        let gain = self.second.next(self.first.next(self.least.next(want)));
+        let gain = self.smoothed(want);
+        self.let_go(back, gain)
+    }
+
+    // The gain the lookahead gives, which falls over all of it and
+    // rises as fast.
+    #[inline]
+    fn smoothed(&mut self, want: f64) -> f64 {
+        self.second.next(self.first.next(self.least.next(want)))
+    }
+
+    #[inline]
+    fn let_go(&mut self, back: Option<Back>, gain: f64) -> f64 {
         match back {
             None => gain,
             Some(back) => match back.follows {
@@ -431,6 +477,219 @@ impl Ride {
     }
 }
 
+// How far a sound is a bass and nothing else, 0 to 1.
+#[derive(Clone)]
+struct Bassy {
+    // Two poles at `BASS_HZ`: b0, a1, a2, and what each side has in it.
+    low: [f64; 3],
+    kept: [[f64; 2]; 2],
+    pace: f64,
+    under: f64,
+    all: f64,
+}
+
+impl Bassy {
+    fn new(rate: f32) -> Self {
+        let turn = std::f64::consts::TAU * BASS_HZ / rate as f64;
+        let (cos, alpha) = (turn.cos(), turn.sin() * std::f64::consts::FRAC_1_SQRT_2);
+        let a0 = 1.0 + alpha;
+        Self {
+            low: [(1.0 - cos) / 2.0 / a0, -2.0 * cos / a0, (1.0 - alpha) / a0],
+            kept: [[0.0; 2]; 2],
+            pace: 1.0 - (-1.0 / (BASS_MS as f64 * 0.001 * rate as f64)).exp(),
+            under: 0.0,
+            all: 0.0,
+        }
+    }
+
+    fn clear(&mut self) {
+        (self.kept, self.under, self.all) = ([[0.0; 2]; 2], 0.0, 0.0);
+    }
+
+    #[inline]
+    fn next(&mut self, sound: [f32; 2]) -> f64 {
+        let [b0, a1, a2] = self.low;
+        // Never quite nought, so that silence is not worked out in
+        // numbers too small to be worked with fast.
+        let (mut under, mut all) = (1e-24, 1e-12);
+        for (x, kept) in sound.into_iter().zip(&mut self.kept) {
+            let x = x as f64 + 1e-20;
+            let low = b0 * x + kept[0];
+            *kept = [2.0 * b0 * x - a1 * low + kept[1], b0 * x - a2 * low];
+            under += low * low;
+            all += x * x;
+        }
+        self.under += (under - self.under) * self.pace;
+        self.all += (all - self.all) * self.pace;
+        let [from, to] = BASS_SHARES;
+        ((self.under / self.all - from) / (to - from)).clamp(0.0, 1.0)
+    }
+}
+
+// The slow gain of two, for one side.
+#[derive(Clone)]
+struct Slow {
+    ride: Ride,
+    // What is being taken, let go slowly, and what has been on the
+    // whole, both as logarithms.
+    taken: f64,
+    whole: f64,
+}
+
+impl Slow {
+    fn new(look: usize) -> Self {
+        Self {
+            ride: Ride::new(look),
+            taken: 0.0,
+            whole: 0.0,
+        }
+    }
+
+    fn clear(&mut self) {
+        self.ride.clear();
+        (self.taken, self.whole) = (0.0, 0.0);
+    }
+
+    // Half of what `want` asks for, in decibels, or as much of it as
+    // has been taken on the whole, whichever is more: so what is over
+    // all the time is this gain's and none of it the quick one's, which
+    // bends whatever it is kept at. Where the sound is a `bass`, never
+    // less than has been taken on the whole: between one wave and the
+    // next it stays where it is.
+    #[inline]
+    fn next(&mut self, back: Back, paces: [f64; 3], bass: f64, want: f64) -> f64 {
+        let now = -self.ride.smoothed(want).ln();
+        let [whole, own, slow] = paces;
+        let slowly = own + (slow - own) * bass;
+        self.whole += (self.taken - self.whole) * whole;
+        // Not on for ever towards a nought it never reaches, in numbers
+        // too small to be worked with fast.
+        if self.whole < NOTHING {
+            self.whole = 0.0;
+        }
+        self.taken = match now > self.taken {
+            true => now,
+            false if self.taken < NOTHING => now,
+            false => self.taken + (now - self.taken) * slowly,
+        };
+        let share = (SLOW_SHARE * now)
+            .max(self.whole.min(now))
+            .max(self.whole * bass);
+        self.ride.let_go(Some(back), (-share).exp())
+    }
+}
+
+// Two gains in a row (`Ceiling::set_two`): the slow one first, and then
+// a quick one that is worked out from what the slow one leaves over, so
+// what holds the ceiling is the quick one, by the same construction as
+// one gain alone.
+#[derive(Clone)]
+struct Pair {
+    slows: [Slow; 2],
+    quicks: [Ride; 2],
+    // What each side reaches, waiting for its slow gain; and the slow
+    // gain, waiting for the quick one.
+    highs: [Vec<f32>; 2],
+    high_at: usize,
+    leads: [Vec<f64>; 2],
+    lead_at: usize,
+    bassy: Bassy,
+    // How the slow gain comes back when nothing is told, and the paces
+    // of what is taken on the whole and of its coming back, by itself
+    // and under a bass.
+    own: Back,
+    paces: [f64; 3],
+}
+
+impl Pair {
+    fn new(rate: f32, look: usize) -> Self {
+        let quick = (look / QUICK_LOOK).max(FEW.min(look / 2)).max(1);
+        let slow = look - quick;
+        let share = |ms: f32| 1.0 - (-1.0 / (ms as f64 * 0.001 * rate as f64)).exp();
+        let back = share(SLOW_BACK_MS);
+        Self {
+            slows: [Slow::new(slow), Slow::new(slow)],
+            quicks: [Ride::new(quick), Ride::new(quick)],
+            highs: [vec![0.0; slow], vec![0.0; slow]],
+            high_at: 0,
+            leads: [vec![1.0; quick], vec![1.0; quick]],
+            lead_at: 0,
+            own: Back {
+                fast: back,
+                slow: back,
+                sink: back,
+                follows: None,
+            },
+            bassy: Bassy::new(rate),
+            paces: [share(WHOLE_MS), back, share(BASS_BACK_MS)],
+        }
+    }
+
+    fn clear(&mut self) {
+        self.slows.iter_mut().for_each(Slow::clear);
+        self.bassy.clear();
+        self.quicks.iter_mut().for_each(Ride::clear);
+        self.highs.iter_mut().for_each(|h| h.fill(0.0));
+        self.leads.iter_mut().for_each(|l| l.fill(1.0));
+        (self.high_at, self.lead_at) = (0, 0);
+    }
+
+    #[inline]
+    fn next(
+        &mut self,
+        sound: [f32; 2],
+        highest: [f32; 2],
+        target: f64,
+        links: [f64; 2],
+        back: Option<Back>,
+    ) -> [f64; 2] {
+        let back = back.unwrap_or(self.own);
+        let bass = self.bassy.next(sound);
+        let wants = linked(highest.map(|high| wanted(target, high as f64)), links[0]);
+        let (high_at, lead_at) = (self.high_at, self.lead_at);
+        let mut slow = [1.0f64; 2];
+        let mut own = [1.0f64; 2];
+        for side in 0..2 {
+            slow[side] = self.slows[side].next(back, self.paces, bass, wants[side]);
+            let high = std::mem::replace(&mut self.highs[side][high_at], highest[side]);
+            own[side] = wanted(target, high as f64 * slow[side]);
+        }
+        let wants = linked(own, links[1]);
+        let mut gains = [1.0f64; 2];
+        for side in 0..2 {
+            let quick = self.quicks[side].smoothed(wants[side]);
+            let lead = std::mem::replace(&mut self.leads[side][lead_at], slow[side]);
+            gains[side] = lead * quick;
+        }
+        let round = |at: usize, len: usize| if at + 1 == len { 0 } else { at + 1 };
+        self.high_at = round(high_at, self.highs[0].len());
+        self.lead_at = round(lead_at, self.leads[0].len());
+        gains
+    }
+}
+
+// The gain that keeps `highest` at `target`.
+#[inline]
+fn wanted(target: f64, highest: f64) -> f64 {
+    match highest > target {
+        true => target / highest,
+        false => 1.0,
+    }
+}
+
+// What each side wants, brought `link` of the way, in decibels, to what
+// the two together want: never more than it wants for itself.
+#[inline]
+fn linked(own: [f64; 2], link: f64) -> [f64; 2] {
+    let least = own[0].min(own[1]);
+    own.map(|own| match own > least {
+        true if link >= 1.0 => least,
+        true if link <= 0.0 => own,
+        true => own * (least / own).powf(link),
+        false => own,
+    })
+}
+
 #[derive(Clone)]
 pub struct Ceiling {
     rate: f32,
@@ -469,6 +728,18 @@ pub struct Ceiling {
     link: f64,
     apart: bool,
     together: usize,
+    // Two gains in place of one, how far the quick one of them holds the
+    // sides together, and for a while after it is asked for or put away:
+    // for how many samples yet both ways are worked out, and whether the
+    // gain is still on its way over.
+    pair: Pair,
+    two: bool,
+    strikes: f64,
+    both: usize,
+    going_over: bool,
+    begun: bool,
+    over: f64,
+    now: [f64; 2],
     gains: [f32; 2],
     clamped: u32,
     ceiling: f32,
@@ -517,6 +788,14 @@ impl Ceiling {
             link: 1.0,
             apart: false,
             together: 0,
+            pair: Pair::new(rate, look),
+            two: false,
+            strikes: 1.0,
+            both: 0,
+            going_over: false,
+            begun: false,
+            over: 1.0 - (-1.0 / (GOES_OVER_MS as f64 * 0.001 * rate as f64)).exp(),
+            now: [1.0; 2],
             gains: [1.0; 2],
             clamped: 0,
             ceiling: 1.0,
@@ -531,7 +810,10 @@ impl Ceiling {
     pub fn set_ceiling(&mut self, linear: f32) {
         self.ceiling = linear;
         self.target = match self.true_peak {
-            true => linear as f64 * 10f64.powf(-CEILING_MARGIN_DB as f64 / 20.0),
+            true => {
+                let few = if self.look < FEW { FEW_MARGIN_DB } else { 0.0 };
+                linear as f64 * 10f64.powf(-(CEILING_MARGIN_DB + few) as f64 / 20.0)
+            }
             false => linear as f64 * (1.0 - ROUNDING),
         };
     }
@@ -560,6 +842,55 @@ impl Ceiling {
         for (ride, gain) in self.rides.iter_mut().zip(self.gains) {
             ride.start(gain as f64);
         }
+        for slow in &mut self.pair.slows {
+            let gain = slow.ride.held;
+            slow.ride.start(gain);
+        }
+    }
+
+    /// Two gains in place of one, which is how a ceiling starts. A slow
+    /// one takes half of what is over, in decibels, or all of it that has
+    /// been over for a tenth of a second, and looks over two thirds of
+    /// the lookahead; a quick one takes the rest over the last third.
+    /// What stands under a strike is then turned down half as far for
+    /// most of the time, and what is loud all the time is left to the
+    /// slow one. That comes back over 10 ms, or 60 under a sound that is
+    /// a bass and little else, which it is held steady through
+    /// (`docs/limiter.md`, "Two gains"). `set_link` is then how
+    /// the slow one holds the sides, `set_strikes` the quick one, and
+    /// `set_release` how the slow one comes back. The delay is the same and it can be moved as it plays: the
+    /// ceiling holds all the while. A lookahead under 64 samples, a
+    /// millisecond and a half, has no room for two and stays with one.
+    pub fn set_two(&mut self, two: bool) {
+        let two = two && self.look >= 2 * FEW;
+        if two == self.two {
+            return;
+        }
+        self.two = two;
+        // Asked back before the last change was done: both ways are
+        // worked out already, and both are finished as they were.
+        if self.both > 0 {
+            return;
+        }
+        match two {
+            true => self.pair.clear(),
+            false => {
+                self.rides.iter_mut().for_each(Ride::clear);
+                (self.apart, self.together) = (self.link < 1.0, 0);
+            }
+        }
+        if !self.begun {
+            return;
+        }
+        // By then nothing in the new way is from before it was asked for.
+        self.both = 3 * self.look + 8;
+        self.going_over = true;
+    }
+
+    /// With two gains, how far the quick one holds the sides together,
+    /// as `set_link` has it: 1 as it starts.
+    pub fn set_strikes(&mut self, amount: f32) {
+        self.strikes = f64::from(amount.clamp(0.0, 1.0));
     }
 
     /// How far the two sides are held together, from 1, one gain for
@@ -602,6 +933,9 @@ impl Ceiling {
         self.wait_at = 0;
         self.rides.iter_mut().for_each(Ride::clear);
         self.apart = self.link < 1.0;
+        self.pair.clear();
+        (self.both, self.going_over, self.now) = (0, false, [1.0; 2]);
+        self.begun = false;
         (self.gains, self.clamped) = ([1.0; 2], 0);
     }
 
@@ -632,9 +966,11 @@ impl Ceiling {
             true => self.read_between(left, right),
             false => ([left, right], [left.abs(), right.abs()]),
         };
-        let gains = match self.apart {
-            false => [self.rides[0].next(self.back, self.wanted(highest[0].max(highest[1]))); 2],
-            true => self.each(highest),
+        self.begun = true;
+        let gains = match self.going_over {
+            true => self.go_over(now, highest),
+            false if self.two => self.in_two(now, highest),
+            false => self.in_one(highest),
         };
         let at = self.wait_at;
         let sound = [self.waiting[0][at], self.waiting[1][at]];
@@ -644,6 +980,7 @@ impl Ceiling {
         } else {
             at + 1
         };
+        self.now = gains;
         self.gains = gains.map(|gain| gain as f32);
         let ceiling = self.ceiling;
         let mut out = [0.0f32; 2];
@@ -660,13 +997,49 @@ impl Ceiling {
         (out[0], out[1])
     }
 
-    // The gain that keeps `highest` at the ceiling.
     #[inline]
-    fn wanted(&self, highest: f32) -> f64 {
-        match highest as f64 > self.target {
-            true => self.target / highest as f64,
-            false => 1.0,
+    fn in_one(&mut self, highest: [f32; 2]) -> [f64; 2] {
+        match self.apart {
+            false => {
+                let want = wanted(self.target, highest[0].max(highest[1]) as f64);
+                [self.rides[0].next(self.back, want); 2]
+            }
+            true => self.each(highest),
         }
+    }
+
+    #[inline]
+    fn in_two(&mut self, sound: [f32; 2], highest: [f32; 2]) -> [f64; 2] {
+        let links = [self.link, self.strikes];
+        self.pair
+            .next(sound, highest, self.target, links, self.back)
+    }
+
+    // From one way to the other. The way it was holds what is already
+    // inside, so until the new one has seen all it is to hold the lower
+    // of the two is used; and the gain never jumps up, but goes.
+    fn go_over(&mut self, sound: [f32; 2], highest: [f32; 2]) -> [f64; 2] {
+        let mut there = self.both == 0;
+        let to = match self.both > 0 {
+            true => {
+                self.both -= 1;
+                let (one, two) = (self.in_one(highest), self.in_two(sound, highest));
+                [one[0].min(two[0]), one[1].min(two[1])]
+            }
+            false if self.two => self.in_two(sound, highest),
+            false => self.in_one(highest),
+        };
+        for side in 0..2 {
+            let from = self.now[side];
+            let near = to[side] - from < ALIKE;
+            self.now[side] = match near {
+                true => to[side],
+                false => from + (to[side] - from) * self.over,
+            };
+            there &= near;
+        }
+        self.going_over = !there;
+        self.now
     }
 
     // Each side's gain: what it wants, brought `link` of the way to what
@@ -675,14 +1048,8 @@ impl Ceiling {
     // then as one.
     #[inline]
     fn each(&mut self, highest: [f32; 2]) -> [f64; 2] {
-        let own = highest.map(|high| self.wanted(high));
-        let least = own[0].min(own[1]);
         let link = self.link;
-        let wants = own.map(|own| match own > least {
-            true if link >= 1.0 => least,
-            true => own * (least / own).powf(link),
-            false => own,
-        });
+        let wants = linked(highest.map(|high| wanted(self.target, high as f64)), link);
         let back = self.back;
         let [left, right] = &mut self.rides;
         let gains = [left.next(back, wants[0]), right.next(back, wants[1])];
@@ -1117,26 +1484,28 @@ mod tests {
     fn nothing_between_the_samples_passes_the_ceiling_on_a_meter_far_finer_than_the_standard() {
         for rate in RATES {
             for (name, x) in defeating(rate) {
-                let mut ceiling = Ceiling::new(rate, 3.0, true);
-                let c = 10f32.powf(-1.0 / 20.0);
-                ceiling.set_ceiling(c);
-                let out = through(&mut ceiling, &x);
-                let mut standard = Loudness::new(rate);
-                out.iter().for_each(|&(l, r)| standard.next(l, r));
-                for side in [0, 1] {
-                    let wave: Vec<f32> = out.iter().map(|&(l, r)| [l, r][side]).collect();
-                    let finest = db(finest_peak(&wave));
+                for look in [3.0, 0.5] {
+                    let mut ceiling = Ceiling::new(rate, look, true);
+                    let c = 10f32.powf(-1.0 / 20.0);
+                    ceiling.set_ceiling(c);
+                    let out = through(&mut ceiling, &x);
+                    let mut standard = Loudness::new(rate);
+                    out.iter().for_each(|&(l, r)| standard.next(l, r));
+                    for side in [0, 1] {
+                        let wave: Vec<f32> = out.iter().map(|&(l, r)| [l, r][side]).collect();
+                        let finest = db(finest_peak(&wave));
+                        assert!(
+                            finest <= -1.0,
+                            "{name} at {rate} Hz: {finest:.4} dB on the finest meter"
+                        );
+                    }
                     assert!(
-                        finest <= -1.0,
-                        "{name} at {rate} Hz: {finest:.4} dB on the finest meter"
+                        standard.true_peak() <= -1.0,
+                        "{name} at {rate} Hz: {:.4} dB on the standard meter",
+                        standard.true_peak()
                     );
+                    assert_eq!(ceiling.clamped(), 0, "{name} at {rate} Hz");
                 }
-                assert!(
-                    standard.true_peak() <= -1.0,
-                    "{name} at {rate} Hz: {:.4} dB on the standard meter",
-                    standard.true_peak()
-                );
-                assert_eq!(ceiling.clamped(), 0, "{name} at {rate} Hz");
             }
         }
     }
@@ -1830,6 +2199,214 @@ mod tests {
             assert!(!parted.apart, "{release:?}: still worked out apart");
             let [a, b] = [parted.gain(), never.gain()];
             assert!((a - b).abs() < 1e-6, "{release:?}: {a} for {b}");
+        }
+    }
+
+    // Two gains as the plugins open them.
+    fn in_two(rate: f32, look: f32, true_peak: bool) -> Ceiling {
+        let mut ceiling = Ceiling::new(rate, look, true_peak);
+        ceiling.set_two(true);
+        ceiling.set_strikes(0.5);
+        ceiling.reset();
+        ceiling
+    }
+
+    #[test]
+    fn with_two_gains_nothing_passes_the_ceiling_on_either_side_on_any_meter() {
+        let top = 10f32.powf(-1.0 / 20.0);
+        for rate in RATES {
+            let sounds = defeating(rate);
+            for (i, (name, left)) in sounds.iter().enumerate() {
+                let right = &sounds[(i + 3) % sounds.len()].1;
+                for (look, links, release) in [
+                    (4.5, [1.0, 0.5], None),
+                    (3.0, [1.0, 0.0], Some(Release::FOLLOWS)),
+                    (1.5, [0.4, 0.0], None),
+                    (0.5, [0.4, 0.0], None),
+                    (10.0, [0.0, 1.0], None),
+                ] {
+                    let mut ceiling = in_two(rate, look, true);
+                    ceiling.set_ceiling(top);
+                    ceiling.set_release(release);
+                    ceiling.set_link(links[0]);
+                    ceiling.set_strikes(links[1]);
+                    let out = through_both(&mut ceiling, left, right);
+                    let said = format!("{name} at {rate} Hz, {look} ms, {links:?}, {release:?}");
+                    let mut standard = Loudness::new(rate);
+                    out.iter().for_each(|&[l, r]| standard.next(l, r));
+                    for side in [0, 1] {
+                        let wave: Vec<f32> = out.iter().map(|both| both[side]).collect();
+                        let finest = db(finest_peak(&wave)).max(db(as_printed(&wave)));
+                        assert!(finest <= -1.0, "{said}, side {side}: {finest:.4} dB");
+                    }
+                    assert!(standard.true_peak() <= -1.0, "{said}");
+                    assert_eq!(ceiling.clamped(), 0, "{said}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn two_gains_are_as_late_as_one_and_leave_what_is_under_the_ceiling_alone() {
+        for look in [0.1, 0.5, 3.0, 4.5, 10.0] {
+            for true_peak in [false, true] {
+                let mut two = in_two(48_000.0, look, true_peak);
+                let mut one = Ceiling::new(48_000.0, look, true_peak);
+                assert_eq!(two.delay(), one.delay());
+                let mut rng = noise(11);
+                for i in 0..20_000 {
+                    let (l, r) = (0.4 * rng() as f32, 0.4 * rng() as f32);
+                    assert_eq!(two.next(l, r), one.next(l, r), "{look} ms, at {i}");
+                }
+            }
+        }
+    }
+
+    // What a held bass has added to it 6 dB over, as dB of the bass.
+    fn bends(mut ceiling: Ceiling, hz: f64) -> f64 {
+        let n = 48_000;
+        let turn = TAU * hz / 48_000.0;
+        let x: Vec<f64> = (0..2 * n).map(|i| 2.0 * (turn * i as f64).sin()).collect();
+        let out = through(&mut ceiling, &x);
+        let level = |k: f64| {
+            let sum = out[n..2 * n - 4800].iter().enumerate();
+            let (s, c) = sum.fold((0.0, 0.0), |(s, c), (i, v)| {
+                let a = turn * k * (n + i) as f64;
+                (s + v.0 as f64 * a.sin(), c + v.0 as f64 * a.cos())
+            });
+            s * s + c * c
+        };
+        let rest: f64 = (2..=15).map(|k| level(k as f64)).sum();
+        10.0 * (rest / level(1.0)).log10()
+    }
+
+    #[test]
+    fn two_gains_bend_a_held_bass_less_than_one() {
+        for (hz, least) in [(30.0, 12.0), (40.0, 15.0), (60.0, 12.0)] {
+            let one = bends(Ceiling::new(48_000.0, 4.5, false), hz);
+            let two = bends(in_two(48_000.0, 4.5, false), hz);
+            assert!(
+                two < one - least,
+                "{hz} Hz: {two:.1} dB added by two, {one:.1} by one"
+            );
+        }
+    }
+
+    // A strike over a held tone that is itself under the ceiling: how
+    // long the tone is turned down for it.
+    #[test]
+    fn what_stands_under_a_strike_is_turned_down_for_less_with_two_gains() {
+        let rate = 48_000.0;
+        let ducked = |mut ceiling: Ceiling| {
+            (0..24_000)
+                .map(|i| {
+                    let strike = if (9_600..9_640).contains(&i) {
+                        2.0
+                    } else {
+                        0.5
+                    };
+                    ceiling.next(strike, strike);
+                    f64::from(-20.0 * ceiling.gain().log10())
+                })
+                .sum::<f64>()
+                * 1000.0
+                / rate as f64
+        };
+        let quick = ducked(in_two(rate, 4.5, false));
+        let long = ducked(Ceiling::new(rate, 4.5, false));
+        assert!(long > 0.0 && quick.is_finite());
+        // Half of it for a third as long, and half let go over 50 ms: so
+        // the deep part of it is over sooner. How long it is 4 dB down.
+        let deep = |mut ceiling: Ceiling| {
+            (0..24_000)
+                .filter(|i| {
+                    let strike = if (9_600..9_640).contains(i) { 2.0 } else { 0.5 };
+                    ceiling.next(strike, strike);
+                    ceiling.gain() < 0.63
+                })
+                .count()
+        };
+        let (two, one) = (
+            deep(in_two(rate, 4.5, false)),
+            deep(Ceiling::new(rate, 4.5, false)),
+        );
+        assert!(
+            two * 3 < one * 2,
+            "{two} samples with two gains, {one} with one"
+        );
+    }
+
+    #[test]
+    fn what_is_over_all_the_time_is_left_to_the_slow_gain() {
+        let mut ceiling = in_two(48_000.0, 4.5, false);
+        let turn = TAU * 1000.0 / 48_000.0;
+        let mut quick = [0.0f64; 2];
+        for i in 0..48_000 {
+            let x = (2.0 * (turn * i as f64).sin()) as f32;
+            ceiling.next(x, x);
+            let slow = ceiling.pair.leads[0][ceiling.pair.lead_at];
+            let left = 20.0 * (f64::from(ceiling.gain()) / slow).log10();
+            quick[usize::from(i >= 24_000)] = quick[usize::from(i >= 24_000)].min(left);
+        }
+        assert!(
+            quick[0] < -2.5,
+            "at first the quick gain has its half: {quick:?}"
+        );
+        assert!(quick[1] > -0.1, "and then next to nothing: {quick:?}");
+    }
+
+    #[test]
+    fn a_strike_on_one_side_moves_the_picture_only_as_far_as_strikes_are_let_part() {
+        let apart = |link: f32, strikes: f32| {
+            let mut ceiling = in_two(48_000.0, 4.5, false);
+            ceiling.set_link(link);
+            ceiling.set_strikes(strikes);
+            (0..9_600)
+                .map(|i| {
+                    ceiling.next(if i == 4_800 { 4.0 } else { 0.1 }, 0.1);
+                    let [l, r] = ceiling.gains();
+                    (20.0 * (r / l).log10()).abs()
+                })
+                .fold(0.0f32, f32::max)
+        };
+        assert_eq!(apart(1.0, 1.0), 0.0);
+        // 12 dB over: the slow gain has 6 of it on both sides.
+        for (strikes, most) in [(0.5, 3.0), (0.0, 6.0)] {
+            let read = apart(1.0, strikes);
+            assert!((read - most).abs() < 0.3, "{strikes}: {read} dB for {most}");
+        }
+        assert!(apart(0.0, 0.0) > 11.5);
+    }
+
+    #[test]
+    fn from_one_gain_to_two_and_back_while_it_plays_the_ceiling_holds_and_makes_no_step() {
+        let rate = 48_000.0;
+        let turn = TAU * 80.0 / rate as f64;
+        // Turned over again before the change is done, too.
+        let turns = [
+            9_000, 20_000, 31_000, 31_100, 31_150, 45_000, 60_000, 60_300,
+        ];
+        for release in [None, Some(Release::FOLLOWS)] {
+            let mut ceiling = Ceiling::new(rate, 4.5, false);
+            ceiling.set_release(release);
+            ceiling.set_strikes(0.3);
+            let (mut two, mut last, mut steepest) = (false, [0.0f32; 2], 0.0f32);
+            for i in 0..96_000 {
+                if turns.contains(&i) {
+                    two = !two;
+                    ceiling.set_two(two);
+                }
+                let x = (3.0 * (turn * i as f64).sin()) as f32;
+                let (l, r) = ceiling.next(x, 0.2 * x);
+                assert!(l.abs() <= 1.0 && r.abs() <= 1.0, "at {i}");
+                if i > 1000 {
+                    steepest = steepest.max((l - last[0]).abs()).max((r - last[1]).abs());
+                }
+                last = [l, r];
+            }
+            assert_eq!(ceiling.clamped(), 0);
+            assert!(steepest < 0.035, "{release:?}: a step of {steepest}");
+            assert!(!ceiling.going_over, "{release:?}: never got there");
         }
     }
 
