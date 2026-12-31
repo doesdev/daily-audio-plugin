@@ -334,6 +334,11 @@ pub struct EqDynamic {
     /// usual moves it not at all, and `threshold_db` is not heeded.
     /// `Eq::threshold_db` says where it is.
     pub finds: bool,
+    /// How much it goes by how sudden what it hears is, 0 to 1. At nought it
+    /// goes by how loud that is; at one only by what has just begun, which
+    /// reads as loud as it is, and as next to nothing once it goes on, so
+    /// that a hit moves the band and what it rings into does not.
+    pub sudden: f32,
 }
 
 impl Default for EqDynamic {
@@ -357,6 +362,7 @@ impl Default for EqDynamic {
             spread: 0.0,
             lean: false,
             finds: false,
+            sudden: 0.0,
         }
     }
 }
@@ -432,6 +438,7 @@ impl EqBand {
                 spread: 0.0,
                 lean: false,
                 finds: false,
+                sudden: 0.0,
             }),
             beside: None,
         }
@@ -2455,6 +2462,12 @@ fn held_near(still: f64, plain: f64) -> f64 {
 const WAITS: f64 = 0.4;
 const WAITS_MS: f64 = 40.0;
 
+// What goes on is taken in slowly and forgotten sooner, in ms, so that each of
+// a run of hits begins again; and a hit is four times as loud as that, 6 dB,
+// which steady noise in a band hardly ever is over itself.
+const GOES_ON_MS: [f64; 2] = [150.0, 60.0];
+const WAVERS: f64 = 4.0;
+
 // The most of the last while. Two notes beat, and a gain that rides the
 // beat adds notes of its own to them; the most of a while as long as a
 // beat is the same all the way through it. Kept in `PARTS_HELD` parts, so
@@ -2602,6 +2615,10 @@ struct Swing {
     // the gain has moved, 0 to 1.
     smooth: [[f64; 2]; 2],
     power: f64,
+    // The same over the last tenth of a second or so, which is what goes on
+    // and not what begins, and how fast it is smoothed.
+    went_on: f64,
+    going_on: [f64; 2],
     quick: f64,
     // How far the gain would have moved with nothing held, and the most of
     // that lately, which is what it comes back from.
@@ -2745,6 +2762,7 @@ impl Swing {
                 spread: 0.0,
                 lean: false,
                 finds: false,
+                sudden: 0.0,
             },
             now: wires(),
             mid: wires(),
@@ -2758,6 +2776,8 @@ impl Swing {
             end: 0.0,
             smooth: [[0.0; 2]; 2],
             power: 0.0,
+            went_on: 0.0,
+            going_on: [0.001; 2],
             quick: 0.01,
             most: Most::new(),
             near: 0.0,
@@ -2827,10 +2847,22 @@ impl Swing {
     #[inline(always)]
     fn level(&self) -> f64 {
         let level = 10.0 * (2.0 * self.power + 1e-30).log10();
+        let level = match self.set.sudden > 0.0 {
+            true => level + self.set.sudden as f64 * self.begun(),
+            false => level,
+        };
         match self.set.relative {
             true => level - self.set.share as f64 * self.whole,
             false => level,
         }
+    }
+
+    // How far under what it hears the part of it is that has just begun, in
+    // dB: what is well over what goes on, so that what only wavers begins
+    // nothing.
+    fn begun(&self) -> f64 {
+        let on = WAVERS * self.went_on / (self.power + 1e-30);
+        10.0 * (1.0 - on).max(1e-4).log10()
     }
 
     // The same for who looks: nothing where it hears nothing, which
@@ -2850,6 +2882,12 @@ impl Swing {
         }
         let [[_, still], [_, plain]] = self.smooth;
         self.power = held_near(still, plain);
+        let [rises, falls] = self.going_on;
+        let by = match self.power > self.went_on {
+            true => rises,
+            false => falls,
+        };
+        self.went_on += by * (self.power - self.went_on);
         // Twice the power, so that a steady tone reads its peak: a
         // tone that just reaches full scale is 0 dB.
         let level = self.level();
@@ -2885,6 +2923,7 @@ impl Swing {
     // Forgets what it has heard and where its gain had got to.
     fn forget(&mut self) {
         (self.depth, self.near, self.power) = (0.0, 0.0, 0.0);
+        self.went_on = 0.0;
         self.held = [[[0.0; 2]; 2]; 2];
         self.still = [0.0; 2];
         self.smooth = [[0.0; 2]; 2];
@@ -2942,7 +2981,9 @@ impl Swing {
         // level and not each beat of two notes near each other. Two
         // smoothers of half the time each take as long as one of the whole
         // and keep out more of what is far faster.
-        self.quick = per(0.5 * (0.5 + 900.0 / hz));
+        let slow = 0.5 * (0.5 + 900.0 / hz);
+        self.quick = per(slow);
+        self.going_on = GOES_ON_MS.map(|ms| per(ms + 2.0 * slow));
         // Coming back takes three things in a row, which together take as
         // long as was asked: letting go as fast as it took hold, waiting,
         // and the rest of the way.
@@ -4705,6 +4746,7 @@ mod tests {
                 spread: 0.0,
                 lean: false,
                 finds: false,
+                sudden: 0.0,
             })
         );
         // Off, it is a band that is not there, whatever else it says.
@@ -7669,6 +7711,96 @@ mod tests {
     }
 
     #[test]
+    fn a_band_that_goes_by_hits_moves_for_each_and_not_for_what_goes_on() {
+        // Under it all a held note, as loud as the threshold is 18 dB under;
+        // over that, from the first second, a hit twice a second as loud
+        // again and more.
+        let mut noise = 7u64;
+        let mut hiss = || {
+            noise = noise
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
+            (noise >> 33) as f64 / (1u64 << 30) as f64 - 1.0
+        };
+        for (name, hz) in [("low", 60.0), ("mid", 800.0), ("top", 8000.0)] {
+            for held in ["note", "noise"] {
+                let made = |sudden: f32| {
+                    let mut eq = Eq::new(48_000.0);
+                    let set = EqDynamic {
+                        threshold_db: -30.0,
+                        range_db: 9.0,
+                        reach_db: 12.0,
+                        attack_ms: 1.0,
+                        release_ms: 60.0,
+                        sudden,
+                        ..EqDynamic::default()
+                    };
+                    let bell = band(Shape::Bell, hz as f32, 0.0, 1.0, 12);
+                    eq.set(
+                        0,
+                        &EqBand {
+                            dynamic: Some(set),
+                            ..bell
+                        },
+                    );
+                    eq.settle();
+                    eq
+                };
+                let (mut loud, mut hits) = (made(0.0), made(1.0));
+                // The most and the least it is moved: before there is a hit,
+                // on each, and between them.
+                let (mut before, mut least, mut between) = (0.0f32, 99.0f32, 0.0f32);
+                let (mut most, mut still) = (0.0f32, 99.0f32);
+                for i in 0..4 * 48_000 {
+                    let t = i as f64 / 48_000.0;
+                    let tone = (std::f64::consts::TAU * hz * t).sin();
+                    let on = match held {
+                        "note" => 0.12 * tone,
+                        _ => 0.5 * hiss(),
+                    };
+                    let since = t % 0.5;
+                    let hit = if t < 1.0 {
+                        0.0
+                    } else {
+                        (-since / 0.05).exp() * tone
+                    };
+                    let x = (on + hit) as f32;
+                    hits.next(x, x);
+                    loud.next(x, x);
+                    let by = hits.moved_db(0);
+                    if t > 0.6 {
+                        still = still.min(loud.moved_db(0));
+                    }
+                    match t {
+                        _ if t < 0.6 => (),
+                        _ if t < 1.0 => before = before.max(by),
+                        _ if since < 0.1 => most = most.max(by),
+                        _ => {
+                            if most > 0.0 {
+                                (least, most) = (least.min(most), 0.0);
+                            }
+                            if since > 0.4 {
+                                between = between.max(by);
+                            }
+                        }
+                    }
+                }
+                // As far as loudness has it on each hit, and none of the way
+                // for what goes on. Noise moves it a little now and then.
+                assert!(
+                    before < 0.5 && between < 0.5 && least > 7.0,
+                    "{name} {held}"
+                );
+                assert!(held == "noise" || still > 8.9, "{name}: {still}");
+                println!(
+                    "HITS {name} on a held {held}: {before:.1} before, {least:.1} on each, \
+                     {between:.1} between; by loudness {still:.1} at least"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_threshold_that_finds_itself_follows_a_take_turned_down_and_one_that_is_set_does_not() {
         for (long, rate) in [(false, 48_000.0), (false, 96_000.0), (true, 48_000.0)] {
             let make = |finds: bool| {
@@ -7745,6 +7877,7 @@ mod tests {
             },
             EqDynamic {
                 finds: false,
+                sudden: 0.0,
                 ..moved
             },
         ] {

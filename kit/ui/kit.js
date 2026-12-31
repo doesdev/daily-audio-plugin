@@ -4472,6 +4472,22 @@ export const tipFor = (el) => {
   return ''
 }
 
+// Where the pointer was last moved to or pressed.
+let lastAt = null
+;['pointermove', 'pointerdown'].forEach((name) =>
+  globalThis.window?.addEventListener(name, ({ clientX, clientY }) => {
+    lastAt = [clientX, clientY]
+  }, true))
+
+// `run` once the pointer is brought onto `el`. A list that closes leaves the
+// pointer over whatever was behind it, which nobody pointed at: that waits
+// until the pointer moves, so what was chosen is not talked over.
+const pointedAt = (el, run) => el.addEventListener('pointerenter', (event) => {
+  const still = lastAt?.[0] === event.clientX && lastAt[1] === event.clientY
+  if (!still) return run()
+  el.addEventListener('pointermove', run, { once: true })
+})
+
 // The foot of the sheet says what a control is while the pointer is
 // over it or the keyboard is on it, and stops only when neither is.
 // `about` is what it says of one that is a part of its setting.
@@ -4484,7 +4500,7 @@ const hinted = (el, ui, handle, card = true, about = handle.row.about) => {
     ? ui.hint(handle.row.title,
       typeof about === 'function' ? about() : about, handle.row)
     : ui.hint())
-  el.addEventListener('pointerenter', () => { over = true; tell() })
+  pointedAt(el, () => { over = true; tell() })
   el.addEventListener('pointerleave', () => { over = false; tell() })
   el.addEventListener('focusin', () => { focused = true; tell() })
   el.addEventListener('focusout', () => { focused = false; tell() })
@@ -10310,7 +10326,7 @@ const mixStrip = (ui, hears = false) => {
 
   const hint = (title, text) => ui.hint(title, text)
   const tell = (el, title, text) => {
-    el.addEventListener('pointerenter', () => hint(title(), text))
+    pointedAt(el, () => hint(title(), text))
     el.addEventListener('focus', () => hint(title(), text))
     el.addEventListener('pointerleave', () => hint())
     el.addEventListener('blur', () => hint())
@@ -13501,7 +13517,7 @@ const LEVELS = [
   'threshold', 'range', 'reach', 'attack', 'release', 'below', 'relative',
   'keyed', 'linear', 'stands', 'spread', 'lean',
   'stands_key', 'finds',
-  'ear', 'ear_hz', 'ear_q', 'ear_place', 'ear_share'
+  'ear', 'ear_hz', 'ear_q', 'ear_place', 'ear_share', 'sudden'
 ]
 // Those that are each way's own where a band goes both.
 const WAYS = LEVELS.filter((field) => field !== 'linear')
@@ -13779,6 +13795,7 @@ export const equaliser = (ui, opts = {}) => {
     ...(at(n, 'unit') ? { unit: 0 } : {}),
     ...(at(n, 'gentle') ? { gentle: 0 } : {}),
     ...(at(n, 'finds') ? { finds: 0 } : {}),
+    ...(at(n, 'sudden') ? { sudden: 0 } : {}),
     ...fields
   })
   // What a gain on the picture is set to, with only so much of each there.
@@ -14658,7 +14675,7 @@ export const equaliser = (ui, opts = {}) => {
   // The foot says how it is worked while it is pointed at.
   const worked = 'Drag a dot to move it. Double-click to add one. ' +
     'Shift-click them, or draw a box, to choose several.'
-  pic.addEventListener('pointerenter', () => tone?.open
+  pointedAt(pic, () => tone?.open
     ? ui.hint?.('What is asked, and what the bands would do', 'Dotted, the ' +
       'difference between the two sounds; the line is the bands.')
     : ui.hint?.('The bands', worked))
@@ -15673,7 +15690,10 @@ export const equaliser = (ui, opts = {}) => {
         hz: value(chosen('ear_hz'), { ui, title: 'At' }),
         q: value(chosen('ear_q'), { ui, title: 'Width' }),
         place: menu(chosen('ear_place'), { ui, title: 'To' }),
-        share: value(chosen('ear_share'), { ui, title: 'Whole sound' })
+        share: value(chosen('ear_share'), { ui, title: 'Whole sound' }),
+        sudden: at(0, 'sudden')
+          ? value(chosen('sudden'), { ui, title: 'Only hits' })
+          : null
       }
   // One that turns what stands out only ever does it over the threshold,
   // and says in that place how much of what is round it goes with it.
@@ -15998,7 +16018,8 @@ export const equaliser = (ui, opts = {}) => {
               .filter(Boolean)
             : listens
               ? [ears.ear, ...(listens.hz ? [ears.hz, ears.q] : []),
-                  ears.place, ...(byWhole ? [ears.share] : [])]
+                  ears.place, ...(byWhole ? [ears.share] : []),
+                  ...(ears.sudden ? [ears.sudden] : [])]
               : [...eqShows(band.shape,
                 at(0, 'wall') && band.slope === EQ_WALL, {
                   straight: band.slope === EQ_STRAIGHT,
@@ -16018,8 +16039,9 @@ export const equaliser = (ui, opts = {}) => {
         const there = values.children[i]
         if (there !== el) values.insertBefore(el, there ?? null)
       })
-      values.dataset.many = String(view !== 'level' &&
-        values.children.length > 4)
+      values.dataset.many = values.children.length > 5
+        ? 'six'
+        : String(values.children.length > 4)
     }
     walled.hidden = none || !isCut(band.shape) || band.curve > 0
     straightened.hidden = none || band.shape !== TILT || view !== 'band'

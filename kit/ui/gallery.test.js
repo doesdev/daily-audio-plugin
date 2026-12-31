@@ -123,6 +123,7 @@ test('preferences fall back to their defaults, one by one', (assert) => {
       parts: 'Together',
       lows: 'Quick',
       piano: 'Shown',
+      reach: '12 dB',
       snap: 'In quarters',
       zoom: '1x',
       shown: 'In and out',
@@ -1644,6 +1645,7 @@ test('settings are chosen in the drawer and kept for every editor', async (asser
         parts: 'Together',
         lows: 'Quick',
         piano: 'Shown',
+        reach: '12 dB',
         snap: 'In quarters',
         zoom: '1x',
         shown: 'In and out',
@@ -7347,16 +7349,16 @@ test('a band can go by another pitch and part than its own', async (assert) => {
     ['click', '.kit-eq-round[aria-label="The band after"]'],
     ['click', tab3]
   ], async (tab) => {
-    assert.deepEqual(await eqTitles(tab), ['Listens', 'To'])
+    assert.deepEqual(await eqTitles(tab), ['Listens', 'To', 'Only hits'])
     // Told to listen elsewhere it starts from where it is, as one step.
     const own = 10 + 29990 * (await eqValue(tab, 'eq2_hz')) ** 4
     await click(tab, '.kit-eq-values > .kit-menu .kit-chooser')
     await click(tab, { sel: '.kit-pop [role="menuitem"]', text: 'Elsewhere' })
-    assert.deepEqual(await eqTitles(tab), ['Listens', 'At', 'Width', 'To'])
+    assert.deepEqual(await eqTitles(tab), ['Listens', 'At', 'Width', 'To', 'Only hits'])
     assert.true(Math.abs(await hz(tab) / own - 1) < 0.01, `${await hz(tab)}`)
     await click(tab, '.kit-undo')
     assert.deepEqual([await eqValue(tab, 'eq2_ear'), await eqTitles(tab)],
-      [0, ['Listens', 'To']])
+      [0, ['Listens', 'To', 'Only hits']])
     await STEPS.set(tab, ['eq2_ear', 1])
     await STEPS.set(tab, ['eq2_ear_hz', 1000])
 
@@ -7370,7 +7372,8 @@ test('a band can go by another pitch and part than its own', async (assert) => {
 
     // Against the whole sound, by how much.
     await click(tab, { sel: '.kit-eq-foot .kit-option', text: 'Whole sound' })
-    assert.is((await eqTitles(tab)).at(-1), 'Whole sound')
+    assert.deepEqual((await eqTitles(tab)).slice(-2),
+      ['Whole sound', 'Only hits'])
     assert.deepEqual(await tab.evaluate(spills), [])
     assert.deepEqual(await tab.evaluate(crowded), [])
 
@@ -7541,7 +7544,7 @@ test('how far the picture goes is chosen on its scale, and opens for a band past
     assert.is(await says(tab), '+12')
     await click(tab, number)
     await at(tab, 3)
-    assert.is(await says(tab), '+12', 'a band goes further')
+    assert.is(await says(tab), '+6', 'as close as a band that is up 6 lets it')
     for (const n of [1, 2, 3, 4, 5]) {
       await STEPS.set(tab, [`eq${n}_follows`, 0])
       await STEPS.set(tab, [`eq${n}_gain`, 1])
@@ -7883,6 +7886,8 @@ test('a shelf can be one of an old circuit\'s, and has what that has', async (as
     await press(tab, 'Passive')
     assert.is(await eqValue(tab, 'eq1_curve'), 1 / 3)
     assert.is(await says(tab), 'Passive true')
+    // And it stays, whatever the list was in front of.
+    await tab.evaluate('new Promise((resolve) => setTimeout(resolve, 400))')
     assert.true(await whole(tab, 'old passive'))
     // The slope is the circuit's own, and a width is its cut turned up.
     assert.is(await has(tab), 'hz gain shelf shape')

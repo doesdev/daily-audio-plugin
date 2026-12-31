@@ -4091,14 +4091,14 @@ div.kit-others {
   color: var(--on-chosen);
 }
 
-.kit-eq-values[data-view='level'] {
+.kit-eq-values[data-many='six'] {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 /* Six across, each a little smaller, so that none breaks its line. */
-.kit-eq-values[data-view='level'] .kit-number {
+.kit-eq-values[data-many='six'] .kit-number {
   font-size: calc(var(--num) * 0.8);
 }
-.kit-eq-values[data-view='level'] .kit-chooser {
+.kit-eq-values[data-many='six'] .kit-chooser {
   font-size: calc(var(--num) * 0.62);
 }
 /* A shelf with a width of its own is five. */
@@ -4111,6 +4111,17 @@ div.kit-others {
 .kit-eq-values[data-many='true'] .kit-chooser {
   font-size: calc(var(--num) * 0.54);
   white-space: nowrap;
+}
+/* What a band hears is said in words among numbers: on one line each. */
+.kit-eq-values[data-view='hears'] .kit-chooser {
+  font-size: calc(var(--num) * 0.54);
+  white-space: nowrap;
+}
+.kit-eq-values[data-view='hears'][data-many='true'] .kit-chooser {
+  font-size: calc(var(--num) * 0.47);
+}
+.kit-eq-values[data-view='hears'][data-many='six'] .kit-chooser {
+  font-size: calc(var(--num) * 0.36);
 }
 /* A band that goes by what stands out in it has a key switch of its own. */
 .kit-eq-foot-level > [data-away='true'] { display: none; }

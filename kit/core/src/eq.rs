@@ -758,10 +758,11 @@ macro_rules! stands_names {
             (concat!($set, $n, "_gentle"), concat!($said, $n, " gentler slope")),
             (concat!($set, $n, "_finds"), concat!($said, $n, " finds its threshold")),
             (concat!($set, $n, "_unit"), concat!($said, $n, " other unit")),
+            (concat!($set, $n, "_sudden"), concat!($said, $n, " only hits")),
         ]),*]
     };
 }
-static STANDS: [[[(&str, &str); 10]; EQ_BANDS]; 3] = [
+static STANDS: [[[(&str, &str); 11]; EQ_BANDS]; 3] = [
     stands_names!(
         "eq",
         "Band ",
@@ -1003,6 +1004,32 @@ pub const fn eq_unit(set: EqSet, id: u32, n: usize) -> Param {
         .short("Unit")
         .about("Another old unit's curve for a shelf or a bell, in place of the one Curve says. Steady: a later desk's, whose bells keep their width as you turn them. Broad: the same desk switched over, its bells broad until they are turned a long way and its shelves dipping before they rise. Sliding, for a shelf: the first tone control of its kind, whose highs go on rising past their pitch and slide up as you turn them down")
 }
+/// How much band `n` (from 1) goes by how sudden what it hears is, where it
+/// follows the level: what it says over a hundred goes in
+/// `kit_dsp::EqDynamic::sudden`. None of it to begin with.
+pub const fn eq_hit(set: EqSet, id: u32, n: usize) -> Param {
+    let (key, title) = STANDS[of_a_plugin(set)][n - 1][10];
+    range(id, key, title, group(set), (0.0, 100.0, 0.0), "%")
+        .step(1.0)
+        .decimals(0)
+        .part(band_of(set, n))
+        .short("Only hits")
+        .about("How much the band goes by what has just begun and not by how loud it is: at 100% a hit moves it and what rings on after does not")
+}
+
+/// One such setting for each of the first `N` bands, ids counting up from
+/// `first_id`.
+pub const fn eq_hits<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N <= EQ_BANDS);
+    let mut out = [eq_hit(set, first_id, 1); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_hit(set, first_id + i as u32, i + 1);
+        i += 1;
+    }
+    out
+}
+
 /// What `eq_unit` chooses between, after `EQ_CURVES` in the order
 /// `kit_dsp::EqCurve` has them.
 pub const EQ_UNITS: [&str; 4] = ["As its curve", "Steady", "Broad", "Sliding"];
@@ -1527,6 +1554,10 @@ mod tests {
             assert_eq!(EqCurve::chosen(k as f32, 0.0), curve);
         }
         // And which other unit's, in its place, which is none's.
+        let four: [Param; 4] = eq_hits(EqSet::Main, 1289);
+        assert_eq!((four[3].key, four[3].id), ("eq4_sudden", 1292));
+        assert_eq!(four[1].title, "Band 2 only hits");
+        assert!(four.iter().all(|p| p.default == 0.0));
         let four: [Param; 4] = eq_units(EqSet::Main, 1140);
         assert_eq!((four[3].key, four[3].id), ("eq4_unit", 1143));
         assert_eq!(four[1].title, "Band 2 other unit");
