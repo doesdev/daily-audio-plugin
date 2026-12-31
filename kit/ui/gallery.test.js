@@ -6464,6 +6464,54 @@ test('the longest linear phase is one more of its lengths', async (assert) => {
   })
 })
 
+test('a mixed phase has shorter lengths in the place of the long ones', async (assert) => {
+  await onEq([
+    ['set', 'eq_phase', 2],
+    ['set', 'eq_length', 3],
+    ['click', '.kit-eq-phase']
+  ], async (tab) => {
+    const pill = () => text(tab, '.kit-eq-phase')
+    const shown = `[...document.querySelectorAll('.kit-eq-panel .kit-eq-group')]
+      .filter((group) => group.checkVisibility() &&
+        group.querySelector('.kit-title').textContent === 'Length')`
+    const row = () => tab.evaluate(`${shown}.map((group) =>
+      [...group.querySelectorAll('.kit-option')].map((one) =>
+        (one.getAttribute('aria-pressed') === 'true' ? '*' : '') +
+        one.textContent))`)
+    const press = async (name) => {
+      await tab.evaluate(`[...${shown}[0].querySelectorAll('.kit-option')]
+        .find((one) => one.textContent === '${name}').click()`)
+      await settle(tab)
+    }
+    const linear = ['40 ms', '85 ms', '170 ms', '*340 ms', '680 ms', '1.5 s']
+    assert.deepEqual(await row(), [linear])
+    // The long one it is set to is still there, as the last.
+    await STEPS.set(tab, ['eq_linear_from', 4])
+    await settle(tab)
+    const short = ['1 ms', '2 ms', '5 ms', '10 ms', '20 ms', '40 ms']
+    assert.deepEqual(await row(), [[...short, '*340 ms']])
+    assert.is(await pill(), 'Mixed, 340 ms')
+    await press('5 ms')
+    assert.is(await pill(), 'Mixed, 5 ms')
+    assert.deepEqual(await row(),
+      [['1 ms', '2 ms', '*5 ms', '10 ms', '20 ms', '40 ms', '340 ms']])
+    assert.deepEqual(await tab.evaluate(spills), [])
+    // Every band linear again is as long as it was.
+    await STEPS.set(tab, ['eq_linear_from', 0])
+    await settle(tab)
+    assert.deepEqual([await row(), await pill()], [[linear], 'Linear, 340 ms'])
+    await STEPS.set(tab, ['eq_linear_from', 4])
+    await settle(tab)
+    // The shortest linear phase has is both's, and one step to undo.
+    await press('40 ms')
+    assert.deepEqual([await row(), await pill()],
+      [[[...short.slice(0, 5), '*40 ms', '85 ms']], 'Mixed, 40 ms'])
+    await undo(tab)
+    await settle(tab)
+    assert.is(await pill(), 'Mixed, 5 ms')
+  })
+})
+
 test('a render can be longer than what is played', async (assert) => {
   await onEq([
     ['set', 'eq_phase', 2],

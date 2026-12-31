@@ -275,9 +275,17 @@ pub const EQ_LONGEST_MS: u32 = 1500;
 pub const EQ_RENDER_LENGTHS_MS: [u32; 4] = [170, 340, 680, EQ_LONGEST_MS];
 const RENDER_LENGTHS: [&str; 5] = ["As set", "170 ms", "340 ms", "680 ms", "1.5 s"];
 /// From which pitch up a band is linear in linear phase, by what
-/// `eq_linear_from` is set to, after the first, which is every band.
-pub const EQ_FROM_HZ: [f32; 4] = [250.0, 500.0, 1000.0, 2000.0];
-const FROM: [&str; 5] = ["All", "250 Hz", "500 Hz", "1 kHz", "2 kHz"];
+/// `eq_linear_from` is set to, after the first, which is every band. It
+/// ended at 2 kHz once: a song keeps the one it had by its name.
+pub const EQ_FROM_HZ: [f32; 6] = [250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0];
+const FROM: [&str; 7] = [
+    "All", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz",
+];
+/// The shorter lengths there are where only the bands from a pitch up are
+/// linear, by what `eq_mixed_length` is set to, after the first, which is
+/// none of them: what a high band needs is short.
+pub const EQ_MIXED_LENGTHS_MS: [u32; 5] = [1, 2, 5, 10, 20];
+const MIXED_LENGTHS: [&str; 6] = ["As linear", "1 ms", "2 ms", "5 ms", "10 ms", "20 ms"];
 /// How far ahead a linear band that follows the level can hear, in
 /// ms, by what `eq_ahead` is set to.
 pub const EQ_AHEAD_MS: [f32; 4] = [0.0, 5.0, 10.0, 20.0];
@@ -295,6 +303,7 @@ pub const EQ_LENGTH: &str = "eq_length";
 pub const EQ_LONGEST: &str = "eq_longest";
 pub const EQ_AHEAD: &str = "eq_ahead";
 pub const EQ_LINEAR_FROM: &str = "eq_linear_from";
+pub const EQ_MIXED_LENGTH: &str = "eq_mixed_length";
 pub const EQ_RESOLUTION: &str = "eq_resolution";
 pub const EQ_RESOLUTIONS: [&str; 3] = ["Quick", "Even", "Fine"];
 
@@ -1057,6 +1066,30 @@ pub fn eq_linear_from_hz(setting: usize) -> Option<f32> {
     Some(EQ_FROM_HZ[n.min(EQ_FROM_HZ.len() - 1)])
 }
 
+/// How late a mixed phase is, where that is to be less than linear phase can
+/// be. On the page it is one row with `eq_length`. For `eq_mixed_ms`.
+pub const fn eq_mixed_length(id: u32) -> Param {
+    list(
+        id,
+        EQ_MIXED_LENGTH,
+        "Mixed length",
+        "Equaliser",
+        &MIXED_LENGTHS,
+        0,
+    )
+    .about("How late a mixed phase is. The higher Linear from is, the shorter it can be")
+}
+
+/// What `eq_ms` gave where bands are linear only from a pitch up, by
+/// `eq_mixed_length`. `mixed` is whether they are.
+pub const fn eq_mixed_ms(ms: u32, mixed: bool, setting: usize) -> u32 {
+    if ms == 0 || !mixed || setting == 0 {
+        return ms;
+    }
+    let last = EQ_MIXED_LENGTHS_MS.len();
+    EQ_MIXED_LENGTHS_MS[if setting < last { setting } else { last } - 1]
+}
+
 /// How finely the bands that go by what stands out take the sound apart,
 /// for `kit_dsp::EqResolution::of`. What they make a plugin late by goes
 /// with it, so it belongs in the plugin's `latency_key` while one is on.
@@ -1408,6 +1441,26 @@ mod tests {
     }
 
     #[test]
+    fn a_mixed_phase_can_be_shorter_than_a_linear_one() {
+        for (ms, mixed, setting, want) in [
+            (85, true, 0, 85),
+            (85, true, 1, 1),
+            (1500, true, 5, 20),
+            (85, true, 9, 20),
+            (85, false, 1, 85),
+            (0, true, 1, 0),
+        ] {
+            assert_eq!(
+                eq_mixed_ms(ms, mixed, setting),
+                want,
+                "{ms} {mixed} {setting}"
+            );
+        }
+        let row = eq_mixed_length(3);
+        assert_eq!((row.default, row.display(1.0)), (0.0, "20 ms".to_owned()));
+    }
+
+    #[test]
     fn linear_phase_is_late_by_its_length_and_filters_by_nothing() {
         assert_eq!(eq_latency_ms(0, 3), 0);
         assert_eq!(eq_latency_ms(EQ_ANALOG, 3), 0);
@@ -1424,8 +1477,8 @@ mod tests {
         // Every band is, unless a pitch is chosen.
         let from = eq_linear_from(3);
         assert_eq!(eq_linear_from_hz(from.default as usize), None);
-        assert_eq!(from.display(1.0), "2 kHz");
-        assert_eq!(eq_linear_from_hz(from.index(1.0)), Some(2000.0));
+        assert_eq!(from.display(1.0), "8 kHz");
+        assert_eq!(eq_linear_from_hz(from.index(1.0)), Some(8000.0));
         assert_eq!(eq_linear_from_hz(2), Some(500.0));
     }
 }

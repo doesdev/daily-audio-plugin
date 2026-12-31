@@ -379,6 +379,19 @@ The long filter is then not the same both ways, and need not be as long both way
 | 40 ms | 0.36 | 0.02 | 0.00 | 0.00 | 0.00 | 0.06 |
 | 85 ms | 0.36 | 0.02 | 0.00 | 0.00 | 0.00 | 0.01 |
 
+**It can be shorter than 40 ms,** since what is still linear is high, and what a high band needs is short: 1, 2, 5, 10 and 20 ms, by a setting of its own (`kit::eq_mixed_length`), which is only for a mixed phase. Halve the length and double the pitch and a band there is as right. The most a bell of 12 dB put at the pitch itself is out by, in dB, at 48 kHz, for a Q of 1 and of 4:
+
+| Linear from | 1 ms | 2 ms | 5 ms | 10 ms | 20 ms | 40 ms |
+|---|---|---|---|---|---|---|
+| 250 Hz | | 3.66, 3.46 | 1.31, 2.84 | 0.60, 2.09 | 0.21, 1.25 | 0.06, 0.58 |
+| 500 Hz | | 1.88, 3.03 | 0.60, 2.09 | 0.21, 1.25 | 0.06, 0.58 | 0.02, 0.20 |
+| 1 kHz | | 0.80, 2.34 | 0.21, 1.25 | 0.06, 0.58 | 0.02, 0.20 | 0.00, 0.06 |
+| 2 kHz | | 0.30, 1.52 | 0.06, 0.58 | 0.02, 0.20 | 0.00, 0.06 | 0.00, 0.01 |
+| 4 kHz | 0.30, 1.52 | 0.09, 0.77 | | | | |
+| 8 kHz | 0.09, 0.77 | 0.02, 0.29 | | | | |
+
+A blank was not measured.
+
 So at 60 Hz it is nearer at 40 ms than all in linear phase is at 680, and nothing of a cut at 60 Hz is heard before its sound: 90 dB under a click and less, where in linear phase at 85 ms it is within 60 (both tested). The turn is as the circuit's to a thousandth of a radian. Bands on every part share the one latency still.
 
 Past 20 kHz the turning is let go of by half the rate, since one broken off there would ring at it. A band that follows the level has a long filter only from the pitch up, since what it adds as it moves is added in linear phase; under it, it is a filter after the rest, which is what turns time. It costs a quarter of a percent of a core more at the short lengths at 48 kHz, for the longer tail (0.84% at 85 ms with eight bands, where linear is 0.61), and as much at the long ones. While a change is worked out it is no dearer, but takes longer to be heard, about 0.4 of a second with eight bands.
@@ -571,7 +584,21 @@ A notch of theirs at 12 kHz is still 3 dB down at 21 kHz, where its analog one s
 
 Ours goes on to 1.5 s and theirs does not. Theirs costs less than half: 0.4 to 1.1% of a core for 1.5 to 2.3.
 
-**Mixed phase is theirs.** Its changeover can be set, which this page said was not known, and the higher it is the sooner the sound comes: from 31 samples to 1,023, 0.6 to 21 ms at 48 kHz. Ours is 40 ms at the least wherever it changes over.
+**Mixed phase is nearer in ours at a like length.** Its changeover can be set, which this page said was not known, and the higher it is the sooner the sound comes: from 31 samples to 1,023, 0.6 to 21 ms at 48 kHz. Ours was 40 ms at the least and is now 1, 2, 5, 10 or 20 ms as well, from pitches up to 8 kHz. A bell of 12 dB at a Q of 4 at each pitch, the most it is out by in dB at 48 kHz, and in brackets where the band is not yet linear, or half way to it:
+
+| | Late, samples | 1 kHz | 2 kHz | 4 kHz | 8 kHz |
+|---|---|---|---|---|---|
+| Theirs | 31 | (0.00) | (0.01) | (0.01) | (0.03) |
+| Ours from 4 kHz | 48 | (0.00) | (0.00) | 1.52 | 0.77 |
+| Theirs | 63 | (0.00) | (0.01) | (0.01) | (1.38) |
+| Ours from 2 kHz | 96 | (0.00) | 1.52 | 0.77 | 0.29 |
+| Theirs | 127 | (0.00) | (0.01) | (1.12) | 0.80 |
+| Ours from 1 kHz | 240 | 1.25 | 0.58 | 0.20 | 0.06 |
+| Theirs | 255 | (0.00) | (1.12) | 0.80 | 0.25 |
+| Ours from 500 Hz | 480 | 0.58 | 0.20 | 0.06 | 0.01 |
+| Theirs | 511 | (1.11) | 0.80 | 0.25 | 0.06 |
+
+So for as much delay ours is linear an octave or two further down, and three to four times nearer where both are linear. Theirs can be 31 samples late where ours is 48 at the least, and is then linear nowhere under 8 kHz.
 
 **What it costs**, with no editor up, at 48 kHz in blocks of 512: one, eight and twenty-four bells are 0.40, 0.56 and 0.90% of a core here and 0.22, 0.30 and 0.50 there. In blocks of 64: 0.82, 0.95, 1.31 and 0.74, 0.79, 1.04.
 
@@ -627,7 +654,7 @@ What is not measured: how near two notes either tells apart when it turns only w
 Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 
 - **The steepest cut at the very top**: a 96 dB an octave high cut is within half a dB in its first 20 dB put up to 18 kHz at 44.1 kHz, and a dB put at 19.5 kHz. Everything else is no longer under on this count.
-- **Phase**: linear phase goes to 1.5 s, as Pro-Q 4's does, and fits the smallest buffers there at 48 kHz; at 96 kHz not while a band is moved at 1.5 s, nor past 340 ms with several bands following the level in it. Bands that follow the level are linear in it only with long filters of their own and only where the parts allow, and a quarter of a dB out on their sides at a range of 24 (0.04 at 12). One way of running has an analog equaliser's phase (above), as Pro-Q's Natural Phase and Kirchhoff's Analog do, and neither says how near theirs is; ours is not for a wall, nor for a band as it moves. Kirchhoff-EQ has one mixed between that and linear too, from a pitch that can be set as ours can, and is 0.6 to 21 ms late where ours is 40 at the least (measured, above).
+- **Phase**: linear phase goes to 1.5 s, as Pro-Q 4's does, and fits the smallest buffers there at 48 kHz; at 96 kHz not while a band is moved at 1.5 s, nor past 340 ms with several bands following the level in it. Bands that follow the level are linear in it only with long filters of their own and only where the parts allow, and a quarter of a dB out on their sides at a range of 24 (0.04 at 12). One way of running has an analog equaliser's phase (above), as Pro-Q's Natural Phase and Kirchhoff's Analog do, and neither says how near theirs is; ours is not for a wall, nor for a band as it moves. Kirchhoff-EQ has one mixed between that and linear too, from a pitch that can be set as ours can, and for as much delay ours is linear further down and nearer (measured, above).
 - **Dynamic bands**: bells, shelves and tilts only. Hearing ahead only in linear phase, where it is free. One threshold a band, moving either over it or under it: a band that does both is two of the 24, shown and moved as one, where Kirchhoff-EQ has both in one. Bands that turn only what stands out are late by 50 ms at the least and 96 as they come. How wide what they turn is, Pro-Q 4's [density](https://www.fabfilter.com/help/pro-q/using/spectral-dynamics), is our spread. Both have a choice of three resolutions: at 44.1 kHz ours are 54, 104 and 202 ms late and Pro-Q 4's [70, 116 and 209](https://www.fabfilter.com/help/pro-q/using/processingmode), which take linear phase in where ours adds to it. Which tells nearer notes apart has not been measured side by side.
 - **Slopes**: any whole number of dB an octave from 1 to 96 for cuts, which then have a wall, and for shelves and tilts, of which the one of 12 has a width of its own; 12 to 48 for a bell with a flat top. Only shelves of 6 and 12, and an old circuit's, follow the level, and not the console's low one. Pro-Q 4's go to nothing at all, which is no band. A slope being dragged is a run of short crossings, not a glide. A band between two sixes takes about twice what one of them does.
 - **Shapes**: six old units' curves, for shelves, three of them for a bell and one of those for a low cut, where Kirchhoff-EQ has 32 across every shape. A straight tilt and a flat bell do not follow the level.

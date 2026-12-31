@@ -2611,7 +2611,7 @@ export const EQ_STANDS_MS = [50, 100, 190]
 // `from` is the pitch bands are linear from, where not every one is.
 export const EQ_PHASES = ['As filters', 'Analog', 'Linear']
 const EQ_LINEAR = 2
-export const EQ_LINEAR_FROMS = [0, 250, 500, 1000, 2000]
+export const EQ_LINEAR_FROMS = [0, 250, 500, 1000, 2000, 4000, 8000]
 export const eqPhaseSays = (how, ms, stands, finely = 1, from = 0) => {
   const own = [0, 1, ms][how]
   const late = own + (stands ? EQ_STANDS_MS[finely] : 0)
@@ -15725,6 +15725,60 @@ const eqLengths = (ui) => {
   })
 }
 
+// The lengths there are where only the bands from a pitch up are linear, as
+// one choice: those of a setting of their own (kit::eq_mixed_length), then
+// the shortest linear phase has, then whichever longer one that is set to.
+const EQ_MIXED = 5
+const eqMixedLengths = (ui, linear) => {
+  const shorter = ui.p.eq_mixed_length
+  const [length, longest] = [ui.p.eq_length, ui.p.eq_longest]
+  const [first, second] = length.row.choices
+  const last = EQ_MIXED + 1
+  const least = () => linear.text === first
+  const at = () => (shorter.plain ? shorter.plain - 1 : least() ? EQ_MIXED : last)
+  const set = (value) => {
+    const to = Math.round(value * last)
+    const wanted = to < EQ_MIXED
+      ? [[shorter, (to + 1) / EQ_MIXED]]
+      : [[shorter, 0],
+          to === EQ_MIXED && [length, 0],
+          to === EQ_MIXED && longest && [longest, 0],
+          to === last && least() &&
+            [length, 1 / (length.row.choices.length - 1)]].filter(Boolean)
+    ui.session.rest()
+    const moved = wanted.map(([handle, after]) => {
+      const { index, value: before } = handle
+      ui.session.put(index, after)
+      return { index, before, after }
+    }).filter((one) => one.before !== one.after)
+    ui.session.record({ batch: moved })
+  }
+  const longer = () => (least() ? second : linear.text)
+  return Object.create(shorter, {
+    row: {
+      get: () => ({
+        ...shorter.row,
+        short: length.row.short,
+        choices: [...shorter.row.choices.slice(1), first, longer()],
+        default: 1
+      })
+    },
+    value: { get: () => at() / last },
+    plain: { get: at },
+    text: {
+      get: () => (shorter.plain ? shorter.text : linear.text)
+    },
+    longer: { get: longer },
+    set: { value: set },
+    on: {
+      value: (fn) => {
+        const offs = [shorter, linear].map((handle) => handle.on(fn))
+        return () => offs.forEach((off) => off?.())
+      }
+    }
+  })
+}
+
 // The pill on the header that says how the equaliser runs and what
 // it costs, and opens the panel where that is chosen.
 const eqPhase = (ui) => {
@@ -15736,7 +15790,10 @@ const eqPhase = (ui) => {
   const from = ui.p.eq_linear_from
   // How long it is in a render, where that can be more than it is set to.
   const longer = ui.p.eq_render_length
-  const rows = [phase, length, from, ui.p.eq_ahead,
+  const mixed = ui.p.eq_mixed_length && from
+    ? eqMixedLengths(ui, length)
+    : null
+  const rows = [phase, length, mixed, from, ui.p.eq_ahead,
     ui.p.eq_resolution, ui.p.eq_render && ui.p.played, ui.p.eq_render,
     longer].filter(Boolean)
   // Where each band says for itself whether it is linear as it
@@ -15755,7 +15812,10 @@ const eqPhase = (ui) => {
     h('p.kit-eq-note', {}, handle.row.about)))
   // What only linear phase uses is dimmed while the bands are filters.
   const linearOnly = [count, ...groups.filter((_, i) =>
-    [length, from, ui.p.eq_ahead].includes(rows[i]))].filter(Boolean)
+    [length, mixed, from, ui.p.eq_ahead].includes(rows[i]))].filter(Boolean)
+  // One of the two is there, by whether every band is linear.
+  const lengths = [length, mixed].map((handle) => groups[rows.indexOf(handle)])
+  const longerPill = lengths[1]?.querySelector('.kit-option:last-child')
   // How finely what stands out is found, while a band goes by it.
   const finely = groups[rows.indexOf(ui.p.eq_resolution)]
   const lengthen = groups[rows.indexOf(longer)]
@@ -15766,7 +15826,7 @@ const eqPhase = (ui) => {
     [ui.p.eq_resolution, ui.p.played, ui.p.eq_render, longer]
       .includes(rows[i]))
   const runs = groups.filter((group) => !paths.includes(group))
-  if (count) runs.splice(from ? 3 : 2, 0, count)
+  if (count) runs.splice(runs.indexOf(groups[rows.indexOf(from ?? length)]) + 1, 0, count)
   const panel = h('div.kit-pop.kit-eq-panel', {
     role: 'dialog', 'aria-label': 'Phase and latency'
   }, [runs, paths].filter((column) => column.length)
@@ -15786,7 +15846,13 @@ const eqPhase = (ui) => {
   const show = () => {
     const linear = phase.plain === EQ_LINEAR
     const played = ui.p.played?.plain === 1
-    const ms = eqLateMs(length?.text ?? '0', longer?.text, played)
+    const some = Boolean(mixed && eqFrom(ui))
+    if (mixed) {
+      lengths.forEach((group, i) => { group.hidden = some !== (i === 1) })
+      longerPill.textContent = mixed.longer
+    }
+    const late = some ? mixed : length
+    const ms = eqLateMs(late?.text ?? '0', longer?.text, played)
     // Heard only in a render at Best, and in one played.
     const best = played || ui.p.eq_render?.plain === 0
     if (lengthen) lengthen.dataset.off = String(!linear || !best)
