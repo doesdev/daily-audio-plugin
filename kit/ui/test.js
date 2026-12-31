@@ -75,6 +75,18 @@ test('a nudge is a step where they are few, else a fiftieth', (assert) => {
   assert.is(nudged(stepped, 0.5, -1, true), 0.49)
   assert.is(nudged(range, 0.5, 1), 0.52)
   assert.is(nudged(range, 0.5, 1, true), 0.502)
+  assert.is(nudged(range, 0.5, -1), 0.48)
+})
+
+test('the first steps of a list by round numbers go by ones', (assert) => {
+  const slopes = { steps: 96, coarse: 6, close: 6 }
+  const down = []
+  for (let at = 18 / 96; down.length < 5;) {
+    at = nudged(slopes, at, -1)
+    down.push(Math.round(at * 96))
+  }
+  assert.deepEqual(down, [12, 6, 5, 4, 3])
+  assert.is(nudged(slopes, 6 / 96, 1), 12 / 96)
 })
 
 test('a list by round numbers stops at them, and Shift at any', (assert) => {

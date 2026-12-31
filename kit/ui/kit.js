@@ -89,8 +89,8 @@ export const dragFrom = (value, start) => {
 // `coarse` of them, goes to the next of those, and by a step when fine or
 // where it is among the first of them, `close` together.
 export const nudged = (row, from, by, fine = false) => {
-  const near = Math.round(from * row.steps) + (by < 0 ? -1 : 0) <
-    (row.close ?? 0)
+  const near = Boolean(row.close) &&
+    Math.round(from * row.steps) + (by < 0 ? -1 : 0) < row.close
   if (row.coarse && !fine && !near) {
     const at = Math.round(from * row.steps) / row.coarse
     const next = by > 0 ? Math.floor(at) + by : Math.ceil(at) + by
