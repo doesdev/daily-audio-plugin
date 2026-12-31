@@ -7200,9 +7200,12 @@ test('a tilt can be a straight line, which says how steep it is', async (assert)
     await click(tab, straight)
     assert.is(await text(tab, '.kit-eq-comes'), '+1.2 dB an octave')
     assert.false(await has(tab, '.kit-eq-values [data-key="eq1_slope"]'))
-    // It is many filters, and stays as it is set.
+    // It follows the level as any with a gain does.
+    await click(tab, { sel: '.kit-eq-foot .kit-option', text: 'Follows level' })
+    assert.is(await eqValue(tab, 'eq1_follows'), 1)
+    // Its switches for that have the room its own had.
     assert.is(await tab.evaluate(`find({
-      sel: '.kit-eq-foot .kit-option', text: 'Follows level'
+      sel: '.kit-eq-foot .kit-option', text: 'Straight line'
     }).offsetParent`), null)
     assert.deepEqual(await tab.evaluate(spills), [])
   })
@@ -7226,8 +7229,10 @@ test('how finely what stands out is found is chosen with the phase', async (asse
     assert.is(await text(tab, '.kit-eq-phase'), 'Linear, 275 ms')
     await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'Quick' })
     assert.is(await text(tab, '.kit-eq-phase'), 'Linear, 135 ms')
-    // A bell with a flat top follows nothing, so nothing is later.
+    // So does a bell with a flat top; a notch has no gain to follow with.
     await STEPS.set(tab, ['eq2_flat', 1])
+    assert.is(await text(tab, '.kit-eq-phase'), 'Linear, 135 ms')
+    await STEPS.set(tab, ['eq2_shape', 5])
     assert.is(await text(tab, '.kit-eq-phase'), 'Linear, 85 ms')
   })
 })
@@ -7246,8 +7251,7 @@ test('a bell can be flat on top, and then has a slope', async (assert) => {
     await click(tab, pill('Flat top'))
     assert.is(await eqValue(tab, 'eq1_flat'), 1)
     assert.true(await has(tab, slope))
-    // It is many filters, and stays as it is set.
-    assert.false(await seen(tab, 'Follows level'))
+    assert.true(await seen(tab, 'Follows level'))
     assert.is(await text(tab, '.kit-eq-comes'), '')
     assert.deepEqual(await tab.evaluate(spills), [])
     assert.deepEqual(await tab.evaluate(crowded), [])
@@ -7644,8 +7648,8 @@ test('a shelf is as steep as is chosen, in one step, and one saved past 12 is he
       'the other held one is set to what it was')
     assert.is(await text(tab, says), '')
     assert.false(await has(tab, '.kit-eq-values [data-key="eq1_shelf"]'))
-    // It is many filters, and stays as it is set.
-    assert.false(await follows(tab))
+    // It is many filters, and follows the level as one does.
+    assert.true(await follows(tab))
     assert.deepEqual(await tab.evaluate(spills), [])
     assert.deepEqual(await tab.evaluate(crowded), [])
     await click(tab, '[aria-label^="Undo"]')
@@ -7698,11 +7702,11 @@ test('a slope goes by sixes, by one with Shift, and is typed as any', async (ass
     assert.is(await is(tab), 12)
     assert.is(await eqValue(tab, 'eq_steep'), 0)
     assert.is(await eqValue(tab, 'eq2_slope'), 30 / 90)
-    // Between 6 and 12 it is many filters, and follows no level.
+    // Between 6 and 12 it is many filters, and can follow the level too.
     await type(tab, '9')
     assert.is(await is(tab), 9)
     assert.is(await eqValue(tab, 'eq_steep'), 0)
-    assert.false(await tab.evaluate(`find({
+    assert.true(await tab.evaluate(`find({
       sel: '.kit-eq-foot .kit-option', text: 'Follows level'
     })?.checkVisibility() ?? false`))
   })
@@ -7768,16 +7772,15 @@ test('a slope runs on under 6 by ones, as one number', async (assert) => {
     assert.deepEqual((await are(tab))[1], 0)
     assert.deepEqual(await tab.evaluate(spills), [])
     assert.deepEqual(await tab.evaluate(crowded), [])
-    // A shelf that gentle follows no level, and a bell has no slope at all.
+    // A shelf that gentle can follow the level, and a bell has no slope.
     await STEPS.set(tab, ['eq1_shape', 1])
     await type(tab, '4')
     assert.deepEqual(await are(tab), [6, 2])
     const follows = () => tab.evaluate(`find({
       sel: '.kit-eq-foot .kit-option', text: 'Follows level'
     })?.checkVisibility() ?? false`)
-    assert.false(await follows())
-    await type(tab, '12')
     assert.true(await follows())
+    await type(tab, '12')
     // The number keeps the keyboard where another goes from beside it.
     await STEPS.focus(tab, [slope])
     await STEPS.key(tab, ['ArrowDown'])

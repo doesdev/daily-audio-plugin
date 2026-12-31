@@ -3693,7 +3693,7 @@ div.kit-others {
 .kit-eq-scale-said {
   flex: none;
   align-self: flex-end;
-  padding-right: 2px;
+  padding-right: 4px;
   font-size: 10px;
   line-height: 18px;
   font-variant-numeric: tabular-nums;

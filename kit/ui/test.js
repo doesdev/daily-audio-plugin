@@ -2080,25 +2080,17 @@ test('each shape shows the numbers it is set by', (assert) => {
   assert.deepEqual(eqShows(2, false, { bend: true }),
     ['hz', 'gain', 'slope', 'bend'])
   assert.deepEqual(eqShows(7, false, { bend: true }), ['hz', 'gain', 'slope'])
-  // And a straight line cannot follow the level.
-  assert.deepEqual([[7, 12], [7, EQ_STRAIGHT], [2, 12], [3, 12]]
-    .map(([shape, slope]) => eqCanFollow({ shape, slope })),
-  [true, false, true, false])
-  // A bell with a flat top has a slope as well, and cannot follow either.
+  // What has a gain can follow the level, whatever its slope is.
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]
+    .filter((shape) => eqCanFollow({ shape })), [0, 1, 2, 7])
+  // A bell with a flat top has a slope as well.
   assert.deepEqual(eqShows(0, false, { flat: true }),
     ['hz', 'gain', 'q', 'slope'])
   // So have a notch and a band pass with steep sides, and nothing else.
   assert.deepEqual([5, 6, 8].map((shape) => eqShows(shape, false,
     { flat: true })), [['hz', 'q', 'slope'], ['hz', 'q', 'slope'], ['hz', 'q']])
-  assert.false(eqCanFollow({ shape: 0, slope: 12, flat: true }))
-  assert.true(eqCanFollow({ shape: 1, slope: 12, flat: true }))
-  // Nor can a shelf steeper than 12, where it is one.
-  assert.false(eqCanFollow({ shape: 1, slope: 18, steep: true }))
-  assert.true(eqCanFollow({ shape: 1, slope: 18 }))
-  assert.false(eqCanFollow({ shape: 1, slope: 9 }))
-  assert.false(eqCanFollow({ shape: 1, slope: 3 }))
-  // One of a circuit's says its own slope, and can follow whatever the
-  // setting for it is at. Only a passive low one has a width: its cut.
+  // One of a circuit's says its own slope. Only a passive low one has a
+  // width: its cut.
   const circuits = [
     [1, EQ_PASSIVE, ['hz', 'gain', 'bend']],
     [2, EQ_PASSIVE, ['hz', 'gain']],
@@ -2118,16 +2110,8 @@ test('each shape shows the numbers it is set by', (assert) => {
   ]
   circuits.forEach(([shape, curve, want]) => assert.deepEqual(
     eqShows(shape, false, { bend: true, curve }), want))
-  assert.true(eqCanFollow({ shape: 1, slope: 30, steep: true, curve: 1 }))
-  assert.false(eqCanFollow({ shape: 7, slope: 30, steep: true, curve: 1 }))
-  // A console's low shelf is two filters, and its others one each.
-  assert.deepEqual([0, 1, 2].map((shape) =>
-    eqCanFollow({ shape, slope: 12, curve: EQ_CONSOLE })), [true, false, true])
   assert.is(eqSays(eqBand({ shape: 1, gain: 3, curve: EQ_PASSIVE })),
     '+3.0 dB, passive')
-  // A later console's are one each, and it has no low cut.
-  assert.true([0, 1, 2].every((shape) =>
-    eqCanFollow({ shape, slope: 12, curve: EQ_BROAD })))
   assert.is(eqSays(eqBand({ shape: 0, gain: 3, curve: EQ_STEADY })),
     '+3.0 dB, steady')
   assert.is(eqSays(eqBand({ shape: 3, slope: 48, curve: EQ_STEADY })),

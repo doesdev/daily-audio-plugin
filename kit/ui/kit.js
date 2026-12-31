@@ -1624,17 +1624,8 @@ export const eqNarrowed = (q, gain, range = 0) => {
   return clamp(q * ((far ** 2 + 2.4) / 38.4) ** 0.25, 0.1, 40)
 }
 
-// Whether a band can follow the level: it has a gain, and is not a tilt
-// in a straight line, a bell with a `flat` top or a shelf that is `steep`
-// past 12 dB an octave or between 6 and 12, which are many filters in a
-// row. One of a circuit's is one filter, whatever its slope says, but for
-// a console's low shelf, which is two.
-export const eqCanFollow = ({ shape, slope, flat, steep, curve }) =>
-  eqHasGain(shape) && !(shape === LOW_SHELF && curve === EQ_CONSOLE) && (
-    curveOf({ shape, curve }) > 0 || (
-  !(shape === TILT && slope === EQ_STRAIGHT) && !(shape === BELL && flat) &&
-  !(isShelf(shape) &&
-    (slope < 6 || (slope > 6 && slope < 12) || (steep && slope > 12)))))
+// Whether a band can follow the level: it has a gain.
+export const eqCanFollow = ({ shape }) => eqHasGain(shape)
 
 // Whether a shape has a gain to set.
 export const eqHasGain = (shape) => shape === BELL || isShelf(shape)
@@ -13449,14 +13440,14 @@ const eqRead = (ui, set, n) => {
   const [gain, moves] = [scaled(plain('gain')), scaled(at('range')?.plain ?? 0)]
   // One that goes by what stands out in it hears itself, and no key.
   const stands = follows && at('stands')?.plain === 1 &&
-    eqCanFollow({ shape, slope, flat, steep, curve })
+    eqCanFollow({ shape })
   return {
     on: plain('on') === 1,
     shape: plain('shape'),
     hz: plain('hz'),
     gain,
     q: narrows
-      ? eqNarrowed(plain('q'), gain, follows && !flat ? moves : 0)
+      ? eqNarrowed(plain('q'), gain, follows ? moves : 0)
       : plain('q'),
     slope,
     ...(Math.abs(bend - EQ_FLAT) > 0.005 ? { bend } : {}),
@@ -15976,7 +15967,7 @@ export const equaliser = (ui, opts = {}) => {
         values.children.length > 4)
     }
     walled.hidden = none || !isCut(band.shape) || band.curve > 0
-    straightened.hidden = none || band.shape !== TILT
+    straightened.hidden = none || band.shape !== TILT || view !== 'band'
     flattened.hidden = none || band.shape !== BELL || band.curve > 0 ||
       view !== 'band'
     steepened.hidden = none || band.shape === BELL || !hasFlat(band.shape)

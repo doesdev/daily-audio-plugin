@@ -642,7 +642,7 @@ const fn eq_more(set: EqSet, id: u32, n: usize, k: usize) -> Param {
         1 => toggle(id, key, title, group(set), false)
         .part(band_of(set, n))
             .short("Straight")
-            .about("A tilt is one straight line across the whole range, a fifth of its gain for every octave. It does not follow the level"),
+            .about("A tilt is one straight line across the whole range, a fifth of its gain for every octave"),
         _ => range(id, key, title, group(set), (0.2, 2.0, 0.71), "Q")
             .part(band_of(set, n))
             .skew(2.0)
@@ -922,7 +922,7 @@ pub const fn eq_flat(set: EqSet, id: u32, n: usize) -> Param {
     toggle(id, key, title, group(set), false)
         .part(band_of(set, n))
         .short("Flat top")
-        .about("A bell is level across its top and falls away as fast as its Slope says, 12 to 48 dB an octave, as wide as it was. It does not follow the level. A notch or a band pass has sides as steep as its Slope says")
+        .about("A bell is level across its top and falls away as fast as its Slope says, 12 to 48 dB an octave, as wide as it was. A notch or a band pass has sides as steep as its Slope says")
 }
 
 /// One such setting for each of the first `N` bands, ids counting up from
@@ -1031,7 +1031,7 @@ pub const fn eq_gentle(set: EqSet, id: u32, n: usize) -> Param {
     list(id, key, title, group(set), &EQ_GENTLE, 0)
         .part(band_of(set, n))
         .short("Gentler")
-        .about("A slope under 6 dB an octave, for a cut, a shelf or a tilt, in place of the one Slope says. A cut then has no corner to ring, and a shelf or a tilt does not follow the level")
+        .about("A slope under 6 dB an octave, for a cut, a shelf or a tilt, in place of the one Slope says. A cut then has no corner to ring")
 }
 /// What `eq_gentle` chooses between.
 pub const EQ_GENTLE: [&str; 6] = [
@@ -1065,7 +1065,7 @@ pub const fn eq_gentles<const N: usize>(set: EqSet, first_id: u32) -> [Param; N]
 pub const fn eq_steep(id: u32) -> Param {
     toggle(id, "eq_steep", "Steep shelves", "Equaliser", false)
         .short("Steep")
-        .about("Shelves and tilts are as steep as their slopes say, to 96 dB an octave, and not held to 12. One steeper than 12 does not follow the level")
+        .about("Shelves and tilts are as steep as their slopes say, to 96 dB an octave, and not held to 12")
 }
 
 /// What a render to a file gets, for a plugin whose equaliser can be

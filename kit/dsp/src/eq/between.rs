@@ -15,7 +15,7 @@
 //! what is left of it lies between the two and a little either side; and a
 //! flat bell is a shelf in another measure of pitch.
 
-use super::{EqBand, SLOPE_STEP, Shape};
+use super::{EQ_GAIN, EqBand, SLOPE_STEP, Shape};
 use std::f64::consts::PI;
 
 /// The most steps a slope has.
@@ -167,12 +167,13 @@ impl Rungs {
             .product()
     }
 
-    // A high shelf's, whose corners are each `half` from its pitch.
-    fn shelf(order: f64, half: f64) -> Self {
+    // A high shelf's, whose corners are each `half` from its pitch, in as
+    // many steps as one whose are `far` from it needs.
+    fn shelf(order: f64, half: f64, far: f64) -> Self {
         let left = left_of(order);
         let mut all = Self::NONE;
         let to = half + 2.5 / order;
-        let count = (2.0 * to / APART.min(5.0 / order))
+        let count = (2.0 * (far + 2.5 / order) / APART.min(5.0 / order))
             .ceil()
             .clamp(1.0, MOST_RUNGS as f64);
         let wide = 2.0 * to / count;
@@ -181,6 +182,11 @@ impl Rungs {
             all.step(from, from + wide, |at| {
                 under(at - half, order, left) - under(at + half, order, left)
             });
+            if all.count == k {
+                // One that comes to nothing at this gain keeps its place.
+                all.steps[k] = [(from + 0.5 * wide).exp(); 2];
+                all.count += 1;
+            }
         }
         all
     }
@@ -192,8 +198,12 @@ impl Rungs {
         let Some(order) = band.between() else {
             return Self::NONE;
         };
-        let lift = band.gain_db.abs() as f64 / 20.0 * std::f64::consts::LN_10;
-        let half = 0.5 * lift / order;
+        let half_of = |db: f32| 0.5 * db.abs() as f64 / 20.0 * std::f64::consts::LN_10 / order;
+        let half = half_of(band.gain_db);
+        // One that follows the level is made of as many wherever it is, so
+        // that it can be mixed from what it is at two gains.
+        let range = band.dynamic.map_or(0.0, |set| set.range_db);
+        let end = half_of((band.gain_db + range).clamp(-EQ_GAIN, EQ_GAIN));
         // From its pitch to either end of what is heard, and a little past.
         let ends = [20.0, 20_000.0].map(|end| (end / band.hz as f64).ln());
         let ends = [ends[0] - PAST_HEARING, ends[1] + PAST_HEARING];
@@ -210,7 +220,7 @@ impl Rungs {
                 |at| cut(at - half) - cut(at + half),
                 |at| (1.0 + raised(at + half)) / (1.0 + raised(at - half)),
             ),
-            _ => Self::shelf(order, half),
+            _ => Self::shelf(order, half, half.max(end)),
         }
     }
 

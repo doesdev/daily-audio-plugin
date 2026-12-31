@@ -2320,20 +2320,21 @@ pub(super) mod tests {
                     }),
                     ..shelf_of(shape, curve, 300.0, 8.0, 1.1)
                 };
-                // The console's low shelf is two filters, and stays put; and
-                // only the console has a bell.
-                let two = curve == EqCurve::Console && shape == Shape::LowShelf;
-                assert_eq!(swings(&band), !two);
-                if two || band.curve() != curve {
+                assert!(swings(&band));
+                // Only the console has a bell.
+                if band.curve() != curve {
                     continue;
                 }
                 // At each step it is the shelf it would be set to that gain.
-                for (k, made) in steps(&band, 48_000.0).iter().enumerate() {
+                let (made, count) = steps(&band, 48_000.0);
+                for k in 0..STEPS {
                     let gain_db = 8.0 - 16.0 * k as f32 / (STEPS - 1) as f32;
                     let set = EqBand { gain_db, ..band };
                     for hz in [40.0f32, 300.0, 2000.0] {
                         let at = 2.0 * PI * hz as f64 / 48_000.0;
-                        let is = 20.0 * super::super::section_at(made, at).0.log10();
+                        let through =
+                            |filter: &[Coefs; STEPS]| super::super::section_at(&filter[k], at).0;
+                        let is = 20.0 * made[..count].iter().map(through).product::<f64>().log10();
                         let asked = eq_analog_db(&set, 48_000.0, hz) as f64;
                         assert!((is - asked).abs() < 0.12, "{set:?} {hz}: {is}, {asked}");
                     }
