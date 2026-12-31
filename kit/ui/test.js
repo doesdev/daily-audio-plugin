@@ -23,7 +23,7 @@ import {
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest, eqPaired,
   EQ_BROAD, EQ_CONSOLE, EQ_FEEDBACK, EQ_PASSIVE, EQ_SLIDING, EQ_STEADY, EQ_STRAIGHT, EQ_WALL, bandsIn, eqCanFollow, eqLean, eqMakeUp, eqWallSays, eqNew, eqOrder,
   besideAsked, eqBandsIn, eqWords, eqLateMs, eqLengthMs, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
-  eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
+  eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqEar, eqClear,
   eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
   eqParts, EQ_PLACES,
   eqGoes, eqInBox, eqKeys, eqNote, eqPeaks, eqShifted, noteHz, kept, keep, eqPillAt, coilHardAt, coilBandDb, coilHold, TONES,
@@ -2285,6 +2285,22 @@ test('a bypassed band is on the glass and not in the curve', (assert) => {
   // The curve is the sound without it.
   assert.is(eqCurve(live, 2400), eqDb(bands[0], 2400))
   assert.is(eqSays(bands[1]), 'off')
+})
+
+test('what a band goes by is where it is, or where it is told to listen', (assert) => {
+  const of = (band) => {
+    const { shape, hz, q, place } = eqEar(eqBand({ hz: 3000, q: 2, ...band }))
+    return [shape, hz, q, place]
+  }
+  assert.deepEqual(of({ hears: {} }), [0, 3000, 2, 0])
+  assert.deepEqual(of({ hears: { place: 4 } }), [0, 3000, 2, 4])
+  // A shelf hears its own side, and a tilt what is over it.
+  assert.deepEqual(of({ shape: 1, hears: {} })[0], 1)
+  assert.deepEqual(of({ shape: 7, hears: {} })[0], 2)
+  // Elsewhere all of them hear what is round a pitch.
+  for (const shape of [0, 1, 2, 7]) {
+    assert.deepEqual(of({ shape, hears: { hz: 200, q: 5 } }), [0, 200, 5, 0])
+  }
 })
 
 test('listening to a band is a window at its pitch', (assert) => {

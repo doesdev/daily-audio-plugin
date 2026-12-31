@@ -355,6 +355,43 @@ export const EQ_PARAMS = [
       'and for a low cut. Each has its own slope'),
     short: 'Curve'
   })),
+  ...Array.from({ length: 8 }, (_, n) => {
+    const [id, key, said] = [1600 + n * 5, `eq${n + 1}_ear`, `Band ${n + 1}`]
+    return [
+      {
+        ...list(id, key, `${said} listens elsewhere`,
+          ['Where it is', 'Elsewhere'],
+          'The band goes by how loud the sound is at another pitch'),
+        short: 'Listens'
+      },
+      {
+        ...range(id + 1, `${key}_hz`, `${said} listens at`,
+          [10, 30000, 1000], 'Hz', 'The pitch it listens round'),
+        skew: 4,
+        default: (990 / 29990) ** (1 / 4),
+        short: 'Listens at'
+      },
+      {
+        ...range(id + 2, `${key}_q`, `${said} listening width`,
+          [0.1, 40, 1], 'Q', 'How narrow what it hears there is'),
+        skew: 3,
+        default: (0.9 / 39.9) ** (1 / 3),
+        decimals: 2,
+        short: 'Width'
+      },
+      {
+        ...list(id + 3, `${key}_place`, `${said} listens to`,
+          ['As the band', 'Both', 'Left', 'Right', 'Mid', 'Side'],
+          'The part of the sound it goes by'),
+        short: 'Listens to'
+      },
+      {
+        ...range(id + 4, `${key}_share`, `${said} share of the whole sound`,
+          [0, 100, 100], '%', 'How much of the whole sound is taken off'),
+        short: 'Whole sound'
+      }
+    ]
+  }).flat(),
   ...Array.from({ length: 8 }, (_, n) => ({
     ...list(1470 + n, `eq${n + 1}_unit`, `Band ${n + 1} other unit`,
       ['As its curve', 'Steady', 'Broad', 'Sliding'],

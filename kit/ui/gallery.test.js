@@ -7328,6 +7328,67 @@ test('a band can be split, doubled, turned over and copied', async (assert) => {
   })
 })
 
+test('a band can go by another pitch and part than its own', async (assert) => {
+  const tab3 = { sel: '.kit-eq-row .kit-option', text: 'Hears' }
+  const hz = async (tab) => {
+    const at = await eqValue(tab, 'eq2_ear_hz')
+    return 10 + 29990 * at ** 4
+  }
+  const heard = async (tab) => (await posted(tab))
+    .filter((m) => m.type === 'hear').at(-1)
+  await onEq([
+    ['set', 'eq2_follows', 1],
+    ['click', '.kit-eq-round[aria-label="The band after"]'],
+    ['click', tab3]
+  ], async (tab) => {
+    assert.deepEqual(await eqTitles(tab), ['Listens', 'To'])
+    // Told to listen elsewhere it starts from where it is, as one step.
+    const own = 10 + 29990 * (await eqValue(tab, 'eq2_hz')) ** 4
+    await click(tab, '.kit-eq-values > .kit-menu .kit-chooser')
+    await click(tab, { sel: '.kit-pop [role="menuitem"]', text: 'Elsewhere' })
+    assert.deepEqual(await eqTitles(tab), ['Listens', 'At', 'Width', 'To'])
+    assert.true(Math.abs(await hz(tab) / own - 1) < 0.01, `${await hz(tab)}`)
+    await click(tab, '.kit-undo')
+    assert.deepEqual([await eqValue(tab, 'eq2_ear'), await eqTitles(tab)],
+      [0, ['Listens', 'To']])
+    await STEPS.set(tab, ['eq2_ear', 1])
+    await STEPS.set(tab, ['eq2_ear_hz', 1000])
+
+    // Its mark on the glass moves it, and nothing of the band.
+    const was = await eqValue(tab, 'eq2_hz')
+    const at = Math.log(50) / Math.log(1000)
+    await STEPS.pressAt(tab, [`${EQ_GLASS} canvas`, [at, 0.5], 60, 0])
+    await STEPS.boxAt(tab, [`${EQ_GLASS} canvas`, [at, 0.5], 60, 0])
+    assert.true(await hz(tab) > 1200, `${await hz(tab)}`)
+    assert.is(await eqValue(tab, 'eq2_hz'), was)
+
+    // Against the whole sound, by how much.
+    await click(tab, { sel: '.kit-eq-foot .kit-option', text: 'Whole sound' })
+    assert.is((await eqTitles(tab)).at(-1), 'Whole sound')
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
+
+    // The headphones play what it goes by, and beside its own numbers the
+    // sound round it again.
+    await click(tab, '.kit-eq-hear')
+    assert.is((await heard(tab)).how, 'ear')
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    await click(tab, { sel: '.kit-eq-row .kit-option', text: 'Band' })
+    assert.is((await heard(tab)).how, 'round')
+    await click(tab, tab3)
+    assert.is((await heard(tab)).how, 'ear')
+    await click(tab, '.kit-eq-hear')
+    assert.is((await heard(tab)).band, null)
+
+    // One that goes by what stands out hears itself.
+    await STEPS.set(tab, ['eq2_stands', 1])
+    assert.false(await tab.evaluate(`find({
+      sel: '.kit-eq-row .kit-option', text: 'Hears'
+    }).checkVisibility()`))
+    assert.is((await eqTitles(tab))[0], 'Threshold')
+  })
+})
+
 test('a curve drawn on the glass is the bands that come to it', async (assert) => {
   const word = { sel: '.kit-eq-words button', text: 'Draw' }
   // The bands in use, by what they are.

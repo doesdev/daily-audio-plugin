@@ -653,6 +653,98 @@ const fn eq_more(set: EqSet, id: u32, n: usize, k: usize) -> Param {
     }
 }
 
+macro_rules! ear_names {
+    ($set:literal, $said:literal, [$($n:literal),*]) => {
+        [$([
+            (concat!($set, $n, "_ear"), concat!($said, $n, " listens elsewhere")),
+            (concat!($set, $n, "_ear_hz"), concat!($said, $n, " listens at")),
+            (concat!($set, $n, "_ear_q"), concat!($said, $n, " listening width")),
+            (concat!($set, $n, "_ear_place"), concat!($said, $n, " listens to")),
+            (concat!($set, $n, "_ear_share"), concat!($said, $n, " share of the whole sound")),
+        ]),*]
+    };
+}
+static EARS: [[[(&str, &str); EQ_EAR]; EQ_BANDS]; 3] = [
+    ear_names!(
+        "eq",
+        "Band ",
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+        ]
+    ),
+    ear_names!(
+        "pre",
+        "Before, band ",
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+        ]
+    ),
+    ear_names!(
+        "post",
+        "After, band ",
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+        ]
+    ),
+];
+
+/// How many settings a band has in `eq_ears`, in the order
+/// `kit_dsp::EqBand::ears` reads them.
+pub const EQ_EAR: usize = 5;
+/// Where a band that follows the level listens: at its own pitch, or at one
+/// of its own choosing.
+pub const EQ_EAR_AT: [&str; 2] = ["Where it is", "Elsewhere"];
+/// The part of the sound a band that follows the level listens to: its own,
+/// or one of `EQ_PLACES`.
+pub const EQ_EAR_PLACES: [&str; 6] = ["As the band", "Both", "Left", "Right", "Mid", "Side"];
+
+/// Where bands that follow the level listen, for `kit_dsp::EqBand::ears`
+/// after the rest is read: whether at another pitch than their own, which
+/// one and how narrowly, on which part of the sound, and how much of the
+/// whole sound's level one that goes against it goes by. As they start they
+/// are nothing to a band. `N` is `EQ_EAR` for each band, from the first, ids
+/// counting up from `first_id`.
+pub const fn eq_ears<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N.is_multiple_of(EQ_EAR) && N <= EQ_EAR * EQ_BANDS);
+    let mut out = [eq_ear(set, first_id, 1, 0); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_ear(set, first_id + i as u32, i / EQ_EAR + 1, i % EQ_EAR);
+        i += 1;
+    }
+    out
+}
+
+const fn eq_ear(set: EqSet, id: u32, n: usize, k: usize) -> Param {
+    let (key, title) = EARS[of_a_plugin(set)][n - 1][k];
+    let made = match k {
+        0 => list(id, key, title, group(set), &EQ_EAR_AT, 0)
+            .short("Listens")
+            .about("The band goes by how loud the sound is at another pitch than its own, so a kick can move the bass or an S the whole top"),
+        1 => range(id, key, title, group(set), (10.0, 30_000.0, 1000.0), "Hz")
+            .skew(4.0)
+            .step(1.0)
+            .decimals(0)
+            .short("Listens at")
+            .about("The pitch it listens round, where that is not its own"),
+        2 => range(id, key, title, group(set), (0.1, 40.0, 1.0), "Q")
+            .skew(3.0)
+            .step(0.01)
+            .decimals(2)
+            .short("Width")
+            .about("How narrow what it hears there is: higher is narrower"),
+        3 => list(id, key, title, group(set), &EQ_EAR_PLACES, 0)
+            .short("Listens to")
+            .about("The part of the sound it goes by, which need not be the one it works on: the sides can be turned down by how loud the middle is"),
+        _ => range(id, key, title, group(set), (0.0, 100.0, 100.0), "%")
+            .step(1.0)
+            .decimals(0)
+            .short("Whole sound")
+            .about("How much of the whole sound's level is taken off what it hears, with Whole sound on: at 100% a loud take and a quiet one are treated alike, and at 50% a take 10 dB louder is 5 dB louder to it"),
+    };
+    made.part(band_of(set, n))
+}
+
 macro_rules! stands_names {
     ($set:literal, $said:literal, [$($n:literal),*]) => {
         [$([
@@ -1181,7 +1273,7 @@ mod tests {
 
     #[test]
     fn every_setting_of_a_band_is_with_its_band_in_a_hosts_list() {
-        let later: [Vec<Param>; 9] = [
+        let later: [Vec<Param>; 10] = [
             eq_linears::<8>(EqSet::Before, 500).to_vec(),
             eq_mores::<{ 8 * EQ_MORE }>(EqSet::Before, 520).to_vec(),
             eq_stands::<8>(EqSet::Before, 560).to_vec(),
@@ -1191,6 +1283,7 @@ mod tests {
             eq_flats::<8>(EqSet::Before, 600).to_vec(),
             eq_narrows::<8>(EqSet::Before, 610).to_vec(),
             eq_finds::<8>(EqSet::Before, 620).to_vec(),
+            eq_ears::<{ 8 * EQ_EAR }>(EqSet::Before, 630).to_vec(),
         ];
         let ours = eq_bands::<{ 8 * EQ_BAND_SETTINGS }>(EqSet::Before, 100);
         let ours = ours.into_iter().chain(later.into_iter().flatten());
@@ -1204,6 +1297,26 @@ mod tests {
             assert_eq!(row.path(), format!("{}/{of}", row.group));
         }
         assert_eq!(key_row(KEY_SIDE_AT).path(), "Followed");
+    }
+
+    #[test]
+    fn where_a_band_listens_is_read_in_the_order_the_kit_lists_it() {
+        let rows: [Param; 2 * EQ_EAR] = eq_ears(EqSet::Main, 0);
+        assert_eq!(rows[EQ_EAR + 3].key, "eq2_ear_place");
+        let follows = kit_dsp::EqBand {
+            dynamic: Some(kit_dsp::EqDynamic::default()),
+            ..kit_dsp::EqBand::default()
+        };
+        // As they start it is the band it was.
+        assert_eq!(follows.ears(|i| rows[i].default as f32, 0), follows);
+        let set = [1.0, 250.0, 3.0, 5.0, 40.0];
+        let heard = follows.ears(|i| set[i - EQ_EAR], EQ_EAR).dynamic.unwrap();
+        assert_eq!((heard.listen_hz, heard.listen_q), (Some(250.0), Some(3.0)));
+        assert_eq!(heard.listen_place, Some(kit_dsp::EqPlace::Side));
+        assert_eq!(heard.share, 0.4);
+        // And one that does not follow the level listens to nothing.
+        let still = kit_dsp::EqBand::default();
+        assert_eq!(still.ears(|i| set[i], 0), still);
     }
 
     #[test]

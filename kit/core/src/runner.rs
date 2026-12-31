@@ -300,6 +300,12 @@ impl Block<'_> {
         self.hearing & HEARS_CHANGE != 0
     }
 
+    /// Whether it is what that band goes by as it follows the level, for
+    /// `kit_dsp::Eq::hear_ear`.
+    pub fn hearing_ear(&self) -> bool {
+        self.hearing & HEARS_EAR != 0
+    }
+
     /// The bands the person has put in front of what the plugin
     /// follows, for `kit_dsp::Follow::shape`, and the one of them their
     /// editor wants heard alone. They are the kit's own settings, there
@@ -585,6 +591,9 @@ pub const HEARS_GUARD: u32 = 6;
 /// Put with the Mix's, only what is changed is wanted: of the band, or of the
 /// whole sound where no band is asked for.
 pub const HEARS_CHANGE: u32 = 0x1_0000;
+/// Put with an equaliser's, what the band goes by as it follows the level is
+/// wanted.
+pub const HEARS_EAR: u32 = 0x2_0000;
 
 /// What a host's sound comes in: singles or doubles. A format's
 /// wrapper is written once for both and this picks the runner's way.

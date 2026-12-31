@@ -2498,6 +2498,17 @@ export const eqWindowDb = (band, hz) => {
   return 10 * Math.log10(Math.max(1e-30, over / under))
 }
 
+// What a band that follows the level goes by, as a band of its own to draw
+// and to hear: what it hears where it is, or round the pitch it listens at.
+export const eqEar = (band) => {
+  const place = band.hears?.place ?? band.place
+  if (band.hears?.hz) {
+    const { hz, q } = band.hears
+    return { ...band, shape: BELL, hz, q, place }
+  }
+  return { ...band, place, ...(band.shape === TILT ? { shape: HIGH_SHELF } : {}) }
+}
+
 // What the glass says while a band is listened to.
 export const eqHearSays = (band) => {
   const side = band.shape === LOW_SHELF || band.shape === LOW_CUT
@@ -13455,15 +13466,26 @@ const eqRead = (ui, set, n) => {
     like: ALIKE.map((field) => at(field)?.value ?? 0),
     bypass: at('bypass')?.plain === 1,
     // One that goes by what stands out has a choice of its own.
-    keyed: at(stands ? 'stands_key' : 'keyed')?.plain === 1
+    keyed: at(stands ? 'stands_key' : 'keyed')?.plain === 1,
+    ...(follows && !stands && at('ear') ? { hears: earOf(at) } : {})
   }
 }
+// Where one listens, and on which part, where that is not its own.
+const earOf = (at) => ({
+  ...(at('ear').plain === 1
+    ? { hz: at('ear_hz').plain, q: at('ear_q').plain }
+    : {}),
+  ...(at('ear_place').plain
+    ? { place: at('ear_place').plain - 1 }
+    : {})
+})
 
 // The settings of how a band follows the level.
 const LEVELS = [
   'threshold', 'range', 'reach', 'attack', 'release', 'below', 'relative',
   'keyed', 'linear', 'stands', 'spread', 'lean',
-  'stands_key', 'finds'
+  'stands_key', 'finds',
+  'ear', 'ear_hz', 'ear_q', 'ear_place', 'ear_share'
 ]
 // Those that are each way's own where a band goes both.
 const WAYS = LEVELS.filter((field) => field !== 'linear')
@@ -13529,10 +13551,15 @@ export const equaliser = (ui, opts = {}) => {
   // Whether a band there turns time all the same.
   const turnsTime = (hz) => hz <= (eqFrom(ui) / 2)
   const wholeOnly = () => linearNow() || (alone >= 0 && read(alone).stands)
-  const heardHow = () => (how === 'change' && !wholeOnly() ? 'change' : 'round')
+  // Beside what a band goes by, that is what there is to hear.
+  const heardHow = () => (view === 'hears'
+    ? 'ear'
+    : (how === 'change' && !wholeOnly() ? 'change' : 'round'))
+  let asks = 'round'
   const hear = (n, again = false) => {
     if (n === alone && !again) return
     alone = n
+    asks = heardHow()
     clearInterval(saying)
     hearBand(set, sideOf(n), heardHow())
     if (n >= 0) {
@@ -13725,6 +13752,9 @@ export const equaliser = (ui, opts = {}) => {
     on: 1,
     ...(canMove ? { follows: 0 } : {}),
     ...(at(n, 'bypass') ? { bypass: 0 } : {}),
+    ...(at(n, 'ear')
+      ? { ear: 0, ear_hz: 1000, ear_q: 1, ear_place: 0, ear_share: 100 }
+      : {}),
     ...(at(n, 'wall') ? { wall: 0 } : {}),
     ...(at(n, 'straight') ? { straight: 0, shelf: 0.71 } : {}),
     ...(at(n, 'flat') ? { flat: 0 } : {}),
@@ -14245,8 +14275,9 @@ export const equaliser = (ui, opts = {}) => {
       ctx.fillStyle = token('--glass')
       ctx.globalAlpha = 0.72
       ctx.fillRect(0, 0, width, height)
+      const heard = heardHow() === 'ear' ? eqEar(read(sideOf(picked))) : band
       const lit = (hz) =>
-        height - height * 0.86 * Math.max(0, 1 + eqWindowDb(band, hz) / 30)
+        height - height * 0.86 * Math.max(0, 1 + eqWindowDb(heard, hz) / 30)
       const trace = () => {
         ctx.beginPath()
         xs.forEach((px, i) => (i ? ctx.lineTo : ctx.moveTo)
@@ -14264,6 +14295,33 @@ export const equaliser = (ui, opts = {}) => {
       ctx.lineWidth = 2
       trace()
       ctx.stroke()
+    } else if (shown && band.follows && eqCanFollow(band) &&
+      view === 'hears' && !band.bypass) {
+      // What it goes by, as a hill from the foot of the picture, with the
+      // mark it is moved by where that is another pitch than its own.
+      const hears = eqEar(read(sideOf(picked)))
+      const moving = /_ear_/.test(pen.touched ?? '')
+      ctx.fillStyle = moving ? pen.accent : pen.ink
+      ctx.strokeStyle = moving ? pen.accent : pen.soft
+      const up = (hz) =>
+        height - height * 0.5 * Math.max(0, 1 + eqWindowDb(hears, hz) / 30)
+      ctx.beginPath()
+      xs.forEach((px, i) => (i ? ctx.lineTo : ctx.moveTo)
+        .call(ctx, px, up(hzs[i])))
+      ctx.lineWidth = 1.5
+      ctx.stroke()
+      ctx.lineTo(width, height)
+      ctx.lineTo(0, height)
+      ctx.closePath()
+      ctx.globalAlpha = 0.14
+      ctx.fill()
+      ctx.globalAlpha = 1
+      const mark = earMark([width, height])
+      if (mark) {
+        eqDot(ctx, hears.place, mark, 8, moving ? pen.accent : pen.ink,
+          token('--glass'))
+        drawn.push([mark[0] - 10, mark[1] - 10, mark[0] + 10, mark[1] + 10])
+      }
     } else if (shown && held === picked && !band.bypass) {
       // Purple for what is being touched: the band's own shape.
       ctx.fillStyle = pen.accent
@@ -14527,7 +14585,10 @@ export const equaliser = (ui, opts = {}) => {
     const said = listening
       ? (heardHow() === 'change'
           ? `Hearing what ${named.toLowerCase()} changes`
-          : eqHearSays(band))
+          : heardHow() === 'ear'
+            ? eqHearSays(eqEar(read(sideOf(picked)))) +
+              (read(sideOf(picked)).keyed ? ' of the key' : '')
+            : eqHearSays(band))
       : (isHeld
           ? [eqSaysHz(band.hz), eqNote(band.hz),
               eqHasGain(band.shape) ? eqSaysDb(band.gain) : '', more]
@@ -14907,6 +14968,18 @@ export const equaliser = (ui, opts = {}) => {
     return eqNearest(bands, eqSpan(bands), ...where(event))
   }
   let drag = null
+  // Where the mark of a band that listens elsewhere is, in pixels: at its
+  // pitch, on top of what it hears.
+  const earMark = ([width, height]) => {
+    if (view !== 'hears' || picked < 0) return null
+    const { hears } = read(sideOf(picked))
+    return hears?.hz ? [eqAcross(hears.hz) * width, height * 0.5] : null
+  }
+  const onEar = (event) => {
+    const [[px, py], size] = where(event)
+    const mark = earMark(size)
+    return Boolean(mark) && Math.hypot(px - mark[0], py - mark[1]) < 16
+  }
   // A box being drawn from an empty place: `keep` is what was chosen
   // and stays so, with Shift, and `open` whether it is a box yet and
   // not a press.
@@ -14970,8 +15043,15 @@ export const equaliser = (ui, opts = {}) => {
       }
       reach(false)
     }
-    const n = under(event)
     const [[px, py], [width, height]] = where(event)
+    if (onEar(event)) {
+      const { hz } = read(sideOf(picked)).hears
+      drag = { ear: chosen('ear_hz'), hz, px, py, width, height, going: null }
+      pic.setPointerCapture(event.pointerId)
+      session.rest()
+      return
+    }
+    const n = under(event)
     if (n < 0) {
       const keep = event.shiftKey ? members() : []
       box = { from: [px, py], to: [px, py], keep, open: false }
@@ -15009,7 +15089,13 @@ export const equaliser = (ui, opts = {}) => {
     end: () => post({ type: 'end', id: handle.row.id })
   })
   const takeUp = () => {
-    const { n } = drag
+    const { n, ear } = drag
+    if (ear) {
+      ear.begin()
+      drag.going = { hz: ear }
+      ui.touch(ear.row.key)
+      return
+    }
     if (!members().includes(n)) pick(n)
     const fields = alone >= 0 || !canSet() ||
       !members().some((one) => takes('gain', one))
@@ -15060,6 +15146,11 @@ export const equaliser = (ui, opts = {}) => {
     }
     // Shift is a tenth of the speed; Ctrl keeps the pitch.
     const by = isFine(event) ? 0.1 : 1
+    if (drag.ear) {
+      drag.ear.move(normOf(drag.ear.row,
+        eqHz(eqAcross(drag.hz) + (px - drag.px) / drag.width * by)))
+      return
+    }
     const [hz, gain] = [at(drag.n, 'hz'), at(drag.n, 'gain')]
     const across = eqAcross(drag.band.hz) + (px - drag.px) / drag.width * by
     if (!event.ctrlKey && !event.metaKey) {
@@ -15252,14 +15343,22 @@ export const equaliser = (ui, opts = {}) => {
   helped(partPill, 'Part of the sound', 'Both sides, one of them, the middle ' +
     'or the sides: this band works on that alone.')
   hinted(partPill, ui, place, false)
-  const tabs = ['Band', 'Level'].map((name) => h('button.kit-option', {
+  const tabNames = ['Band', 'Level', ...(at(0, 'ear') ? ['Hears'] : [])]
+  const tabs = tabNames.map((name) => h('button.kit-option', {
     type: 'button',
-    onclick: () => { view = name.toLowerCase(); tell() }
+    onclick: () => {
+      view = name.toLowerCase()
+      if (alone >= 0) hear(alone, true)
+      else tell()
+    }
   }, name))
   const tabGroup = helped(h('div.kit-options', {
     role: 'group', 'aria-label': 'What is shown for this band'
   }, tabs), 'What is shown', 'Band is its pitch, gain and width. Level is ' +
-    'how it follows how loud it is there.')
+    'how it follows how loud it is there.' + (at(0, 'ear')
+    ? ' Hears is what it goes by: where, how wide and on which part, and ' +
+      'the headphones then play that.'
+    : ''))
   const adder = roundButton('plus', 'Add a band', () => add(),
     'Puts one at 1 kHz with no gain. Double-click the picture to put one ' +
     'where you point.')
@@ -15500,6 +15599,29 @@ export const equaliser = (ui, opts = {}) => {
       value(chosen(field), { ui, bipolar: field === 'range' })),
     over
   ]
+  // Where it listens. Told to do it elsewhere it starts from where it is.
+  const earAt = () => {
+    const put = (value) => {
+      const to = Math.round(value)
+      session.rest()
+      putAll(movesOf('ear').map((n) => {
+        const own = at(n, 'ear_hz')
+        const first = to && Math.abs(own.value - own.row.default) < 1e-6
+        return [n, { ear: to, ...(first ? { ear_hz: read(n).hz } : {}) }]
+      }))
+    }
+    return Object.create(chosen('ear'),
+      { set: { value: put }, press: { value: put } })
+  }
+  const ears = !at(0, 'ear')
+    ? null
+    : {
+        ear: menu(earAt(), { ui, title: 'Listens' }),
+        hz: value(chosen('ear_hz'), { ui, title: 'At' }),
+        q: value(chosen('ear_q'), { ui, title: 'Width' }),
+        place: menu(chosen('ear_place'), { ui, title: 'To' }),
+        share: value(chosen('ear_share'), { ui, title: 'Whole sound' })
+      }
   // One that turns what stands out only ever does it over the threshold,
   // and says in that place how much of what is round it goes with it.
   const spread = at(0, 'spread') ? value(chosen('spread'), { ui }) : null
@@ -15738,7 +15860,7 @@ export const equaliser = (ui, opts = {}) => {
         ? `${eqSaysDb(band.gain / 5)} an octave`
         : heldSays(band) || scaledSays(band)
     if (comesTo.textContent !== says) comesTo.textContent = says
-    comesTo.hidden = !says || view === 'level'
+    comesTo.hidden = !says || view !== 'band'
   }
   store.on((state, prev) => {
     if (state.values === prev.values) return
@@ -15761,6 +15883,10 @@ export const equaliser = (ui, opts = {}) => {
     const band = none ? null : bands[picked]
     const canFollow = canMove && !none && eqCanFollow(band)
     if (!canFollow || !band.follows) view = 'band'
+    // One that goes by what stands out in it hears itself.
+    if (view === 'hears' && band.stands) view = 'level'
+    // What is heard goes with what is shown, whoever changed that.
+    if (alone >= 0 && asks !== heardHow()) hear(alone, true)
     bandSaid.textContent = none
       ? 'No bands'
       : `Band ${order.indexOf(picked) + 1} of ${order.length}`
@@ -15807,6 +15933,9 @@ export const equaliser = (ui, opts = {}) => {
     tabGroup.hidden = !(canFollow && band.follows)
     tabs.forEach((tab) => tab.setAttribute('aria-pressed',
       String(tab.textContent.toLowerCase() === view)))
+    if (tabs[2]) tabs[2].hidden = Boolean(band?.stands)
+    const listens = view === 'hears' ? read(sideOf(picked)).hears : null
+    const byWhole = !none && at(sideOf(picked), 'relative')?.plain === 1
     if (!tone?.open) {
       values.dataset.view = none ? 'none' : view
       const numbers = none
@@ -15814,7 +15943,10 @@ export const equaliser = (ui, opts = {}) => {
         : (view === 'level'
             ? level.map((el) => (el === over && band.stands ? spread : el))
               .filter(Boolean)
-            : [...eqShows(band.shape,
+            : listens
+              ? [ears.ear, ...(listens.hz ? [ears.hz, ears.q] : []),
+                  ears.place, ...(byWhole ? [ears.share] : [])]
+              : [...eqShows(band.shape,
                 at(0, 'wall') && band.slope === EQ_WALL, {
                   straight: band.slope === EQ_STRAIGHT,
                   bend: Boolean(made.bend) && (band.curve || 12 ===
@@ -15839,27 +15971,28 @@ export const equaliser = (ui, opts = {}) => {
     walled.hidden = none || !isCut(band.shape) || band.curve > 0
     straightened.hidden = none || band.shape !== TILT
     flattened.hidden = none || band.shape !== BELL || band.curve > 0 ||
-      view === 'level'
+      view !== 'band'
     steepened.hidden = none || band.shape === BELL || !hasFlat(band.shape)
     if (curves) {
-      curves.hidden = none || !hasCurve(band.shape) || view === 'level'
+      curves.hidden = none || !hasCurve(band.shape) || view !== 'band'
       curves.show()
     }
     showShape()
     showGain()
     // Which way is heard shows while listening, where there are two.
-    ways.hidden = alone < 0 || wholeOnly()
+    ways.hidden = alone < 0 || wholeOnly() || view === 'hears'
     wayButtons.forEach(([name, button]) =>
       button.setAttribute('aria-pressed', String(name === how)))
-    footLevel.hidden = view !== 'level'
+    footLevel.hidden = view === 'band'
     // What stands out is done in frames that are linear already.
     const stands = Boolean(band?.stands)
     if (linearFlag) {
       linearFlag.hidden = stands || ui.p.eq_phase.plain !== EQ_LINEAR
     }
+    if (view === 'hears' && linearFlag) linearFlag.hidden = true
     if (leanFlag) leanFlag.hidden = !stands
     // One that turns what stands out goes one way.
-    if (standsFlag) standsFlag.hidden = both
+    if (standsFlag) standsFlag.hidden = both || view === 'hears'
     if (keyFlag) keyFlag.dataset.away = String(stands)
     if (standsKeyFlag) standsKeyFlag.dataset.away = String(!stands)
     if (keyFrom) {
@@ -15875,7 +16008,8 @@ export const equaliser = (ui, opts = {}) => {
   const WATCHED = [
     'on', 'shape', 'hz', 'place', 'follows', 'bypass', 'wall', 'straight',
     'flat', 'narrows', 'slope', 'steep', 'stands', 'keyed', 'stands_key',
-    'curve', 'gentle', 'finds', 'below', 'unit'
+    'curve', 'gentle', 'finds', 'below', 'unit', 'relative', 'ear',
+    'ear_place', 'ear_hz', 'ear_q'
   ]
   store.on((state, prev) => {
     if (state.values === prev.values) return

@@ -296,6 +296,16 @@ pub struct EqDynamic {
     pub keyed: bool,
     /// Listens round this pitch and not the band's own.
     pub listen_hz: Option<f32>,
+    /// How narrow what it hears round `listen_hz` is, and not as narrow as
+    /// the band is. Nothing without that pitch.
+    pub listen_q: Option<f32>,
+    /// Listens to this part of the sound, or of the key, and not to the one
+    /// the band works on.
+    pub listen_place: Option<Place>,
+    /// With `relative`, how much of the whole sound's level is taken off
+    /// what it hears: at 1 all of it, and at a half a take 10 dB louder is
+    /// 5 dB louder to it.
+    pub share: f32,
     /// In linear phase, with a long filter of its own
     /// (`Eq::linear_dynamic`): how far ahead of the sound the band
     /// hears, so that its gain has moved by the time the sound
@@ -339,6 +349,9 @@ impl Default for EqDynamic {
             relative: false,
             keyed: false,
             listen_hz: None,
+            listen_q: None,
+            listen_place: None,
+            share: 1.0,
             ahead_ms: 0.0,
             linear: true,
             stands: false,
@@ -383,13 +396,6 @@ impl EqBand {
             Shape::Tilt,
             Shape::AllPass,
         ];
-        const PLACES: [Place; 5] = [
-            Place::Stereo,
-            Place::Left,
-            Place::Right,
-            Place::Mid,
-            Place::Side,
-        ];
         let shape = SHAPES[which(1).min(SHAPES.len() - 1)];
         let slope = eq_slope(at(first + 5));
         Self {
@@ -418,6 +424,9 @@ impl EqBand {
                 relative: on(14),
                 keyed: on(15),
                 listen_hz: None,
+                listen_q: None,
+                listen_place: None,
+                share: 1.0,
                 ahead_ms,
                 linear: true,
                 stands: false,
@@ -429,6 +438,15 @@ impl EqBand {
         }
     }
 }
+
+// The parts of a sound, in the order the settings for one have them.
+const PLACES: [Place; 5] = [
+    Place::Stereo,
+    Place::Left,
+    Place::Right,
+    Place::Mid,
+    Place::Side,
+];
 
 /// The slope a band's setting for it says (`kit::EQ_SLOPES`), in dB an
 /// octave.
@@ -507,6 +525,27 @@ impl EqBand {
         let times = (power(far) / power(NARROWS_AT)).sqrt().sqrt();
         Self {
             q: (self.q * times).clamp(EQ_Q.0, EQ_Q.1),
+            ..self
+        }
+    }
+
+    /// The band as it listens by five settings of `at`, from `first`, in
+    /// the order `kit::eq_ears` has them: whether elsewhere than where it
+    /// is, at what pitch and how narrowly, on which part of the sound (its
+    /// own, or one of `Place`), and what percentage of the whole sound's
+    /// level one that is `relative` goes by. Nothing to a band that does
+    /// not follow the level.
+    pub fn ears(self, at: impl Fn(usize) -> f32, first: usize) -> Self {
+        let elsewhere = at(first) > 0.5;
+        let part = at(first + 3).round().max(0.0) as usize;
+        Self {
+            dynamic: self.dynamic.map(|set| EqDynamic {
+                listen_hz: elsewhere.then(|| at(first + 1)),
+                listen_q: elsewhere.then(|| at(first + 2)),
+                listen_place: part.checked_sub(1).and_then(|i| PLACES.get(i).copied()),
+                share: at(first + 4) / 100.0,
+                ..set
+            }),
             ..self
         }
     }
@@ -2691,6 +2730,9 @@ impl Swing {
                 relative: false,
                 keyed: false,
                 listen_hz: None,
+                listen_q: None,
+                listen_place: None,
+                share: 1.0,
                 ahead_ms: 0.0,
                 linear: true,
                 stands: false,
@@ -2780,7 +2822,7 @@ impl Swing {
     fn level(&self) -> f64 {
         let level = 10.0 * (2.0 * self.power + 1e-30).log10();
         match self.set.relative {
-            true => level - self.whole,
+            true => level - self.set.share as f64 * self.whole,
             false => level,
         }
     }
@@ -2860,7 +2902,8 @@ impl Swing {
         let hz = (set.listen_hz.unwrap_or(held.hz) as f64).clamp(10.0, 0.45 * rate);
         // What it heard is worth nothing where it now hears another sound,
         // or takes the same one against something else.
-        let other = |was: &EqDynamic| (was.keyed, was.relative) != (set.keyed, set.relative);
+        let to = |of: &EqDynamic| (of.keyed, of.relative, of.share, of.listen_place);
+        let other = |was: &EqDynamic| to(was) != to(&set);
         if set.finds && (!self.set.finds || other(&self.set)) {
             self.finds.get_or_insert_with(|| Finds::new(rate)).forget();
         }
@@ -2875,7 +2918,11 @@ impl Swing {
         // by as much: together they are as wide as the band. On a
         // shelf's side, two that together are flat to the corner.
         self.k = match self.kind {
-            0 => 1.0 / (0.644 * held.narrow()).max(0.3),
+            0 => {
+                let own = set.listen_q.filter(|_| set.listen_hz.is_some());
+                let q = own.map_or(held.narrow(), |q| q.clamp(EQ_Q.0, EQ_Q.1) as f64);
+                1.0 / (0.644 * q).max(0.3)
+            }
             _ => 2.0,
         };
         self.a = 1.0 / (1.0 + self.g * (self.g + self.k));
@@ -2907,6 +2954,7 @@ impl Swing {
     // moved for it.
     #[inline(always)]
     fn listen(&mut self, place: Place, heard: (f64, f64), whole: f64) {
+        let place = self.set.listen_place.unwrap_or(place);
         let (mid, side) = (0.5 * (heard.0 + heard.1), 0.5 * (heard.0 - heard.1));
         let power = match place {
             Place::Stereo => {
@@ -3359,6 +3407,8 @@ pub struct Eq {
     // Listening not to the sound round the band but to what the band
     // adds or takes away: asked for, and how far in it is.
     change: bool,
+    // Or to what the band goes by, where it follows the level.
+    ear: bool,
     changing: f64,
 }
 
@@ -3441,6 +3491,7 @@ impl Eq {
             part: Place::Stereo,
             hearing: 0.0,
             change: false,
+            ear: false,
             changing: 0.0,
             at: UNDER_TOP.map(|share| 2.0 * PI * share * TOP_HZ.min(0.45 * rate) / rate),
         }
@@ -3549,10 +3600,24 @@ impl Eq {
     /// so, and this is the sound round it, as `hear` gives.
     pub fn hear_how(&mut self, index: Option<usize>, change: bool) {
         self.change = change && self.linear.is_none();
+        self.hear_at(index, false);
+    }
+
+    /// Listens to what band `index` goes by, where it follows the level: the
+    /// sound, or the key for one that is `keyed`, as it came in, at the
+    /// pitch, the width and on the part it listens to. For one that goes by
+    /// nothing it is the sound round it, as `hear` gives.
+    pub fn hear_ear(&mut self, index: Option<usize>) {
+        self.change = false;
+        self.hear_at(index, true);
+    }
+
+    fn hear_at(&mut self, index: Option<usize>, ear: bool) {
         let index = index.filter(|i| *i < MOST_EQ_BANDS);
-        if index == self.heard {
+        if (index, ear) == (self.heard, self.ear) {
             return;
         }
+        self.ear = ear;
         if self.heard.is_none() && self.hearing == 0.0 {
             self.window.iter_mut().for_each(Svf::reset);
         }
@@ -3570,21 +3635,32 @@ impl Eq {
         let Some(band) = self.heard.map(|i| self.lanes[i].asked) else {
             return;
         };
-        let q = (band.narrow() as f32).clamp(WINDOW_Q.0, WINDOW_Q.1);
+        let ear = band.dynamic.filter(|_| self.ear);
+        let own = ear.and_then(|set| set.listen_hz.and(set.listen_q));
+        let narrow = own.unwrap_or(band.narrow() as f32);
+        let q = narrow.clamp(WINDOW_Q.0, WINDOW_Q.1);
+        let elsewhere = ear.and_then(|set| set.listen_hz);
         let (passes, q) = match band.shape {
+            _ if elsewhere.is_some() => (Passes::Round(1.0 / q as f64), q),
             Shape::LowShelf | Shape::LowCut => (Passes::Under, EQ_Q_FLAT),
             Shape::HighShelf | Shape::HighCut => (Passes::Over, EQ_Q_FLAT),
+            // One of these hears what is over its pitch.
+            Shape::Tilt if ear.is_some() => (Passes::Over, EQ_Q_FLAT),
             // The band output of the filter is one over this at its
             // pitch, so it is scaled back to nothing gained.
             _ => (Passes::Round(1.0 / q as f64), q),
         };
-        (self.passes, self.part) = (passes, band.place);
-        self.window.iter_mut().for_each(|w| w.set(band.hz, q));
+        let place = ear.and_then(|set| set.listen_place);
+        (self.passes, self.part) = (passes, place.unwrap_or(band.place));
+        let hz = elsewhere.unwrap_or(band.hz);
+        self.window.iter_mut().for_each(|w| w.set(hz, q));
     }
 
-    // The sound through the window, by as much as it is in.
+    // The sound through the window, by as much as it is in: what has been
+    // made of it by then, or what a band goes by, `came` being the sound and
+    // the key as they came in.
     #[inline]
-    fn windowed(&mut self, l: f64, r: f64) -> (f64, f64) {
+    fn windowed(&mut self, l: f64, r: f64, came: [(f64, f64); 2]) -> (f64, f64) {
         // Listening to what a band changes, there is no window.
         let want = match self.heard.is_some() && !self.change {
             true => 1.0,
@@ -3595,12 +3671,15 @@ impl Eq {
             self.hearing = 0.0;
             return (l, r);
         }
+        let goes_by = self.heard.filter(|_| self.ear);
+        let goes_by = goes_by.and_then(|i| self.lanes[i].asked.dynamic);
+        let (x, y) = goes_by.map_or((l, r), |set| came[set.keyed as usize]);
         let (a, b) = match self.part {
-            Place::Stereo => (l, r),
-            Place::Left => (l, 0.0),
-            Place::Right => (0.0, r),
-            Place::Mid => (0.5 * (l + r), 0.5 * (l + r)),
-            Place::Side => (0.5 * (l - r), 0.5 * (l - r)),
+            Place::Stereo => (x, y),
+            Place::Left => (x, 0.0),
+            Place::Right => (0.0, y),
+            Place::Mid => (0.5 * (x + y), 0.5 * (x + y)),
+            Place::Side => (0.5 * (x - y), 0.5 * (x - y)),
         };
         let passes = self.passes;
         let mut through = |side: usize, x: f64| {
@@ -3883,7 +3962,7 @@ impl Eq {
             (l, r) = analog.next(l, r);
         }
         if self.heard.is_some() || self.hearing > 0.0 {
-            (l, r) = self.windowed(l, r);
+            (l, r) = self.windowed(l, r, [given, key]);
         }
         (l as f32, r as f32)
     }
@@ -4436,6 +4515,9 @@ mod tests {
                 relative: true,
                 keyed: true,
                 listen_hz: None,
+                listen_q: None,
+                listen_place: None,
+                share: 1.0,
                 ahead_ms: 10.0,
                 linear: true,
                 stands: false,
@@ -4611,6 +4693,61 @@ mod tests {
         assert!(l < -100.0 && r < -100.0, "{l} {r}");
         let (l, r) = hear(Place::Side, (1.0, 0.0));
         assert!((l + 6.02).abs() < 0.1 && (r + 6.02).abs() < 0.1, "{l} {r}");
+    }
+
+    #[test]
+    fn listening_to_what_a_band_goes_by_is_what_moves_it() {
+        // A band on the middle at 3 kHz that goes by the sides of the key at
+        // 200 Hz: of the sound there is nothing, of the key what is there.
+        let set = EqDynamic {
+            keyed: true,
+            listen_hz: Some(200.0),
+            listen_q: Some(2.0),
+            listen_place: Some(Place::Side),
+            ..EqDynamic::default()
+        };
+        let of = EqBand {
+            place: Place::Mid,
+            dynamic: Some(set),
+            ..band(Shape::Bell, 3000.0, 0.0, 1.0, 12)
+        };
+        for linear in [false, true] {
+            let comes = |sound: (f32, f64), key: (f32, f64)| {
+                let mut eq = match linear {
+                    true => Eq::linear(48_000.0, 40),
+                    false => Eq::new(48_000.0),
+                };
+                eq.set(0, &of);
+                eq.settle();
+                eq.hear_ear(Some(0));
+                let of = |hz: f64| tone(48_000.0, hz, 0.5, 48_000);
+                let (a, b) = (of(sound.1), of(key.1));
+                let out: Vec<f32> = (a.iter().zip(&b))
+                    .map(|(x, k)| eq.next_keyed(*x, sound.0 * x, *k, key.0 * k).0)
+                    .collect();
+                20.0 * (level_at(&out[24_000..], 48_000.0, key.1) / 0.5).log10()
+            };
+            // The sides of the key at 200 Hz, as loud as they are.
+            let there = comes((1.0, 3000.0), (-1.0, 200.0));
+            assert!(there.abs() < 0.1, "{linear}: {there}");
+            // Its middle, and another pitch of it, and the sound itself.
+            assert!(comes((1.0, 3000.0), (1.0, 200.0)) < -80.0);
+            assert!(comes((1.0, 3000.0), (-1.0, 2000.0)) < -15.0);
+            assert!(comes((-1.0, 200.0), (-1.0, 900.0)) < -10.0);
+        }
+        // One that goes by nothing is heard as it is without.
+        let mut one = Eq::new(48_000.0);
+        let still = EqBand {
+            dynamic: None,
+            ..of
+        };
+        one.set(0, &still);
+        let mut two = one.clone();
+        one.hear(Some(0));
+        two.hear_ear(Some(0));
+        for x in tone(48_000.0, 700.0, 0.5, 4800) {
+            assert_eq!(one.next(x, x), two.next(x, x));
+        }
     }
 
     #[test]
@@ -7100,6 +7237,87 @@ mod tests {
     }
 
     #[test]
+    fn a_band_listens_as_narrowly_as_it_is_told_wherever_it_is() {
+        // A wide band at 3 kHz that listens at 200 Hz: how far a tone two
+        // thirds of an octave off is down by is how narrow it listens, and
+        // not how narrow it is.
+        let set = EqDynamic {
+            threshold_db: -40.0,
+            range_db: -20.0,
+            reach_db: 40.0,
+            listen_hz: Some(200.0),
+            ..EqDynamic::default()
+        };
+        for linear in [false, true] {
+            let heard = |listen_q: Option<f32>, q: f32, hz: f64| {
+                let mut eq = match linear {
+                    true => Eq::linear_dynamic(48_000.0, 85, 1),
+                    false => Eq::new(48_000.0),
+                };
+                eq.set(0, &follower(3000.0, q, EqDynamic { listen_q, ..set }));
+                eq.settle();
+                settled(&mut eq, 48_000.0, hz, -12.0);
+                eq.heard_db(0).expect("it hears a tone")
+            };
+            let mut last = 0.0;
+            for q in [0.7, 2.0, 8.0] {
+                let (at, off) = (heard(Some(q), 0.5, 200.0), heard(Some(q), 0.5, 320.0));
+                assert!((at + 12.0).abs() < 0.3, "{linear} {q}: {at}");
+                assert!(off - at < last - 1.0, "{linear} {q}: {off}");
+                last = off - at;
+                let of_a_narrow_one = heard(Some(q), 20.0, 320.0);
+                assert!((of_a_narrow_one - off).abs() < 0.01, "{linear} {q}");
+            }
+            // Told only where, it is as narrow as the band.
+            let own = heard(None, 2.0, 320.0) - heard(Some(2.0), 0.5, 320.0);
+            assert!(own.abs() < 0.01, "{linear}: {own}");
+        }
+    }
+
+    #[test]
+    fn a_band_can_listen_to_another_part_than_it_works_on() {
+        // A tone in the sides alone moves a band on the middle that listens
+        // to them, and one on the left moves a band on the right.
+        let set = EqDynamic {
+            threshold_db: -40.0,
+            range_db: -12.0,
+            ..EqDynamic::default()
+        };
+        for linear in [false, true] {
+            for (sound, works, listens, moves) in [
+                ((1.0f32, -1.0f32), Place::Mid, None, false),
+                ((1.0, -1.0), Place::Mid, Some(Place::Side), true),
+                ((1.0, -1.0), Place::Side, Some(Place::Mid), false),
+                ((1.0, 0.0), Place::Right, None, false),
+                ((1.0, 0.0), Place::Right, Some(Place::Left), true),
+                ((1.0, 0.0), Place::Right, Some(Place::Stereo), true),
+                ((1.0, 0.0), Place::Stereo, Some(Place::Right), false),
+            ] {
+                let mut eq = match linear {
+                    true => Eq::linear_dynamic(48_000.0, 85, 1),
+                    false => Eq::new(48_000.0),
+                };
+                let to = EqDynamic {
+                    listen_place: listens,
+                    ..set
+                };
+                let of = follower(1000.0, 2.0, to);
+                eq.set(0, &EqBand { place: works, ..of });
+                eq.settle();
+                for x in tone(48_000.0, 1000.0, 0.5, 48_000) {
+                    eq.next(sound.0 * x, sound.1 * x);
+                }
+                let moved = eq.moved_db(0);
+                let by = if moves { -12.0 } else { 0.0 };
+                assert!(
+                    (moved - by).abs() < 0.2,
+                    "{linear} {works:?} by {listens:?}: {moved}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_dynamic_band_moves_as_fast_as_it_is_told() {
         // A loud tone starts: the gain is 63% of the way in about
         // the attack. It stops: the gain is 63% of the way back in
@@ -7210,6 +7428,35 @@ mod tests {
         assert!(loud < -3.0 && loud > -9.0, "{loud}");
         assert!((loud - quiet).abs() < 0.2, "loud {loud}, quiet {quiet}");
         assert!(moved(false, 0.0) < -3.0 && moved(false, -30.0) > -0.2);
+    }
+
+    #[test]
+    fn a_band_goes_by_as_much_of_the_whole_sound_as_it_is_told() {
+        // The same take 20 dB down is heard as so much less of 20 dB as the
+        // band goes by the whole of it.
+        for share in [0.0f32, 0.25, 0.5, 1.0] {
+            let heard = |down: f64| {
+                let mut eq = Eq::new(48_000.0);
+                let set = EqDynamic {
+                    relative: true,
+                    share,
+                    ..EqDynamic::default()
+                };
+                eq.set(0, &follower(6000.0, 2.0, set));
+                eq.settle();
+                let size = 10f64.powf(down / 20.0);
+                for i in 0..48_000 {
+                    let t = i as f64 / 48_000.0;
+                    let low = 0.5 * (TAU * 300.0 * t).sin();
+                    let x = (size * (low + 0.1 * (TAU * 6000.0 * t).sin())) as f32;
+                    eq.next(x, x);
+                }
+                eq.heard_db(0).expect("it hears a tone")
+            };
+            let less = heard(0.0) - heard(-20.0);
+            let want = 20.0 * (1.0 - share);
+            assert!((less - want).abs() < 0.1, "{share}: {less}, not {want}");
+        }
     }
 
     // A tone that is 20 dB louder a tenth of the time, `secs` of it, and
