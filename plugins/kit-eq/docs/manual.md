@@ -26,9 +26,11 @@ A piano stands along the bottom, each key at its own pitch, with the key nearest
 
 ![The middle as columns and the sides as a dashed line, thin in the bass](images/parts.png)
 
-**Another track** draws the sound of another plugin over this one as a line, as it leaves that plugin. Press it and choose from the list: every other Daily Audio Plugin that is open is there, by its track where your host says it. The columns are lit where the two are about as loud as each other and neither is far down for itself. That is where one can hide the other, and where a cut in one makes room for the other. Nothing is routed and nothing of it is heard. The two are not lined up to the sample, so read it for tone and not for timing. It is a way of looking and not a setting, so no preset has it and undo leaves it alone. Your project keeps it as you save, and has the same plugin beside it when it is opened again, even if its track goes by another name by then. Until that one is open the picture says whose it waits for.
+**Another track** draws the sound of another plugin over this one as a line, as it leaves that plugin. Press it and choose from the list: every other Daily Audio Plugin that is open is there, by its track where your host says it. Press it again to add another, up to four: each is its own kind of line, whole, dashed or dotted, with its name beside a piece of it in the corner. Press one that is chosen to let go of it, or **Nothing beside it** to let go of them all. The columns are lit where one of them and this are about as loud as each other and neither is far down for itself. That is where one can hide the other, and where a cut in one makes room for the other. Nothing is routed and nothing of it is heard. They are not lined up to the sample, so read it for tone and not for timing. It is a way of looking and not a setting, so no preset has it and undo leaves it alone. Your project keeps them as you save, and has the same plugins beside it when it is opened again, even if their tracks go by other names by then. Until one is open the picture says whose it waits for.
 
 ![A bass on another track as a line, with the columns lit where it and this sound are as loud](images/beside.png)
+
+![Three other tracks at once](images/several.png)
 
 ![A band being dragged](images/held.png)
 
