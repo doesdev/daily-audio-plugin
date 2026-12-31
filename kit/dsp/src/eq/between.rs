@@ -26,6 +26,10 @@ const DOWN: f64 = 80.0;
 // The furthest apart two steps are, in e-folds of pitch. Twice as close
 // comes to half as far out, which is under a tenth of a dB as it is.
 const APART: f64 = 1.3;
+// How far past either end of hearing the steps of a slope under 6 go, in
+// e-folds, and at how many pitches between the two it is put level.
+const PAST_HEARING: f64 = 2.6;
+const HEARD_AT: usize = 24;
 // The points and shares of a sum over a step (Gauss's, of eight).
 const POINTS: [(f64, f64); 4] = [
     (0.183_434_642_495_650, 0.362_683_783_378_362),
@@ -40,12 +44,15 @@ const POINTS: [(f64, f64); 4] = [
 pub(super) struct Rungs {
     steps: [[f64; 2]; MOST_RUNGS],
     count: usize,
+    // How many times up all of it goes, as a power: for a slope so gentle
+    // that it is still under way at the end of hearing.
+    up: f64,
 }
 
 /// How many pairs of poles a slope of `order` sixes has. One of an odd
-/// number of them has a pole over.
+/// number of them has a pole over, and one of less than a six has none.
 pub(super) fn pairs(order: f64) -> usize {
-    (0.5 * (order - 1.0)).ceil() as usize
+    (0.5 * (order - 1.0)).ceil().max(0.0) as usize
 }
 
 // How much is left, in poles, or in zeros where there is a pair too many.
@@ -67,6 +74,7 @@ impl Rungs {
     pub(super) const NONE: Self = Self {
         steps: [[1.0; 2]; MOST_RUNGS],
         count: 0,
+        up: 1.0,
     };
 
     // One for what `under` has between two pitches: worth as much, and as
@@ -125,6 +133,40 @@ impl Rungs {
         all
     }
 
+    // One of less than 6 dB an octave, for which there is no pair of poles
+    // and no end either: it is still turning far past hearing, so its steps
+    // go evenly over what is heard and a little more, from `ends` e-folds
+    // under and over its pitch. They come to what they come to at the far
+    // end, so all of it is put level with what it is to be, `law`, a power
+    // at a pitch, over what is heard.
+    fn gentle(ends: [f64; 2], under: impl Fn(f64) -> f64, law: impl Fn(f64) -> f64) -> Self {
+        let mut all = Self::NONE;
+        let [from, to] = ends;
+        let wide = (to - from) / MOST_RUNGS as f64;
+        for k in 0..MOST_RUNGS {
+            let from = from + wide * k as f64;
+            all.step(from, from + wide, &under);
+        }
+        let (first, last) = (from + PAST_HEARING, to - PAST_HEARING);
+        let off: f64 = (0..=HEARD_AT)
+            .map(|k| {
+                let at = first + (last - first) * k as f64 / HEARD_AT as f64;
+                law(at).ln() - all.power(at.exp()).ln()
+            })
+            .sum();
+        all.up = (off / (HEARD_AT + 1) as f64).exp();
+        all
+    }
+
+    // What it does as a power at `x` times the corner's pitch.
+    fn power(&self, x: f64) -> f64 {
+        self.iter()
+            .map(|[pole, zero]| {
+                (pole / zero).powi(2) * (x * x + zero * zero) / (x * x + pole * pole)
+            })
+            .product()
+    }
+
     // A high shelf's, whose corners are each `half` from its pitch.
     fn shelf(order: f64, half: f64) -> Self {
         let left = left_of(order);
@@ -150,13 +192,31 @@ impl Rungs {
         let Some(order) = band.between() else {
             return Self::NONE;
         };
+        let lift = band.gain_db.abs() as f64 / 20.0 * std::f64::consts::LN_10;
+        let half = 0.5 * lift / order;
+        // From its pitch to either end of what is heard, and a little past.
+        let ends = [20.0, 20_000.0].map(|end| (end / band.hz as f64).ln());
+        let ends = [ends[0] - PAST_HEARING, ends[1] + PAST_HEARING];
+        let raised = |at: f64| (2.0 * order * at).exp();
+        let cut = |at| under(at, order, order);
         match band.shape {
-            Shape::LowCut | Shape::HighCut => Self::cut(order),
-            _ => {
-                let lift = band.gain_db.abs() as f64 / 20.0 * std::f64::consts::LN_10;
-                Self::shelf(order, 0.5 * lift / order)
+            Shape::LowCut if order < 1.0 => {
+                Self::gentle([-ends[1], -ends[0]], cut, |at| 1.0 / (1.0 + raised(at)))
             }
+            Shape::HighCut if order < 1.0 => Self::gentle(ends, cut, |at| 1.0 / (1.0 + raised(at))),
+            Shape::LowCut | Shape::HighCut => Self::cut(order),
+            _ if order < 1.0 => Self::gentle(
+                ends,
+                |at| cut(at - half) - cut(at + half),
+                |at| (1.0 + raised(at + half)) / (1.0 + raised(at - half)),
+            ),
+            _ => Self::shelf(order, half),
         }
+    }
+
+    /// How many times up all of it goes.
+    pub(super) fn up(&self) -> f64 {
+        self.up.sqrt()
     }
 
     /// Each step's pole and zero.

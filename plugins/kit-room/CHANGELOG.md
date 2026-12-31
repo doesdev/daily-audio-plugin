@@ -1,5 +1,11 @@
 # Kit Room: what changed
 
+## 0.17.1 (2026-12-30)
+
+- Fixed: switching on a low cut with a **Slope** between the sixes, or changing its slope, could let a low note into or out of the room far too loud for a moment, worst at 7 dB an octave, up to 25 dB. If you use slopes such as 7, 8 or 19, take this version.
+- The arrow keys keep moving an equaliser's **Slope** for as long as you press them, where they moved it once and let go.
+- **Ring** is shown only for a cut steeper than 6 dB an octave, since there is nothing to ring at 6.
+
 ## 0.17.0 (2026-12-30)
 
 - The equalisers before and after the room have any **Slope** from 6 to 96 dB an octave for a cut and from 6 to 12 for a shelf, not only every sixth. Drag the number to go by sixes as before, hold Shift to go by ones, or type it. Songs and presets from before have the slopes they had.

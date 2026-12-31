@@ -8,9 +8,9 @@ use kit::{
 };
 use kit_dsp::{EQ_ANALOG_WAIT, Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
-    AUTO_GAIN, BALANCE, BANDS, CURVE, FLAT, KitEq, LEAN, LENGTH, LINEAR, LISTEN, MATCH, MID,
-    MID_IN, MORE, MOVED, NARROWS, PHASE, PLAYED, RENDER, RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS,
-    STANDS_KEY, STEEP,
+    AUTO_GAIN, BALANCE, BANDS, CURVE, FLAT, GENTLE, KitEq, LEAN, LENGTH, LINEAR, LISTEN, MATCH,
+    MID, MID_IN, MORE, MOVED, NARROWS, PHASE, PLAYED, RENDER, RESOLUTION, SIDE, SIDE_IN, SPREAD,
+    STANDS, STANDS_KEY, STEEP,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -802,10 +802,15 @@ fn a_band_can_be_one_of_a_consoles() {
     near(&one(0.0, 1000.0, -16.0), 1500.0, -13.24);
     // Its low shelf swells over its gain and dips past it, and its high one
     // dips before it rises.
-    near(&one(1.0, 60.0, 10.0), 40.0, 10.91);
-    near(&one(1.0, 60.0, 10.0), 640.0, -1.45);
+    near(&one(1.0, 60.0, 10.0), 40.0, 10.88);
+    near(&one(1.0, 60.0, 10.0), 640.0, -1.30);
     near(&one(2.0, 12_000.0, 15.0), 600.0, -1.49);
     near(&one(2.0, 12_000.0, 15.0), 8000.0, 12.82);
+    // Its low cut has the slope and the small rise its coil gives it, and
+    // nothing of the gain, the Q or the slope the band is set to.
+    near(&one(3.0, 80.0, 9.0), 60.0, -4.48);
+    near(&one(3.0, 300.0, 9.0), 400.0, 0.26);
+    near(&one(3.0, 300.0, 9.0), 4000.0, 0.0);
     // The passive and the feedback one have no bell: it is as it was set.
     let mut bell = one(0.0, 1000.0, 6.0);
     let last = bell.iter().position(|(at, _)| *at == CURVE).unwrap();
@@ -813,6 +818,40 @@ fn a_band_can_be_one_of_a_consoles() {
     let clean = note_db(&bell, 1200.0);
     bell[last].1 = 1.0;
     assert!((note_db(&bell, 1200.0) - clean).abs() < 0.001);
+}
+
+#[test]
+fn a_slope_can_be_gentler_than_six() {
+    // Each says 24 and is let be as steep as it says: the gentler one is
+    // the one it has.
+    let one = |shape: f64, gain: f64, gentle: f64| {
+        let set = [
+            (EQ_SHAPE, shape),
+            (EQ_HZ, 1000.0),
+            (EQ_GAIN, gain),
+            (EQ_Q, 6.0),
+            (EQ_SLOPE, 18.0),
+        ];
+        let mut all = band(0, &set);
+        all.extend([(GENTLE, gentle), (STEEP, 1.0)]);
+        all
+    };
+    let near = |settings: &[(usize, f64)], hz: f32, want: f32| {
+        let got = note_db(settings, hz);
+        assert!((got - want).abs() < 0.15, "{got} dB at {hz}, not {want}");
+    };
+    // 3 dB an octave: one over one and the pitches past, as a power.
+    for (hz, want) in [(1000.0, -3.01), (500.0, -4.77), (125.0, -9.53)] {
+        near(&one(3.0, 0.0, 3.0), hz, want);
+        near(&one(4.0, 0.0, 3.0), 1e6 / hz, want);
+    }
+    // A shelf is half way at its pitch and still on its way far from it.
+    near(&one(1.0, 12.0, 5.0), 1000.0, 6.0);
+    let far = note_db(&one(1.0, 12.0, 5.0), 60.0);
+    assert!((7.0..10.0).contains(&far), "{far}");
+    // None of it is anything to a bell.
+    let bell = |gentle| note_db(&one(0.0, 6.0, gentle), 1100.0);
+    assert_eq!(bell(0.0), bell(4.0));
 }
 
 #[test]

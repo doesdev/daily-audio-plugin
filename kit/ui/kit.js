@@ -76,6 +76,7 @@ export const dragFrom = (value, start) => {
     // By round numbers, once it is half way to the next: until then it
     // is where it was, on one or not.
     const { steps, coarse } = row
+    if (to * steps < (row.close ?? 0)) return Math.round(to * steps) / steps
     return Math.abs(to - value) * steps < coarse / 2
       ? value
       : clamp(Math.round(to * steps / coarse) * coarse / steps)
@@ -85,15 +86,18 @@ export const dragFrom = (value, start) => {
 // One notch of the wheel or an arrow key: a step where the steps are
 // few, else a fiftieth of the range (a five-hundredth when fine), and
 // never less than one step. One with round numbers among its steps, each
-// `coarse` of them, goes to the next of those, and by a step when fine.
+// `coarse` of them, goes to the next of those, and by a step when fine or
+// where it is among the first of them, `close` together.
 export const nudged = (row, from, by, fine = false) => {
-  if (row.coarse && !fine) {
+  const near = Boolean(row.close) &&
+    Math.round(from * row.steps) + (by < 0 ? -1 : 0) < row.close
+  if (row.coarse && !fine && !near) {
     const at = Math.round(from * row.steps) / row.coarse
     const next = by > 0 ? Math.floor(at) + by : Math.ceil(at) + by
     return snap(row, next * row.coarse / row.steps)
   }
   const least = row.steps > 0 ? 1 / row.steps : 0
-  const unit = notched(row) ? least : Math.max(least, fine ? 0.002 : 0.02)
+  const unit = notched(row) || near ? least : Math.max(least, fine ? 0.002 : 0.02)
   return snap(row, from + by * unit)
 }
 
@@ -1552,20 +1556,20 @@ const isShelf = (shape) =>
 
 // Whose circuit a shelf is (`kit::EQ_CURVES`): nobody's, a passive
 // equaliser's, a tone control's or a console's. Only a shelf is one of any,
-// but for a console's bell.
+// but for a console's bell and its low cut.
 export const EQ_PASSIVE = 1
 export const EQ_FEEDBACK = 2
 export const EQ_CONSOLE = 3
 const EQ_CURVES = ['clean', 'passive', 'feedback', 'console']
 const hasCurve = (shape, curve = EQ_CONSOLE) =>
   shape === LOW_SHELF || shape === HIGH_SHELF ||
-  (shape === BELL && curve === EQ_CONSOLE)
+  ((shape === BELL || shape === LOW_CUT) && curve === EQ_CONSOLE)
 // What each of `EQ_CURVES` is, for the pill that chooses one.
 const CURVES_SAY = [
-  'Clean, or an old unit\'s, whose pitch or width moves with its gain.',
+  'Clean, or an old unit\'s, with the shape its parts give it.',
   'An old passive one\'s. Width makes a dip past a lift.',
   'An old tone control\'s, starting at one pitch at any gain.',
-  'An old desk\'s. Its bell narrows as it goes further.'
+  'An old desk\'s. Its low cut has a slope and a rise of its own.'
 ]
 const curveOf = ({ shape, curve }) => (hasCurve(shape, curve) ? curve || 0 : 0)
 
@@ -1587,7 +1591,7 @@ export const eqCanFollow = ({ shape, slope, flat, steep, curve }) =>
     curveOf({ shape, curve }) > 0 || (
   !(shape === TILT && slope === EQ_STRAIGHT) && !(shape === BELL && flat) &&
   !(isShelf(shape) &&
-    ((slope > 6 && slope < 12) || (steep && slope > 12)))))
+    (slope < 6 || (slope > 6 && slope < 12) || (steep && slope > 12)))))
 
 // Whether a shape has a gain to set.
 export const eqHasGain = (shape) => shape === BELL || isShelf(shape)
@@ -1600,12 +1604,17 @@ export const eqHasGain = (shape) => shape === BELL || isShelf(shape)
 // slope to choose. `bend` is whether a shelf has a width of its own, and
 // `flat` whether a bell is level on top, which gives it a slope as well. A
 // shelf of a circuit's, `curve`, has the circuit's slope, and a width only
-// where that is its cut turned up: a passive low one.
-export const eqShows = (shape, wall, { straight, bend, flat, curve } = {}) => {
+// where that is its cut turned up: a passive low one. A console's low cut has
+// all but its pitch from its circuit. A cut of 6 dB an octave or under,
+// `lean`, has no corner to ring at.
+export const eqShows = (shape, wall, how = {}) => {
+  const { straight, bend, flat, curve, lean } = how
   if (isCut(shape)) {
+    if (curveOf({ shape, curve })) return ['hz']
     return wall === true
       ? ['hz', 'wall']
-      : ['hz', 'slope', 'ring', ...(wall === false ? ['wall'] : [])]
+      : ['hz', 'slope', ...(lean ? [] : ['ring']),
+          ...(wall === false ? ['wall'] : [])]
   }
   if (shape === TILT && straight) return ['hz', 'gain']
   if (curveOf({ shape, curve })) {
@@ -1620,22 +1629,26 @@ export const eqShows = (shape, wall, { straight, bend, flat, curve } = {}) => {
     : ['hz', 'q']
 }
 
-// The slope a band of this shape really has: a cut 6 to 96 or a wall, a
-// shelf or a tilt 6 to 12, or to 96 where it is to be `steep`, a `flat`
+// The slope a band of this shape really has: a cut 1 to 96 or a wall, a
+// shelf or a tilt 1 to 12, or to 96 where it is to be `steep`, a `flat`
 // bell 12 to 48, and the rest what they are.
 export const eqSlope = (shape, slope, flat, steep) => {
   if (shape === TILT && slope === EQ_STRAIGHT) return slope
   if (isCut(shape) && slope === EQ_WALL) return slope
   const whole = Math.round(slope)
-  if (isCut(shape)) return clamp(whole, 6, 96)
+  if (isCut(shape)) return clamp(whole, 1, 96)
   if (shape === BELL && flat) return clamp(whole, 12, 48)
-  return isShelf(shape) ? clamp(whole, 6, steep ? 96 : 12) : 12
+  return isShelf(shape) ? clamp(whole, 1, steep ? 96 : 12) : 12
 }
 
 // The slope a band's setting for it says, by its place in the list, and
 // the place of one.
 const eqSlopeOf = (at) => at + 6
 const slopeAt = (slope) => slope - 6
+// The slope of a band whose setting for it says `slope` and whose setting
+// for one gentler says `gentle`, by how much under 6 it is.
+const eqGentle = (shape, slope, gentle) =>
+  gentle > 0 && (isCut(shape) || isShelf(shape)) ? 6 - gentle : slope
 
 // The power of a top or bottom of any order, (1, s, s squared and so on), at
 // `x` times its own pitch.
@@ -1780,7 +1793,21 @@ const total = (...parts) => parts.reduce((out, [by, part]) => {
 const LOW_CAPS = [[35, 200], [60, 100], [110, 47], [220, 15]]
 // `beside` is the high one on the same amplifier, whose knob is in the
 // middle where there is none: `eqLean` says which.
-const consoleLow = (gain, hz, beside) => {
+// What the low one's parts are to come to for a gain once its amplifier has
+// lost its share, and that share: `low_from` says why.
+const LOW_SHORT = 0.084
+const lowFrom = (gain) => {
+  const most = 56.2 / 6.2
+  const end = (1 + 2 * LOW_SHORT) * most / (1 + LOW_SHORT * (1 + most))
+  if (gain <= end) {
+    return [gain * (1 + LOW_SHORT) / (1 + LOW_SHORT * (2 - gain)), LOW_SHORT]
+  }
+  const parts = gain * most / end
+  return [parts, (parts - gain) / (gain * (1 + parts) - 2 * parts)]
+}
+const consoleLow = (asked, hz, beside) => {
+  const [parts, short] = lowFrom(asked)
+  const gain = Math.max(parts, 1 / parts, 1 + 1e-5)
   const ends = Math.min(6.2, 50 / (gain - 1))
   const turned = clamp(
     (ends + 50 - gain * ends) / (50 * (1 + gain)), 1e-5, 0.5)
@@ -1806,7 +1833,12 @@ const consoleLow = (gain, hz, beside) => {
     return sent.map((part) => part / (ends * 12))
   }
   const per = 2 * Math.PI * 1e-6 * clamp(hz, 35, 220)
-  const [lifts, cuts] = [side(near, far), side(far, near)]
+  const [into, out] = parts >= 1
+    ? [side(near, far), side(far, near)]
+    : [side(far, near), side(near, far)]
+  // The amplifier's share, as much of it at both ends when it does nothing.
+  const [lifts, cuts] = [into.map((part) => part * (1 + 2 * short)),
+    total([1 + short, out], [short, into])]
   const both = (low, high, below) =>
     total([1, product(low, below)], [1, product(high, whole)])
   const inUnits = (sides) =>
@@ -1849,12 +1881,23 @@ const consoleQ = (hz, gain) => {
   return rings / ((still + 10 * turned * (1 - turned) + turned * flat) *
     Math.sqrt(gain))
 }
-const consoleParts = ({ shape, hz, gain, beside }, far) => {
-  // Turned over, the one beside it is as well.
-  const other = beside && gain < 0
-    ? { ...beside, gain: -beside.gain }
-    : beside
-  if (shape === LOW_SHELF) return consoleLow(far, hz, other)
+// Its low cut: by the pitch its switch says, the capacitor either side of
+// the coil and how much of the coil there is. `console_low_cut` in
+// kit/dsp/src/eq/old.rs says what the rest are.
+const LOW_CUTS = [[50, 1000, 10], [80, 470, 7], [160, 220, 3], [300, 122, 1.3]]
+const consoleLowCut = (hz) => {
+  const [fed, loaded, wire] = [1.44, 4.62, 0.27]
+  const cap = betweenPlaces(LOW_CUTS, hz)
+  const coil = betweenPlaces(LOW_CUTS.map(([at, , is]) => [at, is]), hz)
+  const [before, after] = [[1, fed * cap], [1, loaded * cap]]
+  const through = product([0, cap], [wire * Math.sqrt(coil), 1e3 * coil])
+  const under = total([1, product(before, through)],
+    [1, product(before, after)], [1, product(after, through)])
+  const per = 2 * Math.PI * 1e-6 * clamp(hz, 50, 300)
+  return [product([0, cap * (fed + loaded)], through), under]
+    .map((side) => side.map((part, k) => part * per ** k))
+}
+const consoleParts = ({ shape, hz, gain }, far) => {
   if (shape === HIGH_SHELF) return consoleHigh(far)
   const [q, root] = [consoleQ(hz, far), Math.sqrt(far)]
   return [[1, root / q, 1], [1, 1 / (root * q), 1]]
@@ -1866,8 +1909,13 @@ const circuitOf = (band) => {
   return circuits.get(band)
 }
 const circuitParts = (band) => {
+  if (band.shape === LOW_CUT) return consoleLowCut(band.hz)
   const gain = clamp(band.gain, -30, 30)
   const far = 10 ** (Math.max(Math.abs(gain), 1e-4) / 20)
+  // Its amplifier is not the same both ways.
+  if (band.shape === LOW_SHELF && band.curve === EQ_CONSOLE) {
+    return consoleLow(gain < 0 ? 1 / far : far, band.hz, band.beside)
+  }
   const low = band.shape === LOW_SHELF
   const turned = clamp(((band.bend ?? 0) - 0.712) / (2 - 0.712), 0, 1)
   const lifted = () => {
@@ -2384,7 +2432,8 @@ export const eqSays = (band) => {
   if (band.follows && eqCanFollow(band)) return 'follows level'
   const slope = eqSlope(band.shape, band.slope)
   if (curveOf(band)) {
-    return `${eqSaysDb(band.gain)}, ${EQ_CURVES[band.curve]}`
+    const whose = EQ_CURVES[band.curve]
+    return eqHasGain(band.shape) ? `${eqSaysDb(band.gain)}, ${whose}` : whose
   }
   if (slope === EQ_STRAIGHT) return `${eqSaysDb(band.gain)}, straight`
   if (band.flat) return `${eqSaysDb(band.gain)}, flat`
@@ -6581,7 +6630,8 @@ export const bandsIn = (at) => ['eq', 'pre', 'post'].flatMap((set) => eqLean(
       q: at(`${key}narrows`) === 1 && at(`${key}shape`) === BELL
         ? eqNarrowed(at(`${key}q`), at(`${key}gain`))
         : at(`${key}q`),
-      slope: at(`${key}slope`),
+      slope: eqGentle(at(`${key}shape`), at(`${key}slope`),
+        at(`${key}gentle`)),
       ...(at(`${key}flat`) === 1 && at(`${key}shape`) === BELL
         ? { flat: true }
         : {}),
@@ -13136,7 +13186,8 @@ const eqRead = (ui, set, n) => {
   const at = (field) => eqSetting(ui, set, n, field)
   const plain = (field) => at(field).plain
   const shape = plain('shape')
-  const said = eqSlopeOf(plain('slope'))
+  const said = eqGentle(shape, eqSlopeOf(plain('slope')),
+    at('gentle')?.plain)
   const [wall, straight, flatten] = ['wall', 'straight', 'flat']
     .map((field) => at(field)?.plain === 1)
   const curve = curveOf({ shape, curve: at('curve')?.plain })
@@ -13390,6 +13441,7 @@ export const equaliser = (ui, opts = {}) => {
     ...(at(n, 'flat') ? { flat: 0 } : {}),
     ...(at(n, 'narrows') ? { narrows: 0 } : {}),
     ...(at(n, 'curve') ? { curve: 0 } : {}),
+    ...(at(n, 'gentle') ? { gentle: 0 } : {}),
     ...fields
   })
   const add = (hz = 1000, db = 0) => {
@@ -13405,6 +13457,7 @@ export const equaliser = (ui, opts = {}) => {
     if (n < 0 || picked < 0) return
     const of = Object.fromEntries(
       ['shape', 'hz', 'q', 'place', 'slope', 'shelf', 'narrows', 'curve',
+        'gentle',
         'follows', ...LEVELS]
         .filter((field) => at(picked, field))
         .map((field) => [field, at(picked, field).plain]))
@@ -14695,9 +14748,37 @@ export const equaliser = (ui, opts = {}) => {
   // is let go with it, as one step to undo. Any other that was held is set
   // to the 12 it was, so that only what was chosen moves. It goes by sixes,
   // which are what is meant most often and the fewest filters.
+  //
+  // Where a band can be gentler than 6 too, that is a setting of its own,
+  // since the list a slope is chosen from could not grow at its foot: here
+  // the one number runs on under 6, by ones, and moves both.
   const slopes = () => {
     const base = chosen('slope')
-    const held = (value) => eqSlopeOf(plainOf(base.row, value)) > 12 &&
+    const gentle = at(0, 'gentle') !== undefined
+    const [first, least] = gentle ? [0, 1] : [6, 6]
+    const steps = 96 - first
+    const slopeOf = (value) =>
+      Math.max(least, Math.round(value * steps) + first)
+    const now = () => {
+      const n = Math.max(picked, 0)
+      return eqGentle(at(n, 'shape').plain, eqSlopeOf(at(n, 'slope').plain),
+        at(n, 'gentle')?.plain)
+    }
+    const row = {
+      steps,
+      coarse: 6,
+      close: least < 6 ? 6 : 0,
+      default: (12 - first) / steps,
+      choices: Array.from({ length: steps + 1 }, (_, i) =>
+        `${Math.max(i + first, least)} dB/oct`)
+    }
+    const gentler = (slope) => {
+      const is = Math.max(0, 6 - slope)
+      const these = members().filter((n) => read(n).shape !== BELL &&
+        at(n, 'gentle').plain !== is)
+      if (these.length) putAll(these.map((n) => [n, { gentle: is }]))
+    }
+    const held = (value) => slopeOf(value) > 12 &&
       at(0, 'steep')?.plain === 0 &&
       members().some((n) => isShelf(read(n).shape) && !read(n).curve)
     // Lets go of them, with `more` for each of those chosen.
@@ -14716,24 +14797,48 @@ export const equaliser = (ui, opts = {}) => {
     const whole = (value, otherwise) => {
       if (!held(value)) return otherwise(value)
       session.rest()
-      letGo({ slope: plainOf(base.row, value) })
+      letGo({
+        slope: slopeAt(slopeOf(value)), ...(gentle ? { gentle: 0 } : {})
+      })
     }
     const self = Object.create(base, {
-      row: { get: () => ({ ...base.row, coarse: 6 }) },
+      row: { get: () => ({ ...base.row, ...row }) },
+      value: { get: () => (now() - first) / steps },
+      plain: { get: () => now() - first },
+      text: { get: () => `${now()} dB/oct` },
       // Let go while a drag is under way, it is one step with it.
       move: {
         value: (value) => {
           if (held(value)) letGo({})
-          base.move(value)
+          const slope = slopeOf(value)
+          if (gentle) gentler(slope)
+          base.move(normOf(base.row, slopeAt(Math.max(slope, 6))))
         }
       },
-      set: { value: (value) => whole(value, base.set) },
+      set: {
+        value: (value) => whole(value, (to) => {
+          self.begin()
+          self.move(to)
+          self.end()
+        })
+      },
+      on: {
+        value: (fn) => {
+          if (gentle) {
+            store.on((state, prev) => {
+              const { index } = at(Math.max(picked, 0), 'gentle')
+              if (state.values[index] !== prev.values[index]) fn()
+            })
+          }
+          return base.on(fn)
+        }
+      },
       turn: {
         value: (value) => whole(value, (to) => session.turn(self, to))
       },
       press: {
         value: (value) => whole(value, (to) =>
-          session.press(self, () => base.move(to)))
+          session.press(self, () => self.move(to)))
       }
     })
     return self
@@ -15023,7 +15128,7 @@ export const equaliser = (ui, opts = {}) => {
       String(tab.textContent.toLowerCase() === view)))
     if (!tone?.open) {
       values.dataset.view = none ? 'none' : view
-      values.replaceChildren(...(none
+      const numbers = none
         ? [empty]
         : (view === 'level'
             ? level.map((el) => (el === over && band.stands ? spread : el))
@@ -15034,13 +15139,23 @@ export const equaliser = (ui, opts = {}) => {
                   bend: Boolean(made.bend) && (band.curve || 12 ===
                     eqSlope(band.shape, band.slope, false, band.steep)),
                   flat: band.flat,
-                  curve: band.curve
+                  curve: band.curve,
+                  lean: eqSlope(band.shape, band.slope) <= 6
                 }).flatMap((field) => made[field] ?? []),
-              made.shape])))
+              made.shape])
+      // One taken out and put back would lose the pointer or the keyboard
+      // it is being moved by, so what stays is not touched.
+      for (const el of [...values.children]) {
+        if (!numbers.includes(el)) el.remove()
+      }
+      numbers.forEach((el, i) => {
+        const there = values.children[i]
+        if (there !== el) values.insertBefore(el, there ?? null)
+      })
       values.dataset.many = String(view !== 'level' &&
         values.children.length > 4)
     }
-    walled.hidden = none || !isCut(band.shape)
+    walled.hidden = none || !isCut(band.shape) || band.curve > 0
     straightened.hidden = none || band.shape !== TILT
     flattened.hidden = none || band.shape !== BELL || band.curve > 0 ||
       view === 'level'
@@ -15073,7 +15188,7 @@ export const equaliser = (ui, opts = {}) => {
   const WATCHED = [
     'on', 'shape', 'hz', 'place', 'follows', 'bypass', 'wall', 'straight',
     'flat', 'narrows', 'slope', 'steep', 'stands', 'keyed', 'stands_key',
-    'curve'
+    'curve', 'gentle'
   ]
   store.on((state, prev) => {
     if (state.values === prev.values) return
@@ -15183,7 +15298,7 @@ const eqPhase = (ui) => {
   linears.forEach((n) => ['on', 'follows', 'linear'].forEach((field) =>
     ui.p[`eq${n}_${field}`].on(show)))
   standing.forEach((n) => ['on', 'follows', 'stands', 'shape', 'straight',
-    'flat', 'slope', 'steep', 'curve'].forEach((field) =>
+    'flat', 'slope', 'steep', 'curve', 'gentle'].forEach((field) =>
     eqSetting(ui, 'eq', n, field)?.on(show)))
   show()
   return tipped(pill, (help) => ({

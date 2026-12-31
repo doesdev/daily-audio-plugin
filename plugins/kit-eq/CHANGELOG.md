@@ -1,5 +1,16 @@
 # Kit EQ: what changed
 
+## 0.19.0 (2026-12-30)
+
+- Fixed: switching on a cut with a slope between the sixes, or changing its slope, could let a low note through far too loud for a moment, worst at 7 dB an octave, up to 25 dB. If you use slopes such as 7, 8 or 19, take this version. A band now comes in and goes out as a whole, with no swell.
+- **Slope** goes under 6 dB an octave, to 1, for cuts, shelves and tilts: a low cut of 3 leans the bottom away so gently that you hear no edge. Drag the number on down past 6, or type it. A shelf or a tilt that gentle does not follow the level.
+- **Ring** is shown only for a cut steeper than 6 dB an octave. At 6 and under there is nothing to ring, and it did nothing.
+- The arrow keys keep moving **Slope** for as long as you press them, where they moved it once and let go.
+- A low cut can be an old mixing desk's: choose **Console** under **Curve** at the foot while a low cut is chosen. It is the switch at the bottom of the desk's channel, 18 dB an octave, with a slope and a small rise of its own at each pitch, so all you set is where. As on the desk, the pitch it says is a little over where it starts to take hold: 80 Hz is 3 dB down at 61.
+- The console's low shelf is nearer a real one: it lifts less than it cuts, so a lift is shaped differently from what it was in 0.18.0: it reaches a little further up before it lets go, by up to 0.7 dB at a gain of 6, 1.3 at 10 and 3 at 24. A cut is within 0.7 of what it was. The rest of the console is as it was, and all of it is now held to published measurements of a real desk's channel.
+- With a console's low shelf there, the high one does up to 2 dB more round 1 kHz, where it was 2.5.
+- If you left **Curve** at **Console** on a band and then made that band a low cut, it is the console's low cut now, where the curve did nothing to it before. Choose **Clean** to have it as it was.
+
 ## 0.18.0 (2026-12-30)
 
 - A low or high shelf can be one of an old unit's: choose it under **Curve** at the foot while a shelf is chosen. **Passive** is an old passive equaliser's: most of the gain is there at its pitch, and a little gain reaches a long way past it, which makes a broad, easy lift. **Feedback** is an old tone control's: it begins at about the same pitch however far you turn it. It is the tone of each and not its grit.

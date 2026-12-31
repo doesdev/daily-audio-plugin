@@ -12,7 +12,7 @@ use kit::{
 };
 use kit_dsp::{
     Eq, EqBand, EqCurve, EqMakeUp, EqResolution, EqStands, Match, MidSide, Smooth, Twice, decode,
-    encode, eq_lean, eq_slope,
+    encode, eq_gentle, eq_lean, eq_slope,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -120,8 +120,11 @@ static WITH_NARROWS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 6 * EQ
 static WITH_STEEP: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 6 * EQ_BANDS + 2] =
     joined(WITH_NARROWS, [kit::eq_steep(1065)]);
 // And whose circuit each shelf is one of.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 7 * EQ_BANDS + 2] =
+static WITH_CURVES: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 7 * EQ_BANDS + 2] =
     joined(WITH_STEEP, kit::eq_curves::<EQ_BANDS>(EqSet::Main, 1066));
+// And how much gentler than 6 dB an octave each band is.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 8 * EQ_BANDS + 2] =
+    joined(WITH_CURVES, kit::eq_gentles::<EQ_BANDS>(EqSet::Main, 1090));
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -157,6 +160,9 @@ pub const STEEP: usize = NARROWS + EQ_BANDS;
 /// Which circuit the first band is one of, where it is a shelf, and then
 /// the next.
 pub const CURVE: usize = STEEP + 1;
+/// How much gentler than 6 dB an octave the first band is, and then the
+/// next.
+pub const GENTLE: usize = CURVE + EQ_BANDS;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -261,6 +267,7 @@ fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
         let mut band = EqBand::read(&at, BANDS + n * EQ_BAND_SETTINGS, ahead)
             .with(more(0) > 0.5, more(1) > 0.5, more(2))
             .steep(steepness(&at, n))
+            .gentle(eq_gentle(at(GENTLE + n)))
             .flat(at(FLAT + n) > 0.5)
             .narrowing(at(NARROWS + n) > 0.5)
             .curved(EqCurve::of(at(CURVE + n)), more(2));

@@ -7007,6 +7007,72 @@ test('a slope goes by sixes, by one with Shift, and is typed as any', async (ass
   })
 })
 
+test('a slope runs on under 6 by ones, as one number', async (assert) => {
+  const slope = '.kit-eq-values [data-key="eq1_slope"] .kit-scrub'
+  const says = async (tab) => (await text(tab,
+    '.kit-eq-values [data-key="eq1_slope"] .kit-value')).replace(/\s+/g, ' ')
+  // What the two settings under it are at: the slope, and how much gentler.
+  const are = async (tab, n = 1) => [
+    Math.round(await eqValue(tab, `eq${n}_slope`) * 90) + 6,
+    Math.round(await eqValue(tab, `eq${n}_gentle`) * 5)
+  ]
+  const type = async (tab, text) => {
+    await STEPS.focus(tab, [slope])
+    await STEPS.key(tab, ['Enter'])
+    await STEPS.type(tab, [text, 'Enter'])
+  }
+  await onEq([], async (tab) => {
+    await STEPS.set(tab, ['eq1_shape', 3])
+    await STEPS.set(tab, ['eq1_slope', 6])
+    await type(tab, '3')
+    assert.is(await says(tab), '3 dB/oct')
+    assert.deepEqual(await are(tab), [6, 3])
+    // One step to undo, though two settings moved.
+    await click(tab, '[aria-label^="Undo"]')
+    assert.is(await says(tab), '12 dB/oct')
+    assert.deepEqual(await are(tab), [12, 0])
+    // By sixes to 6, by ones under it, and no further than 1.
+    const down = []
+    await STEPS.focus(tab, [slope])
+    for (const _ of Array(7)) {
+      await STEPS.key(tab, ['ArrowDown'])
+      down.push(await says(tab))
+    }
+    assert.deepEqual(down.map((it) => parseInt(it)), [6, 5, 4, 3, 2, 1, 1])
+    for (const _ of Array(6)) await STEPS.key(tab, ['ArrowUp'])
+    assert.is(await says(tab), '12 dB/oct')
+    await STEPS.slide(tab, [slope, -200])
+    assert.is(await says(tab), '1 dB/oct')
+    await STEPS.slide(tab, [slope, 60])
+    assert.deepEqual((await are(tab))[1], 0)
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    // A shelf that gentle follows no level, and a bell has no slope at all.
+    await STEPS.set(tab, ['eq1_shape', 1])
+    await type(tab, '4')
+    assert.deepEqual(await are(tab), [6, 2])
+    const follows = () => tab.evaluate(`find({
+      sel: '.kit-eq-foot .kit-option', text: 'Follows level'
+    })?.checkVisibility() ?? false`)
+    assert.false(await follows())
+    await type(tab, '12')
+    assert.true(await follows())
+    // The number keeps the keyboard where another goes from beside it.
+    await STEPS.focus(tab, [slope])
+    await STEPS.key(tab, ['ArrowDown'])
+    await STEPS.key(tab, ['ArrowDown'])
+    assert.is(await says(tab), '5 dB/oct')
+    // A held one let go by the same number is still one step.
+    await type(tab, '4')
+    await type(tab, '24')
+    assert.deepEqual(await are(tab), [24, 0])
+    assert.is(await eqValue(tab, 'eq_steep'), 1)
+    await click(tab, '[aria-label^="Undo"]')
+    assert.deepEqual(await are(tab), [6, 2])
+    assert.is(await eqValue(tab, 'eq_steep'), 0)
+  })
+})
+
 test('a shelf can be one of an old circuit\'s, and has what that has', async (assert) => {
   const has = async (tab) => (await tab.evaluate(
     `[...document.querySelectorAll('.kit-eq-values [data-key]')]
@@ -7069,8 +7135,21 @@ test('a shelf can be one of an old circuit\'s, and has what that has', async (as
     assert.is(await has(tab), 'hz gain shape')
     assert.deepEqual(await tab.evaluate(spills), [])
     assert.deepEqual(await tab.evaluate(crowded), [])
-    // And a cut has none.
+    // A low cut has a desk's too, which leaves it its pitch and no wall.
     await STEPS.set(tab, ['eq1_shape', 3])
+    assert.is(await says(tab), 'Console true')
+    assert.is(await offers(tab), 'Clean Console')
+    assert.is(await has(tab), 'hz shape')
+    const wall = () => tab.evaluate(`find({
+      sel: '.kit-eq-foot .kit-option', text: 'Wall'
+    })?.checkVisibility() ?? false`)
+    assert.false(await wall())
+    assert.deepEqual(await tab.evaluate(spills), [])
+    await press(tab, 'Clean')
+    assert.is(await has(tab), 'hz slope q shape')
+    assert.true(await wall())
+    // And a high cut has none.
+    await STEPS.set(tab, ['eq1_shape', 4])
     assert.is(await says(tab), '')
   })
 })

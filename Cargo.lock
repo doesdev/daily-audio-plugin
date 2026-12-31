@@ -1227,7 +1227,7 @@ version = "0.1.0"
 
 [[package]]
 name = "kit-eq"
-version = "0.18.0"
+version = "0.19.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1310,7 +1310,7 @@ dependencies = [
 
 [[package]]
 name = "kit-room"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2354,7 +2354,7 @@ dependencies = [
 
 [[package]]
 name = "stillroom"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "kit",
  "kit-clap",

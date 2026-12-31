@@ -336,9 +336,17 @@ export const EQ_PARAMS = [
       'Whose circuit a shelf is. Passive: an old passive equaliser\'s, ' +
       'reaching further the less it is turned, and Width turns up its cut ' +
       'for a dip past a lift. Feedback: an old tone control\'s. Console: ' +
-      'an old desk\'s, for a bell too, which narrows as it goes further. ' +
-      'Each has its own slope'),
+      'an old desk\'s, for a bell too, which narrows as it goes further, ' +
+      'and for a low cut. Each has its own slope'),
     short: 'Curve'
+  })),
+  ...Array.from({ length: 8 }, (_, n) => ({
+    ...list(1420 + n, `eq${n + 1}_gentle`, `Band ${n + 1} gentler slope`,
+      ['As its slope', '5 dB/oct', '4 dB/oct', '3 dB/oct', '2 dB/oct',
+        '1 dB/oct'],
+      'A slope under 6 dB an octave, for a cut, a shelf or a tilt, in ' +
+      'place of the one Slope says'),
+    short: 'Gentler'
   })),
   {
     ...list(1400, 'eq_steep', 'Steep shelves', ['Off', 'On'],

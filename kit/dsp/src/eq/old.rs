@@ -15,7 +15,7 @@ use std::f64::consts::PI;
 
 /// Which circuit a shelf is one of, in the order `kit::EQ_CURVES` has
 /// them. Nothing to a band that is no shelf, but for the console's, which
-/// has a bell too.
+/// has a bell and a low cut too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EqCurve {
     /// No circuit: half its gain at its pitch, always.
@@ -30,8 +30,9 @@ pub enum EqCurve {
     /// further out.
     Feedback,
     /// A mixing console's: a high shelf whose pitch moves with its gain, a
-    /// low one that swells before it turns and dips past it, and a coil's
-    /// bell, wide when it does little and narrower the more it does.
+    /// low one that swells before it turns and dips past it, a coil's
+    /// bell, wide when it does little and narrower the more it does, and a
+    /// low cut that is a coil between two capacitors.
     Console,
 }
 
@@ -95,6 +96,11 @@ const LOW_KNOB: f64 = 50.0;
 const LOW_SLIDER: f64 = 12.0;
 const LOW_UNDER: f64 = 12.0;
 const LOW_BETWEEN: f64 = 10.0;
+// How much of what each end of its knob sends is lost in the amplifier,
+// which has only so much to give: with it a knob all the way up is 15 dB and
+// one all the way down 18, as one was measured, where the parts alone say 19
+// both ways. That one's high shelf wants none.
+const LOW_SHORT: f64 = 0.084;
 // What its switch has either side, by the pitch it says.
 const LOW_CAPS: [(f64, f64); 4] = [(35.0, 200.0), (60.0, 100.0), (110.0, 47.0), (220.0, 15.0)];
 // Its middle band: what its slider goes through before the coil, and what
@@ -111,6 +117,23 @@ const COILS: [(f64, f64, f64); 6] = [
     (4800.0, 6.684, 0.04),
     (7200.0, 9.315, 0.04),
 ];
+
+// Its low cut, by the pitch its switch says: the capacitor either side of
+// the coil and how much of the coil there is, in henries. These are the
+// drawing's.
+const LOW_CUTS: [(f64, f64, f64); 4] = [
+    (50.0, 1000.0, 10.0),
+    (80.0, 470.0, 7.0),
+    (160.0, 220.0, 3.0),
+    (300.0, 122.0, 1.3),
+];
+// What it is fed through, what it is loaded by, and the coil's own wire for
+// one henry, which goes by its turns and so by the root of how much of it
+// there is. The drawing has 1.2 and 5.1 for the first two and nothing for
+// the wire: these are what one as measured has, at all four places at once.
+const LOW_CUT_FED: f64 = 1.44;
+const LOW_CUT_LOADED: f64 = 4.62;
+const LOW_CUT_WIRE: f64 = 0.27;
 
 /// Top and bottom of what an analog one is: so much without s, with it,
 /// with its square and so on, s in units of the band's pitch.
@@ -270,12 +293,30 @@ const fn of(still: f64, turns: f64) -> Powers {
     [still, turns, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 }
 
+// What the low one's parts are to come to for `gain` times once its
+// amplifier has lost its share, and that share. Past what they have to give
+// the amplifier has more.
+fn low_from(gain: f64) -> (f64, f64) {
+    let short = LOW_SHORT;
+    let most = (LOW_KNOB + LOW_ENDS) / LOW_ENDS;
+    let end = (1.0 + 2.0 * short) * most / (1.0 + short + short * most);
+    if gain > end {
+        let parts = gain * most / end;
+        return (parts, (parts - gain) / (gain * (1.0 + parts) - 2.0 * parts));
+    }
+    let parts = gain * (1.0 + short) / (1.0 + 2.0 * short - gain * short);
+    (parts, short)
+}
+
 // The console's low shelf, `gain` times up at the very bottom, set to `hz`.
 // The high one is on the same amplifier and has no switch to take it out,
 // and it is what brings this one back to nothing: its knob is in the middle,
 // or where the band `beside` this has it. The two knobs' ends and what is
 // between them are solved as they stand.
 fn console_low(gain: f64, hz: f64, beside: Option<EqBeside>) -> Ratio {
+    let (parts, short) = low_from(gain);
+    let lifts = parts >= 1.0;
+    let gain = parts.max(1.0 / parts).max(1.0 + 1e-5);
     let ends = LOW_ENDS.min(LOW_KNOB / (gain - 1.0));
     let turned = (ends + LOW_KNOB - gain * ends) / (LOW_KNOB * (1.0 + gain));
     // A hair off its end, or it is one capacitor fewer.
@@ -313,7 +354,15 @@ fn console_low(gain: f64, hz: f64, beside: Option<EqBeside>) -> Ratio {
         ]);
         sent.map(|part| part / (ends * LOW_SLIDER))
     };
-    let sent = [side(near, far), side(far, near)];
+    let sent = match lifts {
+        true => [side(near, far), side(far, near)],
+        false => [side(far, near), side(near, far)],
+    };
+    // The amplifier's share, as much of it at both ends when it does nothing.
+    let sent = [
+        sent[0].map(|part| part * (1.0 + 2.0 * short)),
+        sum([(1.0 + short, sent[1]), (short, sent[0])]),
+    ];
     // Past the ends of the switch it is the shape it has there, moved.
     let per = 2.0 * PI * 1e-6 * hz.clamp(LOW_CAPS[0].0, LOW_CAPS[3].0);
     // What both send there, all over all that is under the two.
@@ -390,14 +439,66 @@ pub(super) fn console_q(hz: f64, gain_db: f64) -> f64 {
     rings / (in_the_way * gain.sqrt())
 }
 
+// The console's low cut set to `hz`, all it lets by far up being one.
+fn console_low_cut(hz: f64) -> Ratio {
+    let cap = between_places(LOW_CUTS.iter().map(|c| (c.0, c.1)), hz);
+    let coil = between_places(LOW_CUTS.iter().map(|c| (c.0, c.2)), hz);
+    let (fed, loaded) = (LOW_CUT_FED, LOW_CUT_LOADED);
+    let c = of(0.0, cap);
+    let coil = of(LOW_CUT_WIRE * coil.sqrt(), 1e3 * coil);
+    let (before, after) = (of(1.0, fed * cap), of(1.0, loaded * cap));
+    let through = times(&c, &coil);
+    let under = sum([
+        (1.0, times(&before, &through)),
+        (1.0, times(&before, &after)),
+        (1.0, times(&after, &through)),
+    ]);
+    let top = times(&c, &through).map(|part| part * (fed + loaded));
+    let per = 2.0 * PI * 1e-6 * hz.clamp(LOW_CUTS[0].0, LOW_CUTS[3].0);
+    [top, under].map(|side| std::array::from_fn(|k| side[k] * per.powi(k as i32)))
+}
+
+/// The two sections that one is: its ring, and the pole that is left with
+/// what the coil's wire lets by.
+pub(super) fn low_cut_sections(band: &EqBand, w: f64) -> [Coefs; 2] {
+    let [top, under] = console_low_cut(band.hz as f64);
+    // Over s to the third, the one root with no turn to it.
+    let [c, b, a] = [0, 1, 2].map(|k| under[k] / under[3]);
+    let (mut near, mut far) = (0.0, a);
+    for _ in 0..60 {
+        let mid = 0.5 * (near + far);
+        match ((a - mid) * mid - b) * mid + c > 0.0 {
+            true => near = mid,
+            false => far = mid,
+        }
+    }
+    let pole = 0.5 * (near + far);
+    let (turns, ring) = (a - pole, (c / pole).sqrt());
+    let zero = top[2] / top[3];
+    let (at, q) = (w * ring, ring / turns);
+    let mid = (w * (zero * pole).sqrt()).min(0.45 * PI);
+    let over = |x: f64| {
+        let x = x * mid / w;
+        (zero * zero + x * x) / (pole * pole + x * x)
+    };
+    let rings = match at < LOW {
+        true => super::plain(at, q, [1.0, -1.0 / q, -1.0]),
+        false => super::low_cut(at.min(0.95 * PI), q, at >= super::LOW_CUT_MEND).svf(),
+    };
+    [rings, first(mid, over).svf()]
+}
+
 /// What the band is as its circuit has it, or none for a clean one. It is
 /// worked out for how far it goes and turned over for the other way, as
 /// far as the circuit is the same both ways; the passive one's low shelf is
-/// not, and has a knob for each.
+/// not, and has a knob for each, and nor is the console's.
 pub(super) fn ratio(band: &EqBand) -> Option<Ratio> {
     let curve = band.curve();
     if curve == EqCurve::Clean {
         return None;
+    }
+    if band.shape == Shape::LowCut {
+        return Some(console_low_cut(band.hz as f64));
     }
     let low = band.shape == Shape::LowShelf;
     let far = 10f64.powf((band.gain_db as f64).abs().max(1e-4) / 20.0);
@@ -408,13 +509,10 @@ pub(super) fn ratio(band: &EqBand) -> Option<Ratio> {
             let (q, root) = (console_q(band.hz as f64, band.gain_db as f64), far.sqrt());
             plain([[1.0, root / q, 1.0], [1.0, 1.0 / (root * q), 1.0]])
         }
+        // Its amplifier is not the same both ways.
         (EqCurve::Console, true) => {
-            // Turned over, the one beside it is as well.
-            let beside = band.beside.map(|other| EqBeside {
-                gain_db: if up { other.gain_db } else { -other.gain_db },
-                ..other
-            });
-            console_low(far, band.hz as f64, beside)
+            let gain = if up { far } else { 1.0 / far };
+            return Some(console_low(gain, band.hz as f64, band.beside));
         }
         (EqCurve::Console, false) => plain(console_high(far)),
         (EqCurve::Feedback, true) => plain(shelf(true, far, 2.0 * far.sqrt() / (1.0 + far))),
@@ -434,9 +532,9 @@ pub(super) fn ratio(band: &EqBand) -> Option<Ratio> {
 }
 
 /// Whether the band's circuit is one filter: all are but the console's low
-/// shelf, which is several in a row.
+/// shelf and its low cut, which are several in a row.
 pub(super) fn is_one(band: &EqBand) -> bool {
-    band.curve() != EqCurve::Console || band.shape != Shape::LowShelf
+    band.curve() != EqCurve::Console || !matches!(band.shape, Shape::LowShelf | Shape::LowCut)
 }
 
 // One side at `x` times the band's pitch: what is in step and what is a
@@ -1119,7 +1217,13 @@ mod tests {
     // as a share and its switch in billionths of a farad, or none where it
     // is switched out, and the high one's knob.
     fn shelves(hz: f64, low: f64, switch: Option<f64>, high: f64) -> f64 {
-        held_at_nought(|end| {
+        let short = if switch.is_some() { 0.084 } else { 0.0 };
+        shelves_short(hz, low, switch, high, short)
+    }
+
+    // The same with so much of what the low one sends lost.
+    fn shelves_short(hz: f64, low: f64, switch: Option<f64>, high: f64, short: f64) -> f64 {
+        let sends = [0, 1].map(|end| {
             let mut net = Net::new(11);
             for at in 0..2 {
                 net.ground(at, (1.0 / WIRE, 0.0));
@@ -1150,8 +1254,23 @@ mod tests {
             net.ohms(10, 1, 0.62);
             net.ground(8, farads(hz, 15.0));
             let at = net.solve();
-            let up = times(at[8], farads(hz, 15.0));
-            (at[4].0 / 12.0 + up.0, at[4].1 / 12.0 + up.1)
+            [
+                (at[4].0 / 12.0, at[4].1 / 12.0),
+                times(at[8], farads(hz, 15.0)),
+            ]
+        });
+        held_at_nought(|end| {
+            let [[a, up], [b, down]] = sends;
+            match end {
+                0 => {
+                    let by = 1.0 + 2.0 * short;
+                    (by * a.0 + up.0, by * a.1 + up.1)
+                }
+                _ => {
+                    let of = |a: f64, b: f64| (1.0 + short) * b + short * a;
+                    (of(a.0, b.0) + down.0, of(a.1, b.1) + down.1)
+                }
+            }
         })
     }
 
@@ -1296,7 +1415,7 @@ mod tests {
     #[test]
     fn two_shelves_that_lean_are_filters_wherever_they_are_put() {
         // Far from any desk's, and with all the gain there is.
-        for (rate, most) in [(44_100.0, 1.2), (96_000.0, 0.3)] {
+        for (rate, most) in [(44_100.0, 1.25), (96_000.0, 0.3)] {
             for low in [10.0, 60.0, 400.0, 3e3, 12e3, 21e3] {
                 for high in [10.0, 200.0, 2e3, 12e3, 21e3] {
                     for (up, over) in [(-30.0, 30.0), (-9.0, 0.0), (0.0, -6.0), (30.0, 9.0)] {
@@ -1356,6 +1475,34 @@ mod tests {
     }
 
     #[test]
+    fn a_consoles_low_cut_is_the_circuits_in_every_phase() {
+        const RATE: f32 = 48_000.0;
+        let band = shelf_of(Shape::LowCut, EqCurve::Console, 160.0, 0.0, EQ_Q_FLAT);
+        for (name, mut eq) in [
+            ("as filters", Eq::new(RATE)),
+            ("with an analog phase", Eq::analog(RATE)),
+            ("in linear phase", Eq::linear(RATE, 170)),
+        ] {
+            eq.set(0, &band);
+            eq.settle();
+            eq.reset();
+            for hz in [80.0f32, 140.0, 250.0, 1500.0] {
+                let (mut came, mut went) = (0.0f64, 0.0f64);
+                for k in 0..72_000 {
+                    let x = (2.0 * PI * hz as f64 * k as f64 / RATE as f64).sin();
+                    let y = eq.next(x as f32, x as f32).0 as f64;
+                    if k >= 24_000 {
+                        (came, went) = (came + x * x, went + y * y);
+                    }
+                }
+                let is = 10.0 * (went / came).log10();
+                let was = eq_analog_db(&band, RATE, hz) as f64;
+                assert!((is - was).abs() < 0.1, "{name}, {hz} Hz: {is}, was {was}");
+            }
+        }
+    }
+
+    #[test]
     fn a_high_shelf_that_is_leant_on_follows_the_level_still() {
         let mut both = pair(60.0, 100.0, 0.1, 0.4);
         both[1].dynamic = Some(EqDynamic {
@@ -1383,14 +1530,14 @@ mod tests {
         // comes to where. The page's own test has the same figures (`a
         // console's low shelf leans on the high one as the engine has it`).
         let cases = [
-            (60.0, 10.0, 12000.0, 15.0, 800.0, -0.0260),
-            (60.0, 10.0, 12000.0, 15.0, 150.0, 6.5084),
-            (60.0, 0.0, 12000.0, 12.0, 1000.0, 1.7056),
-            (220.0, -8.0, 12000.0, 15.0, 700.0, 0.7285),
-            (220.0, 24.0, 5000.0, -20.0, 1500.0, 2.2361),
-            (35.0, -18.0, 3000.0, -6.0, 90.0, -5.7999),
-            (400.0, 6.0, 900.0, 9.0, 500.0, 1.1440),
-            (110.0, -30.0, 15000.0, 30.0, 2500.0, -0.9013),
+            (60.0, 10.0, 12000.0, 15.0, 800.0, -0.5647),
+            (60.0, 10.0, 12000.0, 15.0, 150.0, 7.3665),
+            (60.0, 0.0, 12000.0, 12.0, 1000.0, 1.4454),
+            (220.0, -8.0, 12000.0, 15.0, 700.0, 0.3225),
+            (220.0, 24.0, 5000.0, -20.0, 1500.0, 3.5268),
+            (35.0, -18.0, 3000.0, -6.0, 90.0, -6.0876),
+            (400.0, 6.0, 900.0, 9.0, 500.0, 1.0604),
+            (110.0, -30.0, 15000.0, 30.0, 2500.0, -1.4486),
         ];
         for (hz, gain, other, over, at, db) in cases {
             let mut both = [
@@ -1497,11 +1644,446 @@ mod tests {
         }
     }
 
+    // Its low cut, at the end of the board: a capacitor in, the coil to
+    // earth, a capacitor out, with what feeds it and what it is loaded by in
+    // thousands of ohms, and all it lets by far up as one.
+    fn low_cut_board(
+        hz: f64,
+        (nano, henries): (f64, f64),
+        (fed, loaded, wire): (f64, f64, f64),
+    ) -> f64 {
+        let mut net = Net::new(3);
+        net.fed(0, fed);
+        net.lets(0, 1, farads(hz, nano));
+        let turn = 2.0 * PI * hz * henries * 1e-3;
+        net.ground(1, part((1.0, 0.0), (wire * henries.sqrt(), turn)));
+        net.lets(1, 2, farads(hz, nano));
+        net.ground(2, (1.0 / loaded, 0.0));
+        db(net.solve()[2]) + 20.0 * ((fed + loaded) / loaded).log10()
+    }
+
+    // By the pitch its dial says: the capacitors, in billionths, and how
+    // much of the coil, in henries.
+    const LOW_CUT_BOARDS: [(f32, (f64, f64)); 4] = [
+        (50.0, (1000.0, 10.0)),
+        (80.0, (470.0, 7.0)),
+        (160.0, (220.0, 3.0)),
+        (300.0, (122.0, 1.3)),
+    ];
+
+    fn console_cut(hz: f32) -> EqBand {
+        shelf_of(Shape::LowCut, EqCurve::Console, hz, 0.0, EQ_Q_FLAT)
+    }
+
+    #[test]
+    fn a_consoles_low_cut_is_what_the_whole_circuit_does() {
+        for (dial, parts) in LOW_CUT_BOARDS {
+            let ratio = ratio(&console_cut(dial)).unwrap();
+            for hz in HEARD {
+                let is = low_cut_board(hz, parts, (1.44, 4.62, 0.27));
+                let ours = 10.0 * power(&ratio, hz / dial as f64).log10();
+                assert!(
+                    (is - ours).abs() < 0.001,
+                    "at {dial}: {hz} Hz is {is}, ours {ours}"
+                );
+            }
+        }
+    }
+
+    // Read off an analyser's chart of one, by the pitch its dial says, less
+    // what it does with the cut switched out: to a tenth of a dB or so.
+    const LOW_CUTS_SEEN: [(f32, &[(f32, f32)]); 4] = [
+        (
+            50.0,
+            &[
+                (20.5, -16.3),
+                (24.8, -11.9),
+                (30.0, -7.8),
+                (36.4, -4.2),
+                (42.0, -2.3),
+                (48.4, -1.0),
+            ],
+        ),
+        (
+            80.0,
+            &[
+                (22.5, -29.0),
+                (30.0, -21.8),
+                (40.0, -14.4),
+                (50.8, -8.1),
+                (61.5, -3.9),
+                (90.2, -0.6),
+            ],
+        ),
+        (
+            160.0,
+            &[
+                (53.3, -28.3),
+                (71.0, -20.7),
+                (90.2, -14.1),
+                (109.2, -8.6),
+                (126.0, -5.0),
+                (138.6, -2.9),
+            ],
+        ),
+        (
+            300.0,
+            &[
+                (104.1, -28.9),
+                (132.2, -22.5),
+                (167.8, -16.1),
+                (203.2, -10.8),
+                (234.6, -6.9),
+                (270.7, -3.7),
+            ],
+        ),
+    ];
+
+    #[test]
+    fn a_consoles_low_cut_is_what_was_measured_of_a_real_one() {
+        for (dial, seen) in LOW_CUTS_SEEN {
+            let band = console_cut(dial);
+            for (hz, was) in seen {
+                let is = eq_analog_db(&band, 192_000.0, *hz);
+                assert!(
+                    (is - was).abs() < 0.4,
+                    "at {dial}: {hz} Hz is {is}, was {was}"
+                );
+            }
+        }
+    }
+
+    // Read off the same analyser's chart of the same one, each knob turned
+    // all the way up or down: the pitch its dial says, which way, and what
+    // it does, less what it does set flat. A high shelf's 12 kHz is its
+    // only place, and a bell's is where its top was, a few in a hundred
+    // from what its dial says.
+    type Seen = (Shape, f32, f32, &'static [(f32, f32)]);
+    const BANDS_SEEN: [Seen; 16] = [
+        (
+            Shape::LowShelf,
+            35.0,
+            1.0,
+            &[
+                (20.5, 15.4),
+                (55.9, 13.3),
+                (71.0, 11.5),
+                (99.2, 8.8),
+                (120.0, 7.2),
+                (203.0, 3.2),
+                (312.0, 0.7),
+            ],
+        ),
+        (
+            Shape::LowShelf,
+            60.0,
+            1.0,
+            &[
+                (20.5, 14.7),
+                (40.0, 15.0),
+                (71.0, 14.6),
+                (99.2, 12.8),
+                (152.0, 9.4),
+                (312.0, 3.4),
+                (504.0, 0.4),
+            ],
+        ),
+        (
+            Shape::LowShelf,
+            110.0,
+            1.0,
+            &[
+                (20.5, 14.4),
+                (99.2, 14.4),
+                (120.0, 13.9),
+                (152.0, 12.8),
+                (258.0, 8.7),
+                (416.0, 4.5),
+                (610.0, 1.7),
+            ],
+        ),
+        (
+            Shape::LowShelf,
+            220.0,
+            1.0,
+            &[
+                (40.0, 14.1),
+                (152.0, 13.5),
+                (203.0, 12.7),
+                (312.0, 10.4),
+                (504.0, 6.6),
+                (640.0, 4.8),
+                (984.0, 2.0),
+            ],
+        ),
+        (
+            Shape::LowShelf,
+            35.0,
+            -1.0,
+            &[
+                (20.5, -19.5),
+                (30.0, -19.9),
+                (44.0, -17.4),
+                (61.5, -13.9),
+                (120.0, -7.4),
+                (203.0, -3.4),
+                (312.0, -0.9),
+            ],
+        ),
+        (
+            Shape::LowShelf,
+            60.0,
+            -1.0,
+            &[
+                (20.5, -17.9),
+                (40.0, -19.4),
+                (61.5, -18.5),
+                (81.9, -16.2),
+                (152.0, -9.7),
+                (258.0, -5.0),
+                (416.0, -1.4),
+            ],
+        ),
+        (
+            Shape::LowShelf,
+            110.0,
+            -1.0,
+            &[
+                (40.0, -18.2),
+                (81.9, -18.4),
+                (99.2, -17.7),
+                (152.0, -14.4),
+                (258.0, -8.9),
+                (312.0, -7.1),
+                (504.0, -2.8),
+            ],
+        ),
+        (
+            Shape::LowShelf,
+            220.0,
+            -1.0,
+            &[
+                (40.0, -17.4),
+                (152.0, -16.1),
+                (203.0, -14.7),
+                (312.0, -11.2),
+                (504.0, -6.6),
+                (640.0, -4.7),
+                (984.0, -1.8),
+            ],
+        ),
+        (
+            Shape::Bell,
+            360.0,
+            1.0,
+            &[
+                (66.0, 3.4),
+                (153.0, 9.6),
+                (298.0, 17.7),
+                (416.0, 17.8),
+                (582.0, 13.5),
+                (1420.0, 5.1),
+                (3466.0, 1.2),
+            ],
+        ),
+        (
+            Shape::Bell,
+            738.0,
+            1.0,
+            &[
+                (103.0, 2.0),
+                (252.0, 7.1),
+                (465.0, 13.7),
+                (727.0, 18.9),
+                (1270.0, 12.8),
+                (2346.0, 6.4),
+                (5121.0, 2.0),
+            ],
+        ),
+        (
+            Shape::Bell,
+            1545.0,
+            1.0,
+            &[
+                (252.0, 2.8),
+                (650.0, 9.4),
+                (1201.0, 16.9),
+                (1775.0, 18.1),
+                (2098.0, 16.1),
+                (3278.0, 10.3),
+                (6401.0, 4.3),
+            ],
+        ),
+        (
+            Shape::Bell,
+            3200.0,
+            1.0,
+            &[
+                (492.0, 3.0),
+                (1343.0, 10.2),
+                (2346.0, 16.6),
+                (3278.0, 19.0),
+                (3875.0, 17.9),
+                (5725.0, 13.1),
+                (11180.0, 6.5),
+            ],
+        ),
+        (
+            Shape::Bell,
+            5085.0,
+            1.0,
+            &[
+                (1016.0, 2.3),
+                (2346.0, 7.7),
+                (3875.0, 14.9),
+                (5121.0, 18.9),
+                (5725.0, 17.9),
+                (7566.0, 12.7),
+                (13216.0, 5.7),
+            ],
+        ),
+        (
+            Shape::Bell,
+            7200.0,
+            1.0,
+            &[
+                (1587.0, 1.5),
+                (3875.0, 7.1),
+                (5121.0, 11.6),
+                (6768.0, 18.3),
+                (7566.0, 18.3),
+                (8459.0, 15.6),
+                (12499.0, 7.7),
+            ],
+        ),
+        (
+            Shape::HighShelf,
+            12000.0,
+            1.0,
+            &[
+                (298.0, -1.0),
+                (769.0, -1.5),
+                (1678.0, 3.2),
+                (3278.0, 8.7),
+                (6401.0, 13.6),
+                (10000.0, 16.0),
+                (19528.0, 18.4),
+            ],
+        ),
+        (
+            Shape::HighShelf,
+            12000.0,
+            -1.0,
+            &[
+                (298.0, 0.7),
+                (769.0, 1.3),
+                (1678.0, -3.1),
+                (3278.0, -8.7),
+                (6401.0, -14.0),
+                (10000.0, -17.0),
+                (19528.0, -19.7),
+            ],
+        ),
+    ];
+
+    #[test]
+    fn a_consoles_curves_are_what_was_measured_of_a_real_one() {
+        for (shape, dial, way, seen) in BANDS_SEEN {
+            // How far its knob goes is the unit's: what it does on the way
+            // is what is held.
+            let far = |gain: f32| {
+                let band = shelf_of(shape, EqCurve::Console, dial, way * gain, EQ_Q_FLAT);
+                seen.iter().fold(0.0f32, |far, (hz, was)| {
+                    far.max((eq_analog_db(&band, 192_000.0, *hz) - was).abs())
+                })
+            };
+            let least = (120..240)
+                .map(|k| far(k as f32 / 10.0))
+                .fold(99.0, f32::min);
+            println!("EQ {shape:?} {dial} {way}: {least:.2} dB from one");
+            assert!(least < 0.6, "{shape:?} {dial} {way}: {least}");
+        }
+    }
+
+    #[test]
+    fn another_makers_low_cut_is_the_same_board_fed_from_less() {
+        // Read off a sweep of one by another maker, which rises further past
+        // each pitch: all it takes is next to nothing before it.
+        let seen: [(usize, &[(f64, f64)]); 3] = [
+            (0, &[(29.2, -9.1), (35.4, -4.4), (42.9, -0.9), (60.6, 0.97)]),
+            (
+                2,
+                &[(89.0, -15.7), (107.8, -9.9), (130.6, -4.2), (184.5, 0.8)],
+            ),
+            (3, &[(207.0, -11.2), (260.6, -4.3), (540.4, 0.8)]),
+        ];
+        for (place, seen) in seen {
+            let (dial, parts) = LOW_CUT_BOARDS[place];
+            for (hz, was) in seen {
+                let is = low_cut_board(*hz, parts, (0.075, 4.83, 0.262));
+                assert!((is - was).abs() < 0.4, "at {dial}: {hz} is {is}, was {was}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_consoles_low_cut_says_its_own_slope_and_ring() {
+        let plain = |q: f32, slope: u32, gain_db: f32| EqBand {
+            on: true,
+            shape: Shape::LowCut,
+            hz: 80.0,
+            gain_db,
+            q,
+            slope,
+            ..EqBand::default()
+        };
+        let asked = eq_analog_db(&console_cut(80.0), 48_000.0, 60.0);
+        for (q, slope, gain) in [
+            (0.1, 6, 0.0),
+            (9.0, 96, 12.0),
+            (0.7, super::super::EQ_WALL, -9.0),
+        ] {
+            let band = plain(q, slope, gain).curved(EqCurve::Console, 2.0);
+            assert_eq!(eq_analog_db(&band, 48_000.0, 60.0), asked);
+        }
+        // Down about 18 dB an octave, and less where the coil is all wire.
+        let at = |hz: f32| eq_analog_db(&console_cut(300.0), 192_000.0, hz);
+        assert!((at(150.0) - at(75.0) - 18.5).abs() < 0.7);
+        assert!((at(20.0) - at(10.0)) < 15.5);
+    }
+
+    #[test]
+    fn a_consoles_low_cut_is_a_filter_near_what_it_was_asked_to_be() {
+        // Its first 30 dB, to 1 kHz and over it.
+        for rate in [44_100.0f32, 48_000.0, 96_000.0] {
+            let mut worst = [0.0f32; 2];
+            for hz in [
+                10.0, 20.0, 50.0, 80.0, 120.0, 300.0, 1000.0, 3000.0, 8000.0, 16_000.0,
+            ] {
+                let band = console_cut(hz);
+                let mut eq = Eq::new(rate);
+                eq.set(0, &band);
+                eq.settle();
+                for at in 0..59 {
+                    let at_hz = 20.0 * 2f32.powf(at as f32 / 6.0);
+                    let asked = eq_analog_db(&band, rate, at_hz);
+                    let off = eq.response(at_hz, Place::Left).0 - asked;
+                    assert!(off.is_finite());
+                    if asked > -30.0 {
+                        let most = &mut worst[(hz > 1000.0) as usize];
+                        *most = most.max(off.abs());
+                    }
+                }
+            }
+            println!("EQ {rate} a console's low cut {worst:.3?}");
+            assert!(worst[0] < 0.02 && worst[1] < 0.1, "{rate}: {worst:?}");
+        }
+    }
+
     #[test]
     fn a_consoles_curves_agree_with_anothers_working_from_its_drawings() {
         // Theirs, with a knob all the way up and a little left at its end.
         for (shape, dial, gain, at, was) in [
-            (Shape::LowShelf, 60.0, 19.1, 35.0, 21.27),
             (Shape::HighShelf, 12_000.0, 22.37, 12_000.0, 18.27),
             (Shape::Bell, 1600.0, 19.03, 1600.0, 19.03),
         ] {
@@ -1509,6 +2091,9 @@ mod tests {
             let is = eq_analog_db(&band, 192_000.0, at);
             assert!((is - was).abs() < 0.1, "{shape:?}: {is}, was {was}");
         }
+        // Theirs has an amplifier with no end to it.
+        let is = shelves_short(35.0, 0.0, Some(100.0), 0.5, 0.0);
+        assert!((is - 21.27).abs() < 0.1, "{is}");
     }
 
     #[test]
@@ -1691,7 +2276,8 @@ mod tests {
             assert_eq!(plain.curved(EqCurve::Passive, 2.0), plain);
             assert_eq!(plain.curved(EqCurve::Feedback, 2.0), plain);
             let console = plain.curved(EqCurve::Console, 2.0);
-            assert_eq!(console == plain, shape != Shape::Bell);
+            let has = matches!(shape, Shape::Bell | Shape::LowCut);
+            assert_eq!(console == plain, !has, "{shape:?}");
         }
     }
 }
