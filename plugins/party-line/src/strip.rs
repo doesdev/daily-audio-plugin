@@ -17,6 +17,19 @@ const RAIL: f64 = RAIL_VOLTS / FULL_SCALE_VOLTS;
 // oversampler counts (`kit_dsp::FLOOR`): it is a straight wire.
 const STRAIGHT: f64 = 0.23;
 
+// Up to where the series is the roots to a part in 10^11, which is a
+// sample at just over half the supply, and its terms.
+const NEAR: f64 = 0.01;
+const SERIES: [f64; 5] = {
+    let mut terms = [1.0; 5];
+    let mut n = 1;
+    while n < 5 {
+        terms[n] = -terms[n - 1] * (n as f64 - 1.0 + 0.125) / n as f64;
+        n += 1;
+    }
+    terms
+};
+
 /// An amplifier with so much feedback round it that it is a straight
 /// wire until its supply runs out, and then very soon is not.
 #[inline]
@@ -24,7 +37,16 @@ pub fn amp(x: f64) -> f64 {
     let up = x / RAIL;
     let (two, four) = (up * up, up * up * up * up);
     const { assert!(KNEE.is == 8.0) };
-    x / (1.0 + two * two * four).sqrt().sqrt().sqrt()
+    let eight = two * two * four;
+    if eight > NEAR {
+        return x / (1.0 + eight).sqrt().sqrt().sqrt();
+    }
+    // Well under the supply, where nearly every sample is: the same
+    // eighth root by its series, taken in pairs so that no term waits
+    // for all those before it.
+    let [a, b, c, d, e] = SERIES;
+    let square = eight * eight;
+    x * ((a + b * eight) + square * ((c + d * eight) + square * e))
 }
 
 // How far up a `tanh` would have to be driven for its harmonics to fall
@@ -35,9 +57,13 @@ fn reach(up: f64) -> f32 {
     if up < STRAIGHT {
         return 0.0;
     }
-    let (across, off) = ((PI / 8.0).cos() / up, (PI / 8.0).sin() / up);
-    let wide = 0.5 * ((across - 1.0).hypot(off) + (across + 1.0).hypot(off));
-    (PI / (2.0 * (wide * wide - 1.0).max(1e-9).sqrt())) as f32
+    // That ellipse's shorter half, squared, from the root's distance
+    // and its angle, an eighth of half a turn: `ANGLE` is four times
+    // the square of that one's cosine.
+    const ANGLE: f64 = 2.0 + std::f64::consts::SQRT_2;
+    let far = 1.0 / (up * up);
+    let short = 0.5 * (far - 1.0 + ((far + 1.0) * (far + 1.0) - ANGLE * far).sqrt());
+    (0.5 * PI / short.max(1e-9).sqrt()) as f32
 }
 
 /// One side's sound through the module.
@@ -170,6 +196,21 @@ mod tests {
         assert!((amp(0.5 * RAIL) / RAIL - 0.5).abs() < 0.0003);
         assert!(amp(100.0) <= RAIL && amp(-100.0) >= -RAIL);
         assert!(amp(1.5 * RAIL) > 0.98 * RAIL);
+    }
+
+    #[test]
+    fn an_amplifier_is_the_same_curve_by_its_series_as_by_its_roots() {
+        for up in [0.01, 0.2, 0.4, 0.5, 0.56, 0.5623, 0.5624, 0.6, 1.0, 4.0] {
+            let roots = up * RAIL * (1.0 + f64::powi(up, 8)).powf(-0.125);
+            for way in [1.0, -1.0] {
+                let out = by(amp(way * up * RAIL), way * roots);
+                assert!(out < 1e-11, "{up}: out by {out} of it");
+            }
+        }
+    }
+
+    fn by(a: f64, b: f64) -> f64 {
+        (a / b - 1.0).abs()
     }
 
     #[test]
