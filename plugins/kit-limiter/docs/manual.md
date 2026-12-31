@@ -49,18 +49,20 @@ Drag a number up or down to change it; hold Shift for fine moves; double-click i
 
 **Fall** is how soon it comes back up once the band is under its mark, from 10 to 1000 ms: 120 ms by default. Shorter is denser, and can be heard moving on a held bass.
 
-**Catch** is what holds the ceiling after the bands, which alone hold nothing for certain. **True peak**, where it opens, holds it between the samples too, and takes off what lies above 20.3 kHz at 44.1 kHz and 22 kHz at 48 kHz to do it. **Samples** holds it at the samples alone. Both are a gain that looks 3 ms ahead. **Off** holds nothing: choose it when Kit Ceiling, or another limiter, comes next, so that the sound is not held twice. The glass then says in yellow how far over the ceiling it goes on.
+**Catch** is what holds the ceiling after the bands, which alone hold nothing for certain. **True peak**, where it opens, holds it between the samples too, and takes off what lies above 20.3 kHz at 44.1 kHz and 22 kHz at 48 kHz to do it. **Samples** holds it at the samples alone. Both look 4.5 ms ahead. **Off** holds nothing: choose it when Kit Ceiling, or another limiter, comes next, so that the sound is not held twice. The glass then says in yellow how far over the ceiling it goes on.
 
 ![Catch off: what goes on over the ceiling is in yellow](images/loose.png)
 
 ![The same in the light theme](images/loose-light.png)
 
-On the **Ceiling** tab are two settings of what Catch does:
+On the **Gains** tab are four settings of what Catch does:
 
-- **Link sides** is how far a peak it takes on one side turns the other down with it. At 100%, where it opens, the picture between the speakers holds still. At 0% each side is turned down for its own peaks alone, which keeps more of a drum that is off to one side and lets the picture move. The bands always turn both sides alike.
-- **Auto release**, off as it opens, lets what Catch took come back by itself: in a few milliseconds after a lone peak, and slowly, up to a fifth of a second, where the sound keeps it down. That leaves a held bass cleaner. Off, it comes back as fast as it fell.
+- **Gains** is what turns the peaks down. **One** gain does it all, and is still low between two peaks that are close. **Two**, where it opens, share it: a slow one takes what is over most of the time and holds steady, and a quick one only what sticks out of that. What plays under a strike is turned down less for most of the time, and a held bass is left cleaner.
+- **Link sides** is how far a peak it takes on one side turns the other down with it. At 100%, where it opens, both are turned down alike. At 0% each side is turned down for its own peaks alone, which keeps more of a drum that is off to one side and lets the picture move. With two gains it is how the slow one holds the sides.
+- **Link strikes** is the same for the quick one, for the few milliseconds a strike lasts. It opens at 50%. With both at 100% the picture between the speakers holds quite still. The bands always turn both sides alike.
+- **Auto release**, off as it opens, lets what Catch took come back by itself: in a few milliseconds after a lone peak, and slowly, up to a fifth of a second, where the sound keeps it down. Off, one gain comes back as fast as it fell, and the slow one of two in 10 ms, or 60 under a sound that is a bass and little else.
 
-![The Ceiling tab, with Auto release on](images/catch.png)
+![The Gains tab, with Auto release on](images/catch.png)
 
 **Mix** is how much of the ridden bands is heard against the sound as it was driven in: 100% by default. It comes before Catch, which holds whatever it makes. The small button beside it sets it by band: up to six bands of its own, each with its share. That adds 5 to 40 ms of latency, and none while it is one band.
 
@@ -105,7 +107,7 @@ The two sliders at the top open the settings.
 
 ### Latency
 
-The bands are 20 ms late. Catch adds 3 ms by the samples and 7.7 ms by true peak at 48 kHz, so it opens 27.7 ms late. Your host is told, and keeps the track in time.
+The bands are 20 ms late. Catch adds 4.5 ms by the samples and 9.2 ms by true peak at 48 kHz, so it opens 29.2 ms late. Your host is told, and keeps the track in time.
 
 ## Good to know
 

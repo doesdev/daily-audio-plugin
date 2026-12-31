@@ -86,9 +86,9 @@ In a host's automation list the Mix by band is **Bands**, the count of bands; **
 
 ### Ceiling
 
-**Ceiling** is the level nothing goes past, from -24 to 0 dB: 0 dB by default, full scale. It is also the outer ring of the Level knob. The ceiling looks ahead, and its gain falls over the whole of that before a peak and rises as fast after it, so it never overshoots: it is held by how it is built, not by a clip after it. With true peak on it is held 0.01 dB under what you set, for what the reading between the samples can still miss.
+**Ceiling** is the level nothing goes past, from -24 to 0 dB: 0 dB by default, full scale. It is also the outer ring of the Level knob. The ceiling looks ahead, and what turns a peak down is all the way down before the peak is there, so it never overshoots: it is held by how it is built, not by a clip after it. With true peak on it is held 0.01 dB under what you set, for what the reading between the samples can still miss.
 
-**Ahead** is how far the ceiling looks ahead, from 0.5 to 10 ms: 3 ms by default. Shorter is more open and moves faster; longer is gentler on the bass. Changing it changes Brimful's latency, so your host may restart the plugin to take it.
+**Ahead** is how far the ceiling looks ahead, from 0.5 to 10 ms: 4.5 ms by default. Shorter is more open and moves faster; longer is gentler. Under about 1.5 ms there is no room for two gains, and there is one. Changing it changes Brimful's latency, so your host may restart the plugin to take it.
 
 **True peak** holds the ceiling between the samples as well as at them. It reads eight points between each two samples, where the standard asks for four. To do that it first takes off what lies above 92% of the way to the top of the sample rate, which is above 20.3 kHz at 44.1 kHz and 22 kHz at 48 kHz. At 88.2 kHz and over, at Light, it takes off what lies above 22 kHz, which saves the processor; past Light it takes off only what lies above 92% of the way to the top there too, as at 48 kHz. Off, the ceiling holds at the samples, and under the ceiling the sound comes through to the sample. It is on by default.
 
@@ -113,6 +113,18 @@ The round button between the two lines is the link, **File as heard**. On, as it
 ![The Ceiling tab at the smallest size: the cost is left to the hint](images/held-dense.png)
 
 Changing between Fair, Fine and Pristine while playing makes no break. Going to or from Light changes Brimful's latency, so your host may restart the plugin to take it.
+
+### Gains
+
+These say how the ceiling is held at Light. Past it there is next to nothing left for them to do.
+
+**Gains** is what turns the peaks down. **One** gain does it all, and is still low between two peaks that are close. **Two**, where it opens, share it: a slow one takes half of what is over, or all of it that has been over for a tenth of a second, and a quick one only what sticks out of that. What plays under a strike is then turned down half as far for most of the time, and a held bass is left cleaner. The ceiling holds just as surely.
+
+**Link sides** is how far a peak on one side turns the other down with it. At 100%, where it opens, both are turned down alike. With two gains it is how the slow one holds the sides. **Link strikes** is the same for the quick one, for the few milliseconds a strike lasts: it opens at 50%. With both at 100% the ceiling does not move the picture between the speakers at all.
+
+**Auto release**, off as it opens, lets the gain come back by itself: at once after a lone peak, and slowly, up to a fifth of a second, where the sound keeps it down. On a dense sound pushed hard it stays down most of the time, and you will need more push for the same loudness. Off, one gain comes back as fast as it fell, and the slow one of two in 10 ms, or 60 under a sound that is a bass and little else.
+
+![The Gains tab, Link strikes held](images/gains.png)
 
 ### Finish
 
@@ -142,7 +154,7 @@ Changing between Fair, Fine and Pristine while playing makes no break. Going to 
 
 ### Latency
 
-The bands take 20 ms, and the ceiling its lookahead, and with true peak on a further 5 ms or so at 44.1 and 48 kHz (about 1 ms at 96 kHz at Light, and about 2.3 ms past it). Past Light the ceiling takes about 32 ms more, and 21 ms more in a file made its own way while you play at Light, told to your host the same way. At the defaults at 48 kHz Brimful is 27.7 ms late, and tells your host so: the host plays the track that much earlier and keeps it in time.
+The bands take 20 ms, and the ceiling its lookahead, and with true peak on a further 5 ms or so at 44.1 and 48 kHz (about 1 ms at 96 kHz at Light, and about 2.3 ms past it). Past Light the ceiling takes about 32 ms more, and 21 ms more in a file made its own way while you play at Light, told to your host the same way. At the defaults at 48 kHz Brimful is 29.2 ms late, and tells your host so: the host plays the track that much earlier and keeps it in time.
 
 ## Troubleshooting
 

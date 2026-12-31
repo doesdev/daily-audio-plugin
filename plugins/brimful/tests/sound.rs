@@ -986,7 +986,7 @@ fn what_the_ceiling_took_between_two_looks_is_not_lost_to_the_blocks_it_took_not
     let hum = |i: usize| (i as f32 * 0.03).sin();
     // Loud for a moment, then well under the ceiling for longer than
     // the gain takes to come back.
-    let x: Vec<f32> = (0..BLOCK * 120)
+    let x: Vec<f32> = (0..BLOCK * 600)
         .map(|i| hum(i) * if i < BLOCK * 20 { 1.0 } else { 0.1 })
         .collect();
     let mut told = Vec::new();

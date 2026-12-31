@@ -1,5 +1,13 @@
 # Kit Ceiling: what changed
 
+## 0.5.0 (2026-12-31)
+
+- It sounds different at Light, and cleaner: two gains now hold the ceiling where there was one. A slow one takes what is over most of the time and holds steady, and a quick one only what sticks out. At one loudness less is done to the sound, and a held bass no longer roughens: on a 50 Hz tone 3 dB over, what is added to it is 51 dB under it where it was 23. Projects you have already made open with two; set **Gains** to One, on the new Gains tab, and **Ahead** to 3 ms for what it was.
+- **Link strikes**, beside Link sides: how far a strike on one side turns the other down with it for as long as it lasts, where Link sides is now how the slow gain holds them. It opens at 50%.
+- Ahead opens at 4.5 ms in a new instance, where it was 3, which makes it 1.5 ms later. What you have saved keeps its own.
+- A track that is little else than a loud sub bass needs more push than before to be brought very loud. Gains at One has the old way.
+- Fixed: with Ahead under a millisecond, the hardest noise could pass the ceiling between the samples by five thousandths of a decibel. It no longer does.
+
 ## 0.4.5 (2026-12-30)
 
 - Fixed: two presets left a switch where it was. **A safety on a bus** now has True peak off, so nothing is taken off the top, and **The least change, and all of its work in the file** now has File as heard off, so the file is made at Pristine.

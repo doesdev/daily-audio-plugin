@@ -42,13 +42,16 @@ pub const SIDES: usize = 33;
 pub const PACE: usize = 34;
 /// How far the bands go down with the one ridden hardest.
 pub const TOGETHER: usize = 37;
+/// And what the catch is held by.
+pub const GAINS: usize = 38;
+pub const STRIKES: usize = 39;
 
 /// What holds the ceiling after the bands.
 pub const CATCHES: [&str; 3] = ["Off", "Samples", "True peak"];
 pub const CATCH_OFF: usize = 0;
 pub const CATCH_TRUE_PEAK: usize = 2;
 /// How far ahead the catch looks, in ms.
-pub const AHEAD_MS: f32 = 3.0;
+pub const AHEAD_MS: f32 = 4.5;
 
 // What Hear plays.
 pub const HEAR_OUT: usize = 0;
@@ -197,12 +200,14 @@ impl Plugin for KitLimiter {
         kit::render_best(30),
         kit::play_best(31),
         // Ids 32 to 44 are the meters'.
-        kit::ceiling_auto(45).about("Let what Catch takes come back by itself: at once after a lone peak, and slowly where the sound keeps it down. Off, it comes back as fast as it fell"),
+        kit::ceiling_auto(45).about("Let what Catch takes come back by itself: at once after a lone peak, and slowly where the sound keeps it down. Off, One gain comes back as fast as it fell, and the slow one of Two over 10 ms, or slower under a bass"),
         kit::ceiling_sides(46).about("How far a peak Catch takes on one side turns the other down with it. At 100% the picture holds still; at 0% each side is turned down for its own peaks alone, which keeps more level and lets the picture move. The bands always turn both sides alike"),
         kit::ride_pace(47, 0),
         kit::ride_pace(48, 1),
         kit::ride_pace(49, 2),
         kit::ride_together(50),
+        kit::ceiling_gains(51),
+        kit::ceiling_strikes(52),
     ];
 
     const METERS: &'static [Param] = &[
@@ -320,6 +325,8 @@ impl Plugin for KitLimiter {
         if let Some(ceiling) = self.ceiling.as_mut() {
             ceiling.set_ceiling(top);
             ceiling.set_link(block.value(SIDES) / 100.0);
+            ceiling.set_two(block.choice(GAINS) == 1);
+            ceiling.set_strikes(block.value(STRIKES) / 100.0);
             // Told only when it moves: it starts from where the gain is.
             if auto != self.auto {
                 ceiling.set_release(auto.then_some(Release::FOLLOWS));

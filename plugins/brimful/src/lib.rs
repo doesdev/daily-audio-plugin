@@ -13,7 +13,7 @@ use kit::level::{PEAK_SPAN, db_to_gain, lean_told, peak, to_fraction, told};
 use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range, toggle};
 use kit_dsp::{
     BandMix, BandRide, Bands, Depth, Dither, DitherShape, Held, Loudness, Match, RIDE_BANDS,
-    RideShape, Smooth, Wait,
+    Release, RideShape, Smooth, Wait,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -63,6 +63,11 @@ pub const FILE: usize = 38;
 pub const PACE: usize = 39;
 /// How far the bands go down with the one ridden hardest.
 pub const TOGETHER: usize = 42;
+/// What the ceiling is held by, and how its gain comes back.
+pub const GAINS: usize = 43;
+pub const STRIKES: usize = 44;
+pub const SIDES: usize = 45;
+pub const AUTO: usize = 46;
 
 /// The four ways the ceiling is held (`kit::HELD_WAYS`).
 pub const DEPTHS: [&str; 4] = kit::HELD_WAYS;
@@ -119,8 +124,10 @@ pub struct Brimful {
     follows: bool,
     file_at: usize,
     ride: BandRide,
-    // The ceiling, held whichever of the four ways.
+    // The ceiling, held whichever of the four ways, and whether its
+    // release was last told to follow the sound.
     held: Held,
+    auto: bool,
     drive: Smooth,
     matcher: Match,
     // The sound as driven, waiting as long as what comes out, for
@@ -275,6 +282,10 @@ impl Plugin for Brimful {
         kit::ride_pace(57, 1),
         kit::ride_pace(58, 2),
         kit::ride_together(59),
+        kit::ceiling_gains(60),
+        kit::ceiling_strikes(61),
+        kit::ceiling_sides(62),
+        kit::ceiling_auto(63),
     ];
 
     const METERS: &'static [Param] = &[
@@ -308,14 +319,15 @@ impl Plugin for Brimful {
         let ride = BandRide::new(rate, &RideShape::default());
         Self {
             rate,
-            ahead_ms: 3.0,
+            ahead_ms: 4.5,
             rendering: false,
             playing_at: LIGHT,
             follows: true,
             file_at: PRISTINE,
             true_peak: true,
             ride,
-            held: Held::new(rate, 3.0, true, None, true),
+            held: Held::new(rate, 4.5, true, None, true),
+            auto: false,
             drive: Smooth::new(1.0, EASE_MS, rate),
             matcher: Match::new(rate),
             driven: std::array::from_fn(|_| Wait::new(0)),
@@ -364,6 +376,7 @@ impl Plugin for Brimful {
         // A file that follows is made the way it is played, its work
         // spread the same, and so is what was played to the last bit;
         // a file of its own has no one waiting.
+        self.auto = false;
         self.held = Held::new(
             rate,
             self.ahead_ms,
@@ -425,6 +438,15 @@ impl Plugin for Brimful {
         let ceiling = db_to_gain(block.value(OUTPUT));
         self.held.set_ceiling(ceiling - self.dither.headroom());
         self.held.set_tone(block.value(TONES));
+        self.held
+            .set_two(block.choice(GAINS) == 1, block.value(STRIKES) / 100.0);
+        self.held.set_link(block.value(SIDES) / 100.0);
+        // Told only when it moves: it starts from where the gain is.
+        let auto = block.on(AUTO);
+        if auto != self.auto {
+            self.auto = auto;
+            self.held.set_release(auto.then_some(Release::FOLLOWS));
+        }
         // Between the three depths past Light nothing is later or
         // sooner, so a change of depth is taken at the next frame.
         self.held.set_depth(Depth::of_way(kit::held_way(
