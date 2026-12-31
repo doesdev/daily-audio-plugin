@@ -5882,13 +5882,14 @@ test('as filters the phase panel dims what only linear phase uses', async (asser
     await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'As filters' })
     // What a render gets, and what playing does, count either way.
     assert.deepEqual(await tab.evaluate(dimmed), ['Length', 'Linear from',
-      'Bands that follow the level', 'They hear ahead by', 'What stands out'])
+      'Bands that follow the level', 'They hear ahead by', 'What stands out',
+      'Length of a render'])
     // With an analog one's phase there is a little latency, and the same
     // is dimmed.
     await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'Analog' })
     assert.is(await text(tab, '.kit-eq-phase span'), 'Analog, 1 ms')
     assert.is(await eqValue(tab, 'eq_phase'), 0.5)
-    assert.is((await tab.evaluate(dimmed)).length, 5)
+    assert.is((await tab.evaluate(dimmed)).length, 6)
     assert.deepEqual(await tab.evaluate(spills), [])
   })
 })
@@ -5901,7 +5902,7 @@ test('the phase pill says what linear phase costs and opens where it is chosen',
         .map((el) => el.textContent)`),
     ['Phase', 'Length', 'Linear from', 'Bands that follow the level',
       'They hear ahead by', 'What stands out', 'When playing',
-      'When rendering'])
+      'When rendering', 'Length of a render'])
     // How many following bands are linear is said, not chosen, here:
     // each band says for itself.
     const fourth = '.kit-eq-column:first-child .kit-eq-group:nth-child(4)'
@@ -6460,6 +6461,50 @@ test('the longest linear phase is one more of its lengths', async (assert) => {
     assert.deepEqual(await both(), [0.5, 1])
     assert.is(await lit(), '1.5 s')
     assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a render can be longer than what is played', async (assert) => {
+  await onEq([
+    ['set', 'eq_phase', 2],
+    ['set', 'eq_length', 2],
+    ['click', '.kit-eq-phase']
+  ], async (tab) => {
+    const pill = () => text(tab, '.kit-eq-phase')
+    const group = `[...document.querySelectorAll('.kit-eq-panel .kit-eq-group')]
+      .find((group) => group.textContent.startsWith('Length of a render'))`
+    const off = () => tab.evaluate(`${group}.dataset.off`)
+    const press = (name) => tab.evaluate(`[...${group}
+      .querySelectorAll('.kit-option')]
+      .find((one) => one.textContent === '${name}').click()`)
+    const set = async (key, value) => {
+      await STEPS.set(tab, [key, value])
+      await settle(tab)
+    }
+    assert.is(await off(), 'false')
+    // Every choice is whole, and the panel leaves its pill in sight.
+    assert.deepEqual(await tab.evaluate(`(() => {
+      const box = (el) => el.getBoundingClientRect()
+      const panel = box(document.querySelector('.kit-eq-panel'))
+      const cut = [...document.querySelectorAll('.kit-eq-panel .kit-option')]
+        .filter((el) => box(el).right > panel.right - 8 ||
+          box(el).bottom > panel.bottom)
+        .map((el) => el.textContent)
+      const pill = box(document.querySelector('.kit-eq-phase'))
+      return [cut, panel.top >= pill.bottom]
+    })()`), [[], true])
+    await press('1.5 s')
+    await settle(tab)
+    // What is played is as late as it was.
+    assert.deepEqual([await eqValue(tab, 'eq_render_length'), await pill()],
+      [1, 'Linear, 170 ms'])
+    assert.deepEqual(await tab.evaluate(spills), [])
+    // A render that is as playing has no use for it, nor have filters.
+    await set('eq_render', 1)
+    assert.is(await off(), 'true')
+    await set('eq_render', 0)
+    await set('eq_phase', 0)
+    assert.is(await off(), 'true')
   })
 })
 

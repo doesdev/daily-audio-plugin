@@ -8,7 +8,7 @@ use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{
     Asset, Block, EQ_AHEAD_MS, EQ_ANALOG, EQ_BAND_SETTINGS, EQ_BANDS, EQ_FOLLOWS, EQ_MORE,
     EQ_MOVED_DB, EQ_ON, EQ_SHAPE, EQ_SLOPE, EqSet, Info, Param, Plugin, Role, eq_moves, eq_ms,
-    joined, meter,
+    eq_render_ms, joined, meter,
 };
 use kit_dsp::{
     Eq, EqBand, EqCurve, EqMakeUp, EqResolution, EqStands, Match, MidSide, Smooth, Twice, decode,
@@ -135,8 +135,11 @@ static WITH_FINDS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 9 * EQ_B
 static WITH_LONGEST: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 9 * EQ_BANDS + 4] =
     joined(WITH_FINDS, [kit::eq_longest(1139)]);
 // And which other unit's curve each band has.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 4] =
+static WITH_UNITS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 4] =
     joined(WITH_LONGEST, kit::eq_units::<EQ_BANDS>(EqSet::Main, 1140));
+// And how long linear phase is in a render at Best.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 5] =
+    joined(WITH_UNITS, [kit::eq_render_length(1164)]);
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -185,6 +188,8 @@ pub const LONGEST: usize = FINDS + EQ_BANDS;
 /// Which other unit's curve the first band has in place of that one's, and
 /// then the next.
 pub const UNIT: usize = LONGEST + 1;
+/// How long linear phase is in a render at Best, where that is longer.
+pub const RENDER_LENGTH: usize = UNIT + EQ_BANDS;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -215,10 +220,15 @@ struct Run {
 
 impl Run {
     // `every` is a render at Best, or that played: long filters for each
-    // band that follows the level, whatever the band says of itself.
+    // band that follows the level, whatever the band says of itself, and
+    // the length a render asks for where that is longer.
     fn read(at: impl Fn(usize) -> f32, every: bool) -> Self {
         let which = |i: usize| at(i).round().max(0.0) as usize;
-        let ms = eq_ms(which(PHASE), which(LENGTH), at(LONGEST) > 0.5);
+        let set = eq_ms(which(PHASE), which(LENGTH), at(LONGEST) > 0.5);
+        let ms = match every {
+            true => eq_render_ms(set, which(RENDER_LENGTH)),
+            false => set,
+        };
         let follows = |n: usize| {
             let first = BANDS + n * EQ_BAND_SETTINGS;
             // A bell, a shelf or a tilt: the shapes that can follow.

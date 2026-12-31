@@ -3862,7 +3862,6 @@ div.kit-others {
 
 .kit-eq-panel { flex-direction: row; gap: 18px; padding: 8px 14px; }
 .kit-eq-column { flex: none; width: 386px; }
-.kit-eq-column + .kit-eq-column { width: 268px; }
 .kit-eq-panel span { flex: none; }
 .kit-eq-group {
   display: flex;

@@ -2,6 +2,10 @@
 
 What changed in the kit every plugin is built on, for whoever writes one. An entry a day, newest first. What a person using a plugin sees is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-31
+
+- **Linear phase can be longer in a render than while it plays:** `kit::eq_render_length` is the setting and `kit::eq_render_ms` the length a render at Best then has, the longer of the two. The page shows it in the phase panel, under what a render gets. A plugin that has it asks for it where `kit::takes_best` says so, in `prepare` and in `latency_key` alike.
+
 ## 2026-12-30
 
 - **Three more old units' curves:** `EqCurve::Steady` and `EqCurve::Broad` are a later console's, whose bells keep their width at any gain or are broad until turned a long way, with shelves of each. `EqCurve::Sliding` is the first tone control's in an amplifier's feedback, from its inventor's own parts: a bass that crosses over at a part turn and highs that slide up as they are turned down. `kit::eq_units` is their setting, a list a band beside `kit::eq_curves`, and `EqCurve::chosen` reads the two. The page has them behind the one **Curve** pill. Each is one filter and follows the level. `docs/eq.md` says what each was held to.

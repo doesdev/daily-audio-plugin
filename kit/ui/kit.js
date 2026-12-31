@@ -2622,6 +2622,13 @@ export const eqPhaseSays = (how, ms, stands, finely = 1, from = 0) => {
 // What a length says, in ms.
 export const eqLengthMs = (text) =>
   parseFloat(text) * (text.endsWith(' s') ? 1000 : 1)
+// How late linear phase is as it plays: its length, or a render's where
+// that is longer and is what is played (kit::eq_render_ms).
+export const eqLateMs = (length, render, played) => {
+  const set = eqLengthMs(length)
+  const asked = played ? eqLengthMs(render || '') : 0
+  return Math.max(set, asked || 0)
+}
 
 // ---- what an effect with a sidechain follows (kit_dsp::Follow)
 
@@ -15727,9 +15734,11 @@ const eqPhase = (ui) => {
   // Where the full path can be played, that is chosen beside what a
   // render gets, as the one is a preview of the other.
   const from = ui.p.eq_linear_from
+  // How long it is in a render, where that can be more than it is set to.
+  const longer = ui.p.eq_render_length
   const rows = [phase, length, from, ui.p.eq_ahead,
-    ui.p.eq_resolution, ui.p.eq_render && ui.p.played, ui.p.eq_render]
-    .filter(Boolean)
+    ui.p.eq_resolution, ui.p.eq_render && ui.p.played, ui.p.eq_render,
+    longer].filter(Boolean)
   // Where each band says for itself whether it is linear as it
   // follows the level, the panel says how many do, in the place the
   // choice of how many used to be.
@@ -15749,11 +15758,13 @@ const eqPhase = (ui) => {
     [length, from, ui.p.eq_ahead].includes(rows[i]))].filter(Boolean)
   // How finely what stands out is found, while a band goes by it.
   const finely = groups[rows.indexOf(ui.p.eq_resolution)]
+  const lengthen = groups[rows.indexOf(longer)]
   // How the bands run in one column, and that and what playing and a
   // render get in another beside it, so the panel leaves its pill in
   // sight.
   const paths = groups.filter((_, i) =>
-    [ui.p.eq_resolution, ui.p.played, ui.p.eq_render].includes(rows[i]))
+    [ui.p.eq_resolution, ui.p.played, ui.p.eq_render, longer]
+      .includes(rows[i]))
   const runs = groups.filter((group) => !paths.includes(group))
   if (count) runs.splice(from ? 3 : 2, 0, count)
   const panel = h('div.kit-pop.kit-eq-panel', {
@@ -15774,7 +15785,11 @@ const eqPhase = (ui) => {
     .filter((n) => ui.p[`eq${n + 1}_stands`])
   const show = () => {
     const linear = phase.plain === EQ_LINEAR
-    const ms = eqLengthMs(length?.text ?? '0')
+    const played = ui.p.played?.plain === 1
+    const ms = eqLateMs(length?.text ?? '0', longer?.text, played)
+    // Heard only in a render at Best, and in one played.
+    const best = played || ui.p.eq_render?.plain === 0
+    if (lengthen) lengthen.dataset.off = String(!linear || !best)
     const stands = standing.some((n) => {
       const band = eqRead(ui, 'eq', n)
       return ui.p[`eq${n + 1}_on`].plain === 1 && band.stands

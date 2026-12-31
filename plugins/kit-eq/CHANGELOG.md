@@ -1,5 +1,10 @@
 # Kit EQ: what changed
 
+## 0.22.0 (2026-12-31)
+
+- A render can have a longer linear phase than what you play: **Length of a render**, behind the phase pill. Work at 170 ms and the file gets 1.5 s, which is right for the lowest and steepest bands. Set **When playing** to **As rendered** to hear it before you export.
+- It starts at **As set**, so your projects render as they did.
+
 ## 0.21.0 (2026-12-30)
 
 - Three more old units under **Curve**, at the foot while a bell or a shelf is chosen. **Steady** and **Broad** are a later mixing desk's, whose EQ switches between two kinds of band. A **Steady** bell is as wide at 3 dB as it is at 12, or near it, so you can turn it up without it closing in. A **Broad** one is wide until you turn it a long way, so small moves shape the whole tone. Both have a **Width** to set. Their shelves differ too: Broad's dips a little before it rises.

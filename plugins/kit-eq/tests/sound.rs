@@ -10,7 +10,7 @@ use kit_dsp::{EQ_ANALOG_WAIT, Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
     AUTO_GAIN, BALANCE, BANDS, CURVE, FINDS, FLAT, GENTLE, KitEq, LEAN, LENGTH, LINEAR,
     LINEAR_FROM, LISTEN, LONGEST, MATCH, MID, MID_IN, MORE, MOVED, NARROWS, PHASE, PLAYED, RENDER,
-    RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY, STEEP, UNIT,
+    RENDER_LENGTH, RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY, STEEP, UNIT,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -526,6 +526,84 @@ fn in_linear_phase_it_is_late_by_its_length_and_says_so() {
 
     // As filters there is no latency at all.
     assert_eq!(with(&band(0, &[(EQ_GAIN, 6.0)])).latency(), 0);
+}
+
+#[test]
+fn a_render_can_be_longer_than_what_is_played_and_is_as_late_as_it_says() {
+    // A steep cut at 46 Hz with a ring, which a short filter cannot make.
+    let cut = [
+        (EQ_SHAPE, 3.0),
+        (EQ_HZ, 46.0),
+        (EQ_SLOPE, 42.0),
+        (EQ_Q, 2.0),
+    ];
+    let settings = |more: &[(usize, f64)]| {
+        let mut settings = band(0, &cut);
+        settings.extend([(PHASE, 2.0), (LENGTH, 2.0)]);
+        settings.extend(more);
+        settings
+    };
+    let late = |runner: &Runner<KitEq>| runner.latency() as usize;
+    let (short, long) = (8_160, 72_000);
+    let playing = with(&settings(&[(RENDER_LENGTH, 4.0)]));
+    assert_eq!(late(&playing), short, "what is played is as it is set");
+
+    let at_40 = |out: &[f32]| {
+        let (mut re, mut im) = (0.0f64, 0.0f64);
+        for (n, y) in out.iter().enumerate() {
+            let turn = std::f64::consts::TAU * 40.0 * n as f64 / RATE as f64;
+            re += *y as f64 * turn.cos();
+            im += *y as f64 * turn.sin();
+        }
+        10.0 * (re * re + im * im).log10()
+    };
+    // A click comes out as late as it says, and how loud 40 Hz is in it.
+    let heard = |mut runner: Runner<KitEq>| {
+        let late = late(&runner);
+        let mut click = vec![0.0f32; late * 2 + 200];
+        click[100] = 1.0;
+        let out = both(&mut runner, &click);
+        let peak = (0..out.len())
+            .max_by(|&a, &b| out[a].abs().total_cmp(&out[b].abs()))
+            .unwrap_or(0);
+        assert_eq!(peak, 100 + late);
+        at_40(&out)
+    };
+    let render = |more: &[(usize, f64)]| {
+        let mut runner = with(&settings(more));
+        runner.set_rendering(true);
+        runner
+    };
+    let mut click = vec![0.0f32; RATE as usize * 2];
+    click[100] = 1.0;
+    let truth = at_40(&both(&mut with(&band(0, &cut)), &click));
+
+    let asked = render(&[(RENDER_LENGTH, 4.0)]);
+    assert_eq!(late(&asked), long);
+    let (played, asked) = (heard(playing), heard(asked));
+    assert!((asked - truth).abs() < 0.05, "{asked} for {truth}");
+    assert!((played - truth).abs() > 1.0, "{played} for {truth}");
+
+    // Nothing asked for, As playing, a shorter one or as filters: as it was.
+    for more in [
+        vec![],
+        vec![(RENDER_LENGTH, 4.0), (RENDER, 1.0)],
+        vec![(RENDER_LENGTH, 1.0)],
+    ] {
+        assert_eq!(late(&render(&more)), short, "{more:?}");
+    }
+    let as_filters = |more: &[(usize, f64)]| {
+        let mut runner = with(&[band(0, &cut), more.to_vec()].concat());
+        runner.set_rendering(true);
+        late(&runner)
+    };
+    assert_eq!(as_filters(&[(RENDER_LENGTH, 4.0)]), as_filters(&[]));
+
+    // Played as rendered it is the render, and a host is told of another.
+    let played = |length: f64| with(&settings(&[(PLAYED, 1.0), (RENDER_LENGTH, length)]));
+    assert_eq!(late(&played(4.0)), long);
+    let key = |runner: Runner<KitEq>| KitEq::latency_key(&runner.params);
+    assert_ne!(key(played(4.0)), key(played(0.0)));
 }
 
 #[test]
