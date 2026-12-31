@@ -2559,19 +2559,29 @@ impl Whole {
 // Every filter of a dynamic band's at each of `STEPS` gains across its range.
 type Steps = [[Coefs; STEPS]; SECTIONS];
 
+// All of them wires, on the heap from the first: they are seven thousand
+// bytes, four times a band, and a plugin is made on whatever stack it is
+// given.
+fn wires() -> Box<Steps> {
+    match vec![[THROUGH; STEPS]; SECTIONS].try_into() {
+        Ok(steps) => steps,
+        Err(_) => unreachable!("as many were made as were asked for"),
+    }
+}
+
 // What a dynamic band keeps: itself at each of `STEPS` gains across
 // its range, what it listens through, and how far its gain has
 // moved.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Swing {
     on: bool,
     // Whether it is still to be dynamic once the move now going is
     // done.
     stay: bool,
     set: EqDynamic,
-    now: Steps,
-    mid: Steps,
-    to: Steps,
+    now: Box<Steps>,
+    mid: Box<Steps>,
+    to: Box<Steps>,
     // The filter it listens through: 0 a band round a pitch, 1 what
     // is under it, 2 what is over it.
     kind: usize,
@@ -2712,7 +2722,7 @@ fn root_gain(db: f64) -> f64 {
 }
 
 impl Swing {
-    const fn new() -> Self {
+    fn new() -> Self {
         Self {
             on: false,
             stay: false,
@@ -2736,9 +2746,9 @@ impl Swing {
                 lean: false,
                 finds: false,
             },
-            now: [[THROUGH; STEPS]; SECTIONS],
-            mid: [[THROUGH; STEPS]; SECTIONS],
-            to: [[THROUGH; STEPS]; SECTIONS],
+            now: wires(),
+            mid: wires(),
+            to: wires(),
             kind: 0,
             g: 0.1,
             k: 1.0,
@@ -3104,28 +3114,35 @@ fn is_slow(band: &EqBand) -> bool {
 
 // A slow band being made: which, how far it has got, and one asked for since
 // that is made after it.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Making {
     band: Option<EqBand>,
     next: Option<EqBand>,
     at: usize,
     many: usize,
-    made: Steps,
+    made: Box<Steps>,
 }
 
 impl Making {
-    const fn new() -> Self {
+    fn new() -> Self {
         Self {
             band: None,
             next: None,
             at: 0,
             many: 0,
-            made: [[THROUGH; STEPS]; SECTIONS],
+            made: wires(),
         }
+    }
+
+    // Nothing to be made, and nothing let go of or taken: it is the audio
+    // thread that asks.
+    fn stop(&mut self) {
+        (self.band, self.next) = (None, None);
+        (self.at, self.many) = (0, 0);
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Lane {
     // The band as it was last asked for; the band its sections are
     // or were last eased to; and one waiting for those to be eased
@@ -3162,7 +3179,7 @@ struct Lane {
 }
 
 impl Lane {
-    const fn new() -> Self {
+    fn new() -> Self {
         Self {
             asked: EqBand {
                 on: false,
@@ -3256,7 +3273,8 @@ impl Lane {
             return;
         }
         if self.busy {
-            (self.busy, self.making) = (false, Making::new());
+            self.busy = false;
+            self.making.stop();
         }
         if moving || (self.swing.on && band.on) {
             return self.aim_steps(band, &steps(band, rate), rate, over);
@@ -3283,7 +3301,7 @@ impl Lane {
         if making.at < STEPS {
             return;
         }
-        let ready = (making.made, making.many);
+        let ready = (*making.made, making.many);
         making.band = making.next.take();
         (making.at, making.many) = (0, 0);
         self.busy = making.band.is_some();
@@ -3401,7 +3419,8 @@ impl Lane {
         }
         if self.swing.on {
             let Swing { now, mid, to, .. } = &mut self.swing;
-            for ((now, mid), to) in now.iter_mut().zip(mid).zip(to).take(self.live) {
+            let all = now.iter_mut().zip(mid.iter_mut()).zip(to.iter());
+            for ((now, mid), to) in all.take(self.live) {
                 for i in 0..STEPS {
                     for k in 0..5 {
                         mid[i][k] += by * (to[i][k] - mid[i][k]);
@@ -7836,6 +7855,28 @@ mod tests {
     }
 
     #[test]
+    fn an_equaliser_is_made_and_runs_on_a_small_stack() {
+        // A host makes a plugin on whatever thread it likes, and a build for
+        // finding faults takes the most: each band stands in a few
+        // kilobytes, what it moves by being elsewhere.
+        assert!(size_of::<Lane>() < 8192, "{}", size_of::<Lane>());
+        let runs = || {
+            let mut eq = Eq::new(48_000.0);
+            for n in 0..MOST_EQ_BANDS {
+                let slope = [12, EQ_STEEP + 95][n % 2];
+                let mut set = band(Shape::LowShelf, 90.0, 6.0, 0.7, slope);
+                set.dynamic = Some(EqDynamic::default());
+                eq.set(n, &set);
+            }
+            eq.settle();
+            eq.next(0.1, 0.1)
+        };
+        let small = std::thread::Builder::new().stack_size(256 * 1024);
+        let out = small.spawn(runs).unwrap().join().unwrap();
+        assert!(out.0.is_finite());
+    }
+
+    #[test]
     fn bands_that_are_slow_to_make_get_there_with_none_kept_waiting() {
         // Every band of an equaliser steep, following and moved at once, and
         // the first of them moved again each block, as a hand on it or a lane
@@ -7863,7 +7904,7 @@ mod tests {
         }
         there.settle();
         let same = |eq: &Eq, n: usize| {
-            let at = |eq: &Eq| (eq.lanes[n].live, eq.lanes[n].swing.now);
+            let at = |eq: &Eq| (eq.lanes[n].live, *eq.lanes[n].swing.now);
             at(eq) == at(&there)
         };
         for block in 0..188 {
