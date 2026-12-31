@@ -11,7 +11,7 @@ use kit_eq::{
     AUTO_GAIN, BALANCE, BANDS, CURVE, EAR, FINDS, FLAT, GENTLE, INVERT, KitEq, LEAN, LENGTH,
     LINEAR, LINEAR_FROM, LISTEN, LONGEST, MATCH, MID, MID_IN, MIXED_LENGTH, MORE, MOVED, NARROWS,
     PAN, PHASE, PLAYED, RENDER, RENDER_LENGTH, RESOLUTION, SCALE, SIDE, SIDE_IN, SPREAD, STANDS,
-    STANDS_KEY, STEEP, UNIT,
+    STANDS_KEY, STEEP, SUDDEN, UNIT,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -736,6 +736,27 @@ fn a_band_can_go_by_another_pitch_and_part_than_its_own() {
     assert!(moved(&settings, 100.0, -1.0));
     assert!(!moved(&settings, 100.0, 1.0), "the middle is not the sides");
     assert!(!moved(&settings, 5000.0, 1.0), "nor its own pitch");
+}
+
+#[test]
+fn a_band_can_go_by_hits_and_not_by_what_goes_on() {
+    // A held note well over the threshold: by how loud it is the band is as
+    // far down as it goes, and by hits it is where it is set.
+    let at = |hits: f64| {
+        let mut settings = band(
+            0,
+            &[
+                (EQ_HZ, 1000.0),
+                (EQ_FOLLOWS, 1.0),
+                (EQ_THRESHOLD, -40.0),
+                (EQ_RANGE, -12.0),
+            ],
+        );
+        settings.push((SUDDEN, hits));
+        note_db(&settings, 1000.0)
+    };
+    assert!((at(0.0) + 12.0).abs() < 0.1, "{}", at(0.0));
+    assert!(at(100.0).abs() < 0.1, "{}", at(100.0));
 }
 
 #[test]

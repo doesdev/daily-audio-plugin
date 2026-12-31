@@ -151,8 +151,11 @@ static WITH_SIDES: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_
     joined(WITH_SCALE, [kit::pan(1167), kit::polarity(1168)]);
 // And where each band that follows the level listens.
 const EARS: usize = EQ_BANDS * EQ_EAR;
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 9 + EARS] =
+static WITH_EARS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 9 + EARS] =
     joined(WITH_SIDES, kit::eq_ears::<EARS>(EqSet::Main, 1169));
+// And how much each goes by hits.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 11 * EQ_BANDS + 9 + EARS] =
+    joined(WITH_EARS, kit::eq_hits::<EQ_BANDS>(EqSet::Main, 1289));
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -214,6 +217,8 @@ pub const INVERT: usize = PAN + 1;
 /// The first band's five settings for where it listens, and then the next
 /// band's.
 pub const EAR: usize = INVERT + 1;
+/// How much the first band goes by hits, and then the next.
+pub const SUDDEN: usize = EAR + EARS;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -349,6 +354,7 @@ fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
             dynamic.spread = at(SPREAD + n);
             dynamic.lean = at(LEAN + n) > 0.5;
             dynamic.finds = at(FINDS + n) > 0.5;
+            dynamic.sudden = at(SUDDEN + n) / 100.0;
             if dynamic.stands {
                 dynamic.keyed = at(STANDS_KEY + n) > 0.5;
             }

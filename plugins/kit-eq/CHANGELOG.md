@@ -1,5 +1,11 @@
 # Kit EQ: what changed
 
+## 0.25.0 (2026-12-31)
+
+- A band that follows the level can go by **Only hits**, in its **Hears** view: a snare's crack moves it and its ring does not. Lift the hits, or turn them down, and what is held stays where it was.
+- **L** and **R** beside Both, Mid and Side play the left or the right by itself.
+- Press the number at the top left of the picture to have it go 3, 6, 12 or 24 dB up and down. Closer in, small moves are easy to see and to make.
+
 ## 0.24.0 (2026-12-31)
 
 - **Draw** a curve straight onto the picture and the bands that come to it are placed. Draw off the bottom at either end for a cut, as steep as you drew it.
