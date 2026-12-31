@@ -57,10 +57,11 @@ pub use eq::{
     EQ_PLACE, EQ_PLACES, EQ_Q, EQ_RANGE, EQ_REACH, EQ_RELATIVE, EQ_RELEASE, EQ_RESOLUTION,
     EQ_RESOLUTIONS, EQ_SHAPE, EQ_SHAPES, EQ_SLOPE, EQ_SLOPES, EQ_THRESHOLD, EqSet,
     KEY_BAND_SETTINGS, KEY_BANDS, KEY_IDS, KEY_ROWS, KEY_SIDE, eq_ahead, eq_band, eq_bands,
-    eq_curve, eq_curves, eq_flat, eq_flats, eq_gentle, eq_gentles, eq_latency_ms, eq_lean,
-    eq_leans, eq_length, eq_linear, eq_linear_from, eq_linear_from_hz, eq_linears, eq_mores,
-    eq_moved, eq_moves, eq_narrow, eq_narrows, eq_phase, eq_render, eq_resolution, eq_spread,
-    eq_spreads, eq_stand, eq_stand_key, eq_stand_keys, eq_stands, eq_steep, joined,
+    eq_curve, eq_curves, eq_find, eq_finds, eq_flat, eq_flats, eq_gentle, eq_gentles,
+    eq_latency_ms, eq_lean, eq_leans, eq_length, eq_linear, eq_linear_from, eq_linear_from_hz,
+    eq_linears, eq_mores, eq_moved, eq_moves, eq_narrow, eq_narrows, eq_phase, eq_render,
+    eq_resolution, eq_spread, eq_spreads, eq_stand, eq_stand_key, eq_stand_keys, eq_stands,
+    eq_steep, joined,
 };
 pub use everywhere::Rule;
 pub use home::Home;

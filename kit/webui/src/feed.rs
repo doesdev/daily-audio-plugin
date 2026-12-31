@@ -629,7 +629,7 @@ pub fn signal(link: ScopeLink) -> Feed {
             EqSet::ALL
                 .into_iter()
                 .find_map(|set| Some((set.name(), scope.watches_level(set)?)))
-                .map(|(set, band)| (set, band, scope.level_heard())),
+                .map(|(set, band)| (set, band, [scope.level_heard(), scope.level_found()])),
             other,
         ))
     })
@@ -1454,6 +1454,12 @@ mod tests {
             serde_json::json!({ "set": "post", "band": 3, "db": -3.0 })
         );
         assert!(said(None)["level"]["db"].is_null());
+        // Where its threshold is, for as long as it finds its own.
+        scope.found_level(Some(-31.26));
+        assert_eq!(said(None)["level"]["found"], serde_json::json!(-31.3));
+        assert_eq!(said(None)["level"]["found"], serde_json::json!(-31.3));
+        scope.found_level(None);
+        assert!(said(None)["level"].get("found").is_none());
         // One equaliser that wants no more of it leaves the other's be.
         for (off, left) in [
             (r#""set":"pre","band":0"#, Some(2)),

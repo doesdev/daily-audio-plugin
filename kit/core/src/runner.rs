@@ -384,6 +384,14 @@ impl Block<'_> {
         }
     }
 
+    /// Where that band's threshold has got to, for one that finds its own
+    /// (`kit_dsp::Eq::threshold_db`), and `None` for any other.
+    pub fn found_level(&self, db: Option<f32>) {
+        if let Some(scope) = self.scope {
+            scope.found_level(db);
+        }
+    }
+
     /// Output channel `ch`, silent until written.
     pub fn output(&mut self, ch: usize) -> &mut [f32] {
         &mut self.outs[ch][..self.frames]

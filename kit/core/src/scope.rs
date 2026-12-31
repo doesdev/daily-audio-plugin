@@ -180,6 +180,8 @@ pub struct Scope {
     // bits, and `UNHEARD` for nothing.
     levelled: AtomicU32,
     band_level: AtomicU32,
+    // And where its threshold is, for one that finds its own.
+    band_found: AtomicU32,
     written: AtomicU64,
     rate: AtomicU32,
     // For a plugin whose latency follows its settings
@@ -379,6 +381,7 @@ impl Default for Scope {
             matching: AtomicBool::new(false),
             levelled: AtomicU32::new(0),
             band_level: AtomicU32::new(UNHEARD.to_bits()),
+            band_found: AtomicU32::new(UNHEARD.to_bits()),
             written: AtomicU64::new(0),
             rate: AtomicU32::new(0),
             wanted: AtomicU32::new(0),
@@ -539,6 +542,7 @@ impl Scope {
         let which = band.map_or(0, |n| (set as u32 + 1) << 8 | (n as u32 + 1));
         if self.levelled.swap(which, Ordering::Relaxed) != which {
             self.band_level.store(UNHEARD.to_bits(), Ordering::Relaxed);
+            self.band_found.store(UNHEARD.to_bits(), Ordering::Relaxed);
         }
     }
 
@@ -562,6 +566,19 @@ impl Scope {
     pub fn level_heard(&self) -> Option<f32> {
         let bits = self.band_level.swap(UNHEARD.to_bits(), Ordering::Relaxed);
         Some(f32::from_bits(bits)).filter(|db| db.is_finite())
+    }
+
+    /// From the audio thread, once a block: where that band's threshold has
+    /// got to, for one that finds its own, or `None` for any other.
+    pub fn found_level(&self, db: Option<f32>) {
+        let db = db.unwrap_or(UNHEARD);
+        self.band_found.store(db.to_bits(), Ordering::Relaxed);
+    }
+
+    /// Where that is, as it was last told. Not for the audio thread.
+    pub fn level_found(&self) -> Option<f32> {
+        let db = f32::from_bits(self.band_found.load(Ordering::Relaxed));
+        Some(db).filter(|db| db.is_finite())
     }
 
     /// Where what goes either side of the equaliser `set` is written:

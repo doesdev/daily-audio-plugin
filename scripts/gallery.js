@@ -318,6 +318,11 @@ export const EQ_PARAMS = [
     short: 'Highs sooner'
   })),
   ...Array.from({ length: 8 }, (_, n) => ({
+    ...list(1450 + n, `eq${n + 1}_finds`, `Band ${n + 1} finds its threshold`,
+      ['Off', 'On'], 'The threshold follows what this band hears'),
+    short: 'Keeps finding'
+  })),
+  ...Array.from({ length: 8 }, (_, n) => ({
     ...list(1370 + n, `eq${n + 1}_stands_key`,
       `Band ${n + 1} stands out by the key`,
       ['Off', 'On'], 'Goes by the sidechain'),

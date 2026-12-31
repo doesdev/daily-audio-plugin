@@ -6413,6 +6413,67 @@ test('a band shows how loud what it hears is and finds its threshold from it', a
   })
 })
 
+test('a threshold goes on finding itself until somebody takes hold of it', async (assert) => {
+  const keeper = '.kit-eq-keeps'
+  // The one number that is seen.
+  const says = (tab) => tab.evaluate(`[...document.querySelectorAll(
+    '.kit-setting[data-finds] .kit-value')]
+    .filter((el) => el.checkVisibility()).map((el) => el.textContent).join()`)
+  const plays = (tab, found) => hearIt(tab, noted(-48, -48, {
+    level: { set: 'eq', band: 2, db: -20, ...(found ? { found } : {}) }
+  }))
+  const filled = (tab) => tab.evaluate(`(() => {
+    const line = document.querySelector('.kit-setting[data-finds] .kit-line')
+    const wide = (el) => el.getBoundingClientRect().width
+    return Math.round(100 * wide(line.firstChild) / wide(line)) / 100
+  })()`)
+  const plain = async (tab) =>
+    Math.round(((await eqValue(tab, 'eq2_threshold')) * 92 - 80) * 10) / 10
+  await onEq([
+    ['set', 'eq2_follows', 1],
+    ['click', '.kit-eq-round[aria-label="The band after"]'],
+    ['click', { sel: '.kit-eq-row .kit-option', text: 'Level' }]
+  ], async (tab) => {
+    const was = await plain(tab)
+    assert.is(await pressed(tab, keeper), 'false')
+    await click(tab, keeper)
+    assert.is(await eqValue(tab, 'eq2_finds'), 1)
+    assert.is(await says(tab), 'Listening')
+    assert.is(await filled(tab), 0)
+    await plays(tab, -34)
+    assert.is(await says(tab), '-34.0 dB')
+    assert.is(await filled(tab), 0.5)
+    assert.is(await plain(tab), was, 'what it was set to is kept')
+    assert.deepEqual(await tab.evaluate(spills), [])
+    // Finding it once has no place beside that.
+    assert.false(await tab.evaluate(
+      'document.querySelector(".kit-eq-find").checkVisibility()'))
+
+    // Off again by its button, it is left where it had got to, and that is
+    // one step.
+    await click(tab, keeper)
+    assert.is(await eqValue(tab, 'eq2_finds'), 0)
+    assert.is(await plain(tab), -34)
+    assert.is(await says(tab), '-34.0 dB')
+    await click(tab, '.kit-undo')
+    assert.deepEqual([await eqValue(tab, 'eq2_finds'), await plain(tab)],
+      [1, was])
+
+    // Moved by a key, it is moved from there and is by hand.
+    await plays(tab, -30)
+    await tab.evaluate(
+      'document.querySelector(".kit-setting[data-finds] .kit-scrub").focus()')
+    for (const type of ['keyDown', 'keyUp']) {
+      await tab.send('Input.dispatchKeyEvent',
+        { type, key: 'ArrowUp', code: 'ArrowUp' })
+    }
+    await settle(tab)
+    assert.is(await eqValue(tab, 'eq2_finds'), 0)
+    const now = await plain(tab)
+    assert.true(now > -30 && now < -27, `${now}`)
+  })
+})
+
 test('the sidechain is drawn while a band that listens to it is chosen', async (assert) => {
   const said = '.kit-eq-said'
   const heard = noted(-120, -120,

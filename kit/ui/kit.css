@@ -666,6 +666,13 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   background: var(--soft);
 }
 .kit-line i.kit-line-heard[hidden] { display: none; }
+/* Where a threshold that finds itself is, which is then what counts, and
+   not the number it is set to. */
+.kit-setting[data-finds='true'] .kit-value:not(.kit-eq-found),
+.kit-setting:not([data-finds='true']) .kit-eq-found { display: none; }
+.kit-setting[data-finds='true'] .kit-line-fill {
+  width: calc(var(--found, 0) * 100%);
+}
 .kit-eq-finds { margin-left: 6px; font-variant-numeric: tabular-nums; }
 
 .kit-range {

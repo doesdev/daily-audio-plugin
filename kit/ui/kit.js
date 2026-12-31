@@ -4155,6 +4155,9 @@ export const ICONS = {
   // Levels under a line, and one over it: a threshold found.
   find: 'M3.5 9h13M6.5 16v-4M10 16V4M13.5 16v-3',
   narrows: 'M3.5 15.5c5.500 0 4.500-11.500 6.500-11.500s1 11.500 6.500 11.500',
+  // Levels, and a line that goes where they do.
+  keeps: 'M3.5 11.5c2 0 2-2.500 3.500-2.500s1.500-4.500 3.500-4.500 1.500 3.500 6 3.500' +
+    'M6.5 16v-2M10 16V9M13.500 16v-3.500',
   match: 'M5 8h10M5 12h10',
   learn: 'M10 4.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M10 10l2.6-2.6',
   chosen: 'M5 10.5l3.2 3.2L15 7',
@@ -13264,7 +13267,7 @@ const eqRead = (ui, set, n) => {
 const LEVELS = [
   'threshold', 'range', 'reach', 'attack', 'release', 'below', 'relative',
   'keyed', 'linear', 'stands', 'spread', 'lean',
-  'stands_key'
+  'stands_key', 'finds'
 ]
 const awaySays = (count) => (count > 1
   ? `Take these ${count} bands away`
@@ -13476,6 +13479,7 @@ export const equaliser = (ui, opts = {}) => {
     ...(at(n, 'narrows') ? { narrows: 0 } : {}),
     ...(at(n, 'curve') ? { curve: 0 } : {}),
     ...(at(n, 'gentle') ? { gentle: 0 } : {}),
+    ...(at(n, 'finds') ? { finds: 0 } : {}),
     ...fields
   })
   const add = (hz = 1000, db = 0) => {
@@ -14958,9 +14962,68 @@ export const equaliser = (ui, opts = {}) => {
     'loudest of it moves the band all the way and what is usual does not ' +
     'move it. For a band that moves under it, the quietest. Press again to ' +
     'have it sooner.')
-  if (!opts.sound) level[0]?.querySelector('.kit-title').append(finder, findSaid)
+  // Or the threshold goes on finding itself, for as long as nobody takes
+  // hold of it: it stays where it had got to then.
+  const keepsOn = () => picked >= 0 && at(picked, 'finds')?.plain === 1
+  const keeper = !opts.sound && at(0, 'finds')
+    ? helped(h('button.kit-bands-open.kit-eq-keeps', {
+      type: 'button',
+      'aria-label': 'Keep finding it',
+      onclick: () => {
+        find(null)
+        const on = !keepsOn()
+        putAll([[picked, {
+          finds: Number(on), ...(on ? {} : { threshold: foundAt() })
+        }]])
+      }
+    }, icon('keeps')), 'Keep finding it', 'The threshold goes where this ' +
+      'band\'s sound does, for as long as it plays: the loudest of it moves ' +
+      'the band all the way, and what is usual does not move it. A take ' +
+      'turned down is treated as it was. Move Threshold by hand and it is ' +
+      'yours again, from where it had got to.')
+    : null
+  let foundNow = null
+  // Where it has got to stands in the place of the number it is set to,
+  // which counts for nothing meanwhile.
+  const foundSaid = h('output.kit-value.kit-eq-found', {
+    'aria-label': 'Found'
+  })
+  if (keeper) level[0].querySelector('.kit-value').before(foundSaid)
+  const foundAt = () => foundNow ?? at(picked, 'threshold').plain
+  const taken = ({ target }) => {
+    if (!keepsOn() || keeper.contains(target)) return
+    putAll([[picked, { finds: 0, threshold: foundAt() }]])
+  }
+  if (keeper) {
+    ;['pointerdown', 'wheel', 'keydown'].forEach((type) =>
+      level[0].addEventListener(type, (event) => {
+        if (type !== 'keydown' || !['Tab', 'Shift'].includes(event.key)) {
+          taken(event)
+        }
+      }, { capture: true, passive: true }))
+  }
+  const showFound = () => {
+    if (!keeper) return
+    const on = keepsOn()
+    keeper.setAttribute('aria-pressed', String(on))
+    finder.hidden = on
+    level[0].dataset.finds = String(on)
+    const says = foundNow === null ? 'Listening' : `${foundNow.toFixed(1)} dB`
+    if (!on || foundSaid.textContent === says) return
+    const [number, unit] = foundNow === null ? ['', says] : says.split(' ')
+    foundSaid.replaceChildren(h('span.kit-number', {}, number),
+      h('span.kit-unit', {}, number ? ` ${unit}` : unit))
+    level[0].style.setProperty('--found', foundNow === null
+      ? 0
+      : clamp(normOf(chosen('threshold').row, foundNow)))
+  }
+  if (!opts.sound) {
+    level[0]?.querySelector('.kit-title')
+      .append(...[finder, keeper, findSaid].filter(Boolean))
+  }
   const find = (levels) => {
     finding = levels
+    if (keeper) keeper.hidden = Boolean(levels)
     finder.setAttribute('aria-pressed', String(Boolean(levels)))
     const says = levels
       ? `${Math.ceil((FIND_TICKS - levels.length) / 30)} s`
@@ -14992,7 +15055,10 @@ export const equaliser = (ui, opts = {}) => {
     if (opts.sound || !canMove) return
     const band = levelled()
     if (band === asked && !again) return
-    if (band !== asked) find(null)
+    if (band !== asked) {
+      find(null)
+      foundNow = null
+    }
     asked = band
     waited = 0
     post({ type: 'level', set, band })
@@ -15005,6 +15071,8 @@ export const equaliser = (ui, opts = {}) => {
       if (waited > 30 || !levelled()) tellLevel(true)
       return
     }
+    foundNow = told.found ?? null
+    showFound()
     heardMark.hidden = told.db === null
     if (told.db !== null) {
       heardMark.style.setProperty('--heard',
@@ -15216,6 +15284,7 @@ export const equaliser = (ui, opts = {}) => {
     if (keyFrom) keyFrom.dataset.away = String(!band?.keyed)
     follow.hidden = !canFollow
     tellLevel()
+    showFound()
   }
   watchers.add(show)
   // A band switched on or off, reshaped or set to follow from anywhere
@@ -15223,7 +15292,7 @@ export const equaliser = (ui, opts = {}) => {
   const WATCHED = [
     'on', 'shape', 'hz', 'place', 'follows', 'bypass', 'wall', 'straight',
     'flat', 'narrows', 'slope', 'steep', 'stands', 'keyed', 'stands_key',
-    'curve', 'gentle'
+    'curve', 'gentle', 'finds'
   ]
   store.on((state, prev) => {
     if (state.values === prev.values) return

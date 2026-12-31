@@ -529,7 +529,7 @@ pub fn signal(
     around: &[(&str, Vec<Vec<i32>>)],
     parted: &[(&str, Vec<Vec<i32>>)],
     halves: &[[Vec<i32>; 2]],
-    level: Option<(&str, usize, Option<f32>)>,
+    level: Option<(&str, usize, [Option<f32>; 2])>,
     beside: Option<serde_json::Value>,
 ) -> String {
     let whole = |samples: &[f32]| -> Vec<i32> {
@@ -582,9 +582,12 @@ pub fn signal(
     if !halves.is_empty() {
         told["halves"] = json!(halves);
     }
-    if let Some((set, band, db)) = level {
-        let db = db.map(|db| (db as f64 * 10.0).round() / 10.0);
+    if let Some((set, band, both)) = level {
+        let [db, found] = both.map(|db| db.map(|db| (db as f64 * 10.0).round() / 10.0));
         told["level"] = json!({ "set": set, "band": band + 1, "db": db });
+        if found.is_some() {
+            told["level"]["found"] = json!(found);
+        }
     }
     if let Some(beside) = beside {
         told["beside"] = beside;

@@ -520,6 +520,11 @@ impl Linear {
         })
     }
 
+    // What moves band `index`, if it is done here.
+    pub(super) fn swing_of(&self, index: usize) -> Option<&Swing> {
+        self.slot_of(index).map(|slot| &self.slots[slot].swing)
+    }
+
     // How loud what band `index` listens to is, if it is done here.
     pub(super) fn heard_db(&self, index: usize) -> Option<Option<f32>> {
         self.slot_of(index)

@@ -26,12 +26,14 @@ use std::f64::consts::PI;
 
 mod analog;
 mod between;
+mod finds;
 mod linear;
 mod make_up;
 mod old;
 mod stands;
 use analog::AsAnalog;
 use between::Rungs;
+use finds::Finds;
 use linear::Linear;
 pub use make_up::EqMakeUp;
 pub use old::EqCurve;
@@ -303,6 +305,11 @@ pub struct EqDynamic {
     /// it is set at the band's own pitch, and 3 dB an octave less over it
     /// and more under it, as most music falls.
     pub lean: bool,
+    /// The threshold goes on finding itself from what the band hears, so
+    /// that the loudest of it moves the band all of its range and what is
+    /// usual moves it not at all, and `threshold_db` is not heeded.
+    /// `Eq::threshold_db` says where it is.
+    pub finds: bool,
 }
 
 impl Default for EqDynamic {
@@ -322,6 +329,7 @@ impl Default for EqDynamic {
             stands: false,
             spread: 0.0,
             lean: false,
+            finds: false,
         }
     }
 }
@@ -400,6 +408,7 @@ impl EqBand {
                 stands: false,
                 spread: 0.0,
                 lean: false,
+                finds: false,
             }),
             beside: None,
         }
@@ -2157,6 +2166,8 @@ struct Swing {
     tilts: bool,
     // The whole sound's level when that was last heard, in dB.
     whole: f64,
+    // What it has heard, for one that finds its own threshold.
+    finds: Option<Finds>,
 }
 
 // Where along its range the second of a linear band's two long filters
@@ -2189,6 +2200,7 @@ impl Swing {
                 stands: false,
                 spread: 0.0,
                 lean: false,
+                finds: false,
             },
             now: [THROUGH; STEPS],
             mid: [THROUGH; STEPS],
@@ -2206,6 +2218,7 @@ impl Swing {
             roots: [1.0; 2],
             tilts: false,
             whole: 0.0,
+            finds: None,
         }
     }
 
@@ -2254,7 +2267,15 @@ impl Swing {
         // Twice the power, so that a steady tone reads its peak: a
         // tone that just reaches full scale is 0 dB.
         let level = self.level();
-        let over = (level - self.set.threshold_db as f64) / (self.set.reach_db as f64).max(0.1);
+        let reach = (self.set.reach_db as f64).max(0.1);
+        let threshold = match &mut self.finds {
+            Some(finds) if self.set.finds => {
+                let heard = (2.0 * self.power > HEARD_LEAST).then_some(level);
+                finds.next(heard, reach, self.set.below)
+            }
+            _ => self.set.threshold_db as f64,
+        };
+        let over = (level - threshold) / reach;
         let x = match self.set.below {
             true => -over,
             false => over,
@@ -2274,6 +2295,9 @@ impl Swing {
     fn forget(&mut self) {
         (self.depth, self.power) = (0.0, 0.0);
         self.held = [[[0.0; 2]; 2]; 2];
+        if let Some(finds) = &mut self.finds {
+            finds.forget();
+        }
     }
 
     // Set to listen as `band` asks.
@@ -2283,6 +2307,12 @@ impl Swing {
         };
         let held = band.held(rate);
         let hz = (set.listen_hz.unwrap_or(held.hz) as f64).clamp(10.0, 0.45 * rate);
+        // What it heard is worth nothing where it now hears another sound,
+        // or takes the same one against something else.
+        let other = |was: &EqDynamic| (was.keyed, was.relative) != (set.keyed, set.relative);
+        if set.finds && (!self.set.finds || other(&self.set)) {
+            self.finds.get_or_insert_with(|| Finds::new(rate)).forget();
+        }
         self.set = set;
         self.kind = match (set.listen_hz, held.shape) {
             (None, Shape::LowShelf) => 1,
@@ -3265,6 +3295,17 @@ impl Eq {
         lane.swing.on.then(|| lane.swing.heard())?
     }
 
+    /// Where the threshold of band `index` has got to, for one that finds
+    /// its own (`EqDynamic::finds`), in dB as a threshold is. `None` for
+    /// any other, and for one that has not heard half a second yet.
+    pub fn threshold_db(&self, index: usize) -> Option<f32> {
+        let linear = self.linear.as_ref().and_then(|l| l.swing_of(index));
+        let lane = || self.lanes.get(index).map(|lane| &lane.swing);
+        let swing = linear.or_else(|| lane().filter(|swing| swing.on))?;
+        let finds = swing.finds.as_ref().filter(|_| swing.set.finds)?;
+        finds.at().map(|db| db as f32)
+    }
+
     /// What the whole equaliser does at `hz` to one part of the
     /// sound, in dB and in radians, once every move is done and
     /// with every dynamic band where it was set (in linear phase,
@@ -3672,6 +3713,7 @@ mod tests {
                 stands: false,
                 spread: 0.0,
                 lean: false,
+                finds: false,
             })
         );
         // Off, it is a band that is not there, whatever else it says.
@@ -5321,6 +5363,53 @@ mod tests {
         check(&mut eq, 250.0);
     }
 
+    // `DAP_MEASURE=1 cargo test --release -p kit-dsp what_finding -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn what_finding_a_threshold_costs() {
+        if std::env::var("DAP_MEASURE").is_err() {
+            return;
+        }
+        for rate in [48_000.0f32, 96_000.0] {
+            let sound: Vec<f32> = (0..rate as usize)
+                .map(|i| (i as f32 * 0.03).sin() * (i as f32 / 900.0).sin())
+                .collect();
+            for finds in [false, true] {
+                let mut eq = Eq::new(rate);
+                for n in 0..24 {
+                    let hz = 40.0 * 1.3f32.powi(n as i32);
+                    let dynamic = EqDynamic {
+                        finds,
+                        range_db: -6.0,
+                        threshold_db: -30.0,
+                        ..EqDynamic::default()
+                    };
+                    eq.set(
+                        n,
+                        &EqBand {
+                            dynamic: Some(dynamic),
+                            ..band(Shape::Bell, hz, 0.0, 1.5, 12)
+                        },
+                    );
+                }
+                let (mut mean, mut worst) = (f64::MAX, f64::MAX);
+                for _ in 0..7 {
+                    let (mut most, start) = (0.0f64, std::time::Instant::now());
+                    for block in sound.chunks_exact(16) {
+                        let one = std::time::Instant::now();
+                        for x in block {
+                            std::hint::black_box(eq.next(*x, *x));
+                        }
+                        most = most.max(one.elapsed().as_secs_f64());
+                    }
+                    mean = mean.min(100.0 * start.elapsed().as_secs_f64());
+                    worst = worst.min(100.0 * most * rate as f64 / 16.0);
+                }
+                println!("{rate} Hz, finds {finds}: {mean:.2}% (worst {worst:.1}%)");
+            }
+        }
+    }
+
     // `DAP_MEASURE=1 cargo test --release -p kit-dsp what_a_mixed -- --ignored --nocapture`
     #[test]
     #[ignore = "a measurement, not a check"]
@@ -6262,6 +6351,112 @@ mod tests {
         assert!(loud < -3.0 && loud > -9.0, "{loud}");
         assert!((loud - quiet).abs() < 0.2, "loud {loud}, quiet {quiet}");
         assert!(moved(false, 0.0) < -3.0 && moved(false, -30.0) > -0.2);
+    }
+
+    // A tone that is 20 dB louder a tenth of the time, `secs` of it, and
+    // how far the first band's gain moved at the most and as is usual over
+    // the last four seconds.
+    fn hits(eq: &mut Eq, rate: f64, db: f64, secs: usize) -> (f64, f64) {
+        let size = 10f64.powf(db / 20.0);
+        let all = secs * rate as usize;
+        let mut by = Vec::new();
+        for i in 0..all {
+            let t = i as f64 / rate;
+            let loud = if t % 1.0 < 0.1 { 1.0 } else { 0.1 };
+            let x = (size * loud * (TAU * 1000.0 * t).sin()) as f32;
+            eq.next(x, x);
+            if i > all - 4 * rate as usize && i % 480 == 0 {
+                by.push(eq.moved_db(0) as f64);
+            }
+        }
+        by.sort_by(f64::total_cmp);
+        (by[0], by[by.len() / 2])
+    }
+
+    #[test]
+    fn a_threshold_that_finds_itself_follows_a_take_turned_down_and_one_that_is_set_does_not() {
+        for (long, rate) in [(false, 48_000.0), (false, 96_000.0), (true, 48_000.0)] {
+            let make = |finds: bool| {
+                let mut eq = match long {
+                    true => Eq::linear_dynamic(rate as f32, 40, 1),
+                    false => Eq::new(rate as f32),
+                };
+                let set = EqDynamic {
+                    threshold_db: -26.0,
+                    range_db: -6.0,
+                    reach_db: 10.0,
+                    attack_ms: 2.0,
+                    finds,
+                    ..EqDynamic::default()
+                };
+                eq.set(0, &follower(1000.0, 2.0, set));
+                eq.settle();
+                eq
+            };
+            let mut found = make(true);
+            assert_eq!(found.threshold_db(0), None, "before there is any sound");
+            let (most, usual) = hits(&mut found, rate, -10.0, 8);
+            assert!(
+                most < -5.0 && usual > -0.3,
+                "{long} {rate}: {most}, {usual}"
+            );
+            let at = found.threshold_db(0).unwrap();
+            assert!((-31.0..=-18.0).contains(&at), "{long} {rate}: {at}");
+            // Down 24 dB the hits are the loudest there is still.
+            let (most, usual) = hits(&mut found, rate, -34.0, 40);
+            assert!(
+                most < -5.0 && usual > -0.3,
+                "{long} {rate}: {most}, {usual}"
+            );
+            let lower = found.threshold_db(0).unwrap();
+            assert!(
+                (at - 24.0 - lower).abs() < 2.0,
+                "{long} {rate}: {at}, {lower}"
+            );
+
+            let mut set = make(false);
+            assert_eq!(set.threshold_db(0), None, "one that is set says nothing");
+            assert!(hits(&mut set, rate, -10.0, 8).0 < -5.0, "{long} {rate}");
+            assert!(hits(&mut set, rate, -34.0, 8).0 > -0.3, "{long} {rate}");
+        }
+    }
+
+    #[test]
+    fn a_threshold_found_is_kept_while_its_band_is_moved_and_not_for_another_sound() {
+        let set = EqDynamic {
+            finds: true,
+            ..EqDynamic::default()
+        };
+        let mut eq = Eq::new(48_000.0);
+        eq.set(0, &follower(1000.0, 2.0, set));
+        eq.settle();
+        hits(&mut eq, 48_000.0, -10.0, 5);
+        let at = eq.threshold_db(0).unwrap();
+        let moved = EqDynamic {
+            range_db: -3.0,
+            attack_ms: 40.0,
+            ..set
+        };
+        eq.set(0, &follower(1100.0, 1.0, moved));
+        assert_eq!(eq.threshold_db(0), Some(at));
+        for other in [
+            EqDynamic {
+                keyed: true,
+                ..moved
+            },
+            EqDynamic {
+                relative: true,
+                ..moved
+            },
+            EqDynamic {
+                finds: false,
+                ..moved
+            },
+        ] {
+            let mut eq = eq.clone();
+            eq.set(0, &follower(1100.0, 1.0, other));
+            assert_eq!(eq.threshold_db(0), None, "{other:?}");
+        }
     }
 
     #[test]

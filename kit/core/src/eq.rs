@@ -645,10 +645,11 @@ macro_rules! stands_names {
             (concat!($set, $n, "_narrows"), concat!($said, $n, " narrows with gain")),
             (concat!($set, $n, "_curve"), concat!($said, $n, " curve")),
             (concat!($set, $n, "_gentle"), concat!($said, $n, " gentler slope")),
+            (concat!($set, $n, "_finds"), concat!($said, $n, " finds its threshold")),
         ]),*]
     };
 }
-static STANDS: [[[(&str, &str); 8]; EQ_BANDS]; 3] = [
+static STANDS: [[[(&str, &str); 9]; EQ_BANDS]; 3] = [
     stands_names!(
         "eq",
         "Band ",
@@ -743,6 +744,31 @@ pub const fn eq_leans<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
     let mut i = 0;
     while i < N {
         out[i] = eq_lean(set, first_id + i as u32, i + 1);
+        i += 1;
+    }
+    out
+}
+
+/// Whether the threshold of band `n` (from 1) goes on finding itself as the
+/// sound goes by. What it says goes in `kit_dsp::EqDynamic::finds`, and
+/// where the threshold has got to (`kit_dsp::Eq::threshold_db`) in
+/// `Block::found_level`, for the page to show. Off to begin with.
+pub const fn eq_find(set: EqSet, id: u32, n: usize) -> Param {
+    let (key, title) = STANDS[of_a_plugin(set)][n - 1][8];
+    toggle(id, key, title, group(set), false)
+        .part(band_of(set, n))
+        .short("Keeps finding")
+        .about("The threshold follows what this band hears: the loudest of it moves the band all the way, and what is usual does not move it. For a band that moves under it, the quietest")
+}
+
+/// One such setting for each of the first `N` bands, ids counting up from
+/// `first_id`.
+pub const fn eq_finds<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N <= EQ_BANDS);
+    let mut out = [eq_find(set, first_id, 1); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_find(set, first_id + i as u32, i + 1);
         i += 1;
     }
     out
@@ -1023,7 +1049,7 @@ mod tests {
 
     #[test]
     fn every_setting_of_a_band_is_with_its_band_in_a_hosts_list() {
-        let later: [Vec<Param>; 8] = [
+        let later: [Vec<Param>; 9] = [
             eq_linears::<8>(EqSet::Before, 500).to_vec(),
             eq_mores::<{ 8 * EQ_MORE }>(EqSet::Before, 520).to_vec(),
             eq_stands::<8>(EqSet::Before, 560).to_vec(),
@@ -1032,6 +1058,7 @@ mod tests {
             eq_stand_keys::<8>(EqSet::Before, 590).to_vec(),
             eq_flats::<8>(EqSet::Before, 600).to_vec(),
             eq_narrows::<8>(EqSet::Before, 610).to_vec(),
+            eq_finds::<8>(EqSet::Before, 620).to_vec(),
         ];
         let ours = eq_bands::<{ 8 * EQ_BAND_SETTINGS }>(EqSet::Before, 100);
         let ours = ours.into_iter().chain(later.into_iter().flatten());
@@ -1192,6 +1219,12 @@ mod tests {
         let four: [Param; 4] = eq_leans(EqSet::Main, 968);
         assert_eq!((four[3].key, four[3].id), ("eq4_lean", 971));
         assert_eq!(four[1].title, "Band 2 highs sooner");
+        assert!(four.iter().all(|p| p.default == 0.0));
+        // And whether the threshold goes on finding itself, which it does
+        // not.
+        let four: [Param; 4] = eq_finds(EqSet::Main, 1115);
+        assert_eq!((four[3].key, four[3].id), ("eq4_finds", 1118));
+        assert_eq!(four[1].title, "Band 2 finds its threshold");
         assert!(four.iter().all(|p| p.default == 0.0));
         // And whether it is the sidechain's that count, which they do not.
         let four: [Param; 4] = eq_stand_keys(EqSet::Main, 992);
