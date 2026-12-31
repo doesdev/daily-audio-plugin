@@ -2612,9 +2612,7 @@
       "id": "eq-auto-gain",
       "what": "Taking back what the bands add, so a curve is not liked for being louder",
       "covers": [
-        "onceDb",
-        "auto_gain_heard",
-        "eqHeardOf"
+        "onceDb"
       ],
       "leaders": [
         {
