@@ -71,17 +71,22 @@ The picture works from the keyboard too, once it is clicked or tabbed to:
 
 Ten seconds or more of each is better than one. How loud each is makes no difference, only its tone. Where one of them has nothing at a pitch, nothing is asked for there, and never more than 18 dB anywhere. Without Mid and side it sets both sides alike. Match tone is not **Match**, which holds the level. **Leave**, or Escape, goes back with nothing placed.
 
+### The handle beside the picture
+
+The handle at the right edge of the picture turns the gain of every band up or down at once. At 50% each does half of what it is set to, at 0 nothing, at 200% twice as much, and under 0 the opposite, which is a quick way to hear what you have done. How far a band moves with the level is scaled as well. The numbers stay what you set, the picture shows what comes of them, and the foot says what the chosen band comes to. Cuts and notches have no gain and stay as they are.
+
+It snaps to quarters. Hold Shift to go between them, or press the magnet at its foot to have it always move freely; that choice is kept. Double-click the line for 100%, or the number over it to type one. Your host calls it **Gain scale**.
+
+![The handle held at 50%, with every band at half its gain](images/scaled.png)
+
 ### The column beside the picture
 
 A band can work on the middle of the sound or on its sides, so the column shows the sound as those two halves. **Both**, **Mid** and **Side** choose what is heard. **Alike** says how alike the left and the right are, and **Leans** which of the two is louder and by how much. Each half has a bar, as long as that half is loud going out, with a tick where it came in. Under them are the levels in and out, and two small numbers to drag: Output and Balance.
 
-The knob above the column opens three things that are done to all of it. It is lit while any of them does something.
+The knob above the column opens two things that are done to all that goes out. It is lit while either of them does something.
 
-- **Gain scale** turns the gain of every band up or down at once. At 50% each does half of what it is set to, at 0 nothing, at 200% twice as much, and under 0 the opposite, which is a quick way to hear what you have done. How far a band moves with the level is scaled as well. The numbers stay what you set, the picture shows what comes of them, and the foot says what the chosen band comes to. Cuts and notches have no gain and stay as they are.
 - **Pan** leans what goes out to the left or the right by turning the other side down.
 - **Invert** turns what goes out upside down. You hear nothing of it alone; against another microphone on the same thing it can be the difference between thin and full.
-
-![Every band at half its gain](images/scaled.png)
 
 The arrow above the column puts it away, and the picture takes its width; the levels in and out stay as two thin bars. Press it again to bring the column back.
 
