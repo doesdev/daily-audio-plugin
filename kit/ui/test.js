@@ -22,7 +22,7 @@ import {
   followedDb,
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest, eqPaired,
   EQ_BROAD, EQ_CONSOLE, EQ_FEEDBACK, EQ_PASSIVE, EQ_SLIDING, EQ_STEADY, EQ_STRAIGHT, EQ_WALL, bandsIn, eqCanFollow, eqLean, eqMakeUp, eqWallSays, eqNew, eqOrder,
-  besideAsked, eqLengthMs, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
+  besideAsked, eqLateMs, eqLengthMs, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
   eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
   eqParts, EQ_PLACES,
@@ -2656,6 +2656,16 @@ test('the phase pill says how the equaliser runs and what it costs', (assert) =>
   assert.is(eqPhaseSays(2, 1500), 'Linear, 1.5 s')
   assert.is(eqPhaseSays(2, 1500, true), 'Linear, 1.6 s')
   assert.deepEqual(['85 ms', '1.5 s', '0'].map(eqLengthMs), [85, 1500, 0])
+  // A render's length is heard only where a render is what is played, and
+  // never makes it shorter.
+  const lates = [
+    [['170 ms', '1.5 s', false], 170],
+    [['170 ms', '1.5 s', true], 1500],
+    [['680 ms', '340 ms', true], 680],
+    [['170 ms', 'As set', true], 170],
+    [['170 ms', undefined, true], 170]
+  ]
+  lates.forEach(([given, want]) => assert.is(eqLateMs(...given), want))
   // Where only the bands from a pitch up are linear.
   assert.is(eqPhaseSays(2, 85, false, 1, 500), 'Mixed, 85 ms')
   assert.is(eqPhaseSays(0, 85, false, 1, 500), 'As filters')

@@ -343,6 +343,22 @@ A filter that is the same both ways cannot tell pitches apart that are closer th
 
 Put at 30 Hz that bell is within 0.39 dB at 680 ms and 0.09 at 1.5 s, and at 20 Hz within 0.76 and 0.20. Pro-Q 4's lengths run from 70 ms to 1.5 s at 44.1 kHz. The longest here is a setting of its own (`kit::eq_longest`), since the list of the others had shipped and where each stands along it is what a project has saved; on the page the six are one row.
 
+**Longer in a file.** 1.5 s is right for the lowest bands and too late to work with. So a render at Best can be longer than what is played (`kit::eq_render_length`), never shorter. How much that is worth is a matter of the lowest band. A low cut at 46 Hz, 48 dB an octave with a Q of 2, held to the same cut as a filter down to 24 dB under:
+
+| Late | Worst error | At 40 Hz, where it should be -6.4 dB |
+|---|---|---|
+| 40 ms | 17.3 dB | -0.8 |
+| 85 ms | 6.9 | -2.5 |
+| 170 ms | 2.0 | -4.5 |
+| 340 ms | 0.55 | -5.9 |
+| 680 ms | 0.16 | -6.3 |
+| 1.5 s | 0.03 | -6.4 |
+| Mixed, at 40 ms | 0.11 | -6.4 |
+
+A short length lets more through under a steep cut and rounds off its ring, so the same settings are heavier in the bass at 85 ms than at 1.5 s. The file then differs from what was mixed by, by that much and no more, which is why it is asked for and not done unasked. Playing As rendered plays it.
+
+It rests on the host asking how late the plugin is when a render starts. Cubase 16 does, seen with plugins 39 samples late playing and 65 rendering (`docs/quality.md`). The built VST3, told by a host of ours that it renders, says 72,000 samples and is that late to the sample. An export from Cubase with this in it has not been tried yet.
+
 A band that only turns phase has no level to give, and runs as a filter after the long ones.
 
 **Only some of the bands need be linear.** What linear phase does wrong is worst low down: a filter the same forwards and backwards starts before its sound, by as long as it rings, and a low band rings for long. What it does right matters most high up. So `Eq::mixed(rate, ms, from_hz, slots)` has only the bands from a pitch up linear. One an octave under it or more turns each pitch as far round as the circuit it is drawn from (the same sums as the analog phase above), and one between has some of its circuit's turn, eased over the octave. It is by band and not by pitch, so a band is one thing or the other to its ends. A straight tilt is at no one pitch and stays linear.
@@ -519,7 +535,7 @@ Making a bell's sections takes about 110 ns, and a 96 dB cut's about 400 ns, so 
 
 ## Measured beside Kirchhoff-EQ
 
-On 31 December 2026 the two were run in one host of ours (`kit_hold`, no sound device), Kirchhoff-EQ 1.7.4 and Kit EQ 0.21.0, with the same sounds and the same numbers set. Both mean the same by a width: at 192 kHz each is within 0.02 dB of the same law for a bell. No other leader was on the machine: nothing here is of Pro-Q 4, ZL Equalizer 2 or TDR Nova. Nobody listened.
+On 31 December 2026 the two were run in one host of ours (`kit_hold`, no sound device), Kirchhoff-EQ 1.7.4 and Kit EQ 0.21.0, with the same sounds and the same numbers set. Both mean the same by a width: at 192 kHz each is within 0.02 dB of the same law for a bell. TDR Nova GE was put beside it the same day (below). Pro-Q 4 and ZL Equalizer 2 were not on the machine: nothing here is of them. Nobody listened.
 
 **How near analog, at 44.1 kHz, to 20 kHz.** Each held to its own analog curve, wherever that is less than 20 dB down. The worst of each kind, in dB. Kirchhoff-EQ opens with no delay and its twice the rate off.
 
@@ -549,6 +565,31 @@ Ours goes on to 1.5 s and theirs does not. Theirs costs less than half: 0.4 to 1
 **Mixed phase is theirs.** Its changeover can be set, which this page said was not known, and the higher it is the sooner the sound comes: from 31 samples to 1,023, 0.6 to 21 ms at 48 kHz. Ours is 40 ms at the least wherever it changes over.
 
 **What it costs**, with no editor up, at 48 kHz in blocks of 512: one, eight and twenty-four bells are 0.40, 0.56 and 0.90% of a core here and 0.22, 0.30 and 0.50 there. In blocks of 64: 0.82, 0.95, 1.31 and 0.74, 0.79, 1.04.
+
+### And beside TDR Nova GE
+
+Version 2.2.3, the same day and host. It has four bands, a cut at either end and one gain for the whole sound, each of which can follow the level, and no linear phase, so there is less to hold it to. Each is held to its own curve at 192 kHz, for the two may not mean the same by a width. The worst, in dB, at 44.1 kHz, to 18 kHz and 20 dB down:
+
+| | Ours, no delay | Theirs, as it opens, 210 samples late | Theirs, Eco, 187 late |
+|---|---|---|---|
+| Bells to 10 kHz | 0.03 | 0.02 | 0.38 |
+| Bells at 12 to 16 kHz | 0.10 | 0.03 | 0.65 |
+| High shelves | 0.12 | 0.02 | 0.44 |
+| High cuts, 24 dB an octave | 0.13 | 0.08 | 0.80 |
+
+So theirs is nearer, and is never less than 187 samples late, 4 ms, where ours is there at once; ours is as near as theirs with an analog phase, 64 late.
+
+**Bands that follow the level.** A tone held 6 dB down with an attack of 10 ms and a release of 100 has harmonics, in dB, at:
+
+| | 40 Hz | 60 | 80 | 120 | 200 | 400 |
+|---|---|---|---|---|---|---|
+| Ours | -53 | -56 | -59 | -63 | -68 | -74 |
+| Nova GE | -38 | -43 | -47 | -53 | -59 | -67 |
+| Kirchhoff-EQ | -44 | -51 | -60 | -102 | -131 | -154 |
+
+At 30 and 200 ms ours is again 7 to 15 dB under Nova GE's. Its attack and release are not said to mean what ours do, and at 200 and 400 Hz it was 7 to 8 dB down and not 6. The shape of a bell at 10 kHz while it is moved is better there: within 0.04 dB of a bell, where ours as filters is within 0.22.
+
+Four bells cost 0.5% of a core here and 0.9 there in blocks of 512, and 0.9 and 1.0 in blocks of 64.
 
 ### Other makers' models of the same old units
 

@@ -380,6 +380,11 @@ export const EQ_PARAMS = [
     'it is no later; as filters, at 44.1 and 48 kHz, the bands run at ' +
     'twice the rate, where their curves are truer at the top, 53 ' +
     'samples late'), default: 0 },
+  { ...list(1459, 'eq_render_length', 'Linear length when rendering',
+    ['As set', '170 ms', '340 ms', '680 ms', '1.5 s'],
+    'How late it is in a render at Best, where Length is shorter. The ' +
+    'bass of the file can differ from what you hear'),
+  short: 'Length of a render' },
   { ...list(405, 'eq_resolution', 'Stands out resolution',
     ['Quick', 'Even', 'Fine'],
     'How finely bands that turn what stands out take the sound apart. ' +

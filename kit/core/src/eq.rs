@@ -270,6 +270,10 @@ const LENGTHS: [&str; 5] = ["40 ms", "85 ms", "170 ms", "340 ms", "680 ms"];
 /// list of lengths had shipped, and where each stands along it is what a
 /// project has saved.
 pub const EQ_LONGEST_MS: u32 = 1500;
+/// The lengths a render can ask for in place of a shorter one, by what
+/// `eq_render_length` is set to, after the first, which asks for none.
+pub const EQ_RENDER_LENGTHS_MS: [u32; 4] = [170, 340, 680, EQ_LONGEST_MS];
+const RENDER_LENGTHS: [&str; 5] = ["As set", "170 ms", "340 ms", "680 ms", "1.5 s"];
 /// From which pitch up a band is linear in linear phase, by what
 /// `eq_linear_from` is set to, after the first, which is every band.
 pub const EQ_FROM_HZ: [f32; 4] = [250.0, 500.0, 1000.0, 2000.0];
@@ -970,6 +974,16 @@ pub const fn eq_render(id: u32) -> Param {
         .about("What a render to a file gets. Best: in linear phase every band that follows the level is linear too, where the parts allow, and it is no later; as filters, at 44.1 and 48 kHz, the bands run at twice the rate, where their curves are truer at the top, 53 samples late")
 }
 
+/// How long linear phase is in a render at Best, where that is longer than
+/// it is set to: nobody waits for a file, so a short one can be worked with
+/// and the longest be what is kept. For `eq_render_ms`. A plugin that has it
+/// is later in a render, which a host asks about when it starts one.
+pub const fn eq_render_length(id: u32) -> Param {
+    list(id, "eq_render_length", "Linear length when rendering", "Equaliser", &RENDER_LENGTHS, 0)
+        .short("Length of a render")
+        .about("How late it is in a render at Best, where Length is shorter. The bass of the file can differ from what you hear")
+}
+
 /// How many dB a band has moved when its meter is at either end.
 pub const EQ_MOVED_DB: f32 = 30.0;
 
@@ -1078,6 +1092,18 @@ pub const fn eq_ms(phase: usize, length: usize, longest: bool) -> u32 {
         _ if longest => EQ_LONGEST_MS,
         ms => ms,
     }
+}
+
+/// What `eq_ms` gave as a render at Best has it, by `eq_render_length`: the
+/// longer of the two, so a render is never less right than what was heard.
+/// As filters there is no length to change.
+pub const fn eq_render_ms(ms: u32, setting: usize) -> u32 {
+    if ms == 0 || setting == 0 {
+        return ms;
+    }
+    let last = EQ_RENDER_LENGTHS_MS.len();
+    let asked = EQ_RENDER_LENGTHS_MS[if setting < last { setting } else { last } - 1];
+    if asked > ms { asked } else { ms }
 }
 
 #[cfg(test)]
@@ -1205,6 +1231,29 @@ mod tests {
         // It took an id the band had kept free: none moved for it.
         assert_eq!(bypass.id, on.id + 16);
         assert!(bypass.id < on.id + EQ_BAND_IDS);
+    }
+
+    #[test]
+    fn a_render_takes_the_longer_of_its_length_and_the_one_set() {
+        let length = eq_render_length(3);
+        assert_eq!((length.key, length.default), ("eq_render_length", 0.0));
+        assert_eq!(length.display(0.0), "As set");
+        assert_eq!(length.display(1.0), "1.5 s");
+        // What is set, the choice, and what a render has.
+        for (ms, setting, want) in [
+            (85, 0, 85),
+            (85, 1, 170),
+            (85, 4, 1500),
+            (680, 1, 680),
+            (680, 3, 680),
+            (1500, 2, 1500),
+            (0, 4, 0),
+        ] {
+            assert_eq!(eq_render_ms(ms, setting), want, "{ms} at {setting}");
+        }
+        for (n, ms) in EQ_RENDER_LENGTHS_MS.iter().enumerate() {
+            assert_eq!(eq_render_ms(40, n + 1), *ms);
+        }
     }
 
     #[test]
