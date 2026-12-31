@@ -9,7 +9,7 @@ use kit::{
 use kit_dsp::{EQ_ANALOG_WAIT, Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
     AUTO_GAIN, BALANCE, BANDS, CURVE, FINDS, FLAT, GENTLE, KitEq, LEAN, LENGTH, LINEAR,
-    LINEAR_FROM, LISTEN, MATCH, MID, MID_IN, MORE, MOVED, NARROWS, PHASE, PLAYED, RENDER,
+    LINEAR_FROM, LISTEN, LONGEST, MATCH, MID, MID_IN, MORE, MOVED, NARROWS, PHASE, PLAYED, RENDER,
     RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY, STEEP,
 };
 use kit_test::signals;
@@ -515,6 +515,14 @@ fn in_linear_phase_it_is_late_by_its_length_and_says_so() {
         100 + late,
         "a click comes out as late as the host is told"
     );
+
+    // The longest there is has a switch of its own, which goes before it.
+    settings.push((LONGEST, 1.0));
+    let longest = with(&settings).latency() as usize;
+    assert_eq!(longest, Eq::linear(RATE, 1500).latency());
+    assert_eq!(longest, 72_000);
+    let filters = [band(0, &[(EQ_GAIN, 6.0)]), vec![(LONGEST, 1.0)]].concat();
+    assert_eq!(with(&filters).latency(), 0);
 
     // As filters there is no latency at all.
     assert_eq!(with(&band(0, &[(EQ_GAIN, 6.0)])).latency(), 0);

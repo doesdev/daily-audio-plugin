@@ -189,7 +189,7 @@ The pill on the header says how the equaliser runs. **Phase** is one of three:
 
 ![The phase panel](images/phase.png)
 
-**Linear length** is how late linear phase is: 40, 85, 170, 340 or 680 ms. Longer, and narrow bands are right further down. Your host is told the latency and keeps the track in time; expect a short gap in the sound when it changes.
+**Linear length** is how late linear phase is: 40, 85, 170, 340 or 680 ms, or 1.5 s. Longer, and narrow bands are right further down: 1.5 s is for a very narrow band under 60 Hz, when mixing or mastering, and is too late to play through. It is a setting of its own to your host, **Longest linear length**, which goes before the other. At 96 kHz with small buffers, choose 340 ms or less if several bands that follow the level are linear. Your host is told the latency and keeps the track in time; expect a short gap in the sound when it changes.
 
 **Linear from** is which bands linear phase is for. It starts at **All**. Linear phase has one fault, and it is a low one: a steep or narrow band in the bass begins to sound a moment before its note. Choose a pitch, 250 Hz to 2 kHz, and a band an octave or more under it turns in time as an analog equaliser's does, with nothing before the note, while every band from the pitch up stays linear. Between the two it is some of each. The pill then says Mixed. The latency is the same, and low bands are right even at a short length, so 40 ms does where 680 did. A band that follows the level is linear only from the pitch up.
 

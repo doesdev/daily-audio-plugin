@@ -4,6 +4,8 @@
 
 - Linear phase can be for the high bands alone: choose a pitch under **Linear from**, behind the phase pill. Bands an octave or more under it work as an analog equaliser's do, so a low cut or a boost in the bass no longer sounds a moment before its note, while the bands above stay linear. The pill says Mixed.
 - With it, low bands are exact at a short **Linear length**: a narrow boost at 60 Hz is right at 40 ms, where it needed 680.
+- **Linear length** goes to 1.5 s, for the lowest and narrowest bands: a boost at 30 Hz with a Q of 4 is within a tenth of a dB. The lengths that were there are as they were.
+- Linear phase takes less of a small buffer at its worst moments at the longest lengths.
 - A band's threshold can go on finding itself: press the second small button beside **Threshold**, in the band's **Level** view. The loudest of what the band hears moves it all the way and what is usual does not move it, and it stays so when the song gets quieter or the track is turned down. The number shows where it has got to. Move it by hand and it is yours again, from there.
 - The presets that follow the level use it, so they suit a sound of any loudness, **Tames a harsh top when it is loud** among them, which had a fixed threshold.
 - A band can go both ways and stay one band: press the plus beside **Moves when**, and it holds what is loud and lifts what is quiet, with one dot. **Over** and **Under** choose which way's numbers you see. Before, the plus gave you two bands that came apart when you dragged one. Two you made that way are one now.

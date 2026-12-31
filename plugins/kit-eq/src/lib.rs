@@ -7,8 +7,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{
     Asset, Block, EQ_AHEAD_MS, EQ_ANALOG, EQ_BAND_SETTINGS, EQ_BANDS, EQ_FOLLOWS, EQ_MORE,
-    EQ_MOVED_DB, EQ_ON, EQ_SHAPE, EQ_SLOPE, EqSet, Info, Param, Plugin, Role, eq_latency_ms,
-    eq_moves, joined, meter,
+    EQ_MOVED_DB, EQ_ON, EQ_SHAPE, EQ_SLOPE, EqSet, Info, Param, Plugin, Role, eq_moves, eq_ms,
+    joined, meter,
 };
 use kit_dsp::{
     Eq, EqBand, EqCurve, EqMakeUp, EqResolution, EqStands, Match, MidSide, Smooth, Twice, decode,
@@ -129,8 +129,11 @@ static WITH_GENTLE: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 8 * EQ_
 static WITH_FROM: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 8 * EQ_BANDS + 3] =
     joined(WITH_GENTLE, [kit::eq_linear_from(1114)]);
 // And whether each band's threshold goes on finding itself.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 9 * EQ_BANDS + 3] =
+static WITH_FINDS: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 9 * EQ_BANDS + 3] =
     joined(WITH_FROM, kit::eq_finds::<EQ_BANDS>(EqSet::Main, 1115));
+// And the longest of linear phase's lengths.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 9 * EQ_BANDS + 4] =
+    joined(WITH_FINDS, [kit::eq_longest(1139)]);
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -174,6 +177,8 @@ pub const LINEAR_FROM: usize = GENTLE + EQ_BANDS;
 /// Whether the first band's threshold goes on finding itself, and then the
 /// next's.
 pub const FINDS: usize = LINEAR_FROM + 1;
+/// Whether linear phase is as long as can be, whatever its length says.
+pub const LONGEST: usize = FINDS + EQ_BANDS;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -207,7 +212,7 @@ impl Run {
     // band that follows the level, whatever the band says of itself.
     fn read(at: impl Fn(usize) -> f32, every: bool) -> Self {
         let which = |i: usize| at(i).round().max(0.0) as usize;
-        let ms = eq_latency_ms(which(PHASE), which(LENGTH));
+        let ms = eq_ms(which(PHASE), which(LENGTH), at(LONGEST) > 0.5);
         let follows = |n: usize| {
             let first = BANDS + n * EQ_BAND_SETTINGS;
             // A bell, a shelf or a tilt: the shapes that can follow.
