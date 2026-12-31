@@ -1,5 +1,13 @@
 # Kit EQ: what changed
 
+## 0.25.0 (2026-12-31)
+
+- **Match tone** can match the left and the right each by itself, as it does the middle and the sides. Choose which where **Mid and side** was; all of it is heard at once, so you can choose after.
+- **Width**, beside that choice, matches how wide the other sound is as well as its tone, and **Lean** which way it leans. One undo takes it back with the bands.
+- **They hear ahead by** works however the EQ runs, where it was for linear bands alone. A band that follows the level has moved before a hit is heard, so none of it slips by. As filters or Analog the sound is 5, 10 or 20 ms later for it, only while a band follows, and the phase button says so. Linear is no later for it. If you had it set in a project that runs as filters, it takes effect now.
+- Playback started again no longer begins with a band still turned by what played before.
+- The sound behind the curve can lean: **Slope of the sound**, in Settings under Look, lifts each octave by 3, 4.5 or 6 dB, so a balanced mix stands near level. **Depth of the sound** is how far down it is drawn, 60 to 120 dB. Both start as it was.
+
 ## 0.24.0 (2026-12-31)
 
 - **Draw** a curve straight onto the picture and the bands that come to it are placed. Draw off the bottom at either end for a cut, as steep as you drew it.

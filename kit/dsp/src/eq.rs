@@ -2930,7 +2930,6 @@ impl Swing {
         let each = self.most.each;
         self.most = Most {
             each,
-            left: each,
             ..Most::new()
         };
         if let Some(finds) = &mut self.finds {
@@ -3506,6 +3505,18 @@ impl Lane {
     #[inline]
     fn listen(&mut self, heard: (f64, f64), whole: f64) {
         self.swing.listen(self.place, heard, whole);
+        self.turn();
+    }
+
+    // Or its gain moved as far as another's, which heard for it.
+    #[inline]
+    fn follow(&mut self, depth: f64) {
+        self.swing.depth = depth;
+        self.turn();
+    }
+
+    #[inline]
+    fn turn(&mut self) {
         self.swing.at(&mut self.sections[..self.live]);
         if self.swing.top.on {
             self.swing.top.aim(self.swing.depth);
@@ -3606,6 +3617,96 @@ pub struct Eq {
     // Or to what the band goes by, where it follows the level.
     ear: bool,
     changing: f64,
+    // Where bands that follow the level hear ahead as filters.
+    lead: Option<Box<Lead>>,
+    // Whether this is only the ears of another, and nothing it makes is
+    // heard.
+    only_ears: bool,
+    // What such ones go by for how loud the whole sound is, where what they
+    // are given has been through other bands already.
+    came: Option<(f64, f64)>,
+}
+
+// An equaliser's ears, where they are ahead of it: the same bands over the
+// sound as it comes in, which that one plays later, each turned as far as the
+// one here has turned by then. So a band hears what those before it have made
+// of the sound, as it does with nothing ahead, and turns just as it would.
+#[derive(Debug, Clone)]
+struct Lead {
+    ears: Eq,
+    // In linear phase: the bands done there, as filters, since the ones that
+    // are filters come after them and hear what they made.
+    linear: Option<Eq>,
+    // Whether any band hears anything.
+    hears: bool,
+    // What came in, the key after the sound: as long as it is ahead, or in
+    // linear phase as much longer as the sound is late than that.
+    waits: Vec<[f32; 4]>,
+    at: usize,
+}
+
+impl Lead {
+    // Puts in a sample of each and gives back what is to be played now.
+    #[inline]
+    fn next(&mut self, came: [f32; 4]) -> [f32; 4] {
+        let Some(kept) = self.waits.get_mut(self.at) else {
+            self.listen(came);
+            return came;
+        };
+        let now = std::mem::replace(kept, came);
+        self.at += 1;
+        if self.at == self.waits.len() {
+            self.at = 0;
+        }
+        self.listen(if self.linear.is_some() { now } else { came });
+        now
+    }
+
+    #[inline]
+    fn listen(&mut self, [l, r, a, b]: [f32; 4]) {
+        if !self.hears {
+            return;
+        }
+        let (x, y) = match &mut self.linear {
+            Some(linear) => {
+                self.ears.came = Some((l as f64, r as f64));
+                linear.next_keyed(l, r, a, b)
+            }
+            None => (l, r),
+        };
+        self.ears.next_keyed(x, y, a, b);
+    }
+
+    // The bands as they are now, each with whether it is run as a filter.
+    // Past the last that hears anything there is nothing to do for whoever
+    // only listens.
+    fn set(&mut self, bands: impl DoubleEndedIterator<Item = (EqBand, bool)> + ExactSizeIterator) {
+        self.hears = false;
+        for (i, (band, filter)) in bands.enumerate().rev() {
+            self.hears |= filter && band.on && band.dynamic.is_some();
+            let on = filter && band.on && self.hears;
+            self.ears.set(i, &EqBand { on, ..band });
+            if let Some(linear) = &mut self.linear {
+                let on = !filter && band.on;
+                linear.set(i, &EqBand { on, ..band });
+            }
+        }
+    }
+
+    fn settle(&mut self) {
+        self.ears.settle();
+        if let Some(linear) = &mut self.linear {
+            linear.settle();
+        }
+    }
+
+    fn reset(&mut self) {
+        self.ears.reset();
+        if let Some(linear) = &mut self.linear {
+            linear.reset();
+        }
+        self.waits.fill([0.0; 4]);
+    }
 }
 
 // What a window lets through: round a pitch, under it or over it.
@@ -3629,6 +3730,12 @@ fn lanes<const N: usize>(make: impl Fn(usize) -> Lane) -> Box<[Lane; N]> {
         Ok(lanes) => lanes,
         Err(_) => unreachable!("as many were made as were asked for"),
     }
+}
+
+// The bands as they are, each with whether it is one of the filters in a row.
+fn led(lanes: &[Lane]) -> impl DoubleEndedIterator<Item = (EqBand, bool)> + ExactSizeIterator {
+    let is_filter = |lane: &Lane| lane.ran.on || !lane.asked.on;
+    lanes.iter().map(move |lane| (lane.asked, is_filter(lane)))
 }
 
 // A band as the filters in a row are to run it: in linear phase the
@@ -3691,6 +3798,9 @@ impl Eq {
             change: false,
             ear: false,
             changing: 0.0,
+            lead: None,
+            only_ears: false,
+            came: None,
             at: UNDER_TOP.map(|share| 2.0 * PI * share * TOP_HZ.min(0.45 * rate) / rate),
         }
     }
@@ -3750,11 +3860,45 @@ impl Eq {
         eq
     }
 
+    /// The same with its bands that follow the level hearing the sound
+    /// `samples` before it is played, all it is late by in the end. A band
+    /// turns as it would with nothing ahead, sooner, so with an attack as
+    /// short as that it has turned by the time a hit is heard. It costs
+    /// about a third more, as only the ears of a band and the bands before
+    /// it are run twice. In linear phase it is no later than it was, may
+    /// hear ahead by no more than that, and is for the bands that are
+    /// filters after it: one that is linear itself has this for nothing
+    /// (`EqDynamic::ahead_ms`). Allocates.
+    pub fn hearing_ahead(mut self, samples: usize) -> Self {
+        let late = self.latency();
+        let waits = match self.linear.is_some() {
+            true => late - samples.min(late),
+            false => samples.saturating_sub(late),
+        };
+        if samples == 0 || (self.linear.is_none() && waits == 0) {
+            return self;
+        }
+        let ears = Self {
+            only_ears: true,
+            ..Self::new(self.rate as f32)
+        };
+        let mut lead = Lead {
+            ears,
+            linear: self.linear.as_ref().map(|_| Self::new(self.rate as f32)),
+            hears: false,
+            waits: vec![[0.0; 4]; waits],
+            at: 0,
+        };
+        lead.set(led(&self.lanes[..self.top]));
+        self.lead = Some(Box::new(lead));
+        self
+    }
+
     /// How late the sound comes out, in samples: nothing, unless in
-    /// linear phase or with an analog one's.
+    /// linear phase, with an analog one's or with bands that hear ahead.
     pub fn latency(&self) -> usize {
-        let linear = self.linear.as_ref().map_or(0, |linear| linear.latency());
-        linear
+        let lead = self.lead.as_ref().map_or(0, |lead| lead.waits.len());
+        self.linear.as_ref().map_or(lead, |linear| linear.latency())
             + if self.analog.is_some() {
                 EQ_ANALOG_WAIT
             } else {
@@ -3770,11 +3914,19 @@ impl Eq {
         if let Some(analog) = &mut self.analog {
             analog.reset();
         }
+        if let Some(lead) = &mut self.lead {
+            lead.reset();
+        }
         for lane in self.lanes.iter_mut().chain(self.mends.iter_mut()) {
-            for section in &mut lane.sections {
+            // And what a band that follows the level had heard, or it would
+            // begin turned for a sound that is gone.
+            lane.swing.forget();
+            let top = &mut lane.swing.top.section;
+            for section in lane.sections.iter_mut().chain([top]) {
                 (section.held, section.cold) = ([[0.0; 2]; 2], [true; 2]);
             }
         }
+        self.whole = [Whole::new(self.rate); 2];
     }
 
     /// Listens to band `index` alone, or with `None` to the whole
@@ -3928,6 +4080,9 @@ impl Eq {
                 lane.steer(&run, self.rate, self.over);
             }
         }
+        if let Some(lead) = &mut self.lead {
+            lead.set(led(&self.lanes[..self.top]));
+        }
         // A band moved while it is listened to takes its window with it.
         if self.heard == Some(index) {
             self.aim_window();
@@ -4033,6 +4188,9 @@ impl Eq {
             }
             linear.settle();
         }
+        if let Some(lead) = &mut self.lead {
+            lead.settle();
+        }
         self.put_right();
         if let Some(analog) = &mut self.analog {
             analog.settle();
@@ -4082,9 +4240,18 @@ impl Eq {
         key_left: f32,
         key_right: f32,
     ) -> (f32, f32) {
+        let mut now = [left, right, key_left, key_right];
+        if let Some(lead) = &mut self.lead {
+            let waited = lead.next(now);
+            // In linear phase the sound waits there.
+            if self.linear.is_none() {
+                now = waited;
+            }
+        }
+        let [left, right, key_left, key_right] = now;
         let (mut l, mut r) = (left as f64, right as f64);
         let mut key = (key_left as f64, key_right as f64);
-        let mut given = (l, r);
+        let mut given = self.came.take().unwrap_or((l, r));
         if let Some(linear) = &mut self.linear {
             if linear.stale && linear.idle() {
                 let asked = self.lanes[..self.top].iter().enumerate();
@@ -4156,6 +4323,14 @@ impl Eq {
                     if lane.swing.top.left > 0 {
                         lane.swing.top.ease(self.by);
                     }
+                    if let Some(lead) = &self.lead {
+                        lane.follow(lead.ears.lanes[index].swing.depth);
+                        (l, r) = lane.next(l, r);
+                        if less > 0.0 && self.heard == Some(index) {
+                            (l, r) = (l - less * before.0, r - less * before.1);
+                        }
+                        continue;
+                    }
                     let keyed = lane.swing.set.keyed as usize;
                     // Worked out once a sample, and only if a band
                     // asks.
@@ -4171,6 +4346,9 @@ impl Eq {
             if less > 0.0 && self.heard == Some(index) {
                 (l, r) = (l - less * before.0, r - less * before.1);
             }
+        }
+        if self.only_ears {
+            return (0.0, 0.0);
         }
         for lane in self.mends.iter_mut() {
             if lane.left > 0 {
@@ -4213,6 +4391,9 @@ impl Eq {
         if let Some(heard) = self.linear.as_ref().and_then(|l| l.heard_db(index)) {
             return heard;
         }
+        if let Some(lead) = &self.lead {
+            return lead.ears.heard_db(index);
+        }
         let lane = self.lanes.get(index)?;
         lane.swing.on.then(|| lane.swing.heard())?
     }
@@ -4222,7 +4403,8 @@ impl Eq {
     /// any other, and for one that has not heard half a second yet.
     pub fn threshold_db(&self, index: usize) -> Option<f32> {
         let linear = self.linear.as_ref().and_then(|l| l.swing_of(index));
-        let lane = || self.lanes.get(index).map(|lane| &lane.swing);
+        let ears = self.lead.as_ref().map_or(self, |lead| &lead.ears);
+        let lane = || ears.lanes.get(index).map(|lane| &lane.swing);
         let swing = linear.or_else(|| lane().filter(|swing| swing.on))?;
         let finds = swing.finds.as_ref().filter(|_| swing.set.finds)?;
         finds.at().map(|db| db as f32)
@@ -8844,6 +9026,241 @@ mod tests {
         let (ahead, level) = (moved_on_arrival(20.0), moved_on_arrival(0.0));
         assert!(ahead < -10.0, "hearing ahead: {ahead} dB");
         assert!(level > -1.0, "hearing level: {level} dB");
+    }
+
+    #[test]
+    fn as_filters_a_band_can_hear_the_sound_before_it_arrives() {
+        // One steady band before it, one that moves, a steep one that moves
+        // for the key and a cut after them, over hits and something held.
+        let rate = 48_000.0;
+        let moves = |hz: f32, keyed: bool| EqDynamic {
+            threshold_db: -30.0,
+            range_db: if keyed { 8.0 } else { -12.0 },
+            reach_db: 6.0,
+            attack_ms: 2.0,
+            release_ms: 40.0,
+            keyed,
+            listen_hz: keyed.then_some(hz),
+            ..EqDynamic::default()
+        };
+        let bands = [
+            band(Shape::Bell, 3000.0, 6.0, 1.0, 12),
+            follower(1000.0, 1.0, moves(1000.0, false)),
+            EqBand {
+                dynamic: Some(moves(200.0, true)),
+                ..band(Shape::HighShelf, 4000.0, 0.0, 0.7, 24)
+            },
+            band(Shape::LowCut, 40.0, 0.0, 0.7, 24),
+        ];
+        for analog in [false, true] {
+            let made = |ahead: usize| {
+                let eq = match analog {
+                    true => Eq::analog(rate as f32),
+                    false => Eq::new(rate as f32),
+                };
+                let mut eq = eq.hearing_ahead(ahead);
+                bands.iter().enumerate().for_each(|(n, b)| eq.set(n, b));
+                eq.settle();
+                eq
+            };
+            let (mut plain, mut ahead) = (made(0), made(480));
+            let own = plain.latency();
+            assert_eq!(ahead.latency(), 480);
+            // As a hit comes out, and what the bands had come to when it
+            // went in.
+            let lead = 480 - own;
+            let mut was = std::collections::VecDeque::new();
+            let mut most = 0.0f32;
+            let mut arrived = [0.0f32; 2];
+            for i in 0..48_000usize {
+                let t = i as f64 / rate;
+                let since = t % 0.25;
+                let hit = (-since / 0.03).exp() * (since * 6283.0).sin();
+                let x = (0.02 * (t * 2513.0).sin() + 0.8 * hit) as f32;
+                let key = (0.5 * (-since / 0.05).exp() * (t * 1256.0).sin()) as f32;
+                plain.next_keyed(x, -0.5 * x, key, key);
+                ahead.next_keyed(x, -0.5 * x, key, key);
+                // It turns to the bit as it would have, at once.
+                for n in 0..4 {
+                    assert_eq!(ahead.moved_db(n), plain.moved_db(n), "band {n} at {i}");
+                    assert_eq!(ahead.heard_db(n), plain.heard_db(n), "band {n} at {i}");
+                }
+                was.push_back(plain.moved_db(1));
+                most = most.min(plain.moved_db(1));
+                // The third hit begins at half a second.
+                if i == 24_000 + 96 {
+                    arrived[0] = plain.moved_db(1);
+                }
+                if i == 24_000 + 96 + lead {
+                    arrived[1] = ahead.moved_db(1);
+                }
+            }
+            assert!(most < -11.0, "{most}");
+            // 2 ms into a hit it has hardly begun, and ahead it is there.
+            assert!(arrived[0] > -7.0, "analog {analog}: {arrived:?}");
+            assert!(arrived[1] < -10.5, "analog {analog}: {arrived:?}");
+        }
+    }
+
+    // `DAP_MEASURE=1 cargo test --release -p kit-dsp what_hearing_ahead -- --nocapture`
+    #[test]
+    fn what_hearing_ahead_costs() {
+        if std::env::var("DAP_MEASURE").is_err() {
+            return;
+        }
+        let rate = 48_000.0f32;
+        let sound: Vec<f32> = (0..rate as usize)
+            .map(|i| (i as f32 * 0.03).sin() * (i as f32 / 900.0).sin())
+            .collect();
+        for (bands, following) in [(8, 1), (8, 4), (24, 24)] {
+            for ahead in [0, 480] {
+                let mut eq = Eq::new(rate).hearing_ahead(ahead);
+                for n in 0..bands {
+                    let hz = 50.0 * 1.28f32.powi(n);
+                    let moves = EqDynamic {
+                        range_db: -6.0,
+                        ..EqDynamic::default()
+                    };
+                    let still = band(Shape::Bell, hz, 3.0, 1.5, 12);
+                    let one = match n < following {
+                        true => follower(hz, 1.5, moves),
+                        false => still,
+                    };
+                    eq.set(n as usize, &one);
+                }
+                eq.settle();
+                let mut least = f64::MAX;
+                for _ in 0..9 {
+                    let start = std::time::Instant::now();
+                    for x in &sound {
+                        std::hint::black_box(eq.next(*x, *x));
+                    }
+                    least = least.min(100.0 * start.elapsed().as_secs_f64());
+                }
+                println!("{bands} bands, {following} following, ahead {ahead}: {least:.2}%");
+            }
+        }
+    }
+
+    #[test]
+    fn a_filter_after_linear_phase_can_hear_the_sound_before_it_arrives_too() {
+        // One linear as it moves, one that stays as set and lifts what the
+        // next hears, that one a filter, moving by how loud it is against
+        // the whole or outright, and a last that stays, past it.
+        let rate = 48_000.0;
+        let moves = |linear: bool, relative: bool| EqDynamic {
+            threshold_db: if relative { -8.0 } else { -30.0 },
+            range_db: -12.0,
+            reach_db: 6.0,
+            attack_ms: 2.0,
+            release_ms: 40.0,
+            linear,
+            relative,
+            ..EqDynamic::default()
+        };
+        for relative in [false, true] {
+            let made = |ahead: usize| {
+                let mut eq = Eq::linear_dynamic(rate as f32, 40, 1).hearing_ahead(ahead);
+                eq.set(0, &follower(6000.0, 1.0, moves(true, false)));
+                eq.set(1, &follower(1000.0, 1.0, moves(false, relative)));
+                eq.set(2, &band(Shape::Bell, 1000.0, 4.0, 1.0, 12));
+                eq.set(3, &band(Shape::HighShelf, 9000.0, 3.0, 0.7, 12));
+                eq.settle();
+                eq
+            };
+            let (mut plain, mut ahead) = (made(0), made(480));
+            assert_eq!(ahead.latency(), plain.latency());
+            let sound = |i: usize| {
+                let t = i as f64 / rate;
+                let since = t % 0.25;
+                let hit = (-since / 0.03).exp() * (since * 6283.0).sin();
+                (0.02 * (t * 2513.0).sin() + 0.5 * hit) as f32
+            };
+            let mut early = std::collections::VecDeque::new();
+            let (mut most, mut apart) = (0.0f32, 0.0f32);
+            for i in 0..48_000 {
+                let (x, y) = (sound(i), -0.5 * sound(i));
+                plain.next(x, y);
+                ahead.next(x, y);
+                early.push_back(ahead.moved_db(1));
+                if early.len() > 480 {
+                    // What it is now, the other had come to 10 ms ago: as
+                    // near as filters are to the same in linear phase.
+                    let had = early.pop_front().unwrap_or(0.0);
+                    most = most.min(had);
+                    if i > 12_000 {
+                        apart = apart.max((had - plain.moved_db(1)).abs());
+                    }
+                }
+                // One that is linear is as it was, whichever hears ahead.
+                assert_eq!(ahead.moved_db(0), plain.moved_db(0));
+            }
+            assert!(most < -10.0, "relative {relative}: {most}");
+            assert!(apart < 1.3, "relative {relative}: {apart} dB apart");
+        }
+    }
+
+    #[test]
+    fn emptied_a_band_that_follows_the_level_begins_as_a_new_one_does() {
+        let made = || {
+            let mut eq = Eq::new(48_000.0);
+            let moves = |relative: bool| EqDynamic {
+                threshold_db: if relative { -12.0 } else { -40.0 },
+                range_db: -12.0,
+                release_ms: 800.0,
+                relative,
+                ..EqDynamic::default()
+            };
+            eq.set(0, &follower(1000.0, 1.0, moves(false)));
+            eq.set(1, &follower(9000.0, 1.0, moves(true)));
+            eq.settle();
+            eq
+        };
+        let sound = tone(48_000.0, 1000.0, 0.5, 9600);
+        let (mut fresh, mut used) = (made(), made());
+        sound.iter().for_each(|x| {
+            used.next(*x, -*x);
+        });
+        assert!(used.moved_db(0) < -6.0);
+        used.reset();
+        for (i, x) in sound.iter().enumerate() {
+            assert_eq!(used.next(*x, *x), fresh.next(*x, *x), "at {i}");
+        }
+    }
+
+    #[test]
+    fn hearing_ahead_with_nothing_moving_is_the_same_sound_later() {
+        let sound = |i: usize| (((i * 7919) % 1000) as f32 / 1000.0 - 0.5) * 0.02;
+        let made = |ahead: usize| {
+            let mut eq = Eq::new(48_000.0).hearing_ahead(ahead);
+            eq.set(0, &band(Shape::Bell, 900.0, 5.0, 1.0, 12));
+            // Far under its threshold.
+            eq.set(
+                1,
+                &follower(
+                    2000.0,
+                    1.0,
+                    EqDynamic {
+                        threshold_db: 0.0,
+                        ..EqDynamic::default()
+                    },
+                ),
+            );
+            eq.set(2, &band(Shape::HighCut, 9000.0, 0.0, 0.7, 24));
+            eq.settle();
+            eq
+        };
+        // A filter takes the first it is given for how it always was, so both
+        // begin with the same silence.
+        let (mut plain, mut ahead) = (made(0), made(240));
+        for i in 0..9600usize {
+            let late = i.checked_sub(240).map_or(0.0, sound);
+            let want = plain.next(late, -late);
+            assert_eq!(ahead.next(sound(i), -sound(i)), want, "at {i}");
+        }
+        // Emptied, it holds nothing of what it had.
+        ahead.reset();
+        assert!((0..240).all(|_| ahead.next(0.0, 0.0).0.abs() < 1e-15));
     }
 
     #[test]

@@ -421,7 +421,8 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                     _ => None,
                 });
             }
-            // The middle and the sides of all of it, to match a tone by.
+            // The middle, the sides, the left and the right of all of it, to
+            // match a tone by.
             (Some("halves"), Some(scope), _) => {
                 let on = msg.get("on").and_then(|on| on.as_bool());
                 scope.match_halves(on == Some(true));
@@ -617,7 +618,9 @@ pub fn signal(link: ScopeLink) -> Feed {
                             }
                         }
                         if matching && set == EqSet::Main {
-                            halves.push(pitches.pair(rate, left, right, Pair::Sides));
+                            let both = [Pair::Sides, Pair::Ears]
+                                .map(|pair| pitches.pair(rate, left, right, pair));
+                            halves.push(both.concat());
                         }
                         levels
                     })
@@ -1364,7 +1367,7 @@ mod tests {
     }
 
     #[test]
-    fn all_of_it_is_told_as_middle_and_sides_while_a_tone_is_matched() {
+    fn all_of_it_is_told_as_middle_sides_left_and_right_while_a_tone_is_matched() {
         kit::send::alone();
         let own = std::sync::Arc::new(kit::Shared::new(&Spec::of::<Halves<false>>()));
         let link: ScopeLink = Rc::new(RefCell::new(Some(own.scope())));
@@ -1393,6 +1396,10 @@ mod tests {
                 let level = said["halves"][way][half][step].as_i64().unwrap();
                 assert!((level - want).abs() < 4, "way {way}, half {half}: {level}");
             }
+            // All of it is on the left, and nothing on the right.
+            let ears = [2, 3].map(|ear| said["halves"][way][ear][step].as_i64().unwrap());
+            assert!((ears[0] - want - 60).abs() < 4, "way {way}: {ears:?}");
+            assert!(ears[1] <= -1000, "way {way}: {ears:?}");
         }
         assert!(told(false).get("halves").is_none());
     }

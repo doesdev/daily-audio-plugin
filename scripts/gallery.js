@@ -257,8 +257,9 @@ export const EQ_PARAMS = [
     short: 'Wall'
   })),
   { ...list(400, 'eq_phase', 'Phase', ['As filters', 'Analog', 'Linear'],
-    'As filters there is no latency. Analog, the top is turned in time as ' +
-    'well as in level as an analog equaliser would, 64 samples late. ' +
+    'As filters there is no latency, unless bands hear ahead. Analog, the ' +
+    'top is turned in time as well as in level as an analog equaliser ' +
+    'would, 64 samples late. ' +
     'Linear, every pitch is equally late'), default: 1 },
   { ...list(401, 'eq_length', 'Linear length',
     ['40 ms', '85 ms', '170 ms', '340 ms', '680 ms'],
@@ -448,8 +449,8 @@ export const EQ_PARAMS = [
     'catches short low notes'), short: 'What stands out', default: 0.5 },
   { ...list(403, 'eq_ahead', 'Hears ahead',
     ['Nothing', '5 ms', '10 ms', '20 ms'],
-    'How far ahead of the sound a linear band that follows the level ' +
-    'listens'), short: 'They hear ahead by', default: 2 / 3 }
+    'How far ahead bands that follow the level listen, so they have moved by ' +
+    'the time a hit is heard. As filters, the sound is later by as much'), short: 'They hear ahead by', default: 2 / 3 }
 ]
 PARAMS.push(...EQ_PARAMS)
 

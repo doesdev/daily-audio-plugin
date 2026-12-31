@@ -237,13 +237,17 @@ static METERS: [Param; 6 + EQ_BANDS] = joined(
 // or only those from a pitch up, with so many
 // long filters for
 // bands that follow the level. And whether any goes by what stands out,
-// which is done after it and is late by as much again as it takes.
+// which is done after it and is late by as much again as it takes. As
+// filters, or with an analog one's phase, it is late by how far ahead a band
+// that follows the level hears, while there is one, and in linear phase it is
+// late enough already.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Run {
     ms: u32,
     analog: bool,
     mixed: bool,
     slots: usize,
+    ahead: usize,
     stands: Option<EqResolution>,
 }
 
@@ -268,8 +272,10 @@ impl Run {
             can && follows
         };
         let stands = |n: usize| at(STANDS + n) > 0.5;
-        // One that goes by what stands out has no use for a long filter.
-        let wants = |n: &usize| follows(*n) && !stands(*n) && (every || at(LINEAR + n) > 0.5);
+        // One that goes by what stands out hears for itself, after the rest.
+        let hears = |n: usize| follows(n) && !stands(n);
+        // And it has no use for a long filter.
+        let wants = |n: &usize| hears(*n) && (every || at(LINEAR + n) > 0.5);
         Self {
             ms,
             analog: which(PHASE) == EQ_ANALOG,
@@ -278,22 +284,30 @@ impl Run {
                 0 => 0,
                 _ => (0..EQ_BANDS).filter(wants).count(),
             },
+            ahead: match (0..EQ_BANDS).any(hears) {
+                true => which(AHEAD),
+                false => 0,
+            },
             stands: (0..EQ_BANDS)
                 .any(|n| follows(n) && stands(n))
                 .then(|| EqResolution::of(which(RESOLUTION))),
         }
     }
 
-    // `from` is the pitch bands are linear from, where not every one is.
-    fn make(self, rate: f32, from: Option<f32>) -> Eq {
+    // `from` is the pitch bands are linear from, where not every one is, and
+    // `times` how many times the rate of the sound the bands are run at.
+    fn make(self, rate: f32, times: usize, from: Option<f32>) -> Eq {
+        // Whole samples of the sound, so that is what it is late by.
+        let ahead = (ahead_ms(self.ahead) * 0.001 * rate).round() as usize * times;
+        let rate = rate * times as f32;
         if let (true, Some(hz)) = (self.mixed, from) {
-            return Eq::mixed(rate, self.ms, hz, self.slots);
+            return Eq::mixed(rate, self.ms, hz, self.slots).hearing_ahead(ahead);
         }
         match (self.ms, self.slots) {
-            (0, _) if self.analog => Eq::analog(rate),
-            (0, _) => Eq::new(rate),
-            (ms, 0) => Eq::linear(rate, ms),
-            (ms, slots) => Eq::linear_dynamic(rate, ms, slots),
+            (0, _) if self.analog => Eq::analog(rate).hearing_ahead(ahead),
+            (0, _) => Eq::new(rate).hearing_ahead(ahead),
+            (ms, 0) => Eq::linear(rate, ms).hearing_ahead(ahead),
+            (ms, slots) => Eq::linear_dynamic(rate, ms, slots).hearing_ahead(ahead),
         }
     }
 }
@@ -322,9 +336,8 @@ fn linear_from(at: impl Fn(usize) -> f32) -> Option<f32> {
     kit::eq_linear_from_hz(at(LINEAR_FROM).round().max(0.0) as usize)
 }
 
-// How far ahead a band that follows the level hears, in ms.
-fn ahead(at: impl Fn(usize) -> f32) -> f32 {
-    let which = at(AHEAD).round().max(0.0) as usize;
+// How far ahead a band that follows the level hears, in ms, by which it is.
+fn ahead_ms(which: usize) -> f32 {
     EQ_AHEAD_MS[which.min(EQ_AHEAD_MS.len() - 1)]
 }
 
@@ -332,7 +345,7 @@ fn ahead(at: impl Fn(usize) -> f32) -> f32 {
 // `every` is a render at Best, or that played, where each that follows
 // the level is linear whatever it says of itself.
 fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
-    let ahead = ahead(&at);
+    let ahead = ahead_ms(at(AHEAD).round().max(0.0) as usize);
     let scale = at(SCALE) / 100.0;
     let mut bands = std::array::from_fn(|n| {
         let more = |k: usize| at(MORE + n * EQ_MORE + k);
@@ -462,9 +475,13 @@ impl Plugin for KitEq {
     }
 
     fn latency(&self) -> u32 {
-        let twice = self.twice.map_or(0, |twice| twice.delay());
         let stands = self.stands.as_ref().map_or(0, |stands| stands.latency());
-        (self.eq.latency() + twice + stands) as u32
+        // At twice the rate its samples are half as long.
+        let bands = match self.twice {
+            Some(twice) => self.eq.latency() / 2 + twice.delay(),
+            None => self.eq.latency(),
+        };
+        (bands + stands) as u32
     }
 
     fn settle(&mut self, settings: &[f64]) {
@@ -477,8 +494,8 @@ impl Plugin for KitEq {
     }
 
     // Differs whenever the equaliser would have to be made again:
-    // for another length, or another count of long filters, or where
-    // bands first go by what stands out or the last of them stops, or
+    // for another length, or another count of long filters, or to hear
+    // another way ahead, or where bands first go by what stands out or the last of them stops, or
     // they do so at another resolution.
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
@@ -488,7 +505,7 @@ impl Plugin for KitEq {
         // Which pitch is chosen can change as it plays; whether one is, not.
         let ways = (run.ms * 2 + run.analog as u32) * 2 + run.mixed as u32;
         let how = ways * 32 + run.slots as u32;
-        (how * 2 + played as u32) * 4 + stands
+        ((how * 2 + played as u32) * 4 + stands) * 4 + run.ahead as u32
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -506,12 +523,8 @@ impl Plugin for KitEq {
         // are that already.
         let filters = run.ms == 0 && !run.analog;
         self.twice = (every && filters && rate < TWICE_UNDER).then(|| Twice::new(true));
-        let rate = if self.twice.is_some() {
-            2.0 * rate
-        } else {
-            rate
-        };
-        self.eq = run.make(rate, linear_from(at));
+        let times = 1 + self.twice.is_some() as usize;
+        self.eq = run.make(rate, times, linear_from(at));
         self.stands = run
             .stands
             .map(|each| Box::new(EqStands::at(self.rate, each)));

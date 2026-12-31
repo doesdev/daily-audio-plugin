@@ -22,8 +22,9 @@ import {
   RATE, readSound, soundField, takesSounds
 } from './sound-file.js'
 import {
-  countsOf, drawnBands, drawnOn, halvesOf, heardFrom, heardKept, heardOn,
-  heardWhole, toneBandsOf, toneHz, toneLine, toneTarget, unheard
+  apartAt, apartOf, countsOf, drawnBands, drawnOn, halvesOf, heardFrom,
+  heardKept, heardOn, heardWhole, toneApart, toneBandsOf, toneHz, toneLine,
+  toneTarget, unheard
 } from './tone.js'
 
 export const VERSION = 2
@@ -979,6 +980,10 @@ export const PREFS = {
   // where it is; and the keys along the bottom of it.
   grain: ['Fine', 'Medium', 'Broad'],
   pace: ['Quick', 'Medium', 'Slow'],
+  // How much each octave of it is lifted over the one under it, as most
+  // music falls toward the top; and how far down it is drawn.
+  leans: ['As it is', '3 dB', '4.5 dB', '6 dB'],
+  deep: ['60 dB', '96 dB', '120 dB'],
   // Whether its lowest notes are told apart, for a longer wait.
   lows: ['Quick', 'Fine'],
   // Whether what comes out of an equaliser is drawn as one sound, or as
@@ -1013,6 +1018,8 @@ export const PREF_DEFAULTS = {
   before: 'Shown',
   grain: 'Fine',
   pace: 'Quick',
+  leans: 'As it is',
+  deep: '96 dB',
   lows: 'Quick',
   parts: 'Together',
   piano: 'Shown',
@@ -2213,18 +2220,29 @@ export const eqLineDb = (span) =>
 export const eqUp = (db, span) => 0.5 + db / (2 * span)
 export const eqGain = (up, span) => (up - 0.5) * 2 * span
 
+// How a person has the sound drawn: over how many dB, and with each octave
+// lifted how many over the one under it, turning about 1 kHz.
+const SOUND_DB = 96
+const eqView = () =>
+  ({ deep: parseInt(prefs.deep), leans: parseFloat(prefs.leans) || 0 })
+// How far up what is drawn of it a level at a pitch stands, 0 to 1.
+export const eqSoundUp = (db, hz, { deep = SOUND_DB, leans = 0 } = {}) =>
+  clamp(1 + (db + leans * Math.log2(hz / 1000)) / deep)
+
 // How tall each of `count` columns across the picture stands, 0 to 1
-// over the 96 dB they show, from `levels`: the sound's dB at steps of
+// over the dB they show, from `levels`: the sound's dB at steps of
 // pitch an equal ratio apart, with null for nothing (kit-webui's
 // `Pitches`). A column is as tall as the loudest step whose middle is
 // in it, or where there are more columns than steps, as tall as the
 // sound is between the two steps it stands between.
-const SOUND_DB = 96
-export const eqColumns = (levels, count) => {
+export const eqColumns = (levels, count, view) => {
   if (!levels?.length) return Array.from({ length: count }, () => 0)
   const at = (i) => {
-    const db = levels[clamp(i, 0, levels.length - 1)]
-    return db === null ? 0 : clamp(1 + db / SOUND_DB)
+    const step = clamp(i, 0, levels.length - 1)
+    const db = levels[step]
+    return db === null
+      ? 0
+      : eqSoundUp(db, eqHz((step + 0.5) / levels.length), view)
   }
   const per = levels.length / count
   return Array.from({ length: count }, (_, i) => {
@@ -2243,8 +2261,8 @@ export const eqColumns = (levels, count) => {
 // column as `eqColumns` has them: there one can hide the other. All of
 // it where they are the same, nothing by 9 dB apart, and nothing where
 // either is over 36 dB under its own loudest column.
-const CLASH_APART = 9 / SOUND_DB
-const CLASH_UNDER = 36 / SOUND_DB
+const CLASH_APART = 9
+const CLASH_UNDER = 36
 // Where a band's threshold goes for what it was heard to hear, `levels` in
 // dB with null for nothing: so that the loudest of it moves the band all
 // of its range and what is usual moves it not at all. For one that moves
@@ -2261,12 +2279,12 @@ export const eqFound = (levels, { reach, below }) => {
   return Math.round(found * 10) / 10
 }
 
-export const eqClash = (ours, theirs) => {
+export const eqClash = (ours, theirs, deep = SOUND_DB) => {
   const [least, most] = [ours, theirs].map((columns) =>
-    Math.max(0, ...columns) - CLASH_UNDER)
+    Math.max(0, ...columns) - CLASH_UNDER / deep)
   return ours.map((own, i) => own > Math.max(0, least) &&
     theirs[i] > Math.max(0, most)
-    ? clamp(1 - Math.abs(own - theirs[i]) / CLASH_APART)
+    ? clamp(1 - Math.abs(own - theirs[i]) * deep / CLASH_APART)
     : 0)
 }
 
@@ -2657,12 +2675,14 @@ export const eqWallSays = (hz, linear) => {
 export const EQ_STANDS_MS = [50, 100, 190]
 // `how` is which of `EQ_PHASES`, the ways `kit::eq_phase` lists. With an
 // analog one's phase it is 64 samples late, which is a millisecond or so.
-// `from` is the pitch bands are linear from, where not every one is.
+// `from` is the pitch bands are linear from, where not every one is, and
+// `ahead` how far ahead of the sound a band that follows the level hears, in
+// ms, which is all that filters are late by.
 export const EQ_PHASES = ['As filters', 'Analog', 'Linear']
 const EQ_LINEAR = 2
 export const EQ_LINEAR_FROMS = [0, 250, 500, 1000, 2000, 4000, 8000]
-export const eqPhaseSays = (how, ms, stands, finely = 1, from = 0) => {
-  const own = [0, 1, ms][how]
+export const eqPhaseSays = (how, ms, stands, finely = 1, from = 0, ahead = 0) => {
+  const own = [ahead, ahead || 1, ms][how]
   const late = own + (stands ? EQ_STANDS_MS[finely] : 0)
   const is = how === EQ_LINEAR && from ? 'Mixed' : EQ_PHASES[how]
   const says = late < 1000 ? `${late} ms` : `${(late / 1000).toFixed(1)} s`
@@ -2794,8 +2814,8 @@ export const EMPTY = {
 // The levels either side of each equaliser as the host sends them, in
 // tenths of a dB and a floor for nothing, in dB with null for nothing.
 // With them each of two parts of what went in, then of what comes out and
-// then of the sidechain, where that was asked, and the middle and the sides of each while a tone
-// is matched.
+// then of the sidechain, where that was asked, and the middle, the sides, the
+// left and the right of each while a tone is matched.
 const aroundOf = (told, parted = {}, halves = null) => {
   const inDb = (levels) => levels.map((v) => (v <= -1200 ? null : v / 10))
   return Object.fromEntries(Object.entries(told).map(([set, ways]) => {
@@ -8455,6 +8475,16 @@ const settingsPanel = (ui) => () => {
               setPref('pace', pick)
               window.dispatchEvent(new Event('kit-touch'))
             }],
+          ['Slope of the sound', 'How much each octave of it is lifted',
+            PREFS.leans, prefs.leans, (pick) => {
+              setPref('leans', pick)
+              window.dispatchEvent(new Event('kit-touch'))
+            }],
+          ['Depth of the sound', 'How far down it is drawn',
+            PREFS.deep, prefs.deep, (pick) => {
+              setPref('deep', pick)
+              window.dispatchEvent(new Event('kit-touch'))
+            }],
           ['Lowest notes', 'Fine tells two a tone apart, a second later',
             PREFS.lows, prefs.lows, (pick) => setPref('lows', pick)],
           ['Parts of the sound', 'The first as columns, the second dashed',
@@ -13088,21 +13118,56 @@ const TONE_MOST = 12
 // The longest name of a file that is said.
 const TONE_NAME = 60
 const TONE_NONE = 'That file is silent, or too short'
+// What it can be matched by: which of the sounds that are heard, the part
+// each one's bands are on, and what one kept without them has to be heard
+// again for.
+const TONE_BY = [
+  { name: 'Both sides', places: ['Both'], from: 0 },
+  {
+    name: 'Mid and side',
+    places: ['Mid', 'Side'],
+    from: 1,
+    again: 'its middle and sides',
+    // What sets the two against each other, whether by the square, and what
+    // the second being louder or quieter is called.
+    apart: {
+      key: 'balance',
+      squared: true,
+      title: 'Width',
+      says: ['wider', 'narrower']
+    },
+    lined: ' for the middle and one for the sides'
+  },
+  {
+    name: 'Left and right',
+    places: ['Left', 'Right'],
+    from: 3,
+    again: 'its left and right',
+    apart: {
+      key: 'pan',
+      squared: false,
+      title: 'Lean',
+      says: ['to the right', 'to the left']
+    },
+    lined: ' for the left and one for the right'
+  }
+]
 
 // What an equaliser's sheet shows while a tone is being matched, and
 // what has been heard for it. `sound(signal)` is what goes in and comes
 // out, `free()` how many bands are, `keyed` whether there is a
-// sidechain, `place(bands)` puts them there, `leave()` goes back, and
-// `tell()` has the page look again. Nothing of it is a setting until
+// sidechain, `place(bands, apart)` puts them there and what sets two halves
+// against each other to where `apart` says, if it does, `leave()` goes back,
+// and `tell()` has the page look again. Nothing of it is a setting until
 // the bands are placed, so nothing of it is a step to undo.
 const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
   let open = false
-  // Each as a whole, its middle and its sides: all three are heard at
-  // once, so that which it is matched by can be chosen after.
-  const nothing = () => [unheard(), unheard(), unheard()]
+  // Each as a whole, its middle, its sides, its left and its right: all are
+  // heard at once, so that which it is matched by can be chosen after.
+  const nothing = () => Array.from({ length: 5 }, unheard)
   let like = nothing()
   let now = nothing()
-  let halved = false
+  let by = TONE_BY[0]
   // What is being heard: 'key', the sidechain and this sound with it,
   // 'input', what comes in as what to match, 'now', or nothing.
   let hears = null
@@ -13113,20 +13178,35 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
   let trouble = ''
   let named = ''
   let [most, amount] = [6, 100]
+  // Whether how the two stand to each other is matched too.
+  let wide = false
   let found = null
   let worked = 0
   const moved = new Set()
   const heard = ({ seconds }) => seconds >= TONE_LEAST
   // One kept before the two were heard apart has only the whole.
-  const isParted = (sounds) => sounds.slice(1).some(heard)
-  const heardIn = () => (halved ? ['Mid', 'Side'] : ['Both'])
-    .map((name) => EQ_PLACES.indexOf(name))
+  const pick = (sounds) => sounds.slice(by.from, by.from + by.places.length)
+  const isParted = (sounds) => pick(sounds).some(heard)
+  // Where to put what sets the two apart so that they stand as in the other,
+  // from where it is: `db` more than now, to the tenth it is said in.
+  const setApart = (targets, each) => {
+    const handle = by.apart && ui.p[by.apart.key]
+    const more = handle && toneApart(targets, each, amount / 100)
+    if (typeof more !== 'number') return null
+    const { squared, says } = by.apart
+    const db = Math.round(more * 10) / 10
+    const to = apartAt(handle.plain / 100, squared) + db
+    return {
+      key: by.apart.key,
+      plain: Math.round(100 * apartOf(to, squared)),
+      words: db ? `${Math.abs(db).toFixed(1)} dB ${says[db < 0 ? 1 : 0]}` : ''
+    }
+  }
   const work = () => {
     worked = performance.now()
     found = null
-    const places = heardIn()
-    if (halved && !(isParted(like) && isParted(now))) return
-    const pick = (sounds) => (halved ? sounds.slice(1) : sounds.slice(0, 1))
+    const places = by.places.map((name) => EQ_PLACES.indexOf(name))
+    if (!(isParted(like) && isParted(now))) return
     const [likes, nows] = [pick(like), pick(now)]
     const counts = countsOf(nows)
     const parts = likes.map((one, i) => ({
@@ -13142,6 +13222,7 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
     found = {
       bands: each.flatMap((one, i) => (one?.bands ?? []).map((band) =>
         ({ ...band, place: places[i] }))),
+      apart: wide ? setApart(parts.map(({ target }) => target), each) : null,
       out: each.reduce((sum, one, i) =>
         sum + (one ? one.out * counts[i] : 0), 0) / Math.max(all, 1e-9),
       // Drawn where the bands put it: how loud it all is is no part of it.
@@ -13176,7 +13257,8 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
       const { name, channels } = await readSound(given, Infinity)
       const all = [await heardWhole(channels, RATE, rest)]
       if (all[0] && !heard(all[0])) throw new Error(TONE_NONE)
-      for (const half of halvesOf(channels)) {
+      const [left, right = left] = channels
+      for (const half of [...halvesOf(channels), left, right]) {
         if (all.at(-1)) all.push(await heardWhole([half], RATE, rest))
       }
       return {
@@ -13212,7 +13294,7 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
     // With a band moved, what comes out is another sound.
     if (state.values !== prev.values && now[0].seconds) {
       const other = state.params.some(({ key }, i) =>
-        /^eq\d+_/.test(key) && state.values[i] !== prev.values[i])
+        /^(eq\d+_|eq_scale$|balance$|pan$)/.test(key) && state.values[i] !== prev.values[i])
       if (other) {
         now = nothing()
         work()
@@ -13303,7 +13385,7 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
   const said = h('span.kit-eq-tone-said', { 'aria-live': 'polite' })
   const placer = helped(h('button.kit-eq-select.kit-eq-place', {
     type: 'button',
-    onclick: () => { if (found?.bands.length) place(found.bands) }
+    onclick: () => { if (isWorth()) place(found.bands, found.apart) }
   }), 'Place the bands', 'Puts them in the equaliser as bands like any ' +
     'other, beside those there are, to hear and to change. One undo takes ' +
     'them all away.')
@@ -13311,22 +13393,48 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
     type: 'button', onclick: () => leave()
   }, 'Leave'), 'Leave', 'Back to the bands with nothing placed. Escape ' +
     'does it too.')
-  const halver = helped(h('button.kit-option.kit-eq-halves', {
+  const isWorth = () => Boolean(found?.bands.length || found?.apart?.words)
+  const WIDER = {
+    balance: 'How wide it is on the whole is matched too: placing the bands ' +
+      'sets Balance, so that the sides are as loud beside the middle as in ' +
+      'the other sound.',
+    pan: 'Which way it leans is matched too: placing the bands sets Pan, so ' +
+      'that the left and the right are as loud beside each other as in the ' +
+      'other sound.'
+  }
+  const wider = tipped(h('button.kit-option.kit-eq-wide', {
     type: 'button',
-    'aria-pressed': 'false',
     onclick: () => {
-      halved = !halved
+      wide = !wide
       work()
       show()
       tell()
     }
-  }, 'Mid and side'), 'Mid and side', 'Matches the tone of the middle and ' +
-    'of the sides each by itself, with bands on the one and on the other. ' +
-    'The bands are shared out by which brings it nearer, and sides that ' +
-    'are hardly there get few. Both are always heard, so it can be turned ' +
-    'on after.')
+  }), (help) => (help && by.apart
+    ? { title: by.apart.title, text: WIDER[by.apart.key] }
+    : null))
+  const halverSaid = h('span', {}, by.name)
+  const halver = helped(h('button.kit-option.kit-list-pill.kit-eq-halves', {
+    type: 'button',
+    'aria-haspopup': 'menu',
+    onclick: () => {
+      const box = halver.getBoundingClientRect()
+      popup(TONE_BY.map((one) => [
+        one.name, one === by ? 'chosen' : 'blank', '', () => {
+          by = one
+          work()
+          show()
+          tell()
+        }
+      ]), [box.left, box.bottom + 6], TONE_BY.indexOf(by))
+    }
+  }, halverSaid, icon('chevron')), 'What is matched', 'The tone of both ' +
+    'sides as one, of the middle and of the sides each by itself, or of the ' +
+    'left and of the right. By two, the bands are shared out by which brings ' +
+    'it nearer, and one that is hardly there gets few. All are always heard, ' +
+    'so it can be chosen after.')
   const row = [h('span.kit-eq-tone-name', {}, 'Match tone'), said,
-    h('span.kit-eq-gap'), halver, leaver, placer]
+    h('span.kit-eq-gap'), halver, wider, leaver, placer]
   const values = [likeTile.el, nowTile.el]
   const words = () => {
     if (file) return `Reading ${file.name}`
@@ -13337,35 +13445,47 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
     }
     if (hears && hears !== 'input' && !now[0].seconds) return 'Play this sound'
     if (!heard(like[0])) return 'Hear what it is to sound like'
-    if (halved && !isParted(like)) {
-      return 'Hear it again, for its middle and sides'
-    }
+    if (!isParted(like)) return `Hear it again, for ${by.again}`
     if (!heard(now[0])) {
       return named ? `${named}: now hear this sound` : 'Then hear this sound'
     }
     if (!found) return 'The two have too little in common'
-    if (!found.bands.length) return 'No band is worth placing'
-    return `Within ${found.out.toFixed(1)} dB of what is asked, on average`
+    const moves = found.apart?.words
+    if (!found.bands.length) {
+      return moves ? `Only ${moves}` : 'No band is worth placing'
+    }
+    const near = `Within ${found.out.toFixed(1)} dB`
+    return moves
+      ? `${near}, and ${moves}`
+      : `${near} of what is asked, on average`
   }
   const show = () => {
     if (!open) return
     likeTile.says(like[0])
     nowTile.says(now[0])
-    halver.setAttribute('aria-pressed', String(halved))
+    halverSaid.textContent = by.name
+    halver.setAttribute('aria-label', `What is matched: ${by.name}`)
+    halver.dataset.lit = String(by !== TONE_BY[0])
+    wider.hidden = !(by.apart && ui.p[by.apart.key])
+    if (by.apart) wider.textContent = by.apart.title
+    wider.setAttribute('aria-pressed', String(wide))
     ;[...likes, ...nows].forEach(([what, button]) =>
       button.setAttribute('aria-pressed', String(what === hears)))
     const says = words()
     if (said.textContent !== says) said.textContent = says
     const count = found?.bands.length ?? 0
-    const places = count === 1 ? 'Place 1 band' : `Place ${count || ''} bands`
+    const places = !count && isWorth()
+      ? `Set the ${by.apart.title.toLowerCase()}`
+      : count === 1 ? 'Place 1 band' : `Place ${count || ''} bands`
     if (placer.textContent !== places) {
       placer.textContent = places.replace('  ', ' ')
     }
-    placer.disabled = !count
+    placer.disabled = !isWorth()
   }
   return {
     get open () { return open },
     get found () { return found },
+    get lined () { return by.lined },
     row,
     values,
     take,
@@ -13375,9 +13495,9 @@ const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
       const was = kept(TONE_KEPT)
       const before = heardFrom(was)
       if (before) {
-        const halves = [0, 1].map((i) =>
-          heardFrom(was.halves?.[i]) ?? unheard())
-        ;[like, named] = [[before, ...halves], was.name ?? '']
+        const parted = nothing().slice(1).map((none, i) =>
+          heardFrom(was.halves?.[i]) ?? none)
+        ;[like, named] = [[before, ...parted], was.name ?? '']
       }
       now = nothing()
       post({ type: 'halves', on: true })
@@ -13767,15 +13887,16 @@ export const equaliser = (ui, opts = {}) => {
   const putAll = (each) => session.record({ batch: moveAll(each) })
   // The same with no step made of it: what to make one of.
   const moveAll = (each) => {
-    const moves = each.flatMap(([n, fields]) =>
-      Object.entries(fields).map(([field, plain]) => [at(n, field), plain]))
-    return moves.map(([handle, plain]) => {
-      const after = normOf(handle.row, plain)
-      const before = handle.value
-      session.put(handle.index, after)
-      return { index: handle.index, before, after }
-    }).filter((move) => move.before !== move.after)
+    return movedAll(each.flatMap(([n, fields]) =>
+      Object.entries(fields).map(([field, plain]) => [at(n, field), plain])))
   }
+  // Any settings of the plugin's, each with where to put it.
+  const movedAll = (moves) => moves.map(([handle, plain]) => {
+    const after = normOf(handle.row, plain)
+    const before = handle.value
+    session.put(handle.index, after)
+    return { index: handle.index, before, after }
+  }).filter((move) => move.before !== move.after)
   // All of what a band just put there is set to.
   const fresh = (n, fields) => ({
     q: 0.71,
@@ -13950,14 +14071,20 @@ export const equaliser = (ui, opts = {}) => {
       keyed: Boolean(opts.key),
       tell,
       leave: () => match(false),
-      place: (bands) => {
+      place: (bands, apart) => {
         const free = all().flatMap((band, n) => (band.on ? [] : [n]))
         const each = bands.slice(0, free.length)
           .map((band, i) => [free[i], fresh(free[i], unscaled(band))])
         match(false)
         session.rest()
-        putAll(each)
-        choose(each.map(([n]) => n))
+        const handle = apart && ui.p[apart.key]
+        session.record({
+          batch: [
+            ...moveAll(each),
+            ...(handle ? movedAll([[handle, apart.plain]]) : [])
+          ]
+        })
+        if (each.length) choose(each.map(([n]) => n))
       }
     })
     : null
@@ -14090,13 +14217,18 @@ export const equaliser = (ui, opts = {}) => {
     const since = time - columns.at
     columns.at = time
     const tall = (level) => level * height * 0.8
+    // Looked at another way, nothing there was stands for anything.
+    const view = eqView()
+    const looked = `${view.deep} ${view.leans}`
+    const isSame = columns.looked === looked
+    columns.looked = looked
     const stand = (way, levels) => {
       const was = columns[way]
-      const kept = was.length === n
+      const kept = was.length === n && isSame
       // Held still they stand, and are measured again only when there
       // are more or fewer of them.
       if (!still || !kept) {
-        columns[way] = eqColumns(levels, n).map((level, i) =>
+        columns[way] = eqColumns(levels, n, view).map((level, i) =>
           eqGoes(prefs.pace, kept ? was[i] : undefined, level, since))
       }
       return columns[way].map(tall)
@@ -14151,10 +14283,10 @@ export const equaliser = (ui, opts = {}) => {
     if (theirs.length) {
       const was = columns.beside
       const move = (levels, from) => {
-        const kept = from?.length === n
+        const kept = from?.length === n && isSame
         return still && kept
           ? from
-          : eqColumns(levels, n).map((level, i) =>
+          : eqColumns(levels, n, view).map((level, i) =>
             eqGoes(prefs.pace, kept ? from[i] : undefined, level, since))
       }
       const alone = besideNow().length === 1
@@ -14165,7 +14297,7 @@ export const equaliser = (ui, opts = {}) => {
         return { peer, i, first, second }
       })
       const clash = columns.beside
-        .map(({ first }) => eqClash(columns.after, first))
+        .map(({ first }) => eqClash(columns.after, first, view.deep))
       const kept = columns.clash.length === n
       if (!still || !kept || was.length !== theirs.length) {
         columns.clash = columns.after.map((_, i) => eqGoes('Medium',
@@ -14197,7 +14329,7 @@ export const equaliser = (ui, opts = {}) => {
     if (listensToKey() && heardKey.some((db) => db !== null)) {
       const [first, second] = sound?.keyParts ?? [heardKey]
       const steps = (levels) => {
-        const key = eqColumns(levels, levels.length).map(tall)
+        const key = eqColumns(levels, levels.length, view).map(tall)
         ctx.beginPath()
         key.forEach((up, i) => [i, i + 1].forEach((edge) =>
           ctx.lineTo(edge / key.length * width, height - up)))
@@ -14649,9 +14781,8 @@ export const equaliser = (ui, opts = {}) => {
     const said = tone?.open
       ? (tone.found
           ? 'What would make the one sound stand like the other as a ' +
-            `dotted line${tone.found.lines.length > 1
-              ? ' for the middle and one for the sides'
-              : ''}, and over it what ${tone.found.bands.length} bands ` +
+            `dotted line${tone.found.lines.length > 1 ? tone.lined : ''}, ` +
+            `and over it what ${tone.found.bands.length} bands ` +
             'would do'
           : 'Nothing to match yet')
       : curves.length > 1
@@ -14759,7 +14890,7 @@ export const equaliser = (ui, opts = {}) => {
     ? PIANO
     : 0)
   const peakAt = ({ hz, db }, width, height) => [
-    eqAcross(hz) * width, height * (1 - 0.8 * clamp(1 + db / SOUND_DB))
+    eqAcross(hz) * width, height * (1 - 0.8 * eqSoundUp(db, hz, eqView()))
   ]
 
   // The other end works the sound out, so it is told how finely, and
@@ -16256,9 +16387,13 @@ const eqPhase = (ui) => {
     h('span.kit-title', {}, handle.row.short),
     choice(handle, { ui }),
     h('p.kit-eq-note', {}, handle.row.about)))
+  // How far ahead a band that follows the level hears, and which can.
+  const hearers = Array.from({ length: ui.p.eq_ahead ? 24 : 0 }, (_, n) => n)
+    .filter((n) => ui.p[`eq${n + 1}_follows`])
+  const hearing = groups[rows.indexOf(ui.p.eq_ahead)]
   // What only linear phase uses is dimmed while the bands are filters.
   const linearOnly = [count, ...groups.filter((_, i) =>
-    [length, mixed, from, ui.p.eq_ahead].includes(rows[i]))].filter(Boolean)
+    [length, mixed, from].includes(rows[i]))].filter(Boolean)
   // One of the two is there, by whether every band is linear.
   const lengths = [length, mixed].map((handle) => groups[rows.indexOf(handle)])
   const longerPill = lengths[1]?.querySelector('.kit-option:last-child')
@@ -16306,8 +16441,15 @@ const eqPhase = (ui) => {
       const band = eqRead(ui, 'eq', n)
       return ui.p[`eq${n + 1}_on`].plain === 1 && band.stands
     })
+    // One that goes by what stands out hears for itself.
+    const hears = hearers.some((n) => {
+      const band = eqRead(ui, 'eq', n)
+      return band.on && band.follows && eqCanFollow(band) && !band.stands
+    })
+    const ahead = hears ? parseFloat(ui.p.eq_ahead.text) || 0 : 0
     said.textContent = eqPhaseSays(phase.plain, ms, stands,
-      ui.p.eq_resolution?.plain, eqFrom(ui))
+      ui.p.eq_resolution?.plain, eqFrom(ui), ahead)
+    if (hearing) hearing.dataset.off = String(!hears)
     if (finely) finely.dataset.off = String(!stands)
     linearOnly.forEach((group) => { group.dataset.off = String(!linear) })
     const following = linears.filter((n) =>
@@ -16320,6 +16462,8 @@ const eqPhase = (ui) => {
   rows.forEach((handle) => handle.on(show))
   linears.forEach((n) => ['on', 'follows', 'linear', 'hz'].forEach((field) =>
     ui.p[`eq${n}_${field}`].on(show)))
+  hearers.forEach((n) => ['on', 'follows', 'shape'].forEach((field) =>
+    eqSetting(ui, 'eq', n, field).on(show)))
   standing.forEach((n) => ['on', 'follows', 'stands', 'shape', 'straight',
     'flat', 'slope', 'steep', 'curve', 'gentle', 'unit'].forEach((field) =>
     eqSetting(ui, 'eq', n, field)?.on(show)))

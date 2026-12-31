@@ -120,6 +120,8 @@ test('preferences fall back to their defaults, one by one', (assert) => {
       before: 'Shown',
       grain: 'Fine',
       pace: 'Quick',
+      leans: 'As it is',
+      deep: '96 dB',
       parts: 'Together',
       lows: 'Quick',
       piano: 'Shown',
@@ -1642,6 +1644,8 @@ test('settings are chosen in the drawer and kept for every editor', async (asser
         before: 'Shown',
         grain: 'Fine',
         pace: 'Quick',
+        leans: 'As it is',
+        deep: '96 dB',
         parts: 'Together',
         lows: 'Quick',
         piano: 'Shown',
@@ -5887,14 +5891,21 @@ test('as filters the phase panel dims what only linear phase uses', async (asser
     await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'As filters' })
     // What a render gets, and what playing does, count either way.
     assert.deepEqual(await tab.evaluate(dimmed), ['Length', 'Linear from',
-      'Bands that follow the level', 'They hear ahead by', 'What stands out',
-      'Length of a render'])
-    // With an analog one's phase there is a little latency, and the same
-    // is dimmed.
+      'Bands that follow the level', 'What stands out', 'Length of a render'])
+    // With an analog one's phase it is as late as filters are, by how far
+    // ahead the one band that follows hears, and the same is dimmed.
     await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'Analog' })
-    assert.is(await text(tab, '.kit-eq-phase span'), 'Analog, 1 ms')
+    assert.is(await text(tab, '.kit-eq-phase span'), 'Analog, 10 ms')
     assert.is(await eqValue(tab, 'eq_phase'), 0.5)
-    assert.is((await tab.evaluate(dimmed)).length, 6)
+    assert.is((await tab.evaluate(dimmed)).length, 5)
+    await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'Nothing' })
+    assert.is(await text(tab, '.kit-eq-phase span'), 'Analog, 1 ms')
+    // With none that follows there is nothing to hear ahead for.
+    await STEPS.set(tab, ['eq_ahead', 3])
+    assert.is(await text(tab, '.kit-eq-phase span'), 'Analog, 20 ms')
+    await STEPS.set(tab, ['eq4_follows', 0])
+    assert.is(await text(tab, '.kit-eq-phase span'), 'Analog, 1 ms')
+    assert.true((await tab.evaluate(dimmed)).includes('They hear ahead by'))
     assert.deepEqual(await tab.evaluate(spills), [])
   })
 })
@@ -5929,7 +5940,8 @@ test('the phase pill says what linear phase costs and opens where it is chosen',
     await click(tab, { sel: '.kit-eq-panel .kit-option', text: '340 ms' })
     assert.is(await text(tab, '.kit-eq-phase span'), 'Linear, 340 ms')
     await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'As filters' })
-    assert.is(await text(tab, '.kit-eq-phase span'), 'As filters')
+    // By how far ahead the band that follows hears.
+    assert.is(await text(tab, '.kit-eq-phase span'), 'As filters, 10 ms')
     assert.is(await tab.evaluate(
       'document.querySelectorAll(".kit-eq-group")[1].dataset.off'), 'true',
     'with no linear phase its length is beside the point')
@@ -6183,6 +6195,37 @@ test('how fine and how quick the sound behind an equaliser is can be chosen', as
     const sent = (await posted(tab)).filter((m) => m.type === 'choice')
     assert.deepEqual(sent.map(({ key, value }) => [key, value]),
       [['grain', 'Broad'], ['pace', 'Slow']])
+  })
+})
+
+test('how far down the sound is drawn, and how it leans, can be chosen', async (assert) => {
+  const choose = async (tab, setting, text) => {
+    await click(tab, '.kit-settings')
+    await click(tab, { sel: `[data-setting="${setting}"] .kit-option`, text })
+    await STEPS.key(tab, ['Escape'])
+    // Frozen, it is still seen the new way.
+    await settle(tab)
+  }
+  const isThere = async (tab, across, up) =>
+    (await inkAt(tab, across, [up]))[0] > 20
+  await onEq([], async (tab) => {
+    // As loud at every pitch, three quarters of the way down the 96 dB.
+    await hearIt(tab, noted(-72, -72))
+    await click(tab, { sel: '.kit-eq-words button', text: 'Freeze' })
+    assert.deepEqual([await isThere(tab, 0.6, 0.15), await isThere(tab, 0.6, 0.27)],
+      [true, false])
+    await choose(tab, 'depth-of-the-sound', '60 dB')
+    assert.false(await isThere(tab, 0.6, 0.15))
+    await choose(tab, 'depth-of-the-sound', '120 dB')
+    assert.true(await isThere(tab, 0.6, 0.27))
+    // 6 dB more an octave is 20 more by 10 kHz, and none at 1.
+    await choose(tab, 'depth-of-the-sound', '96 dB')
+    await choose(tab, 'slope-of-the-sound', '6 dB')
+    assert.deepEqual([await isThere(tab, 0.9, 0.3), await isThere(tab, 0.58, 0.3)],
+      [true, false])
+    const sent = (await posted(tab)).filter((m) => m.type === 'choice')
+    assert.deepEqual(sent.map(({ key, value }) => [key, value]).at(-1),
+      ['leans', '6 dB'])
   })
 })
 
@@ -7047,14 +7090,16 @@ test('a song let go of on the window is what a tone is matched to', async (asser
   })
 })
 
-// The same with the middle and the sides of each way beside it: what
-// each of [before, after, key] is, as [middle, sides].
+// The same with the middle and the sides of each way beside it, and the left
+// and the right: what each of [before, after, key] is, as [middle, sides] or
+// with those two after them.
 const tunedWide = (...ways) => (_, k) => {
   const levels = (of) => Array.from({ length: 160 }, (_, i) =>
     Math.round(10 * of(20 * 1000 ** ((i + 0.5) / 160))))
   return {
     ...tuned(...ways.map(([mid]) => mid))(_, k),
-    halves: ways.map((two) => two.map(levels))
+    halves: ways.map((parts) => [...parts, parts[0], parts[0]].slice(0, 4)
+      .map(levels))
   }
 }
 const heardWide = async (tab, seconds, ...ways) => {
@@ -7076,8 +7121,42 @@ const partsPlaced = (tab, before) => tab.evaluate(`(() => {
     .map((key) => ['Both', 'Left', 'Right', 'Mid', 'Side'][plain(key + 'place')])
 })()`)
 
+const matchBy = async (tab, name) => {
+  await click(tab, '.kit-eq-halves')
+  await click(tab, { sel: '.kit-pop [role="menuitem"]', text: name })
+  await settle(tab)
+}
+
+test('the left and the right can be matched each by itself', async (assert) => {
+  // The right of the other has more top, and its left is as this is.
+  const airy = (hz) => plainSong(hz) + 6 / (1 + (4000 / hz) ** 4)
+  const plain = [plainSong, plainSong, plainSong, plainSong]
+  await onEq([['click', MATCHER]], async (tab) => {
+    const before = await bandsOn(tab)
+    await click(tab, HEARS('Sidechain'))
+    await heardWide(tab, 3, plain, plain,
+      [plainSong, plainSong, plainSong, airy])
+    await click(tab, HEARS('Sidechain'))
+    // By the middle and the sides there is nothing between them.
+    await matchBy(tab, 'Mid and side')
+    assert.is(await toneSaid(tab), 'No band is worth placing')
+    await matchBy(tab, 'Left and right')
+    assert.true(/^Within 0\.\d dB/.test(await toneSaid(tab)),
+      await toneSaid(tab))
+    assert.is(await text(tab, '.kit-eq-halves'), 'Left and right')
+    assert.true(/one for the right/i.test(
+      await attr(tab, EQ_GLASS, 'aria-description')),
+    await attr(tab, EQ_GLASS, 'aria-description'))
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    await click(tab, '.kit-eq-place')
+    const parts = await partsPlaced(tab, before)
+    assert.true(parts.length > 0 && parts.every((part) => part === 'Right'),
+      String(parts))
+  })
+})
+
 test('the middle and the sides can be matched each by itself', async (assert) => {
-  const HALVES = { sel: '.kit-eq-row .kit-option', text: 'Mid and side' }
   const sides = (hz) => plainSong(hz) - 6
   // The sides of the other have more top, and its middle is as this is.
   const airy = (hz) => sides(hz) + 6 / (1 + (4000 / hz) ** 4)
@@ -7093,8 +7172,7 @@ test('the middle and the sides can be matched each by itself', async (assert) =>
     await click(tab, HEARS('Sidechain'))
     assert.is(await toneSaid(tab), 'No band is worth placing')
     // Heard already, it can be turned on after.
-    await click(tab, HALVES)
-    await settle(tab)
+    await matchBy(tab, 'Mid and side')
     assert.true(/^Within 0\.\d dB/.test(await toneSaid(tab)),
       await toneSaid(tab))
     assert.true(/one for the sides/.test(
@@ -7115,13 +7193,60 @@ test('the middle and the sides can be matched each by itself', async (assert) =>
   })
 })
 
+test('how wide the other is can be matched with its tone, in one step', async (assert) => {
+  const sides = (hz) => plainSong(hz) - 6
+  // The sides of the other are 6 dB louder, and nothing else is not alike.
+  const both = [plainSong, sides, plainSong, plainSong]
+  const other = [plainSong, plainSong, plainSong, (hz) => plainSong(hz) - 3]
+  const wide = '.kit-eq-wide'
+  const out = (tab, key) => tab.evaluate(`(() => {
+    const { params, values } = window.kit.store.get()
+    const i = params.findIndex((p) => p.key === '${key}')
+    return Math.round(params[i].lo + values[i] * (params[i].hi - params[i].lo))
+  })()`)
+  // Each in another density, and by the square or not.
+  for (const [name, title, says, key, to, presses] of [
+    ['Mid and side', 'Width', 'Only 6.0 dB wider', 'balance', 29, 0],
+    ['Mid and side', 'Width', 'Only 6.0 dB wider', 'balance', 29, 1],
+    ['Left and right', 'Lean', 'Only 3.0 dB to the left', 'pan', -29, 2]
+  ]) {
+    const steps = Array.from({ length: presses }, () =>
+      ['click', '.kit-density'])
+    await onEq([...steps, ['click', MATCHER]], async (tab) => {
+      const before = await bandsOn(tab)
+      assert.true(await tab.evaluate(`document.querySelector('${wide}').hidden`))
+      await click(tab, HEARS('Sidechain'))
+      await heardWide(tab, 3, both, both, other)
+      await click(tab, HEARS('Sidechain'))
+      await matchBy(tab, name)
+      assert.is(await text(tab, wide), title)
+      assert.is(await toneSaid(tab), 'No band is worth placing')
+      await click(tab, wide)
+      assert.is(await attr(tab, wide, 'aria-pressed'), 'true')
+      assert.is(await toneSaid(tab), says)
+      assert.is(await text(tab, '.kit-eq-place'), `Set the ${title.toLowerCase()}`)
+      assert.deepEqual(await tab.evaluate(spills), [])
+      assert.deepEqual(await tab.evaluate(crowded), [])
+      await click(tab, '.kit-eq-place')
+      assert.is(await bandsOn(tab), before)
+      assert.is(await out(tab, key), to)
+      await click(tab, '[aria-label^="Undo"]')
+      assert.is(await out(tab, key), 0)
+    })
+  }
+})
+
 test('a sound kept before its middle and sides were heard says to hear it again', async (assert) => {
   await onEq([['click', MATCHER]], async (tab) => {
     await click(tab, HEARS('This input'))
     await heardFor(tab, 3, fuller, plainSong)
     await click(tab, HEARS('This input'))
-    await click(tab, { sel: '.kit-eq-row .kit-option', text: 'Mid and side' })
+    await matchBy(tab, 'Mid and side')
     assert.is(await toneSaid(tab), 'Hear it again, for its middle and sides')
+    await matchBy(tab, 'Left and right')
+    assert.is(await toneSaid(tab), 'Hear it again, for its left and right')
+    await matchBy(tab, 'Both sides')
+    assert.is(await toneSaid(tab), 'Then hear this sound')
   })
 })
 
@@ -7776,7 +7901,7 @@ test('linear phase can be for the bands from a pitch up', async (assert) => {
       group.textContent.startsWith('Linear from')).dataset.off`)
     assert.is(await dim(), 'false')
     await STEPS.set(tab, ['eq_phase', 0])
-    assert.is(await said(), 'As filters')
+    assert.is(await said(), 'As filters, 10 ms')
     assert.is(await dim(), 'true')
   })
 })
@@ -8009,14 +8134,14 @@ test('a band can go by what stands out in it, and says how late', async (assert)
     assert.deepEqual(await tab.evaluate(crowded), [])
     // What it changes is not apart from the rest, to be heard alone.
     await STEPS.set(tab, ['eq_phase', 0])
-    assert.is(await text(tab, '.kit-eq-phase'), 'As filters, 100 ms')
+    assert.is(await text(tab, '.kit-eq-phase'), 'As filters, 110 ms')
     await click(tab, '.kit-eq-hear')
     assert.true(await tab.evaluate(
       'document.querySelector(".kit-eq-ways").hidden'))
     await click(tab, pill)
     assert.false(await tab.evaluate(
       'document.querySelector(".kit-eq-ways").hidden'))
-    assert.is(await text(tab, '.kit-eq-phase'), 'As filters')
+    assert.is(await text(tab, '.kit-eq-phase'), 'As filters, 10 ms')
     assert.is((await eqTitles(tab)).at(-1), 'Moves when')
   })
 })

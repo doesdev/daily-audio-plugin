@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs'
 import test from 'mvt'
 import {
   LONG, STEPS, countsOf, drawnBands, drawnOn, halvesOf, heardAt, heardDb, heardFrom, heardKept,
-  heardOn, heardWhole, pitchReader, toneBands, toneBandsOf, toneCurve, toneHz,
+  apartAt, apartOf, heardOn, heardWhole, pitchReader, toneApart, toneBands,
+  toneBandsOf, toneCurve, toneHz,
   toneLine, toneTarget, unheard
 } from './tone.js'
 import { eqDb } from './kit.js'
@@ -158,6 +159,53 @@ test('the middle and the sides are matched apart, from one lot of bands', (asser
   assert.is(faint[1].bands.length, 0)
   assert.true(faint[0].bands.length > 0)
   assert.is(toneBandsOf([parts[0], { target: null, counts: 0 }])[1], null)
+})
+
+test('how much wider the other is is found beside its tone', (assert) => {
+  // Its sides are 4 dB louder than they were and its middle 2, each with a
+  // tone of its own to match besides.
+  const sides = song.map((db) => db - 9)
+  const [mid, side] = [
+    [band(BELL, 300, 3, 1)],
+    [band(HIGH_SHELF, 5000, 5)]
+  ]
+  const nows = [song, sides].map((of) => hear(of))
+  const likes = [through(song, mid, 2), through(sides, side, 4)]
+    .map((of) => hear(of))
+  const targets = likes.map((like, i) => toneTarget(like, nows[i]))
+  const parts = targets.map((target) => ({ target, counts: 1 }))
+  // Whichever way the bands come out, what is left is what they leave.
+  for (const most of [1, 3, 6]) {
+    const each = toneBandsOf(parts, { most })
+    const apart = toneApart(targets, each)
+    const stands = [mid, side].map((bands, i) => {
+      const [made, asked] = [each[i].bands, bands].map(toneLine)
+      const heed = targets[i].heed
+      const all = heed.reduce((sum, of) => sum + of, 0)
+      return heed.reduce((sum, of, k) =>
+        sum + of * (asked[k] - made[k]), 0) / all + [2, 4][i]
+    })
+    assert.true(Math.abs(apart - (stands[1] - stands[0])) < 0.15,
+      `${most} bands: ${apart}, not ${stands[1] - stands[0]}`)
+  }
+  // Half of it at half, and nothing where one has nothing to go by.
+  const none = targets.map(() => ({ even: 0 }))
+  const [whole, half] = [1, 0.5].map((by) => toneApart(targets, none, by))
+  assert.true(Math.abs(whole - 2 * half) < 1e-9)
+  assert.is(toneApart([targets[0], null], none), null)
+})
+
+test('two are set apart by turning one of them down', (assert) => {
+  for (const squared of [true, false]) {
+    for (const db of [-18, -6, -0.5, 0, 0.5, 3, 12]) {
+      const by = apartOf(db, squared)
+      assert.true(Math.abs(apartAt(by, squared) - db) < 1e-9, `${db}: ${by}`)
+      assert.is(Math.sign(by), Math.sign(db))
+    }
+  }
+  // As the sound has it: half way over, the middle is 12 dB down.
+  assert.true(Math.abs(apartAt(0.5, true) - 12.04) < 0.01)
+  assert.true(Math.abs(apartAt(0.5, false) - 6.02) < 0.01)
 })
 
 test('a sound with more top asks for more top, and not for less of the rest', (assert) => {

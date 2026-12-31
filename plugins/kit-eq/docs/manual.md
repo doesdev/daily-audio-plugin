@@ -16,7 +16,7 @@ Double-click the glass where you want a band. At the very bottom it is a low cut
 
 Pitch runs along the bottom, from 20 Hz to 20 kHz, and dB up the side. The line is what every band does together. Where bands work on different parts of the sound there is a line for each part, with its name by it, and the part the chosen band works on is the bright one; where every part gets the same there is one. Behind it, as dim columns, is the sound coming out, and the dash across each column is how loud that pitch was coming in: a dash standing clear over its column is what was taken away, and one under the top is what was added, by the bands and by Output, Balance and Match. **Before the equaliser**, in Settings under Look, puts the dashes away. Each band is a dot; the chosen one is larger, with a ring, and its own shape is drawn dotted.
 
-A piano stands along the bottom, each key at its own pitch, with the key nearest the chosen band lit. The note is said too, over the number and in the pill while a dot is held: `D7 +37` is 37 cents over D7, and can be typed as it is said. **Piano**, in Settings under Look, puts the keys away. Two more there are for the sound behind the line: **Detail of the sound** is how narrow its columns are, and **Pace of the sound** how quickly they go to where it is. Slow is nearer to how loud each pitch is over a second or so than to each moment. **Lowest notes**, at Fine, tells bass notes apart that are one lump at Quick, 30 Hz from 35 for one, and takes a second longer to show them. All of these are for every editor, and change nothing you hear.
+A piano stands along the bottom, each key at its own pitch, with the key nearest the chosen band lit. The note is said too, over the number and in the pill while a dot is held: `D7 +37` is 37 cents over D7, and can be typed as it is said. **Piano**, in Settings under Look, puts the keys away. More there are for the sound behind the line. **Detail of the sound** is how narrow its columns are, and **Pace of the sound** how quickly they go to where it is; Slow is nearer to how loud each pitch is over a second or so than to each moment. **Slope of the sound** lifts each octave over the one under it by 3, 4.5 or 6 dB, turning about 1 kHz: most music falls about that much, and with 4.5 a balanced mix stands near level. **Depth of the sound** is how far down it is drawn: 60 dB for the loud of it alone, 120 for the tail of a reverb. **Lowest notes**, at Fine, tells bass notes apart that are one lump at Quick, 30 Hz from 35 for one, and takes a second longer to show them. All of these are for every editor, and change nothing you hear.
 
 The upper number at the left, **+12** to begin with, is how far up and down the picture goes. Press it to have its lines at 3, 6, 12 or 24 dB: closer in, small moves are easy to see and to make. A band that is set, or can move, past what is shown opens the picture out by itself, so none is ever out of sight. It is for every editor and changes nothing you hear.
 
@@ -70,10 +70,10 @@ The picture works from the keyboard too, once it is clicked or tabbed to:
 1. Under **Sound like**, let it hear the sound you want. **Sidechain** hears the track routed to the sidechain, and this sound along with it, so you play the song once and are done. **This input** hears what comes into Kit EQ: play the other sound through this track and press it again when enough has gone by. **A file** reads a song or any other sound from your computer, all of it at once: a song of five minutes takes about five seconds. You can also drop one anywhere on the window, whether or not Match tone is open. What This input or a file gave is kept, here and for any other Kit EQ, so it can come from another song. Only its tone is kept, and a file's name. The sound itself is not.
 2. Under **This sound**, press **Hear** and play the sound you are changing. The sidechain way has done this already.
 3. A dotted line is what would make the one like the other, and the bright line is what the bands offered would do. **Bands** is the most it may use, and **How much** how much of the difference is made up. The sheet says how near they come.
-4. **Mid and side** matches the tone of the middle and of the sides each by itself, with bands on the one and on the other. The brighter line is then the middle and the fainter the sides, and each ring shows which its band is on. The bands are shared out by which brings it nearer, and sides that are hardly there get few or none. Both are always heard, so you can turn it on after. How wide the sound is on the whole is not matched.
+4. **Both sides** opens a list of what is matched. **Mid and side** matches the tone of the middle and of the sides each by itself, with bands on the one and on the other; **Left and right** does the same for the two ears, for a guitar on one side that has to stand as another does. The brighter line is then the middle or the left and the fainter the other, and each ring shows which its band is on. The bands are shared out by which brings it nearer, and a part that is hardly there gets few or none. All of them are always heard, so you can choose after. **Width**, which is there with Mid and side, matches how wide the other sound is as well: placing the bands sets **Balance** too. With Left and right it is **Lean**, and sets **Pan**. The sheet says by how much first.
 5. **Place** puts them in. They are bands like any other, beside those you had: drag them, change them, switch them off. One undo takes them all away.
 
-Ten seconds or more of each is better than one. How loud each is makes no difference, only its tone. Where one of them has nothing at a pitch, nothing is asked for there, and never more than 18 dB anywhere. Without Mid and side it sets both sides alike. Match tone is not **Match**, which holds the level. **Leave**, or Escape, goes back with nothing placed.
+Ten seconds or more of each is better than one. How loud each is makes no difference, only its tone. Where one of them has nothing at a pitch, nothing is asked for there, and never more than 18 dB anywhere. By **Both sides** it sets the two alike. Match tone is not **Match**, which holds the level. **Leave**, or Escape, goes back with nothing placed.
 
 ### The handle beside the picture
 
@@ -243,7 +243,7 @@ The same list has two that need no other track at all. **A pulse at the tempo** 
 
 The pill on the header says how the equaliser runs. **Phase** is one of three:
 
-- **As filters** has no latency.
+- **As filters** has no latency, unless bands that follow the level are to hear ahead (below).
 - **Analog** turns every pitch in time as an analog equaliser would, as well as in level, all the way to the top. It is 64 samples late, a millisecond or so. Pick it for steep cuts and wide boosts high up, and wherever this track is mixed with a copy of itself that went through something analog. A wall stays as it is, and a band that follows the level is put right for where you set it, not where it has moved to.
 - **Linear** has every pitch equally late, and the curve exactly as drawn to the top.
 
@@ -269,7 +269,7 @@ A band that follows the level can be linear too. Each says for itself: **Linear*
 
 Your host is told the latency; expect a short gap in the sound when it changes.
 
-**Hears ahead** is how far ahead of the sound those bands listen, so the gain has moved by the time the sound arrives. It adds no latency.
+**Hears ahead** is how far ahead bands that follow the level listen: 5, 10 or 20 ms, so they have moved by the time a hit is heard and none of it slips by. Set it longer than the band's **Attack**. As filters or Analog the sound is later by as much, which your host is told, and only while a band follows the level: for mixing, not for playing through. With Linear it is no later than it was, since the sound is late already. Bands that turn what **Stands out** hear for themselves, and this is nothing to them.
 
 **When rendering** is what a render to a file gets. With the phase as filters, in a 44.1 or 48 kHz project, Best runs the bands at twice the rate, where a band near the top is the curve drawn and not a tenth of a dB off it; the render is 53 samples late for it, which your host is told. With the phase Analog, a render is what you heard. With the phase Linear, Best makes every band that follows the level linear, where the parts allow, whatever each is set to: it costs time, which a render has, and is no later. As playing leaves each as it is set. A band that is linear turns no phase, and the same band run as a filter does, so at Best a render of bands not set linear is not quite what was heard.
 
@@ -322,7 +322,7 @@ A band a host switches on appears on the picture; the bands are counted there fr
 
 **Nothing changes when I add a band.** A new bell has no gain until its dot is dragged up or down.
 
-**The sound is late.** Linear phase is: the pill on the header says by how much. With the phase Analog it is 64 samples. As filters there is no latency.
+**The sound is late.** Linear phase is: the pill on the header says by how much. With the phase Analog it is 64 samples. As filters there is none, unless a band follows the level and **They hear ahead by** is set.
 
 **A band will not follow the level.** Only a bell, a shelf or a tilt can: a cut, a notch, a band pass and an all pass have no gain to move.
 
