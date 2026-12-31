@@ -6311,14 +6311,26 @@ test('a threshold is put where the loudest moves the band and the usual does not
     assert.is(eqFound(levels, how), want, name))
 })
 
-test('a band that follows the level is given one the other way in a press', async (assert) => {
-  const other = '.kit-eq-other'
+test('a band goes both ways in a press, and is one band', async (assert) => {
   const fields = ['on', 'hz', 'q', 'gain', 'shape', 'place', 'follows',
-    'threshold', 'range', 'reach', 'attack', 'release', 'below']
+    'threshold', 'range', 'reach', 'attack', 'release', 'below', 'bypass']
   const band = async (tab, n) => Object.fromEntries(await Promise.all(
     fields.map(async (field) => [field, await eqValue(tab, `eq${n}_${field}`)])))
   const lit = (tab) => tab.evaluate(
     "document.querySelector('.kit-eq-row .kit-eq-select').textContent")
+  const way = (tab) => tab.evaluate(
+    "document.querySelector('.kit-eq-values .kit-chosen').textContent")
+  // The range that is shown.
+  const shown = (tab) => tab.evaluate(`document.querySelectorAll(
+    '.kit-eq-values .kit-setting .kit-number')[1].textContent`)
+  const press = async (tab, key) => {
+    await tab.evaluate(
+      "document.querySelector('.kit-eq-picture').focus() ?? true")
+    for (const type of ['keyDown', 'keyUp']) {
+      await tab.send('Input.dispatchKeyEvent', { type, key, code: key })
+    }
+    await settle(tab)
+  }
   await onEq([
     ['set', 'eq2_follows', 1],
     ['set', 'eq2_range', -9],
@@ -6332,25 +6344,107 @@ test('a band that follows the level is given one the other way in a press', asyn
       return title.height < 1.5 * button.height
     })()`), 'beside the name and not under it')
     const was = await band(tab, 2)
-    const bands = Number((await lit(tab)).match(/of (\d+)/)[1])
-    await click(tab, other)
+    const said = await lit(tab)
+    const other = Number(said.match(/of (\d+)/)[1]) + 1
+    await click(tab, '.kit-eq-other')
     await settle(tab)
-    assert.true((await lit(tab)).endsWith(`of ${bands + 1}`), await lit(tab))
+    assert.is(await lit(tab), said, 'no more bands than there were')
     assert.deepEqual(await band(tab, 2), was, 'the first is let be')
     // The first there was room for, on the same pitch, as wide, from the
     // same threshold, by as much the other way, and with no gain itself.
-    const one = await band(tab, bands + 1)
+    const one = await band(tab, other)
     const range = (v) => Math.round((v * 2 - 1) * 1000)
     assert.is(range(one.range), -range(was.range))
     assert.is(one.below, 1 - was.below)
     assert.is(one.gain, 0.5)
     const same = ({ gain, range, below, ...rest }) => rest
     assert.deepEqual(same(one), same(was))
-    // It is the one shown, by its level, and one step takes it back.
+    // The new way is shown, and choosing the other shows that and moves
+    // nothing.
     assert.is((await eqTitles(tab)).at(-1), 'Moves when')
+    assert.deepEqual([await way(tab), await shown(tab)], ['Under', '9.0'])
     assert.deepEqual(await tab.evaluate(spills), [])
+    await click(tab, '.kit-eq-values .kit-chooser')
+    await click(tab, { sel: '.kit-pop [role="menuitem"]', text: 'Over' })
+    await settle(tab)
+    assert.deepEqual([await way(tab), await shown(tab)], ['Over', '-9.0'])
+    assert.deepEqual(await band(tab, other), one)
+    assert.deepEqual(await band(tab, 2), was)
+
+    // What it is, both are: its pitch by the keys, and off by its button.
+    await press(tab, 'ArrowRight')
+    const [a, b] = [await band(tab, 2), await band(tab, other)]
+    assert.true(a.hz > was.hz)
+    assert.is(b.hz, a.hz)
+    assert.is(await lit(tab), said)
+    await press(tab, 'ArrowUp')
+    assert.true((await band(tab, 2)).gain > was.gain)
+    assert.is((await band(tab, other)).gain, 0.5, 'one gain, the first has')
+    await tab.evaluate('window.kit.session.undo() ?? true')
+    await tab.evaluate('window.kit.session.undo() ?? true')
+    await settle(tab)
+    assert.is((await band(tab, 2)).hz, was.hz)
+    // By the mouse too: dragged across, and its width by the wheel.
+    const box = await tab.evaluate(`(() => {
+      const r = document.querySelector('.kit-eq-picture')
+        .getBoundingClientRect()
+      return { x: r.left, y: r.top, width: r.width, height: r.height }
+    })()`)
+    const at = { x: box.x + SECOND[0] * box.width, y: box.y + SECOND[1] * box.height }
+    await tab.send('Input.dispatchMouseEvent',
+      { type: 'mouseWheel', ...at, deltaX: 0, deltaY: -120 })
+    await settle(tab)
+    const wide = await band(tab, 2)
+    assert.not(wide.q, was.q)
+    assert.is((await band(tab, other)).q, wide.q)
+    await pointer(tab, 'mousePressed', at)
+    await pointer(tab, 'mouseMoved', { x: at.x + 40, y: at.y })
+    await pointer(tab, 'mouseReleased', { x: at.x + 40, y: at.y })
+    await settle(tab)
+    const far = await band(tab, 2)
+    assert.true(far.hz > was.hz)
+    assert.is((await band(tab, other)).hz, far.hz)
+    assert.is(await lit(tab), said)
+    await click(tab, '.kit-eq-switch')
+    await settle(tab)
+    assert.is((await band(tab, 2)).bypass, 1)
+    assert.is((await band(tab, other)).bypass, 1)
+    await click(tab, '.kit-eq-switch')
+    await settle(tab)
+
+    // Without the way that is shown, and that taken back; then taken away
+    // whole.
+    await click(tab, '.kit-eq-oneway')
+    await settle(tab)
+    assert.is((await band(tab, other)).on, 0)
+    const left = await band(tab, 2)
+    assert.deepEqual([left.range, left.below], [one.range, one.below])
+    assert.is(await way(tab), 'Under')
     await click(tab, '.kit-undo')
-    assert.true((await lit(tab)).endsWith(`of ${bands}`), await lit(tab))
+    await settle(tab)
+    assert.is((await band(tab, other)).on, 1)
+    await click(tab, '.kit-eq-round[aria-label="Take this band away"]')
+    await settle(tab)
+    assert.is((await band(tab, 2)).on, 0)
+    assert.is((await band(tab, other)).on, 0)
+  })
+})
+
+test('a band both ways without its second way is as it was', async (assert) => {
+  await onEq([
+    ['set', 'eq2_follows', 1],
+    ['set', 'eq2_range', -9],
+    ['click', '.kit-eq-round[aria-label="The band after"]'],
+    ['click', { sel: '.kit-eq-row .kit-option', text: 'Level' }],
+    ['click', '.kit-eq-other'],
+    ['click', '.kit-eq-oneway']
+  ], async (tab) => {
+    await settle(tab)
+    assert.is(await eqValue(tab, 'eq2_on'), 1)
+    assert.is(await eqValue(tab, 'eq2_below'), 0)
+    assert.true(await eqValue(tab, 'eq2_range') < 0.5)
+    assert.is(await tab.evaluate(
+      "document.querySelector('.kit-eq-other').checkVisibility()"), true)
   })
 })
 

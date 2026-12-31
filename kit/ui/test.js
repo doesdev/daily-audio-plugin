@@ -20,7 +20,7 @@ import {
   bandsMean, FOLLOW_FROM, FOLLOW_TO, followEdgeAt, followEdges, followHeight,
   followNarrowed, followSays, followSnap, stillness,
   followedDb,
-  eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
+  eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest, eqPaired,
   EQ_CONSOLE, EQ_FEEDBACK, EQ_PASSIVE, EQ_STRAIGHT, EQ_WALL, bandsIn, eqCanFollow, eqLean, eqMakeUp, eqWallSays, eqNew, eqOrder,
   eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
@@ -2125,6 +2125,38 @@ test('bands are counted lowest first, and the first free one found', (assert) =>
   assert.deepEqual(eqOrder(bands), [2, 0, 3])
   assert.is(eqFree(bands), 1)
   assert.is(eqFree([eqBand()]), -1)
+})
+
+test('two bands that go opposite ways and are otherwise one, are one', (assert) => {
+  const band = (more) => eqBand({ follows: true, like: [0.5, 0.2], ...more })
+  const over = band({ below: false })
+  const under = band({ below: true })
+  const plain = eqBand({ like: [0.5, 0.2] })
+  // Each: the bands, then each one's other and whether it is the second.
+  const cases = [
+    [[over, under], [[1, false], [0, true]]],
+    [[plain, under, over], [null, [2, false], [1, true]]],
+    // The one with a gain is the first, wherever it is.
+    [[under, { ...over, gain: 3 }], [[1, true], [0, false]]],
+    [[{ ...under, gain: -2 }, { ...over, gain: 3 }], [null, null]],
+    [[over, { ...over }], [null, null]],
+    [[over, { ...under, like: [0.5, 0.21] }], [null, null]],
+    [[over, { ...under, like: [0.5, 0.2 + 1e-7] }], [[1, false], [0, true]]],
+    [[over, { ...under, on: false }], [null, null]],
+    [[over, { ...under, stands: true }], [null, null]],
+    [[over, { ...under, follows: false }], [null, null]],
+    // A third that would do is one by itself.
+    [[over, under, { ...under }], [[1, false], [0, true], null]]
+  ]
+  for (const [bands, want] of cases) {
+    const got = eqPaired(bands)
+    assert.deepEqual(got.map((one) =>
+      (one.other === undefined ? null : [one.other, one.second])), want)
+    const seconds = want.filter((one) => one?.[1]).length
+    const on = bands.filter((one) => one.on).length
+    assert.is(eqOrder(got).length, on - seconds)
+  }
+  assert.is(eqSays(eqPaired([over, under])[0]), 'both ways')
 })
 
 test('a band added at the edges is a cut, and elsewhere a bell', (assert) => {
