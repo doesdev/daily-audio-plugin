@@ -153,7 +153,7 @@ A **Slope** is any whole number of dB an octave: drag it to go by sixes, hold Sh
 
 **Narrows with gain**, the small bell beside **Width** while a bell is chosen, makes it wide for a little gain and narrow for a lot, so a small move shapes the tone and a large one takes out a ring. It is as wide as Width says at 6 dB, up or down, twice as wide near nothing and 1.4 times as narrow at 12. Width stays what you set, and beside it is how narrow the band is now. One that follows the level is as narrow as it is where it goes furthest.
 
-**Flat top**, at the foot while a bell is chosen, makes it level across its top and steep at its sides: everything in a stretch is turned by the same, and what is past it is left alone. Width is what it was, so the curve is at half its gain at the same two pitches as before, and **Slope** is how fast it falls away, from 12 to 48 dB an octave. Set gentler or steeper than that, it stays at the nearest of the two, which the foot says. The steeper it is, the longer it rings at its edges. A bell with a flat top does not follow the level.
+**Flat top**, at the foot while a bell is chosen, makes it level across its top and steep at its sides: everything in a stretch is turned by the same, and what is past it is left alone. Width is what it was, so the curve is at half its gain at the same two pitches as before, and **Slope** is how fast it falls away, from 12 to 48 dB an octave. Set gentler or steeper than that, it stays at the nearest of the two, which the foot says. The steeper it is, the longer it rings at its edges.
 
 ![A stretch of the low middle turned down by the same all along it](images/flat.png)
 
@@ -161,7 +161,7 @@ A **Slope** is any whole number of dB an octave: drag it to go by sixes, hold Sh
 
 ![A notch with steep sides](images/steep-notch.png)
 
-A clean shelf or a tilt steeper than 12 dB an octave, between 6 and 12, or under 6, does not follow the level. In a project saved before there were steeper ones a shelf may say 24 and be 12, which the foot says; choose its slope again to have it as steep as it says, and any other such shelf is set to the 12 it was. That switches on **Steep shelves**, one setting for every band, which your host lists too.
+In a project saved before there were steeper ones a shelf may say 24 and be 12, which the foot says; choose its slope again to have it as steep as it says, and any other such shelf is set to the 12 it was. That switches on **Steep shelves**, one setting for every band, which your host lists too.
 
 ![The lows turned down by a shelf of 48 dB an octave](images/steep.png)
 
@@ -202,7 +202,10 @@ The pill at the right of the row is the part of the sound the band works on: **B
 
 ### A band that follows the level
 
-**Follows level**, at the foot, makes a bell, a shelf or a tilt move its gain with how loud the sound is where the band listens, and the row gains a second view, **Level**. It is not there for a bell with a flat top or a tilt that is a straight line.
+**Follows level**, at the foot, makes a bell, a shelf or a tilt move its gain with how loud the sound is where the band listens, and the row gains a second view, **Level**. It works at every slope: a flat top, a steep shelf and a straight line move as well.
+
+![A low shelf of 48 dB an octave that turns the bass down as it gets loud](images/steep-level.png)
+
 
 ![How a band follows the level](images/level.png)
 
@@ -313,7 +316,7 @@ A band a host switches on appears on the picture; the bands are counted there fr
 
 **The sound is late.** Linear phase is: the pill on the header says by how much. With the phase Analog it is 64 samples. As filters there is no latency.
 
-**A band will not follow the level.** Only a bell, a shelf or a tilt can, and not a bell with a flat top or a tilt that is a straight line.
+**A band will not follow the level.** Only a bell, a shelf or a tilt can: a cut, a notch, a band pass and an all pass have no gain to move.
 
 **Key does nothing.** Route a track to the plugin's sidechain in your host first, or pick what it takes in the pill beside Key: another DAP plugin, a pulse at the tempo, or the notes played to it (send MIDI to Kit EQ in your host). A pulse beats only while the song plays. **How loud it is taken**, in the same list, turns it up or down.
 

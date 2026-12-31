@@ -6,9 +6,11 @@
 - **A handle at the right edge of the picture** turns every band up or down at once: half of what you set, twice as much, or under 0 the opposite. It snaps to quarters; hold Shift, or press the magnet under it, to move freely.
 - A notch or a band pass can have **Steep sides**, 12 to 48 dB an octave, to take out a stretch and leave what is beside it.
 - A band that follows the level can listen somewhere else than where it works: **Hears**, beside **Band** and **Level**, sets the pitch, the width and the part of the sound it goes by. Drag its mark on the picture, and press the headphones there to hear exactly what moves the band. With **Whole sound** on it also has how much of the whole sound counts.
+- **Follows level** works at every slope: steep and gentle shelves, a bell with a **Flat top**, a **Straight line** and the console's low shelf move with the sound as well. If one of yours had it switched on from before, it moves now.
 - Right-click a band to copy, paste, duplicate or invert it, or to split it into left and right or into mid and side. Ctrl C, Ctrl V and Ctrl D work on the picture too, and a band copied here pastes into any plugin with the same equaliser.
 - **Pan** and **Invert** for what goes out, behind a new knob above the meters.
 - Linear phase takes 4 to 15% less to play. Everything you had set sounds the same.
+- The **Console** low shelf no longer goes silent at some settings when there is no high shelf with it.
 
 ## 0.23.0 (2026-12-31)
 

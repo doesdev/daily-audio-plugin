@@ -812,7 +812,7 @@ fn a_cut_can_be_a_wall_as_filters_and_in_linear_phase() {
 }
 
 #[test]
-fn a_tilt_can_be_a_straight_line_and_then_asks_for_no_long_filter() {
+fn a_tilt_can_be_a_straight_line_and_has_long_filters_to_follow_by() {
     let mut settings = band(
         0,
         &[
@@ -828,8 +828,8 @@ fn a_tilt_can_be_a_straight_line_and_then_asks_for_no_long_filter() {
         let got = note_db(&settings, hz);
         assert!((got - want).abs() < 0.1, "{got} dB at {hz}");
     }
-    // It stays as set, so in linear phase it is no reason to be made
-    // again with a long filter.
+    // In linear phase it asks for the long filters one that follows needs,
+    // as any tilt does.
     settings.extend([(PHASE, 2.0), (LINEAR, 1.0)]);
     let normal = |settings: &[(usize, f64)]| {
         let mut all: Vec<f64> = KitEq::PARAMS.iter().map(|p| p.default).collect();
@@ -840,13 +840,13 @@ fn a_tilt_can_be_a_straight_line_and_then_asks_for_no_long_filter() {
     };
     let straight = normal(&settings);
     settings.push((LINEAR, 0.0));
-    assert_eq!(normal(&settings), straight);
-    settings.extend([(LINEAR, 1.0), (MORE + 1, 0.0)]);
     assert_ne!(normal(&settings), straight);
+    settings.extend([(LINEAR, 1.0), (MORE + 1, 0.0)]);
+    assert_eq!(normal(&settings), straight);
 }
 
 #[test]
-fn a_bell_can_be_flat_on_top_and_then_asks_for_no_long_filter() {
+fn a_bell_can_be_flat_on_top_and_has_long_filters_to_follow_by() {
     let mut settings = band(
         0,
         &[
@@ -886,9 +886,9 @@ fn a_bell_can_be_flat_on_top_and_then_asks_for_no_long_filter() {
     };
     let flat = normal(&settings);
     settings.push((LINEAR, 0.0));
-    assert_eq!(normal(&settings), flat);
-    settings.extend([(LINEAR, 1.0), (FLAT, 0.0)]);
     assert_ne!(normal(&settings), flat);
+    settings.extend([(LINEAR, 1.0), (FLAT, 0.0)]);
+    assert_eq!(normal(&settings), flat);
 }
 
 #[test]
@@ -923,7 +923,7 @@ fn a_shelf_can_be_steep_and_one_saved_steeper_than_it_was_is_as_it_was() {
             assert!((got - want).abs() < 0.1, "{got} dB at {hz}");
         }
     }
-    // It follows no level, so it asks for no long filter to follow it with.
+    // It can follow the level, for which it asks for its long filters.
     let key = |settings: &[(usize, f64)]| {
         let mut all: Vec<f64> = KitEq::PARAMS.iter().map(|p| p.default).collect();
         for &(i, plain) in settings.iter().chain(&linear) {
@@ -932,8 +932,46 @@ fn a_shelf_can_be_steep_and_one_saved_steeper_than_it_was_is_as_it_was() {
         KitEq::latency_key(&all)
     };
     let off = [steep(18.0), vec![(BANDS + EQ_FOLLOWS, 0.0)]].concat();
-    assert_eq!(key(&steep(18.0)), key(&off));
-    assert_ne!(key(&steep(6.0)), key(&off));
+    assert_ne!(key(&steep(18.0)), key(&off));
+    assert_eq!(key(&steep(18.0)), key(&steep(6.0)));
+}
+
+#[test]
+fn a_band_of_any_slope_can_follow_the_level() {
+    // A shelf of 48 dB an octave, a flat bell and a straight tilt, each turned
+    // down 12 dB by a tone that is well over its threshold: what comes out is
+    // as far down as the band set there has it.
+    let shapes = [
+        (2.0, 500.0, 1500.0, (STEEP, 1.0)),
+        (0.0, 1000.0, 1000.0, (FLAT, 1.0)),
+        (7.0, 1000.0, 4000.0, (MORE + 1, 1.0)),
+    ];
+    for (shape, hz, at, how) in shapes {
+        for phase in [0.0, 2.0] {
+            let set = |gain: f64, follows: f64| {
+                let mut all = band(
+                    0,
+                    &[
+                        (EQ_SHAPE, shape),
+                        (EQ_HZ, hz),
+                        (EQ_GAIN, gain),
+                        (EQ_SLOPE, 42.0),
+                        (EQ_FOLLOWS, follows),
+                        (EQ_THRESHOLD, -60.0),
+                        (EQ_RANGE, -12.0),
+                    ],
+                );
+                all.extend([how, (PHASE, phase), (LINEAR, 1.0)]);
+                all
+            };
+            let (moved, there) = (note_db(&set(0.0, 1.0), at), note_db(&set(-12.0, 0.0), at));
+            assert!(there < -3.0, "{shape}: {there} dB");
+            assert!(
+                (moved - there).abs() < 0.2,
+                "{shape} {phase}: {moved}, {there}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -1001,7 +1039,7 @@ fn a_shelf_can_be_one_of_an_old_circuits() {
     let share =
         |curve: f64, gain: f64| note_db(&shelf(1.0, gain, curve, 0.71), 240.0) / gain as f32;
     assert!((share(2.0, 3.0) - share(2.0, 12.0)).abs() < 0.06);
-    // And it can follow the level, which one of 24 cannot.
+    // And it can follow the level, as one of 24 can.
     let key = |curve: f64| {
         let mut all: Vec<f64> = KitEq::PARAMS.iter().map(|p| p.default).collect();
         let more = [(BANDS + EQ_FOLLOWS, 1.0), (PHASE, 2.0), (LINEAR, 1.0)];
@@ -1010,7 +1048,7 @@ fn a_shelf_can_be_one_of_an_old_circuits() {
         }
         KitEq::latency_key(&all)
     };
-    assert_ne!(key(0.0), key(1.0));
+    assert_eq!(key(0.0), key(1.0));
     assert_eq!(key(1.0), key(2.0));
 }
 

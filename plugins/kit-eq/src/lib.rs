@@ -257,17 +257,8 @@ impl Run {
         };
         let follows = |n: usize| {
             let first = BANDS + n * EQ_BAND_SETTINGS;
-            // A bell, a shelf or a tilt: the shapes that can follow.
-            // A straight tilt, a flat bell and a steep shelf are many
-            // sections and stay as set.
-            let straight = at(MORE + n * EQ_MORE + 1) > 0.5;
-            let steep = steepness(&at, n).is_some();
-            let can = match which(first + EQ_SHAPE) {
-                0 => at(FLAT + n) < 0.5,
-                1 | 2 => !steep,
-                7 => !straight && !steep,
-                _ => false,
-            };
+            // A bell, a shelf or a tilt: the shapes that have a gain.
+            let can = matches!(which(first + EQ_SHAPE), 0..=2 | 7);
             let follows = at(first + EQ_ON) > 0.5 && at(first + EQ_FOLLOWS) > 0.5;
             can && follows
         };
