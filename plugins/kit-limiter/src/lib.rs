@@ -51,7 +51,7 @@ pub const CATCHES: [&str; 3] = ["Off", "Samples", "True peak"];
 pub const CATCH_OFF: usize = 0;
 pub const CATCH_TRUE_PEAK: usize = 2;
 /// How far ahead the catch looks, in ms.
-pub const AHEAD_MS: f32 = 4.5;
+pub const AHEAD_MS: f32 = 2.0;
 
 // What Hear plays.
 pub const HEAR_OUT: usize = 0;

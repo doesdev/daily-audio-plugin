@@ -167,13 +167,13 @@ impl Plugin for KitCeiling {
     fn new() -> Self {
         let rate = 48_000.0;
         Self {
-            ahead_ms: 4.5,
+            ahead_ms: 2.0,
             true_peak: true,
             playing_at: kit::HELD_LIGHT,
             follows: true,
             file_at: kit::HELD_PRISTINE,
             rendering: false,
-            held: Held::new(rate, 4.5, true, None, true),
+            held: Held::new(rate, 2.0, true, None, true),
             release: (0.0, false),
             drive: Smooth::new(1.0, EASE_MS, rate),
             matcher: Match::new(rate),

@@ -53,6 +53,8 @@ Drag a number up or down to change it; hold Shift for fine moves; double-click i
 
 ![Link strikes let down to 20%](images/gains.png)
 
+![The Gains tab in the light theme](images/gains-light.png)
+
 ### How it is held
 
 **Playing** and **Rendering** are how the ceiling is held while you play and in a file your host makes, each a line of four notches.
@@ -65,7 +67,7 @@ Drag a number up or down to change it; hold Shift for fine moves; double-click i
 
 Under each line is what it costs in short, and its lever:
 
-- **Ahead**, at Light, is how far the ceiling looks ahead, from 0.5 to 10 ms: 4.5 ms by default. One gain falls over the whole of that before a peak. Of two, the slow one has two thirds of it and the quick one the last third. Shorter moves faster, longer is gentler. Under about 1.5 ms there is no room for two gains, and there is one. It is part of Kit Ceiling's latency.
+- **Ahead**, at Light, is how far the ceiling looks ahead, from 0.5 to 10 ms: 2 ms by default. One gain falls over the whole of that before a peak. Of two, the slow one has two thirds of it and the quick one the last third. Shorter moves faster, longer is gentler. Under about 1.5 ms there is no room for two gains, and there is one. It is part of Kit Ceiling's latency.
 - **Spare tones**, past Light, is how much less of the change is put under a voice or a held note than under noise as loud, from 0 to 18 dB: 18 by default. At 0 loudness alone says where the change goes.
 
 The round button between the lines is **File as heard**. On, as it opens, a file is what you heard, to the last bit. Off, or once you choose a notch on Rendering, a file is made its own way whatever you play, and Kit Ceiling says so in yellow, since the file is then not what you are hearing. To hear it first, play at its notch.
@@ -90,7 +92,7 @@ There is no Mix. Sound mixed back in after a ceiling would go past it.
 
 ### Latency
 
-At its defaults Kit Ceiling is 9.2 ms late at 48 kHz: 4.5 ms of looking ahead, and the reading between the samples. Past Light it is 41.2 ms late. Your host is told, and keeps the track in time.
+At its defaults Kit Ceiling is 6.7 ms late at 48 kHz: 2 ms of looking ahead, and the reading between the samples. Past Light it is 38.7 ms late. Your host is told, and keeps the track in time.
 
 ## Good to know
 

@@ -49,7 +49,7 @@ Drag a number up or down to change it; hold Shift for fine moves; double-click i
 
 **Fall** is how soon it comes back up once the band is under its mark, from 10 to 1000 ms: 120 ms by default. Shorter is denser, and can be heard moving on a held bass.
 
-**Catch** is what holds the ceiling after the bands, which alone hold nothing for certain. **True peak**, where it opens, holds it between the samples too, and takes off what lies above 20.3 kHz at 44.1 kHz and 22 kHz at 48 kHz to do it. **Samples** holds it at the samples alone. Both look 4.5 ms ahead. **Off** holds nothing: choose it when Kit Ceiling, or another limiter, comes next, so that the sound is not held twice. The glass then says in yellow how far over the ceiling it goes on.
+**Catch** is what holds the ceiling after the bands, which alone hold nothing for certain. **True peak**, where it opens, holds it between the samples too, and takes off what lies above 20.3 kHz at 44.1 kHz and 22 kHz at 48 kHz to do it. **Samples** holds it at the samples alone. Both look 2 ms ahead. **Off** holds nothing: choose it when Kit Ceiling, or another limiter, comes next, so that the sound is not held twice. The glass then says in yellow how far over the ceiling it goes on.
 
 ![Catch off: what goes on over the ceiling is in yellow](images/loose.png)
 
@@ -88,6 +88,8 @@ In a host's list the Mix by band is **Bands**, the count; **Border 1**, **Border
 
 ![The Timing tab, Together at 100%: the bands go down alike](images/timing.png)
 
+![The same in the light theme](images/timing-light.png)
+
 ### Hear and level
 
 **Hear** plays **Out**, what goes on; **Taken**, only what was taken off; or **Low**, **Middle** or **Top**, one band alone as it went on. Only Out is held under the ceiling.
@@ -107,7 +109,7 @@ The two sliders at the top open the settings.
 
 ### Latency
 
-The bands are 20 ms late. Catch adds 4.5 ms by the samples and 9.2 ms by true peak at 48 kHz, so it opens 29.2 ms late. Your host is told, and keeps the track in time.
+The bands are 20 ms late. Catch adds 2 ms by the samples and 6.7 ms by true peak at 48 kHz, so it opens 26.7 ms late. Your host is told, and keeps the track in time.
 
 ## Good to know
 

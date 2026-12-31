@@ -80,7 +80,7 @@ fn it_is_the_kits_ceiling_to_the_last_bit_each_way_it_is_held() {
     let x = mix(RATE, 1.0, 6.0);
     for (way, true_peak, ahead, release, auto, sides, gains, strikes) in [
         (0, true, 3.0, 0.0, false, 100.0, 0, 50.0),
-        (0, true, 4.5, 0.0, false, 100.0, 1, 50.0),
+        (0, true, 2.0, 0.0, false, 100.0, 1, 50.0),
         (0, false, 1.5, 0.0, false, 100.0, 1, 0.0),
         (0, true, 3.0, 80.0, false, 100.0, 0, 0.0),
         (0, true, 3.0, 80.0, false, 100.0, 1, 100.0),
@@ -472,4 +472,36 @@ fn held_at_full_scale_it_does_not_say_that_it_clips() {
         let clipped = out[0].iter().filter(|x| kit::level::clips(**x)).count();
         assert_eq!(clipped, 0, "true peak {true_peak}");
     }
+}
+
+// What the owner's ear went by when he ranked ways to do this on a mix
+// of his (`docs/limiter.md`): how much is left of the front of a
+// strike, and how far the middle of the sound is moved.
+#[test]
+fn as_it_opens_a_strike_keeps_more_of_its_front_and_less_is_moved_than_by_one_gain() {
+    let left = mix(RATE, 8.0, 9.0);
+    let before: Vec<[f32; 2]> = left.iter().map(|v| [*v, *v * 0.8]).collect();
+    let said = |settings: &[(usize, f64)]| {
+        let mut runner = with(settings);
+        let late = runner.latency() as usize;
+        let mut long = left.clone();
+        long.resize(left.len() + late, 0.0);
+        let out = render(&mut runner, &long);
+        let after: Vec<[f32; 2]> = out[0][late..]
+            .iter()
+            .zip(&out[1][late..])
+            .map(|(l, r)| [*l, *r])
+            .collect();
+        let said = kit_test::words::said(RATE, &before, &after);
+        (said.edge_db, said.moved_db.iter().sum::<f64>() / 5.0)
+    };
+    let (now, one) = (said(&[]), said(&[(GAINS, 0.0), (AHEAD, 3.0)]));
+    println!("edge and moved: {now:.2?} as it opens, {one:.2?} by one gain");
+    assert!(
+        now.0 > one.0 + 1.0,
+        "the front: {:.2} for {:.2} dB",
+        now.0,
+        one.0
+    );
+    assert!(now.1 < one.1, "moved: {:.2} for {:.2} dB", now.1, one.1);
 }

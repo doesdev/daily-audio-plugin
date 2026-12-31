@@ -2,9 +2,9 @@
 
 ## 0.5.0 (2026-12-31)
 
-- It sounds different, and cleaner: two gains now hold the ceiling after the bands where there was one. A slow one takes what is over most of the time and holds steady, and a quick one only what sticks out. At one loudness less is done to the sound, and a held bass no longer roughens. Projects you have already made open with two; **Gains** at One, on the new Gains tab, is one gain again.
+- It sounds different, and cleaner: two gains now hold the ceiling after the bands where there was one. A slow one takes what is over most of the time and holds steady, and a quick one only what sticks out. The front of a drum hit is kept better, and a held bass no longer roughens. Projects you have already made open with two; **Gains** at One, on the new Gains tab, is one gain again.
 - **Link strikes**, beside Link sides: how far a strike on one side turns the other down with it for as long as it lasts, where Link sides is now how the slow gain holds them. It opens at 50%.
-- Catch looks 4.5 ms ahead, where it was 3, so Kit Limiter is 1.5 ms later. Your host is told.
+- Catch looks 2 ms ahead, where it was 3, so Kit Limiter is 1 ms sooner. Your host is told.
 
 ## 0.4.3 (2026-12-29)
 

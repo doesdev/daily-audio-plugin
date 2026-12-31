@@ -319,14 +319,14 @@ impl Plugin for Brimful {
         let ride = BandRide::new(rate, &RideShape::default());
         Self {
             rate,
-            ahead_ms: 4.5,
+            ahead_ms: 2.0,
             rendering: false,
             playing_at: LIGHT,
             follows: true,
             file_at: PRISTINE,
             true_peak: true,
             ride,
-            held: Held::new(rate, 4.5, true, None, true),
+            held: Held::new(rate, 2.0, true, None, true),
             auto: false,
             drive: Smooth::new(1.0, EASE_MS, rate),
             matcher: Match::new(rate),
