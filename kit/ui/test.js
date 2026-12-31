@@ -20,9 +20,9 @@ import {
   bandsMean, FOLLOW_FROM, FOLLOW_TO, followEdgeAt, followEdges, followHeight,
   followNarrowed, followSays, followSnap, stillness,
   followedDb,
-  eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
+  eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest, eqPaired,
   EQ_CONSOLE, EQ_FEEDBACK, EQ_PASSIVE, EQ_STRAIGHT, EQ_WALL, bandsIn, eqCanFollow, eqLean, eqMakeUp, eqWallSays, eqNew, eqOrder,
-  eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
+  besideAsked, eqLengthMs, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
   eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
   eqParts, EQ_PLACES,
@@ -2127,6 +2127,38 @@ test('bands are counted lowest first, and the first free one found', (assert) =>
   assert.is(eqFree([eqBand()]), -1)
 })
 
+test('two bands that go opposite ways and are otherwise one, are one', (assert) => {
+  const band = (more) => eqBand({ follows: true, like: [0.5, 0.2], ...more })
+  const over = band({ below: false })
+  const under = band({ below: true })
+  const plain = eqBand({ like: [0.5, 0.2] })
+  // Each: the bands, then each one's other and whether it is the second.
+  const cases = [
+    [[over, under], [[1, false], [0, true]]],
+    [[plain, under, over], [null, [2, false], [1, true]]],
+    // The one with a gain is the first, wherever it is.
+    [[under, { ...over, gain: 3 }], [[1, true], [0, false]]],
+    [[{ ...under, gain: -2 }, { ...over, gain: 3 }], [null, null]],
+    [[over, { ...over }], [null, null]],
+    [[over, { ...under, like: [0.5, 0.21] }], [null, null]],
+    [[over, { ...under, like: [0.5, 0.2 + 1e-7] }], [[1, false], [0, true]]],
+    [[over, { ...under, on: false }], [null, null]],
+    [[over, { ...under, stands: true }], [null, null]],
+    [[over, { ...under, follows: false }], [null, null]],
+    // A third that would do is one by itself.
+    [[over, under, { ...under }], [[1, false], [0, true], null]]
+  ]
+  for (const [bands, want] of cases) {
+    const got = eqPaired(bands)
+    assert.deepEqual(got.map((one) =>
+      (one.other === undefined ? null : [one.other, one.second])), want)
+    const seconds = want.filter((one) => one?.[1]).length
+    const on = bands.filter((one) => one.on).length
+    assert.is(eqOrder(got).length, on - seconds)
+  }
+  assert.is(eqSays(eqPaired([over, under])[0]), 'both ways')
+})
+
 test('a band added at the edges is a cut, and elsewhere a bell', (assert) => {
   assert.deepEqual(eqNew(30, 4), { shape: 3, hz: 30, gain: 0 })
   assert.deepEqual(eqNew(18000, 4), { shape: 4, hz: 18000, gain: 0 })
@@ -2572,6 +2604,12 @@ test('the phase pill says how the equaliser runs and what it costs', (assert) =>
   assert.is(eqPhaseSays(0, 85), 'As filters')
   assert.is(eqPhaseSays(2, 85), 'Linear, 85 ms')
   assert.is(eqPhaseSays(1, 85), 'Analog, 1 ms')
+  assert.is(eqPhaseSays(2, 1500), 'Linear, 1.5 s')
+  assert.is(eqPhaseSays(2, 1500, true), 'Linear, 1.6 s')
+  assert.deepEqual(['85 ms', '1.5 s', '0'].map(eqLengthMs), [85, 1500, 0])
+  // Where only the bands from a pitch up are linear.
+  assert.is(eqPhaseSays(2, 85, false, 1, 500), 'Mixed, 85 ms')
+  assert.is(eqPhaseSays(0, 85, false, 1, 500), 'As filters')
   assert.is(eqPhaseSays(1, 85, true), 'Analog, 101 ms')
   assert.is(eqPhaseSays(0, 85, true), 'As filters, 100 ms')
   assert.is(eqPhaseSays(2, 85, true), 'Linear, 185 ms')
@@ -2884,6 +2922,23 @@ test('a picture has what it is wide enough for, and a little past its edge', (
   const readings = [1, 2, 3, 6].map((at) => ({ at, value: [at] }))
   assert.deepEqual(heardTo(readings, 6.2, 4).map((r) => r.at), [2, 3, 6, 6.2])
   assert.deepEqual(heardTo([], 6, 4), [])
+})
+
+test('other sounds are drawn one, some or none at a time, and never one twice', (
+  assert) => {
+  const all = (...peers) => peers.map((peer) => ({ peer }))
+  const cases = [
+    [all(), { peer: '1' }, all('1')],
+    [all('1', '2'), { peer: '3' }, all('3')],
+    [all('1'), { peer: '2', more: true }, all('1', '2')],
+    [all('1'), { peer: '1', more: true }, all('1')],
+    [all('1', '2', '3', '4'), { peer: '5', more: true },
+      all('1', '2', '3', '4')],
+    [all('1', '2', '3'), { less: 1 }, all('1', '3')],
+    [all('1', '2'), { peer: null }, all()]
+  ]
+  cases.forEach(([was, msg, is]) =>
+    assert.deepEqual(besideAsked(was, msg), is, JSON.stringify(msg)))
 })
 
 test('what a new one starts with is told beside what this one follows', (

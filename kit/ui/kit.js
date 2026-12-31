@@ -738,6 +738,16 @@ export const TIES = {
 
 // ---- presets: named sets of settings
 
+// Which of a list's choices a preset means: by its name or its place, or a
+// switch by true or false. -1 for one it has not got.
+const chosenBy = ({ choices }, given) => {
+  const at = {
+    number: () => given,
+    boolean: () => choices.length === 2 ? Number(given) : -1
+  }[typeof given]?.() ?? choices.indexOf(given)
+  return choices[at] == null ? -1 : at
+}
+
 // A preset's settings, given by key in their own terms (a number, a
 // choice's name), as a value for every setting: one it does not name
 // stays at its default.
@@ -745,9 +755,24 @@ export const presetValues = (params, values = {}) => params.map((row) => {
   const given = values[row.key]
   if (given == null) return row.default
   if (row.kind !== 'list') return snap(row, normOf(row, given))
-  const at = typeof given === 'number' ? given : row.choices.indexOf(given)
+  const at = chosenBy(row, given)
   return at < 0 ? row.default : normOf(row, at)
 })
+
+// What a plugin's own preset says that no setting of it has: a key it does
+// not know, a choice a list has not got, a number out of reach. Such a one
+// would only be left at its default, and nobody would hear of it. One that
+// is `newer` says so on purpose.
+export const presetFaults = (params, { name, values = {} }) =>
+  Object.entries(values).flatMap(([key, given]) => {
+    const row = params.find((row) => row.key === key)
+    const known = row && (row.kind === 'list'
+      ? chosenBy(row, given) >= 0
+      : given >= row.lo && given <= row.hi)
+    if (known) return []
+    return [`the preset "${name}" sets ${key} to ${given}, ` +
+      (row ? 'which it cannot be' : 'and there is no such setting')]
+  })
 
 // Every setting from what was saved, `of` saying what that has of one,
 // from 0 to 1. What it does not say is as it was before there was such a
@@ -2232,9 +2257,36 @@ export const eqSpot = (band, span) => [
 // and listed in.
 export const eqOrder = (bands) => bands
   .map((band, index) => [band, index])
-  .filter(([band]) => band.on)
+  .filter(([band]) => band.on && !band.second)
   .sort(([a, i], [b, j]) => a.hz - b.hz || i - j)
   .map(([, index]) => index)
+
+// Two bands that differ only in which way they follow the level, one over
+// its threshold and one under, and of which one has no gain of its own,
+// are one band that goes both ways. Each is told of the `other`, and the
+// one with no gain that it is the `second`: it has no dot and no place in
+// the order, and goes where the first does.
+export const eqPaired = (bands) => {
+  const other = bands.map(() => -1)
+  const alike = (one, two) =>
+    one.like.every((v, k) => Math.abs(v - two.like[k]) < 1e-4)
+  const can = (band) => band.on && band.follows && !band.stands &&
+    eqCanFollow(band)
+  bands.forEach((one, i) => {
+    if (other[i] >= 0 || !can(one)) return
+    const j = bands.findIndex((two, k) => k > i && other[k] < 0 && can(two) &&
+      alike(one, two) && two.below !== one.below &&
+      (!one.gain || !two.gain))
+    if (j >= 0) [other[i], other[j]] = [j, i]
+  })
+  return bands.map((band, i) => other[i] < 0
+    ? band
+    : {
+        ...band,
+        other: other[i],
+        second: band.gain ? false : i > other[i] || bands[other[i]].gain !== 0
+      })
+}
 
 // The first band that is not in use, or -1 when every one is.
 export const eqFree = (bands) => bands.findIndex((band) => !band.on)
@@ -2258,7 +2310,7 @@ export const eqNearest = (bands, span, [x, y], [width, height], reach = 18) =>
     .map((band, index) => {
       const [across, up] = eqSpot(band, span)
       const far = Math.hypot(across * width - x, (1 - up) * height - y)
-      return [band.on ? far : Infinity, index]
+      return [band.on && !band.second ? far : Infinity, index]
     })
     .filter(([far]) => far <= reach)
     .reduce((best, one) => (one[0] < best[0] ? one : best), [Infinity, -1])[1]
@@ -2270,7 +2322,7 @@ export const eqInBox = (bands, span, from, to, [width, height]) =>
     const [across, up] = eqSpot(band, span)
     const within = [across * width, (1 - up) * height].every((v, i) =>
       v >= Math.min(from[i], to[i]) && v <= Math.max(from[i], to[i]))
-    return band.on && within ? [n] : []
+    return band.on && !band.second && within ? [n] : []
   })
 
 // Where settings that stand at `froms`, all of the kind `row` is, are
@@ -2429,6 +2481,7 @@ export const eqClear = (rects, [width, height], box = 36, opts = {}) => {
 // What the list of bands says of one beside its pitch.
 export const eqSays = (band) => {
   if (band.bypass) return 'off'
+  if (band.other >= 0) return 'both ways'
   if (band.follows && eqCanFollow(band)) return 'follows level'
   const slope = eqSlope(band.shape, band.slope)
   if (curveOf(band)) {
@@ -2476,13 +2529,20 @@ export const eqWallSays = (hz, linear) => {
 export const EQ_STANDS_MS = [50, 100, 190]
 // `how` is which of `EQ_PHASES`, the ways `kit::eq_phase` lists. With an
 // analog one's phase it is 64 samples late, which is a millisecond or so.
+// `from` is the pitch bands are linear from, where not every one is.
 export const EQ_PHASES = ['As filters', 'Analog', 'Linear']
 const EQ_LINEAR = 2
-export const eqPhaseSays = (how, ms, stands, finely = 1) => {
+export const EQ_LINEAR_FROMS = [0, 250, 500, 1000, 2000]
+export const eqPhaseSays = (how, ms, stands, finely = 1, from = 0) => {
   const own = [0, 1, ms][how]
   const late = own + (stands ? EQ_STANDS_MS[finely] : 0)
-  return `${EQ_PHASES[how]}${late ? `, ${late} ms` : ''}`
+  const is = how === EQ_LINEAR && from ? 'Mixed' : EQ_PHASES[how]
+  const says = late < 1000 ? `${late} ms` : `${(late / 1000).toFixed(1)} s`
+  return `${is}${late ? `, ${says}` : ''}`
 }
+// What a length says, in ms.
+export const eqLengthMs = (text) =>
+  parseFloat(text) * (text.endsWith(' s') ? 1000 : 1)
 
 // ---- what an effect with a sidechain follows (kit_dsp::Follow)
 
@@ -2590,10 +2650,10 @@ export const EMPTY = {
   // that stands, and `offered`, every instance it could take from.
   // Each is { called, track, name }, with more beside it.
   sends: null,
-  // Another plugin chosen to be drawn beside the sound: { peer }, with
-  // its `levels` at each step of pitch in dB once it has answered, or
+  // The other plugins chosen to be drawn beside the sound, each { peer },
+  // with its `levels` at each step of pitch in dB once it has answered, or
   // `away`, what it went by, where the project had one that is not here.
-  beside: null
+  beside: []
 }
 
 // The levels either side of each equaliser as the host sends them, in
@@ -2619,6 +2679,18 @@ const aroundOf = (told, parted = {}, halves = null) => {
         : {})
     }]
   }))
+}
+
+// How many other plugins can be drawn beside the sound at once.
+export const MOST_BESIDE = 4
+// Those chosen once the page has asked for `peer` alone, for it as well as
+// them (`more`), for all but the one at the place `less`, or for none.
+export const besideAsked = (all, { peer, more, less }) => {
+  if (less !== undefined) return all.filter((_, i) => i !== less)
+  if (!more) return peer ? [{ peer }] : []
+  return all.length < MOST_BESIDE && !all.some((one) => one.peer === peer)
+    ? [...all, { peer }]
+    : all
 }
 
 const besideOf = ({ peer, levels, parted, away }) => {
@@ -2676,7 +2748,7 @@ export const reduce = (state, msg) => {
       // A count that has gone back is another run of sound.
       clippedFrom: clipped < state.clippedFrom ? 0 : state.clippedFrom,
       clippedInFrom: came < state.clippedInFrom ? 0 : state.clippedInFrom,
-      beside: msg.beside ? besideOf(msg.beside) : null,
+      beside: (msg.beside ?? []).map(besideOf),
       signal: {
         rate: msg.rate,
         input: real(msg.input),
@@ -2730,7 +2802,7 @@ export const reduce = (state, msg) => {
   // Said by the page itself as it asks for one, so that it is known
   // before there is any sound.
   if (msg.type === 'beside') {
-    return { ...state, beside: msg.peer ? { peer: msg.peer } : null }
+    return { ...state, beside: besideAsked(state.beside, msg) }
   }
   if (msg.type === 'unclip') {
     const [count, from] = CLIPS[msg.key ?? 'level']
@@ -3826,6 +3898,10 @@ const join = (opts, made) => {
     document.title = state.name
     whose = state.name
     drawTheme()
+    // For who writes the plugin: a scene with an error fails the check.
+    ;(opts.presets ?? []).filter((one) => !one.newer)
+      .flatMap((one) => presetFaults(state.params, one))
+      .forEach((fault) => console.error(fault))
     const presets = makePresets(store, session, state.name, opts.presets ?? [])
     window.kit.presets = presets
     const ui = {
@@ -4123,6 +4199,9 @@ export const ICONS = {
   // Levels under a line, and one over it: a threshold found.
   find: 'M3.5 9h13M6.5 16v-4M10 16V4M13.5 16v-3',
   narrows: 'M3.5 15.5c5.500 0 4.500-11.500 6.500-11.500s1 11.500 6.500 11.500',
+  // Levels, and a line that goes where they do.
+  keeps: 'M3.5 11.5c2 0 2-2.500 3.500-2.500s1.500-4.500 3.500-4.500 1.500 3.500 6 3.500' +
+    'M6.5 16v-2M10 16V9M13.500 16v-3.500',
   match: 'M5 8h10M5 12h10',
   learn: 'M10 4.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M10 10l2.6-2.6',
   chosen: 'M5 10.5l3.2 3.2L15 7',
@@ -5721,7 +5800,10 @@ export const popup = (items, [x, y], first = 0, closed = () => {}) => {
   }
   const menu = h('div.kit-pop', { role: 'menu' },
     items.filter(Boolean).map(([name, glyph, key, run]) => h('button', {
-      type: 'button', role: 'menuitem', onclick: () => { close(); run() }
+      type: 'button',
+      role: 'menuitem',
+      disabled: !run,
+      onclick: () => { close(); run() }
     }, icon(glyph), h('span', {}, name), h('kbd', {}, key))))
   menu.style.maxHeight = `${app.clientHeight - 16}px`
   app.append(menu)
@@ -12814,6 +12896,8 @@ const PEAK_Q = 4
 const COLUMN_GAP = 2
 // The second of two parts of a line that is not this sound.
 const DOTS = [0.5, 4]
+// Of several other sounds, each is a line of its own kind.
+const BESIDES = [[], [11, 4], [11, 4, 1, 4], [1, 3.5]]
 
 // How many of a plugin's settings are bands of the equaliser `set`.
 const eqCount = (ui, set) => Array.from({ length: 24 }, (_, n) => n)
@@ -13182,6 +13266,12 @@ const eqSetting = (ui, set, n, field) => (field === 'steep'
 
 // Band `n` of the equaliser `set` as its settings have it. The kit's
 // own, in front of what is followed, follows no level itself.
+// What two bands have the same of that are one going both ways.
+const ALIKE = [
+  'shape', 'hz', 'q', 'place', 'slope', 'shelf', 'bypass', 'wall',
+  'straight', 'flat', 'narrows', 'curve', 'gentle'
+]
+
 const eqRead = (ui, set, n) => {
   const at = (field) => eqSetting(ui, set, n, field)
   const plain = (field) => at(field).plain
@@ -13222,6 +13312,8 @@ const eqRead = (ui, set, n) => {
     follows,
     stands,
     range: at('range')?.plain ?? 0,
+    below: at('below')?.plain === 1,
+    like: ALIKE.map((field) => at(field)?.value ?? 0),
     bypass: at('bypass')?.plain === 1,
     // One that goes by what stands out has a choice of its own.
     keyed: at(stands ? 'stands_key' : 'keyed')?.plain === 1
@@ -13232,8 +13324,10 @@ const eqRead = (ui, set, n) => {
 const LEVELS = [
   'threshold', 'range', 'reach', 'attack', 'release', 'below', 'relative',
   'keyed', 'linear', 'stands', 'spread', 'lean',
-  'stands_key'
+  'stands_key', 'finds'
 ]
+// Those that are each way's own where a band goes both.
+const WAYS = LEVELS.filter((field) => field !== 'linear')
 const awaySays = (count) => (count > 1
   ? `Take these ${count} bands away`
   : 'Take this band away')
@@ -13246,9 +13340,31 @@ export const equaliser = (ui, opts = {}) => {
   const at = (n, field) => eqSetting(ui, set, n, field)
   const read = (n) => eqRead(ui, set, n)
   const canMove = Boolean(at(0, 'follows'))
-  const all = () =>
-    eqLean(Array.from({ length: count }, (_, n) => read(n)))
+  const readAll = () =>
+    eqPaired(Array.from({ length: count }, (_, n) => read(n)))
+  // Which bands go both ways, kept as it was while one is being moved: its
+  // two halves are put in place one after the other.
+  let paired = { values: null, others: [] }
+  let moving = false
+  const otherOf = (n) => {
+    const { values } = ui.store.get()
+    if (values !== paired.values && !moving) {
+      paired = {
+        values, others: canMove ? readAll().map((band) => band.other ?? -1) : []
+      }
+    }
+    return paired.others[n] ?? -1
+  }
+  const all = () => eqLean(readAll())
   let picked = eqOrder(all())[0] ?? -1
+  // For one that goes both ways: whether it is the second way that is
+  // shown. The band whose level that is, and it with the other.
+  let far = false
+  const sideOf = (n) => (far && n === picked && otherOf(n) >= 0
+    ? otherOf(n)
+    : n)
+  const halves = (ns) => ns.flatMap((n) =>
+    (otherOf(n) < 0 ? [n] : [n, otherOf(n)]))
   // The bands chosen beside it, if any: the sheet shows `picked`, and
   // what is done to it is done to all of them.
   const also = new Set()
@@ -13271,15 +13387,18 @@ export const equaliser = (ui, opts = {}) => {
   // round it.
   let how = 'round'
   const linearNow = () => ui.p.eq_phase?.plain === EQ_LINEAR
+  // Whether a band there turns time all the same.
+  const turnsTime = (hz) => hz <= (eqFrom(ui) / 2)
   const wholeOnly = () => linearNow() || (alone >= 0 && read(alone).stands)
   const heardHow = () => (how === 'change' && !wholeOnly() ? 'change' : 'round')
   const hear = (n, again = false) => {
     if (n === alone && !again) return
     alone = n
     clearInterval(saying)
-    hearBand(set, n, heardHow())
+    hearBand(set, sideOf(n), heardHow())
     if (n >= 0) {
-      saying = setInterval(() => hearBand(set, alone, heardHow()), 1000)
+      saying = setInterval(() =>
+        hearBand(set, sideOf(alone), heardHow()), 1000)
       window.dispatchEvent(new CustomEvent('kit-hear', { detail: set }))
     }
     tell()
@@ -13307,6 +13426,7 @@ export const equaliser = (ui, opts = {}) => {
     if (n !== picked || rest.length || also.size) session.rest()
     const same = n === picked
     picked = n
+    if (!same) far = false
     also.clear()
     rest.forEach((one) => also.add(one))
     if (!same && (n < 0 || !read(n).follows)) view = 'band'
@@ -13325,7 +13445,7 @@ export const equaliser = (ui, opts = {}) => {
   const bypass = (ns = members()) => {
     if (!ns.length || !at(ns[0], 'bypass')) return
     const to = read(ns[0]).bypass ? 0 : 1
-    putAll(ns.map((n) => [n, { bypass: to }]))
+    putAll(halves(ns).map((n) => [n, { bypass: to }]))
     tell()
   }
 
@@ -13348,10 +13468,15 @@ export const equaliser = (ui, opts = {}) => {
     if (field === 'q') return shown.includes('q') || shown.includes('ring')
     return field !== 'wall' || isCut(band.shape)
   }
-  const together = (field) => {
-    const handles = members().filter((n) => takes(field, n))
-      .map((n) => at(n, field))
-    const lead = at(picked, field)
+  // One that goes both ways is moved as one, but for how each way follows.
+  const movesOf = (field, ns = members()) => {
+    const those = ns.filter((n) => takes(field, n))
+    if (WAYS.includes(field)) return those.map(sideOf)
+    return field === 'gain' ? those : halves(those)
+  }
+  const together = (field, ns, led = picked) => {
+    const handles = movesOf(field, ns).map((n) => at(n, field))
+    const lead = at(led, field)
     const plains = handles.map((handle) => handle.plain)
     const from = lead.plain
     const befores = handles.map((handle) => handle.value)
@@ -13359,6 +13484,7 @@ export const equaliser = (ui, opts = {}) => {
     return {
       begin: () => {
         began = session.begun()
+        moving = true
         handles.forEach(({ row }) => post({ type: 'begin', id: row.id }))
       },
       move: (value) => {
@@ -13371,17 +13497,39 @@ export const equaliser = (ui, opts = {}) => {
           handle.move(normOf(handle.row, goes[i])))
       },
       end: () => {
+        moving = false
         handles.forEach(({ row }) => post({ type: 'end', id: row.id }))
         session.record({
           batch: handles.map((handle, i) => ({
             index: handle.index, before: befores[i], after: handle.value
           })).filter((move) => move.before !== move.after)
         }, began)
+        tell()
       }
     }
   }
-  const chosen = (field) => {
-    const real = () => at(Math.max(picked, 0), field)
+  // Which way is shown of one that goes both, which is no setting.
+  const look = (below) => {
+    far = below !== (at(picked, 'below').plain === 1)
+    find(null)
+    if (alone >= 0) hear(alone, true)
+    else tell()
+  }
+  const looking = {
+    begin: () => {}, move: (value) => look(value > 0.5), end: () => {}
+  }
+  // Of the band chosen, or of one that is always the same.
+  const chosen = (field, one = null) => {
+    const real = () => {
+      const n = one ?? Math.max(picked, 0)
+      return at(WAYS.includes(field) ? sideOf(n) : n, field)
+    }
+    const start = () => {
+      const both = otherOf(one ?? picked) >= 0
+      if (both && field === 'below') return looking
+      if (one !== null) return together(field, [one], one)
+      return both || also.size ? together(field) : real()
+    }
     let act = null
     const self = {
       get index () { return real().index },
@@ -13390,7 +13538,7 @@ export const equaliser = (ui, opts = {}) => {
       get text () { return real().text },
       get plain () { return real().plain },
       begin: () => {
-        act = also.size ? together(field) : real()
+        act = start()
         act.begin()
       },
       move: (value) => act?.move(value),
@@ -13442,6 +13590,7 @@ export const equaliser = (ui, opts = {}) => {
     ...(at(n, 'narrows') ? { narrows: 0 } : {}),
     ...(at(n, 'curve') ? { curve: 0 } : {}),
     ...(at(n, 'gentle') ? { gentle: 0 } : {}),
+    ...(at(n, 'finds') ? { finds: 0 } : {}),
     ...fields
   })
   const add = (hz = 1000, db = 0) => {
@@ -13454,7 +13603,7 @@ export const equaliser = (ui, opts = {}) => {
   // the other way on the other side of the same threshold.
   const answer = () => {
     const n = eqFree(all())
-    if (n < 0 || picked < 0) return
+    if (n < 0 || picked < 0 || otherOf(picked) >= 0) return
     const of = Object.fromEntries(
       ['shape', 'hz', 'q', 'place', 'slope', 'shelf', 'narrows', 'curve',
         'gentle',
@@ -13465,8 +13614,23 @@ export const equaliser = (ui, opts = {}) => {
     putAll([[n, fresh(n, {
       ...of, gain: 0, range: -of.range, below: 1 - of.below
     })]])
-    pick(n)
+    const made = all()[n]
+    choose([made.second ? made.other : n])
+    far = made.second === true
     view = 'level'
+    tell()
+  }
+  // One that goes both ways without the way that is shown.
+  const oneWay = () => {
+    const [n, m] = [picked, otherOf(picked)]
+    if (m < 0) return
+    session.rest()
+    const kept = far
+      ? {}
+      : Object.fromEntries(WAYS.filter((field) => at(n, field))
+        .map((field) => [field, at(m, field).plain]))
+    far = false
+    putAll([[m, { on: 0 }], [n, kept]])
     tell()
   }
   const remove = (ns = members()) => {
@@ -13477,7 +13641,7 @@ export const equaliser = (ui, opts = {}) => {
     const left = order.filter((n) => !ns.includes(n))
     // The next one up is chosen, or where there is none the one below.
     const next = left.find((n) => order.indexOf(n) > where)
-    putAll(ns.map((n) => [n, { on: 0 }]))
+    putAll(halves(ns).map((n) => [n, { on: 0 }]))
     picked = next ?? left.at(-1) ?? -1
     also.clear()
     view = 'band'
@@ -13547,7 +13711,6 @@ export const equaliser = (ui, opts = {}) => {
     after: [],
     second: [],
     beside: [],
-    besideSecond: [],
     clash: [],
     at: 0
   }
@@ -13584,6 +13747,8 @@ export const equaliser = (ui, opts = {}) => {
       !band.bypass
       ? eqMoved(ui.m[`${set}${n + 1}_moved`]?.value)
       : 0))
+    // Of one that goes both ways, what the two come to.
+    const went = moved.map((db, n) => db + (moved[bands[n].other] ?? 0))
     // As they are heard: a bypassed band is not in the curve.
     // One that goes by what stands out is moved at a few pitches and not
     // as a whole: its curve stays as it is set, and the sound over it
@@ -13690,32 +13855,54 @@ export const equaliser = (ui, opts = {}) => {
     // Another plugin's sound beside it: a line along the tops of its
     // columns, and ours lit where the two are about as loud. As two, the
     // first of them is set against our first, and the second is dots.
-    const theirs = besideNow()
-    const other = theirs?.parts?.[0] ?? theirs?.levels
-    if (other && !tone?.open) {
-      const kept = columns.beside.length === n
-      if (!still || !kept) {
-        columns.beside = eqColumns(other, n).map((level, i) =>
-          eqGoes(prefs.pace, kept ? columns.beside[i] : undefined, level, since))
-        columns.clash = eqClash(columns.after, columns.beside)
-          .map((much, i) => eqGoes('Medium', kept
-            ? columns.clash[i]
-            : undefined, much, since))
+    // Of several, each is another kind of line, ours is lit where any of
+    // them is, and only the first of its two is told of each.
+    const theirs = tone?.open
+      ? []
+      : besideNow().map((one, i) => ({ ...one, i }))
+        .filter(({ levels }) => levels)
+    if (theirs.length) {
+      const was = columns.beside
+      const move = (levels, from) => {
+        const kept = from?.length === n
+        return still && kept
+          ? from
+          : eqColumns(levels, n).map((level, i) =>
+            eqGoes(prefs.pace, kept ? from[i] : undefined, level, since))
       }
-      const tops = columns.beside.map(tall)
+      const alone = besideNow().length === 1
+      columns.beside = theirs.map(({ peer, i, levels, parts }) => {
+        const had = was.find((one) => one.peer === peer)
+        const first = move(parts?.[0] ?? levels, had?.first)
+        const second = alone && parts ? move(parts[1], had?.second) : null
+        return { peer, i, first, second }
+      })
+      const clash = columns.beside
+        .map(({ first }) => eqClash(columns.after, first))
+      const kept = columns.clash.length === n
+      if (!still || !kept || was.length !== theirs.length) {
+        columns.clash = columns.after.map((_, i) => eqGoes('Medium',
+          kept ? columns.clash[i] : undefined,
+          Math.max(...clash.map((one) => one[i])), since))
+      }
       ctx.fillStyle = pen.ink
       columns.clash.forEach((much, i) => {
+        if (much <= 0.02) return
+        const near = clash.reduce((best, one, k) =>
+          (one[i] > clash[best][i] ? k : best), 0)
         ctx.globalAlpha = 0.5 * much
-        if (much > 0.02) bar(i, 0, Math.min(goes[i], tops[i]))
+        bar(i, 0, Math.min(goes[i], tall(columns.beside[near].first[i])))
       })
       ctx.globalAlpha = 1
-      along(tops, 0.7)
-    } else [columns.beside, columns.clash] = [[], []]
-    if (other && theirs.parts && !tone?.open) {
-      ctx.setLineDash(DOTS)
-      along(stand('besideSecond', theirs.parts[1]), 0.9)
+      columns.beside.forEach(({ i, first, second }) => {
+        ctx.setLineDash(BESIDES[i])
+        along(first.map(tall), 0.7)
+        if (!second) return
+        ctx.setLineDash(DOTS)
+        along(second.map(tall), 0.9)
+      })
       ctx.setLineDash([])
-    } else columns.besideSecond = []
+    } else [columns.beside, columns.clash] = [[], []]
 
     // What a chosen band listens to, where that is not this sound: in
     // steps, so it is not taken for one of the curves.
@@ -13810,7 +13997,8 @@ export const equaliser = (ui, opts = {}) => {
     const instead = ({ of, db }, other) => {
       const own = eqLines([other], hzs)[0]
       return of.includes(band.place)
-        ? db.map((all, i) => all - lines[picked][i] + own[i])
+        ? db.map((all, i) => all - lines[picked][i] + own[i] -
+          (lines[band.other]?.[i] ?? 0))
         : null
     }
     if (tone?.open) {
@@ -13867,7 +14055,8 @@ export const equaliser = (ui, opts = {}) => {
       curves.filter(({ of }) => of.includes(band.place)).forEach((curve) => {
         line(instead(curve, band))
         ctx.setLineDash([2, 6])
-        line(instead(curve, { ...band, gain: band.gain + band.range }))
+        ;[band, bands[band.other]].filter(Boolean).forEach(({ range }) =>
+          line(instead(curve, { ...band, gain: band.gain + range })))
         ctx.setLineDash([])
       })
     } else if (shown) {
@@ -13897,8 +14086,10 @@ export const equaliser = (ui, opts = {}) => {
 
     // The bands: a dot each, the chosen one larger and ringed.
     bands.forEach((one, i) => {
-      if (!one.on) return
-      const [across, up] = eqSpot({ ...now[i], on: true }, span)
+      if (!one.on || one.second) return
+      const [across, up] = eqSpot({
+        ...now[i], on: true, gain: now[i].gain + (moved[one.other] ?? 0)
+      }, span)
       const [px, py] = [across * width, (1 - up) * height]
       const on = i === picked
       const among = on || also.has(i)
@@ -13930,7 +14121,7 @@ export const equaliser = (ui, opts = {}) => {
         ctx.globalAlpha = 1
         return
       }
-      if (on && moved[i] && !one.stands) {
+      if (on && went[i] && !one.stands) {
         // How far it has moved, as a stem from where it was set.
         ctx.strokeStyle = pen.ink
         ctx.lineWidth = 3
@@ -14093,7 +14284,7 @@ export const equaliser = (ui, opts = {}) => {
     }
     const order = eqOrder(bands)
     const isHeld = listening || (held === picked && !band.bypass)
-    const down = Math.abs(moved[picked]) >= 0.05
+    const down = Math.abs(went[picked]) >= 0.05
     const named = `Band ${order.indexOf(picked) + 1}`
     const more = also.size ? `and ${also.size} more` : ''
     const said = listening
@@ -14106,12 +14297,16 @@ export const equaliser = (ui, opts = {}) => {
               .filter(Boolean).join('  ')
           : (down
               ? `${band.stands ? 'Up to ' : ''}` +
-                `${Math.abs(moved[picked]).toFixed(1)} dB ` +
-                `${moved[picked] < 0 ? 'down' : 'up'} now`
+                `${Math.abs(went[picked]).toFixed(1)} dB ` +
+                `${went[picked] < 0 ? 'down' : 'up'} now`
               : [`${named}${band.bypass ? ', off' : ''}`, more]
                   .filter(Boolean).join(' ')))
     // By its dot, so the two are read together.
-    const [across, up] = eqSpot({ ...now[picked], on: true }, span)
+    const [across, up] = eqSpot({
+      ...now[picked],
+      on: true,
+      gain: now[picked].gain + (moved[band.other] ?? 0)
+    }, span)
     pillOf(said, [across * width, (1 - up) * height], isHeld)
   }
   // What is drawn, for who cannot see it: which parts have a curve.
@@ -14193,7 +14388,7 @@ export const equaliser = (ui, opts = {}) => {
   // Whether a band is chosen that goes by the sidechain. Where a
   // plugin has equalisers round it, what it follows is its own affair.
   const listensToKey = () => {
-    const band = picked >= 0 ? read(picked) : null
+    const band = picked >= 0 ? read(sideOf(picked)) : null
     return Boolean(opts.key && set === 'eq' && band?.on && band.follows &&
       band.keyed && !band.bypass && eqCanFollow(band))
   }
@@ -14246,41 +14441,49 @@ export const equaliser = (ui, opts = {}) => {
     'stands like another at every pitch: one on the sidechain, or one that ' +
     'came in here a moment ago. How loud the two are makes no difference. ' +
     'The bands are shown before they are placed.', () => match(!tone.open))
-  // Another of our plugins, whose sound is drawn beside this one. The
-  // other end reads it for as long as it is chosen, for every picture
+  // Others of our plugins, whose sounds are drawn beside this one. The
+  // other end reads each for as long as it is chosen, for every picture
   // this plugin has.
   const besideNow = () => still
     ? still.beside
     : store.get().beside
   const others = () => linkNames(store.get().links?.peers ?? [])
-  const awayOf = (beside) => beside?.away && linkNames([beside.away])[0].label
+  const awayOf = ({ away }) => linkNames([away])[0].label
   const besider = wordly('Another track', 'Draws the sound of another of ' +
     'our plugins over this one, as a line, from wherever in the project it ' +
-    'is. Where the two are about as loud as each other the columns are lit: ' +
-    'there one can hide the other. Nothing is routed and nothing is heard ' +
-    'of it. Your project keeps which.', () => {
+    'is, or of up to four, each its own kind of line. Where one is about as ' +
+    'loud as this the columns are lit: there one can hide the other. ' +
+    'Nothing is routed and nothing is heard of them. Your project keeps ' +
+    'which.', () => {
     const { beside } = store.get()
-    const chosen = beside?.peer ?? null
-    const away = awayOf(beside)
-    const stand = (peer) => () => {
-      post({ type: 'beside', peer })
-      store.receive({ type: 'beside', peer })
+    const ask = (what) => () => {
+      post({ type: 'beside', ...what })
+      store.receive({ type: 'beside', ...what })
       if (still) hold(true)
       tell()
     }
     const all = others()
+    const full = beside.length >= MOST_BESIDE
     const row = (name, on, run) => [name, on ? 'chosen' : 'blank', '', run]
     const box = besider.getBoundingClientRect()
-    popup(all.length || away
-      ? [
-          row('Nothing beside it', chosen === null, stand(null)),
-          ...all.map(({ uid, label }) =>
-            row(label, uid === chosen, stand(uid))),
-          ...(away ? [row(`${away}, not open yet`, true, () => {})] : [])
-        ]
-      : [row('No other DAP plugin is open', false, stand(null))],
+    // Those that are not here come last, and are let go of by a press as
+    // the rest are.
+    const rows = [
+      ...all.map(({ uid, label }) => {
+        const less = beside.findIndex(({ peer }) => peer === uid)
+        return less < 0
+          ? row(label, false, full ? null : ask({ peer: uid, more: true }))
+          : row(label, true, ask({ less }))
+      }),
+      ...beside.flatMap((one, less) => (one.away
+        ? [row(`${awayOf(one)}, not open yet`, true, ask({ less }))]
+        : []))
+    ]
+    popup(rows.length
+      ? [row('Nothing beside it', !beside.length, ask({ peer: null })), ...rows]
+      : [row('No other DAP plugin is open', false, ask({ peer: null }))],
     [box.left, box.bottom + 4],
-    away ? all.length + 1 : 1 + all.findIndex(({ uid }) => uid === chosen))
+    1 + rows.findIndex(([, glyph]) => glyph === 'chosen'))
   })
   besider.setAttribute('aria-haspopup', 'menu')
   // Which is which, of a sound that is told as two.
@@ -14297,23 +14500,55 @@ export const equaliser = (ui, opts = {}) => {
     const second = prefs.parts === 'Left, right' ? 'right' : 'sides'
     return `, the dots its ${second}`
   }
-  const besideSays = () => {
-    const beside = besideNow()
-    if (!beside) return ''
-    if (beside.away) return `${awayOf(beside)} is not open yet`
+  // What one of them is called and what keeps its line away, if anything.
+  const besideIs = (beside) => {
+    if (beside.away) return [awayOf(beside), 'not open yet']
     const one = others().find(({ uid }) => uid === beside.peer)
-    if (!one) return 'It is not open any more'
-    if (!beside.levels) return `Waiting for ${one.label}`
+    if (!one) return [null, 'not open any more']
+    if (!beside.levels) return [one.label, 'waiting']
     return beside.levels.some((db) => db !== null)
-      ? `The line is ${one.label}${dotsSay(beside.parts)}`
-      : `${one.label} is silent`
+      ? [one.label]
+      : [one.label, 'silent']
+  }
+  const besideSays = () => {
+    const [beside] = besideNow()
+    if (!beside) return ''
+    const [name, why] = besideIs(beside)
+    if (!name) return `It is ${why}`
+    if (why === 'waiting') return `Waiting for ${name}`
+    return why
+      ? `${name} is ${why}`
+      : `The line is ${name}${dotsSay(beside.parts)}`
   }
   const wordSaid = h('span.kit-eq-said', { 'aria-live': 'polite' })
+  // Of several, each has its kind of line before its name,
+  const keyed = h('span.kit-eq-besides', { role: 'group', hidden: true })
+  // and its name is its track's alone, but where two are on one.
+  const showBesides = (all) => {
+    keyed.hidden = !all.length
+    const short = all.map(({ peer, away }) => {
+      const one = away ?? others().find(({ uid }) => uid === peer)
+      return one?.called || one?.track
+    })
+    const says = all.map(besideIs).map(([name, why], i) => {
+      const alone = short[i] && short.indexOf(short[i]) ===
+        short.lastIndexOf(short[i])
+      return [alone ? short[i] : name ?? 'One', why].filter(Boolean).join(', ')
+    })
+    if (keyed.dataset.says === says.join('\n')) return
+    keyed.dataset.says = says.join('\n')
+    keyed.replaceChildren(...says.map((said, i) => h('span', {
+      'data-why': String(Boolean(besideIs(all[i])[1]))
+    }, h('svg', { viewBox: '0 0 26 4', 'aria-hidden': 'true' }, h('line', {
+      x1: 0.5, x2: 25.5, y1: 2, y2: 2, 'stroke-dasharray': BESIDES[i].join(' ')
+    })), h('span', {}, said))))
+  }
   const words = opts.sound
     ? null
     : h('div.kit-eq-words', {
       role: 'group', 'aria-label': 'The sound in the picture'
-    }, freezer, grabber, ...(tone ? [matcher] : []), besider, wordSaid)
+    }, freezer, grabber, ...(tone ? [matcher] : []), besider, wordSaid,
+    keyed)
   // While a peak is looked for the sound stands still under the hand,
   // and goes on after if it did before.
   const reach = (on) => {
@@ -14341,7 +14576,11 @@ export const equaliser = (ui, opts = {}) => {
   const showWords = () => {
     if (!words) return
     const listens = listensToKey()
-    const says = tone?.open
+    const several = tone?.open || grab || listens || besideNow().length < 2
+      ? []
+      : besideNow()
+    showBesides(several)
+    const says = tone?.open || several.length
       ? ''
       : grab
         ? (grab.peaks.length ? '' : 'No peak stands out')
@@ -14358,7 +14597,7 @@ export const equaliser = (ui, opts = {}) => {
     }
     freezer.setAttribute('aria-pressed', String(Boolean(still && !grab)))
     besider.hidden = !store.get().links
-    besider.setAttribute('aria-pressed', String(Boolean(besideNow())))
+    besider.setAttribute('aria-pressed', String(besideNow().length > 0))
     grabber.setAttribute('aria-pressed', String(Boolean(grab)))
     grabber.disabled = !grab && eqFree(all()) < 0
     if (wordSaid.textContent !== says) wordSaid.textContent = says
@@ -14568,12 +14807,14 @@ export const equaliser = (ui, opts = {}) => {
     }
     add(eqHz(px / width), eqGain(1 - py / height, eqSpan(all())))
   })
+  const width = chosen('q')
+  const widths = Array.from({ length: count }, (_, n) => chosen('q', n))
   pic.addEventListener('wheel', (event) => {
     const n = tone?.open ? -1 : under(event)
     if (n < 0) return
     event.preventDefault()
     // Over one of several it is the width of them all.
-    const q = members().includes(n) ? chosen('q') : at(n, 'q')
+    const q = members().includes(n) ? width : widths[n]
     const by = notchOf(event)
     if (by && !drag) {
       q.turn(normOf(q.row, clamp(q.plain * 1.12 ** by, 0.1, 40)))
@@ -14893,12 +15134,17 @@ export const equaliser = (ui, opts = {}) => {
     ? menu(chosen('below'), { ui, title: 'Moves when' })
     : null
   const answerer = helped(h('button.kit-bands-open.kit-eq-other', {
-    type: 'button', 'aria-label': 'Add one the other way', onclick: answer
-  }, icon('plus')), 'Add one the other way', 'Puts a second band on this ' +
-    'one\'s pitch that moves the other way on the other side of the ' +
-    'threshold. Where this one holds what is loud, that one lifts what is ' +
-    'quiet. Each keeps numbers of its own.')
-  over?.querySelector('.kit-title').append(answerer)
+    type: 'button', 'aria-label': 'Go the other way too', onclick: answer
+  }, icon('plus')), 'Go the other way too', 'Has this band move the other ' +
+    'way as well, on the other side of its threshold: where it holds what ' +
+    'is loud, it then lifts what is quiet. Each way has numbers of its ' +
+    'own, and takes one of the bands there are.')
+  const aloner = helped(h('button.kit-bands-open.kit-eq-oneway', {
+    type: 'button', 'aria-label': 'Take this way away', onclick: oneWay
+  }, icon('close')), 'Take this way away', 'This band goes both ways, and ' +
+    'Over and Under show the numbers of each. This takes away the one ' +
+    'that is shown.')
+  over?.querySelector('.kit-title').append(answerer, aloner)
   const level = !canMove ? [] : [
     ...['threshold', 'range', 'reach', 'attack', 'release'].map((field) =>
       value(chosen(field), { ui, bipolar: field === 'range' })),
@@ -14924,9 +15170,70 @@ export const equaliser = (ui, opts = {}) => {
     'loudest of it moves the band all the way and what is usual does not ' +
     'move it. For a band that moves under it, the quietest. Press again to ' +
     'have it sooner.')
-  if (!opts.sound) level[0]?.querySelector('.kit-title').append(finder, findSaid)
+  // Or the threshold goes on finding itself, for as long as nobody takes
+  // hold of it: it stays where it had got to then.
+  const keepsOn = () => picked >= 0 &&
+    at(sideOf(picked), 'finds')?.plain === 1
+  const keeper = !opts.sound && at(0, 'finds')
+    ? helped(h('button.kit-bands-open.kit-eq-keeps', {
+      type: 'button',
+      'aria-label': 'Keep finding it',
+      onclick: () => {
+        find(null)
+        const on = !keepsOn()
+        putAll([[sideOf(picked), {
+          finds: Number(on), ...(on ? {} : { threshold: foundAt() })
+        }]])
+      }
+    }, icon('keeps')), 'Keep finding it', 'The threshold goes where this ' +
+      'band\'s sound does, for as long as it plays: the loudest of it moves ' +
+      'the band all the way, and what is usual does not move it. A take ' +
+      'turned down is treated as it was. Move Threshold by hand and it is ' +
+      'yours again, from where it had got to.')
+    : null
+  let foundNow = null
+  // Where it has got to stands in the place of the number it is set to,
+  // which counts for nothing meanwhile.
+  const foundSaid = h('output.kit-value.kit-eq-found', {
+    'aria-label': 'Found'
+  })
+  if (keeper) level[0].querySelector('.kit-value').before(foundSaid)
+  const foundAt = () => foundNow ??
+    at(sideOf(picked), 'threshold').plain
+  const taken = ({ target }) => {
+    if (!keepsOn() || keeper.contains(target)) return
+    putAll([[sideOf(picked), { finds: 0, threshold: foundAt() }]])
+  }
+  if (keeper) {
+    ;['pointerdown', 'wheel', 'keydown'].forEach((type) =>
+      level[0].addEventListener(type, (event) => {
+        if (type !== 'keydown' || !['Tab', 'Shift'].includes(event.key)) {
+          taken(event)
+        }
+      }, { capture: true, passive: true }))
+  }
+  const showFound = () => {
+    if (!keeper) return
+    const on = keepsOn()
+    keeper.setAttribute('aria-pressed', String(on))
+    finder.hidden = on
+    level[0].dataset.finds = String(on)
+    const says = foundNow === null ? 'Listening' : `${foundNow.toFixed(1)} dB`
+    if (!on || foundSaid.textContent === says) return
+    const [number, unit] = foundNow === null ? ['', says] : says.split(' ')
+    foundSaid.replaceChildren(h('span.kit-number', {}, number),
+      h('span.kit-unit', {}, number ? ` ${unit}` : unit))
+    level[0].style.setProperty('--found', foundNow === null
+      ? 0
+      : clamp(normOf(chosen('threshold').row, foundNow)))
+  }
+  if (!opts.sound) {
+    level[0]?.querySelector('.kit-title')
+      .append(...[finder, keeper, findSaid].filter(Boolean))
+  }
   const find = (levels) => {
     finding = levels
+    if (keeper) keeper.hidden = Boolean(levels)
     finder.setAttribute('aria-pressed', String(Boolean(levels)))
     const says = levels
       ? `${Math.ceil((FIND_TICKS - levels.length) / 30)} s`
@@ -14935,13 +15242,13 @@ export const equaliser = (ui, opts = {}) => {
   }
   const found = () => {
     const threshold = eqFound(finding, {
-      reach: at(picked, 'reach').plain,
-      below: at(picked, 'below').plain === 1
+      reach: at(sideOf(picked), 'reach').plain,
+      below: at(sideOf(picked), 'below').plain === 1
     })
     find(null)
     if (threshold === null) return
     session.rest()
-    putAll([[picked, { threshold }]])
+    putAll([[sideOf(picked), { threshold }]])
   }
   // The other end tells it of one band at a time, so it is asked again
   // where it tells of another.
@@ -14951,14 +15258,17 @@ export const equaliser = (ui, opts = {}) => {
     const band = picked >= 0 ? read(picked) : null
     return canMove && view === 'level' && band?.on && band.follows &&
       !band.bypass && pic.isConnected
-      ? picked + 1
+      ? sideOf(picked) + 1
       : 0
   }
   const tellLevel = (again = false) => {
     if (opts.sound || !canMove) return
     const band = levelled()
     if (band === asked && !again) return
-    if (band !== asked) find(null)
+    if (band !== asked) {
+      find(null)
+      foundNow = null
+    }
     asked = band
     waited = 0
     post({ type: 'level', set, band })
@@ -14971,6 +15281,8 @@ export const equaliser = (ui, opts = {}) => {
       if (waited > 30 || !levelled()) tellLevel(true)
       return
     }
+    foundNow = told.found ?? null
+    showFound()
     heardMark.hidden = told.db === null
     if (told.db !== null) {
       heardMark.style.setProperty('--heard',
@@ -14994,6 +15306,7 @@ export const equaliser = (ui, opts = {}) => {
     if (alone >= 0) hear(alone, true)
     else show()
   })
+  ui.p.eq_linear_from?.on(() => show())
   // Where the sidechain a band listens to comes from: one for them
   // all, shown with a band that listens to it.
   const keyFrom = opts.key ? senderPick(ui, 0, { routed: true, title: 'Key from' }) : null
@@ -15061,7 +15374,7 @@ export const equaliser = (ui, opts = {}) => {
     const band = picked >= 0 ? read(picked) : null
     showNarrow(band)
     const says = band?.slope === EQ_WALL
-      ? eqWallSays(band.hz, linearNow())
+      ? eqWallSays(band.hz, linearNow() && !turnsTime(band.hz))
       : band?.slope === EQ_STRAIGHT
         ? `${eqSaysDb(band.gain / 5)} an octave`
         : heldSays(band)
@@ -15079,6 +15392,12 @@ export const equaliser = (ui, opts = {}) => {
     const order = eqOrder(bands)
     // Bands a preset or a host put where there were none are bands too.
     if (!bands[picked]?.on) picked = order[0] ?? -1
+    // The second way of one is the band it is a way of.
+    if (bands[picked]?.second && !moving) {
+      picked = bands[picked].other
+      far = !far
+    }
+    if (picked < 0 || otherOf(picked) < 0) far = false
     const none = picked < 0
     const band = none ? null : bands[picked]
     const canFollow = canMove && !none && eqCanFollow(band)
@@ -15094,6 +15413,9 @@ export const equaliser = (ui, opts = {}) => {
     bandPill.disabled = !order.length && eqFree(bands) < 0
     remover.disabled = none
     adder.disabled = answerer.disabled = eqFree(bands) < 0
+    const both = !none && otherOf(picked) >= 0
+    answerer.hidden = both
+    aloner.hidden = !both
     // A band taken away from anywhere is no longer listened to.
     if (alone >= 0 && alone !== picked) hear(picked)
     // Bands taken away from anywhere are no longer among those chosen.
@@ -15176,11 +15498,16 @@ export const equaliser = (ui, opts = {}) => {
       linearFlag.hidden = stands || ui.p.eq_phase.plain !== EQ_LINEAR
     }
     if (leanFlag) leanFlag.hidden = !stands
+    // One that turns what stands out goes one way.
+    if (standsFlag) standsFlag.hidden = both
     if (keyFlag) keyFlag.dataset.away = String(stands)
     if (standsKeyFlag) standsKeyFlag.dataset.away = String(!stands)
-    if (keyFrom) keyFrom.dataset.away = String(!band?.keyed)
+    if (keyFrom) {
+      keyFrom.dataset.away = String(!bands[sideOf(picked)]?.keyed)
+    }
     follow.hidden = !canFollow
     tellLevel()
+    showFound()
   }
   watchers.add(show)
   // A band switched on or off, reshaped or set to follow from anywhere
@@ -15188,7 +15515,7 @@ export const equaliser = (ui, opts = {}) => {
   const WATCHED = [
     'on', 'shape', 'hz', 'place', 'follows', 'bypass', 'wall', 'straight',
     'flat', 'narrows', 'slope', 'steep', 'stands', 'keyed', 'stands_key',
-    'curve', 'gentle'
+    'curve', 'gentle', 'finds', 'below'
   ]
   store.on((state, prev) => {
     if (state.values === prev.values) return
@@ -15226,14 +15553,64 @@ export const equaliser = (ui, opts = {}) => {
   }
 }
 
+// The pitch from which bands are linear in linear phase, or nought where
+// every one is.
+const eqFrom = (ui) =>
+  EQ_LINEAR_FROMS[ui.p.eq_linear_from?.plain ?? 0]
+
+// Every length linear phase can be as one choice, where the longest is a
+// setting of its own: any other lets go of that.
+const EQ_LONGEST = '1.5 s'
+const eqLengths = (ui) => {
+  const [length, longest] = [ui.p.eq_length, ui.p.eq_longest]
+  const choices = [...length.row.choices, EQ_LONGEST]
+  const last = choices.length - 1
+  const at = () => (longest.plain === 1 ? last : length.plain)
+  const set = (value) => {
+    const to = Math.round(value * last)
+    const both = to === last
+      ? [[longest, 1]]
+      : [[longest, 0], [length, to / (last - 1)]]
+    ui.session.rest()
+    const batch = both.map(([handle, after]) => {
+      const { index, value: before } = handle
+      ui.session.put(index, after)
+      return { index, before, after }
+    })
+    const moved = batch.filter((one) => one.before !== one.after)
+    ui.session.record({ batch: moved })
+  }
+  return Object.create(length, {
+    row: {
+      get: () => ({
+        ...length.row,
+        choices,
+        default: length.row.default * (last - 1) / last
+      })
+    },
+    value: { get: () => at() / last },
+    plain: { get: at },
+    text: { get: () => choices[at()] },
+    set: { value: set },
+    on: {
+      value: (fn) => {
+        const offs = [length.on(fn), longest.on(fn)]
+        return () => offs.forEach((off) => off?.())
+      }
+    }
+  })
+}
+
 // The pill on the header that says how the equaliser runs and what
 // it costs, and opens the panel where that is chosen.
 const eqPhase = (ui) => {
-  const [phase, length] = [ui.p.eq_phase, ui.p.eq_length]
+  const phase = ui.p.eq_phase
+  const length = ui.p.eq_longest ? eqLengths(ui) : ui.p.eq_length
   const said = h('span')
   // Where the full path can be played, that is chosen beside what a
   // render gets, as the one is a preview of the other.
-  const rows = [phase, length, ui.p.eq_ahead,
+  const from = ui.p.eq_linear_from
+  const rows = [phase, length, from, ui.p.eq_ahead,
     ui.p.eq_resolution, ui.p.eq_render && ui.p.played, ui.p.eq_render]
     .filter(Boolean)
   // Where each band says for itself whether it is linear as it
@@ -15252,7 +15629,7 @@ const eqPhase = (ui) => {
     h('p.kit-eq-note', {}, handle.row.about)))
   // What only linear phase uses is dimmed while the bands are filters.
   const linearOnly = [count, ...groups.filter((_, i) =>
-    [length, ui.p.eq_ahead].includes(rows[i]))].filter(Boolean)
+    [length, from, ui.p.eq_ahead].includes(rows[i]))].filter(Boolean)
   // How finely what stands out is found, while a band goes by it.
   const finely = groups[rows.indexOf(ui.p.eq_resolution)]
   // How the bands run in one column, and that and what playing and a
@@ -15261,7 +15638,7 @@ const eqPhase = (ui) => {
   const paths = groups.filter((_, i) =>
     [ui.p.eq_resolution, ui.p.played, ui.p.eq_render].includes(rows[i]))
   const runs = groups.filter((group) => !paths.includes(group))
-  if (count) runs.splice(2, 0, count)
+  if (count) runs.splice(from ? 3 : 2, 0, count)
   const panel = h('div.kit-pop.kit-eq-panel', {
     role: 'dialog', 'aria-label': 'Phase and latency'
   }, [runs, paths].filter((column) => column.length)
@@ -15280,22 +15657,24 @@ const eqPhase = (ui) => {
     .filter((n) => ui.p[`eq${n + 1}_stands`])
   const show = () => {
     const linear = phase.plain === EQ_LINEAR
-    const ms = parseInt(length?.text ?? '0', 10)
+    const ms = eqLengthMs(length?.text ?? '0')
     const stands = standing.some((n) => {
       const band = eqRead(ui, 'eq', n)
       return ui.p[`eq${n + 1}_on`].plain === 1 && band.stands
     })
     said.textContent = eqPhaseSays(phase.plain, ms, stands,
-      ui.p.eq_resolution?.plain)
+      ui.p.eq_resolution?.plain, eqFrom(ui))
     if (finely) finely.dataset.off = String(!stands)
     linearOnly.forEach((group) => { group.dataset.off = String(!linear) })
     const following = linears.filter((n) =>
       ui.p[`eq${n}_on`].plain === 1 && ui.p[`eq${n}_follows`].plain === 1)
-    const set = following.filter((n) => ui.p[`eq${n}_linear`].plain === 1)
+    // One under where bands are linear from is a filter whatever it says.
+    const set = following.filter((n) => ui.p[`eq${n}_linear`].plain === 1 &&
+      ui.p[`eq${n}_hz`].plain >= eqFrom(ui))
     counted.textContent = eqLinearSays(set.length, following.length)
   }
   rows.forEach((handle) => handle.on(show))
-  linears.forEach((n) => ['on', 'follows', 'linear'].forEach((field) =>
+  linears.forEach((n) => ['on', 'follows', 'linear', 'hz'].forEach((field) =>
     ui.p[`eq${n}_${field}`].on(show)))
   standing.forEach((n) => ['on', 'follows', 'stands', 'shape', 'straight',
     'flat', 'slope', 'steep', 'curve', 'gentle'].forEach((field) =>

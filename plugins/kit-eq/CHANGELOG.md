@@ -1,5 +1,18 @@
 # Kit EQ: what changed
 
+## 0.20.0 (2026-12-30)
+
+- Linear phase can be for the high bands alone: choose a pitch under **Linear from**, behind the phase pill. Bands an octave or more under it work as an analog equaliser's do, so a low cut or a boost in the bass no longer sounds a moment before its note, while the bands above stay linear. The pill says Mixed.
+- With it, low bands are exact at a short **Linear length**: a narrow boost at 60 Hz is right at 40 ms, where it needed 680.
+- **Linear length** goes to 1.5 s, for the lowest and narrowest bands: a boost at 30 Hz with a Q of 4 is within a tenth of a dB. The lengths that were there are as they were.
+- Linear phase takes less of a small buffer at its worst moments at the longest lengths.
+- A band's threshold can go on finding itself: press the second small button beside **Threshold**, in the band's **Level** view. The loudest of what the band hears moves it all the way and what is usual does not move it, and it stays so when the song gets quieter or the track is turned down. The number shows where it has got to. Move it by hand and it is yours again, from there.
+- The presets that follow the level use it, so they suit a sound of any loudness, **Tames a harsh top when it is loud** among them, which had a fixed threshold.
+- A band can go both ways and stay one band: press the plus beside **Moves when**, and it holds what is loud and lifts what is quiet, with one dot. **Over** and **Under** choose which way's numbers you see. Before, the plus gave you two bands that came apart when you dragged one. Two you made that way are one now.
+- **Another track** can be up to four at once, each its own kind of line with its name in the corner, and your columns are lit where any of them is about as loud. Press the words again to add one, and press one in the list to let go of it. Your project keeps them all.
+- Eighteen more presets, twenty-four in all: a kick, a snare, overheads, basses, guitars, voices, a master, old units, and a few effects.
+- Nothing changes until you choose a pitch: **Linear from** starts at **All**.
+
 ## 0.19.0 (2026-12-30)
 
 - Fixed: switching on a cut with a slope between the sixes, or changing its slope, could let a low note through far too loud for a moment, worst at 7 dB an octave, up to 25 dB. If you use slopes such as 7, 8 or 19, take this version. A band now comes in and goes out as a whole, with no swell.

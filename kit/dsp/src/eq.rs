@@ -26,12 +26,14 @@ use std::f64::consts::PI;
 
 mod analog;
 mod between;
+mod finds;
 mod linear;
 mod make_up;
 mod old;
 mod stands;
 use analog::AsAnalog;
 use between::Rungs;
+use finds::Finds;
 use linear::Linear;
 pub use make_up::EqMakeUp;
 pub use old::EqCurve;
@@ -303,6 +305,11 @@ pub struct EqDynamic {
     /// it is set at the band's own pitch, and 3 dB an octave less over it
     /// and more under it, as most music falls.
     pub lean: bool,
+    /// The threshold goes on finding itself from what the band hears, so
+    /// that the loudest of it moves the band all of its range and what is
+    /// usual moves it not at all, and `threshold_db` is not heeded.
+    /// `Eq::threshold_db` says where it is.
+    pub finds: bool,
 }
 
 impl Default for EqDynamic {
@@ -322,6 +329,7 @@ impl Default for EqDynamic {
             stands: false,
             spread: 0.0,
             lean: false,
+            finds: false,
         }
     }
 }
@@ -400,6 +408,7 @@ impl EqBand {
                 stands: false,
                 spread: 0.0,
                 lean: false,
+                finds: false,
             }),
             beside: None,
         }
@@ -2157,6 +2166,8 @@ struct Swing {
     tilts: bool,
     // The whole sound's level when that was last heard, in dB.
     whole: f64,
+    // What it has heard, for one that finds its own threshold.
+    finds: Option<Finds>,
 }
 
 // Where along its range the second of a linear band's two long filters
@@ -2189,6 +2200,7 @@ impl Swing {
                 stands: false,
                 spread: 0.0,
                 lean: false,
+                finds: false,
             },
             now: [THROUGH; STEPS],
             mid: [THROUGH; STEPS],
@@ -2206,6 +2218,7 @@ impl Swing {
             roots: [1.0; 2],
             tilts: false,
             whole: 0.0,
+            finds: None,
         }
     }
 
@@ -2254,7 +2267,15 @@ impl Swing {
         // Twice the power, so that a steady tone reads its peak: a
         // tone that just reaches full scale is 0 dB.
         let level = self.level();
-        let over = (level - self.set.threshold_db as f64) / (self.set.reach_db as f64).max(0.1);
+        let reach = (self.set.reach_db as f64).max(0.1);
+        let threshold = match &mut self.finds {
+            Some(finds) if self.set.finds => {
+                let heard = (2.0 * self.power > HEARD_LEAST).then_some(level);
+                finds.next(heard, reach, self.set.below)
+            }
+            _ => self.set.threshold_db as f64,
+        };
+        let over = (level - threshold) / reach;
         let x = match self.set.below {
             true => -over,
             false => over,
@@ -2274,6 +2295,9 @@ impl Swing {
     fn forget(&mut self) {
         (self.depth, self.power) = (0.0, 0.0);
         self.held = [[[0.0; 2]; 2]; 2];
+        if let Some(finds) = &mut self.finds {
+            finds.forget();
+        }
     }
 
     // Set to listen as `band` asks.
@@ -2283,6 +2307,12 @@ impl Swing {
         };
         let held = band.held(rate);
         let hz = (set.listen_hz.unwrap_or(held.hz) as f64).clamp(10.0, 0.45 * rate);
+        // What it heard is worth nothing where it now hears another sound,
+        // or takes the same one against something else.
+        let other = |was: &EqDynamic| (was.keyed, was.relative) != (set.keyed, set.relative);
+        if set.finds && (!self.set.finds || other(&self.set)) {
+            self.finds.get_or_insert_with(|| Finds::new(rate)).forget();
+        }
         self.set = set;
         self.kind = match (set.listen_hz, held.shape) {
             (None, Shape::LowShelf) => 1,
@@ -2849,6 +2879,28 @@ impl Eq {
         eq
     }
 
+    /// The same with only the bands from `from_hz` up linear: one an octave
+    /// under it or more turns each pitch as far round as the circuit it is
+    /// drawn from, so nothing of it is heard before the sound that made it,
+    /// and one between is some of each. It is no later than `linear` for the
+    /// same `ms`, and a low band is as right as at 340. A band that follows
+    /// the level is linear only from `from_hz` up, and is a filter after the
+    /// rest under it. `linear_from` moves the pitch. Allocates.
+    pub fn mixed(rate: f32, ms: u32, from_hz: f32, slots: usize) -> Self {
+        let mut eq = Self::new(rate);
+        let from = Some(from_hz as f64);
+        eq.linear = Some(Box::new(Linear::mixed(eq.rate, ms, from, slots)));
+        eq
+    }
+
+    /// Has the bands of one made by `mixed` linear from another pitch up.
+    /// Crossed to as any change is, and nothing to any other.
+    pub fn linear_from(&mut self, hz: f32) {
+        if let Some(linear) = &mut self.linear {
+            linear.linear_from(hz as f64);
+        }
+    }
+
     /// The equaliser with its phase an analog one's: every band turns each
     /// pitch as far round as the circuit it is drawn from, and is as loud,
     /// to 20 kHz, `EQ_ANALOG_WAIT` samples late. Bands that follow the level
@@ -3241,6 +3293,17 @@ impl Eq {
         }
         let lane = self.lanes.get(index)?;
         lane.swing.on.then(|| lane.swing.heard())?
+    }
+
+    /// Where the threshold of band `index` has got to, for one that finds
+    /// its own (`EqDynamic::finds`), in dB as a threshold is. `None` for
+    /// any other, and for one that has not heard half a second yet.
+    pub fn threshold_db(&self, index: usize) -> Option<f32> {
+        let linear = self.linear.as_ref().and_then(|l| l.swing_of(index));
+        let lane = || self.lanes.get(index).map(|lane| &lane.swing);
+        let swing = linear.or_else(|| lane().filter(|swing| swing.on))?;
+        let finds = swing.finds.as_ref().filter(|_| swing.set.finds)?;
+        finds.at().map(|db| db as f32)
     }
 
     /// What the whole equaliser does at `hz` to one part of the
@@ -3650,6 +3713,7 @@ mod tests {
                 stands: false,
                 spread: 0.0,
                 lean: false,
+                finds: false,
             })
         );
         // Off, it is a band that is not there, whatever else it says.
@@ -5095,6 +5159,349 @@ mod tests {
         }
     }
 
+    // How loud and how far round a tone of `hz` comes out of `eq`, its
+    // lateness taken off.
+    fn turned_by(eq: &mut Eq, hz: f64, rate: f64) -> (f64, f64) {
+        let w = 2.0 * PI * hz / rate;
+        let late = eq.latency() as f64;
+        let settle = (0.9 * rate) as usize;
+        let count = ((8000.0 * hz / rate).ceil() * rate / hz).round() as usize;
+        eq.reset();
+        let (mut re, mut im) = (0.0, 0.0);
+        for k in 0..settle + count {
+            let x = (w * k as f64).sin() as f32;
+            let y = eq.next(x, x).0 as f64;
+            if k >= settle {
+                let (sin, cos) = (w * (k as f64 - late)).sin_cos();
+                (re, im) = (re + y * sin, im + y * cos);
+            }
+        }
+        let by = 2.0 / count as f64;
+        ((re * by).hypot(im * by), im.atan2(re))
+    }
+
+    #[test]
+    fn in_a_mixed_phase_low_bands_turn_as_a_circuit_and_high_ones_not_at_all() {
+        const RATE: f64 = 48_000.0;
+        let low = [
+            band(Shape::Bell, 60.0, 9.0, 4.0, 12),
+            band(Shape::LowCut, 40.0, 0.0, 0.71, 24),
+            band(Shape::LowShelf, 120.0, -8.0, 0.71, 6),
+            band(Shape::LowCut, 100.0, 0.0, 0.71, 12).gentle(Some(3)),
+        ];
+        let high = [
+            band(Shape::Bell, 3000.0, 9.0, 2.0, 12),
+            band(Shape::HighCut, 9000.0, 0.0, 0.71, 24),
+            band(Shape::Bell, 500.0, -9.0, 1.0, 12),
+        ];
+        for (bands, turns) in [(&low[..], 1.0), (&high[..], 0.0)] {
+            for b in bands {
+                let mut eq = Eq::mixed(RATE as f32, 40, 500.0, 0);
+                eq.set(0, b);
+                eq.settle();
+                assert_eq!(eq.latency(), 1920);
+                for hz in [45.0, 60.0, 130.0, 700.0, 3100.0, 8000.0] {
+                    let (much, round) = turned_by(&mut eq, hz, RATE);
+                    let was = 10f64.powf(eq_analog_db(b, RATE as f32, hz as f32) as f64 / 20.0);
+                    let off = 20.0 * (much / was).log10();
+                    let shape = b.shape;
+                    assert!(
+                        off.abs() < 0.02,
+                        "{shape:?} at {}, {hz} Hz: {off} dB out",
+                        b.hz
+                    );
+                    let want = turns * analog_turn(b, hz);
+                    let out = (round - want).sin().atan2((round - want).cos()).abs();
+                    assert!(out < 0.002, "{shape:?} at {}, {hz} Hz: {out} round", b.hz);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_mixed_phase_has_low_bands_right_however_short_it_is() {
+        // The furthest a bell of 12 dB and Q 4 is from its analog self, in
+        // dB, linear from 1 kHz up, as `docs/eq.md` has it.
+        for (ms, rows) in [
+            (
+                40,
+                [
+                    (30.0f32, 0.4),
+                    (60.0, 0.03),
+                    (125.0, 0.005),
+                    (250.0, 0.005),
+                    (500.0, 0.005),
+                    (1000.0, 0.07),
+                ],
+            ),
+            (
+                85,
+                [
+                    (30.0, 0.4),
+                    (60.0, 0.03),
+                    (125.0, 0.005),
+                    (250.0, 0.005),
+                    (500.0, 0.005),
+                    (1000.0, 0.07),
+                ],
+            ),
+        ] {
+            for (hz, limit) in rows {
+                let b = band(Shape::Bell, hz, 12.0, 4.0, 12);
+                let mut eq = Eq::mixed(48_000.0, ms, 1000.0, 0);
+                eq.set(0, &b);
+                eq.settle();
+                let worst = (-60..=60)
+                    .map(|k| hz * 2f32.powf(k as f32 / 30.0))
+                    .map(|at| {
+                        (eq.response(at, Place::Stereo).0 - eq_analog_db(&b, 48_000.0, at)).abs()
+                    })
+                    .fold(0.0f32, f32::max);
+                assert!(worst < limit, "{ms} ms, {hz} Hz: {worst}");
+            }
+        }
+    }
+
+    #[test]
+    fn in_a_mixed_phase_nothing_of_a_low_band_is_heard_before_its_sound() {
+        // How loud what comes before a click is against the click, in dB.
+        let early = |make: &dyn Fn() -> Eq, b: &EqBand| {
+            let mut eq = make();
+            eq.set(0, b);
+            eq.settle();
+            eq.reset();
+            let late = eq.latency();
+            let out: Vec<f64> = (0..late)
+                .map(|k| eq.next(if k == 0 { 1.0 } else { 0.0 }, 0.0).0 as f64)
+                .collect();
+            let most = out[..late - 24].iter().fold(0.0f64, |m, y| m.max(y.abs()));
+            20.0 * most.max(1e-12).log10()
+        };
+        let mixed = || Eq::mixed(48_000.0, 85, 500.0, 0);
+        let linear = || Eq::linear(48_000.0, 85);
+        for b in [
+            band(Shape::LowCut, 60.0, 0.0, 0.71, 48),
+            band(Shape::Bell, 100.0, 12.0, 4.0, 12),
+            band(Shape::LowShelf, 200.0, 9.0, 0.71, 12),
+        ] {
+            let shape = b.shape;
+            let (was, is) = (early(&linear, &b), early(&mixed, &b));
+            assert!(was > -60.0, "{shape:?}: linear only {was}");
+            assert!(is < -90.0, "{shape:?}: {is} before, {was} linear");
+        }
+    }
+
+    #[test]
+    fn a_mixed_phase_is_as_drawn_on_every_part_between_and_as_it_is_moved() {
+        const RATE: f32 = 48_000.0;
+        let on = |b: EqBand, place| EqBand { place, ..b };
+        let mut eq = Eq::mixed(RATE, 85, 1000.0, 0);
+        let bands = [
+            on(band(Shape::Bell, 80.0, 8.0, 2.0, 12), Place::Mid),
+            on(band(Shape::LowCut, 150.0, 0.0, 0.71, 24), Place::Side),
+            on(band(Shape::Bell, 700.0, -9.0, 1.5, 12), Place::Left),
+            on(band(Shape::HighShelf, 6000.0, 6.0, 0.71, 12), Place::Right),
+            band(Shape::Bell, 3000.0, 5.0, 1.0, 12),
+        ];
+        bands.iter().enumerate().for_each(|(n, b)| eq.set(n, b));
+        eq.settle();
+        // A tone on one side and nothing on the other, against each band as
+        // a number of its own that turns, in its order.
+        let check = |eq: &mut Eq, from: f64| {
+            let share = |b: &EqBand| {
+                let under = (from / b.hz as f64).log2().clamp(0.0, 1.0);
+                under * under * (3.0 - 2.0 * under)
+            };
+            for hz in [70.0, 200.0, 690.0, 2500.0, 9000.0] {
+                let mut out = [(1.0, 0.0), (0.0, 0.0)];
+                let by =
+                    |a: (f64, f64), g: (f64, f64)| (a.0 * g.0 - a.1 * g.1, a.0 * g.1 + a.1 * g.0);
+                for b in &bands {
+                    let much = 10f64.powf(eq_analog_db(b, RATE, hz as f32) as f64 / 20.0);
+                    let turn = share(b) * analog_turn(b, hz);
+                    let g = (much * turn.cos(), much * turn.sin());
+                    let [l, r] = out;
+                    let half = |a: (f64, f64), b: (f64, f64), way: f64| {
+                        (0.5 * (a.0 + way * b.0), 0.5 * (a.1 + way * b.1))
+                    };
+                    let (mid, side) = (half(l, r, 1.0), half(l, r, -1.0));
+                    let back = |m: (f64, f64), s: (f64, f64)| {
+                        [(m.0 + s.0, m.1 + s.1), (m.0 - s.0, m.1 - s.1)]
+                    };
+                    out = match b.place {
+                        Place::Stereo => [by(l, g), by(r, g)],
+                        Place::Left => [by(l, g), r],
+                        Place::Right => [l, by(r, g)],
+                        Place::Mid => back(by(mid, g), side),
+                        Place::Side => back(mid, by(side, g)),
+                    };
+                }
+                let w = 2.0 * PI * hz / RATE as f64;
+                let late = eq.latency() as f64;
+                let mut is = [(0.0, 0.0); 2];
+                for k in 0..86_400 {
+                    let (l, r) = eq.next((w * k as f64).sin() as f32, 0.0);
+                    if k >= 38_400 {
+                        let (sin, cos) = (w * (k as f64 - late)).sin_cos();
+                        for (to, y) in is.iter_mut().zip([l as f64, r as f64]) {
+                            *to = (to.0 + y * sin / 24_000.0, to.1 + y * cos / 24_000.0);
+                        }
+                    }
+                }
+                for (is, want) in is.iter().zip(out) {
+                    let off = (is.0 - want.0).hypot(is.1 - want.1);
+                    assert!(off < 0.01, "{hz} Hz from {from}: {off} out of {want:?}");
+                }
+            }
+        };
+        check(&mut eq, 1000.0);
+        // Moved while it plays, it is as if it had been made there.
+        eq.linear_from(250.0);
+        (0..96_000).for_each(|_| {
+            eq.next(0.0, 0.0);
+        });
+        check(&mut eq, 250.0);
+    }
+
+    // `DAP_MEASURE=1 cargo test --release -p kit-dsp what_finding -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn what_finding_a_threshold_costs() {
+        if std::env::var("DAP_MEASURE").is_err() {
+            return;
+        }
+        for rate in [48_000.0f32, 96_000.0] {
+            let sound: Vec<f32> = (0..rate as usize)
+                .map(|i| (i as f32 * 0.03).sin() * (i as f32 / 900.0).sin())
+                .collect();
+            for finds in [false, true] {
+                let mut eq = Eq::new(rate);
+                for n in 0..24 {
+                    let hz = 40.0 * 1.3f32.powi(n as i32);
+                    let dynamic = EqDynamic {
+                        finds,
+                        range_db: -6.0,
+                        threshold_db: -30.0,
+                        ..EqDynamic::default()
+                    };
+                    eq.set(
+                        n,
+                        &EqBand {
+                            dynamic: Some(dynamic),
+                            ..band(Shape::Bell, hz, 0.0, 1.5, 12)
+                        },
+                    );
+                }
+                let (mut mean, mut worst) = (f64::MAX, f64::MAX);
+                for _ in 0..7 {
+                    let (mut most, start) = (0.0f64, std::time::Instant::now());
+                    for block in sound.chunks_exact(16) {
+                        let one = std::time::Instant::now();
+                        for x in block {
+                            std::hint::black_box(eq.next(*x, *x));
+                        }
+                        most = most.max(one.elapsed().as_secs_f64());
+                    }
+                    mean = mean.min(100.0 * start.elapsed().as_secs_f64());
+                    worst = worst.min(100.0 * most * rate as f64 / 16.0);
+                }
+                println!("{rate} Hz, finds {finds}: {mean:.2}% (worst {worst:.1}%)");
+            }
+        }
+    }
+
+    // `DAP_MEASURE=1 cargo test --release -p kit-dsp what_a_mixed -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn what_a_mixed_phase_costs() {
+        if std::env::var("DAP_MEASURE").is_err() {
+            return;
+        }
+        for rate in [48_000.0f32, 96_000.0] {
+            for ms in [340, 680, 1500] {
+                for (from, slots) in [(None, 0), (Some(500.0), 0), (None, 4)] {
+                    // The same six times over, and of every block its best:
+                    // the slowest of those is ours and not the machine's.
+                    let cost = |moving: bool| {
+                        let blocks = 3 * rate as usize / 16;
+                        let mut best = vec![f64::MAX; blocks];
+                        for _ in 0..6 {
+                            let mut eq = match from {
+                                None => Eq::linear_dynamic(rate, ms, slots),
+                                Some(hz) => Eq::mixed(rate, ms, hz, slots),
+                            };
+                            let follows = |n: i32| (n as usize) < slots;
+                            let bands: Vec<EqBand> = (0..8)
+                                .map(|n| EqBand {
+                                    dynamic: follows(n).then(EqDynamic::default),
+                                    ..band(Shape::Bell, 60.0 * 2f32.powi(n), 4.0, 1.5, 12)
+                                })
+                                .collect();
+                            bands.iter().enumerate().for_each(|(n, b)| eq.set(n, b));
+                            eq.settle();
+                            for (k, best) in best.iter_mut().enumerate() {
+                                let one = std::time::Instant::now();
+                                if moving && k % 64 == 0 {
+                                    let gain_db = 4.0 + (k / 64 % 3) as f32;
+                                    eq.set(
+                                        0,
+                                        &EqBand {
+                                            gain_db,
+                                            ..bands[0]
+                                        },
+                                    );
+                                }
+                                for n in 0..16 {
+                                    std::hint::black_box(eq.next((n as f32 * 0.3).sin(), 0.1));
+                                }
+                                *best = best.min(one.elapsed().as_secs_f64());
+                            }
+                        }
+                        let mean = 100.0 * best.iter().sum::<f64>() / 3.0;
+                        let worst = best.iter().fold(0.0f64, |a, b| a.max(*b));
+                        (mean, 100.0 * worst * rate as f64 / 16.0)
+                    };
+                    let (still, moved) = (cost(false), cost(true));
+                    println!(
+                        "{rate} Hz, {ms} ms, {from:?}, {slots} following: {:.2}% ({:.0}%), moved {:.2}% ({:.0}%)",
+                        still.0, still.1, moved.0, moved.1
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn in_a_mixed_phase_a_band_that_follows_is_linear_only_over_the_pitch() {
+        let moving = |hz: f32| EqBand {
+            dynamic: Some(EqDynamic {
+                linear: true,
+                threshold_db: -40.0,
+                range_db: -9.0,
+                ..EqDynamic::default()
+            }),
+            ..band(Shape::Bell, hz, 0.0, 1.0, 12)
+        };
+        for (hz, linear) in [(200.0, false), (2000.0, true)] {
+            let b = moving(hz);
+            let mut eq = Eq::mixed(48_000.0, 85, 1000.0, 1);
+            eq.set(0, &b);
+            eq.settle();
+            assert_eq!(eq.linear.as_ref().is_some_and(|l| l.takes(0, &b)), linear);
+            // It turns the sound down as far either way.
+            let mut most = 0.0f64;
+            for k in 0..96_000 {
+                let x = (2.0 * PI * hz as f64 * k as f64 / 48_000.0).sin() as f32;
+                let y = eq.next(x, x).0 as f64;
+                if k > 72_000 {
+                    most = most.max(y.abs());
+                }
+            }
+            let db = 20.0 * most.log10();
+            assert!((db + 9.0).abs() < 0.3, "{hz} Hz: {db}");
+        }
+    }
+
     #[test]
     fn a_gentle_slope_is_the_same_in_every_phase() {
         const RATE: f32 = 48_000.0;
@@ -5949,6 +6356,112 @@ mod tests {
         assert!(moved(false, 0.0) < -3.0 && moved(false, -30.0) > -0.2);
     }
 
+    // A tone that is 20 dB louder a tenth of the time, `secs` of it, and
+    // how far the first band's gain moved at the most and as is usual over
+    // the last four seconds.
+    fn hits(eq: &mut Eq, rate: f64, db: f64, secs: usize) -> (f64, f64) {
+        let size = 10f64.powf(db / 20.0);
+        let all = secs * rate as usize;
+        let mut by = Vec::new();
+        for i in 0..all {
+            let t = i as f64 / rate;
+            let loud = if t % 1.0 < 0.1 { 1.0 } else { 0.1 };
+            let x = (size * loud * (TAU * 1000.0 * t).sin()) as f32;
+            eq.next(x, x);
+            if i > all - 4 * rate as usize && i % 480 == 0 {
+                by.push(eq.moved_db(0) as f64);
+            }
+        }
+        by.sort_by(f64::total_cmp);
+        (by[0], by[by.len() / 2])
+    }
+
+    #[test]
+    fn a_threshold_that_finds_itself_follows_a_take_turned_down_and_one_that_is_set_does_not() {
+        for (long, rate) in [(false, 48_000.0), (false, 96_000.0), (true, 48_000.0)] {
+            let make = |finds: bool| {
+                let mut eq = match long {
+                    true => Eq::linear_dynamic(rate as f32, 40, 1),
+                    false => Eq::new(rate as f32),
+                };
+                let set = EqDynamic {
+                    threshold_db: -26.0,
+                    range_db: -6.0,
+                    reach_db: 10.0,
+                    attack_ms: 2.0,
+                    finds,
+                    ..EqDynamic::default()
+                };
+                eq.set(0, &follower(1000.0, 2.0, set));
+                eq.settle();
+                eq
+            };
+            let mut found = make(true);
+            assert_eq!(found.threshold_db(0), None, "before there is any sound");
+            let (most, usual) = hits(&mut found, rate, -10.0, 8);
+            assert!(
+                most < -5.0 && usual > -0.3,
+                "{long} {rate}: {most}, {usual}"
+            );
+            let at = found.threshold_db(0).unwrap();
+            assert!((-31.0..=-18.0).contains(&at), "{long} {rate}: {at}");
+            // Down 24 dB the hits are the loudest there is still.
+            let (most, usual) = hits(&mut found, rate, -34.0, 40);
+            assert!(
+                most < -5.0 && usual > -0.3,
+                "{long} {rate}: {most}, {usual}"
+            );
+            let lower = found.threshold_db(0).unwrap();
+            assert!(
+                (at - 24.0 - lower).abs() < 2.0,
+                "{long} {rate}: {at}, {lower}"
+            );
+
+            let mut set = make(false);
+            assert_eq!(set.threshold_db(0), None, "one that is set says nothing");
+            assert!(hits(&mut set, rate, -10.0, 8).0 < -5.0, "{long} {rate}");
+            assert!(hits(&mut set, rate, -34.0, 8).0 > -0.3, "{long} {rate}");
+        }
+    }
+
+    #[test]
+    fn a_threshold_found_is_kept_while_its_band_is_moved_and_not_for_another_sound() {
+        let set = EqDynamic {
+            finds: true,
+            ..EqDynamic::default()
+        };
+        let mut eq = Eq::new(48_000.0);
+        eq.set(0, &follower(1000.0, 2.0, set));
+        eq.settle();
+        hits(&mut eq, 48_000.0, -10.0, 5);
+        let at = eq.threshold_db(0).unwrap();
+        let moved = EqDynamic {
+            range_db: -3.0,
+            attack_ms: 40.0,
+            ..set
+        };
+        eq.set(0, &follower(1100.0, 1.0, moved));
+        assert_eq!(eq.threshold_db(0), Some(at));
+        for other in [
+            EqDynamic {
+                keyed: true,
+                ..moved
+            },
+            EqDynamic {
+                relative: true,
+                ..moved
+            },
+            EqDynamic {
+                finds: false,
+                ..moved
+            },
+        ] {
+            let mut eq = eq.clone();
+            eq.set(0, &follower(1100.0, 1.0, other));
+            assert_eq!(eq.threshold_db(0), None, "{other:?}");
+        }
+    }
+
     #[test]
     fn a_keyed_band_moves_for_the_key_and_not_the_sound() {
         let rate = 48_000.0;
@@ -6136,12 +6649,12 @@ mod tests {
         // up at Q 4, by how far it strays from analog at its worst
         // pitch, for each length and where the bell is put. These
         // are what `docs/eq.md` gives for choosing a length.
-        let lengths = [20u32, 40, 85, 170, 340, 680];
+        let lengths = [20u32, 40, 85, 170, 340, 680, 1500];
         // The lowest such a bell is right within half a dB.
-        let lowest = [1000.0f32, 500.0, 250.0, 125.0, 60.0, 30.0];
+        let lowest = [1000.0f32, 500.0, 250.0, 125.0, 60.0, 30.0, 20.0];
         for (ms, least) in lengths.into_iter().zip(lowest) {
             let mut line = Vec::new();
-            for hz in [30.0f32, 60.0, 125.0, 250.0, 500.0, 1000.0] {
+            for hz in [20.0f32, 30.0, 60.0, 125.0, 250.0, 500.0, 1000.0] {
                 let b = band(Shape::Bell, hz, 12.0, 4.0, 12);
                 let mut eq = Eq::linear(48_000.0, ms);
                 eq.set(0, &b);

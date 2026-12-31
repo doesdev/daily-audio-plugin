@@ -1,5 +1,10 @@
 # Kit Ceiling: what changed
 
+## 0.4.5 (2026-12-30)
+
+- Fixed: two presets left a switch where it was. **A safety on a bus** now has True peak off, so nothing is taken off the top, and **The least change, and all of its work in the file** now has File as heard off, so the file is made at Pristine.
+- A linked setting moved alone no longer now and then takes the others with it, on a busy machine.
+
 ## 0.4.4 (2026-12-29)
 
 - Kit Introspect can show what your host has asked of it, in the order it asked, and a capture takes that along, so that what goes wrong in one host alone can be found.

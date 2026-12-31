@@ -266,6 +266,14 @@ const OVER_UNDER: [&str; 2] = ["Over", "Under"];
 /// late by, and what `eq_length` chooses between.
 pub const EQ_LENGTHS_MS: [u32; 5] = [40, 85, 170, 340, 680];
 const LENGTHS: [&str; 5] = ["40 ms", "85 ms", "170 ms", "340 ms", "680 ms"];
+/// The longest there is, which is a setting of its own (`eq_longest`): the
+/// list of lengths had shipped, and where each stands along it is what a
+/// project has saved.
+pub const EQ_LONGEST_MS: u32 = 1500;
+/// From which pitch up a band is linear in linear phase, by what
+/// `eq_linear_from` is set to, after the first, which is every band.
+pub const EQ_FROM_HZ: [f32; 4] = [250.0, 500.0, 1000.0, 2000.0];
+const FROM: [&str; 5] = ["All", "250 Hz", "500 Hz", "1 kHz", "2 kHz"];
 /// How far ahead a linear band that follows the level can hear, in
 /// ms, by what `eq_ahead` is set to.
 pub const EQ_AHEAD_MS: [f32; 4] = [0.0, 5.0, 10.0, 20.0];
@@ -280,7 +288,9 @@ const RENDERS: [&str; 2] = ["Best", "As playing"];
 /// The keys of the settings of the whole equaliser.
 pub const EQ_PHASE: &str = "eq_phase";
 pub const EQ_LENGTH: &str = "eq_length";
+pub const EQ_LONGEST: &str = "eq_longest";
 pub const EQ_AHEAD: &str = "eq_ahead";
+pub const EQ_LINEAR_FROM: &str = "eq_linear_from";
 pub const EQ_RESOLUTION: &str = "eq_resolution";
 pub const EQ_RESOLUTIONS: [&str; 3] = ["Quick", "Even", "Fine"];
 
@@ -640,10 +650,11 @@ macro_rules! stands_names {
             (concat!($set, $n, "_narrows"), concat!($said, $n, " narrows with gain")),
             (concat!($set, $n, "_curve"), concat!($said, $n, " curve")),
             (concat!($set, $n, "_gentle"), concat!($said, $n, " gentler slope")),
+            (concat!($set, $n, "_finds"), concat!($said, $n, " finds its threshold")),
         ]),*]
     };
 }
-static STANDS: [[[(&str, &str); 8]; EQ_BANDS]; 3] = [
+static STANDS: [[[(&str, &str); 9]; EQ_BANDS]; 3] = [
     stands_names!(
         "eq",
         "Band ",
@@ -738,6 +749,31 @@ pub const fn eq_leans<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
     let mut i = 0;
     while i < N {
         out[i] = eq_lean(set, first_id + i as u32, i + 1);
+        i += 1;
+    }
+    out
+}
+
+/// Whether the threshold of band `n` (from 1) goes on finding itself as the
+/// sound goes by. What it says goes in `kit_dsp::EqDynamic::finds`, and
+/// where the threshold has got to (`kit_dsp::Eq::threshold_db`) in
+/// `Block::found_level`, for the page to show. Off to begin with.
+pub const fn eq_find(set: EqSet, id: u32, n: usize) -> Param {
+    let (key, title) = STANDS[of_a_plugin(set)][n - 1][8];
+    toggle(id, key, title, group(set), false)
+        .part(band_of(set, n))
+        .short("Keeps finding")
+        .about("The threshold follows what this band hears: the loudest of it moves the band all the way, and what is usual does not move it. For a band that moves under it, the quietest")
+}
+
+/// One such setting for each of the first `N` bands, ids counting up from
+/// `first_id`.
+pub const fn eq_finds<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N <= EQ_BANDS);
+    let mut out = [eq_find(set, first_id, 1); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_find(set, first_id + i as u32, i + 1);
         i += 1;
     }
     out
@@ -950,7 +986,30 @@ pub const fn eq_phase(id: u32) -> Param {
 pub const fn eq_length(id: u32) -> Param {
     list(id, EQ_LENGTH, "Linear length", "Equaliser", &LENGTHS, 1)
         .short("Length")
-        .about("How late linear phase is. Longer, and narrow bands are right further down")
+        .about("How late it is. Longer, and narrow bands are right further down")
+}
+
+/// Whether it is as long as can be instead, whatever `eq_length` says: right
+/// lower down than any other, and late enough to feel. On the page it is one
+/// more of the lengths. For `eq_ms`.
+pub const fn eq_longest(id: u32) -> Param {
+    toggle(id, EQ_LONGEST, "Longest linear length", "Equaliser", false)
+        .short("Longest")
+        .about("Linear phase is 1.5 seconds late, whatever Linear length says, and right for the lowest and narrowest bands")
+}
+
+/// From which pitch up a band is linear, where not every one is to be: a
+/// phase between a linear one and an analog one's. For `kit_dsp::Eq::mixed`,
+/// by `eq_linear_from_hz`.
+pub const fn eq_linear_from(id: u32) -> Param {
+    list(id, EQ_LINEAR_FROM, "Linear from", "Equaliser", &FROM, 0)
+        .about("Which bands it is for. One an octave lower turns time as an analog equaliser would, with nothing before its sound")
+}
+
+/// The pitch that is, or `None` where every band is linear.
+pub fn eq_linear_from_hz(setting: usize) -> Option<f32> {
+    let n = setting.checked_sub(1)?;
+    Some(EQ_FROM_HZ[n.min(EQ_FROM_HZ.len() - 1)])
 }
 
 /// How finely the bands that go by what stands out take the sound apart,
@@ -981,6 +1040,15 @@ pub const fn eq_latency_ms(phase: usize, length: usize) -> u32 {
     }
 }
 
+/// `eq_latency_ms` with `eq_longest` too.
+pub const fn eq_ms(phase: usize, length: usize, longest: bool) -> u32 {
+    match eq_latency_ms(phase, length) {
+        0 => 0,
+        _ if longest => EQ_LONGEST_MS,
+        ms => ms,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1004,7 +1072,7 @@ mod tests {
 
     #[test]
     fn every_setting_of_a_band_is_with_its_band_in_a_hosts_list() {
-        let later: [Vec<Param>; 8] = [
+        let later: [Vec<Param>; 9] = [
             eq_linears::<8>(EqSet::Before, 500).to_vec(),
             eq_mores::<{ 8 * EQ_MORE }>(EqSet::Before, 520).to_vec(),
             eq_stands::<8>(EqSet::Before, 560).to_vec(),
@@ -1013,6 +1081,7 @@ mod tests {
             eq_stand_keys::<8>(EqSet::Before, 590).to_vec(),
             eq_flats::<8>(EqSet::Before, 600).to_vec(),
             eq_narrows::<8>(EqSet::Before, 610).to_vec(),
+            eq_finds::<8>(EqSet::Before, 620).to_vec(),
         ];
         let ours = eq_bands::<{ 8 * EQ_BAND_SETTINGS }>(EqSet::Before, 100);
         let ours = ours.into_iter().chain(later.into_iter().flatten());
@@ -1174,6 +1243,12 @@ mod tests {
         assert_eq!((four[3].key, four[3].id), ("eq4_lean", 971));
         assert_eq!(four[1].title, "Band 2 highs sooner");
         assert!(four.iter().all(|p| p.default == 0.0));
+        // And whether the threshold goes on finding itself, which it does
+        // not.
+        let four: [Param; 4] = eq_finds(EqSet::Main, 1115);
+        assert_eq!((four[3].key, four[3].id), ("eq4_finds", 1118));
+        assert_eq!(four[1].title, "Band 2 finds its threshold");
+        assert!(four.iter().all(|p| p.default == 0.0));
         // And whether it is the sidechain's that count, which they do not.
         let four: [Param; 4] = eq_stand_keys(EqSet::Main, 992);
         assert_eq!((four[3].key, four[3].id), ("eq4_stands_key", 995));
@@ -1247,9 +1322,19 @@ mod tests {
         assert_eq!(eq_latency_ms(EQ_ANALOG, 3), 0);
         assert_eq!(eq_latency_ms(EQ_LINEAR_PHASE, 1), 85);
         assert_eq!(eq_latency_ms(EQ_LINEAR_PHASE, 9), 680);
+        assert_eq!(eq_ms(EQ_LINEAR_PHASE, 1, false), 85);
+        assert_eq!(eq_ms(EQ_LINEAR_PHASE, 1, true), 1500);
+        assert_eq!(eq_ms(0, 1, true), 0);
+        assert_eq!(eq_ms(EQ_ANALOG, 1, true), 0);
         // The ends of the list are what they were when it was of two.
         assert_eq!(eq_phase(3).index(0.0), 0);
         assert_eq!(eq_phase(3).index(1.0), EQ_LINEAR_PHASE);
         assert_eq!(eq_phase(3).display(0.5), "Analog");
+        // Every band is, unless a pitch is chosen.
+        let from = eq_linear_from(3);
+        assert_eq!(eq_linear_from_hz(from.default as usize), None);
+        assert_eq!(from.display(1.0), "2 kHz");
+        assert_eq!(eq_linear_from_hz(from.index(1.0)), Some(2000.0));
+        assert_eq!(eq_linear_from_hz(2), Some(500.0));
     }
 }

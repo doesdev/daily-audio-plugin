@@ -262,8 +262,14 @@ export const EQ_PARAMS = [
     'Linear, every pitch is equally late'), default: 1 },
   { ...list(401, 'eq_length', 'Linear length',
     ['40 ms', '85 ms', '170 ms', '340 ms', '680 ms'],
-    'How late linear phase is. Longer, and narrow bands are right ' +
-    'further down'), short: 'Length', default: 0.25 },
+    'How late it is. Longer, and narrow bands are right further down'), short: 'Length', default: 0.25 },
+  list(1458, 'eq_longest', 'Longest linear length', ['Off', 'On'],
+    'Linear phase is 1.5 seconds late, whatever Linear length says, and ' +
+    'right for the lowest and narrowest bands'),
+  list(1440, 'eq_linear_from', 'Linear from',
+    ['All', '250 Hz', '500 Hz', '1 kHz', '2 kHz'],
+    'Which bands it is for. One an octave lower turns time as an analog ' +
+    'equaliser would, with nothing before its sound'),
   // Each band says for itself whether it is linear as it follows
   // the level, as kit::eq_linears has them.
   ...Array.from({ length: 8 }, (_, n) => ({
@@ -313,6 +319,11 @@ export const EQ_PARAMS = [
     ...list(1360 + n, `eq${n + 1}_lean`, `Band ${n + 1} highs sooner`,
       ['Off', 'On'], 'The threshold falls 3 dB an octave'),
     short: 'Highs sooner'
+  })),
+  ...Array.from({ length: 8 }, (_, n) => ({
+    ...list(1450 + n, `eq${n + 1}_finds`, `Band ${n + 1} finds its threshold`,
+      ['Off', 'On'], 'The threshold follows what this band hears'),
+    short: 'Keeps finding'
   })),
   ...Array.from({ length: 8 }, (_, n) => ({
     ...list(1370 + n, `eq${n + 1}_stands_key`,
@@ -986,6 +997,16 @@ export const SCENES = [
     steps: [
       ['tell', OTHERS.links],
       ['sound', 0.3, 0.13, undefined, { beside: '1' }],
+      ['away']
+    ]
+  },
+  {
+    name: 'eq-besides',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['tell', OTHERS.links],
+      ['sound', 0.3, 0.13, undefined, { beside: ['1', '2', '3'] }],
       ['away']
     ]
   },

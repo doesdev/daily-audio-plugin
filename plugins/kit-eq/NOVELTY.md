@@ -4,7 +4,7 @@
 
 Nothing, and it is not meant to be. Kit EQ is a piece of the kit given away on its own, as Kit Valve, Kit Iron, Kit Sides, Kit Meters and Kit Room are. Every Daily Audio Plugin that shapes tone by bands does it with `kit_dsp::Eq` (`docs/eq.md`); this is that equaliser with nothing before it and nothing after. The owner's decision of 3 December 2026 is that the kit's pieces that make sense alone are always free, and on 4 December the owner asked for an equaliser built to stand beside the best and given away. So the daily run's promise of novelty does not apply here, and this file says so rather than dressing an equaliser up as an invention.
 
-What it does that is worth saying plainly is in `docs/eq.md`, with the figures: curves fitted to keep their analog shape to the top of hearing with no latency, bands that follow the level and stay the band they would be if set there outright, a phase that is an analog equaliser's to the top for 64 samples of latency, and linear phase that fits a small buffer.
+What it does that is worth saying plainly is in `docs/eq.md`, with the figures: curves fitted to keep their analog shape to the top of hearing with no latency, bands that follow the level and stay the band they would be if set there outright, a phase that is an analog equaliser's to the top for 64 samples of latency, linear phase that fits a small buffer, and linear phase for the high bands alone, with the low ones exact and nothing before their notes at 40 ms.
 
 ## Nearest existing things
 
@@ -31,6 +31,6 @@ Against Pro-Q 4, Kirchhoff-EQ, ZL Equalizer 2 and TDR Nova, by `docs/design.md`'
 - Explaining itself: every setting says what it does at the foot, and the phase pill says what linear phase costs.
 - Fitting the screen: scales whole, three densities.
 - Character: the house look and the kit's one equaliser. Curves of three old units, for the shelves and one of them for the bell and the low cut, where Kirchhoff-EQ has 32.
-- Presets: six of its own. Far fewer than any of the four ship.
+- Presets: twenty-four of its own, for the jobs an equaliser is opened for. Fewer than Pro-Q 4 or Kirchhoff-EQ ship, and set by figures and not by ear.
 
 The engine itself, curve by curve and figure by figure, is in `docs/eq.md`: where it is level with them, where it is under, and what is next.

@@ -1,7 +1,7 @@
 //! The sound on its way to the page: what an editor's tick sends when
 //! there is something new to draw.
 
-use crate::beside::Beside;
+use crate::beside::Besides;
 use crate::bridge;
 use crate::lasting::Lasting;
 use crate::pitches::{Pitches, reach};
@@ -218,7 +218,10 @@ impl SongFeed {
 /// peer of nobody. `watch` has the page told of every other instance,
 /// for a few seconds from each time it says so, `have` being those whose
 /// lists it holds, and `unwatch` ends it; `put` sets `key` of the
-/// instance `peer` to `value`, from nought to one. `parts` has what comes
+/// instance `peer` to `value`, from nought to one. `beside` has the sound
+/// of the instance `peer` told with this one's, in place of any other or
+/// with `more` as well as them, `less` lets go of the one at that place
+/// among them, and with neither it is of nobody. `parts` has what comes
 /// out of an equaliser told as two as well, `of` the `sides` (the middle
 /// and the sides) or the `ears` (the left and the right), or with neither
 /// as one; and `level` with a `set` and a `band` from one has how loud
@@ -429,8 +432,16 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                     scope.watch_level(set, band);
                 }
             }
-            // Whose sound is drawn beside this one's, or nobody's.
-            (Some("beside"), Some(scope), _) => scope.beside.choose(peer.unwrap_or(0)),
+            // Whose sounds are drawn beside this one's: one alone or nobody,
+            // one more, or one less by its place among them.
+            (Some("beside"), Some(scope), _) => {
+                let flag = |key: &str| msg.get(key).and_then(|v| v.as_bool()) == Some(true);
+                match (msg.get("less").and_then(|v| v.as_u64()), peer) {
+                    (Some(at), _) => scope.beside.let_go(at as usize),
+                    (None, Some(peer)) if flag("more") => scope.beside.add(peer),
+                    (None, peer) => scope.beside.choose(peer.unwrap_or(0)),
+                }
+            }
             (
                 Some(
                     "learn" | "forget" | "press" | "map" | "tie" | "untie" | "alone" | "default"
@@ -462,8 +473,8 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
 /// with the kit's equaliser on the page, how loud at each pitch what
 /// goes into it is and what comes out (`Pitches`), and where that is all
 /// the plugin is and it has a sidechain, how loud what is on that is.
-/// Beside them goes how loud another plugin's sound is, where the page
-/// has chosen one (`Beside`), and where it asks, how loud each of two
+/// Beside them goes how loud each other plugin's sound is that the page
+/// has chosen (`Besides`), and where it asks, how loud each of two
 /// parts of what comes out is (`Scope::part_sound`), or the middle and the
 /// sides of all of it (`Scope::match_halves`), and what one band hears
 /// (`Scope::watch_level`).
@@ -480,7 +491,7 @@ pub fn signal(link: ScopeLink) -> Feed {
     let followed = RefCell::new((Vec::new(), Vec::new()));
     let pitches: RefCell<Option<Pitches>> = RefCell::new(None);
     let sides = RefCell::new(<[[Vec<f32>; 2]; 3]>::default());
-    let beside = RefCell::new(Beside::default());
+    let beside = RefCell::new(Besides::default());
     // The same three of each equaliser for as long as the lowest notes
     // want, while they are looked at finely.
     let lasting = RefCell::new(<[[Lasting; 3]; 3]>::default());
@@ -609,9 +620,11 @@ pub fn signal(link: ScopeLink) -> Feed {
             })
             .collect();
         // Let go of with no picture to be in.
-        let whose = scope.beside.now(&scope.links);
-        let whose = whose.filter(|_| !around.is_empty());
-        let other = beside.borrow_mut().told(whose, &scope.links, finely, pair);
+        let whose = match around.is_empty() {
+            true => Vec::new(),
+            false => scope.beside.now(&scope.links),
+        };
+        let others = beside.borrow_mut().told(whose, &scope.links, finely, pair);
         scope.latest_wide(SHOWN, input, output, apart);
         Some(bridge::signal(
             scope.rate(),
@@ -629,8 +642,8 @@ pub fn signal(link: ScopeLink) -> Feed {
             EqSet::ALL
                 .into_iter()
                 .find_map(|set| Some((set.name(), scope.watches_level(set)?)))
-                .map(|(set, band)| (set, band, scope.level_heard())),
-            other,
+                .map(|(set, band)| (set, band, [scope.level_heard(), scope.level_found()])),
+            others,
         ))
     })
 }
@@ -1224,7 +1237,7 @@ mod tests {
             ours.render(&[quiet.clone(), quiet.clone()], 4_800, 512);
             theirs.render(&[from.clone(), from.clone()], 4_800, 512);
             let told: Value = serde_json::from_str(&feed().expect("a message")).unwrap();
-            told.get("beside").cloned()
+            told.get("beside").map(|all| all[0].clone())
         };
         // 100 Hz is step 37 of 160, and what goes out is 6 dB
         // down on what goes in.
@@ -1251,6 +1264,12 @@ mod tests {
             last = told(false);
         }
         assert_eq!(at(&last), Some(crate::pitches::NONE as i64));
+        // One more, that never answers, and then it alone.
+        assert!(hear(r#"{"type":"beside","peer":"99","more":true}"#));
+        assert_eq!(told(true).unwrap()["peer"], uid.to_string());
+        assert_eq!(own.scope().beside.now(&own.scope().links).len(), 2);
+        assert!(hear(r#"{"type":"beside","less":0}"#));
+        assert_eq!(told(true).unwrap(), serde_json::json!({ "peer": "99" }));
         assert!(hear(r#"{"type":"beside","peer":null}"#));
         assert_eq!(told(true), None);
     }
@@ -1298,7 +1317,7 @@ mod tests {
             let peers = own.scope().links.peers();
             let one = peers.iter().find(|p| p.uid == uid);
             let known = one.is_some_and(|p| !chooses || p.id != 0);
-            if known && done(&told["beside"], uid) {
+            if known && done(&told["beside"][0], uid) {
                 break;
             }
             assert!(std::time::Instant::now() < until, "{}", told["beside"]);
@@ -1454,6 +1473,12 @@ mod tests {
             serde_json::json!({ "set": "post", "band": 3, "db": -3.0 })
         );
         assert!(said(None)["level"]["db"].is_null());
+        // Where its threshold is, for as long as it finds its own.
+        scope.found_level(Some(-31.26));
+        assert_eq!(said(None)["level"]["found"], serde_json::json!(-31.3));
+        assert_eq!(said(None)["level"]["found"], serde_json::json!(-31.3));
+        scope.found_level(None);
+        assert!(said(None)["level"].get("found").is_none());
         // One equaliser that wants no more of it leaves the other's be.
         for (off, left) in [
             (r#""set":"pre","band":0"#, Some(2)),

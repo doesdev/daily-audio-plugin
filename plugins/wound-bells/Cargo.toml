@@ -1,6 +1,6 @@
 [package]
 name = "wound-bells"
-version = "0.7.3"
+version = "0.7.4"
 description = "Struck coils on one core, which bend each other's pitch"
 edition.workspace = true
 license.workspace = true

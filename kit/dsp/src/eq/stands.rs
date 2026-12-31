@@ -9,6 +9,7 @@
 //! stand close together, and short ones over it, where things are quick.
 //! That is what makes it late, and only while a plugin has such a band.
 
+use super::finds::{Finds, NOWHERE};
 use super::{EQ_GAIN, EqBand, MOST_EQ_BANDS, Place, analog_db};
 use crate::{Frames, Length, Spectra, TwoLengths};
 
@@ -82,12 +83,18 @@ struct Asks {
     // and whether it has moved again since that was begun.
     done: usize,
     again: bool,
+    // For one that finds its own threshold: where that is.
+    finds: Finds,
 }
 
 impl Asks {
     // 1 for one that goes by the key.
     fn keyed(&self) -> usize {
         self.band.dynamic.is_some_and(|set| set.keyed) as usize
+    }
+
+    fn found(&self) -> bool {
+        self.on && self.band.dynamic.is_some_and(|set| set.finds)
     }
 }
 
@@ -337,7 +344,7 @@ impl Lane {
                     _ => self.measure_key(place),
                 }
                 for (n, ask) in asks.iter().enumerate().filter(|(_, ask)| on(ask)) {
-                    self.band(n, p, &ask.band, whole);
+                    self.band(n, p, ask, whole);
                 }
             }
         }
@@ -411,8 +418,13 @@ impl Lane {
 
     // How far band `n` is to turn each bin of what was measured, moved
     // towards at its own pace, and added to what its part is turned by.
-    fn band(&mut self, n: usize, p: usize, band: &EqBand, whole: f64) {
-        let Some(set) = band.dynamic else { return };
+    fn band(&mut self, n: usize, p: usize, ask: &Asks, whole: f64) {
+        let band = &ask.band;
+        let Some(mut set) = band.dynamic else { return };
+        if set.finds {
+            // It goes by what is loud, so nowhere is out of reach.
+            set.threshold_db = ask.finds.at().unwrap_or(NOWHERE) as f32;
+        }
         let bins = self.bins;
         let threshold = set.threshold_db as f64 + if set.relative { whole } else { 0.0 };
         // As far as its level is past the threshold, and as far as it
@@ -589,6 +601,7 @@ impl EqStands {
                     on: false,
                     done: 0,
                     again: false,
+                    finds: Finds::new(rate as f64),
                 }; MOST_EQ_BANDS],
             ),
             whole: [0.0; 2],
@@ -612,6 +625,7 @@ impl EqStands {
             lane.moved = [0.0; MOST_EQ_BANDS];
             lane.heard = [NOTHING; MOST_EQ_BANDS];
         }
+        self.asks.iter_mut().for_each(|ask| ask.finds.forget());
     }
 
     /// Band `index`, as it is given to `Eq`. One that does not go by what
@@ -630,7 +644,13 @@ impl EqStands {
         let all = self.long.bins + self.short.bins;
         let midway = on && ask.on && ask.done < all;
         let came = on != ask.on;
+        let mut finds = ask.finds;
+        let hears = |band: &EqBand| band.dynamic.map(|set| (set.keyed, set.relative, set.finds));
+        if came || hears(&ask.band) != hears(band) {
+            finds.forget();
+        }
         *ask = Asks {
+            finds,
             band: *band,
             on,
             done: if midway { ask.done } else { 0 },
@@ -700,6 +720,12 @@ impl EqStands {
         (ask.on && heard > NOTHING).then_some(heard)
     }
 
+    /// Where the threshold of one that finds its own is (`Eq::threshold_db`).
+    pub fn threshold_db(&self, index: usize) -> Option<f32> {
+        let ask = self.asks.get(index).filter(|ask| ask.found())?;
+        ask.finds.at().map(|db| db as f32)
+    }
+
     #[inline]
     pub fn next(&mut self, left: f32, right: f32) -> (f32, f32) {
         self.next_keyed(left, right, 0.0, 0.0)
@@ -737,6 +763,12 @@ impl EqStands {
             asks,
             ..
         } = self;
+        for (n, ask) in asks.iter_mut().enumerate().filter(|(_, ask)| ask.found()) {
+            let heard = long.heard[n].max(short.heard[n]);
+            let reach = ask.band.dynamic.map_or(1.0, |set| set.reach_db as f64);
+            let heard = (heard > NOTHING).then_some(heard as f64);
+            ask.finds.next(heard, reach.max(0.1), false);
+        }
         let keyed = asks.iter().any(|ask| ask.on && ask.keyed() == 1);
         // What was heard when one last asked is long over.
         if keyed && !std::mem::replace(&mut key.on, keyed) {
@@ -1159,6 +1191,45 @@ mod tests {
         }
         let (_, silent) = through(&[bell(300.0)], &[0.0; 24_000]);
         assert_eq!(silent.heard_db(0), None);
+    }
+
+    #[test]
+    fn a_threshold_that_finds_itself_takes_as_much_from_a_quiet_take_as_a_loud_one() {
+        // A note 24 dB louder for a tenth of each second, over a quiet
+        // noise: the same take 20 dB down has as much taken from it.
+        let take = |db: f32| -> Vec<f32> {
+            let size = 10f32.powf(db / 20.0);
+            let note = tone(1500.0, 0.3, 12 * 48_000);
+            note.iter()
+                .enumerate()
+                .map(|(i, x)| x * size * if i % 48_000 < 4800 { 1.0 } else { 0.06 })
+                .collect()
+        };
+        for hz in [1500.0f32, 1800.0] {
+            let most = |db: f32| {
+                let mut band = bell(hz);
+                if let Some(set) = &mut band.dynamic {
+                    (set.finds, set.reach_db, set.attack_ms) = (true, 10.0, 2.0);
+                    set.threshold_db = 0.0;
+                }
+                let mut stands = EqStands::new(RATE);
+                stands.set(0, &band);
+                stands.settle();
+                assert_eq!(stands.threshold_db(0), None);
+                let mut most = 0.0f32;
+                for (i, x) in take(db).into_iter().enumerate() {
+                    stands.next(x, x);
+                    if i > 8 * 48_000 {
+                        most = most.min(stands.moved_db(0));
+                    }
+                }
+                (most, stands.threshold_db(0).unwrap())
+            };
+            let ((loud, at), (quiet, lower)) = (most(0.0), most(-20.0));
+            assert!(loud < -3.0, "{hz}: {loud}");
+            assert!((loud - quiet).abs() < 0.3, "{hz}: {loud}, {quiet}");
+            assert!((at - 20.0 - lower).abs() < 0.5, "{hz}: {at}, {lower}");
+        }
     }
 
     #[test]

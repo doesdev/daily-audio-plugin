@@ -11,58 +11,7 @@ import {
   mount, glass, header, stage, column, readouts, meter, sheet, foot,
   equaliser, listen, value, h, icon, kept, keep, helped
 } from './kit/kit.js'
-
-// A band of a preset: its settings by name, for band `n` from 1.
-const band = (n, settings) => Object.fromEntries(
-  Object.entries({ on: 'On', ...settings })
-    .map(([field, value]) => [`eq${n}_${field}`, value]))
-
-const PRESETS = [
-  {
-    name: 'A low cut and some air',
-    tags: ['Voice', 'Bright'],
-    values: {
-      ...band(1, { shape: 'Low cut', hz: 80, slope: '24 dB/oct' }),
-      ...band(2, { shape: 'High shelf', hz: 9000, gain: 3 })
-    }
-  },
-  {
-    name: 'Less mud, more presence',
-    tags: ['Mix'],
-    values: {
-      ...band(1, { hz: 280, gain: -3, q: 1.2 }),
-      ...band(2, { hz: 3200, gain: 2.5, q: 0.9 })
-    }
-  },
-  {
-    name: 'The sides have no bass',
-    tags: ['Wide', 'Mix'],
-    values: band(1, {
-      shape: 'Low cut', hz: 160, slope: '12 dB/oct', place: 'Side'
-    })
-  },
-  {
-    name: 'Tames a harsh top when it is loud',
-    tags: ['Bright', 'Follows'],
-    values: band(1, {
-      hz: 4500, q: 2, follows: 'On', threshold: -32, range: -6
-    })
-  },
-  {
-    name: 'A tilt toward the top',
-    tags: ['Bright', 'Gentle'],
-    values: band(1, { shape: 'Tilt', hz: 1000, gain: 2 })
-  },
-  {
-    name: 'Telephone',
-    tags: ['Effect'],
-    values: {
-      ...band(1, { shape: 'Low cut', hz: 400, slope: '36 dB/oct' }),
-      ...band(2, { shape: 'High cut', hz: 3200, slope: '36 dB/oct' }),
-      ...band(3, { hz: 1500, gain: 5, q: 1.5 })
-    }
-  }
-]
+import { PRESETS } from './presets.js'
 
 // A meter's 0 to 1 as it is said: -60 dB to 0, or silent.
 export const saysLevel = (fraction) => (fraction <= 0

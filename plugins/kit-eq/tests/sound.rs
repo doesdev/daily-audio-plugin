@@ -8,9 +8,9 @@ use kit::{
 };
 use kit_dsp::{EQ_ANALOG_WAIT, Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
-    AUTO_GAIN, BALANCE, BANDS, CURVE, FLAT, GENTLE, KitEq, LEAN, LENGTH, LINEAR, LISTEN, MATCH,
-    MID, MID_IN, MORE, MOVED, NARROWS, PHASE, PLAYED, RENDER, RESOLUTION, SIDE, SIDE_IN, SPREAD,
-    STANDS, STANDS_KEY, STEEP,
+    AUTO_GAIN, BALANCE, BANDS, CURVE, FINDS, FLAT, GENTLE, KitEq, LEAN, LENGTH, LINEAR,
+    LINEAR_FROM, LISTEN, LONGEST, MATCH, MID, MID_IN, MORE, MOVED, NARROWS, PHASE, PLAYED, RENDER,
+    RESOLUTION, SIDE, SIDE_IN, SPREAD, STANDS, STANDS_KEY, STEEP,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -457,6 +457,44 @@ fn with_an_analog_phase_it_is_64_samples_late_and_a_render_is_what_was_heard() {
 }
 
 #[test]
+fn linear_phase_can_be_for_the_bands_from_a_pitch_up_and_is_no_later() {
+    let low = [(EQ_SHAPE, 3.0), (EQ_HZ, 60.0), (EQ_SLOPE, 42.0)];
+    // How loud what comes before a click is, in dB, and how late it is.
+    let early = |from: f64| {
+        let mut settings = band(0, &low);
+        settings.extend([(PHASE, 2.0), (LENGTH, 1.0), (LINEAR_FROM, from)]);
+        let mut runner = with(&settings);
+        let late = runner.latency() as usize;
+        let mut click = vec![0.0f32; late * 3];
+        click[0] = 1.0;
+        let out = both(&mut runner, &click);
+        let most = out[..late - 24].iter().fold(0.0f32, |m, y| m.max(y.abs()));
+        (20.0 * most.max(1e-9).log10(), late)
+    };
+    let (every, late) = early(0.0);
+    assert!(every > -60.0, "{every}");
+    // From 500 Hz up: nothing of a cut at 60 is heard before its sound.
+    let (from_500, as_late) = early(2.0);
+    assert!(from_500 < -90.0, "{from_500}");
+    assert_eq!(as_late, late);
+    // Another pitch is moved to as it plays, and is what it is made as.
+    let mut settings = band(0, &[(EQ_HZ, 400.0), (EQ_GAIN, 9.0)]);
+    settings.extend([(PHASE, 2.0), (LENGTH, 1.0), (LINEAR_FROM, 4.0)]);
+    let sound = signals::white(RATE, 2.5);
+    let mut moved = with(&settings);
+    both(&mut moved, &sound);
+    moved.params[LINEAR_FROM] = KitEq::PARAMS[LINEAR_FROM].normalized(1.0);
+    both(&mut moved, &sound);
+    let is = both(&mut moved, &sound);
+    settings.pop();
+    settings.push((LINEAR_FROM, 1.0));
+    let mut made = with(&settings);
+    both(&mut made, &sound);
+    let was = both(&mut made, &sound);
+    assert!(apart(&is, &was) < 1e-4, "{}", apart(&is, &was));
+}
+
+#[test]
 fn in_linear_phase_it_is_late_by_its_length_and_says_so() {
     // Linear, at the shortest length: 40 ms.
     let mut settings = band(0, &[(EQ_HZ, 1000.0), (EQ_GAIN, 6.0)]);
@@ -477,6 +515,14 @@ fn in_linear_phase_it_is_late_by_its_length_and_says_so() {
         100 + late,
         "a click comes out as late as the host is told"
     );
+
+    // The longest there is has a switch of its own, which goes before it.
+    settings.push((LONGEST, 1.0));
+    let longest = with(&settings).latency() as usize;
+    assert_eq!(longest, Eq::linear(RATE, 1500).latency());
+    assert_eq!(longest, 72_000);
+    let filters = [band(0, &[(EQ_GAIN, 6.0)]), vec![(LONGEST, 1.0)]].concat();
+    assert_eq!(with(&filters).latency(), 0);
 
     // As filters there is no latency at all.
     assert_eq!(with(&band(0, &[(EQ_GAIN, 6.0)])).latency(), 0);
@@ -1140,6 +1186,44 @@ fn a_band_can_turn_the_sound_down_where_the_sidechain_stands_out() {
     assert!(off < 1.0, "{off} dB apart as it comes and goes");
     // One saved with Key on before there was this goes by itself as it did.
     assert_eq!(run(&band(1, &[(EQ_KEYED, 1.0)])), run(&[]));
+}
+
+#[test]
+fn a_band_goes_on_finding_its_threshold_however_loud_the_take_is() {
+    // A note that is loud a tenth of the time. Set by hand, a threshold
+    // that suits the loud take does nothing to the same take 30 dB down.
+    let take = |by: f32| -> Vec<f32> {
+        signals::sine(RATE, 20.0, 1000.0, 0.5 * by)
+            .iter()
+            .enumerate()
+            .map(|(i, x)| {
+                let beat = (i as f32 / RATE).fract();
+                if beat < 0.1 { *x } else { *x * 0.06 }
+            })
+            .collect()
+    };
+    let turned = |sound: &[f32], finds: f64| {
+        let follows = [
+            (EQ_HZ, 1000.0),
+            (EQ_Q, 1.0),
+            (EQ_FOLLOWS, 1.0),
+            (EQ_THRESHOLD, -20.0),
+            (EQ_RANGE, -12.0),
+            (EQ_RELEASE, 40.0),
+        ];
+        let settings = [band(1, &follows), vec![(FINDS + 1, finds)]].concat();
+        let out = both(&mut with(&settings), sound);
+        // The last of its loud parts, once it has come down.
+        let at = 19 * RATE as usize + RATE as usize / 20;
+        let loud = at..at + RATE as usize / 25;
+        db(rms(&out[loud.clone()]) / rms(&sound[loud]))
+    };
+    let (loud, quiet) = (take(1.0), take(0.0316));
+    assert!(turned(&loud, 0.0) < -5.0, "{}", turned(&loud, 0.0));
+    assert!(turned(&quiet, 0.0).abs() < 0.1, "{}", turned(&quiet, 0.0));
+    let (was, now) = (turned(&loud, 1.0), turned(&quiet, 1.0));
+    assert!(was < -8.0, "{was}");
+    assert!((now - was).abs() < 0.5, "{was} loud, {now} quiet");
 }
 
 #[test]

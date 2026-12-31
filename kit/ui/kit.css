@@ -666,6 +666,13 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   background: var(--soft);
 }
 .kit-line i.kit-line-heard[hidden] { display: none; }
+/* Where a threshold that finds itself is, which is then what counts, and
+   not the number it is set to. */
+.kit-setting[data-finds='true'] .kit-value:not(.kit-eq-found),
+.kit-setting:not([data-finds='true']) .kit-eq-found { display: none; }
+.kit-setting[data-finds='true'] .kit-line-fill {
+  width: calc(var(--found, 0) * 100%);
+}
 .kit-eq-finds { margin-left: 6px; font-variant-numeric: tabular-nums; }
 
 .kit-range {
@@ -3688,6 +3695,22 @@ div.kit-others {
 }
 /* However long the name it says is. */
 .kit-eq-said { overflow: hidden; text-overflow: ellipsis; }
+.kit-eq-besides, .kit-eq-besides > span {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.kit-eq-besides { gap: 12px; }
+.kit-eq-besides[hidden] { display: none; }
+.kit-eq-besides > span { gap: 5px; }
+.kit-eq-besides > [data-why='true'] { opacity: 0.6; }
+.kit-eq-besides > span > span { overflow: hidden; text-overflow: ellipsis; }
+.kit-eq-besides svg { flex: none; width: 26px; height: 4px; }
+.kit-eq-besides line {
+  stroke: var(--g-ink);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+}
 .kit-eq-words button {
   flex: none;
   position: relative;
@@ -3845,7 +3868,7 @@ div.kit-others {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px 0;
+  padding: 6px 0;
 }
 .kit-eq-group[data-off='true'] { opacity: 0.45; }
 .kit-eq-group .kit-title {
@@ -3866,6 +3889,8 @@ div.kit-others {
   border-radius: calc(var(--target) / 2);
   font-size: 13px;
 }
+/* Six to choose from still go in one row. */
+.kit-eq-panel .kit-options:has(:nth-child(6)) .kit-option { padding: 0 9px; }
 .kit-eq-panel .kit-option[aria-pressed='true'] {
   border-color: var(--g-chosen);
   background: var(--g-chosen);

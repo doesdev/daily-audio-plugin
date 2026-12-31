@@ -1,7 +1,7 @@
-//! The sound of another plugin of ours, wherever in the project it is,
-//! for the picture of an equaliser: how loud it goes out at each pitch.
+//! The sounds of other plugins of ours, wherever in the project they are,
+//! for the picture of an equaliser: how loud each goes out at each pitch.
 //!
-//! It is read as Kit Introspect reads one (`kit::look`), from memory
+//! Each is read as Kit Introspect reads one (`kit::look`), from memory
 //! the other writes to for as long as it is asked to, so nothing is
 //! routed and neither sounds or costs any different to the host.
 
@@ -20,8 +20,41 @@ const ANSWERS: Duration = Duration::from_millis(250);
 // How long nothing new may be written before it is taken to be silent.
 const STOPS: Duration = Duration::from_millis(500);
 
+/// Whoever is beside the sound, each with what has been read of it.
 #[derive(Default)]
-pub(crate) struct Beside {
+pub(crate) struct Besides(Vec<Beside>);
+
+impl Besides {
+    /// What the page is told of each of `whose`, in their order, as
+    /// `Beside::told` has it. Those no longer among them are let go of.
+    pub(crate) fn told(
+        &mut self,
+        whose: Vec<Other>,
+        links: &Links,
+        finely: bool,
+        pair: Option<Pair>,
+    ) -> Vec<Value> {
+        let mut had = std::mem::take(&mut self.0);
+        whose
+            .into_iter()
+            .map(|other| {
+                // One that was here goes on from what it had, wherever it
+                // now stands among them.
+                let same = |one: &Beside| one.uid == other.uid && one.uid != 0;
+                let mut one = match had.iter().position(same) {
+                    Some(at) => had.swap_remove(at),
+                    None => Beside::of(other.uid),
+                };
+                let told = one.told(other, links, finely, pair);
+                self.0.push(one);
+                told
+            })
+            .collect()
+    }
+}
+
+#[derive(Default)]
+struct Beside {
     uid: u64,
     look: Option<Look>,
     asked: Option<Instant>,
@@ -34,39 +67,33 @@ pub(crate) struct Beside {
 }
 
 impl Beside {
-    /// What the page is told of the instance `whose`: who it is and,
-    /// once it has answered, how loud it is at each pitch as `Pitches`
-    /// has it, `finely` or not, and each of its two parts where the sound
-    /// is told as a `pair`. One that a project was saved with and
-    /// that is not here is said by what it went by. `None` for nobody,
-    /// which lets go of whoever it was.
-    pub(crate) fn told(
-        &mut self,
-        whose: Option<Other>,
-        links: &Links,
-        finely: bool,
-        pair: Option<Pair>,
-    ) -> Option<Value> {
-        let uid = whose.as_ref().map_or(0, |other| other.uid);
-        if uid != self.uid {
-            *self = Self {
-                uid,
-                look: (uid != 0).then(|| Look::at(uid)).flatten(),
-                ..Self::default()
-            };
+    fn of(uid: u64) -> Self {
+        Self {
+            uid,
+            look: (uid != 0).then(|| Look::at(uid)).flatten(),
+            ..Self::default()
         }
+    }
+
+    // What the page is told of it: who it is and, once it has answered, how
+    // loud it is at each pitch as `Pitches` has it, `finely` or not, and
+    // each of its two parts where the sound is told as a `pair`. One that a
+    // project was saved with and that is not here is said by what it went
+    // by.
+    fn told(&mut self, whose: Other, links: &Links, finely: bool, pair: Option<Pair>) -> Value {
+        let uid = self.uid;
         if uid == 0 {
             let Named {
                 name,
                 track,
                 plugin,
-            } = whose?.named;
+            } = whose.named;
             let went_by = json!({ "called": name, "track": track, "name": plugin });
-            return Some(json!({ "peer": "0", "away": went_by }));
+            return json!({ "peer": "0", "away": went_by });
         }
         let who = uid.to_string();
         let Some(look) = &self.look else {
-            return Some(json!({ "peer": who }));
+            return json!({ "peer": who });
         };
         let waits = if look.here() { STAYS } else { ANSWERS };
         if self.asked.is_none_or(|at| at.elapsed() >= waits) {
@@ -76,7 +103,7 @@ impl Beside {
         }
         let rate = look.rate();
         if !look.here() || rate <= 0.0 {
-            return Some(json!({ "peer": who }));
+            return json!({ "peer": who });
         }
         let head = look.written();
         let grew = match self.written {
@@ -105,6 +132,6 @@ impl Beside {
         if let Some(pair) = pair {
             told["parted"] = json!(self.pitches.pair(rate, left, right, pair));
         }
-        Some(told)
+        told
     }
 }
