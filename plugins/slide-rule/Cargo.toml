@@ -1,6 +1,6 @@
 [package]
 name = "slide-rule"
-version = "0.1.0"
+version = "0.1.1"
 description = "Two slides and five coils: a passive equaliser of the fifties, solved as it was wired"
 edition.workspace = true
 license.workspace = true

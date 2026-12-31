@@ -42,6 +42,7 @@ mod inductor;
 mod lag;
 mod least;
 mod level_match;
+mod level_pair;
 mod likeness;
 mod loudness;
 mod metal;
@@ -112,6 +113,7 @@ pub use inductor::{
 pub(crate) use lag::{Breaking, Breaks, Lag};
 pub use least::{Depth, LeastChange, TONE};
 pub use level_match::Match;
+pub use level_pair::LevelPair;
 pub use likeness::{
     Echoed, LONGEST_S as LIKENESS_LONGEST_S, Likeness, Loud, Rung, Sided, Unlike, likeness,
     likeness_while,

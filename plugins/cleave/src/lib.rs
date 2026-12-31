@@ -13,7 +13,7 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Filters, Follow, IronShape, Match, MidSide, Need, OF_MIDDLE,
+    BandMix, Bands, Delay, Filters, Follow, IronShape, LevelPair, Match, MidSide, Need, OF_MIDDLE,
     Oversampled, PLAYING_TURNS, Pitch, PitchRead, RENDERING_TURNS, STILL_SURE, Smooth, Transformer,
     Tube, TubeShape, decode, encode,
 };
@@ -157,8 +157,7 @@ pub struct Cleave {
     // with no turn of phase; nought where not.
     guard_start: (f32, usize),
     matcher: Match,
-    gain_in: Smooth,
-    output: Smooth,
+    levels: LevelPair,
     push: Smooth,
     split: Smooth,
     follow: Follow,
@@ -297,8 +296,7 @@ impl Plugin for Cleave {
             band_start: BandMix::plain(1.0),
             guard_start: (0.0, 0),
             matcher: Match::new(rate),
-            gain_in: Smooth::new(1.0, EASE_MS, rate),
-            output: Smooth::new(1.0, EASE_MS, rate),
+            levels: LevelPair::new(EASE_MS, rate, 0),
             push: Smooth::new(db_to_gain(6.0), EASE_MS, rate),
             split: Smooth::new(1.0, EASE_MS, rate),
             follow: Follow::new(rate),
@@ -368,8 +366,6 @@ impl Plugin for Cleave {
         self.bands = Bands::new(rate, self.band_start.latency_ms());
         self.bands.start(self.band_start);
         self.matcher = Match::new(rate);
-        self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
-        self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.push = Smooth::new(db_to_gain(at(VALVE)), EASE_MS, rate);
         self.split = Smooth::new(at(SPLIT) / 100.0, EASE_MS, rate);
         self.follow = Follow::new(rate);
@@ -378,9 +374,11 @@ impl Plugin for Cleave {
         let (guard, slope) = self.guard_start;
         self.halves.straighten(guard, slope);
         self.reading = None;
+        self.levels = LevelPair::new(EASE_MS, rate, self.latency() as usize);
     }
 
     fn reset(&mut self) {
+        self.levels.reset();
         self.valve.reset(Tube::reset);
         self.core.reset(Transformer::reset);
         self.needs.iter_mut().for_each(Need::reset);
@@ -399,8 +397,8 @@ impl Plugin for Cleave {
     fn process(&mut self, block: &mut Block) {
         self.bands
             .tend(BandMix::read(|i| block.value(i), MIX, BANDS));
-        let gain_in = db_to_gain(block.value(GAIN_IN));
-        let output = db_to_gain(block.value(OUTPUT));
+        let gain_in = block.value(GAIN_IN);
+        let output = block.value(OUTPUT);
         let push = db_to_gain(block.value(VALVE));
         let split = block.value(SPLIT) / 100.0;
         let evens = match block.choice(EVENS) {
@@ -465,7 +463,7 @@ impl Plugin for Cleave {
             heard = heard.max(peak(block.input(ch)));
         }
         for i in 0..block.frames() {
-            let (gain_in, output) = (self.gain_in.next(gain_in), self.output.next(output));
+            let (gain_in, output) = self.levels.next(gain_in, output);
             let (push, split) = (self.push.next(push), self.split.next(split));
             let ins = [sample(block, 0, i) * gain_in, sample(block, 1, i) * gain_in];
             // The notes that cut are this sound's own, or with the

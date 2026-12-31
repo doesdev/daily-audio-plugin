@@ -101,6 +101,23 @@ macro_rules! suite {
         }
 
         #[test]
+        fn turning_one_level_up_and_the_other_down_never_swells() {
+            $crate::checks::turning_one_level_up_and_the_other_down_never_swells::<$plugin>();
+        }
+
+        // Not a check: prints how far over, passing or not.
+        #[test]
+        #[ignore]
+        fn how_far_a_note_swells_as_the_levels_move() {
+            if std::env::var_os("DAP_MEASURE").is_none() {
+                return;
+            }
+            for (case, db) in $crate::checks::swells::<$plugin>() {
+                println!("{} {case}: {db:.2} dB", env!("CARGO_PKG_NAME"));
+            }
+        }
+
+        #[test]
         fn a_half_heard_alone_is_that_half_alone() {
             $crate::checks::a_half_heard_alone_is_that_half_alone::<$plugin>();
         }

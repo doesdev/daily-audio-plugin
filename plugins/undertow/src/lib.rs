@@ -6,8 +6,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Filters, Follow, Match, MidSide, Need, OF_MIDDLE, Oversampled,
-    PLAYING_TURNS, RENDERING_TURNS, Smooth, Svf, Tube, TubeShape,
+    BandMix, Bands, Delay, Filters, Follow, LevelPair, Match, MidSide, Need, OF_MIDDLE,
+    Oversampled, PLAYING_TURNS, RENDERING_TURNS, Smooth, Svf, Tube, TubeShape,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -109,8 +109,7 @@ pub struct Undertow {
     played: bool,
     waiting: [Delay; 3],
     halves: MidSide,
-    output: Smooth,
-    gain_in: Smooth,
+    levels: LevelPair,
     lean: f32,
     lean_fall: f32,
 }
@@ -241,8 +240,7 @@ impl Plugin for Undertow {
             played: false,
             waiting: std::array::from_fn(|_| Delay::new(1)),
             halves: MidSide::new(rate),
-            output: Smooth::new(1.0, EASE_MS, rate),
-            gain_in: Smooth::new(1.0, EASE_MS, rate),
+            levels: LevelPair::new(EASE_MS, rate, 0),
             lean: 0.0,
             lean_fall: 0.0,
         }
@@ -304,13 +302,13 @@ impl Plugin for Undertow {
         self.halves = MidSide::new(rate);
         let (guard, slope) = self.guard_start;
         self.halves.straighten(guard, slope);
-        self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
-        self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.lean = 0.0;
         self.lean_fall = 1.0 / (LEAN_HOLD_MS * 0.001 * rate);
+        self.levels = LevelPair::new(EASE_MS, rate, self.latency() as usize);
     }
 
     fn reset(&mut self) {
+        self.levels.reset();
         self.bands.reset();
         self.follow.reset();
         self.halves.reset();
@@ -327,8 +325,8 @@ impl Plugin for Undertow {
         let drive = db_to_gain(block.value(DRIVE));
         self.bands
             .tend(BandMix::read(|i| block.value(i), MIX, BANDS));
-        let output = db_to_gain(block.value(OUTPUT));
-        let gain_in = db_to_gain(block.value(GAIN_IN));
+        let output = block.value(OUTPUT);
+        let gain_in = block.value(GAIN_IN);
         let mid_leans = block.choice(STEER) == MID_ON_SIDE;
         let matching = block.choice(MATCH) == 1;
         let balance = block.value(BALANCE) / 100.0;
@@ -388,10 +386,9 @@ impl Plugin for Undertow {
         let mut swing = 0.0f32;
         for i in 0..block.frames() {
             let (push, drive) = (self.push.next(push), self.drive.next(drive));
-            let output = self.output.next(output);
+            let (gain_in, output) = self.levels.next(gain_in, output);
             // Input is the level of everything that follows: what
             // leans, what is bent, and what it is mixed with.
-            let gain_in = self.gain_in.next(gain_in);
             let (left, right) = (sample(block, 0, i) * gain_in, sample(block, 1, i) * gain_in);
             let (mid, side) = kit_dsp::encode(left, right);
             let (passed, carried) = if mid_leans { (mid, side) } else { (side, mid) };

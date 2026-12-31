@@ -1,6 +1,6 @@
 [package]
 name = "party-line"
-version = "0.1.0"
+version = "0.1.1"
 description = "A console's input module, its three bands on one line"
 edition.workspace = true
 license.workspace = true

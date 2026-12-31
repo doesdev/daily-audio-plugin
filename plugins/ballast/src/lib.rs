@@ -11,11 +11,11 @@
 //! The sound is the kit's (`kit_dsp::Coils`, `kit_dsp::Winding`,
 //! `docs/tone.md`), run through the kit's oversampler since it bends.
 
-use kit::level::{db_to_gain, peak, to_fraction};
+use kit::level::{peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    CoilBand, CoilKind, CoilShape, Coils, Delay, Filters, Follow, Match, Need, Oversampled, Smooth,
-    Winding, coil_fill,
+    CoilBand, CoilKind, CoilShape, Coils, Delay, Filters, Follow, LevelPair, Match, Need,
+    Oversampled, Smooth, Winding, coil_fill,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -155,9 +155,8 @@ pub struct Ballast {
     // late, for the Mix and for Match.
     waiting: [Delay; 2],
     matcher: Match,
-    gain_in: Smooth,
+    levels: LevelPair,
     mix: Smooth,
-    output: Smooth,
     // How full the core has lately been, how full the key alone
     // would have had it, and how loud the key has been.
     full: f32,
@@ -280,9 +279,8 @@ impl Plugin for Ballast {
             follow: Follow::new(rate),
             waiting: std::array::from_fn(|_| Delay::new(1)),
             matcher: Match::new(rate),
-            gain_in: Smooth::new(1.0, EASE_MS, rate),
+            levels: LevelPair::new(EASE_MS, rate, 0),
             mix: Smooth::new(1.0, EASE_MS, rate),
-            output: Smooth::new(1.0, EASE_MS, rate),
             full: 0.0,
             by_key: 0.0,
             key_level: 0.0,
@@ -324,13 +322,13 @@ impl Plugin for Ballast {
         let late = self.cores[0].delay();
         self.waiting = std::array::from_fn(|_| Delay::new(late + 1));
         self.matcher = Match::new(rate);
-        self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.mix = Smooth::new(at(MIX) / 100.0, EASE_MS, rate);
-        self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         (self.full, self.by_key, self.key_level) = (0.0, 0.0, 0.0);
+        self.levels = LevelPair::new(EASE_MS, rate, self.latency() as usize);
     }
 
     fn reset(&mut self) {
+        self.levels.reset();
         self.needs.iter_mut().for_each(Need::reset);
         self.cores.iter_mut().for_each(|c| c.reset(Coils::reset));
         self.windings.iter_mut().for_each(Winding::reset);
@@ -340,9 +338,9 @@ impl Plugin for Ballast {
     }
 
     fn process(&mut self, block: &mut Block) {
-        let gain_in = db_to_gain(block.value(GAIN_IN));
+        let gain_in = block.value(GAIN_IN);
         let mix = block.value(MIX) / 100.0;
-        let output = db_to_gain(block.value(OUTPUT));
+        let output = block.value(OUTPUT);
         let matching = block.choice(MATCH) == 1;
         let keyed = block.on(KEY);
         let hearing = block.on(KEY_HEAR);
@@ -403,7 +401,7 @@ impl Plugin for Ballast {
         let (mut fullest, mut by_key, mut key_most) = (0.0f32, 0.0f32, 0.0f32);
         let sides = block.outputs().min(2);
         for i in 0..block.frames() {
-            let (gain_in, output) = (self.gain_in.next(gain_in), self.output.next(output));
+            let (gain_in, output) = self.levels.next(gain_in, output);
             let mix = self.mix.next(mix);
             let ins = [sample(block, 0, i) * gain_in, sample(block, 1, i) * gain_in];
             // The key: the track routed to the sidechain, or with
