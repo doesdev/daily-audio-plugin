@@ -219,6 +219,44 @@ enum Cross {
     Fade(f32),
 }
 
+// Whether the processor does four doubles at once. It is asked once and
+// remembered by the standard library, so this is a load and a test.
+#[inline]
+fn wide() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    return std::arch::is_x86_feature_detected!("avx2");
+    #[cfg(not(target_arch = "x86_64"))]
+    false
+}
+
+// A run of sums made twice over from one text: once for any processor, two
+// doubles at a time, and once for one that does four. Nothing is fused or
+// put in another order, so both give the same to the last bit, and a sound
+// is the same whatever it was rendered on. The first argument is which.
+macro_rules! abreast {
+    ($(#[$doc:meta])* fn $name:ident($($arg:ident: $of:ty),* $(,)?) $(-> $out:ty)? $body:block) => {
+        $(#[$doc])*
+        #[inline]
+        fn $name(wide: bool, $($arg: $of),*) $(-> $out)? {
+            #[inline(always)]
+            fn same($($arg: $of),*) $(-> $out)? $body
+            #[cfg(target_arch = "x86_64")]
+            #[target_feature(enable = "avx2")]
+            fn four($($arg: $of),*) $(-> $out)? {
+                same($($arg),*)
+            }
+            #[cfg(target_arch = "x86_64")]
+            if wide {
+                // SAFETY: `wide` is only true where the processor says it
+                // has these instructions.
+                return unsafe { four($($arg),*) };
+            }
+            let _ = wide;
+            same($($arg),*)
+        }
+    };
+}
+
 /// A Fourier transform of one size, a power of two of at least four,
 /// its turns worked out once and laid out in the order they are used,
 /// so each pass reads them side by side. Neither way divides: there
@@ -270,13 +308,24 @@ impl Fft {
     // sound pays for the whole of it. Every step from nought to
     // `steps()`, in order, is `run`, to the last bit.
     pub(crate) fn part(&self, re: &mut [Bin], im: &mut [Bin], back: bool, from: usize, to: usize) {
-        let (swaps, quads, pass) = (self.swaps.len(), self.size / 4, self.size / 2);
+        part_of(wide(), self, re, im, back, from, to);
+    }
+
+    // In place, unscaled; `back` is the way home.
+    pub fn run(&self, re: &mut [Bin], im: &mut [Bin], back: bool) {
+        whole_of(wide(), self, re, im, back);
+    }
+}
+
+abreast! {
+    fn part_of(fft: &Fft, re: &mut [Bin], im: &mut [Bin], back: bool, from: usize, to: usize) {
+        let (swaps, quads, pass) = (fft.swaps.len(), fft.size / 4, fft.size / 2);
         let sign: Bin = if back { 1.0 } else { -1.0 };
         let mut i = from;
         while i < to {
             if i < swaps {
                 let end = to.min(swaps);
-                for &(a, b) in &self.swaps[i..end] {
+                for &(a, b) in &fft.swaps[i..end] {
                     re.swap(a as usize, b as usize);
                     im.swap(a as usize, b as usize);
                 }
@@ -298,8 +347,8 @@ impl Fft {
                 let at = i - swaps - quads;
                 let half = 4usize << (at / pass);
                 let (cos, sin) = (
-                    &self.cos[half - 1..2 * half - 1],
-                    &self.sin[half - 1..2 * half - 1],
+                    &fft.cos[half - 1..2 * half - 1],
+                    &fft.sin[half - 1..2 * half - 1],
                 );
                 let mut within = at % pass;
                 let until = (within + (to - i)).min(pass);
@@ -320,11 +369,12 @@ impl Fft {
             }
         }
     }
+}
 
-    // In place, unscaled; `back` is the way home.
-    pub fn run(&self, re: &mut [Bin], im: &mut [Bin], back: bool) {
-        let (re, im) = (&mut re[..self.size], &mut im[..self.size]);
-        for &(i, j) in &self.swaps {
+abreast! {
+    fn whole_of(fft: &Fft, re: &mut [Bin], im: &mut [Bin], back: bool) {
+        let (re, im) = (&mut re[..fft.size], &mut im[..fft.size]);
+        for &(i, j) in &fft.swaps {
             re.swap(i as usize, j as usize);
             im.swap(i as usize, j as usize);
         }
@@ -343,14 +393,14 @@ impl Fft {
         // bit as a pass at a time (`part` still takes them singly).
         let turn = |c: Bin, s: Bin, r: Bin, i: Bin| (r * c - i * s, r * s + i * c);
         let mut half = 4;
-        while half * 2 < self.size {
+        while half * 2 < fft.size {
             let (c1, s1) = (
-                &self.cos[half - 1..2 * half - 1],
-                &self.sin[half - 1..2 * half - 1],
+                &fft.cos[half - 1..2 * half - 1],
+                &fft.sin[half - 1..2 * half - 1],
             );
             let (c2, s2) = (
-                &self.cos[2 * half - 1..4 * half - 1],
-                &self.sin[2 * half - 1..4 * half - 1],
+                &fft.cos[2 * half - 1..4 * half - 1],
+                &fft.sin[2 * half - 1..4 * half - 1],
             );
             for (re, im) in re
                 .chunks_exact_mut(4 * half)
@@ -379,9 +429,9 @@ impl Fft {
             half *= 4;
         }
         // And one alone, if there is an odd one left.
-        if half < self.size {
-            let cos = &self.cos[half - 1..2 * half - 1];
-            let sin = &self.sin[half - 1..2 * half - 1];
+        if half < fft.size {
+            let cos = &fft.cos[half - 1..2 * half - 1];
+            let sin = &fft.sin[half - 1..2 * half - 1];
             let (ra, rb) = re.split_at_mut(half);
             let (ia, ib) = im.split_at_mut(half);
             for k in 0..half {
@@ -428,26 +478,16 @@ impl Real {
     // of `size / 2 + 1`. Each pair is its own, so they can be done a
     // few at a time.
     fn untangle(&self, re: &mut [Bin], im: &mut [Bin], from: usize, to: usize) {
-        let size = self.size;
-        for k in from..to {
-            if k == 0 {
-                (re[size], im[size]) = (re[0] - im[0], 0.0);
-                (re[0], im[0]) = (re[0] + im[0], 0.0);
-            } else if k == size / 2 {
-                im[k] = -im[k];
-            } else {
-                let j = size - k;
-                let (a, b, c, d) = (re[k], im[k], re[j], im[j]);
-                // The even samples' transform, and the odd's turned
-                // to where they stand.
-                let (er, ei) = ((a + c) * 0.5, (b - d) * 0.5);
-                let (or, oi) = ((b + d) * 0.5, (c - a) * 0.5);
-                let (cos, sin) = (self.cos[k], self.sin[k]);
-                let (xr, xi) = (or * cos + oi * sin, oi * cos - or * sin);
-                (re[k], im[k]) = (er + xr, ei + xi);
-                (re[j], im[j]) = (er - xr, xi - ei);
-            }
+        let half = self.size / 2;
+        if from == 0 && to > 0 {
+            let size = self.size;
+            (re[size], im[size]) = (re[0] - im[0], 0.0);
+            (re[0], im[0]) = (re[0] + im[0], 0.0);
         }
+        if to > half {
+            im[half] = -im[half];
+        }
+        told_apart(wide(), self, re, im, from.max(1), to.min(half));
     }
 
     // The way home, unscaled: `size` times the samples, laid out as
@@ -460,23 +500,89 @@ impl Real {
     // What comes before the transform on the way home, pair `from`
     // to pair `to` of `size / 2 + 1`.
     fn tangle(&self, re: &mut [Bin], im: &mut [Bin], from: usize, to: usize) {
-        let size = self.size;
-        for k in from..to {
-            if k == 0 {
-                let (first, last) = (re[0], re[size]);
-                (re[0], im[0]) = ((first + last) * 0.5, (first - last) * 0.5);
-            } else if k == size / 2 {
-                im[k] = -im[k];
-            } else {
-                let j = size - k;
-                let (p, q, r, s) = (re[k], im[k], re[j], im[j]);
-                let (er, ei) = ((p + r) * 0.5, (q - s) * 0.5);
-                let (u, v) = ((p - r) * 0.5, (q + s) * 0.5);
-                let (cos, sin) = (self.cos[k], self.sin[k]);
-                let (or, oi) = (u * cos - v * sin, u * sin + v * cos);
-                (re[k], im[k]) = (er - oi, ei + or);
-                (re[j], im[j]) = (er + oi, or - ei);
-            }
+        let half = self.size / 2;
+        if from == 0 && to > 0 {
+            let (first, last) = (re[0], re[self.size]);
+            (re[0], im[0]) = ((first + last) * 0.5, (first - last) * 0.5);
+        }
+        if to > half {
+            im[half] = -im[half];
+        }
+        put_together(wide(), self, re, im, from.max(1), to.min(half));
+    }
+}
+
+// Pairs `from` to `to` of a transform's pitches and those as far from its
+// other end, side by side: the second of each goes backwards.
+#[inline(always)]
+fn both_ends(of: &mut [Bin], size: usize, from: usize, to: usize) -> (&mut [Bin], &mut [Bin]) {
+    let (low, high) = of[..=size].split_at_mut(size / 2 + 1);
+    let end = high.len();
+    // Pitch `size - k` is `k` from the last of the high ones.
+    (&mut low[from..to], &mut high[end - to..end - from])
+}
+
+abreast! {
+    // The even samples' transform, and the odd's turned to where they
+    // stand, from the one both were in.
+    fn told_apart(real: &Real, re: &mut [Bin], im: &mut [Bin], from: usize, to: usize) {
+        if from >= to {
+            return;
+        }
+        let (re, re_far) = both_ends(re, real.size, from, to);
+        let (im, im_far) = both_ends(im, real.size, from, to);
+        let len = to - from;
+        let (cos, sin) = (&real.cos[from..to], &real.sin[from..to]);
+        let (re, re_far) = (&mut re[..len], &mut re_far[..len]);
+        let (im, im_far) = (&mut im[..len], &mut im_far[..len]);
+        for k in 0..len {
+            let j = len - 1 - k;
+            let (a, b, c, d) = (re[k], im[k], re_far[j], im_far[j]);
+            let (er, ei) = ((a + c) * 0.5, (b - d) * 0.5);
+            let (or, oi) = ((b + d) * 0.5, (c - a) * 0.5);
+            let (cos, sin) = (cos[k], sin[k]);
+            let (xr, xi) = (or * cos + oi * sin, oi * cos - or * sin);
+            (re[k], im[k]) = (er + xr, ei + xi);
+            (re_far[j], im_far[j]) = (er - xr, xi - ei);
+        }
+    }
+}
+
+abreast! {
+    // The other way.
+    fn put_together(real: &Real, re: &mut [Bin], im: &mut [Bin], from: usize, to: usize) {
+        if from >= to {
+            return;
+        }
+        let (re, re_far) = both_ends(re, real.size, from, to);
+        let (im, im_far) = both_ends(im, real.size, from, to);
+        let len = to - from;
+        let (cos, sin) = (&real.cos[from..to], &real.sin[from..to]);
+        let (re, re_far) = (&mut re[..len], &mut re_far[..len]);
+        let (im, im_far) = (&mut im[..len], &mut im_far[..len]);
+        for k in 0..len {
+            let j = len - 1 - k;
+            let (p, q, r, s) = (re[k], im[k], re_far[j], im_far[j]);
+            let (er, ei) = ((p + r) * 0.5, (q - s) * 0.5);
+            let (u, v) = ((p - r) * 0.5, (q + s) * 0.5);
+            let (cos, sin) = (cos[k], sin[k]);
+            let (or, oi) = (u * cos - v * sin, u * sin + v * cos);
+            (re[k], im[k]) = (er - oi, ei + or);
+            (re_far[j], im_far[j]) = (er + oi, or - ei);
+        }
+    }
+}
+
+abreast! {
+    // A piece of a filter times the block it reaches, onto a sum.
+    fn weigh_piece(to: (&mut [Bin], &mut [Bin]), taps: (&[Bin], &[Bin]), seen: (&[Bin], &[Bin])) {
+        let len = to.0.len();
+        let (sr, si) = (&mut to.0[..len], &mut to.1[..len]);
+        let (gr, gi) = (&taps.0[..len], &taps.1[..len]);
+        let (xr, xi) = (&seen.0[..len], &seen.1[..len]);
+        for k in 0..len {
+            sr[k] += gr[k] * xr[k] - gi[k] * xi[k];
+            si[k] += gr[k] * xi[k] + gi[k] * xr[k];
         }
     }
 }
@@ -1671,10 +1777,12 @@ fn spread(
                         &taps[which].im[n][at..at + bins],
                     );
                     let (xr, xi) = (&from.re[seen..seen + bins], &from.im[seen..seen + bins]);
-                    for k in first..last {
-                        sum.re[k] += gr[k] * xr[k] - gi[k] * xi[k];
-                        sum.im[k] += gr[k] * xi[k] + gi[k] * xr[k];
-                    }
+                    weigh_piece(
+                        wide(),
+                        (&mut sum.re[first..last], &mut sum.im[first..last]),
+                        (&gr[first..last], &gi[first..last]),
+                        (&xr[first..last], &xi[first..last]),
+                    );
                     i += last - first;
                 }
             }
@@ -1702,7 +1810,7 @@ fn spread(
 
 // Every piece of one filter times the block it reaches, added up.
 fn weigh(seen: &Seen, sum: &mut Sum, tier: &Tier, taps: &Taps, n: usize) {
-    let (bins, pieces, from) = (tier.size + 1, tier.pieces, seen);
+    let (bins, pieces, from, wide) = (tier.size + 1, tier.pieces, seen, wide());
     let (sr, si) = (&mut sum.re[..bins], &mut sum.im[..bins]);
     sr.fill(0.0);
     si.fill(0.0);
@@ -1712,10 +1820,7 @@ fn weigh(seen: &Seen, sum: &mut Sum, tier: &Tier, taps: &Taps, n: usize) {
         let at = piece * bins;
         let (gr, gi) = (&taps.re[n][at..at + bins], &taps.im[n][at..at + bins]);
         let (xr, xi) = (&from.re[seen..seen + bins], &from.im[seen..seen + bins]);
-        for k in 0..bins {
-            sr[k] += gr[k] * xr[k] - gi[k] * xi[k];
-            si[k] += gr[k] * xi[k] + gi[k] * xr[k];
-        }
+        weigh_piece(wide, (&mut *sr, &mut *si), (gr, gi), (xr, xi));
     }
 }
 
@@ -1847,6 +1952,70 @@ mod tests {
     use super::*;
 
     const RATE: f32 = 48_000.0;
+
+    // One of the sums, by whether it is done four at a time.
+    #[cfg(target_arch = "x86_64")]
+    type Way<'a> = dyn Fn(bool, &mut [Bin], &mut [Bin]) + 'a;
+
+    // The sums as any processor does them and as one that does four at once,
+    // on the same numbers: the same to the last bit, so a sound is too.
+    #[test]
+    #[cfg(target_arch = "x86_64")]
+    fn four_at_once_is_the_same_to_the_last_bit() {
+        if !wide() {
+            println!("this processor does two at once: nothing to hold it to");
+            return;
+        }
+        let noise = |seed: u64, len: usize| {
+            let mut at = seed;
+            (0..len)
+                .map(|_| {
+                    at = at.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                    (at >> 11) as Bin / (1u64 << 52) as Bin - 1.0
+                })
+                .collect::<Vec<Bin>>()
+        };
+        let bits = |x: &[Bin]| x.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        for size in [4usize, 8, 16, 32, 64, 256, 512, 2048, 4096] {
+            let (fft, real) = (Fft::new(size), Real::new(size));
+            let (re, im) = (
+                noise(size as u64, size + 1),
+                noise(7 + size as u64, size + 1),
+            );
+            let same = |what: &str, go: &Way| {
+                let [plain, wide] = [false, true].map(|wide| {
+                    let (mut re, mut im) = (re.clone(), im.clone());
+                    go(wide, &mut re, &mut im);
+                    (bits(&re), bits(&im))
+                });
+                assert!(plain == wide, "{what} of {size}");
+            };
+            for back in [false, true] {
+                same("the whole", &|wide, re, im| {
+                    whole_of(wide, &fft, re, im, back)
+                });
+                same("a part at a time", &|wide, re, im| {
+                    let steps = fft.steps();
+                    (0..steps)
+                        .step_by(7)
+                        .for_each(|k| part_of(wide, &fft, re, im, back, k, (k + 7).min(steps)));
+                });
+            }
+            for (from, to) in [(1, size / 2), (1, 2), (size / 4, size / 2)] {
+                same("told apart", &|wide, re, im| {
+                    told_apart(wide, &real, re, im, from, to)
+                });
+                same("put together", &|wide, re, im| {
+                    put_together(wide, &real, re, im, from, to)
+                });
+            }
+            let taps = (noise(11, size + 1), noise(12, size + 1));
+            let seen = (noise(13, size + 1), noise(14, size + 1));
+            same("weighed", &|wide, re, im| {
+                weigh_piece(wide, (re, im), (&taps.0, &taps.1), (&seen.0, &seen.1))
+            });
+        }
+    }
 
     fn four(mixes: [f32; 4]) -> BandMix {
         BandMix {
