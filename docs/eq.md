@@ -517,13 +517,57 @@ About 0.05% of that is there whenever any band is on: the section that puts the 
 
 Making a bell's sections takes about 110 ns, and a 96 dB cut's about 400 ns, so a band set once a block costs nothing that can be seen. A band set every sample costs twenty times a band at rest, nearly all of it the making; a plugin that wants that for many bands should ease its own settings and set less often.
 
+## Measured beside Kirchhoff-EQ
+
+On 31 December 2026 the two were run in one host of ours (`kit_hold`, no sound device), Kirchhoff-EQ 1.7.4 and Kit EQ 0.21.0, with the same sounds and the same numbers set. Both mean the same by a width: at 192 kHz each is within 0.02 dB of the same law for a bell. No other leader was on the machine: nothing here is of Pro-Q 4, ZL Equalizer 2 or TDR Nova. Nobody listened.
+
+**How near analog, at 44.1 kHz, to 20 kHz.** Each held to its own analog curve, wherever that is less than 20 dB down. The worst of each kind, in dB. Kirchhoff-EQ opens with no delay and its twice the rate off.
+
+| Put at | Ours, no delay | Theirs, no delay | Theirs, twice the rate, 49 samples late | Ours, analog phase, 64 late | Theirs, analog phase, 63 late |
+|---|---|---|---|---|---|
+| Bells to 10 kHz | 0.06 | 0.68 | 0.39 | 0.00 | 0.03 |
+| Bells at 12 to 16 kHz | 0.11 | 0.76 | 0.36 | 0.00 | 0.06 |
+| Bells at 18 kHz | 0.32 | 0.85 | 0.20 | 0.00 | 0.09 |
+| Shelves of 12 dB an octave | 0.13 | 0.47 | 0.17 | 0.01 | 0.02 |
+| High cuts at 4 to 16 kHz | 0.28 | 2.85 | 0.26 | 0.02 | 2.85 |
+
+A notch of theirs at 12 kHz is still 3 dB down at 21 kHz, where its analog one stops at 19.4; ours stops at 19.5. In analog phase their bells are within 0.4 degrees of the law and ours within 0.05, which is a draw for anybody listening, and both leave a shelf right. Their cuts and notches are as they were without it: a 24 dB high cut at 12 kHz is up to 168 degrees from its own analog self, and ours 0.1.
+
+**While it moves.** A bell of 18 dB swept from 300 Hz to 3 kHz and back over a tone leaves -149 dB over 5 kHz here and -101 there; thrown anywhere every 50 ms, -118 and -101; its gain flipped every 50 ms, -110 and -96. All of it is under hearing.
+
+**A band that follows the level**, a bell at 10 kHz held half way to its range at 48 kHz: out by 0.36 dB at most here and 1.11 there. What following adds to a low tone held half way down goes both ways: with an attack of 10 ms and a release of 100, at 40 and 60 Hz -53 and -56 dB here, -44 and -51 there; from 120 Hz up -63 to -74 here and **under -100 there**. How their detector does that is worth finding out.
+
+**Linear phase**, the worst error of a bell of 12 dB at 60 Hz and Q 4:
+
+| Late, ms | 40 | 85 | 170 | 340 | 680 |
+|---|---|---|---|---|---|
+| Ours | 4.2 | 2.6 | 1.1 | 0.4 | 0.11 |
+| Theirs | 5.7 | 4.0 | 2.1 | 0.8 | 0.26 |
+
+Ours goes on to 1.5 s and theirs does not. Theirs costs less than half: 0.4 to 1.1% of a core for 1.5 to 2.3.
+
+**Mixed phase is theirs.** Its changeover can be set, which this page said was not known, and the higher it is the sooner the sound comes: from 31 samples to 1,023, 0.6 to 21 ms at 48 kHz. Ours is 40 ms at the least wherever it changes over.
+
+**What it costs**, with no editor up, at 48 kHz in blocks of 512: one, eight and twenty-four bells are 0.40, 0.56 and 0.90% of a core here and 0.22, 0.30 and 0.50 there. In blocks of 64: 0.82, 0.95, 1.31 and 0.74, 0.79, 1.04.
+
+### Other makers' models of the same old units
+
+Each allowed its best gain, and its best pitch where it has a dial and not a switch. **Ours has the advantage of the ground**: these are the published points its curves were checked against, of one unit each, and another maker may have modelled another unit. A model far from them is not thereby wrong.
+
+- **The console of about 1970.** Mean of the worst error over sixteen curves: ours 0.29 dB, Lindell 80 Channel 0.56, Kirchhoff-EQ's 2.7 (its gain stops at 18 dB). That a model made by others from the same kind of module comes within a dB of the same chart nearly everywhere is the best word there is that the chart is typical.
+- **The passive one.** Mean of the worst over nine: ours 0.31, Kirchhoff-EQ's 0.94. Lindell PEX-500 is 3.9 off, most of it in where its dials stand and how far its high cut goes, so it is likely of another unit.
+- **The later console's assumed parts hold.** Its chart shows no shelf at a part turn and no low one, so both were assumed. bx_console SSL 9000 J, of a console of the same family, has the two kinds by a switch as ours does. In one its shelves dip before they turn at every gain from 4 to 16 dB, high and low alike (by 0.5 to 1.9 dB for the high one, 0.2 to 1.0 for the low; ours, at the pitch that fits all four best, 0.3 to 1.2 and 0.2 to 1.2), and in the other neither does. Ours is within 1.5 dB of it throughout, and it is another console.
+- **The stepped mastering one is a clean band there too.** Every place of both shelves of the Dangerous BAX EQ plugin is a clean shelf of 6 dB an octave within 0.15 dB.
+
+What is not measured: how near two notes either tells apart when it turns only what stands out, since Kirchhoff-EQ has nothing of the kind.
+
 ## Where it is under
 
 Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 
 - **The steepest cut at the very top**: a 96 dB an octave high cut is within half a dB in its first 20 dB put up to 18 kHz at 44.1 kHz, and a dB put at 19.5 kHz. Everything else is no longer under on this count.
-- **Phase**: linear phase goes to 1.5 s, as Pro-Q 4's does, and fits the smallest buffers there at 48 kHz; at 96 kHz not while a band is moved at 1.5 s, nor past 340 ms with several bands following the level in it. Bands that follow the level are linear in it only with long filters of their own and only where the parts allow, and a quarter of a dB out on their sides at a range of 24 (0.04 at 12). One way of running has an analog equaliser's phase (above), as Pro-Q's Natural Phase and Kirchhoff's Analog do, and neither says how near theirs is; ours is not for a wall, nor for a band as it moves. Kirchhoff-EQ has one mixed between that and linear too, which goes by each band's pitch; from which pitch is not said, and here it is chosen.
-- **Dynamic bands**: bells, shelves and tilts only. Hearing ahead only in linear phase, where it is free. One threshold a band, moving either over it or under it: a band that does both is two of the 24, shown and moved as one, where Kirchhoff-EQ has both in one. The section that puts the top right is worked out for the band as set, not as moved, so a band moved far near the top is out there by what that section would have changed, a few tenths of a dB at most. Bands that turn only what stands out are late by 50 ms at the least and 96 as they come. How wide what they turn is, Pro-Q 4's [density](https://www.fabfilter.com/help/pro-q/using/spectral-dynamics), is our spread. Both have a choice of three resolutions: at 44.1 kHz ours are 54, 104 and 202 ms late and Pro-Q 4's [70, 116 and 209](https://www.fabfilter.com/help/pro-q/using/processingmode), which take linear phase in where ours adds to it. Which tells nearer notes apart has not been measured side by side.
+- **Phase**: linear phase goes to 1.5 s, as Pro-Q 4's does, and fits the smallest buffers there at 48 kHz; at 96 kHz not while a band is moved at 1.5 s, nor past 340 ms with several bands following the level in it. Bands that follow the level are linear in it only with long filters of their own and only where the parts allow, and a quarter of a dB out on their sides at a range of 24 (0.04 at 12). One way of running has an analog equaliser's phase (above), as Pro-Q's Natural Phase and Kirchhoff's Analog do, and neither says how near theirs is; ours is not for a wall, nor for a band as it moves. Kirchhoff-EQ has one mixed between that and linear too, from a pitch that can be set as ours can, and is 0.6 to 21 ms late where ours is 40 at the least (measured, above).
+- **Dynamic bands**: bells, shelves and tilts only. Hearing ahead only in linear phase, where it is free. One threshold a band, moving either over it or under it: a band that does both is two of the 24, shown and moved as one, where Kirchhoff-EQ has both in one. The section that puts the top right is worked out for the band as set, not as moved, so a band moved far near the top is out there by what that section would have changed, a few tenths of a dB at most. What following adds to a low tone is more than Kirchhoff-EQ's from about 100 Hz up. Bands that turn only what stands out are late by 50 ms at the least and 96 as they come. How wide what they turn is, Pro-Q 4's [density](https://www.fabfilter.com/help/pro-q/using/spectral-dynamics), is our spread. Both have a choice of three resolutions: at 44.1 kHz ours are 54, 104 and 202 ms late and Pro-Q 4's [70, 116 and 209](https://www.fabfilter.com/help/pro-q/using/processingmode), which take linear phase in where ours adds to it. Which tells nearer notes apart has not been measured side by side.
 - **Slopes**: any whole number of dB an octave from 1 to 96 for cuts, which then have a wall, and for shelves and tilts, of which the one of 12 has a width of its own; 12 to 48 for a bell with a flat top. Only shelves of 6 and 12, and an old circuit's, follow the level, and not the console's low one. Pro-Q 4's go to nothing at all, which is no band. A slope being dragged is a run of short crossings, not a glide. A band between two sixes takes about twice what one of them does.
 - **Shapes**: six old units' curves, for shelves, three of them for a bell and one of those for a low cut, where Kirchhoff-EQ has 32 across every shape. A straight tilt and a flat bell do not follow the level.
 - **Bands**: 24, as Pro-Q; Kirchhoff-EQ has 32.
