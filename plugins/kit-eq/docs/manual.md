@@ -18,6 +18,10 @@ Pitch runs along the bottom, from 20 Hz to 20 kHz, and dB up the side. The line 
 
 A piano stands along the bottom, each key at its own pitch, with the key nearest the chosen band lit. The note is said too, over the number and in the pill while a dot is held: `D7 +37` is 37 cents over D7, and can be typed as it is said. **Piano**, in Settings under Look, puts the keys away. Two more there are for the sound behind the line: **Detail of the sound** is how narrow its columns are, and **Pace of the sound** how quickly they go to where it is. Slow is nearer to how loud each pitch is over a second or so than to each moment. **Lowest notes**, at Fine, tells bass notes apart that are one lump at Quick, 30 Hz from 35 for one, and takes a second longer to show them. All of these are for every editor, and change nothing you hear.
 
+The upper number at the left, **+12** to begin with, is how far up and down the picture goes. Press it to have its lines at 3, 6, 12 or 24 dB: closer in, small moves are easy to see and to make. A band that is set, or can move, past what is shown opens the picture out by itself, so none is ever out of sight. It is for every editor and changes nothing you hear.
+
+![Close in, with lines at 3 dB](images/close-in.png)
+
 **Freeze**, at the top of the picture, holds the sound there as it is, to look at and to set bands by. What you hear goes on, and the line still moves as you drag. Press it again to let it go.
 
 **Grab a peak** holds it too and rings the pitches that stand out, up to eight. Press a ring to put a narrow bell there and drag as you press to turn it up or down: one undo takes back both. With the keyboard, the arrows go from ring to ring and Enter takes one. Escape leaves it, and so does a press anywhere else.
@@ -81,7 +85,7 @@ It snaps to quarters. Hold Shift to go between them, or press the magnet at its 
 
 ### The column beside the picture
 
-A band can work on the middle of the sound or on its sides, so the column shows the sound as those two halves. **Both**, **Mid** and **Side** choose what is heard. **Alike** says how alike the left and the right are, and **Leans** which of the two is louder and by how much. Each half has a bar, as long as that half is loud going out, with a tick where it came in. Under them are the levels in and out, and two small numbers to drag: Output and Balance.
+A band can work on the middle of the sound or on its sides, so the column shows the sound as those two halves. **Both**, **Mid** and **Side** choose what is heard, and **L** and **R** play the left or the right by itself, on its own side. **Alike** says how alike the left and the right are, and **Leans** which of the two is louder and by how much. Each half has a bar, as long as that half is loud going out, with a tick where it came in. Under them are the levels in and out, and two small numbers to drag: Output and Balance.
 
 The knob above the column opens two things that are done to all that goes out. It is lit while either of them does something.
 
@@ -271,7 +275,7 @@ Your host is told the latency; expect a short gap in the sound when it changes.
 
 ### Output, the two halves and Match
 
-**Listen** is what is heard: both halves, the middle alone or the sides alone. **Balance** weighs the middle against the sides: one way turns the sides down, the other the middle. Both come after the bands and after Match.
+**Listen** is what is heard: everything, the middle alone, the sides alone, or the left or the right alone. **Balance** weighs the middle against the sides: one way turns the sides down, the other the middle. Both come after the bands and after Match.
 
 **Auto gain** turns the sound by as much as the bands make it louder or quieter, and says how much that is. It is worked out from the bands as they are set, for a sound with as much at each pitch as music has on average, so it is there the moment you move a band and stays put while the song plays. Match, on the header, measures what is playing, and is nearer for that sound, most of all one that is mostly bass or mostly top, but moves with it. Both can be on: Match then does what is left.
 

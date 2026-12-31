@@ -2538,6 +2538,8 @@ div.kit-others {
   border-radius: 14px;
   font-size: 12px;
 }
+.kit-listen[data-sides] .kit-options { flex-wrap: nowrap; gap: 5px; }
+.kit-listen[data-sides] .kit-option { min-width: 28px; padding: 0 9px; }
 
 /* ---- the Mix by band: the way in beside Mix, and its sheet */
 
@@ -3679,6 +3681,22 @@ div.kit-others {
 .kit-eq-grow:hover, .kit-eq-grow[aria-pressed='true'] { color: var(--g-ink); }
 /* How much there is of every band: a line in the glass's own margin, past
    the picture's right edge, with the number over it and the magnet under. */
+/* The upper number of the picture's scale, which is where it stood when it
+   was only written. */
+.kit-eq-picture > .kit-eq-reach {
+  position: absolute;
+  left: 0;
+  height: 20px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--g-soft);
+  font: inherit;
+  font-size: 11px;
+  line-height: 20px;
+}
+.kit-eq-picture > .kit-eq-reach:hover { color: var(--g-ink); }
 .kit-eq-picture > .kit-eq-scale {
   position: absolute;
   left: 100%;

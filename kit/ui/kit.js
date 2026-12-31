@@ -985,6 +985,9 @@ export const PREFS = {
   // two: the middle and the sides, or the left and the right.
   parts: ['Together', 'Middle, sides', 'Left, right'],
   piano: ['Shown', 'Away'],
+  // How many dB either way its picture has a line at, where the bands
+  // on it go no further.
+  reach: ['3 dB', '6 dB', '12 dB', '24 dB'],
   // Whether how much there is of every band goes by quarters.
   snap: ['In quarters', 'Free'],
   // How close a limiter's picture is looked at (`limit.js`).
@@ -1013,6 +1016,7 @@ export const PREF_DEFAULTS = {
   lows: 'Quick',
   parts: 'Together',
   piano: 'Shown',
+  reach: '12 dB',
   snap: 'In quarters',
   zoom: '1x',
   shown: 'In and out',
@@ -2190,13 +2194,20 @@ export const eqAcross = (hz) =>
 export const eqHz = (across) =>
   EQ_FROM * (EQ_TO / EQ_FROM) ** clamp(across, 0, 1)
 
-// How many dB the picture shows either side of nothing: 21, with
-// lines at 12, until a band is set or can move past 18; then 33.
-export const eqSpan = (bands) => (bands.some((band) => band.on &&
-  eqHasGain(band.shape) && Math.max(Math.abs(band.gain),
-  Math.abs(band.gain + (band.follows ? band.range : 0))) > 18)
-  ? 33
-  : 21)
+// How many dB the picture shows either side of nothing, by the dB its two
+// lines are at: 21 for 12 unless another is chosen, and more where a band is
+// set or can move half as far again, so that none is ever out of it.
+const EQ_SHOWS = { 3: 5.25, 6: 10.5, 12: 21, 24: 33 }
+export const eqSpan = (bands, least = parseInt(prefs.reach)) => {
+  const far = Math.max(0, ...bands.filter((band) =>
+    band.on && eqHasGain(band.shape)).map((band) => Math.max(
+    Math.abs(band.gain), Math.abs(band.gain + (band.follows ? band.range : 0)))))
+  const at = Object.keys(EQ_SHOWS).find((db) => db >= least && far <= db * 1.5)
+  return EQ_SHOWS[at ?? 24]
+}
+// Where those lines are.
+export const eqLineDb = (span) =>
+  Number(Object.keys(EQ_SHOWS).find((db) => EQ_SHOWS[db] === span))
 
 // How far up the picture a gain stands, 0 to 1, and back.
 export const eqUp = (db, span) => 0.5 + db / (2 * span)
@@ -10084,6 +10095,15 @@ export const levelled = (ui, ...meters) => h('div.kit-levelled', {},
 export const listen = (handle, opts = {}) => {
   const el = choice(handle, opts)
   el.classList.add('kit-listen')
+  // With each side by itself among them there are five, and a side is its
+  // letter.
+  el.querySelectorAll('.kit-option').forEach((pill) => {
+    const name = pill.textContent
+    if (name !== 'Left' && name !== 'Right') return
+    pill.setAttribute('aria-label', name)
+    pill.textContent = name[0]
+    el.dataset.sides = 'true'
+  })
   // A plugin with a sidechain can be heard by what it follows, too:
   // one more pill, which is the Sidechain sheet's Hear by another way.
   const hear = opts.ui?.p.key_hear
@@ -14034,7 +14054,7 @@ export const equaliser = (ui, opts = {}) => {
     const drawn = []
     // The words stand at the top left, or past the dB written there
     // where the picture is so short that the two would meet.
-    const topDb = y(span > 21 ? 24 : 12) - 18
+    const topDb = y(eqLineDb(span)) - 18
     const wordsAt = words && topDb < words.offsetHeight ? 40 : 0
     if (words) {
       words.style.left = `${wordsAt}px`
@@ -14207,7 +14227,10 @@ export const equaliser = (ui, opts = {}) => {
     }
 
     // The lines: nothing, and a step either side; three pitches.
-    const stepDb = span > 21 ? 24 : 12
+    const stepDb = eqLineDb(span)
+    // The upper one's number is a button, which chooses them.
+    if (reaches.textContent !== `+${stepDb}`) reaches.textContent = `+${stepDb}`
+    reaches.style.top = `${Math.round(y(stepDb)) - 18}px`
     ctx.font = `11px ${font}`
     ctx.lineWidth = 1
     ;[stepDb, 0, -stepDb].forEach((db) => {
@@ -14217,9 +14240,10 @@ export const equaliser = (ui, opts = {}) => {
       ctx.moveTo(0, py)
       ctx.lineTo(width, py)
       ctx.stroke()
-      ctx.fillStyle = pen.soft
-      ctx.fillText(db ? `${db > 0 ? '+' : ''}${db}` : '0 dB', 6, py - 5)
       drawn.push([0, py - 18, 40, py + 2])
+      if (db === stepDb) return
+      ctx.fillStyle = pen.soft
+      ctx.fillText(db ? String(db) : '0 dB', 6, py - 5)
     })
     ;[100, 1000, 10000].forEach((hz) => {
       const px = Math.round(x(hz)) + 0.5
@@ -14680,6 +14704,30 @@ export const equaliser = (ui, opts = {}) => {
   }
 
   if (set === 'eq') pic.append(eqScaler(ui) ?? '')
+  // How far either way the picture goes: a number of its scale, pressed.
+  const reaches = tipped(h('button.kit-eq-reach', {
+    type: 'button',
+    'aria-haspopup': 'menu',
+    'aria-label': 'How far the picture goes',
+    onclick: () => {
+      const box = reaches.getBoundingClientRect()
+      const list = popup(PREFS.reach.map((name) => [
+        `Lines at ${name}`, name === prefs.reach ? 'chosen' : 'blank', '',
+        () => {
+          setPref('reach', name)
+          reaches.focus()
+        }
+      ]), [box.left, box.bottom + 6])
+      list.querySelectorAll('button')[PREFS.reach.indexOf(prefs.reach)].focus()
+    }
+  }), () => ({
+    title: 'How far the picture goes',
+    text: 'Closer for small moves. It opens out by itself for a band past it.'
+  }))
+  ;['pointerdown', 'dblclick', 'contextmenu'].forEach((name) =>
+    reaches.addEventListener(name, (event) => event.stopPropagation()))
+  pic.append(reaches)
+  window.addEventListener('kit-prefs', () => tell())
 
   // Whether a band is chosen that goes by the sidechain. Where a
   // plugin has equalisers round it, what it follows is its own affair.
@@ -15150,6 +15198,13 @@ export const equaliser = (ui, opts = {}) => {
       return
     }
     const [hz, gain] = [at(drag.n, 'hz'), at(drag.n, 'gain')]
+    // A picture that has opened out or closed in goes on from where it is.
+    const span = eqSpan(all())
+    if (drag.going.gain && span !== drag.span) {
+      const { gain: now } = read(drag.n)
+      drag.band = { ...drag.band, gain: now }
+      Object.assign(drag, { span, py })
+    }
     const across = eqAcross(drag.band.hz) + (px - drag.px) / drag.width * by
     if (!event.ctrlKey && !event.metaKey) {
       drag.going.hz.move(normOf(hz.row, eqHz(across)))

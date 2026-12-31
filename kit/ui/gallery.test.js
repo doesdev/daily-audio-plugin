@@ -7527,6 +7527,50 @@ test('every band\'s gain can be scaled at once, and the picture goes by it', asy
   })
 })
 
+test('how far the picture goes is chosen on its scale, and opens for a band past it', async (assert) => {
+  const number = '.kit-eq-reach'
+  const at = (tab, db) => click(tab,
+    { sel: '.kit-pop button', text: `Lines at ${db} dB` })
+  // It is written as the picture is drawn, on the frame after.
+  const says = async (tab) => {
+    await tab.evaluate(`new Promise((resolve) => requestAnimationFrame(() =>
+      requestAnimationFrame(() => resolve(1))))`)
+    return text(tab, number)
+  }
+  await onEq([], async (tab) => {
+    assert.is(await says(tab), '+12')
+    await click(tab, number)
+    await at(tab, 3)
+    assert.is(await says(tab), '+12', 'a band goes further')
+    for (const n of [1, 2, 3, 4, 5]) {
+      await STEPS.set(tab, [`eq${n}_follows`, 0])
+      await STEPS.set(tab, [`eq${n}_gain`, 1])
+    }
+    assert.is(await says(tab), '+3')
+    // A drag is as fine as it looks: the same way is a quarter as far.
+    const spot = [THIRD[0], 0.5 - 1 / 10.5]
+    const from = await eqValue(tab, 'eq3_gain')
+    await STEPS.pressAt(tab, [EQ_GLASS, spot, 0, -20])
+    await release(tab)
+    const near = await eqValue(tab, 'eq3_gain') - from
+    assert.true(near > 0)
+    await STEPS.set(tab, ['eq3_gain', 1])
+    await click(tab, number)
+    await at(tab, 12)
+    assert.is(await says(tab), '+12')
+    await STEPS.pressAt(tab, [EQ_GLASS, [THIRD[0], 0.5 - 1 / 42], 0, -20])
+    await release(tab)
+    const far = await eqValue(tab, 'eq3_gain') - from
+    assert.true(Math.abs(far / near - 4) < 0.4, `${far / near}`)
+    // The number itself is no place to put a band.
+    assert.is(await eqBandSaid(tab), 'Band 3 of 5')
+    // Each side by itself is a letter, and says which.
+    const side = '.kit-listen [aria-label="Left"]'
+    if (await has(tab, side)) assert.is(await text(tab, side), 'L')
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
 test('a handle beside the picture scales every band, by quarters or freely', async (assert) => {
   const track = '.kit-eq-scale-track'
   const says = '.kit-eq-scale-said'

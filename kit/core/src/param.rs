@@ -277,6 +277,32 @@ pub const fn listen(id: u32) -> Param {
     .about("Hear both, the middle alone, or the sides alone")
 }
 
+/// The same with the left and the right by themselves as well, for a plugin
+/// whose settings can be each side's own. After the rest, so that a project
+/// from before has what it had. `kit::listened` is what each side is then
+/// times.
+pub const fn listen_sides(id: u32) -> Param {
+    list(
+        id,
+        "listen",
+        "Listen",
+        "Output",
+        &["Both", "Mid", "Side", "Left", "Right"],
+        0,
+    )
+    .about("Hear both, the middle, the sides, the left or the right alone")
+}
+
+/// What the left and the right are times for `listen_sides`: both all there
+/// but for the one that is not listened to. The middle and the sides are
+/// `kit_dsp::MidSide`'s.
+pub fn listened(listen: usize) -> [f32; 2] {
+    [
+        f32::from(u8::from(listen != 4)),
+        f32::from(u8::from(listen != 3)),
+    ]
+}
+
 /// A guard for bass on the sides, for any effect that works on the
 /// middle and the sides: below this the sides are taken away, so the
 /// low end is in the middle and survives mono and a cutting lathe.

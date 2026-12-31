@@ -23,7 +23,7 @@ import {
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest, eqPaired,
   EQ_BROAD, EQ_CONSOLE, EQ_FEEDBACK, EQ_PASSIVE, EQ_SLIDING, EQ_STEADY, EQ_STRAIGHT, EQ_WALL, bandsIn, eqCanFollow, eqLean, eqMakeUp, eqWallSays, eqNew, eqOrder,
   besideAsked, eqBandsIn, eqWords, eqLateMs, eqLengthMs, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
-  eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqEar, eqClear,
+  eqSpan, eqLineDb, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqEar, eqClear,
   eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
   eqParts, EQ_PLACES,
   eqGoes, eqInBox, eqKeys, eqNote, eqPeaks, eqShifted, noteHz, kept, keep, eqPillAt, coilHardAt, coilBandDb, coilHold, TONES,
@@ -2157,6 +2157,14 @@ test('the picture shows more once a band is set or can move far', (assert) => {
   assert.is(eqSpan([eqBand({ gain: 20 })]), 33)
   assert.is(eqSpan([eqBand({ gain: -10, follows: true, range: -12 })]), 33)
   assert.is(eqSpan([eqBand({ gain: 24, on: false })]), 21)
+  // Or by how close it is looked at, with no band out of it.
+  const table = [
+    [3, 0, 5.25], [3, 4.5, 5.25], [3, -5, 10.5], [6, 9, 10.5], [6, 10, 21],
+    [3, 19, 33], [12, 3, 21], [24, 1, 33], [24, 30, 33]
+  ]
+  table.forEach(([least, gain, span]) =>
+    assert.is(eqSpan([eqBand({ gain })], least), span, `${least} ${gain}`))
+  assert.deepEqual([5.25, 10.5, 21, 33].map(eqLineDb), [3, 6, 12, 24])
 })
 
 test('bands are counted lowest first, and the first free one found', (assert) => {

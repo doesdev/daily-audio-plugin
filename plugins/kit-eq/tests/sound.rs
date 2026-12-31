@@ -169,6 +169,26 @@ fn listening_to_a_half_plays_that_half_after_the_bands() {
 }
 
 #[test]
+fn listening_to_the_left_or_the_right_plays_that_side_alone_after_the_bands() {
+    let sound = signals::white(RATE, 0.25);
+    let other: Vec<f32> = sound.iter().rev().copied().collect();
+    let lift = band(0, &[(EQ_HZ, 1000.0), (EQ_GAIN, 6.0)]);
+    let (l, r) = sides(&mut with(&lift), &sound, &other);
+    for listen in [3.0, 4.0] {
+        let alone = [&lift[..], &[(LISTEN, listen)]].concat();
+        let (al, ar) = sides(&mut with(&alone), &sound, &other);
+        let (whole, played, silent) = match listen == 3.0 {
+            true => (&l, al, ar),
+            false => (&r, ar, al),
+        };
+        for i in 24_000..sound.len() {
+            assert!((played[i] - whole[i]).abs() < 1e-6, "sample {i}");
+            assert!(silent[i].abs() < 1e-6, "sample {i}");
+        }
+    }
+}
+
+#[test]
 fn balance_turns_one_half_down_and_leaves_the_other() {
     let sound = signals::white(RATE, 0.25);
     let other: Vec<f32> = sound.iter().rev().copied().collect();

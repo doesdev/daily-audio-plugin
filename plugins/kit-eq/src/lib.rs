@@ -62,7 +62,7 @@ const OWN: [Param; 9] = [
     // each band says for itself now, and the id is not used again.
     kit::eq_render(9),
     kit::eq_ahead(6),
-    kit::listen(7),
+    kit::listen_sides(7),
     kit::balance(8),
 ];
 const EQ_SETTINGS: usize = EQ_BANDS * EQ_BAND_SETTINGS;
@@ -589,7 +589,9 @@ impl Plugin for KitEq {
             false => 1.0,
         };
 
+        let only = kit::listened(block.choice(LISTEN));
         let sides = kit::sides_out(block.value(PAN), block.choice(INVERT) == 1);
+        let sides = [sides[0] * only[0], sides[1] * only[1]];
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
         let mut most = [0.0f32; 4];
