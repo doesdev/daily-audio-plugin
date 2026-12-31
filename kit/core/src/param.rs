@@ -849,7 +849,7 @@ pub const fn ceiling(id: u32) -> Param {
 }
 
 pub const fn ceiling_ahead(id: u32) -> Param {
-    range(id, "ahead", "Ahead", "Ceiling", (0.5, 10.0, 4.5), "ms")
+    range(id, "ahead", "Ahead", "Ceiling", (0.5, 10.0, 2.0), "ms")
         .skew(2.0)
         .step(0.1)
         .decimals(1)
