@@ -5873,8 +5873,9 @@ test('the phase panel leaves the pill it opens from in sight', async (assert) =>
 })
 
 test('as filters the phase panel dims what only linear phase uses', async (assert) => {
-  const dimmed = `[...document.querySelectorAll(
-    '.kit-eq-panel .kit-eq-group[data-off="true"] .kit-title')]
+  // Two of them are called Length, and one of the two is ever shown.
+  const dimmed = `[...document.querySelectorAll('.kit-eq-panel ' +
+    '.kit-eq-group[data-off="true"]:not([hidden]) .kit-title')]
     .map((el) => el.textContent)`
   await onEq([['click', '.kit-eq-phase']], async (tab) => {
     // No band goes by what stands out, linear or not.
@@ -5898,19 +5899,20 @@ test('the phase pill says what linear phase costs and opens where it is chosen',
   await onEq([['click', '.kit-eq-phase']], async (tab) => {
     assert.is(await text(tab, '.kit-eq-phase span'), 'Linear, 85 ms')
     assert.deepEqual(await tab.evaluate(
-      `[...document.querySelectorAll('.kit-eq-panel .kit-title')]
+      `[...document.querySelectorAll(
+        '.kit-eq-panel .kit-eq-group:not([hidden]) .kit-title')]
         .map((el) => el.textContent)`),
     ['Phase', 'Length', 'Linear from', 'Bands that follow the level',
       'They hear ahead by', 'What stands out', 'When playing',
       'When rendering', 'Length of a render'])
     // How many following bands are linear is said, not chosen, here:
     // each band says for itself.
-    const fourth = '.kit-eq-column:first-child .kit-eq-group:nth-child(4)'
-    const counted = `${fourth} .kit-eq-note`
+    const followers = '.kit-eq-column:first-child .kit-eq-group:nth-child(5)'
+    const counted = `${followers} .kit-eq-note`
     assert.is(await text(tab, counted),
       'The one that does is linear. Each is set on its own Level view.')
     assert.is(await tab.evaluate(
-      `document.querySelectorAll('${fourth} button').length`),
+      `document.querySelectorAll('${followers} button').length`),
     0)
     await tab.evaluate(`(() => {
       const s = window.kit.store.get()
@@ -7633,8 +7635,13 @@ test('a shelf can be one of an old circuit\'s, and has what that has', async (as
     return names.join(' ')
   }
   // What help says of each is its own, and cut nowhere.
-  const whole = (tab, says) => tab.evaluate(`(() => {
+  // It is there a moment after the press, more of one on a busy machine.
+  const whole = (tab, says) => tab.evaluate(`(async () => {
     const line = document.querySelector('.kit-foot > .kit-hint')
+    const until = Date.now() + 2000
+    while (!line.textContent.includes('${says}') && Date.now() < until) {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
     return line.textContent.includes('${says}') &&
       line.scrollHeight <= line.clientHeight + 1
   })()`)
