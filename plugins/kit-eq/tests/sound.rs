@@ -8,9 +8,9 @@ use kit::{
 };
 use kit_dsp::{EQ_ANALOG_WAIT, Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
-    AUTO_GAIN, BALANCE, BANDS, CURVE, FLAT, GENTLE, KitEq, LEAN, LENGTH, LINEAR, LISTEN, MATCH,
-    MID, MID_IN, MORE, MOVED, NARROWS, PHASE, PLAYED, RENDER, RESOLUTION, SIDE, SIDE_IN, SPREAD,
-    STANDS, STANDS_KEY, STEEP,
+    AUTO_GAIN, BALANCE, BANDS, CURVE, FLAT, GENTLE, KitEq, LEAN, LENGTH, LINEAR, LINEAR_FROM,
+    LISTEN, MATCH, MID, MID_IN, MORE, MOVED, NARROWS, PHASE, PLAYED, RENDER, RESOLUTION, SIDE,
+    SIDE_IN, SPREAD, STANDS, STANDS_KEY, STEEP,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -454,6 +454,44 @@ fn with_an_analog_phase_it_is_64_samples_late_and_a_render_is_what_was_heard() {
     render.set_rendering(true);
     assert_eq!(render.latency() as usize, EQ_ANALOG_WAIT);
     assert_eq!(apart(&both(&mut render, &sound), &heard), 0.0);
+}
+
+#[test]
+fn linear_phase_can_be_for_the_bands_from_a_pitch_up_and_is_no_later() {
+    let low = [(EQ_SHAPE, 3.0), (EQ_HZ, 60.0), (EQ_SLOPE, 42.0)];
+    // How loud what comes before a click is, in dB, and how late it is.
+    let early = |from: f64| {
+        let mut settings = band(0, &low);
+        settings.extend([(PHASE, 2.0), (LENGTH, 1.0), (LINEAR_FROM, from)]);
+        let mut runner = with(&settings);
+        let late = runner.latency() as usize;
+        let mut click = vec![0.0f32; late * 3];
+        click[0] = 1.0;
+        let out = both(&mut runner, &click);
+        let most = out[..late - 24].iter().fold(0.0f32, |m, y| m.max(y.abs()));
+        (20.0 * most.max(1e-9).log10(), late)
+    };
+    let (every, late) = early(0.0);
+    assert!(every > -60.0, "{every}");
+    // From 500 Hz up: nothing of a cut at 60 is heard before its sound.
+    let (from_500, as_late) = early(2.0);
+    assert!(from_500 < -90.0, "{from_500}");
+    assert_eq!(as_late, late);
+    // Another pitch is moved to as it plays, and is what it is made as.
+    let mut settings = band(0, &[(EQ_HZ, 400.0), (EQ_GAIN, 9.0)]);
+    settings.extend([(PHASE, 2.0), (LENGTH, 1.0), (LINEAR_FROM, 4.0)]);
+    let sound = signals::white(RATE, 2.5);
+    let mut moved = with(&settings);
+    both(&mut moved, &sound);
+    moved.params[LINEAR_FROM] = KitEq::PARAMS[LINEAR_FROM].normalized(1.0);
+    both(&mut moved, &sound);
+    let is = both(&mut moved, &sound);
+    settings.pop();
+    settings.push((LINEAR_FROM, 1.0));
+    let mut made = with(&settings);
+    both(&mut made, &sound);
+    let was = both(&mut made, &sound);
+    assert!(apart(&is, &was) < 1e-4, "{}", apart(&is, &was));
 }
 
 #[test]

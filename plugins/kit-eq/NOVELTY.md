@@ -4,7 +4,7 @@
 
 Nothing, and it is not meant to be. Kit EQ is a piece of the kit given away on its own, as Kit Valve, Kit Iron, Kit Sides, Kit Meters and Kit Room are. Every Daily Audio Plugin that shapes tone by bands does it with `kit_dsp::Eq` (`docs/eq.md`); this is that equaliser with nothing before it and nothing after. The owner's decision of 3 December 2026 is that the kit's pieces that make sense alone are always free, and on 4 December the owner asked for an equaliser built to stand beside the best and given away. So the daily run's promise of novelty does not apply here, and this file says so rather than dressing an equaliser up as an invention.
 
-What it does that is worth saying plainly is in `docs/eq.md`, with the figures: curves fitted to keep their analog shape to the top of hearing with no latency, bands that follow the level and stay the band they would be if set there outright, a phase that is an analog equaliser's to the top for 64 samples of latency, and linear phase that fits a small buffer.
+What it does that is worth saying plainly is in `docs/eq.md`, with the figures: curves fitted to keep their analog shape to the top of hearing with no latency, bands that follow the level and stay the band they would be if set there outright, a phase that is an analog equaliser's to the top for 64 samples of latency, linear phase that fits a small buffer, and linear phase for the high bands alone, with the low ones exact and nothing before their notes at 40 ms.
 
 ## Nearest existing things
 

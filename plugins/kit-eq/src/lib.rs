@@ -123,8 +123,11 @@ static WITH_STEEP: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 6 * EQ_B
 static WITH_CURVES: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 7 * EQ_BANDS + 2] =
     joined(WITH_STEEP, kit::eq_curves::<EQ_BANDS>(EqSet::Main, 1066));
 // And how much gentler than 6 dB an octave each band is.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 8 * EQ_BANDS + 2] =
+static WITH_GENTLE: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 8 * EQ_BANDS + 2] =
     joined(WITH_CURVES, kit::eq_gentles::<EQ_BANDS>(EqSet::Main, 1090));
+// And from which pitch up bands are linear in linear phase.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 8 * EQ_BANDS + 3] =
+    joined(WITH_GENTLE, [kit::eq_linear_from(1114)]);
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -163,6 +166,8 @@ pub const CURVE: usize = STEEP + 1;
 /// How much gentler than 6 dB an octave the first band is, and then the
 /// next.
 pub const GENTLE: usize = CURVE + EQ_BANDS;
+/// From which pitch up bands are linear in linear phase.
+pub const LINEAR_FROM: usize = GENTLE + EQ_BANDS;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -177,7 +182,8 @@ static METERS: [Param; 6 + EQ_BANDS] = joined(
 );
 
 // How the equaliser runs, which is what it is late by: as filters,
-// with an analog one's phase, or in linear phase at a length, with so many
+// with an analog one's phase, or in linear phase at a length, for every band
+// or only those from a pitch up, with so many
 // long filters for
 // bands that follow the level. And whether any goes by what stands out,
 // which is done after it and is late by as much again as it takes.
@@ -185,6 +191,7 @@ static METERS: [Param; 6 + EQ_BANDS] = joined(
 struct Run {
     ms: u32,
     analog: bool,
+    mixed: bool,
     slots: usize,
     stands: Option<EqResolution>,
 }
@@ -217,6 +224,7 @@ impl Run {
         Self {
             ms,
             analog: which(PHASE) == EQ_ANALOG,
+            mixed: ms > 0 && linear_from(&at).is_some(),
             slots: match ms {
                 0 => 0,
                 _ => (0..EQ_BANDS).filter(wants).count(),
@@ -227,7 +235,11 @@ impl Run {
         }
     }
 
-    fn make(self, rate: f32) -> Eq {
+    // `from` is the pitch bands are linear from, where not every one is.
+    fn make(self, rate: f32, from: Option<f32>) -> Eq {
+        if let (true, Some(hz)) = (self.mixed, from) {
+            return Eq::mixed(rate, self.ms, hz, self.slots);
+        }
         match (self.ms, self.slots) {
             (0, _) if self.analog => Eq::analog(rate),
             (0, _) => Eq::new(rate),
@@ -249,6 +261,11 @@ fn steepness(at: impl Fn(usize) -> f32, n: usize) -> Option<u32> {
     }
     let slope = eq_slope(at(BANDS + n * EQ_BAND_SETTINGS + EQ_SLOPE));
     (at(STEEP) > 0.5 && slope > 12).then_some(slope)
+}
+
+// From which pitch up bands are linear, or `None` for every one.
+fn linear_from(at: impl Fn(usize) -> f32) -> Option<f32> {
+    kit::eq_linear_from_hz(at(LINEAR_FROM).round().max(0.0) as usize)
 }
 
 // How far ahead a band that follows the level hears, in ms.
@@ -397,7 +414,9 @@ impl Plugin for KitEq {
         let played = at(PLAYED) > 0.5;
         let run = Run::read(at, played);
         let stands = run.stands.map_or(0, |each| each as u32 + 1);
-        let how = (run.ms * 2 + run.analog as u32) * 32 + run.slots as u32;
+        // Which pitch is chosen can change as it plays; whether one is, not.
+        let ways = (run.ms * 2 + run.analog as u32) * 2 + run.mixed as u32;
+        let how = ways * 32 + run.slots as u32;
         (how * 2 + played as u32) * 4 + stands
     }
 
@@ -421,7 +440,7 @@ impl Plugin for KitEq {
         } else {
             rate
         };
-        self.eq = run.make(rate);
+        self.eq = run.make(rate, linear_from(at));
         self.stands = run
             .stands
             .map(|each| Box::new(EqStands::at(self.rate, each)));
@@ -479,6 +498,9 @@ impl Plugin for KitEq {
             if let Some(stands) = &mut self.stands {
                 stands.set(n, band);
             }
+        }
+        if let Some(hz) = linear_from(|i| block.value(i)) {
+            self.eq.linear_from(hz);
         }
         // One band alone, while the editor asks for it. Match stands
         // aside meanwhile: a narrow window is far quieter than what

@@ -1,5 +1,11 @@
 # Kit EQ: what changed
 
+## 0.20.0 (2026-12-30)
+
+- Linear phase can be for the high bands alone: choose a pitch under **Linear from**, behind the phase pill. Bands an octave or more under it work as an analog equaliser's do, so a low cut or a boost in the bass no longer sounds a moment before its note, while the bands above stay linear. The pill says Mixed.
+- With it, low bands are exact at a short **Linear length**: a narrow boost at 60 Hz is right at 40 ms, where it needed 680.
+- Nothing changes until you choose a pitch: **Linear from** starts at **All**.
+
 ## 0.19.0 (2026-12-30)
 
 - Fixed: switching on a cut with a slope between the sixes, or changing its slope, could let a low note through far too loud for a moment, worst at 7 dB an octave, up to 25 dB. If you use slopes such as 7, 8 or 19, take this version. A band now comes in and goes out as a whole, with no swell.
