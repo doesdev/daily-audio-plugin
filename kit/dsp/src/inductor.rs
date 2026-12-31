@@ -125,11 +125,10 @@ pub fn coil_fill(u: f32, iron: f32) -> f32 {
 
 #[inline]
 pub(crate) fn filled(u: f64, iron: f64) -> f64 {
-    // Nickel is `u4 / (1 + u4)` and steel `u2 / (1 + u2)`, over one
-    // division and not two: a loop round several cores does little else.
-    let (u2, u4) = (u * u, u * u * u * u);
-    let (one, other) = (1.0 + u4, 1.0 + u2);
-    (u4 * other * (1.0 - iron) + u2 * one * iron) / (one * other)
+    let u2 = u * u;
+    let nickel = u2 * u2 / (1.0 + u2 * u2);
+    let steel = u2 / (1.0 + u2);
+    nickel + (steel - nickel) * iron
 }
 
 /// How hard a coil set as `coil` is pushed by a band at `hz`: a

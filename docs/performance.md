@@ -213,6 +213,8 @@ What it gives is the same: the sung test signal is out by 147 dB or more under i
 
 **The transformer** worked its curve out three times a sample at two places, one of which seldom moves. It is once now, and to the bit what it was.
 
+**A coil on its own (`kit_dsp::Inductor`) was left to the bit as it was.** Summing how full its core is over one division gained nothing that could be measured, and moved Henry: with a note at 110 Hz past about 0.95 of full scale and no oversampling its two coils on one core are chaotic, and a difference of rounding alone puts a peak 3 dB from where it was. Under that the two agree to five places.
+
 Driven hard it is still dear, as it runs at 8 and 16 times the rate for much of it: that is what its corners ask for, and it is not cut.
 
 ## The equaliser
