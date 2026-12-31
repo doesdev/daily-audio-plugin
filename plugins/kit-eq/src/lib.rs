@@ -6,7 +6,7 @@
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{
-    Asset, Block, EQ_AHEAD_MS, EQ_ANALOG, EQ_BAND_SETTINGS, EQ_BANDS, EQ_FOLLOWS, EQ_MORE,
+    Asset, Block, EQ_AHEAD_MS, EQ_ANALOG, EQ_BAND_SETTINGS, EQ_BANDS, EQ_EAR, EQ_FOLLOWS, EQ_MORE,
     EQ_MOVED_DB, EQ_ON, EQ_SHAPE, EQ_SLOPE, EqSet, Info, Param, Plugin, Role, eq_mixed_ms,
     eq_moves, eq_ms, eq_render_ms, joined, meter,
 };
@@ -147,8 +147,12 @@ static WITH_MIXED: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_
 static WITH_SCALE: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 7] =
     joined(WITH_MIXED, [kit::eq_scale(1166)]);
 // And which side what goes out leans to, and which way up it is.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 9] =
+static WITH_SIDES: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 9] =
     joined(WITH_SCALE, [kit::pan(1167), kit::polarity(1168)]);
+// And where each band that follows the level listens.
+const EARS: usize = EQ_BANDS * EQ_EAR;
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1 + MORES + 1 + 10 * EQ_BANDS + 9 + EARS] =
+    joined(WITH_SIDES, kit::eq_ears::<EARS>(EqSet::Main, 1169));
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 /// When playing: Light, or As rendered, a render at Best played.
@@ -207,6 +211,9 @@ pub const SCALE: usize = MIXED_LENGTH + 1;
 pub const PAN: usize = SCALE + 1;
 /// Whether what goes out is upside down.
 pub const INVERT: usize = PAN + 1;
+/// The first band's five settings for where it listens, and then the next
+/// band's.
+pub const EAR: usize = INVERT + 1;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -336,6 +343,7 @@ fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
         let first = BANDS + n * EQ_BAND_SETTINGS;
         let flat = at(FLAT + n) > 0.5;
         let mut band = EqBand::read(&at, first, ahead)
+            .ears(&at, EAR + n * EQ_EAR)
             .scaled(scale)
             .with(more(0) > 0.5, more(1) > 0.5, more(2))
             .steep(steepness(&at, n))
@@ -579,7 +587,10 @@ impl Plugin for KitEq {
         // for it is the sound round it.
         let after = |n: usize| self.stands.is_some() && block.value(STANDS + n) > 0.5;
         let change = block.hearing_change() && !alone.is_some_and(after);
-        self.eq.hear_how(alone, change);
+        match block.hearing_ear() {
+            true => self.eq.hear_ear(alone),
+            false => self.eq.hear_how(alone, change),
+        }
         let output = db_to_gain(block.value(OUTPUT));
         let matching = block.choice(MATCH) == 1 && alone.is_none();
         let auto = match block.choice(AUTO_GAIN) == 1 && alone.is_none() {

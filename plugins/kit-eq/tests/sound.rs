@@ -3,14 +3,14 @@
 
 use kit::{
     EQ_BAND_SETTINGS, EQ_BELOW, EQ_BYPASS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_MORE, EQ_ON,
-    EQ_PLACE, EQ_Q, EQ_RANGE, EQ_RELEASE, EQ_SHAPE, EQ_SLOPE, EQ_THRESHOLD, Param, Plugin, Runner,
-    Scope,
+    EQ_PLACE, EQ_Q, EQ_RANGE, EQ_REACH, EQ_RELATIVE, EQ_RELEASE, EQ_SHAPE, EQ_SLOPE, EQ_THRESHOLD,
+    Param, Plugin, Runner, Scope,
 };
 use kit_dsp::{EQ_ANALOG_WAIT, Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
-    AUTO_GAIN, BALANCE, BANDS, CURVE, FINDS, FLAT, GENTLE, INVERT, KitEq, LEAN, LENGTH, LINEAR,
-    LINEAR_FROM, LISTEN, LONGEST, MATCH, MID, MID_IN, MIXED_LENGTH, MORE, MOVED, NARROWS, PAN,
-    PHASE, PLAYED, RENDER, RENDER_LENGTH, RESOLUTION, SCALE, SIDE, SIDE_IN, SPREAD, STANDS,
+    AUTO_GAIN, BALANCE, BANDS, CURVE, EAR, FINDS, FLAT, GENTLE, INVERT, KitEq, LEAN, LENGTH,
+    LINEAR, LINEAR_FROM, LISTEN, LONGEST, MATCH, MID, MID_IN, MIXED_LENGTH, MORE, MOVED, NARROWS,
+    PAN, PHASE, PLAYED, RENDER, RENDER_LENGTH, RESOLUTION, SCALE, SIDE, SIDE_IN, SPREAD, STANDS,
     STANDS_KEY, STEEP, UNIT,
 };
 use kit_test::signals;
@@ -688,6 +688,77 @@ fn a_keyed_band_moves_for_the_sidechain_and_says_how_far() {
     let sides = [quiet.clone(), quiet.clone(), loud.clone(), loud.clone()];
     runner.render(&sides, quiet.len(), 256);
     assert!(runner.meters()[MOVED] < 0.45, "{}", runner.meters()[MOVED]);
+}
+
+#[test]
+fn a_band_can_go_by_another_pitch_and_part_than_its_own() {
+    // A bell at 5 kHz on the middle that goes by 100 Hz on the sides.
+    let mut settings = band(
+        0,
+        &[
+            (EQ_HZ, 5000.0),
+            (EQ_PLACE, 3.0),
+            (EQ_FOLLOWS, 1.0),
+            (EQ_THRESHOLD, -60.0),
+            (EQ_RANGE, -12.0),
+        ],
+    );
+    let ears = [(EAR, 1.0), (EAR + 1, 100.0), (EAR + 2, 1.0), (EAR + 3, 5.0)];
+    let moved = |settings: &[(usize, f64)], hz: f32, right: f32| {
+        let left = signals::sine(RATE, 0.5, hz, 0.5);
+        let other = left.iter().map(|x| right * x).collect();
+        let mut runner = with(settings);
+        runner.render(&[left.clone(), other], left.len(), 256);
+        (runner.meters()[MOVED] - 0.5).abs() > 0.05
+    };
+    assert!(!moved(&settings, 100.0, -1.0) && moved(&settings, 5000.0, 1.0));
+    settings.extend(ears);
+    assert!(moved(&settings, 100.0, -1.0));
+    assert!(!moved(&settings, 100.0, 1.0), "the middle is not the sides");
+    assert!(!moved(&settings, 5000.0, 1.0), "nor its own pitch");
+}
+
+#[test]
+fn a_band_against_the_whole_sound_can_go_by_a_part_of_it() {
+    // As loud as everything there is, it is at nought against all of that,
+    // and at half its own level against half.
+    let at = |share: f64| {
+        let mut settings = band(
+            0,
+            &[
+                (EQ_HZ, 1000.0),
+                (EQ_FOLLOWS, 1.0),
+                (EQ_RELATIVE, 1.0),
+                (EQ_THRESHOLD, -20.0),
+                (EQ_RANGE, -12.0),
+                (EQ_REACH, 40.0),
+            ],
+        );
+        settings.push((EAR + 4, share));
+        let sound = signals::sine(RATE, 1.0, 1000.0, 0.01);
+        let mut runner = with(&settings);
+        runner.render(&[sound.clone(), sound.clone()], sound.len(), 256);
+        0.5 - runner.meters()[MOVED]
+    };
+    let (all, half, none) = (at(100.0), at(50.0), at(0.0));
+    assert!((all - 0.1).abs() < 0.01, "half of 12 dB: {all}");
+    assert!(half < 0.01 && none < 0.01, "{half} {none}");
+}
+
+#[test]
+fn the_editor_can_ask_to_hear_what_a_band_goes_by() {
+    let mut settings = band(0, &[(EQ_HZ, 5000.0), (EQ_FOLLOWS, 1.0), (EQ_KEYED, 1.0)]);
+    settings.extend([(EAR, 1.0), (EAR + 1, 200.0), (EAR + 2, 1.0)]);
+    let mut runner = with(&settings);
+    let scope = Arc::new(Scope::default());
+    runner.watch(scope.clone());
+    scope.hear(kit::HEARS_EAR | 1 << 8 | 1);
+    let sound = signals::sine(RATE, 1.0, 5000.0, 0.5);
+    let key = signals::sine(RATE, 1.0, 200.0, 0.25);
+    let sides = [sound.clone(), sound.clone(), key.clone(), key.clone()];
+    let out = runner.render(&sides, sound.len(), 256).remove(0);
+    let level = db(rms(&out[24_000..]) / rms(&key[24_000..]));
+    assert!(level.abs() < 0.1, "the key at 200 Hz: {level} dB");
 }
 
 #[test]
