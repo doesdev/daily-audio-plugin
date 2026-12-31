@@ -91,7 +91,8 @@ export const OTHERS = [
   'Yamaha', 'Initial Audio', 'SaschArt', 'dynamicEcho', 'Audiobrain',
   'Lyric Aware Delay', 'DDLY', 'EchoBoy', 'Steven Slate',
   'Addictive Trigger', 'MDrumReplacer', 'Drumagog', 'InTrigger',
-  'Acoustica', 'Audio Fill', 'WidthShaper', 'ZeroWidth', 'Raising Jake'
+  'Acoustica', 'Audio Fill', 'WidthShaper', 'ZeroWidth', 'Raising Jake',
+  'SweetWide', 'Xynth', 'Rezonator', 'Conchordal', 'Modality Machine'
 ]
 
 // Who a register may name that is not a product measured against: a
