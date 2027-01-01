@@ -74,7 +74,7 @@ The gains are the ones that come nearest, all at once (least squares), to what i
 
 - **Plate.** The plates that studios used are steel, about two metres by one and half a millimetre thick. A bend in a plate travels faster the higher it is pitched: how fast its energy goes at a pitch is twice the root of the stiffness times the angular frequency, and the stiffness of half a millimetre of steel comes to 0.764 square metres a second (Bilbao). So a tap arrives as a chirp, top first, and there are no echoes to tell apart, since every distance has been smeared by the time it gets there. Here each of the eight channels goes through 48 first order allpasses, tuned so that each pitch is as much later than 1 kHz as it would be over 0.45 to 1.6 metres of that steel, within a tenth from 80 to 500 Hz. What comes out of the diffuser is heard at once, where a room waits for its first echo, at half of what each time round after it is, and over a wider stretch than a room's ("Held to real plates" below).
 - **Seventies.** What is written of the boxes of the time: twelve bit converters whose gain steps to fit the sound, rates of 20 to 24 kHz, about 10 or 11 kHz of top, few echoes to begin with, and delays that move to hide how few there are. Here the room runs at half of 44.1 or 48 kHz, is cut off to match, begins with fewer of the diffuser's steps, reads what it is given to twelve bits against one of a few gains (about 72 to 75 dB under the sound at any level, and silence stays silent), and all eight lines move, by whole samples.
-- **Eighties.** Up to 15 kHz, no grain, and all eight lines swing wider and smoothly: a held note is a slow chorus.
+- **Eighties.** All its top, no grain, and few echoes, each mix of the diffuser and the loop turned by less than half way as for a sparse room. All eight lines swing, by the cube of Wander: a fifth of a millisecond half way, and 1.8 at the top, where a held note is a slow chorus ("Held to a real box" below).
 
 They are made from what is written about such things and what a plate's sums say. The plate has since been held to real ones; the two boxes have not. None is called by the name of one.
 
@@ -168,6 +168,28 @@ It costs no more that could be measured, at 48 or 96 kHz, and takes 0.8 MB more 
 
 This says nothing of which is liked. It is one impulse, each at a few settings near to what it opens with, Pro-R 2 is not here to be rung, and nobody has listened to the change.
 
+## Held to a real box
+
+Until 1 January 2027 the Eighties style was made from reading: 15 kHz of top, a wide slow swing, and the diffuser with a step fewer. That day it was set beside 54 impulse responses of a Lexicon 480L's own programs, which Grant Nelson recorded from the unit and gives away (housecallfm.com; they say nothing of a licence, so nothing of them is in the repo). The unit's owner's manual has the settings of each program, so the two can be held to each other: where it gives 2.19, 1.74 and 1.13 seconds for its three halls, the recordings read 2.28, 1.74 and 1.12 at 1 kHz.
+
+| | Within 3 dB of its loudest | Echo density from 30, 60, 100, 200 and 300 ms | Uneven |
+|---|---|---|---|
+| Its Large Hall, 37 m | 70 to 400 ms | 0.11 0.23 0.44 0.64 0.68 | 6.9 dB |
+| Ours before, Swell at 400 ms | 110 to 450 | 0.98 0.96 0.98 1.05 1.03 | 5.7 |
+| Ours now | 90 to 430 | 0.48 0.50 0.48 0.66 0.71 | 5.8 |
+| Its Medium Hall, 25 m | 40 to 300 | 0.17 0.41 0.53 0.70 0.83 | 7.5 |
+| Ours before, Swell at 300 ms | 70 to 330 | 0.99 1.04 0.99 0.96 0.97 | 5.7 |
+| Ours now | 50 to 310 | 0.47 0.39 0.54 0.63 0.56 | 6.0 |
+| Its Small Plate | 0 to 20 | 0.79 0.81 0.80 0.88 0.93 | 8.5 |
+| Ours before, at 0.3 of the size | 0 to 70 | 1.00 0.96 1.01 1.04 1.03 | 5.7 |
+| Ours now | 0 to 60 | 0.73 0.84 0.95 1.01 0.99 | 6.7 |
+
+- **It is far sparser than ours was.** A hall of its is under a half of noise for its first tenth of a second and takes more than three to come near it. Ours now has as few echoes from 60 ms on; in the first 50 ms of a hall it still has more.
+- **It hardly moves.** The manual says its halls, rooms and plates are static and that another kind, Random, is not. The recordings do not say otherwise: its halls are as uneven as ours with the lines still or more so, its plates lie between ours still and ours at a tenth of Wander, and ours at half Wander was smoother than any of them. So up to half way the style now moves by a fifth of a millisecond at most. What its Random programs do was not recorded, and the swing above half way is still from reading.
+- **It has all its top.** Its plates are 1 to 6 dB under 1 kHz at 19.5 kHz and have no edge before it. Most of its halls are 16 to 20 dB down by 12 kHz, and that is a setting of theirs and not the box.
+- **Swell is the shape it has.** With Swell about as long as the hold that was read, ours comes up and holds within 30 ms of when each hall of its does.
+- **It is more uneven than ours still,** by about 1 dB in a hall and nearly 2 in a plate: it has fewer pitches of its own. That was left: a few pitches ringing on is what the kit's room was mended of the same day.
+
 ## What it is measured by
 
 In `kit/dsp/src/reverb.rs`, each a test:
@@ -217,7 +239,8 @@ In `kit/dsp/src/reverb.rs`, each a test:
 | Every style | The times asked within 12% as heard, still and wandering, at every pitch it has; frozen, within half a dB after 20 seconds; into each and back at 44.1 to 192 kHz with no step more than half as steep again as the rooms' own; through all four and back, the room it was to the last bit |
 | Plate | The time each pitch takes across the steel within a tenth of the sums, 80 to 500 Hz; begun within 10 ms where the clean room takes over 20; echo density over 0.8 from 15 ms on; as heard, 125 Hz at least 4 ms behind 1 kHz (10 measured) and that at least 1 ms behind 8 kHz (2.5 measured) |
 | Seventies | Over 15 kHz, at least 30 dB less than the clean room at 44.1 to 192 kHz (56 to 89 measured); its grain 66 to 90 dB under a tone at any level (72 to 75 measured); silence out for silence in |
-| Seventies and Eighties | A held 1 kHz bent off its pitch at least 6 dB more than by the clean room at half wander (11 measured), and with none what is bent at least 60 dB under it (72 measured) |
+| Eighties | From about 10 to 19 kHz within 2 dB of the clean room, and over the top of 44.1 kHz at least 6 dB less; its echo density from 60 to 300 ms within 0.12 on average of a real one's in two halls and a plate of the same size and length, where the clean room's is 0.16 to 0.5 over |
+| Seventies and Eighties | A held 1 kHz bent off its pitch at least 6 dB more than by the clean room at half wander, by the Seventies at half (21 measured) and by the Eighties at the top (25), and with none what is bent at least 60 dB under it (72 and 101 measured); the Eighties at half at least 6 dB less than at the top (14) |
 | Walls | Every reflection's time and level against the way it goes worked out by hand; everything inside the plan at every size and distance; no two shapes alike; what follows the first 400 ms within 0.05 dB of the room with none |
 | A recorded room | Rooms made to known times, with noise 60 to 120 dB under them: each pitch over 100 Hz read within 12% and what one ring of a narrow band leaves to chance; ours then within 8% of what was read, on average (1.4 to 8% measured); a room of ours given back has its size within a fifth, its distance within 0.15 and its predelay within 6 ms |
 | A room's width | Narrow lows: the share of the room in its sides within a few hundredths of the sums at every pitch tried, as loud within a dB; no width, the same on both sides; at full width the room it was, to the last bit; moved while it rings, no click |
@@ -242,7 +265,7 @@ It costs about 0.9% of one core at 48 kHz on the daily run's machine with five p
 - **The wander evens a long tail, not the fall of narrow bands.** A flat four second room rung and split into sixty narrow bands: the bands' fall over the same stretch is spread no less with the lines wandering than still (see the table). But in the twenty second tail above, the mean stood 14 dB over the median with the lines still and 2 dB with them wandering: wandering fills in between a long tail's standing pitches, which is what it is for. A slowly turning mix beside it was planned, and is not built: neither the measures nor the owner's ear asked for more.
 - **Nothing is tuned by ear or by training.** The lengths are scattered by rule. The research now trains small networks to be colourless; ours is checked for colour, not optimised for it.
 - **A room set from a recording is near it and not it.** By settings alone the times and the tone are met, and the first reflections are those of the nearest of five plans. Begun with its own echoes it is the recording for a tenth of a second or so and a room of ours after that. How wide the tail is is read by pitch, from how much of it is in its two sides unlike, and ours is given one turn: a width for its lows, a width for the rest, and the pitch between them. Whether a recording is narrow in its lows depends on how its microphones stood. In 167 rooms from one library the lows are nearly mono after the first moments (the two sides alike by 0.87 at 63 Hz, 0.71 at 250 and 0.52 at 500 in the middle one, and by next to nothing over 1 kHz); in 58 from elsewhere they are as wide as ours in the middle one (0.07 at 63 Hz) and nearly mono in one of ten. The style is Clean or Plate, and never one of the two old boxes: they are mostly movement, and one recording of a click has none of that to read. A room whose sound starts at once can begin later than it did (`Likeness::late_ms` says by how much). A room with two slopes, a short one and a long one behind it, is given one. A tail of fifteen seconds takes over ten to match, where a room takes under two. The echoes stay as they were whatever the size is moved to, and nothing in them crosses from one side to the other.
-- **The two old boxes are from reading, not from measuring one.** Neither was at hand. The plate has been measured against two real ones. The walls are flat and take the same at every angle, a floor is no softer than a ceiling, and there are five plans and not any that is drawn.
+- **The Seventies box is from reading, not from measuring one.** None was at hand, nor a recording of one. The Eighties one is held to recordings of one unit at its own settings ("Held to a real box"), and how its moving programs move was not in them. The plate has been held to captures of two.
 - **Heard by one person, once.** The owner listened to the first demos (a hall, a small bright room, a long dark one, a hall with nothing wandering; hits and a sung phrase) on 3 December and had no notes. That was the loop of sixteen lines. A room drawn at ten points, the loop of eight lines that replaced it the same day, the styles and the walls have not been heard.
 
 ## What is next, in order
