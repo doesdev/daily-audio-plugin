@@ -66,8 +66,11 @@ const draw = (ui) => (pen) => {
     const kept = pen.mostAt(after + 8, line + 12)
     wordsAt(pen, now > 0.05 ? `${now.toFixed(1)} dB now` : 'nothing now',
       after + kept + 20, line + 12,
-      { color: ['release', 'auto_release'].includes(touched)
-        ? pen.accent : pen.soft })
+      {
+        color: ['release', 'auto_release'].includes(touched)
+          ? pen.accent
+          : pen.soft
+      })
   }
   const highest = ui.m.highest.value
   if (highest > 0) {
@@ -118,7 +121,8 @@ mount((ui) => {
   const p = ui.p
   const [tabs, body] = groups(ui, [
     { name: 'Ceiling', handles: [p.playing, p.output, p.true_peak] },
-    { name: 'Release', handles: [p.release, p.auto_release, p.link_sides] }
+    { name: 'Release', handles: [p.release, p.auto_release] },
+    { name: 'Gains', handles: [p.gains, p.link_sides, p.link_strikes] }
   ], {
     render: (handle) => handle === p.playing
       ? heldWays(ui, COSTS)

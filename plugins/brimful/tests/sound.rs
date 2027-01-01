@@ -2,10 +2,10 @@
 //! each promise.
 
 use brimful::{
-    AHEAD, BAND_LEVELS, Brimful, CEILING_GAIN, DITHER, FALL, GAIN_IN, HEAR, HEAR_LOW, HEAR_OUT,
-    HEAR_TAKEN, HIGHEST, HOLD, INTEGRATED, LEAN, LOUDNESS_RANGE, LOUDNESS_SPAN, MATCH, MIX,
-    MOMENTARY, OUTPUT, PACE, PUSH, RANGE_SPAN, RESTART, RIDE, ROUND, SHAPE, SHORT_TERM, TARGET,
-    TOGETHER, TRUE_PEAK,
+    AHEAD, BAND_LEVELS, Brimful, CEILING_GAIN, DITHER, FALL, GAIN_IN, GAINS, HEAR, HEAR_LOW,
+    HEAR_OUT, HEAR_TAKEN, HIGHEST, HOLD, INTEGRATED, LEAN, LOUDNESS_RANGE, LOUDNESS_SPAN, MATCH,
+    MIX, MOMENTARY, OUTPUT, PACE, PUSH, RANGE_SPAN, RESTART, RIDE, ROUND, SHAPE, SHORT_TERM,
+    TARGET, TOGETHER, TRUE_PEAK,
 };
 use brimful::{DEPTHS, FILE, FOLLOW, LIGHT, PLAYING, PRISTINE, TONES};
 use kit::level::{PEAK_SPAN, fraction_to_db, lean_told, read};
@@ -986,7 +986,7 @@ fn what_the_ceiling_took_between_two_looks_is_not_lost_to_the_blocks_it_took_not
     let hum = |i: usize| (i as f32 * 0.03).sin();
     // Loud for a moment, then well under the ceiling for longer than
     // the gain takes to come back.
-    let x: Vec<f32> = (0..BLOCK * 120)
+    let x: Vec<f32> = (0..BLOCK * 600)
         .map(|i| hum(i) * if i < BLOCK * 20 { 1.0 } else { 0.1 })
         .collect();
     let mut told = Vec::new();
@@ -1000,4 +1000,41 @@ fn what_the_ceiling_took_between_two_looks_is_not_lost_to_the_blocks_it_took_not
     let kept = told.iter().skip(1).map(|&t| row.kept(t)).max();
     let shown = row.from_kept(kept.expect("some")).expect("told");
     assert!((shown - least).abs() < 1e-9, "{shown} for {least}");
+}
+
+// What the owner's ear went by when he ranked ways to do this on a mix
+// of his (`docs/limiter.md`): how much is left of the front of a
+// strike, and how far the middle of the sound is moved.
+#[test]
+fn as_it_opens_a_strike_keeps_more_of_its_front_and_no_more_is_moved_than_by_one_gain() {
+    let left = made_mix(8.0).iter().map(|v| v * 1.4).collect::<Vec<f32>>();
+    let before: Vec<[f32; 2]> = left.iter().map(|v| [*v, *v]).collect();
+    let said = |settings: &[(usize, f64)]| {
+        let mut runner = with(settings);
+        let late = runner.latency() as usize;
+        let mut long = left.clone();
+        long.resize(left.len() + late, 0.0);
+        let out = render(&mut runner, &long);
+        let after: Vec<[f32; 2]> = out[0][late..]
+            .iter()
+            .zip(&out[1][late..])
+            .map(|(l, r)| [*l, *r])
+            .collect();
+        let said = kit_test::words::said(RATE, &before, &after);
+        (said.edge_db, said.moved_db.iter().sum::<f64>() / 5.0)
+    };
+    let (now, one) = (said(&[]), said(&[(GAINS, 0.0), (AHEAD, 3.0)]));
+    println!("edge and moved: {now:.2?} as it opens, {one:.2?} by one gain");
+    assert!(
+        now.0 > one.0 + 0.5,
+        "the front: {:.2} for {:.2} dB",
+        now.0,
+        one.0
+    );
+    assert!(
+        now.1 < one.1 + 0.01,
+        "moved: {:.2} for {:.2} dB",
+        now.1,
+        one.1
+    );
 }

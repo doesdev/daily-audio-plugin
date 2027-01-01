@@ -25,8 +25,8 @@
   ],
   "points": {
     "picture": {
-      "verdict": "under",
-      "note": "The peaks as they came to the ceiling and as they went on, over 4, 10 or 30 seconds or all since it was opened, what was taken under them at a larger scale, and the highest true peak since play started. The most that was taken is held until it is pressed, and pointing reads any moment while the picture stands still. Pro-L 2 also lets what is drawn be chosen, which this does not; LoudMax has two meters."
+      "verdict": "meets",
+      "note": "The peaks as they came to the ceiling and as they went on, over 4, 10 or 30 seconds or all since it was opened, what was taken under them at a larger scale, and the highest true peak since play started. The most that was taken is held until it is pressed, and pointing reads any moment while the picture stands still. Which of the levels are drawn is chosen in Settings, as in Pro-L 2, the wheel goes closer to a moment, and an editor opens on the two minutes before it. LoudMax has two meters."
     },
     "precision": {
       "verdict": "meets",
@@ -56,7 +56,7 @@
   "tools": {
     "mix": "What was mixed back would go past the ceiling, which is the one thing it promises",
     "match": true,
-    "mid_side": "Both sides take one gain, so the picture between the speakers does not move",
+    "mid_side": "It holds left and right, where a peak is. How far they are turned down together is two settings, Link sides and Link strikes",
     "tube": "It models no valve; Kit Valve is the valve alone",
     "transformer": "It models no transformer; Kit Iron is the transformer alone",
     "quality": "It bends nothing: its gain moves over its lookahead, and with true peak on the very top is taken off first, so what it adds has room and does not fold",

@@ -10,6 +10,9 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-31
 
+- **A ceiling can be held by two gains in place of one:** `kit_dsp::Ceiling::set_two`, a slow one that takes what is over most of the time and a quick one that takes the rest, with a link of its own for the quick one (`set_strikes`). At one loudness it keeps more of the front of a strike, and a bass at 60 Hz and under is held 20 dB cleaner. `kit::ceiling_gains` and `kit::ceiling_strikes` are the settings, and `kit_dsp::Held::set_two` takes both. It costs 0.4% of a core more at 48 kHz, the delay is the same, and it can be changed as it plays. A ceiling that is not told is one gain, as it was.
+- **A ceiling that looks less than a millisecond ahead holds between the samples** on the hardest noise too, where it could pass by 0.005 dB: it is kept 0.01 dB lower.
+- **`kit::ceiling_ahead` opens at 2 ms,** where it was 3: with two gains that keeps the most of a strike and moves the rest the least.
 - **A whole console channel's curves:** `EqCurve::Channel`, the third of `kit::EQ_FURTHER`, has a shelf at each end that a shelf's width turns into a broad peak, a bell, a low cut and the first high cut of an old unit's. A plugin with `kit::eq_furthers` has it with nothing to do.
 - **A band that is Lifting or Opened is drawn as that** where another plugin shows it, and in a plugin's own picture of its equaliser. It was drawn clean.
 - **Two more old units' curves:** one whose top shelf only lifts, with its wide bell, and the first parametric's bell and shelves. `kit::eq_furthers` is a third list a plugin adds for each band, with room in it for later ones, and `EqCurve::chosen` takes it after the other two. `EqCurve::has` says which shapes a unit has. Kit EQ has them.

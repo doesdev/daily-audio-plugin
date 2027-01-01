@@ -6,9 +6,9 @@ use kit::level::{db_to_gain, fraction_to_db, lean_told};
 use kit::{Param, Plugin, Runner};
 use kit_dsp::{BandRide, Ceiling, Loudness, Release, RideShape};
 use kit_limiter::{
-    AHEAD_MS, AUTO, BAND_LEVELS, CATCH, CATCH_OFF, CATCH_TRUE_PEAK, FALL, GAIN_IN, HEAR, HEAR_LOW,
-    HOLD, KitLimiter, LEAN, LOW_TO, MATCH, MIDDLE_TO, MIX, OUTPUT, OVER, OVER_DB, PACE, PLAYED,
-    PUSH, RENDER, RIDE, RISE, ROUND, SIDES, TAKEN, TOGETHER,
+    AHEAD_MS, AUTO, BAND_LEVELS, CATCH, CATCH_OFF, CATCH_TRUE_PEAK, FALL, GAIN_IN, GAINS, HEAR,
+    HEAR_LOW, HOLD, KitLimiter, LEAN, LOW_TO, MATCH, MIDDLE_TO, MIX, OUTPUT, OVER, OVER_DB, PACE,
+    PLAYED, PUSH, RENDER, RIDE, RISE, ROUND, SIDES, STRIKES, TAKEN, TOGETHER,
 };
 use kit_test::signals;
 
@@ -87,18 +87,21 @@ fn tones(n: usize, parts: &[(f64, f64)]) -> Vec<f32> {
 #[test]
 fn it_is_the_kits_bands_and_the_kits_ceiling_in_a_row_to_the_last_bit() {
     let x = mix(RATE, 1.0, 6.0);
-    for (catch, auto, sides) in [
-        (0, false, 100.0),
-        (1, false, 100.0),
-        (2, false, 100.0),
-        (2, true, 100.0),
-        (1, true, 30.0),
+    for (catch, auto, sides, gains, strikes) in [
+        (0, false, 100.0, 1, 50.0),
+        (1, false, 100.0, 0, 50.0),
+        (2, false, 100.0, 1, 50.0),
+        (2, true, 100.0, 0, 0.0),
+        (2, true, 100.0, 1, 0.0),
+        (1, true, 30.0, 1, 100.0),
     ] {
         let out = render(
             &mut with(&[
                 (CATCH, catch as f64),
                 (AUTO, auto as u8 as f64),
                 (SIDES, sides),
+                (GAINS, gains as f64),
+                (STRIKES, strikes),
                 (RIDE, 80.0),
                 (ROUND, 20.0),
                 (RISE, 1.0),
@@ -142,6 +145,8 @@ fn it_is_the_kits_bands_and_the_kits_ceiling_in_a_row_to_the_last_bit() {
             ceiling.set_ceiling(top);
             ceiling.set_release(auto.then_some(Release::FOLLOWS));
             ceiling.set_link(sides as f32 / 100.0);
+            ceiling.set_two(gains == 1);
+            ceiling.set_strikes(strikes as f32 / 100.0);
         }
         for (i, v) in x.iter().enumerate() {
             if i % BLOCK == 0 {
@@ -387,7 +392,7 @@ fn what_the_catch_took_between_two_looks_is_not_lost_to_the_blocks_it_took_nothi
     let hum = |i: usize| (i as f32 * 0.03).sin();
     // Loud for a moment, then well under the ceiling for longer than
     // the gain takes to come back.
-    let x: Vec<f32> = (0..BLOCK * 120)
+    let x: Vec<f32> = (0..BLOCK * 600)
         .map(|i| hum(i) * if i < BLOCK * 20 { 1.0 } else { 0.1 })
         .collect();
     let mut told = Vec::new();

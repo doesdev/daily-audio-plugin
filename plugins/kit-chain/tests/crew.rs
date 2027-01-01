@@ -715,7 +715,10 @@ fn a_chain_as_long_as_there_may_be_plays_every_plugin_in_it() {
     let folder = Folder::new("long", format);
     let ends = |keys: &[u32]| {
         let mut set = Set::new(folder.shop());
-        set.pace = Duration::from_secs_f32(1600.0 / RATE);
+        // Those who come hear the song faster than it goes by. As many
+        // as this, built as a test is, hardly do on a busy machine: some
+        // never got there. So it goes by at a quarter of its speed.
+        set.pace = 4 * Duration::from_secs_f32(1600.0 / RATE);
         let mut layout = row(format, keys);
         layout.last = 99;
         // As a project would have it, with more than there is room for.
