@@ -6308,6 +6308,26 @@ test('a plugin is asked for the sound round an equaliser only while it is open',
   })
 })
 
+test('a plugin can have the sound round one while neither is open', async (assert) => {
+  const asked = async (tab) => (await posted(tab))
+    .filter((m) => m.type === 'around').map((m) => m.set)
+  await onGallery('sides-heard', [], async (tab) => {
+    assert.deepEqual(await asked(tab), ['post'])
+    // One that is open has it, and it goes back where it was after.
+    await click(tab, { sel: '.kit-eq-side', text: 'Before the room' })
+    assert.is((await asked(tab)).at(-1), 'pre')
+    await click(tab, '.kit-eq-done')
+    assert.is((await asked(tab)).at(-1), 'post')
+    // A host that did not hear is asked again.
+    const before = (await asked(tab)).length
+    const { around, ...bare } = lifted('post')
+    await new Promise((resolve) => setTimeout(resolve, 1100))
+    await hearIt(tab, bare)
+    await hearIt(tab, bare)
+    assert.deepEqual((await asked(tab)).slice(before), ['post'])
+  })
+})
+
 test('on a short picture the words over an equaliser keep clear of its scale', async (assert) => {
   const left = (sel) => `getComputedStyle(
     document.querySelector('${sel}:not([hidden]) .kit-eq-words')).left`
