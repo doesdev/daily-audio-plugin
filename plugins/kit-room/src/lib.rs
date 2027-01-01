@@ -466,6 +466,9 @@ pub struct KitRoom {
     // The bands as they stood when the plugin was last started, so
     // that they are there from the first sample and not eased to.
     start: [[EqBand; EQ_EACH]; 2],
+    // The settings of both as they were last read, each as the host holds
+    // it: bands are made out of them again only when one has moved.
+    banded: [[f64; EQ_SETTINGS]; 2],
     // The level made up for what each one's bands do, and whether each was
     // when the plugin was last started.
     made_up: [EqAutoGain; 2],
@@ -542,6 +545,7 @@ impl Plugin for KitRoom {
             before: Eq::new(rate),
             after: Eq::new(rate),
             start: [[EqBand::default(); EQ_EACH]; 2],
+            banded: [[f64::NAN; EQ_SETTINGS]; 2],
             made_up: std::array::from_fn(|_| EqAutoGain::new(rate)),
             makes_up: [false; 2],
             set: None,
@@ -634,6 +638,7 @@ impl Plugin for KitRoom {
         self.way = MakeWay::new(rate);
         self.before = Eq::new(rate);
         self.after = Eq::new(rate);
+        self.banded = [[f64::NAN; EQ_SETTINGS]; 2];
         for (eq, start) in [&mut self.before, &mut self.after]
             .into_iter()
             .zip(&self.start)
@@ -719,16 +724,24 @@ impl Plugin for KitRoom {
             },
         });
 
-        // The equalisers are set once a block too: a band that has not
-        // moved costs a comparison.
+        // The equalisers are set once a block too, where any setting of
+        // theirs has moved.
         let sets = [
             (EqSet::Before, &mut self.before, PRE),
             (EqSet::After, &mut self.after, POST),
         ];
         for (k, (set, eq, first)) in sets.into_iter().enumerate() {
-            for (n, band) in bands(|i| block.value(i), first).iter().enumerate() {
-                eq.set(n, band);
-                self.made_up[k].set(n, band);
+            let mut moved = false;
+            for (i, was) in self.banded[k].iter_mut().enumerate() {
+                let is = block.norm(first + i);
+                moved |= is != *was;
+                *was = is;
+            }
+            if moved {
+                for (n, band) in bands(|i| block.value(i), first).iter().enumerate() {
+                    eq.set(n, band);
+                    self.made_up[k].set(n, band);
+                }
             }
             // A band heard by itself is heard as it is.
             let on = block.on(AUTO_GAIN + k) && block.hearing(set).is_none();

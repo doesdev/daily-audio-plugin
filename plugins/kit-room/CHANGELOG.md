@@ -6,6 +6,7 @@
 - **Oversampling** and **Filters**, in Settings, are for the bend in Thickness. Leave Oversampling at Auto.
 - Thirteen more presets, thirty in all: thick rooms and plates for voices and drums, a room for a bass that stays put, tiled and wooden rooms, and a cloud to play under.
 - Kit Room is now 39 samples late, under a millisecond, and your host is told and lines it up. To play through it live, choose **Least delay** under Filters and it is 5. In a render at Best it is 65.
+- It takes about a tenth less of your processor with ten decay points in small buffers, and sounds the same for it.
 
 ## 0.20.0 (2026-12-31)
 
