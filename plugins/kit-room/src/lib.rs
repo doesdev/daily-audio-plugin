@@ -744,13 +744,7 @@ impl Plugin for KitRoom {
             (EqSet::After, &mut self.after, POST),
         ];
         for (k, (set, eq, first)) in sets.into_iter().enumerate() {
-            let mut moved = false;
-            for (i, was) in self.banded[k].iter_mut().enumerate() {
-                let is = block.norm(first + i);
-                moved |= is != *was;
-                *was = is;
-            }
-            if moved {
+            if block.moved(first, &mut self.banded[k]) {
                 for (n, band) in bands(|i| block.value(i), first).iter().enumerate() {
                     eq.set(n, band);
                     self.made_up[k].set(n, band);
