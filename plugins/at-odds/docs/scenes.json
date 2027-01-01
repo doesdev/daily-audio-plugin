@@ -1,0 +1,351 @@
+[
+  {
+    "name": "editor",
+    "values": {
+      "input": 0.78,
+      "level": 0.84
+    }
+  },
+  {
+    "name": "light",
+    "theme": "light",
+    "values": {
+      "input": 0.78,
+      "level": 0.84
+    }
+  },
+  {
+    "name": "heard",
+    "values": {
+      "input": 0.7954,
+      "level": 0.7415,
+      "moved": 0.5563,
+      "place_1": 0.05,
+      "place_2": 0.95,
+      "place_3": 0.95,
+      "place_4": 0.05,
+      "place_5": 0.8687,
+      "place_6": 0.95,
+      "place_7": 0.05,
+      "place_8": 0.95,
+      "place_9": 0.2524,
+      "place_10": 0.1351,
+      "place_11": 0.1384,
+      "place_12": 0.2522,
+      "pitch_1": 0.387,
+      "pitch_2": 0.399,
+      "pitch_3": 0.411,
+      "pitch_4": 0.4348,
+      "pitch_5": 0.4703,
+      "pitch_6": 0.53,
+      "pitch_7": 0.5417,
+      "pitch_8": 0.5538,
+      "pitch_9": 0.5775,
+      "pitch_10": 0.6133,
+      "pitch_11": 0.6374,
+      "pitch_12": 0.6967,
+      "size_1": 0.5677,
+      "size_2": 0.5691,
+      "size_3": 0.5706,
+      "size_4": 0.5749,
+      "size_5": 0.5674,
+      "size_6": 0.4762,
+      "size_7": 0.483,
+      "size_8": 0.4718,
+      "size_9": 0.524,
+      "size_10": 0.4849,
+      "size_11": 0.4244,
+      "size_12": 0.4171,
+      "with_1": 0.1667,
+      "with_2": 0.25,
+      "with_3": 0.1667,
+      "with_4": 0.25,
+      "with_5": 0.3333,
+      "with_6": 0.5833,
+      "with_7": 0.5,
+      "with_8": 0.5833,
+      "with_9": 0.6667,
+      "apart": 90
+    }
+  },
+  {
+    "name": "heard-light",
+    "theme": "light",
+    "values": {
+      "input": 0.7954,
+      "level": 0.7415,
+      "moved": 0.5563,
+      "place_1": 0.05,
+      "place_2": 0.95,
+      "place_3": 0.95,
+      "place_4": 0.05,
+      "place_5": 0.8687,
+      "place_6": 0.95,
+      "place_7": 0.05,
+      "place_8": 0.95,
+      "place_9": 0.2524,
+      "place_10": 0.1351,
+      "place_11": 0.1384,
+      "place_12": 0.2522,
+      "pitch_1": 0.387,
+      "pitch_2": 0.399,
+      "pitch_3": 0.411,
+      "pitch_4": 0.4348,
+      "pitch_5": 0.4703,
+      "pitch_6": 0.53,
+      "pitch_7": 0.5417,
+      "pitch_8": 0.5538,
+      "pitch_9": 0.5775,
+      "pitch_10": 0.6133,
+      "pitch_11": 0.6374,
+      "pitch_12": 0.6967,
+      "size_1": 0.5677,
+      "size_2": 0.5691,
+      "size_3": 0.5706,
+      "size_4": 0.5749,
+      "size_5": 0.5674,
+      "size_6": 0.4762,
+      "size_7": 0.483,
+      "size_8": 0.4718,
+      "size_9": 0.524,
+      "size_10": 0.4849,
+      "size_11": 0.4244,
+      "size_12": 0.4171,
+      "with_1": 0.1667,
+      "with_2": 0.25,
+      "with_3": 0.1667,
+      "with_4": 0.25,
+      "with_5": 0.3333,
+      "with_6": 0.5833,
+      "with_7": 0.5,
+      "with_8": 0.5833,
+      "with_9": 0.6667,
+      "apart": 90
+    }
+  },
+  {
+    "name": "second",
+    "values": {
+      "input": 0.7333,
+      "level": 0.7243,
+      "moved": 0.4437,
+      "place_1": 0.5,
+      "place_2": 0.05,
+      "place_3": 0.95,
+      "place_4": 0.5,
+      "place_5": 0.0678,
+      "place_6": 0.9322,
+      "place_7": 0.5,
+      "place_8": 0.3391,
+      "place_9": 0.6461,
+      "place_10": 0.3695,
+      "place_11": 0.6305,
+      "place_12": 0.3932,
+      "pitch_1": 0.292,
+      "pitch_2": 0.4348,
+      "pitch_3": 0.4464,
+      "pitch_4": 0.5183,
+      "pitch_5": 0.5775,
+      "pitch_6": 0.5895,
+      "pitch_7": 0.6235,
+      "pitch_8": 0.673,
+      "pitch_9": 0.7323,
+      "pitch_10": 0.7664,
+      "pitch_11": 0.7783,
+      "pitch_12": 0.8039,
+      "size_1": 0.568,
+      "size_2": 0.6153,
+      "size_3": 0.5853,
+      "size_4": 0.4266,
+      "size_5": 0.5046,
+      "size_6": 0.4703,
+      "size_7": 0.3486,
+      "size_8": 0.4113,
+      "size_9": 0.3874,
+      "size_10": 0.342,
+      "size_11": 0.3333,
+      "size_12": 0.3441,
+      "with_2": 0.25,
+      "with_3": 0.1667,
+      "with_5": 0.5,
+      "with_6": 0.4167,
+      "with_10": 0.9167,
+      "with_11": 0.8333,
+      "apart": 90
+    }
+  },
+  {
+    "name": "held",
+    "values": {
+      "input": 0.78,
+      "level": 0.84
+    },
+    "steps": [
+      [
+        "press",
+        "[data-key=\"apart\"] .kit-scrub",
+        -30
+      ]
+    ]
+  },
+  {
+    "name": "held-light",
+    "theme": "light",
+    "values": {
+      "input": 0.78,
+      "level": 0.84
+    },
+    "steps": [
+      [
+        "click",
+        {
+          "sel": ".kit-tab",
+          "text": "Rub"
+        }
+      ],
+      [
+        "press",
+        "[data-key=\"pair_from\"] .kit-scrub",
+        -40
+      ]
+    ]
+  },
+  {
+    "name": "rub",
+    "values": {
+      "input": 0.78,
+      "level": 0.84
+    },
+    "steps": [
+      [
+        "click",
+        {
+          "sel": ".kit-tab",
+          "text": "Rub"
+        }
+      ],
+      [
+        "away"
+      ]
+    ],
+    "crop": [
+      ".kit-sheet"
+    ]
+  },
+  {
+    "name": "output",
+    "theme": "light",
+    "values": {
+      "input": 0.78,
+      "level": 0.84
+    },
+    "steps": [
+      [
+        "click",
+        {
+          "sel": ".kit-tab",
+          "text": "Output"
+        }
+      ],
+      [
+        "away"
+      ]
+    ],
+    "crop": [
+      ".kit-sheet"
+    ]
+  },
+  {
+    "name": "dense",
+    "theme": "light",
+    "values": {
+      "input": 0.7333,
+      "level": 0.7243,
+      "moved": 0.4437,
+      "place_1": 0.5,
+      "place_2": 0.05,
+      "place_3": 0.95,
+      "place_4": 0.5,
+      "place_5": 0.0678,
+      "place_6": 0.9322,
+      "place_7": 0.5,
+      "place_8": 0.3391,
+      "place_9": 0.6461,
+      "place_10": 0.3695,
+      "place_11": 0.6305,
+      "place_12": 0.3932,
+      "pitch_1": 0.292,
+      "pitch_2": 0.4348,
+      "pitch_3": 0.4464,
+      "pitch_4": 0.5183,
+      "pitch_5": 0.5775,
+      "pitch_6": 0.5895,
+      "pitch_7": 0.6235,
+      "pitch_8": 0.673,
+      "pitch_9": 0.7323,
+      "pitch_10": 0.7664,
+      "pitch_11": 0.7783,
+      "pitch_12": 0.8039,
+      "size_1": 0.568,
+      "size_2": 0.6153,
+      "size_3": 0.5853,
+      "size_4": 0.4266,
+      "size_5": 0.5046,
+      "size_6": 0.4703,
+      "size_7": 0.3486,
+      "size_8": 0.4113,
+      "size_9": 0.3874,
+      "size_10": 0.342,
+      "size_11": 0.3333,
+      "size_12": 0.3441,
+      "with_2": 0.25,
+      "with_3": 0.1667,
+      "with_5": 0.5,
+      "with_6": 0.4167,
+      "with_10": 0.9167,
+      "with_11": 0.8333,
+      "apart": 90
+    },
+    "steps": [
+      [
+        "click",
+        ".kit-density"
+      ],
+      [
+        "click",
+        ".kit-density"
+      ],
+      [
+        "away"
+      ]
+    ]
+  },
+  {
+    "name": "mix-bands",
+    "values": {
+      "input": 0.78,
+      "level": 0.84
+    },
+    "steps": [
+      [
+        "click",
+        ".kit-bands-open"
+      ],
+      [
+        "bands",
+        [
+          300,
+          4000
+        ],
+        [
+          40,
+          100,
+          60
+        ]
+      ],
+      [
+        "away"
+      ]
+    ]
+  }
+]
