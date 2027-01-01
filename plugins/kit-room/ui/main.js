@@ -1015,6 +1015,16 @@ const PRESETS = [
     values: { size: 90, thickness: -100, ...times(0.7, 0.9, 1.1, 1.1, 0.7) }
   },
   {
+    name: 'A hall that opens out',
+    tags: ['Large'],
+    values: { size: 150, swell: 220, ...times(2.2, 2.1, 1.9, 1.5, 0.8) }
+  },
+  {
+    name: 'Stays, then stops',
+    tags: ['Drums', 'Effect'],
+    values: { size: 80, swell: 300, ...times(0.3, 0.3, 0.3, 0.3, 0.25) }
+  },
+  {
     name: 'Seventies, thick and short',
     tags: ['Drums', 'Dark'],
     values: {
@@ -1214,7 +1224,10 @@ mount((ui) => {
       name: 'Sides',
       handles: [ui.p.breadth, ui.p.breadth_lows, ui.p.breadth_under]
     },
-    { name: 'Ducking', handles: [ui.p.duck, ui.p.duck_back, ui.p.gate] }
+    {
+      name: 'Dynamics',
+      handles: [ui.p.swell, ui.p.duck, ui.p.duck_back, ui.p.gate]
+    }
   ], {
     render: (handle) => {
       if (pitches.has(handle)) return atPitch(ui, handle, pitches.get(handle))

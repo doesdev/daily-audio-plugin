@@ -468,7 +468,8 @@ test('a recorded room is every setting that makes this one ring like it',
     assert.deepEqual([set.post2_on, set.post2_hz], [0, 35])
     assert.deepEqual([set.hz_1, set.decay_63, set.wide_1], [80, 2.41, 0.2])
     assert.deepEqual([set.hz_5, set.decay_16k], [12000, 0.35])
-    assert.deepEqual([set.size, set.distance, set.predelay], [80, 70, 12])
+    assert.deepEqual([set.size, set.distance, set.predelay, set.swell],
+      [80, 70, 12, 0])
     assert.deepEqual([set.style, set.shape, set.walls], [0, 2, 3])
     assert.is(set.echoes, 0)
     // A plate is set as one, and one kept from before that was read is not.
@@ -492,7 +493,8 @@ test('one that begins with its own echoes has our room follow them',
     const set = echoedFor(NOW, 1)
     assert.is(set.echoes, 2)
     assert.deepEqual([set.hz_1, set.decay_63, set.wide_1], [100, 2.5, 0.2])
-    assert.deepEqual([set.size, set.distance, set.predelay], [90, 100, 0])
+    assert.deepEqual([set.size, set.distance, set.predelay, set.swell],
+      [90, 100, 0, 0])
     assert.deepEqual([set.style, set.shape, set.walls], [0, 0, 0])
     assert.is(set.breadth_lows, 45)
     // Its tone comes with the echoes.

@@ -4,7 +4,7 @@
 use kit::{Param, Plugin, Runner};
 use kit_dsp::{Decay, NEAREST, Plan, Point, Reverb, Room, Shape, Stands, Style, Svf};
 use kit_room::{BACK, DISTANCE, DUCK, GATE, PITCH, PLAYED, PREDELAY, RENDER, WIDE};
-use kit_room::{BREADTH, CLOSE, POINTS, THICKNESS, point_at};
+use kit_room::{BREADTH, CLOSE, POINTS, SWELL, THICKNESS, point_at};
 use kit_room::{DECAY, FREEZE, KitRoom, MIX, OUTPUT, SHAPE, SIZE, STYLE, WALLS, WANDER};
 use kit_test::signals;
 use kit_webui::pitches::{Pitches, STEPS};
@@ -931,13 +931,13 @@ fn points_stand_as_close_as_a_quarter_tone_unless_they_are_kept_apart() {
 #[test]
 fn a_song_from_before_points_could_be_close_keeps_them_apart_and_a_new_room_does_not() {
     // It came after all there was then, and only the two auto gains, the
-    // thickness and its two of quality have come since, so nothing before it
-    // moved.
+    // thickness and its two of quality, and the swell have come since, so
+    // nothing before it moved.
     let close = &KitRoom::PARAMS[CLOSE];
     assert_eq!((close.id, close.default), (86, 1.0));
     assert_eq!(
-        (AUTO_GAIN, THICKNESS + 3),
-        (CLOSE + 1, KitRoom::PARAMS.len())
+        (AUTO_GAIN, THICKNESS + 3, SWELL + 1),
+        (CLOSE + 1, SWELL, KitRoom::PARAMS.len())
     );
     assert_eq!(KitRoom::PARAMS[THICKNESS].id, 89);
     // A song as 0.15 saved it, which has no such setting.
@@ -1071,6 +1071,53 @@ fn thickness_leaves_the_sound_itself_alone_and_opens_at_nought() {
         let worst = left.iter().zip(&input).map(|(a, b)| (a - b).abs());
         assert!(worst.fold(0.0f32, f32::max) < 1e-6);
     }
+}
+
+// ---- how slowly it comes up
+
+#[test]
+fn it_opens_with_no_swell_and_the_sound_itself_is_never_touched() {
+    let p = &KitRoom::PARAMS[SWELL];
+    assert_eq!((p.key, p.id, p.default), ("swell", 92, 0.0));
+    let input = signals::sung(RATE);
+    let (left, _) = rung(&mut with(&[(MIX, 0.0), (SWELL, 500.0)]), &input, 0.0);
+    let worst = left.iter().zip(&input).map(|(a, b)| (a - b).abs());
+    assert!(worst.fold(0.0f32, f32::max) < 1e-6);
+}
+
+#[test]
+fn a_room_that_swells_is_at_its_loudest_later_and_as_loud_in_all_at_any_rate() {
+    for rate in [RATE, 96_000.0] {
+        // When it is loudest, over a twentieth of a second, and how loud
+        // all of it is.
+        let at = |swell: f64| {
+            let mut click = vec![0.0; rate as usize * 2];
+            click[0] = 1.0;
+            let settings = [(MIX, 100.0), (SWELL, swell)];
+            let mut runner = Runner::<KitRoom>::new(rate, 256);
+            for (index, plain) in settings {
+                runner.params[index] = KitRoom::PARAMS[index].normalized(plain);
+            }
+            runner.settle();
+            let left = &runner.render(&[click.clone(), click.clone()], click.len(), 256)[0];
+            let loud: Vec<f32> = left.chunks(rate as usize / 20).map(rms).collect();
+            let most = loud.iter().copied().fold(0.0, f32::max);
+            let when = loud.iter().rposition(|x| *x > 0.8 * most).unwrap() * 50;
+            (when, db(rms(left)))
+        };
+        let [none, some, most] = [0.0, 200.0, 500.0].map(at);
+        println!("{rate}: {none:?} {some:?} {most:?}");
+        assert!(some.0 >= none.0 + 100 && most.0 >= none.0 + 300);
+        assert!((some.1 - none.1).abs() < 0.6 && (most.1 - none.1).abs() < 0.6);
+    }
+}
+
+#[test]
+fn the_host_is_told_the_swell_is_part_of_how_long_it_rings() {
+    let mut runner = with(&[(DECAY + 1, 7.5), (SWELL, 500.0)]);
+    runner.settle();
+    let told = runner.tail() as f32 / RATE;
+    assert!((told - 8.0).abs() < 0.01, "told {told}");
 }
 
 // ---- the picture

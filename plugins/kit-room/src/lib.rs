@@ -19,7 +19,8 @@ use kit::{
 };
 use kit_dsp::{
     BandMix, Bands, Decay, Delay, ECHOES_LONGEST_S, Eq, EqAutoGain, EqBand, Filters, LOWS_UNDER,
-    MakeWay, Match, NEAREST, Point, Reverb, Room, Shape, Smooth, Stands, Style, Thicken, Way,
+    MakeWay, Match, NEAREST, Point, Reverb, Room, SWELL_SECS, Shape, Smooth, Stands, Style,
+    Thicken, Way,
 };
 use side::Rooms;
 
@@ -79,6 +80,8 @@ pub const AUTO_GAIN: usize = CLOSE + 1;
 pub const THICKNESS: usize = AUTO_GAIN + 2;
 pub const OVERSAMPLING: usize = THICKNESS + 1;
 pub const FILTERS: usize = THICKNESS + 2;
+// How long the room takes to come up and hold, in ms.
+pub const SWELL: usize = THICKNESS + 3;
 
 /// Where the settings of one point are.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -182,6 +185,7 @@ fn room_of(at: impl Fn(usize) -> f32) -> Room {
         // Under nought the thickness is taken out of the room itself, and
         // over it is put into what goes in (`Thicken`).
         sparse: (at(THICKNESS) / -100.0).max(0.0),
+        swell: at(SWELL) * 0.001,
     }
 }
 
@@ -309,7 +313,7 @@ const EQ_SETTINGS: usize = EQ_EACH * EQ_BAND_SETTINGS;
 // from 300, twenty a band.
 // And last, what a render gets, what playing gets and the predelay, each
 // after every setting that shipped before it, so none of theirs moves.
-static ALL: [Param; 24 + 2 * EQ_SETTINGS + 65] = joined(
+static ALL: [Param; 24 + 2 * EQ_SETTINGS + 66] = joined(
     joined::<24, { 2 * EQ_SETTINGS }, { 24 + 2 * EQ_SETTINGS }>(
         OWN,
         joined::<EQ_SETTINGS, EQ_SETTINGS, { 2 * EQ_SETTINGS }>(
@@ -328,16 +332,16 @@ static ALL: [Param; 24 + 2 * EQ_SETTINGS + 65] = joined(
         range(30, "distance", "Distance", "Room", (0.0, 100.0, 100.0), "%")
             .decimals(0)
             .about("How far off the sound is. Near, its first echoes are clear and the room after them low; at 100% there is the room alone"),
-        range(31, "duck", "Duck", "Ducking", (0.0, 24.0, 0.0), "dB")
+        range(31, "duck", "Duck", "Dynamics", (0.0, 24.0, 0.0), "dB")
             .step(0.5)
             .decimals(1)
             .about("How far the room is turned down while the sound is there, so a voice stands clear and the room comes up in the gaps. A quiet take is ducked as a loud one is"),
-        range(32, "duck_back", "Back in", "Ducking", (20.0, 2000.0, 250.0), "ms")
+        range(32, "duck_back", "Back in", "Dynamics", (20.0, 2000.0, 250.0), "ms")
             .skew(3.0)
             .step(5.0)
             .decimals(0)
             .about("How long a ducked room takes to come back up"),
-        range(33, "gate", "Gate", "Ducking", (0.0, 2000.0, 0.0), "ms")
+        range(33, "gate", "Gate", "Dynamics", (0.0, 2000.0, 0.0), "ms")
             .skew(2.0)
             .step(5.0)
             .decimals(0)
@@ -422,6 +426,11 @@ static ALL: [Param; 24 + 2 * EQ_SETTINGS + 65] = joined(
             .about("Up, the room is fuller: quiet ends feed it more, and what goes in is bent a little. Down, it is airier: fewer echoes, heard apart at first"),
         kit::oversampling(90),
         kit::filters(91),
+        range(92, "swell", "Swell", "Dynamics", (0.0, 1000.0 * SWELL_SECS as f64, 0.0), "ms")
+            .skew(2.0)
+            .step(1.0)
+            .decimals(0)
+            .about("How long the room takes to come up and hold before it dies away. With a short decay it is a room that stays and then stops"),
     ],
 );
 
@@ -607,7 +616,7 @@ impl Plugin for KitRoom {
             .iter()
             .map(|p| p.secs)
             .fold(0.0, f32::max);
-        self.tail_secs = longest + echoes + at(PREDELAY) * 0.001;
+        self.tail_secs = longest + echoes + room.swell + at(PREDELAY) * 0.001;
         self.began = Some(room);
         self.thickness = at(THICKNESS) / 100.0;
         self.soon = at(FILTERS) > 0.5;
@@ -637,7 +646,8 @@ impl Plugin for KitRoom {
             true => Reverb::whole(rate),
             false => Reverb::new(rate),
         }
-        .with_echoes();
+        .with_echoes()
+        .with_swell();
         self.way = MakeWay::new(rate);
         self.before = Eq::new(rate);
         self.after = Eq::new(rate);

@@ -45,6 +45,7 @@ export const settingsFor = (now, bands, rows) => {
     ['size', now.size],
     ['distance', now.distance],
     ['predelay', now.predelay],
+    ['swell', 0],
     // One kept from before plates were known for what they are has none.
     ['style', now.style || 0],
     ['shape', now.shape],
@@ -62,6 +63,7 @@ export const echoedFor = ({ echoed, breadth }, at) => ({
   size: echoed.size,
   distance: 100,
   predelay: 0,
+  swell: 0,
   style: 0,
   shape: 0,
   walls: 0
