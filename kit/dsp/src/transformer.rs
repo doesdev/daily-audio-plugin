@@ -110,6 +110,24 @@ fn slope(x: f64, push: f64, iron: f64) -> f64 {
     nickel + (1.0 - t * t - nickel) * iron
 }
 
+// `curve` and `slope` at one place, to the bit, for what one costs:
+// both are made of the same root and the same `tanh`.
+#[inline]
+fn curve_and_slope(x: f64, push: f64, iron: f64) -> (f64, f64) {
+    if push < 1e-4 {
+        return (x, 1.0);
+    }
+    let u = x * push;
+    let u4 = u * u * u * u;
+    let root = (1.0 + u4).sqrt().sqrt();
+    let t = u.tanh();
+    let (nickel, open) = (u / root, 1.0 / (root * (1.0 + u4)));
+    (
+        (nickel + (t - nickel) * iron) / push,
+        open + (1.0 - t * t - open) * iron,
+    )
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Transformer {
     shape: IronShape,
@@ -137,6 +155,10 @@ pub struct Transformer {
     // felt it, steel's lag and all, and the grip's standing lean.
     felt: f64,
     lean: f64,
+    // What the lean alone gives, and the lean, push and steel it was
+    // worked out for: they seldom move.
+    alone: f64,
+    alone_for: [f64; 3],
     // The bend at the last sample, to turn the bend back into sound,
     // and the flux at the last sample, to work it out again when the
     // core has been leaned on since.
@@ -180,6 +202,8 @@ impl Transformer {
             breaks: Breaks::new(rate, Breaking::Jumps),
             felt: 0.0,
             lean: 0.0,
+            alone: 0.0,
+            alone_for: [0.0; 3],
             bent: 0.0,
             flux_was: 0.0,
             held: 0.0,
@@ -306,25 +330,28 @@ impl Transformer {
         // Where the core was leaned on since the last sample, the last
         // sample's bend is worked out again round the new lean, so the
         // lean moving is not turned into sound: only the flux moving.
+        if self.alone_for != [lean, push, iron] {
+            self.alone = curve(lean, push, iron);
+            self.alone_for = [lean, push, iron];
+        }
         if rebase && lean != self.lean {
-            self.bent =
-                curve(self.felt + lean, push, iron) - curve(lean, push, iron) - self.flux_was;
+            self.bent = curve(self.felt + lean, push, iron) - self.alone - self.flux_was;
         }
         (self.felt, self.lean, self.flux_was) = (felt, lean, flux);
-        let bent = curve(felt + lean, push, iron) - curve(lean, push, iron) - flux;
+        let (stands, open) = curve_and_slope(felt + lean, push, iron);
+        let bent = stands - self.alone - flux;
         // Only the bend is turned back into sound and added, so what
         // the core leaves alone comes out exactly as it went in. The
         // more the source resists, the more of the bend is heard, but
         // only while the core still gives: a full core passes nothing
         // more, whatever feeds it, so it is never louder than its sound.
-        let give = 1.0 + 2.0 * source as f64 * slope(felt + lean, push, iron);
+        let give = 1.0 + 2.0 * source as f64 * open;
         if iron > 0.0 {
             self.breaks.ease();
             if let Some((jump, turn)) = self.lag.broke() {
                 // How much of what the lag does is in the sound. The
                 // difference between samples takes most of a corner, so
                 // a quarter of each is counted.
-                let open = slope(felt + lean, push, iron);
                 let heard = iron * FELT as f64 * give * open / self.scale;
                 let steep = 0.25 * heard * self.rate as f64;
                 self.breaks.add(jump * heard * heard, turn * steep * steep);
@@ -405,6 +432,19 @@ mod tests {
         IronShape {
             drive: 1.0,
             ..IronShape::default()
+        }
+    }
+
+    #[test]
+    fn a_curve_worked_out_with_its_slope_is_the_same_two_to_the_bit() {
+        for push in [0.0, 0.5, 3.0, 12.0] {
+            for iron in [0.0, 0.15, 1.0] {
+                for n in -40..=40 {
+                    let x = n as f64 * 0.05;
+                    let two = (curve(x, push, iron), slope(x, push, iron));
+                    assert_eq!(curve_and_slope(x, push, iron), two, "{x} {push} {iron}");
+                }
+            }
         }
     }
 

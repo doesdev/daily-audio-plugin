@@ -113,6 +113,9 @@ pub fn arms_at(node: &Node, arms: &[Arm], hz: f64) -> [f64; 2] {
 }
 
 // One arm as it runs.
+// How much harder a core is to magnetise when it is full.
+const HARDER: f64 = 1.0 / COIL_FLOOR as f64 - 1.0;
+
 #[derive(Debug, Clone, Copy)]
 struct Run {
     arm: Option<Arm>,
@@ -124,6 +127,13 @@ struct Run {
     from: f64,
     push: f64,
     iron: f64,
+    // The same as the loop wants them, worked out when it is set and
+    // not every sample: a division costs what ten sums do.
+    stands: f64,
+    lets: f64,
+    stiff: f64,
+    back: f64,
+    play: f64,
     // What it remembers: the flux in the coil and the charge on the
     // capacitor, both counted in volts, as the filter's sums.
     flux: f64,
@@ -135,15 +145,30 @@ struct Run {
     breaks: Breaks,
 }
 
-// What an arm says to the point: the current it would push into it if
-// it stood at nought, and how much less for each volt it stands at.
-// And the same of its flux.
-#[derive(Debug, Clone, Copy, Default)]
+// What an arm says to the point, with the division that both the point
+// and its own flux want left undone: the current it lets through is
+// `hard` times its flux less `back`, and its flux is `asks` less `g`
+// times where the point stands, all over `under`.
+#[derive(Debug, Clone, Copy)]
 struct Says {
-    pushes: f64,
-    gives: f64,
-    flux: f64,
-    flux_gives: f64,
+    hard: f64,
+    back: f64,
+    asks: f64,
+    under: f64,
+}
+
+// One that is off lets nothing through.
+const SILENT: Says = Says {
+    hard: 0.0,
+    back: 0.0,
+    asks: 0.0,
+    under: 1.0,
+};
+
+// What takes the steel's stiffness back out of how hard a core is to
+// magnetise at rest.
+fn eased(coil: &CoilShape) -> f64 {
+    1.0 / (1.0 + STIFF * coil.iron.clamp(0.0, 1.0) as f64)
 }
 
 impl Run {
@@ -156,6 +181,11 @@ impl Run {
             from: 0.0,
             push: 0.0,
             iron: 0.0,
+            stands: 0.0,
+            lets: 1.0,
+            stiff: 0.0,
+            back: 0.0,
+            play: 0.0,
             flux: 0.0,
             charge: 0.0,
             full: 0.0,
@@ -187,6 +217,11 @@ impl Run {
         self.from = arm.from;
         self.push = coil_push(coil, hz);
         self.iron = coil.iron.clamp(0.0, 1.0) as f64;
+        self.stands = self.k + self.g;
+        self.lets = 1.0 / self.rings;
+        self.stiff = STIFF * self.iron;
+        self.back = self.stiff * eased(coil);
+        self.play = LAG * self.iron / self.push.max(1e-9);
         if self.iron <= 0.0 {
             self.breaks.reset();
         }
@@ -197,17 +232,25 @@ impl Run {
     // stiffness inside its play, as `Inductor` has it.
     #[inline]
     fn says(&self, x: f64, full: f64, back: f64, eased: f64) -> Says {
-        let (g, floor) = (self.g, COIL_FLOOR as f64);
-        let hard = (1.0 + (1.0 / floor - 1.0) * full + STIFF * self.iron) * eased;
-        let damps = self.k + STEEL_LOSS * self.iron * full + g;
-        let over = 1.0 / (1.0 + g * hard * damps);
-        let flux = (g * (x * self.from - self.charge + damps * back) + self.flux) * over;
-        let flux_gives = g * over;
+        let hard = (1.0 + HARDER * full + self.stiff) * eased;
+        let damps = self.stands + STEEL_LOSS * self.iron * full;
         Says {
-            pushes: (hard * flux - back) / self.rings,
-            gives: hard * flux_gives / self.rings,
-            flux,
-            flux_gives,
+            hard,
+            back,
+            asks: self.g * (x * self.from - self.charge + damps * back) + self.flux,
+            under: 1.0 + self.g * hard * damps,
+        }
+    }
+
+    // The same with nothing of steel in it.
+    #[inline]
+    fn says_plain(&self, x: f64, full: f64) -> Says {
+        let hard = 1.0 + HARDER * full;
+        Says {
+            hard,
+            back: 0.0,
+            asks: self.g * (x * self.from - self.charge) + self.flux,
+            under: 1.0 + self.g * hard * self.stands,
         }
     }
 }
@@ -216,9 +259,12 @@ impl Run {
 #[derive(Debug, Clone, Copy)]
 pub struct Arms<const N: usize> {
     rate: f64,
-    node: Node,
     holds: f64,
-    flat: f64,
+    // What comes in and what goes out are multiplied by, the one over
+    // what feeds the point and the other over what it lets through.
+    feeds: f64,
+    lifts: f64,
+    eased: f64,
     runs: [Run; N],
     coil: CoilShape,
 }
@@ -227,9 +273,10 @@ impl<const N: usize> Arms<N> {
     pub fn new(rate: f32, node: Node) -> Self {
         Self {
             rate: (rate as f64).max(1.0),
-            node,
             holds: node.holds(),
-            flat: node.flat(),
+            feeds: 1.0 / node.fed,
+            lifts: 1.0 / node.flat(),
+            eased: eased(&CoilShape::default()),
             runs: [Run::new(rate); N],
             coil: CoilShape::default(),
         }
@@ -255,6 +302,7 @@ impl<const N: usize> Arms<N> {
             return;
         }
         self.coil = *coil;
+        self.eased = eased(coil);
         for run in &mut self.runs {
             run.set(run.arm, coil, self.rate);
         }
@@ -277,44 +325,57 @@ impl<const N: usize> Arms<N> {
         let turns = 1 + filling as usize + steel as usize;
         let mut full: [f64; N] = std::array::from_fn(|n| self.runs[n].full);
         let mut lag: [f64; N] = std::array::from_fn(|n| self.runs[n].lag);
-        let mut says = [Says::default(); N];
+        let mut says = [SILENT; N];
         let mut point = 0.0;
         let mut flux = [0.0; N];
-        let eased = match steel {
-            true => 1.0 / (1.0 + STIFF * self.coil.iron.clamp(0.0, 1.0) as f64),
-            false => 1.0,
-        };
+        let eased = self.eased;
+        let feeds = x * self.feeds;
         for turn in 0..turns {
-            let (mut pushed, mut held) = (x / self.node.fed, self.holds);
             for (n, run) in self.runs.iter().enumerate() {
                 if run.arm.is_none() {
                     continue;
                 }
-                let back = STIFF * run.iron * lag[n] * eased;
                 says[n] = match steel {
-                    true => run.says(x, full[n], back, eased),
+                    true => run.says(x, full[n], run.back * lag[n], eased),
                     // With no drive the play has no end, and what is
                     // left of steel is nothing.
                     false => run.says_plain(x, full[n]),
                 };
-                pushed += says[n].pushes;
-                held += says[n].gives;
+            }
+            // Every arm's share is over an `under` of its own. Brought
+            // over all of them at once, where the point stands is one
+            // division, which waits for no other: a processor does the
+            // arms' own beside it.
+            let mut unders = 1.0;
+            let mut feeds = feeds;
+            for (run, says) in self.runs.iter().zip(&says) {
+                unders *= says.under;
+                feeds -= says.back * run.lets;
+            }
+            let (mut pushed, mut held) = (feeds * unders, self.holds * unders);
+            for (n, run) in self.runs.iter().enumerate() {
+                let mut lets = says[n].hard * run.lets;
+                for (_, says) in says.iter().enumerate().filter(|(m, _)| *m != n) {
+                    lets *= says.under;
+                }
+                pushed += lets * says[n].asks;
+                held += lets * run.g;
             }
             point = pushed / held;
+            let overs = says.map(|says| 1.0 / says.under);
             for (n, run) in self.runs.iter_mut().enumerate() {
                 if run.arm.is_none() {
                     continue;
                 }
-                flux[n] = says[n].flux - says[n].flux_gives * point;
+                flux[n] = (says[n].asks - run.g * point) * overs[n];
                 if !filling || turn == 2 {
                     continue;
                 }
                 full[n] = filled((flux[n] * run.push).abs(), run.iron);
                 if steel {
-                    let play = LAG * run.iron / run.push.max(1e-9);
                     lag[n] = match turn {
-                        0 => run.steel.about(flux[n], play),
-                        _ => run.steel.bounded(run.at, flux[n], play),
+                        0 => run.steel.about(flux[n], run.play),
+                        _ => run.steel.bounded(run.at, flux[n], run.play),
                     };
                 }
             }
@@ -323,7 +384,7 @@ impl<const N: usize> Arms<N> {
             if run.arm.is_none() {
                 continue;
             }
-            let current = (says[n].pushes - says[n].gives * point) * run.rings;
+            let current = says[n].hard * flux[n] - says[n].back;
             let across = run.g * current + run.charge;
             run.flux = 2.0 * flux[n] - run.flux;
             run.charge = 2.0 * across - run.charge;
@@ -335,14 +396,13 @@ impl<const N: usize> Arms<N> {
             if let Some((corner, bend)) = run.steel.broke() {
                 // A corner in the current is one in where the point
                 // stands. Counted twice over, as `Inductor` counts it.
-                let stiff = STIFF * run.iron;
-                let lift = 1.0 / (run.rings * self.holds * self.flat);
-                let heard = 2.0 * lift * stiff * eased * self.rate;
+                let lift = run.lets * self.lifts / self.holds;
+                let heard = 2.0 * lift * run.back * self.rate;
                 let steep = heard * self.rate;
                 run.breaks.add(corner * heard * heard, bend * steep * steep);
             }
         }
-        let out = point / self.flat;
+        let out = point * self.lifts;
         match out.is_finite() {
             true => out,
             false => {
@@ -366,23 +426,6 @@ impl<const N: usize> Arms<N> {
             .filter(|run| run.arm.is_some())
             .map(|run| run.breaks.reach((run.at * run.push).abs() as f32))
             .fold(Reach::default(), Reach::with)
-    }
-}
-
-impl Run {
-    // The same with nothing of steel in it.
-    #[inline]
-    fn says_plain(&self, x: f64, full: f64) -> Says {
-        let hard = 1.0 + (1.0 / COIL_FLOOR as f64 - 1.0) * full;
-        let over = 1.0 / (1.0 + self.g * hard * (self.k + self.g));
-        let flux = (self.g * (x * self.from - self.charge) + self.flux) * over;
-        let flux_gives = self.g * over;
-        Says {
-            pushes: hard * flux / self.rings,
-            gives: hard * flux_gives / self.rings,
-            flux,
-            flux_gives,
-        }
     }
 }
 
