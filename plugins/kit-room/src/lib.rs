@@ -358,7 +358,7 @@ static ALL: [Param; 24 + 2 * EQ_SETTINGS + 66] = joined(
         width(42, "wide_4", "High mid width"),
         width(43, "wide_5", "Top width"),
         list(44, "style", "Style", "Room", &["Clean", "Plate", "Seventies", "Eighties"], 0)
-            .about("What it is made of. Plate is a sheet of steel, dense at once. Seventies is an early digital box, dark and grainy. Eighties is a later one, wide and slowly turning. Each rings for the times you set"),
+            .about("What it is made of. Plate is a sheet of steel, dense at once. Seventies is an early digital box, dark and grainy. Eighties is a later one, clear, with its first echoes apart. Each rings for the times you set"),
         list(45, "shape", "Shape", "Place", &["None", "Box", "Long", "Fan", "Round", "Passage"], 0)
             .about("The plan of the room its first reflections come from: how soon each wall answers, and from which side. None has no walls"),
         range(46, "walls", "Walls", "Place", (-24.0, 12.0, 0.0), "dB")
