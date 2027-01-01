@@ -751,9 +751,21 @@ struct Grown {
 // and then there is nothing left to ask the host for.
 static GROWING: std::sync::Mutex<Vec<std::thread::ThreadId>> = std::sync::Mutex::new(Vec::new());
 
+// And those whose plugin has asked for the host's thread.
+static ASKED: std::sync::Mutex<Vec<std::thread::ThreadId>> = std::sync::Mutex::new(Vec::new());
+
+// Lets it begin, and waits until it has asked, however long a busy
+// machine takes to come to that.
 fn grow() {
     let me = std::thread::current().id();
     GROWING.lock().unwrap().push(me);
+    for _ in 0..1000 {
+        if ASKED.lock().unwrap().contains(&me) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("it never asked for the host's thread");
 }
 
 struct Grows {
@@ -772,6 +784,7 @@ impl kit::Side for Grows {
             assert_eq!(std::thread::current().id(), host);
             hand.later(30);
         });
+        ASKED.lock().unwrap().push(host);
     }
 }
 
@@ -835,7 +848,6 @@ fn what_a_side_makes_on_the_hosts_thread_can_make_the_plugin_later() {
     let ramp = vec![(1..=256).map(|i| i as f32).collect::<Vec<f32>>()];
     let mut host = Host::load::<Grown>(48_000.0, 64);
     grow();
-    std::thread::sleep(std::time::Duration::from_millis(100));
     assert_eq!(host.restarts_asked(), 0, "the host is not yet free");
     // As long as a busy machine takes to come to it.
     for _ in 0..40 {
@@ -861,7 +873,6 @@ fn one_already_later_when_it_is_set_up_is_as_late_from_the_start() {
     let mut host = Host::load::<Grown>(48_000.0, 64);
     assert_eq!(host.latency(), 0);
     grow();
-    std::thread::sleep(std::time::Duration::from_millis(100));
     host.set_up_again();
     assert_eq!(host.restarts_asked(), 0);
     assert_eq!(host.latency(), 30);
@@ -871,7 +882,6 @@ fn one_already_later_when_it_is_set_up_is_as_late_from_the_start() {
 fn what_waits_for_the_hosts_thread_is_done_when_the_host_saves() {
     let mut host = Host::load::<Grown>(48_000.0, 64);
     grow();
-    std::thread::sleep(std::time::Duration::from_millis(100));
     host.save();
     assert_eq!(host.restart(), 30);
 }

@@ -17422,7 +17422,9 @@ const eqWhole = (ui) => {
 // `Before` and `After`, keys `pre` and `post`): one for what goes in
 // and one for what comes out. `opts.around` is what they stand either
 // side of, as it is said ("the room"), and `opts.own` the parts of
-// the plugin's own page that give way while one is open. Returns
+// the plugin's own page that give way while one is open. `opts.rests`,
+// 'pre' or 'post', is for a page that draws the sound there itself
+// (`signal.around`): it has it while neither is open. Returns
 // `bar`, the row on the glass they open from, with the Auto gain of the
 // open one where the plugin has it (`kit::auto_gain_of`); `pictures`, `rows`,
 // `values` and `foots`, each equaliser's parts for the page to place;
@@ -17469,14 +17471,15 @@ export const eitherSide = (ui, opts = {}) => {
   // What goes either side of an equaliser is worked out only while it
   // is open, so the host side is told which is. It may not be there to
   // hear yet, so it is told again if the sound comes without it.
+  const heard = () => open ?? opts.rests ?? null
   let asked = 0
   const ask = () => {
     asked = window.performance.now()
-    post({ type: 'around', set: open })
+    post({ type: 'around', set: heard() })
   }
   ui.store.on((state, prev) => {
-    if (!open || !state.signal || state.signal === prev.signal) return
-    if (state.signal.around?.[open]) return
+    if (!heard() || !state.signal || state.signal === prev.signal) return
+    if (state.signal.around?.[heard()]) return
     if (window.performance.now() - asked > 1000) ask()
   })
   const show = (set) => {

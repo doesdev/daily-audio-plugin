@@ -1,5 +1,9 @@
 # Kit Room: what changed
 
+## 0.20.0 (2026-12-31)
+
+- The picture shows the sound really in the room. Under the line each pitch stands as tall as the seconds it has left to ring, and sinks as it dies, so you can see which notes build up and what is still ringing when the next one comes. It was a glow as bright as the room was loud, the same at every pitch.
+
 ## 0.19.0 (2026-12-31)
 
 - The equalisers before and after the room each have an **Auto gain**, beside their names while one is open. It takes back what the bands add, so cutting the lows from what goes in no longer makes the room quieter, and you hear the change as tone. It says how many dB that is, starts off, and never touches the dry sound.

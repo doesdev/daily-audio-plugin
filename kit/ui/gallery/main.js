@@ -107,19 +107,25 @@ const limited = (ui, loud = false) => {
 
 const pick = (ui, keys) => keys.split(' ').map((key) => ui.p[key])
 
+const bothSides = (more = {}) => (ui) => {
+  const own = picture(ui, curve(ui))
+  const numbers = values(value(ui.p.drive, { ui }), value(ui.p.tone, { ui }))
+  const eqs = eitherSide(ui, {
+    around: 'the room', own: [own, numbers], ...more
+  })
+  return [
+    glass(
+      header(ui, { note: 'An equaliser either side' }),
+      eqs.bar,
+      stage(own, eqs.pictures)),
+    sheet(eqs.rows, numbers, eqs.values, foot(ui, eqs.foots, eqs.done))
+  ]
+}
+
 const PAGES = {
-  sides: (ui) => {
-    const own = picture(ui, curve(ui))
-    const numbers = values(value(ui.p.drive, { ui }), value(ui.p.tone, { ui }))
-    const eqs = eitherSide(ui, { around: 'the room', own: [own, numbers] })
-    return [
-      glass(
-        header(ui, { note: 'An equaliser either side' }),
-        eqs.bar,
-        stage(own, eqs.pictures)),
-      sheet(eqs.rows, numbers, eqs.values, foot(ui, eqs.foots, eqs.done))
-    ]
-  },
+  sides: bothSides(),
+  // Its own picture is of the sound after the room.
+  'sides-heard': bothSides({ rests: 'post' }),
   eq: (ui) => {
     const eq = equaliser(ui, { key: true, grow: true })
     return [

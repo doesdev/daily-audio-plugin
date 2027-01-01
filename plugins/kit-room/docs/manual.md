@@ -18,7 +18,7 @@ The settings stand under eight tabs: **Time**, **Pitch**, **Width** and **Shape*
 
 The dark glass shows how long each pitch rings. Pitch runs along the bottom, from 20 Hz to 20 kHz, and seconds up the side, to 30. The line is where the room has fallen 60 dB: high where a pitch rings long, low where it dies soon. Each dot on it is a time at a pitch: five to begin with, and up to ten. Between two dots the room's time runs smoothly from one to the other. The line is what the room's own filters come to as they are set, and is not measured as you play. A dot that stands off it is a time the room cannot quite meet: it is out by as far as the dot is from the line.
 
-Under the line the sound is drawn dying away: bright at the bottom, where it has only just been made, and fading up to the line. It is brighter the more the room is ringing now, so a room with nothing in it is dim.
+Under the line is the sound in the room as it is now, measured, before the equaliser after it. Each pitch stands as tall as the seconds it has left to ring. A pitch as loud as the loud ones of a mix reaches the line, and a quieter one stands lower. When you stop playing, each sinks as it dies and reaches the ground after about the time the line says. So you see which notes build up, and which ones are still there when the next comes.
 
 Drag a dot up or down to set that time, and across to move it to another pitch. Turn the wheel over a dot for how far it reaches: one with a width of its own has a bar through it that long. Right-click a dot for its shape: **Bell**, **Notch** or **Shelf**. The bar through a notch or a shelf has an end to it at each side, since those keep to their width. Double-click a dot to put its time, its pitch, its width and its shape back to their defaults.
 
@@ -119,7 +119,7 @@ How far the last two move is set by Wander: at 0% they are still.
 
 **Wander**, from 0 to 100%, is how far some of the room's lines drift in length, slowly. It keeps a long tail from settling on any one pitch and ringing there. At 0% nothing moves, which is cleanest on a piano or anything else whose pitch must not waver. It opens at 50%.
 
-**Freeze**, at the foot, holds what is in the room for as long as it is on. Nothing dies away and nothing new goes in. The line on the glass turns dashed and the sound under it stops fading, since nothing in it is dying. Turn it off and the room rings out from where it was.
+**Freeze**, at the foot, holds what is in the room for as long as it is on. Nothing dies away and nothing new goes in. The line on the glass turns dashed and the sound under it stays as tall as it was, since nothing in it is dying. Turn it off and the room rings out from where it was.
 
 ![Frozen: the room holds what it had](images/frozen.png)
 

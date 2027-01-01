@@ -7,6 +7,7 @@ use kit_room::{BACK, DISTANCE, DUCK, GATE, PITCH, PLAYED, PREDELAY, RENDER, WIDE
 use kit_room::{BREADTH, CLOSE, POINTS, point_at};
 use kit_room::{DECAY, FREEZE, KitRoom, MIX, OUTPUT, SHAPE, SIZE, STYLE, WALLS, WANDER};
 use kit_test::signals;
+use kit_webui::pitches::{Pitches, STEPS};
 
 const RATE: f32 = 48_000.0;
 
@@ -1028,6 +1029,60 @@ fn the_figures_the_picture_is_held_to_are_what_the_room_does() {
         }
     }
     assert!(worst < 0.01, "off by {worst}. What it does now:\n{print}");
+}
+
+// What the glass says is left of a pitch is its level over where it is
+// gone, in the seconds the room takes to fall 60 dB there. So it must
+// come down by a second in a second, all the way.
+#[test]
+fn what_the_picture_has_left_of_each_pitch_runs_out_by_the_clock() {
+    let times = [
+        (63.0f32, 3.0f32),
+        (250.0, 2.0),
+        (1000.0, 1.5),
+        (4000.0, 1.2),
+        (16_000.0, 0.8),
+    ];
+    let settings: Vec<_> = (0..5).map(|n| (DECAY + n, f64::from(times[n].1))).collect();
+    let long = kit::long_for(RATE);
+    // From when the room has begun to fall to when the shortest is near
+    // its end.
+    let (start, apart) = (0.9, 0.6);
+    // How loud each of the five is at both, as a power: over a few
+    // hisses, since a bass pitch is only a few notes of any one.
+    let mut heard = [[0.0f32; 5]; 2];
+    for seed in 1..=12 {
+        let hiss: Vec<f32> = std::iter::repeat_with(signals::noise(seed * 7919))
+            .take(RATE as usize / 2)
+            .map(|x| 0.5 * x)
+            .collect();
+        let (left, right) = rung(&mut with(&settings), &hiss, 2.0);
+        let mut pitches = Pitches::default();
+        for (end, heard) in [start, start + apart].into_iter().zip(&mut heard) {
+            let end = (end * RATE) as usize;
+            let mut levels = Vec::new();
+            pitches.levels(
+                RATE,
+                &left[end - long..end],
+                &right[end - long..end],
+                &mut levels,
+            );
+            for ((hz, _), sum) in times.iter().zip(heard) {
+                let step = ((hz / 20.0).log(1000.0) * STEPS as f32) as usize;
+                let near = step.saturating_sub(4)..(step + 5).min(STEPS);
+                *sum += near
+                    .map(|i| 10f32.powf(levels[i] as f32 / 100.0))
+                    .sum::<f32>();
+            }
+        }
+    }
+    for (n, (hz, secs)) in times.into_iter().enumerate() {
+        let ran = secs * 10.0 * (heard[0][n] / heard[1][n]).log10() / 60.0;
+        assert!(
+            (ran / apart - 1.0).abs() < 0.15,
+            "{hz} Hz: {ran} s in {apart}"
+        );
+    }
 }
 
 // The plans the page draws, as the room has them: a shape, a size and a

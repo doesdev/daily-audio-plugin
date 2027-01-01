@@ -11,6 +11,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-31
 
+- **A page with an equaliser either side can draw the sound there itself:** `rests: 'pre'` or `'post'` to `eitherSide` has what goes in and out of that one sent while neither is open, as `signal.around`. Kit Room's picture is drawn from it.
 - **Sides can be made two more ways:** `kit::sides_further`, a list a plugin adds beside `kit::sides_by` with room in it for later ones, has a quarter turn that colours neither side and the first echoes of a small room. `kit_dsp::widen_by` says which way the two come to, `Widen::sound` gives the sound as those sides are to be put on it, and on the page `sidesBy` is one menu for both and `sidesSpread` dims a Spread that has no part. Stillwide, Elbow Room and Out Wide have them.
 - **The smear leans to neither side.** It stood a broad sound up to 1.5 dB to the left.
 - **A held VST3 by another maker that is late plays none of its old sound once it is told to forget.** Some makers' go on with what they held back, as much as they are late: nearly a quarter of a second with one, heard as a tick when a song is moved about in.
