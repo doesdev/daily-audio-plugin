@@ -119,9 +119,17 @@ How far the last two move is set by Wander: at 0% they are still.
 
 **Wander**, from 0 to 100%, is how far some of the room's lines drift in length, slowly. It keeps a long tail from settling on any one pitch and ringing there. At 0% nothing moves, which is cleanest on a piano or anything else whose pitch must not waver. It opens at 50%.
 
-**Thickness**, from 0 to 100%, makes the room fuller, by two things done to what goes into it. Its level is evened: the quiet end of a phrase is turned up and a hard hit down, by up to 12 dB either way, so more of what you play is still ringing. And the evened sound is bent a little, which adds overtones and fills in between the notes, as much on a quiet take as on a loud one. Up to about 40% it is heard as weight; toward 100% a snare swells and a voice is held up by its own room. A sound at mix level, about -18 dB, keeps its loudness, a quieter one brings up more room and a louder one less. Hiss is left where it is. It works on what goes in, so it does nothing to a room that is frozen, and the sound itself, in the Mix, is never touched. It opens at 0, where nothing is done.
+**Thickness**, from -100 to 100%, makes the room fuller or airier. It opens at 0, in the middle, where nothing is done.
+
+Turned up, two things are done to what goes into the room. Its level is evened: the quiet end of a phrase is turned up and a hard hit down, by up to 12 dB either way, so more of what you play is still ringing. And the evened sound is bent a little, which adds overtones and fills in between the notes, as much on a quiet take as on a loud one. Up to about 40% it is heard as weight; toward 100% a snare swells and a voice is held up by its own room. A sound at mix level, about -18 dB, keeps its loudness, a quieter one brings up more room and a louder one less. Hiss is left where it is.
+
+Turned down, the room has fewer echoes. It is usually smooth from its first moment, so many echoes that none is heard by itself. At -50% some stand out over the rest, and at -100% you can hear them apart for the first tenth or two of a second, longer where the room is large or rings long, before they run together into the same smooth tail. A voice sits in it with more space round each word; a snare leaves a scatter of taps behind it. The room is as loud as it was, rings as long, and holds its pitches as evenly.
+
+Either way it does nothing to a room that is frozen, and the sound itself, in the Mix, is never touched.
 
 ![Thickness, under Room](images/thickness.png)
+
+![Turned down, for a room with fewer echoes](images/airy.png)
 
 **Freeze**, at the foot, holds what is in the room for as long as it is on. Nothing dies away and nothing new goes in. The line on the glass turns dashed and the sound under it stays as tall as it was, since nothing in it is dying. Turn it off and the room rings out from where it was.
 
