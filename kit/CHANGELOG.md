@@ -2,6 +2,11 @@
 
 What changed in the kit every plugin is built on, for whoever writes one. An entry a day, newest first. What a person using a plugin sees is in that plugin's own `CHANGELOG.md`.
 
+## 2027-01-01
+
+- **A valve, a delay line and a three-band split cost a little less,** and give what they gave to the bit. `Tube` remembers what its curve gives where it rests and works it out again only when that moves. `Delay` finds its place by comparing where it used to divide.
+- **`BandRide::part`** gives the three bands alone, for a plugin that only wants the sound parted: nothing is followed and no gain is worked out.
+
 ## 2026-12-31
 
 - **A whole console channel's curves:** `EqCurve::Channel`, the third of `kit::EQ_FURTHER`, has a shelf at each end that a shelf's width turns into a broad peak, a bell, a low cut and the first high cut of an old unit's. A plugin with `kit::eq_furthers` has it with nothing to do.
