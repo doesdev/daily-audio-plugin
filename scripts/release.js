@@ -2,7 +2,7 @@
 // a version is released under the tag PLUGIN-vVERSION.
 //
 //   npm run release -- pending       the plugins that ship and whose
-//                                    version has no tag yet, as JSON
+//                                    version is not out yet, as JSON
 //   npm run release -- dist PLUGIN   target/dist/PLUGIN/: the zip
 //                                    (VST3, CLAP, manual, demos),
 //                                    SHA256SUMS and NOTES.md, which
@@ -26,8 +26,7 @@ import { build as buildSetup } from './setup.js'
 import { changes } from './changelog.js'
 import { buildPdf, checkDocs, sectionsOf } from './docs.js'
 import {
-  ROOT, exampleOf, manifest, pending, pluginDir, plugins, tagOf, tags,
-  versionOf
+  ROOT, exampleOf, manifest, pending, pluginDir, plugins, tagOf, versionOf
 } from './lib/plugins.js'
 
 const fail = (code, message) => Object.assign(new Error(message), { code })
@@ -197,10 +196,23 @@ export const setupNotes = ([made, ...plugins], sums) => [
   ''
 ].join('\n')
 
+// The tags of what is out, from GitHub's list with one release a line. A
+// tag alone is not out: GitHub can make one and then fail at its release.
+export const releasesFrom = (listed) => listed.split('\n')
+  .filter((line) => line.trim())
+  .map((line) => JSON.parse(line))
+  .filter(({ draft }) => !draft)
+  .map((release) => release.tag_name)
+
+const releases = () => releasesFrom(execFileSync('gh', [
+  'api', '--paginate', 'repos/{owner}/{repo}/releases?per_page=100',
+  '--jq', '.[] | {tag_name, draft} | tojson'
+], { cwd: ROOT, encoding: 'utf8' }))
+
 const waiting = () => {
   const names = plugins()
   const manifests = Object.fromEntries(names.map((n) => [n, manifest(n)]))
-  return pending(names, manifests, tags())
+  return pending(names, manifests, releases())
 }
 
 // The gh CLI's arguments for a release of what `dist` made.
@@ -236,7 +248,7 @@ const publish = async () => {
   })
   // The setup carries the latest of everything, so it is made again
   // whenever anything was released, and the first time it is missing.
-  if (process.platform === 'win32' && (todo.length || !tags().includes(SETUP_TAG))) {
+  if (process.platform === 'win32' && (todo.length || !releases().includes(SETUP_TAG))) {
     const { exe, carries } = buildSetup()
     const out = join(exe, '..')
     writeFileSync(join(out, 'NOTES.md'), setupNotes(
