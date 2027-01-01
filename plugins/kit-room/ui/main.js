@@ -1,8 +1,8 @@
 // Kit Room's editor. The glass shows the room's one shape: how long
 // each pitch rings. Pitch runs along the bottom and seconds up the
 // side; the line is the time the room takes to fall 60 dB there, and
-// under it the sound is drawn dying away, brightest where it has
-// only just been made. Each dot is a time at a pitch: dragged up and
+// under it the sound in the room is drawn as it is, each pitch as tall
+// as the seconds it has left to ring. Each dot is a time at a pitch: dragged up and
 // down for how long, across for where, and the wheel over one is how
 // far it reaches. There are five to begin with, a double-click on the
 // line adds one, up to ten, and a right-click gives one a shape or takes
@@ -32,7 +32,7 @@ import {
 import {
   APART, AUTO, BELL, CLOSE, ECHO_DB, ECHO_MS, FIVE, POINTS, TIMES, acrossOf,
   backTo, bouncesOf, echoFrame, echoTall, floorOf, frameOf, gapBy, heldAt,
-  inUse, letClose, liftOf, offBy, pitchAt, pitchSaid, placed, planOf, roomFor, secondsAt, sizeFrom, spotAt,
+  inUse, leftOf, letClose, liftOf, offBy, pitchAt, pitchSaid, placed, planOf, roomFor, secondsAt, sizeFrom, spotAt,
   takenAt, topOf, trued, widthOf, withOne, without
 } from './room.js'
 
@@ -151,10 +151,13 @@ const draw = (ui, capture, chosen, lineOf) => (pen) => {
     ctx.fillText(said, left - 8 - ctx.measureText(said).width, at + 4)
   })
 
-  // The sound dying away under the line: as bright as the room is
-  // ringing now, and fading upward as it would over the seconds.
+  // The sound in the room, each pitch as tall as the seconds it has
+  // left: up to the line while it is fed, and sinking from there as it
+  // dies. Behind it all the line has room for, faintly. Until the host
+  // has sent the sound, that is lit by how loud all of it is.
   // Frozen it does not fade, since nothing in it is dying.
-  const lit = 0.14 + 0.6 * clamp(ui.m.tail.value)
+  const sound = pen.signal?.around?.post?.before
+  const lit = sound ? 0.14 : 0.14 + 0.6 * clamp(ui.m.tail.value)
   // Whole pixels, so no two columns lie over one another and show
   // as a stripe.
   const edge = (i) => Math.round(left + i * (right - left) / COLUMNS)
@@ -170,6 +173,22 @@ const draw = (ui, capture, chosen, lineOf) => (pen) => {
     ctx.fillStyle = fade
     ctx.fillRect(edge(i), upTo, edge(i + 1) - edge(i), bottom - upTo)
   })
+  if (sound) {
+    const left = leftOf(sound, seconds)
+    const of = (i) => left.slice(Math.floor(i * left.length / COLUMNS),
+      Math.ceil((i + 1) * left.length / COLUMNS))
+    ctx.globalAlpha = 0.6
+    Array.from({ length: COLUMNS }, (_, i) => i).forEach((i) => {
+      const upTo = y(tall(Math.max(...of(i))))
+      if (upTo >= bottom) return
+      // Half as bright at its top as at its foot.
+      const fade = ctx.createLinearGradient(0, bottom, 0, 2 * upTo - bottom)
+      fade.addColorStop(0, pen.ink)
+      fade.addColorStop(1, 'transparent')
+      ctx.fillStyle = frozen ? pen.ink : fade
+      ctx.fillRect(edge(i), upTo, edge(i + 1) - edge(i), bottom - upTo)
+    })
+  }
   ctx.globalAlpha = 1
 
   // The gap while the room waits: the sound going in is a dashed line
@@ -1092,7 +1111,12 @@ mount((ui) => {
   const freeze = toggle(ui.p.freeze, { ui })
   // The kit's two equalisers, either side of the room: one open takes
   // the room's picture and settings' place.
-  const eqs = eitherSide(ui, { around: 'the room', own: [room, own, freeze, capture.button] })
+  const eqs = eitherSide(ui, {
+    around: 'the room',
+    own: [room, own, freeze, capture.button],
+    // What the room gives, for its own picture.
+    rests: 'post'
+  })
   return [
     glass(
       header(ui, { note: 'The kit\'s reverb, alone' }),

@@ -25,7 +25,7 @@ Nothing would make it new. What would change whether it is worth giving away is 
 
 Against Supermassive, TAL-Reverb-4, Dragonfly and Pro-R 2, by `docs/design.md`'s seven:
 
-- The picture: ahead of the free ones for what it is about: the time by pitch, drawn and dragged, and the predelay under it. The dots can be moved across, widened, given a shape, added and taken away, by hand or by key. Under Pro-R 2 for its live spectrum behind them that falls as the room does. Here the sound under the line is a drawing lit by one meter, not a measurement.
+- The picture: ahead of the free ones for what it is about: the time by pitch, drawn and dragged, and the predelay under it. The dots can be moved across, widened, given a shape, added and taken away, by hand or by key. The sound in the room is under the line as it is measured, each pitch as tall as the seconds it has left, where Pro-R 2 has a live spectrum in dB behind its own line: there the two are on different scales, and here the sound sinks along the same seconds the line is drawn in.
 - Precision: every setting is a kit value: typed, stepped, fine with Shift. The times are in seconds and the room meets them.
 - Compare and recover: undo, redo, A/B and Match from the kit.
 - Explaining itself: every setting says what it does at the foot.

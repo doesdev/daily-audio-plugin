@@ -11,7 +11,7 @@ import {
 import { echoedFor, nearSaid, placeOf, settingsFor } from './capture.js'
 import {
   APART, CLOSE, POINTS, SHAPES, acrossOf, backTo, bouncesOf, floorOf, frameOf,
-  gapBy, heldAt, inUse, letClose, nearest, offBy, pitchAt, pitchSaid, placed,
+  gapBy, heldAt, inUse, leftOf, letClose, nearest, offBy, pitchAt, pitchSaid, placed,
   planOf, roomFor, secondsAt, sizeFrom, spotAt, takenAt, topOf, trued, withOne, without
 } from './room.js'
 
@@ -385,6 +385,31 @@ test('a press takes the sound where it stands and a wall where one is', (assert)
     assert.is(take([0, plan.long]), 'size')
     assert.is(take([0, 0]), 'size')
   })
+})
+
+test('what is left of a pitch is its time, by how loud it still is', (assert) => {
+  const secs = (hz) => hz < 1000 ? 4 : 1
+  const at = (db) => leftOf(Array(160).fill(db), secs)
+  const cases = [
+    [-20, [4, 1]], [-40, [4, 1]], [-70, [2, 0.5]], [-85, [1, 0.25]],
+    [-100, [0, 0]], [null, [0, 0]]
+  ]
+
+  cases.forEach(([db, want]) => {
+    const left = at(db)
+    assert.is(left.length, 160)
+    assert.true([left[10], left[150]].every((got, i) =>
+      Math.abs(got - want[i]) < 1e-9), `${db}: ${left[10]}, ${left[150]}`)
+  })
+})
+
+test('one pitch ringing alone stands over those round it', (assert) => {
+  const levels = Array.from({ length: 160 }, (_, i) => i === 80 ? -45 : null)
+  const left = leftOf(levels, () => 2)
+
+  assert.true(left[80] > 1.4, String(left[80]))
+  assert.is(left[70], 0)
+  assert.is(left[90], 0)
 })
 
 test('what a style leaves out is known by its name', (assert) => {
@@ -820,6 +845,47 @@ test('the line is drawn where the room says it is', async (assert) => {
     assert.true(Math.abs(await lit() - after) < 0.05)
   })
 })
+
+// The room as it rings, at `db` the whole way across.
+const rings = (db) => ({
+  type: 'signal',
+  rate: 48000,
+  input: Array(1024).fill(0),
+  output: Array(1024).fill(0),
+  around: { post: [Array(160).fill(10 * db), Array(160).fill(10 * db)] }
+})
+
+test('the sound in the room is drawn as it is, and sinks as it dies',
+  async (assert) => {
+    await onPage(async ({ tab }) => {
+      // The host is asked for what the room gives, with no equaliser open.
+      assert.deepEqual(await tab.evaluate(`window.posted
+        .filter((m) => m.type === 'around').map((m) => m.set)`), ['post'])
+      // How far up the picture the light goes, a third of the way across
+      // from 1 kHz to 4, clear of every dot.
+      const lit = () => tab.evaluate(`(() => {
+        const canvas = document.querySelector('.kit-picture canvas')
+        const { width, height } = canvas
+        const x = Math.round(width * 0.66)
+        const { data } = canvas.getContext('2d')
+          .getImageData(x, 0, 1, height)
+        const rows = Array.from({ length: height }, (_, y) =>
+          data[4 * y + 3])
+        return rows.filter((a) => a > 70 && a < 250).length / height
+      })()`)
+      const hear = async (db) => {
+        await STEPS.tell(tab, Array(12).fill(rings(db)))
+        await STEPS.wait(tab, [90])
+        return lit()
+      }
+      const [loud, half, low, gone] = [
+        await hear(-40), await hear(-65), await hear(-85), await hear(-110)
+      ]
+      assert.true(loud > half + 0.03 && half > low + 0.03 && low > gone,
+        [loud, half, low, gone].join(' '))
+      assert.true(gone < 0.03, String(gone))
+    })
+  })
 
 test('the keys go from dot to dot, move one, add one and take it away',
   async (assert) => {

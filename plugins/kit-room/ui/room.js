@@ -254,6 +254,17 @@ export const withOne = (all, hz, apart, isFree = () => true) => {
   }
 }
 
+// How many seconds the sound in the room has left at each step of pitch,
+// from how loud it is there now in dB, null for nothing, and `seconds`,
+// how long it takes to fall 60. One as loud as a pitch is in a loud
+// mix has all of them, so the sound sinks as it dies, and by the clock.
+const LOUD = -40
+const DIES = 60
+export const leftOf = (levels, seconds) => levels.map((db, i) => db === null
+  ? 0
+  : clamp(1 + (db - LOUD) / DIES, 0, 1) *
+    seconds(pitchAt((i + 0.5) / levels.length)))
+
 // The settings that take one away: null for the last there is.
 export const without = (all, place, apart) => {
   const now = placed(inUse(all), apart)
