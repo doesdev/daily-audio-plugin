@@ -44,8 +44,7 @@ const STEPS: usize = 5;
 // seconds: each twice the last, so the echoes of one step fall
 // between those of the next.
 const STEP_SECS: [f32; STEPS] = [0.006, 0.012, 0.024, 0.048, 0.096];
-// The longest delay of the step inside the loop, at a size of one and
-// over. A loop holds as many pitches of its own a Hz as it is seconds
+// The longest delay of the step inside the loop, at a size of one. A loop holds as many pitches of its own a Hz as it is seconds
 // long in all, and a small room gets most of them from this step: with
 // one as small as the room, a quarter-size room that rang for two
 // seconds was heard as the few pitches it had. Longer than this, a small
@@ -54,9 +53,10 @@ const SCATTER_SECS: f32 = 0.12;
 // And how that goes with the size of a room smaller than that: one of a
 // quarter the size has more than half of it.
 const SCATTER_GOES: f32 = 0.4;
-// A room that is to have no more pitches than its size gives it has this
-// share of it, at every size.
-const SCATTER_FEW: f32 = 0.08 / SCATTER_SECS;
+// What it is in a room that is to have no more pitches than its size
+// gives it, and the least it is in any, for a size of one: in proportion
+// to the size.
+const SCATTER_FEW: f32 = 0.08;
 // The loop's lines at a size of one, shortest and longest.
 const LOOP_SECS: (f32, f32) = (0.058, 0.120);
 /// The smallest and largest room.
@@ -2484,7 +2484,7 @@ impl Reverb {
             .iter()
             .map(|secs| step(*secs, secs * SIZE.1))
             .collect();
-        let within = step(SCATTER_SECS, SCATTER_SECS);
+        let within = step(SCATTER_SECS, SCATTER_SECS.max(SCATTER_FEW * SIZE.1));
         // The loop's lines step evenly, as a ratio, from the shortest
         // to the longest, each nudged so no two are a simple ratio.
         let secs = std::array::from_fn(|i| {
@@ -2688,11 +2688,13 @@ impl Reverb {
         }
         let size = room.size.clamp(SIZE.0, SIZE.1);
         let rate = self.rate;
+        let few = SCATTER_FEW * size;
         let scattered = match self.make.full {
-            true => size.min(1.0).powf(SCATTER_GOES) / size,
-            false => SCATTER_FEW,
+            true => few.max(SCATTER_SECS * size.min(1.0).powf(SCATTER_GOES)),
+            false => few,
         };
-        let spreads = std::iter::repeat_n(self.make.spread, STEPS).chain([scattered]);
+        let spreads =
+            std::iter::repeat_n(self.make.spread, STEPS).chain([scattered / (SCATTER_SECS * size)]);
         let steps = self.steps.iter_mut().chain([&mut self.scatter]);
         for (step, spread) in steps.zip(spreads) {
             step.lines.ask(
@@ -6436,6 +6438,43 @@ mod tests {
                         "{rate} size {size}: bank {k} is still on its way"
                     );
                     assert_eq!(bank.len, bank.want);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_delay_has_room_for_the_longest_it_is_asked_for() {
+        // Read further back than it holds, a bank gives what was written
+        // since and not what was asked, and says nothing.
+        for (rate, style) in [
+            22_050.0f32,
+            32_000.0,
+            44_100.0,
+            48_000.0,
+            64_000.0,
+            192_000.0,
+        ]
+        .into_iter()
+        .flat_map(|rate| Style::ALL.map(|style| (rate, style)))
+        {
+            let mut reverb = Reverb::new(rate);
+            for size in [SIZE.0, 1.0, 1.5, SIZE.1] {
+                reverb.set(&Room {
+                    size,
+                    style,
+                    ..Room::default()
+                });
+                reverb.reset();
+                let steps = reverb.steps.iter().chain([&reverb.scatter]);
+                let banks = steps.map(|step| &step.lines).chain([&reverb.lines]);
+                for (k, bank) in banks.enumerate() {
+                    let longest = bank.want.iter().fold(0.0f32, |a, b| a.max(*b));
+                    assert!(
+                        (longest as usize) < bank.mask,
+                        "{rate}, {style:?}, size {size}: bank {k} holds {} of {longest}",
+                        bank.mask
+                    );
                 }
             }
         }
