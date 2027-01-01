@@ -1,5 +1,11 @@
 # Kit Room: what changed
 
+## 0.23.0 (2027-01-01)
+
+- **Long tails are smoother.** A room that rings for several seconds used to settle on some notes more than others. It now stays much more even as it fades, at every size, and small rooms with a long decay gain the most. It costs no more to run.
+- **A recording dropped on the room is matched more closely.** The size is found again once the walls are chosen, so the first moments come out nearer to the place you recorded. Drop it on again to hear it.
+- Plate and the two old boxes keep the character they had.
+
 ## 0.22.0 (2027-01-01)
 
 - **Small rooms with a long tail are smoother.** Turn Size down and the decay up and the room used to ring at a few notes of its own, like a tiled box, so some notes of a tune stood out. Those are now much closer to the evenness of a real hall. Larger rooms change only a little, and it costs no more to run.

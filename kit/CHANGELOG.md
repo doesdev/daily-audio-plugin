@@ -4,7 +4,10 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2027-01-01
 
+- **A room asks a little less while its decay points are moved,** about a fortieth of what ten points with one of them moving takes in buffers of 16 at 96 kHz. The room it comes to is the same to the bit.
 - **A small room that rings long is no longer a few pitches.** The step that scatters inside `kit_dsp::Reverb`'s loop was as small as the room; it is longer, each channel of it loses for its own length, and a quarter-size room of two seconds goes from 9.1 dB uneven to 7.2, where a hall is 5.6. A plate and the two old boxes keep what they had. Rooms set from a recording come out at other settings than before, as near to it. It costs no more.
+- **A long tail is filled with more pitches.** The step that scatters inside `kit_dsp::Reverb`'s loop is longer the longer the room rings, and fades to its new length as a decay is dragged, with no bend of what is held. An ordinary room of ten seconds goes from 6.8 dB uneven to 6.2, where recorded spaces that long are 5.6 to 5.8; a quarter-size one of two seconds from 7.9 to 6.3. It costs no more, and takes 0.8 MB more memory. Plates and the two old boxes keep what they had.
+- **A room set from a recording comes out nearer it,** by a tenth over 63 recorded rooms: `likeness` looks for the size again once it has chosen the walls.
 - **Our rooms have been measured beside three reverbs by others and 52 recordings:** `docs/reverb.md`, "Beside real rooms and others".
 - **A plugin over its CPU limit is measured again with the rest of its suite waiting.** Beside them, on a machine with few processors, it could read nearly twice what it costs and fail for it. The limits are the same, and the check takes no longer. Tests that have not begun wait for it, or it could be kept waiting for as long as new ones began.
 - **A valve, a delay line and a three-band split cost a little less,** and give what they gave to the bit. `Tube` remembers what its curve gives where it rests and works it out again only when that moves. `Delay` finds its place by comparing where it used to divide.
