@@ -184,7 +184,7 @@ In a project saved before there were steeper ones a shelf may say 24 and be 12, 
 
 ![The lows turned down by a shelf of 48 dB an octave](images/steep.png)
 
-**Curve**, at the foot while a bell, a low cut or a low or high shelf is chosen, makes it one of an old unit's. A clean shelf is half its gain at its Frequency whatever its Gain, and a clean bell is as wide as you set it. In an old unit a knob is a part of the circuit, so turning it moves the pitch or the width as well, each its own way. The pill is lit and says which it is while it is one.
+**Curve**, at the foot while a bell, a cut or a low or high shelf is chosen, makes it one of an old unit's. A clean shelf is half its gain at its Frequency whatever its Gain, and a clean bell is as wide as you set it. In an old unit a knob is a part of the circuit, so turning it moves the pitch or the width as well, each its own way. The pill is lit and says which it is while it is one.
 
 - **Passive** is a shelf of an old passive equaliser. Most of its gain is there at its Frequency, and past that it fades slowly: the less you turn it, the further it reaches, so 3 dB of it is a broad warmth and 15 is all at the bottom. On a low shelf that lifts, **Width** turns up a cut along with the lift: at 0.71 there is none, and higher there is a dip past the lift, 6 dB deep at the most for a gain of 12. That is the old trick of turning up both knobs at once, for more bottom with less mud. A bell can be one too, as such a unit's high boost and its fellow for the middle have them. A lift is narrow at a dB or two, broad from about 5 to 10, and narrow again turned all the way. A dip is broad from the start and closes in past 6 dB, so a few dB of it at 300 Hz clears a voice without a hole. **Width** is how narrow the bell is turned all the way, and the curve shows what it is where it stands.
 - **Feedback** is a shelf of an old tone control. It begins at nearly the same pitch however far you turn it, and more gain is found further out.
@@ -195,10 +195,11 @@ In a project saved before there were steeper ones a shelf may say 24 and be 12, 
 
 - **Lifting** is a mastering equaliser's whose top is known for lifting without getting harsh. Its high shelf is never steep, and its turn stays put as you turn it up, so more of it reaches further down: at 20 kHz, 6 dB of it is 3 at 10 kHz and 1 at 5, and 12 is 7 and 4. Set it higher than you would another, at 15 to 30 kHz. The unit can only lift; turned down here it is that unit's other high shelf. Its bell is three octaves wide lifting and narrower cutting, so there is no Width to set. It has no low shelf.
 - **Opened** is the first equaliser that gave every band a pitch, a width and a gain. Its bell is exactly as wide at any gain, up or down, and **Width** says how wide. Its shelves are that same bell opened out on one side: 6 dB an octave, and reaching further the more you turn them. At its Frequency a shelf has most of its gain already: 10 dB of 12, or 4.4 of 6 for a low one.
+- **Channel** is a whole channel of an old mixing desk, with a cut at each end. Its shelves have nearly all of their gain at their Frequency and dip a little before they rise, half a dB for a gain of 6. **Width** turns a shelf into a peak: at 0.71 it is a shelf, and at 2 it comes back down past its top, so 6 dB at 3.3 kHz is 3 at 20. That lifts a voice or a snare without lifting the hiss over it, and at the bottom it is weight without rumble. Its bells are broader at a little gain than turned all the way, and **Width** is how narrow one is there. A broad one can lift about 12 dB as the desk's can, and narrows past that. Its cuts are 18 dB an octave, about 3 dB down at their Frequency, and that is all there is to set.
 
-In a host's list these are three settings: **Band 1 curve** has the first three, **Band 1 other unit** has Steady, Broad and Sliding, which go before the first where one is chosen, and **Band 1 further unit** has Lifting and Opened, which go before both. The places in that last one called Kept for later do nothing yet.
+In a host's list these are three settings: **Band 1 curve** has the first three, **Band 1 other unit** has Steady, Broad and Sliding, which go before the first where one is chosen, and **Band 1 further unit** has Lifting, Opened and Channel, which go before both. The places in that last one called Kept for later do nothing yet.
 
-Each has a slope of its own, so there is no Slope to set. All can follow the level but the console's low shelf. They are the tone of those units and add none of their grit.
+Each has a slope of its own, so there is no Slope to set. All but the cuts can follow the level. They are the tone of those units and add none of their grit.
 
 A console's two shelves share one amplifier on the desk, so they lean on each other, and so do these. With a low one there, even at a Gain of 0, a high one does up to 2 dB more round 1 kHz, up or down, as it does on the desk when the low shelf is switched in. Turn the low one and that shrinks again. The curve shows it, as part of the low band; to have the high shelf by itself, turn the low band off or remove it. It is the first console low shelf and the first console high shelf that are paired, and only where both work on the same part of the sound. A high one that follows the level is leaned on as it is set, not as it moves.
 
@@ -217,6 +218,8 @@ A console's two shelves share one amplifier on the desk, so they lean on each ot
 ![Air that only lifts, over a wide bell from the same unit](images/lifting.png)
 
 ![The first parametric's: two gentle shelves and a bell between](images/opened.png)
+
+![A whole desk channel: a peak at each end, a bell between, and a cut past both](images/channel.png)
 
 **Straight line**, at the foot while a tilt is chosen, makes it one line from the bottom of hearing to the top, the same number of dB for every octave: a fifth of its gain, which the foot says. A plain tilt is level again a few octaves either side of its pitch.
 

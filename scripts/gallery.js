@@ -419,8 +419,8 @@ const EQ_PARAMS = [
   })),
   ...Array.from({ length: 8 }, (_, n) => ({
     ...list(1430 + n, `eq${n + 1}_further`, `Band ${n + 1} further unit`,
-      ['As its unit', 'Lifting', 'Opened',
-        ...[1, 2, 3, 4, 5].map((k) => `Kept for later ${k}`)],
+      ['As its unit', 'Lifting', 'Opened', 'Channel',
+        ...[1, 2, 3, 4].map((k) => `Kept for later ${k}`)],
       'A further old unit\'s curve, in place of those Curve and Unit say'),
     short: 'Further unit'
   })),

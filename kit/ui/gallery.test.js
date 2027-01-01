@@ -8272,7 +8272,7 @@ test('a shelf can be one of an old circuit\'s, and has what that has', async (as
     assert.is(await has(tab), 'hz gain slope shelf shape')
     assert.is(await says(tab), 'Curve false')
     assert.is(await offers(tab),
-      'Clean Passive Feedback Console Steady Broad Sliding Opened')
+      'Clean Passive Feedback Console Steady Broad Sliding Opened Channel')
     await press(tab, 'Passive')
     assert.is(await eqValue(tab, 'eq1_curve'), 1 / 3)
     assert.is(await says(tab), 'Passive true')
@@ -8306,7 +8306,7 @@ test('a shelf can be one of an old circuit\'s, and has what that has', async (as
     assert.is(await has(tab), 'hz gain q shape')
     assert.is(await says(tab), 'Curve false')
     assert.is(await offers(tab),
-      'Clean Passive Console Steady Broad Lifting Opened')
+      'Clean Passive Console Steady Broad Lifting Opened Channel')
     // A passive one's has a width to set, and a line of its own.
     await press(tab, 'Passive')
     assert.is(await says(tab), 'Passive true')
@@ -8340,6 +8340,27 @@ test('a shelf can be one of an old circuit\'s, and has what that has', async (as
     assert.is(await has(tab), 'hz gain q shape')
     assert.deepEqual(await tab.evaluate(spills), [])
     assert.deepEqual(await tab.evaluate(crowded), [])
+    await press(tab, 'Channel')
+    assert.deepEqual([await eqValue(tab, 'eq1_further'), await says(tab)],
+      [3 / 7, 'Channel true'])
+    assert.true(await whole(tab, 'whole desk channel'))
+    assert.is(await has(tab), 'hz gain q shape')
+    // It has a cut at each end, and is the one with a high one: a pitch is
+    // all either has to set.
+    for (const [shape, all] of [
+      [3, 'Clean Console Channel'], [4, 'Clean Channel']
+    ]) {
+      await STEPS.set(tab, ['eq1_shape', shape])
+      assert.is(await says(tab), 'Channel true')
+      assert.is(await has(tab), 'hz shape')
+      assert.is(await offers(tab), all)
+      assert.deepEqual(await tab.evaluate(spills), [])
+      assert.deepEqual(await tab.evaluate(crowded), [])
+    }
+    // And a shelf's width is how much of a peak it is.
+    await STEPS.set(tab, ['eq1_shape', 2])
+    assert.is(await has(tab), 'hz gain shelf shape')
+    await STEPS.set(tab, ['eq1_shape', 0])
     await press(tab, 'Broad')
     assert.deepEqual([await eqValue(tab, 'eq1_further'), await says(tab)],
       [0, 'Broad true'])
@@ -8353,7 +8374,7 @@ test('a shelf can be one of an old circuit\'s, and has what that has', async (as
     // A low cut has a desk's too, which leaves it its pitch and no wall.
     await STEPS.set(tab, ['eq1_shape', 3])
     assert.is(await says(tab), 'Console true')
-    assert.is(await offers(tab), 'Clean Console')
+    assert.is(await offers(tab), 'Clean Console Channel')
     assert.is(await has(tab), 'hz shape')
     const wall = () => tab.evaluate(`find({
       sel: '.kit-eq-foot .kit-option', text: 'Wall'
@@ -8363,8 +8384,12 @@ test('a shelf can be one of an old circuit\'s, and has what that has', async (as
     await press(tab, 'Clean')
     assert.is(await has(tab), 'hz slope q shape')
     assert.true(await wall())
-    // And a high cut has none.
+    // And a high cut has not that one's, but there is one it can have.
     await STEPS.set(tab, ['eq1_shape', 4])
+    assert.is(await says(tab), 'Curve false')
+    assert.is(await offers(tab), 'Clean Channel')
+    // A notch has none.
+    await STEPS.set(tab, ['eq1_shape', 5])
     assert.is(await says(tab), '')
   })
 })

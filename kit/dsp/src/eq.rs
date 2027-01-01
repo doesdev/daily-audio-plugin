@@ -26,6 +26,7 @@ use std::f64::consts::PI;
 
 mod analog;
 mod between;
+mod channel;
 mod coils;
 mod desk;
 mod finds;
@@ -97,6 +98,10 @@ pub const EQ_SLIDING: u32 = u32::MAX - 8;
 /// has: `EqBand::q` is its filter's, whatever its gain.
 pub const EQ_LIFTING: u32 = u32::MAX - 9;
 pub const EQ_OPENED: u32 = u32::MAX - 10;
+/// And for the second console's, a bell's, a shelf's or a cut's. A bell's
+/// `EqBand::q` is how narrow it is with its knob all the way round, and a
+/// shelf's how much of a peak it is.
+pub const EQ_CHANNEL: u32 = u32::MAX - 11;
 /// A bell's slope where its top is flat: this and how steep its sides are,
 /// in dB an octave, of `EQ_FLAT_SLOPES`. It is as wide as the bell with its
 /// Q, half its gain at the same two pitches, and level between them. It is
@@ -650,6 +655,7 @@ impl EqBand {
             EqCurve::Sliding => EQ_SLIDING,
             EqCurve::Lifting => EQ_LIFTING,
             EqCurve::Opened => EQ_OPENED,
+            EqCurve::Channel => EQ_CHANNEL,
         };
         if !curve.has(self.shape) {
             return self;
@@ -666,7 +672,7 @@ impl EqBand {
             return Self { slope, q, ..self };
         }
         // Its slope and its ring are the circuit's.
-        if self.shape == Shape::LowCut && curve == EqCurve::Console {
+        if matches!(self.shape, Shape::LowCut | Shape::HighCut) {
             let q = EQ_Q_FLAT;
             return Self { slope, q, ..self };
         }
@@ -694,6 +700,7 @@ impl EqBand {
             EQ_SLIDING => EqCurve::Sliding,
             EQ_LIFTING => EqCurve::Lifting,
             EQ_OPENED => EqCurve::Opened,
+            EQ_CHANNEL => EqCurve::Channel,
             _ => EqCurve::Clean,
         };
         if curve.has(self.shape) {
@@ -715,6 +722,7 @@ impl EqBand {
             }
             (Shape::Bell, EqCurve::Lifting) => lifting::narrow(gain_db),
             (Shape::Bell, EqCurve::Opened) => opened::narrow(q, gain_db),
+            (Shape::Bell, EqCurve::Channel) => channel::narrow(q, gain_db),
             _ => q,
         }
     }
@@ -1900,8 +1908,8 @@ fn sections(band: &EqBand, rate: f64) -> ([Coefs; SECTIONS], usize) {
             out[..count].copy_from_slice(&made[..count]);
             count
         }
-        Shape::LowCut if band.curve() != EqCurve::Clean => {
-            out[..2].copy_from_slice(&old::low_cut_sections(&band, w));
+        Shape::LowCut | Shape::HighCut if band.curve() != EqCurve::Clean => {
+            out[..2].copy_from_slice(&old::cut_sections(&band, w));
             2
         }
         Shape::Bell if band.flatness().is_some() => {
@@ -4523,7 +4531,7 @@ mod tests {
         // The same bands and the same figures as the page's own test
         // of its curve (kit/ui/test.js): what is drawn is what the
         // filters are fitted to.
-        let cases: [(Shape, f32, f32, f32, u32, f32, f32); 105] = [
+        let cases: [(Shape, f32, f32, f32, u32, f32, f32); 122] = [
             (Shape::Bell, 2400.0, 6.0, 1.2, 12, 2400.0, 6.0),
             (Shape::Bell, 2400.0, 6.0, 1.2, 12, 1200.0, 1.4593),
             (Shape::Bell, 220.0, -4.0, 1.4, 12, 300.0, -2.2446),
@@ -4974,6 +4982,95 @@ mod tests {
             (Shape::HighShelf, 60.0, 26.0, 0.71, EQ_OPENED, 40.0, 22.5393),
             (Shape::Bell, 1000.0, 9.0, 2.5, EQ_OPENED, 1500.0, 3.6176),
             (Shape::Bell, 300.0, -12.0, 0.8, EQ_OPENED, 500.0, -9.8192),
+            (
+                Shape::LowShelf,
+                100.0,
+                12.0,
+                0.71,
+                EQ_CHANNEL,
+                60.0,
+                11.1201,
+            ),
+            (Shape::LowShelf, 56.0, 6.0, 2.0, EQ_CHANNEL, 40.0, 5.2545),
+            (
+                Shape::LowShelf,
+                200.0,
+                -9.0,
+                1.2,
+                EQ_CHANNEL,
+                500.0,
+                -3.5008,
+            ),
+            (Shape::LowShelf, 330.0, 28.0, 2.0, EQ_CHANNEL, 90.0, 9.5805),
+            (
+                Shape::HighShelf,
+                10000.0,
+                12.0,
+                0.71,
+                EQ_CHANNEL,
+                6000.0,
+                10.5298,
+            ),
+            (
+                Shape::HighShelf,
+                15000.0,
+                8.0,
+                2.0,
+                EQ_CHANNEL,
+                12000.0,
+                7.6972,
+            ),
+            (
+                Shape::HighShelf,
+                4000.0,
+                -15.0,
+                1.4,
+                EQ_CHANNEL,
+                9000.0,
+                -14.7853,
+            ),
+            (
+                Shape::HighShelf,
+                2000.0,
+                26.0,
+                0.71,
+                EQ_CHANNEL,
+                500.0,
+                7.6485,
+            ),
+            (Shape::Bell, 1000.0, 9.0, 0.8, EQ_CHANNEL, 1500.0, 7.3723),
+            (Shape::Bell, 300.0, -15.0, 0.4, EQ_CHANNEL, 500.0, -10.7143),
+            (Shape::Bell, 5000.0, 4.0, 3.0, EQ_CHANNEL, 4000.0, 2.4753),
+            (Shape::LowCut, 47.0, 0.0, 0.71, EQ_CHANNEL, 40.0, -5.3369),
+            (Shape::LowCut, 120.0, 0.0, 0.71, EQ_CHANNEL, 150.0, -1.6341),
+            (Shape::LowCut, 300.0, 0.0, 0.71, EQ_CHANNEL, 100.0, -25.8697),
+            (
+                Shape::HighCut,
+                3900.0,
+                0.0,
+                0.71,
+                EQ_CHANNEL,
+                5000.0,
+                -6.4802,
+            ),
+            (
+                Shape::HighCut,
+                10000.0,
+                0.0,
+                0.71,
+                EQ_CHANNEL,
+                9000.0,
+                -1.6821,
+            ),
+            (
+                Shape::HighCut,
+                18000.0,
+                0.0,
+                0.71,
+                EQ_CHANNEL,
+                15000.0,
+                -0.9848,
+            ),
         ];
         for (shape, hz, gain_db, q, slope, at, db) in cases {
             let band = EqBand {
@@ -5694,6 +5791,9 @@ mod tests {
             at(Shape::AllPass, 12),
             at(Shape::Bell, EQ_CONSOLE),
             at(Shape::LowCut, EQ_CONSOLE),
+            at(Shape::Bell, EQ_CHANNEL),
+            at(Shape::LowCut, EQ_CHANNEL),
+            at(Shape::HighCut, EQ_CHANNEL),
             flat(300.0, -9.0, 1.1, 36),
             flat(300.0, 9.0, 1.1, 21),
             at(Shape::Notch, 12).flat_at(Some(18)),
@@ -5713,6 +5813,7 @@ mod tests {
             EQ_PASSIVE,
             EQ_FEEDBACK,
             EQ_CONSOLE,
+            EQ_CHANNEL,
         ] {
             all.extend(
                 [Shape::LowShelf, Shape::HighShelf, Shape::Tilt].map(|shape| at(shape, slope)),
@@ -9561,6 +9662,7 @@ mod tests {
                                 EQ_PASSIVE,
                                 EQ_FEEDBACK,
                                 EQ_CONSOLE,
+                                EQ_CHANNEL,
                             ] {
                                 let b = band(shape, hz, gain, q, slope);
                                 let (made, count) = sections(&b, rate as f64);

@@ -2,7 +2,8 @@
 //! their parts (`docs/eq.md`, "Old units' curves"). Nothing in here bends:
 //! it is the linear half of each and no more. A later console's are in
 //! `desk`, the first tone control's in `tone`, one that only lifts in
-//! `lifting` and the first parametric's in `opened`.
+//! `lifting`, the first parametric's in `opened` and a second console's in
+//! `channel`.
 //!
 //! What sets one apart is what moves when its gain does. A clean shelf is
 //! half its gain at its pitch whatever that is. A knob in a circuit is a
@@ -10,8 +11,8 @@
 //! its own way.
 
 use super::{
-    Analog, Coefs, EQ_GAIN, EQ_SHELF_Q, EqBand, EqBeside, Fitted, LOW, Shape, TOP_HZ, desk, dot,
-    first, lifting, numerator, opened, phi, poles, powers, second, tone,
+    Analog, Coefs, EQ_GAIN, EQ_SHELF_Q, EqBand, EqBeside, Fitted, LOW, Shape, TOP_HZ, channel,
+    desk, dot, first, lifting, numerator, opened, phi, poles, powers, second, tone,
 };
 use std::f64::consts::PI;
 
@@ -55,6 +56,10 @@ pub enum EqCurve {
     /// one width at any gain, and shelves that are bells opened out on one
     /// side: never steep, and their turn stays where it is. See `opened`.
     Opened,
+    /// The console after the first: shelves that dip before they rise and can
+    /// be made peaks, a coil's bell that can lift less the broader it is, and
+    /// a cut at each end. See `channel`.
+    Channel,
 }
 
 impl EqCurve {
@@ -64,7 +69,7 @@ impl EqCurve {
     /// later one is none.
     pub fn chosen(curve: f32, unit: f32, further: f32) -> Self {
         let further = further.round();
-        if (1.0..=2.0).contains(&further) {
+        if (1.0..=3.0).contains(&further) {
             return Self::of(6.0 + further);
         }
         match unit.round() > 0.0 {
@@ -79,7 +84,8 @@ impl EqCurve {
             Shape::HighShelf => self != Self::Clean,
             Shape::LowShelf => !matches!(self, Self::Clean | Self::Lifting),
             Shape::Bell => !matches!(self, Self::Clean | Self::Feedback | Self::Sliding),
-            Shape::LowCut => self == Self::Console,
+            Shape::LowCut => matches!(self, Self::Console | Self::Channel),
+            Shape::HighCut => self == Self::Channel,
             _ => false,
         }
     }
@@ -88,7 +94,7 @@ impl EqCurve {
     pub(super) fn sets_its_width(self) -> bool {
         matches!(
             self,
-            Self::Passive | Self::Steady | Self::Broad | Self::Opened
+            Self::Passive | Self::Steady | Self::Broad | Self::Opened | Self::Channel
         )
     }
 
@@ -103,6 +109,7 @@ impl EqCurve {
             6 => Self::Sliding,
             7 => Self::Lifting,
             8 => Self::Opened,
+            9 => Self::Channel,
             _ => Self::Clean,
         }
     }
@@ -127,7 +134,7 @@ const CUT_KNOB: f64 = 100.0;
 const LIFT_KNOB_DB: f64 = 16.0;
 // The width a shelf's setting starts at is a hair over the flat one, and
 // is the cut not turned at all.
-const UNTURNED: f64 = 0.712;
+pub(super) const UNTURNED: f64 = 0.712;
 // The tone control's treble knob against what its bass half puts beside
 // it: 100k against twice 58k. No unit's: half or twice that is within a
 // quarter of a dB at a gain of 6.
@@ -296,7 +303,7 @@ pub(super) fn between_places(places: impl Iterator<Item = (f64, f64)>, hz: f64) 
 
 // Where on its way from one end a knob is: the nearer of the two where
 // `a t^2 - b t + c` is nothing.
-fn knob(a: f64, b: f64, c: f64) -> f64 {
+pub(super) fn knob(a: f64, b: f64, c: f64) -> f64 {
     (2.0 * c / (b + (b * b - 4.0 * a * c).max(0.0).sqrt())).clamp(0.0, 0.5)
 }
 
@@ -333,9 +340,9 @@ fn console_high(gain: f64) -> Plain {
 }
 
 // Sums and products of what goes by s and its powers.
-type Powers = [f64; 8];
+pub(super) type Powers = [f64; 8];
 
-fn times(a: &Powers, b: &Powers) -> Powers {
+pub(super) fn times(a: &Powers, b: &Powers) -> Powers {
     let mut out = [0.0; 8];
     for (i, a) in a.iter().enumerate() {
         for (j, b) in b.iter().enumerate().take(8 - i) {
@@ -345,11 +352,11 @@ fn times(a: &Powers, b: &Powers) -> Powers {
     out
 }
 
-fn sum<const N: usize>(parts: [(f64, Powers); N]) -> Powers {
+pub(super) fn sum<const N: usize>(parts: [(f64, Powers); N]) -> Powers {
     std::array::from_fn(|k| parts.iter().map(|(by, part)| by * part[k]).sum())
 }
 
-const fn of(still: f64, turns: f64) -> Powers {
+pub(super) const fn of(still: f64, turns: f64) -> Powers {
     [still, turns, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 }
 
@@ -519,8 +526,11 @@ fn console_low_cut(hz: f64) -> Ratio {
 }
 
 /// The two sections that one is: its ring, and the pole that is left with
-/// what the coil's wire lets by.
-pub(super) fn low_cut_sections(band: &EqBand, w: f64) -> [Coefs; 2] {
+/// what the coil's wire lets by. The second console's are its own.
+pub(super) fn cut_sections(band: &EqBand, w: f64) -> [Coefs; 2] {
+    if band.curve() == EqCurve::Channel {
+        return channel::cut_sections(band, w);
+    }
     let [top, under] = console_low_cut(band.hz as f64);
     // Over s to the third, the one root with no turn to it.
     let [c, b, a] = [0, 1, 2].map(|k| under[k] / under[3]);
@@ -557,8 +567,11 @@ pub(super) fn ratio(band: &EqBand) -> Option<Ratio> {
     if curve == EqCurve::Clean {
         return None;
     }
-    if band.shape == Shape::LowCut {
-        return Some(console_low_cut(band.hz as f64));
+    if matches!(band.shape, Shape::LowCut | Shape::HighCut) {
+        return Some(match curve {
+            EqCurve::Channel => channel::cut(band),
+            _ => console_low_cut(band.hz as f64),
+        });
     }
     let low = band.shape == Shape::LowShelf;
     let far = 10f64.powf((band.gain_db as f64).abs().max(1e-4) / 20.0);
@@ -573,6 +586,7 @@ pub(super) fn ratio(band: &EqBand) -> Option<Ratio> {
         (EqCurve::Sliding, _) => plain(tone::shelf(band, far)),
         (EqCurve::Lifting, _) => plain(lifting::shelf(far, up)),
         (EqCurve::Opened, _) => plain(opened::shelf(band, far)),
+        (EqCurve::Channel, _) => channel::shelf(band, far),
         // Its amplifier is not the same both ways.
         (EqCurve::Console, true) => {
             let gain = if up { far } else { 1.0 / far };
@@ -595,8 +609,8 @@ pub(super) fn ratio(band: &EqBand) -> Option<Ratio> {
     Some(if up { lifted } else { [lifted[1], lifted[0]] })
 }
 
-/// Whether the band's circuit is one filter: all are but the console's low
-/// shelf and its low cut, which are several in a row.
+/// Whether the band's circuit is one filter, or is made without the first
+/// console's: its low shelf and its low cut are several in a row.
 pub(super) fn is_one(band: &EqBand) -> bool {
     band.curve() != EqCurve::Console || !matches!(band.shape, Shape::LowShelf | Shape::LowCut)
 }
@@ -638,7 +652,7 @@ pub(super) fn sections(band: &EqBand, w: f64, rate: f64) -> ([Coefs; ROW], usize
         return (out, 0);
     };
     let [top, under] = &ratio;
-    if under[4] > 0.0 {
+    if under[3] > 0.0 {
         return in_a_row(&ratio, band.gain_db < 0.0, w, rate);
     }
     // Nothing with s squared in it, or so little that it is past all
@@ -663,7 +677,7 @@ pub(super) fn sections(band: &EqBand, w: f64, rate: f64) -> ([Coefs; ROW], usize
     let [tops, unders] = [top, under].map(Rings::of);
     // Where the two sides differ it is by whichever has its poles the nearer.
     let over = match band.curve() {
-        EqCurve::Broad | EqCurve::Opened => furthest(&tops) < furthest(&unders),
+        EqCurve::Broad | EqCurve::Opened | EqCurve::Channel => furthest(&tops) < furthest(&unders),
         curve => curve == EqCurve::Console && band.gain_db > 0.0,
     };
     let at = if over { tops } else { unders };
@@ -766,11 +780,20 @@ fn in_a_row(ratio: &Ratio, cut: bool, w: f64, rate: f64) -> ([Coefs; ROW], usize
             1.0 - whole,
         ];
     }
-    // The fastest first, each for what those before it leave.
-    for k in (slow..count).rev() {
+    // The fastest first, each for what those before it leave. With the one
+    // more root, each goes again for what all the others do, and is up to
+    // 0.8 dB nearer for it. Without, none is any nearer for that.
+    let turns = if past.is_some() && count > slow + 1 {
+        2
+    } else {
+        1
+    };
+    for (turn, k) in (0..turns).flat_map(|turn| (slow..count).rev().map(move |k| (turn, k))) {
+        fits[k] = None;
+        let from = if turn > 0 { slow } else { k };
         let asked = |turn: f64| {
             let p = phi(turn);
-            let (own, left) = (k..count).fold((1.0, 1.0), |(own, left), j| {
+            let (own, left) = (from..count).fold((1.0, 1.0), |(own, left), j| {
                 let level = unders[j][1] / tops[j][1];
                 let is = super::parts_power(&tops[j], &unders[j], turn / w) * level * level;
                 let made = fits[j].map_or(1.0, |fit| fit.power(p));
@@ -911,11 +934,11 @@ fn nearest((a, pa): ([f64; 2], [f64; 3]), asked: impl Fn(f64) -> f64, rate: f64)
                 worst.max((dot(made, p) / dot(pa, p) / want).max(1e-30).ln().abs())
             })
     };
-    // As near as nothing is where both the poles are past the top.
-    let mut best = (
-        f64::INFINITY,
-        [none, pa[1] * asked(heard), pa[2] * asked(heard)],
-    );
+    // As near as nothing is where both the poles are past the top, as much
+    // of it as is still the power of a filter.
+    let (top, bend) = (pa[1] * asked(heard), pa[2] * asked(heard));
+    let half = 0.5 * (none.max(0.0).sqrt() + top.max(0.0).sqrt());
+    let mut best = (f64::INFINITY, [none, top, bend.max(-0.999 * half * half)]);
     for (k, one) in looks.iter().enumerate().step_by(2) {
         for two in looks[k + 1..].iter().step_by(3) {
             if let Some(made) = fit(*one, *two) {
@@ -2310,15 +2333,21 @@ pub(super) mod tests {
             EqCurve::Steady,
             EqCurve::Broad,
             EqCurve::Sliding,
+            EqCurve::Lifting,
+            EqCurve::Opened,
+            EqCurve::Channel,
         ];
         let shapes = [
             Shape::Bell,
             Shape::LowShelf,
             Shape::HighShelf,
             Shape::LowCut,
+            Shape::HighCut,
         ];
+        // As wide as they come, and one as much of a peak as it can be.
+        let widths = curves.map(|curve| (curve, EQ_Q_FLAT));
         let mut bad = 0;
-        for curve in curves {
+        for (curve, width) in widths.into_iter().chain([(EqCurve::Channel, 2.0)]) {
             for shape in shapes {
                 for (rate, step) in [(44_100.0, 0.211f32), (96_000.0, 0.277)] {
                     for h in 0..24 {
@@ -2328,7 +2357,7 @@ pub(super) mod tests {
                             for beside in [None, Some(beside)] {
                                 let band = EqBand {
                                     beside: beside.filter(|_| shape == Shape::LowShelf),
-                                    ..shelf_of(shape, curve, hz, gain_db, EQ_Q_FLAT)
+                                    ..shelf_of(shape, curve, hz, gain_db, width)
                                 };
                                 let made: [Coefs; SECTIONS] = super::super::sections(&band, rate).0;
                                 let right = made.iter().all(|c| {
@@ -2350,7 +2379,12 @@ pub(super) mod tests {
     #[test]
     fn a_shelf_of_a_circuit_can_follow_the_level() {
         use super::super::{EqDynamic, STEPS, steps, swings};
-        for curve in [EqCurve::Passive, EqCurve::Feedback, EqCurve::Console] {
+        for curve in [
+            EqCurve::Passive,
+            EqCurve::Feedback,
+            EqCurve::Console,
+            EqCurve::Channel,
+        ] {
             for shape in [Shape::LowShelf, Shape::HighShelf, Shape::Bell] {
                 let band = EqBand {
                     dynamic: Some(EqDynamic {

@@ -1310,9 +1310,39 @@ fn a_band_can_be_one_that_only_lifts_or_one_of_the_first_parametrics() {
     }
     // A place kept for a later unit is as if it said nothing.
     let same = |further| note_db(&one(2.0, 3000.0, 9.0, further), 2000.0);
-    assert_eq!(same(3.0), same(0.0));
+    assert_eq!(same(4.0), same(0.0));
     assert_eq!(same(7.0), same(0.0));
     assert!((same(1.0) - same(0.0)).abs() > 1.0);
+}
+
+#[test]
+fn a_band_can_be_one_of_a_whole_console_channels() {
+    let one = |shape: f64, hz: f64, gain: f64, q: f64, width: f64| {
+        let set = [
+            (EQ_SHAPE, shape),
+            (EQ_HZ, hz),
+            (EQ_GAIN, gain),
+            (EQ_Q, q),
+            (EQ_SLOPE, 18.0),
+        ];
+        let mut all = band(0, &set);
+        all.extend([(CURVE, 1.0), (UNIT, 2.0), (NARROWS, 1.0), (STEEP, 1.0)]);
+        all.extend([(FURTHER, 3.0), (MORE + 2, width)]);
+        all
+    };
+    // The figures are the kit's, of the drawings solved, and the page's.
+    for (settings, hz, want) in [
+        (one(1.0, 100.0, 12.0, 1.0, 0.71), 60.0, 11.1201),
+        (one(1.0, 56.0, 6.0, 1.0, 2.0), 40.0, 5.2545),
+        (one(2.0, 10_000.0, 12.0, 1.0, 0.71), 6000.0, 10.5298),
+        (one(2.0, 3300.0, 6.0, 1.0, 2.0), 20_000.0, 2.9),
+        (one(0.0, 1000.0, 9.0, 0.8, 0.71), 1500.0, 7.3723),
+        (one(3.0, 47.0, 0.0, 1.0, 0.71), 40.0, -5.3369),
+        (one(4.0, 3900.0, 0.0, 1.0, 0.71), 5000.0, -6.4802),
+    ] {
+        let got = note_db(&settings, hz);
+        assert!((got - want).abs() < 0.25, "{got} dB at {hz}, not {want}");
+    }
 }
 
 #[test]

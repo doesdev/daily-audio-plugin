@@ -1596,8 +1596,9 @@ const isShelf = (shape) =>
 // Whose circuit a shelf is (`kit::EQ_CURVES`): nobody's, a passive
 // equaliser's, a tone control's or a console's; or one of `kit::EQ_UNITS`,
 // which go on from there: a later console's two and the first tone
-// control's; or of `kit::EQ_FURTHER`, which go on again: one that only lifts
-// and the first parametric's. `hasCurve` is which shapes each has.
+// control's; or of `kit::EQ_FURTHER`, which go on again: one that only lifts,
+// the first parametric's and a whole console channel's. `hasCurve` is which
+// shapes each has.
 export const EQ_PASSIVE = 1
 export const EQ_FEEDBACK = 2
 export const EQ_CONSOLE = 3
@@ -1606,17 +1607,21 @@ export const EQ_BROAD = 5
 export const EQ_SLIDING = 6
 export const EQ_LIFTING = 7
 export const EQ_OPENED = 8
+export const EQ_CHANNEL = 9
 const EQ_CURVES = [
   'clean', 'passive', 'feedback', 'console', 'steady', 'broad', 'sliding',
-  'lifting', 'opened'
+  'lifting', 'opened', 'channel'
 ]
 const isDesk = (curve) => curve === EQ_STEADY || curve === EQ_BROAD
 // Whether an old unit's bell has a width to set.
 const hasWidth = (curve) =>
-  curve === EQ_PASSIVE || curve === EQ_OPENED || isDesk(curve)
-const hasCurve = (shape, curve = EQ_CONSOLE) =>
+  curve === EQ_PASSIVE || curve === EQ_OPENED || curve === EQ_CHANNEL ||
+  isDesk(curve)
+// Not said, it is whether any has one: the channel has all that any has.
+const hasCurve = (shape, curve = EQ_CHANNEL) =>
   (shape === LOW_SHELF && curve !== EQ_LIFTING) || shape === HIGH_SHELF ||
   ((shape === BELL || shape === LOW_CUT) && curve === EQ_CONSOLE) ||
+  (isCut(shape) && curve === EQ_CHANNEL) ||
   (shape === BELL && (hasWidth(curve) || curve === EQ_LIFTING))
 // Which of those three settings come to, the last going first where it says
 // one (`EqCurve::chosen`). A place it keeps for a later one is none.
@@ -1636,7 +1641,8 @@ const CURVES_SAY = [
   'That desk switched over. Its bell is broad until turned far.',
   'The first tone control\'s. Less of its highs is higher ones.',
   'One whose top only lifts. More of it reaches further down.',
-  'The first parametric\'s: a bell opened out on one side.'
+  'The first parametric\'s: a bell opened out on one side.',
+  'A whole desk channel\'s. Width turns its shelves into peaks.'
 ]
 // The passive one's bell is a unit's own, with nothing of the shelf's in it.
 const BELL_SAYS =
@@ -1665,8 +1671,8 @@ export const eqHasGain = (shape) => shape === BELL || isShelf(shape)
 // slope to choose. `bend` is whether a shelf has a width of its own, and
 // `flat` whether a bell is level on top, which gives it a slope as well. A
 // shelf of a circuit's, `curve`, has the circuit's slope, and a width only
-// where that is its cut turned up: a passive low one. A console's low cut has
-// all but its pitch from its circuit. A cut of 6 dB an octave or under,
+// where that is its cut turned up, a passive low one, or how much of a peak
+// it is, a channel's. A console's cut has all but its pitch from its circuit. A cut of 6 dB an octave or under,
 // `lean`, has no corner to ring at.
 export const eqShows = (shape, wall, how = {}) => {
   const { straight, bend, flat, curve, lean } = how
@@ -1679,8 +1685,9 @@ export const eqShows = (shape, wall, how = {}) => {
   }
   if (shape === TILT && straight) return ['hz', 'gain']
   if (curveOf({ shape, curve })) {
-    const cuts = bend && curve === EQ_PASSIVE && shape === LOW_SHELF
-    return ['hz', 'gain', ...(cuts ? ['bend'] : []),
+    const bends = bend && isShelf(shape) && (curve === EQ_CHANNEL ||
+      (curve === EQ_PASSIVE && shape === LOW_SHELF))
+    return ['hz', 'gain', ...(bends ? ['bend'] : []),
       ...(shape === BELL && hasWidth(curve) ? ['q'] : [])]
   }
   if (isShelf(shape)) {
@@ -2085,6 +2092,89 @@ const openedShelf = (low, hz, far) => {
   const twice = w * w * near * away * across * earth
   return [[1, far * turns, twice], [1, turns, twice]]
 }
+// A whole channel's: `turned`, `high_shelf`, `low_shelf`, `narrow` and
+// `Cut` in kit/dsp/src/eq/channel.rs, which says what every number is.
+const channelTurned = (gain) => {
+  const [level, ends, knob] = [15, 0.62, 10]
+  const over = Math.max(gain - 1, 1e-9)
+  const all = knob + 2 * ends
+  const b = all * over + level * (gain + 1)
+  const near = 2 * all * level /
+    (b + Math.sqrt(Math.max(b * b - 4 * over * all * level, 0)))
+  if (near >= ends) return [near, all - near, ends]
+  const half = (knob + level) / 2
+  const less = Math.sqrt(half ** 2 + knob * level / over) - half
+  return [less, knob + less, less]
+}
+const CHANNEL_HIGHS = [[3300, 72, 7.18], [4700, 50, 4.98], [6800, 35, 3.48],
+  [10000, 25, 2.48], [15000, 15, 1.8]]
+const CHANNEL_LOWS = [[33, 775, 3200], [56, 445, 1700], [100, 225, 1020],
+  [180, 125, 550], [330, 68, 330]]
+// What each part of a switch's places turns through at `hz`.
+const channelTurns = (places, hz) => places[0].slice(1).map((_, k) =>
+  2 * Math.PI * 1e-6 * betweenPlaces(
+    places.map((place) => [place[0], place[0] * place[k + 1]]), hz))
+const channelHigh = (hz, far, peak) => {
+  const [near, away, ends] = channelTurned(far)
+  const [turns, more] = channelTurns(CHANNEL_HIGHS, hz)
+  const across = peak * more / turns * ends
+  const row = (k) => [1, k * turns]
+  const [one, other] = [row(near), row(away)]
+  const [knobOne, knobOther] = [row(near - ends), row(away - ends)]
+  const shared = total([1, product(one, other)], [across, product([0, turns],
+    total([1, product(one, knobOther)], [1, product(other, knobOne)]))])
+  const crosses = product([0, 0, turns ** 2],
+    total([1, knobOne], [1, knobOther]))
+  return [other, one].map((own) => total([1 / 15, shared],
+    [1, product([0, turns], own)], [across, crosses]))
+}
+const channelLow = (hz, far, peak) => {
+  const [near, away, ends] = channelTurned(far)
+  const [turns, more] = channelTurns(CHANNEL_LOWS, hz)
+  const [lets, letsOther] = [near, away].map((all) =>
+    [1, (all - ends) * turns])
+  const [holds, holdsOther] = [near, away].map((all) =>
+    [all, ends * (all - ends) * turns])
+  const own = [product(lets, holdsOther), product(letsOther, holds)]
+  const both = product(holds, holdsOther)
+  if (peak <= 0) return own.map((each) => total([1 / 15, both], [1, each]))
+  const slider = [0, more]
+  const through = total([1, product(slider, both)],
+    [peak, own[0]], [peak, own[1]])
+  return own.map((each) =>
+    total([1 / 15, through], [1, product(slider, each)]))
+}
+const channelQ = (q, gain) => {
+  const [level, rings] = [30, 9.54]
+  const over = Math.max(gain - 1, 1e-9)
+  const asked = clamp(
+    Math.sqrt((level / 2) ** 2 + (rings / q) ** 2) - level / 2, 4.3, 10.5)
+  const held = q * Math.sqrt(asked * (asked + level))
+  const still = Math.min(asked, level / over)
+  const turned = knobAt(10 * over, 10 * over + level * (gain + 1),
+    level - over * still)
+  const all = still + 10 * turned * (1 - turned)
+  return held /
+    Math.sqrt((all + level * turned) * (all + level * (1 - turned)))
+}
+const CHANNEL_LOW_CUTS = [[27, 27.6, 76.7, 43.7], [47, 15.6, 43.7, 25.7],
+  [82, 8.8, 25.7, 14.7], [150, 4.9, 13.7, 7.9], [270, 2.7, 7.5, 4.3]]
+  .map(([hz, one, ...rest]) =>
+    [hz, one, ...rest.map((is) => is / (1 + is / 1000))])
+const CHANNEL_HIGH_CUTS = [[3900, 5.79, 8.67, 7.94], [5600, 3.99, 5.97, 5.54],
+  [8200, 2.69, 3.97, 3.74], [12000, 1.87, 2.77, 2.54],
+  [18000, 1.25, 1.67, 1.72]]
+const channelCut = ({ shape, hz }) => {
+  const low = shape === LOW_CUT
+  const [one, two, last] = channelTurns(
+    low ? CHANNEL_LOW_CUTS : CHANNEL_HIGH_CUTS, hz)
+  // The capacitors: three alike, or the pair's two and the pole's.
+  const under = low
+    ? product([1 / (150 ** 2 * one * two), 2 / (150 * two), 1],
+      [1 / (150 * last), 1])
+    : product([1, 3.3 * (one + two), 33 * one * two], [1, 3.3 * last])
+  return [low ? [0, 0, 0, 1] : [1], under]
+}
 const bellParts = (q, far) => {
   const root = Math.sqrt(far)
   return [[1, root / q, 1], [1, 1 / (root * q), 1]]
@@ -2099,7 +2189,11 @@ const circuitOf = (band) => {
   return circuits.get(band)
 }
 const circuitParts = (band) => {
-  if (band.shape === LOW_CUT) return consoleLowCut(band.hz)
+  if (isCut(band.shape)) {
+    return band.curve === EQ_CHANNEL
+      ? channelCut(band)
+      : consoleLowCut(band.hz)
+  }
   const gain = clamp(band.gain, -30, 30)
   const far = 10 ** (Math.max(Math.abs(gain), 1e-4) / 20)
   // Its amplifier is not the same both ways.
@@ -2119,6 +2213,12 @@ const circuitParts = (band) => {
       return band.shape === BELL
         ? bellParts(band.q / Math.sqrt(far), far)
         : openedShelf(low, band.hz, far)
+    }
+    if (band.curve === EQ_CHANNEL) {
+      if (band.shape === BELL) return bellParts(channelQ(band.q, far), far)
+      return low
+        ? channelLow(band.hz, far, turned ** 2)
+        : channelHigh(band.hz, far, turned ** 2)
     }
     if (isDesk(band.curve)) return deskParts(band, far)
     if (band.curve === EQ_SLIDING) return low ? toneLow(far) : toneHigh(far)
@@ -7086,6 +7186,8 @@ export const saidBy = (row, norm) => (row.key.endsWith('_slope')
 // a setting of its is, in its own units, and null for one it has not. A
 // slope is in dB an octave (`saidBy`).
 // What it does to a pitch is all of them together, wherever each is.
+const curveIn = (at, key) => curveBy(at(`${key}curve`), at(`${key}unit`),
+  at(`${key}further`))
 export const bandsIn = (at) => ['eq', 'pre', 'post'].flatMap((set) => eqLean(
   Array.from({ length: 24 }, (_, n) => `${set}${n + 1}_`)
     .filter((key) => at(`${key}on`) === 1 && at(`${key}bypass`) !== 1)
@@ -7095,7 +7197,7 @@ export const bandsIn = (at) => ['eq', 'pre', 'post'].flatMap((set) => eqLean(
       hz: at(`${key}hz`),
       gain: at(`${key}gain`),
       q: at(`${key}narrows`) === 1 && at(`${key}shape`) === BELL &&
-        !curveBy(at(`${key}curve`), at(`${key}unit`))
+        !curveIn(at, key)
         ? eqNarrowed(at(`${key}q`), at(`${key}gain`))
         : at(`${key}q`),
       slope: eqGentle(at(`${key}shape`), at(`${key}slope`),
@@ -7108,10 +7210,10 @@ export const bandsIn = (at) => ['eq', 'pre', 'post'].flatMap((set) => eqLean(
         : {}),
       ...(curveOf({
         shape: at(`${key}shape`),
-        curve: curveBy(at(`${key}curve`), at(`${key}unit`))
+        curve: curveIn(at, key)
       })
         ? {
-            curve: curveBy(at(`${key}curve`), at(`${key}unit`)),
+            curve: curveIn(at, key),
             bend: at(`${key}shelf`) ?? EQ_FLAT
           }
         : {}),
