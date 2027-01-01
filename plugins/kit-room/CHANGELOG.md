@@ -1,5 +1,12 @@
 # Kit Room: what changed
 
+## 0.21.0 (2026-12-31)
+
+- **Thickness**, under Room, makes the room fuller. The quiet ends of what you play feed it nearly as much as the starts, and the sound is bent a little on its way in, as much for a quiet take as for a loud one. Something at mix level keeps its loudness, and the dry sound is never touched. It starts at 0, where the room is the one you had.
+- **Oversampling** and **Filters**, in Settings, are for the bend in Thickness. Leave Oversampling at Auto.
+- Thirteen more presets, thirty in all: thick rooms and plates for voices and drums, a room for a bass that stays put, tiled and wooden rooms, and a cloud to play under.
+- Kit Room is now 39 samples late, under a millisecond, and your host is told and lines it up. To play through it live, choose **Least delay** under Filters and it is 5. In a render at Best it is 65.
+
 ## 0.20.0 (2026-12-31)
 
 - The picture shows the sound really in the room. Under the line each pitch stands as tall as the seconds it has left to ring, and sinks as it dies, so you can see which notes build up and what is still ringing when the next one comes. It was a glow as bright as the room was loud, the same at every pitch.

@@ -46,11 +46,11 @@
     },
     "character": {
       "verdict": "under",
-      "note": "The house look and four styles: clean, a plate held to captures of two real ones, and two old digital boxes made from what is written about them and not from measuring one. Supermassive is many rooms and TAL-Reverb-4 has a sound known by ear. It has a predelay of 0 to 250 ms, which two of the four are known to have, and distance, ducking and a gate, which of the four Pro-R 2 has; and first reflections for five shapes of room, which of the four Dragonfly is known to have as a plugin of its own. What it has that they do not is the kit's equaliser before the room and after it, eight bands each of any shape, on any part, able to follow the level. It can be set from an impulse response, as Pro-R 2 can and none of the free three is known to: times, size, distance, predelay, walls or a plate, width by pitch and tone, as one step to undo; or begun with up to a fifth of a second of the recording itself, its own first echoes, with the room set to follow them and still to be moved, which Pro-R 2 is not known to do. That has been measured on some hundreds of recorded rooms and heard by nobody. Nobody has set it beside the free leaders by ear."
+      "note": "The house look and four styles: clean, a plate held to captures of two real ones, and two old digital boxes made from what is written about them and not from measuring one. Supermassive is many rooms and TAL-Reverb-4 has a sound known by ear. It has a predelay of 0 to 250 ms, which two of the four are known to have, and distance, ducking, a gate and a thickness, which of the four Pro-R 2 has; and first reflections for five shapes of room, which of the four Dragonfly is known to have as a plugin of its own. What it has that they do not is the kit's equaliser before the room and after it, eight bands each of any shape, on any part, able to follow the level. It can be set from an impulse response, as Pro-R 2 can and none of the free three is known to: times, size, distance, predelay, walls or a plate, width by pitch and tone, as one step to undo; or begun with up to a fifth of a second of the recording itself, its own first echoes, with the room set to follow them and still to be moved, which Pro-R 2 is not known to do. That has been measured on some hundreds of recorded rooms and heard by nobody. Nobody has set it beside the free leaders by ear."
     },
     "presets": {
       "verdict": "under",
-      "note": "Seventeen of its own; a person's are files they can copy and share. Every leader ships many more."
+      "note": "Thirty of its own; a person's are files they can copy and share. Every leader ships more."
     }
   },
   "tools": {
@@ -59,8 +59,8 @@
     "mid_side": "The room works on left and right as a stereo room does; all it does to the middle and the sides apart is put the room's lows in the middle, both turned alike at every pitch, so there is no part of the two to listen to alone or to balance",
     "tube": "It is the kit's reverb alone; Kit Valve is the valve alone",
     "transformer": "It is the kit's reverb alone; Kit Iron is the transformer alone",
-    "quality": "It bends nothing: a room adds no harmonics to fold back, so there is nothing to oversample",
-    "levels": "The one knob is for a plugin that drives a valve or a core; nothing in a room is driven harder by a louder input",
+    "quality": true,
+    "levels": "The one knob is for a plugin that drives a valve or a core harder by a louder input; here the level is evened before the one bend there is, so a louder input is bent hardly more, and Thickness is how much",
     "stereo": "The room's own lows can be put in the middle under a pitch of choice, by filters that turn the middle and the sides alike; the sound itself is never split",
     "bands": true,
     "follow": "It is worked by its settings alone: nothing in it follows a sound",

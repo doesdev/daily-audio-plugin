@@ -58,7 +58,7 @@ Hold Shift for fine moves, use the mouse wheel or the arrow keys for single step
 
 Right-click a number for its menu: type a value, return to the default, copy, paste, lock it so a preset leaves it alone, or learn a controller for it. With a number selected you can also start typing digits, and Delete puts it back to its default.
 
-At the far right of the top row is **On**, the plugin's bypass (**Bypass** in a host's list). Beside the name is the preset that is loaded. Press it to open the presets: point at one to hear it, press it to keep it, and **Save as new** keeps your own, as a file under `%APPDATA%\doesdev\Kit Room\Presets`. Kit Room comes with seventeen. Nine are clean rooms with no walls: A hall, A small bright room, A plate, more or less, Long and dark, A stone church, Only the top rings, A hall behind the voice, A big room that stops dead, and Close, in a small room. Four are of another style: A sheet of steel, A short plate for a snare, An old box, dark and grainy, and A wide box that turns slowly. And four have walls: A long, tall hall from the middle, A fan with you at the back, Under a round roof, and Down a passage.
+At the far right of the top row is **On**, the plugin's bypass (**Bypass** in a host's list). Beside the name is the preset that is loaded. Press it to open the presets: point at one to hear it, press it to keep it, and **Save as new** keeps your own, as a file under `%APPDATA%\doesdev\Kit Room\Presets`. Kit Room comes with thirty. Most are clean rooms with no walls, from Close, in a small room to A stone church and A cloud to play under, with some made for one thing: A hall behind the voice, A bass that stays put, A still room for a piano, No boom, no hiss. Seven are of another style, such as A sheet of steel and An old box, dark and grainy. Eight have walls, such as A wooden room, A tiled room, and A fan with you at the back. And six use Thickness, such as Thick, behind a voice and A thick little room for drums.
 
 At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z), and **A B** flips between two sets of settings. The stacked bars step through three densities, the split disc switches theme, the two sliders open the settings, and the question mark turns help on.
 
@@ -118,6 +118,10 @@ How far the last two move is set by Wander: at 0% they are still.
 **Predelay**, from 0 to 250 ms, is how long after the sound the room begins. A short gap, 20 to 60 ms, lets a word or a hit be heard clear of its own room, which then sounds further behind it; past about 100 ms it is heard as an echo that turns into a room. It moves only the room: the sound itself, in the Mix, is never late, and the times still count from where the room begins. It can be moved while something plays, with no click and no slide in pitch. While Freeze is on nothing waits in it to come in afterwards. It opens at 0, where the room begins at once.
 
 **Wander**, from 0 to 100%, is how far some of the room's lines drift in length, slowly. It keeps a long tail from settling on any one pitch and ringing there. At 0% nothing moves, which is cleanest on a piano or anything else whose pitch must not waver. It opens at 50%.
+
+**Thickness**, from 0 to 100%, makes the room fuller, by two things done to what goes into it. Its level is evened: the quiet end of a phrase is turned up and a hard hit down, by up to 12 dB either way, so more of what you play is still ringing. And the evened sound is bent a little, which adds overtones and fills in between the notes, as much on a quiet take as on a loud one. Up to about 40% it is heard as weight; toward 100% a snare swells and a voice is held up by its own room. A sound at mix level, about -18 dB, keeps its loudness, a quieter one brings up more room and a louder one less. Hiss is left where it is. It works on what goes in, so it does nothing to a room that is frozen, and the sound itself, in the Mix, is never touched. It opens at 0, where nothing is done.
+
+![Thickness, under Room](images/thickness.png)
 
 **Freeze**, at the foot, holds what is in the room for as long as it is on. Nothing dies away and nothing new goes in. The line on the glass turns dashed and the sound under it stays as tall as it was, since nothing in it is dying. Turn it off and the room rings out from where it was.
 
@@ -283,17 +287,19 @@ The two meters at the left of the glass are the level coming **In** and the leve
 
 ### When rendering, and When playing
 
-**When rendering**, in Settings (the button with two sliders), is what an export to a file gets. **Best**, where it starts, runs the room at your session's own rate whatever it is, whatever that costs, since nobody is waiting on a render in time. **As playing** renders just what you hear while playing, which over 64 kHz runs the room at half or a quarter of the rate to save the processor. At 44.1 and 48 kHz the two are the same.
+**When rendering**, in Settings (the button with two sliders), is what an export to a file gets. **Best**, where it starts, runs the room at your session's own rate whatever it is, whatever that costs, since nobody is waiting on a render in time. **As playing** renders just what you hear while playing, which over 64 kHz runs the room at half or a quarter of the rate to save the processor. At 44.1 and 48 kHz the two are the same but for the bend in Thickness, which Best runs at 16 times the rate.
 
-**When playing**, beside it, is what you hear while playing. **Light**, where it starts, is Kit Room made cheap as above. **As rendered** plays what a render at Best gets, so you can hear it before you make it: it runs the room at your session's own rate over 64 kHz. On the machine it was measured on that takes 2% of a core at 96 kHz, where Light takes 1.5%, and 5% at 192 kHz, where Light takes a little over 2%. It is no later. At 44.1 and 48 kHz the two are the same. With it on, a render is what you heard, whichever way When rendering is set. Your host may leave a short gap in the sound when you change it.
+**Oversampling** is for that bend too, while playing. **Auto**, where it rests, uses what the sound needs at that moment. With Thickness at 0 nothing is bent and it does nothing. **Filters**, beside it, is for playing through Kit Room live: **Least delay** makes it 5 samples late where **In step**, where it rests, makes it 39. What that turns in phase goes into a room, where it is not heard.
 
-**Keep as default**, under them, makes both where every new Kit Room starts.
+**When playing**, beside it, is what you hear while playing. **Light**, where it starts, is Kit Room made cheap as above. **As rendered** plays what a render at Best gets, so you can hear it before you make it: it runs the room at your session's own rate over 64 kHz. On the machine it was measured on that takes 2% of a core at 96 kHz, where Light takes 1.5%, and 5% at 192 kHz, where Light takes a little over 2%. It is 26 samples later, and your host is told. With it on, a render is what you heard, whichever way When rendering is set. Your host may leave a short gap in the sound when you change it.
+
+**Keep as default**, under them, makes them all where every new Kit Room starts.
 
 ### Left and right
 
 The room is one stereo room: what goes in on the left is heard on both sides, as in a real one, and the two sides of its tail are unlike. Kit Room never splits the sound into middle and sides.
 
-Kit Room adds no latency unless Mix is set by band. It tells your host how long it rings, Predelay included, so a render does not cut the tail short. At sample rates over 64 kHz it runs the room at half or a quarter of your session's rate while playing, to save the processor, and at the session's own rate in a render to a file and with When playing at As rendered, where nothing over 24 kHz is left out.
+Kit Room is 39 samples late while playing, 0.8 ms at 48 kHz, whatever Thickness is at: 5 with Filters at Least delay, and 65 in a render at Best. A Mix set by band adds more. Your host is told, and lines it up. Kit Room also tells your host how long it rings, Predelay included, so a render does not cut the tail short. At sample rates over 64 kHz it runs the room at half or a quarter of your session's rate while playing, to save the processor, and at the session's own rate in a render to a file and with When playing at As rendered, where nothing over 24 kHz is left out.
 
 ## Troubleshooting
 

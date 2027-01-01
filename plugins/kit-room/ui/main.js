@@ -892,6 +892,122 @@ const PRESETS = [
       distance: 70,
       ...times(0.8, 0.9, 1, 0.9, 0.5)
     }
+  },
+  {
+    name: 'Thick, behind a voice',
+    tags: ['Voice'],
+    values: {
+      size: 80,
+      thickness: 60,
+      predelay: 25,
+      duck: 6,
+      ...times(1.2, 1.5, 1.8, 1.4, 0.7)
+    }
+  },
+  {
+    name: 'A thick plate for a voice',
+    tags: ['Voice', 'Bright'],
+    values: {
+      style: 'Plate', thickness: 45, predelay: 18, ...times(1, 1.6, 2, 1.8, 1)
+    }
+  },
+  {
+    name: 'A thick little room for drums',
+    tags: ['Drums', 'Small'],
+    values: {
+      size: 50, thickness: 80, shape: 'Box', ...times(0.5, 0.6, 0.7, 0.6, 0.4)
+    }
+  },
+  {
+    name: 'A box that swells after the snare',
+    tags: ['Drums', 'Effect'],
+    values: {
+      style: 'Eighties',
+      thickness: 100,
+      size: 110,
+      gate: 380,
+      ...times(1.6, 2.4, 3, 2.6, 1.6)
+    }
+  },
+  {
+    name: 'A bass that stays put',
+    tags: ['Bass', 'Small'],
+    values: {
+      size: 45,
+      breadth_lows: 0,
+      breadth_under: 250,
+      ...times(0.25, 0.4, 0.7, 0.7, 0.4)
+    }
+  },
+  {
+    name: 'A wide room with its lows in the middle',
+    tags: ['Large', 'Keys'],
+    values: {
+      size: 120,
+      breadth_lows: 0,
+      breadth_under: 300,
+      ...times(1.4, 2, 2.4, 2, 1.1)
+    }
+  },
+  {
+    name: 'A still room for a piano',
+    tags: ['Keys'],
+    values: { size: 115, wander: 0, ...times(2, 2.1, 2, 1.5, 0.7) }
+  },
+  {
+    name: 'A wooden room',
+    tags: ['Small', 'Dark'],
+    values: {
+      shape: 'Box',
+      size: 65,
+      distance: 50,
+      ...times(0.6, 0.8, 0.9, 0.6, 0.3)
+    }
+  },
+  {
+    name: 'A tiled room',
+    tags: ['Small', 'Bright'],
+    values: {
+      shape: 'Box',
+      size: 35,
+      walls: 3,
+      distance: 60,
+      ...times(0.5, 0.8, 1.3, 1.5, 0.8)
+    }
+  },
+  {
+    name: 'A few seats from the stage',
+    tags: ['Large'],
+    values: {
+      shape: 'Fan', distance: 35, size: 110, ...times(2.1, 2, 1.9, 1.5, 0.8)
+    }
+  },
+  {
+    name: 'No boom, no hiss',
+    tags: ['Voice'],
+    values: {
+      size: 90, predelay: 20, ...times(0.4, 0.9, 1.9, 1.2, 0.4)
+    }
+  },
+  {
+    name: 'A cloud to play under',
+    tags: ['Large', 'Effect'],
+    values: {
+      size: 190,
+      wander: 90,
+      thickness: 50,
+      ...times(4, 8, 12, 9, 3)
+    }
+  },
+  {
+    name: 'Seventies, thick and short',
+    tags: ['Drums', 'Dark'],
+    values: {
+      style: 'Seventies',
+      thickness: 70,
+      size: 60,
+      ...times(0.8, 1, 1.1, 0.7, 0.3)
+    }
   }
 ]
 
@@ -910,8 +1026,8 @@ const atPitch = (ui, handle, pitch) => {
 const LABELS = {
   times: 'How long each pitch rings: pitch along the bottom, ' +
     'seconds up the side, and the line where the room has fallen ' +
-    '60 dB. Under it the sound is drawn dying away, brighter the ' +
-    'more the room is ringing now. Each dot is a time at a pitch: ' +
+    '60 dB. Under it is the sound in the room, each pitch as tall as ' +
+    'the seconds it has left to ring. Each dot is a time at a pitch: ' +
     'drag one up or down for how long, across for where, and turn the ' +
     'wheel over it for how far it reaches. Double-click to add a dot, ' +
     'and right-click one for its shape, to take it away or for how close ' +
@@ -1074,7 +1190,7 @@ mount((ui) => {
     { name: 'Pitch', handles: of(1) },
     { name: 'Width', handles: of(2) },
     { name: 'Shape', handles: of(4) },
-    { name: 'Room', handles: [ui.p.style, ui.p.predelay, ui.p.wander] },
+    { name: 'Room', handles: [ui.p.style, ui.p.predelay, ui.p.wander, ui.p.thickness] },
     {
       name: 'Place',
       handles: [ui.p.shape, ui.p.walls, ui.p.size, ui.p.distance]
