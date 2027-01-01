@@ -1596,8 +1596,8 @@ const isShelf = (shape) =>
 // Whose circuit a shelf is (`kit::EQ_CURVES`): nobody's, a passive
 // equaliser's, a tone control's or a console's; or one of `kit::EQ_UNITS`,
 // which go on from there: a later console's two and the first tone
-// control's. Only a shelf is one of any, but for the consoles' bells and the
-// first one's low cut.
+// control's. Only a shelf is one of any, but for the passive one's bell, the
+// consoles' bells and the first one's low cut.
 export const EQ_PASSIVE = 1
 export const EQ_FEEDBACK = 2
 export const EQ_CONSOLE = 3
@@ -1608,10 +1608,12 @@ const EQ_CURVES = [
   'clean', 'passive', 'feedback', 'console', 'steady', 'broad', 'sliding'
 ]
 const isDesk = (curve) => curve === EQ_STEADY || curve === EQ_BROAD
+// Whether an old unit's bell has a width to set.
+const hasWidth = (curve) => curve === EQ_PASSIVE || isDesk(curve)
 const hasCurve = (shape, curve = EQ_CONSOLE) =>
   shape === LOW_SHELF || shape === HIGH_SHELF ||
   ((shape === BELL || shape === LOW_CUT) && curve === EQ_CONSOLE) ||
-  (shape === BELL && isDesk(curve))
+  (shape === BELL && hasWidth(curve))
 // Which of those two settings come to, the second going first where it says
 // one (`EqCurve::chosen`).
 const curveBy = (curve, unit) => (unit > 0 ? EQ_CONSOLE + unit : curve)
@@ -1625,6 +1627,9 @@ const CURVES_SAY = [
   'That desk switched over. Its bell is broad until turned far.',
   'The first tone control\'s. Less of its highs is higher ones.'
 ]
+// The passive one's bell is a unit's own, with nothing of the shelf's in it.
+const BELL_SAYS =
+  'Old passive ones\'. A little is narrow, some broad, all narrow.'
 const curveOf = ({ shape, curve }) => (hasCurve(shape, curve) ? curve || 0 : 0)
 
 // How narrow a bell is that narrows with its gain, by the Q it is set to:
@@ -1665,7 +1670,7 @@ export const eqShows = (shape, wall, how = {}) => {
   if (curveOf({ shape, curve })) {
     const cuts = bend && curve === EQ_PASSIVE && shape === LOW_SHELF
     return ['hz', 'gain', ...(cuts ? ['bend'] : []),
-      ...(shape === BELL && isDesk(curve) ? ['q'] : [])]
+      ...(shape === BELL && hasWidth(curve) ? ['q'] : [])]
   }
   if (isShelf(shape)) {
     return ['hz', 'gain', 'slope', ...(bend && shape !== TILT ? ['bend'] : [])]
@@ -1795,6 +1800,43 @@ const passiveHigh = (gain) => {
   const pole = 131 / (8.44 *
     (110 * (knob + least) + 21 * (knob - knob * knob + least)))
   return circuitShelf(false, gain, pole * Math.sqrt(gain))
+}
+// How narrow its bell is, by what it is with the knob all the way round:
+// `narrow` in kit/dsp/src/eq/coils.rs, which says what every number is.
+const PASSIVE_HOLDS = [
+  [3026, 2.926], [4005, 2.219], [5015, 3.268], [8130, 2.72],
+  [10143, 1.83], [12266, 2.696], [16368, 5.943]
+]
+const overNought = (a, b, c) => (b + Math.sqrt(b * b + 4 * a * c)) / (2 * a)
+const liftNarrows = ([knob, round], r, gain) => {
+  const over = gain - 1
+  const turned = overNought(gain / (knob + round), over, over * r)
+  const now = turned <= knob
+    ? turned
+    : overNought(1, over * (r + round), over * r * round)
+  return Math.sqrt((knob + r) * (r + knob * round / (knob + round)) * gain) /
+    (r + now)
+}
+const cutNarrows = (gain) => {
+  const [across, through, always, over] = [2.5, 1.152, 0.365, gain - 1]
+  const rest = across * through / (across + through)
+  const turned = overNought(gain / across - 1 / (across + through),
+    over, over * always)
+  const foot = turned <= across
+    ? gain * (always + turned * (1 - turned / across))
+    : gain * rest / over
+  return Math.sqrt(always * (always + rest) * gain) / foot
+}
+const passiveQ = (hz, q, gain, up) => {
+  if (!up) return q * cutNarrows(gain)
+  const [knob, round] = [10, 11 / 12]
+  const rest = knob * round / (knob + round)
+  const whole = betweenPlaces(PASSIVE_HOLDS, hz) / q
+  const r = clamp((Math.sqrt((knob - rest) ** 2 + 4 * whole ** 2) -
+    knob - rest) / 2, 0.215, 2.76)
+  const first = clamp(Math.log(hz / 1000) / Math.log(3.026), 0, 1)
+  const second = liftNarrows([2.5, 1.032], 0.089, gain)
+  return q * second * (liftNarrows([knob, round], r, gain) / second) ** first
 }
 const feedbackHigh = (gain) => {
   const b = gain * 1.86 + 0.14
@@ -2011,11 +2053,13 @@ const toneHigh = (gain) => {
   const more = gives(1) < gain ? further() : most
   return [[1, over * (held(most) + more), 0], [1, over * held(most), 0]]
 }
-const consoleParts = ({ shape, hz, gain }, far) => {
-  if (shape === HIGH_SHELF) return consoleHigh(far)
-  const [q, root] = [consoleQ(hz, far), Math.sqrt(far)]
+const bellParts = (q, far) => {
+  const root = Math.sqrt(far)
   return [[1, root / q, 1], [1, 1 / (root * q), 1]]
 }
+const consoleParts = ({ shape, hz }, far) => shape === HIGH_SHELF
+  ? consoleHigh(far)
+  : bellParts(consoleQ(hz, far), far)
 // A band's is worked out once and not at every pitch it is drawn at.
 const circuits = new WeakMap()
 const circuitOf = (band) => {
@@ -2040,6 +2084,9 @@ const circuitParts = (band) => {
       return low
         ? circuitShelf(true, far, 2 * Math.sqrt(far) / (1 + far))
         : feedbackHigh(far)
+    }
+    if (band.shape === BELL) {
+      return bellParts(passiveQ(band.hz, band.q, far, gain >= 0), far)
     }
     if (!low) return passiveHigh(far)
     return gain < 0
@@ -16458,24 +16505,26 @@ export const equaliser = (ui, opts = {}) => {
       ui,
       title: 'Curve',
       offers: (i) => !i || (picked >= 0 && hasCurve(read(picked).shape, i)),
-      about: (i) => CURVES_SAY[i]
+      about: (i) => i === EQ_PASSIVE && read(picked)?.shape === BELL
+        ? BELL_SAYS
+        : CURVES_SAY[i]
     })
     : null
   const comesTo = h('span.kit-eq-comes')
   const foot = h('span.kit-eq-foot', {}, ...(words ? [] : [ways, loudly]), footLevel, comesTo, walled,
     straightened, flattened, steepened, curves, follow)
   // The gain worked out from the bands, with how much it is.
-  const gained = ui.p.auto_gain
-    ? flag(ui.p.auto_gain, { ui, title: 'Auto gain' })
-    : null
+  // Either of two either side of something has one of its own.
+  const makesUp = ui.p[set === 'eq' ? 'auto_gain' : `${set}_auto_gain`]
+  const gained = makesUp ? flag(makesUp, { ui, title: 'Auto gain' }) : null
   const gainSaid = h('span.kit-eq-gain')
   // Its second word is apart, for where there is room for the figure or it.
   gained?.querySelector('button').replaceChildren('Auto',
     h('span.kit-eq-gain-word', {}, ' gain'), gainSaid)
   const showGain = () => {
     if (!gained) return
-    const db = eqMakeUp(eqLive(all()), heardIn(ui))
-    const says = ui.p.auto_gain.plain === 1 ? ` ${eqSaysDb(db)}` : ''
+    const db = eqMakeUp(eqLive(all()), set === 'eq' ? heardIn(ui) : undefined)
+    const says = makesUp.plain === 1 ? ` ${eqSaysDb(db)}` : ''
     if (gainSaid.textContent !== says) gainSaid.textContent = says
   }
   // A slope a flat bell or a shelf cannot have is held to the nearest it
@@ -16686,7 +16735,7 @@ export const equaliser = (ui, opts = {}) => {
     phase: ui.p.eq_phase ? eqPhase(ui) : null,
     gain: gained,
     once: set === 'eq' ? matchOnce(ui) : null,
-    sound: gained && bySound(ui),
+    sound: set === 'eq' && gained ? bySound(ui) : null,
     whole: set === 'eq' ? eqWhole(ui) : null,
     pick,
     picked: () => picked,
@@ -17152,7 +17201,8 @@ const eqWhole = (ui) => {
 // and one for what comes out. `opts.around` is what they stand either
 // side of, as it is said ("the room"), and `opts.own` the parts of
 // the plugin's own page that give way while one is open. Returns
-// `bar`, the row on the glass they open from; `pictures`, `rows`,
+// `bar`, the row on the glass they open from, with the Auto gain of the
+// open one where the plugin has it (`kit::auto_gain_of`); `pictures`, `rows`,
 // `values` and `foots`, each equaliser's parts for the page to place;
 // `done`, the button that puts an open one away; and `open()`, which
 // one is open now, or null.
@@ -17183,7 +17233,11 @@ export const eitherSide = (ui, opts = {}) => {
     }, svg('0 0 28 20', h('path', { d: SIDE_LINES[set] })), name)
     helped(button, name, `An equaliser on ${what}. Press again to put it away.`)
     return {
-      set, what, eq, button, parts: [eq.picture, eq.row, eq.values, eq.foot]
+      set,
+      what,
+      eq,
+      button,
+      parts: [eq.picture, eq.row, eq.values, eq.foot, eq.gain].filter(Boolean)
     }
   })
   const done = h('button.kit-option.kit-eq-done', {
@@ -17226,7 +17280,8 @@ export const eitherSide = (ui, opts = {}) => {
   return {
     bar: h('div.kit-eq-bar', {},
       h('span.kit-eq-bar-title', {}, 'Equaliser'),
-      eqs.map((one) => one.button), note),
+      eqs.map((one) => one.button), note,
+      eqs.map((one) => one.eq.gain)),
     pictures: eqs.map((one) => one.eq.picture),
     rows: eqs.map((one) => one.eq.row),
     values: eqs.map((one) => one.eq.values),

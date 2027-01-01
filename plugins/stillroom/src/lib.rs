@@ -10,8 +10,8 @@ use kit::{
     joined, list, meter, range,
 };
 use kit_dsp::{
-    BandMix, Bands, Eq, EqBand, Follow, Match, OF_MIDDLE, Predelay, REST_HELD, REST_KEEP,
-    REST_MOVING, Reverb, Room, Smooth, StillPitch,
+    BandMix, Bands, Eq, EqAutoGain, EqBand, Follow, Match, OF_MIDDLE, Predelay, REST_HELD,
+    REST_KEEP, REST_MOVING, Reverb, Room, Smooth, StillPitch,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -37,6 +37,9 @@ pub const RENDER: usize = 303;
 pub const PLAYED: usize = 304;
 pub const HEARS: usize = 305;
 pub const STRUCK: usize = 306;
+/// Whether the level is made up for what the bands of each equaliser do, of
+/// the one before the room and then of the one after it.
+pub const AUTO_GAIN: usize = 307;
 pub const KEY_OF: usize = 27;
 pub const KEY_FROM: usize = 28;
 pub const KEY_TO: usize = 29;
@@ -233,7 +236,7 @@ const fn after() -> [Param; EQ_SETTINGS] {
 }
 // And last, what a render gets and what playing gets, each after every
 // setting that shipped before it, so none of theirs moves.
-static ALL: [Param; EQ_BEFORE + 2 * EQ_SETTINGS + 4] = joined(
+static ALL: [Param; EQ_BEFORE + 2 * EQ_SETTINGS + 6] = joined(
     joined::<EQ_BEFORE, { 2 * EQ_SETTINGS }, { EQ_BEFORE + 2 * EQ_SETTINGS }>(
         OWN,
         joined::<EQ_SETTINGS, EQ_SETTINGS, { 2 * EQ_SETTINGS }>(before(), after()),
@@ -243,6 +246,8 @@ static ALL: [Param; EQ_BEFORE + 2 * EQ_SETTINGS + 4] = joined(
         kit::play_best(37),
         kit::hears(60),
         kit::struck(61),
+        kit::auto_gain_of(EqSet::Before, 62),
+        kit::auto_gain_of(EqSet::After, 63),
     ],
 );
 static METERS: [Param; 5 + 2 * EQ_EACH] = joined(
@@ -289,6 +294,10 @@ pub struct Stillroom {
     before: Eq,
     after: Eq,
     eq_start: [[EqBand; EQ_EACH]; 2],
+    // The level made up for what each one's bands do, and whether each was
+    // when the plugin was last started.
+    made_up: [EqAutoGain; 2],
+    makes_up: [bool; 2],
     predelay: Predelay,
     // Samples since the plugin was started or reset, counted round
     // the readings' spacing.
@@ -362,6 +371,8 @@ impl Plugin for Stillroom {
             before: Eq::new(rate),
             after: Eq::new(rate),
             eq_start: [[EqBand::default(); EQ_EACH]; 2],
+            made_up: std::array::from_fn(|_| EqAutoGain::new(rate)),
+            makes_up: [false; 2],
             predelay: Predelay::new(48_000.0),
             since: 0,
             every: every(rate),
@@ -391,6 +402,7 @@ impl Plugin for Stillroom {
         let longest = at(MOVING).max(at(HELD)) * tilt(1.0, at(DARK))[0];
         self.tail_secs = longest + at(PREDELAY) * 0.001;
         self.eq_start = [EQ_BEFORE, EQ_AFTER].map(|first| eq_bands(at, first));
+        self.makes_up = [0, 1].map(|k| at(AUTO_GAIN + k) > 0.5);
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
@@ -428,6 +440,15 @@ impl Plugin for Stillroom {
             }
             eq.settle();
         }
+        for (k, start) in self.eq_start.iter().enumerate() {
+            let mut gain = EqAutoGain::new(rate);
+            for (n, band) in start.iter().enumerate() {
+                gain.set(n, band);
+            }
+            gain.turn(self.makes_up[k]);
+            gain.settle();
+            self.made_up[k] = gain;
+        }
         self.predelay = Predelay::new(rate);
         self.since = 0;
         self.every = every(rate);
@@ -452,10 +473,18 @@ impl Plugin for Stillroom {
             .tend(BandMix::read(|i| block.value(i), MIX, BANDS));
         // The equalisers are set once a block: a band that has not
         // moved costs a comparison.
-        for (eq, first) in [(&mut self.before, EQ_BEFORE), (&mut self.after, EQ_AFTER)] {
+        let sets = [
+            (EqSet::Before, &mut self.before, EQ_BEFORE),
+            (EqSet::After, &mut self.after, EQ_AFTER),
+        ];
+        for (k, (set, eq, first)) in sets.into_iter().enumerate() {
             for (n, band) in eq_bands(|i| block.value(i), first).iter().enumerate() {
                 eq.set(n, band);
+                self.made_up[k].set(n, band);
             }
+            // A band heard by itself is heard as it is.
+            let on = block.on(AUTO_GAIN + k) && block.hearing(set).is_none();
+            self.made_up[k].turn(on);
         }
         // One band alone, while the editor asks for it: of what goes
         // into the room, or of what comes out of it.
@@ -527,10 +556,14 @@ impl Plugin for Stillroom {
             // and only what comes out of it after: the sound itself,
             // and what its pitch is read from, are as they came.
             let let_in = self.before.next(left, right);
+            let up = self.made_up[0].gain();
+            let let_in = (let_in.0 * up, let_in.1 * up);
             let rung = self.reverb.next(let_in.0, let_in.1);
             // For the picture behind each one's curve.
             block.around(EqSet::Before, i, (left, right), let_in);
             let (left, right) = self.after.next(rung.0, rung.1);
+            let up = self.made_up[1].gain();
+            let (left, right) = (left * up, right * up);
             block.around(EqSet::After, i, rung, (left, right));
             let wet = [left, right];
             let mut outs = [0.0f32; 2];

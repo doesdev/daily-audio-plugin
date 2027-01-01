@@ -405,7 +405,7 @@ fn the_host_is_told_the_tail_is_as_long_as_the_longest_room() {
 // ---- the equalisers, before the room and after it
 
 use kit::{EQ_BAND_SETTINGS, EQ_GAIN, EQ_HZ, EQ_ON, EQ_SHAPE, EQ_SLOPE};
-use stillroom::{EQ_AFTER, EQ_BEFORE};
+use stillroom::{AUTO_GAIN, EQ_AFTER, EQ_BEFORE};
 
 // The settings of band `n` (from 0) of the equaliser that starts at
 // `first`: on, and whatever `more` says.
@@ -474,6 +474,38 @@ fn the_equalisers_shape_the_room_and_not_the_sound_or_what_the_pitch_is_read_fro
         "still {}",
         runner.meters()[STILL]
     );
+}
+
+#[test]
+fn an_equaliser_s_auto_gain_makes_up_for_its_bands_and_leaves_the_sound_alone() {
+    let first = kit_dsp::EqBand {
+        on: true,
+        shape: kit_dsp::EqShape::HighShelf,
+        hz: 2000.0,
+        gain_db: 12.0,
+        slope: 12,
+        ..kit_dsp::EqBand::default()
+    };
+    let mut makes = kit_dsp::EqMakeUp::default();
+    makes.set(0, &first);
+    let asked = makes.db();
+    assert!(asked < -3.0, "{asked}");
+    for (k, set) in [EQ_BEFORE, EQ_AFTER].into_iter().enumerate() {
+        let lift = band(set, 0, &[(EQ_SHAPE, 2.0), (EQ_HZ, 2000.0), (EQ_GAIN, 12.0)]);
+        let made_up = [lift.clone(), vec![(AUTO_GAIN + k, 1.0)]].concat();
+        // Well under the shelf, where all that moves is the level.
+        let moved = ring_db(&made_up, 200.0) - ring_db(&lift, 200.0);
+        assert!((moved - asked).abs() < 0.1, "{k}: {moved}, not {asked}");
+        // With no band on there is nothing to make up for.
+        let bare = ring_db(&[(AUTO_GAIN + k, 1.0)], 200.0) - ring_db(&[], 200.0);
+        assert!(bare.abs() < 1e-3, "{k}: {bare}");
+        // And of the sound itself, in the Mix, none is turned.
+        let dry = [made_up, vec![(MIX, 0.0)]].concat();
+        let tone = signals::sine(RATE, 0.5, 200.0, 0.5);
+        let out = through(&mut with(&dry), &tone);
+        let off = db(rms(&out[4800..]) / rms(&tone[4800..]));
+        assert!(off.abs() < 0.01, "{k}: the sound is moved by {off} dB");
+    }
 }
 
 // How much of a sound is over 34 kHz, through eight high-passes, in dB

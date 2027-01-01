@@ -16,7 +16,8 @@ use std::f64::consts::PI;
 
 /// Which circuit a shelf is one of, in the order `kit::EQ_CURVES` has
 /// them, and then `kit::EQ_UNITS`. Nothing to a band that is no shelf, but
-/// for the consoles', which have a bell, and the first of those a low cut.
+/// for the passive one's and the consoles', which have a bell, and the first
+/// console's, which has a low cut.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EqCurve {
     /// No circuit: half its gain at its pitch, always.
@@ -24,7 +25,9 @@ pub enum EqCurve {
     /// A passive one: resistors and capacitors with a loss, made up for
     /// after. Its pitch is where most of the gain is there already, and a
     /// little gain reaches further than a lot. A low shelf that lifts can
-    /// have its own cut turned up with it, which leaves a dip past it.
+    /// have its own cut turned up with it, which leaves a dip past it. Its
+    /// bell is a coil's, narrow for a little, broad for some and narrow again
+    /// for all it has: see `coils`.
     Passive,
     /// A tone control in the feedback of an amplifier: the side of the turn
     /// nearest the middle stays about where it is, and more gain is found
@@ -244,7 +247,7 @@ fn feedback_high(gain: f64) -> f64 {
 
 // The value at `hz` of what a switch has at each of its places, evenly
 // between them to the ear, and that of the nearest past its ends.
-fn between_places(places: impl Iterator<Item = (f64, f64)>, hz: f64) -> f64 {
+pub(super) fn between_places(places: impl Iterator<Item = (f64, f64)>, hz: f64) -> f64 {
     let mut last: Option<(f64, f64)> = None;
     for (at, is) in places {
         if hz <= at {
@@ -2321,7 +2324,7 @@ pub(super) mod tests {
                     ..shelf_of(shape, curve, 300.0, 8.0, 1.1)
                 };
                 assert!(swings(&band));
-                // Only the console has a bell.
+                // The tone control has no bell.
                 if band.curve() != curve {
                     continue;
                 }
@@ -2382,7 +2385,8 @@ pub(super) mod tests {
                 gain_db: 6.0,
                 ..EqBand::default()
             };
-            assert_eq!(plain.curved(EqCurve::Passive, 2.0), plain);
+            let passive = plain.curved(EqCurve::Passive, 2.0);
+            assert_eq!(passive == plain, shape != Shape::Bell, "{shape:?}");
             assert_eq!(plain.curved(EqCurve::Feedback, 2.0), plain);
             let console = plain.curved(EqCurve::Console, 2.0);
             let has = matches!(shape, Shape::Bell | Shape::LowCut);

@@ -6152,6 +6152,32 @@ test('two equalisers either side open in the page\'s place and are put away', as
   })
 })
 
+test('each of two equalisers either side has an auto gain of its own', async (assert) => {
+  const shown = (tab) => tab.evaluate(
+    `[...document.querySelectorAll('.kit-eq-bar .kit-eq-gain')]
+      .map((el) => el.closest('[hidden]') ? '' : el.closest('button').textContent)
+      .filter(Boolean).join()`)
+  await onGallery('sides', [], async (tab) => {
+    assert.is(await shown(tab), '', 'none while neither is open')
+    await click(tab, { sel: '.kit-eq-side', text: 'After the room' })
+    assert.is(await shown(tab), 'Auto gain')
+    await click(tab, '.kit-eq-bar > :not([hidden]) > button:has(.kit-eq-gain)')
+    assert.deepEqual([await eqValue(tab, 'post_auto_gain'),
+      await eqValue(tab, 'pre_auto_gain')], [1, 0])
+    // It says how much it is, by this one's bands and not the other's.
+    await STEPS.set(tab, ['post1_on', 1])
+    await STEPS.set(tab, ['post1_shape', 2])
+    await STEPS.set(tab, ['post1_hz', 2000])
+    await STEPS.set(tab, ['post1_gain', 12])
+    const says = await shown(tab)
+    assert.true(/^Auto gain .[4-9]\.\d dB$/.test(says), says)
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    await click(tab, { sel: '.kit-eq-side', text: 'Before the room' })
+    assert.is(await shown(tab), 'Auto gain')
+  })
+})
+
 // The sound as the host sends it either side of the equaliser `set`:
 // as loud all the way across going in, and coming out 24 dB louder in
 // the lower half of the picture and 24 quieter in the upper.
@@ -8255,12 +8281,18 @@ test('a shelf can be one of an old circuit\'s, and has what that has', async (as
     assert.is(await eqValue(tab, 'eq1_curve'), 0)
     await click(tab, '[aria-label^="Undo"]')
     assert.is(await eqValue(tab, 'eq1_curve'), 2 / 3)
-    // A bell has only a desk's to choose: clean till then, and with it as
-    // narrow as its gain makes it.
+    // A bell has only a passive one's or a desk's to choose: clean till
+    // then, and with the desk's as narrow as its gain makes it.
     await STEPS.set(tab, ['eq1_shape', 0])
     assert.is(await has(tab), 'hz gain q shape')
     assert.is(await says(tab), 'Curve false')
-    assert.is(await offers(tab), 'Clean Console Steady Broad')
+    assert.is(await offers(tab), 'Clean Passive Console Steady Broad')
+    // A passive one's has a width to set, and a line of its own.
+    await press(tab, 'Passive')
+    assert.is(await says(tab), 'Passive true')
+    assert.true(await whole(tab, 'all narrow'))
+    assert.is(await has(tab), 'hz gain q shape')
+    await press(tab, 'Clean')
     // The later desk's two have a width as well, and are a setting of their
     // own behind the one pill: one press, and one undo.
     await press(tab, 'Broad')

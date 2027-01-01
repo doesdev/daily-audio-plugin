@@ -124,6 +124,14 @@ export const PRESETS = [
       highShelf(10000, 3, { curve: 'Passive' }))
   },
   {
+    name: 'Two old passive boxes, one over the other',
+    tags: ['Old units', 'Voice'],
+    values: bands(
+      bell(300, -3, 1, { curve: 'Passive' }),
+      bell(5000, 4, 0.8, { curve: 'Passive' }),
+      highShelf(12000, 2, { curve: 'Passive' }))
+  },
+  {
     name: 'A desk\'s channel, pushed',
     tags: ['Old units', 'Mix'],
     values: bands(

@@ -341,7 +341,7 @@ fn silence_in_is_silence_out_and_the_host_is_told_how_long_it_rings() {
 use kit::{
     EQ_BAND_SETTINGS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_ON, EQ_RANGE, EQ_SHAPE, EQ_SLOPE, EQ_THRESHOLD,
 };
-use kit_room::{MOVED_AFTER, POST, PRE};
+use kit_room::{AUTO_GAIN, MOVED_AFTER, POST, PRE};
 
 // The settings of band `n` (from 0) of the equaliser that starts at
 // `first`: on, and whatever `more` says, each by which setting of the
@@ -404,6 +404,38 @@ fn the_equalisers_work_on_the_room_and_leave_the_sound_itself_alone() {
     let (left, _) = rung(&mut with(&cuts), &tone, 0.0);
     let moved = db(rms(&left[4800..]) / rms(&tone[4800..]));
     assert!(moved.abs() < 0.1, "the dry sound is moved by {moved} dB");
+}
+
+#[test]
+fn an_equaliser_s_auto_gain_makes_up_for_its_bands_and_leaves_the_sound_alone() {
+    let first = kit_dsp::EqBand {
+        on: true,
+        shape: kit_dsp::EqShape::HighShelf,
+        hz: 2000.0,
+        gain_db: 12.0,
+        slope: 12,
+        ..kit_dsp::EqBand::default()
+    };
+    let mut makes = kit_dsp::EqMakeUp::default();
+    makes.set(0, &first);
+    let asked = makes.db();
+    assert!(asked < -3.0, "{asked}");
+    for (k, set) in [PRE, POST].into_iter().enumerate() {
+        let lift = band(set, 0, &[(EQ_SHAPE, 2.0), (EQ_HZ, 2000.0), (EQ_GAIN, 12.0)]);
+        let made_up = [lift.clone(), vec![(AUTO_GAIN + k, 1.0)]].concat();
+        // Well under the shelf, where all that moves is the level.
+        let moved = ring_db(&made_up, 200.0) - ring_db(&lift, 200.0);
+        assert!((moved - asked).abs() < 0.1, "{k}: {moved}, not {asked}");
+        // With no band on there is nothing to make up for.
+        let bare = ring_db(&[(AUTO_GAIN + k, 1.0)], 200.0) - ring_db(&[], 200.0);
+        assert!(bare.abs() < 1e-3, "{k}: {bare}");
+        // And of the sound itself, in the Mix, none is turned.
+        let dry = [made_up, vec![(MIX, 0.0)]].concat();
+        let tone = signals::sine(RATE, 0.5, 200.0, 0.5);
+        let out = rung(&mut with(&dry), &tone, 0.0).0;
+        let off = db(rms(&out[4800..]) / rms(&tone[4800..]));
+        assert!(off.abs() < 0.01, "{k}: the sound is moved by {off} dB");
+    }
 }
 
 #[test]
@@ -882,10 +914,14 @@ fn points_stand_as_close_as_a_quarter_tone_unless_they_are_kept_apart() {
 
 #[test]
 fn a_song_from_before_points_could_be_close_keeps_them_apart_and_a_new_room_does_not() {
-    // It is the last of its own settings, so nothing before it moved.
+    // It came after all there was then, and only the two auto gains have
+    // come since, so nothing before it moved.
     let close = &KitRoom::PARAMS[CLOSE];
     assert_eq!((close.id, close.default), (86, 1.0));
-    assert_eq!(CLOSE, KitRoom::PARAMS.len() - 1);
+    assert_eq!(
+        (AUTO_GAIN, AUTO_GAIN + 2),
+        (CLOSE + 1, KitRoom::PARAMS.len())
+    );
     // A song as 0.15 saved it, which has no such setting.
     let spec = kit::Spec::of::<KitRoom>();
     let was = kit::Spec {
