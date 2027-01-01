@@ -35,10 +35,11 @@ use crate::Svf;
 use crate::early::{Early, Plan, Shape};
 use crate::echoes::{Echoes, FirstEchoes, TONES, tone_hz};
 use crate::oversample::{Half, PLAYING_DB, Taps, design};
+use crate::swell::Swell;
 use std::f64::consts::PI;
 
 /// How many channels the diffuser and the loop are wide.
-const N: usize = 8;
+pub(crate) const N: usize = 8;
 const STEPS: usize = 5;
 // The longest delay of each diffuser step at a size of one, in
 // seconds: each twice the last, so the echoes of one step fall
@@ -506,6 +507,11 @@ pub struct Room {
     /// lighter, with more air in it. It is as loud and rings as long
     /// either way, and a frozen room stays as it is.
     pub sparse: f32,
+    /// How long it takes to come up and hold before it dies away, 0 to
+    /// `SWELL_SECS`: half of it to come up and half to hold. At nought it
+    /// is there at once. It is as loud all told either way, and falls in
+    /// the times asked. Only in a room made `with_swell`.
+    pub swell: f32,
 }
 
 /// The lowest and the highest a room's lows end, in hertz.
@@ -526,6 +532,7 @@ impl Default for Room {
             lows: 1.0,
             lows_under: 300.0,
             sparse: 0.0,
+            swell: 0.0,
         }
     }
 }
@@ -657,7 +664,7 @@ impl Breadth {
 // run is fetched sixteen samples at a time, where with the eight side by
 // side every other read fetched anew, and a room reads over fifty places
 // a sample.
-struct Bank {
+pub(crate) struct Bank {
     buf: Vec<f32>,
     // From the start of one line to the start of the next.
     apart: usize,
@@ -689,7 +696,7 @@ struct Bank {
 const ASIDE: usize = 80;
 
 impl Bank {
-    fn new(longest: usize) -> Self {
+    pub(crate) fn new(longest: usize) -> Self {
         let room = longest.next_power_of_two().max(8);
         Self {
             buf: vec![0.0; (room + ASIDE) * N],
@@ -707,7 +714,7 @@ impl Bank {
         }
     }
 
-    fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.fresh = 0;
         self.len = self.want;
         self.whole = self.want.map(|want| want as usize);
@@ -759,7 +766,7 @@ impl Bank {
     // The sample of line `i` written `back` writes before the last,
     // or nought if that was before the bank was cleared.
     #[inline]
-    fn tap(&self, i: usize, back: usize) -> f32 {
+    pub(crate) fn tap(&self, i: usize, back: usize) -> f32 {
         match back < self.fresh {
             true => self.buf[i * self.apart + ((self.at + self.mask + 1 - back) & self.mask)],
             false => 0.0,
@@ -825,7 +832,7 @@ impl Bank {
     }
 
     #[inline]
-    fn write(&mut self, x: &[f32; N]) {
+    pub(crate) fn write(&mut self, x: &[f32; N]) {
         self.at = (self.at + 1) & self.mask;
         for (line, x) in self.buf.chunks_exact_mut(self.apart).zip(x) {
             line[self.at] = *x;
@@ -904,13 +911,20 @@ const KEPT_EASE: f32 = 0.005;
 // How much of what it loses a line may be given back.
 const GIVEN_BACK: f32 = 0.8;
 
+// The middle one of the times a room rings for.
+fn middle_of(decay: &Decay) -> f32 {
+    let points = decay.points();
+    let secs = points.iter().map(|point| point.secs.max(0.05).ln());
+    (secs.sum::<f32>() / points.len() as f32).exp()
+}
+
 // A level a step nearer to where it is going, and there once a step is
 // less than it can be told apart by.
 fn nearer(now: f32, want: f32) -> f32 {
     nearer_by(now, want, NEAR_EASE)
 }
 
-fn nearer_by(now: f32, want: f32, ease: f32) -> f32 {
+pub(crate) fn nearer_by(now: f32, want: f32, ease: f32) -> f32 {
     let next = now + (want - now) * ease;
     match next == now || (want - next).abs() < 1e-5 {
         true => want,
@@ -2520,10 +2534,10 @@ fn householder(x: &mut [f32; N]) {
 }
 
 // Numbers that look scattered and are the same every time.
-struct Scatter(u32);
+pub(crate) struct Scatter(pub(crate) u32);
 
 impl Scatter {
-    fn next(&mut self) -> f32 {
+    pub(crate) fn next(&mut self) -> f32 {
         self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         (self.0 >> 8) as f32 / (1 << 24) as f32
     }
@@ -2860,6 +2874,9 @@ pub struct Reverb {
     echoes: Option<Box<Echoes>>,
     tone: Tone,
     echoed: bool,
+    // What gives the sound out to the loop over a while, for a room made
+    // to (`with_swell`).
+    swell: Option<Box<Swell>>,
     // The room to be made once the one there is has gone, and how much
     // of it is left.
     next: Option<Room>,
@@ -2974,6 +2991,7 @@ impl Reverb {
             echoes: None,
             tone: Tone::default(),
             echoed: false,
+            swell: None,
             next: None,
             veil: 1.0,
         };
@@ -2993,6 +3011,17 @@ impl Reverb {
         let mut echoes = Echoes::new(highest.max(self.rate));
         echoes.at_rate(self.rate);
         self.echoes = Some(Box::new(echoes));
+        self
+    }
+
+    /// The same room, able to come up slowly (`Room::swell`). It is apart
+    /// for the reason `with_echoes` is: it takes a megabyte or more.
+    /// Allocates.
+    pub fn with_swell(mut self) -> Self {
+        let highest = halved(self.host_rate, self.most, &Style::Clean.make()).1;
+        let mut swell = Swell::new(highest.max(self.rate));
+        swell.at_rate(self.rate);
+        self.swell = Some(Box::new(swell));
         self
     }
 
@@ -3062,6 +3091,9 @@ impl Reverb {
         if let Some(echoes) = &mut self.echoes {
             echoes.at_rate(rate);
         }
+        if let Some(swell) = &mut self.swell {
+            swell.at_rate(rate);
+        }
     }
 
     // Nothing left in it, and every length where it is wanted.
@@ -3074,6 +3106,9 @@ impl Reverb {
         self.early.reset();
         if let Some(echoes) = &mut self.echoes {
             echoes.reset();
+        }
+        if let Some(swell) = &mut self.swell {
+            swell.reset();
         }
         self.tone.reset();
         self.steel.reset();
@@ -3160,6 +3195,12 @@ impl Reverb {
             self.stays = self.stays_want;
         }
         self.mix();
+        if let Some(swell) = &mut self.swell {
+            swell.ask(room.swell, middle_of(&room.decay));
+            if self.lines.fresh == 0 {
+                swell.reset();
+            }
+        }
         // A line loses, each time round, 60 dB times the share the
         // time once round is of the time asked: so every line falls
         // at the one rate.
@@ -3208,9 +3249,8 @@ impl Reverb {
         }
         let points = room.decay.points();
         let secs = points.iter().map(|point| point.secs.max(0.05));
-        let soonest = secs.clone().fold(f32::MAX, f32::min);
-        let middle = secs.map(f32::ln).sum::<f32>() / points.len() as f32;
-        let rings = (SCATTER_RINGS * middle.exp())
+        let soonest = secs.fold(f32::MAX, f32::min);
+        let rings = (SCATTER_RINGS * middle_of(&room.decay))
             .min(SCATTER_SOONEST * soonest)
             .min(BURST_SECS * size * N as f32)
             .min(SCATTER_MOST);
@@ -3481,6 +3521,11 @@ impl Reverb {
         let mut at_once = (0.0, 0.0);
         if self.make.steel {
             x = self.steel.next(x);
+        }
+        if let Some(swell) = &mut self.swell {
+            x = swell.next(x, self.frozen);
+        }
+        if self.make.steel {
             let (left, right) = sides(&x);
             at_once = (left * FIRST_PASS, right * FIRST_PASS);
             first = at_once;
@@ -7204,7 +7249,7 @@ mod tests {
     // tone: how far what is off its pitch is under it, in dB, and the
     // loudest it gets.
     fn off_its_pitch(hz: f64, room: impl Fn(f32) -> Room, secs_a_way: f32) -> (f64, f32) {
-        let mut reverb = Reverb::new(RATE);
+        let mut reverb = Reverb::new(RATE).with_swell();
         reverb.set(&room(0.0));
         let (mut c, mut s) = (0.0f64, 0.0f64);
         let (mut held, mut all, mut most) = (0.0f64, 0.0f64, 0.0f32);
@@ -7354,6 +7399,180 @@ mod tests {
                 "from {from}: {before} to {after}"
             );
         }
+    }
+
+    #[test]
+    fn able_to_swell_and_not_asked_to_a_room_is_what_it_was() {
+        for style in Style::ALL {
+            let mut plain = Reverb::new(RATE);
+            let mut able = Reverb::new(RATE).with_swell();
+            for i in 0..20_000 {
+                if i % 64 == 0 {
+                    plain.set(&styled(style));
+                    able.set(&styled(style));
+                }
+                let x = (i as f32 * 0.05).sin() * if i < 9000 { 0.5 } else { 0.0 };
+                assert_eq!(plain.next(x, -x), able.next(x, -x), "{i}, {style:?}");
+            }
+        }
+    }
+
+    // A room's level every hundredth of a second, each over a twentieth,
+    // in dB under its loudest.
+    fn levels(left: &[f32], right: &[f32]) -> Vec<f64> {
+        let hop = (RATE * 0.01) as usize;
+        let power: Vec<f64> = (left.chunks(hop).zip(right.chunks(hop)))
+            .map(|(l, r)| l.iter().chain(r).map(|x| (*x as f64).powi(2)).sum())
+            .collect();
+        let over: Vec<f64> = power.windows(5).map(|five| five.iter().sum()).collect();
+        let most = over.iter().copied().fold(0.0, f64::max);
+        over.iter().map(|x| 10.0 * (x / most).log10()).collect()
+    }
+
+    #[test]
+    fn a_room_that_swells_comes_up_holds_and_then_falls_as_it_was_asked_to() {
+        for (size, secs) in [(0.5, 0.5), (1.0, 1.0), (1.0, 2.4), (2.0, 2.4)] {
+            let of = |swell: f32| {
+                let room = Room {
+                    size,
+                    swell,
+                    decay: [secs; BANDS].into(),
+                    ..Room::default()
+                };
+                let able = Reverb::new(RATE).with_swell();
+                let (left, right) = rung_in(able, RATE, &room, 1.0 + 2.0 * secs);
+                let levels = levels(&left, &right);
+                // When it is first within 3 dB of its loudest, and last.
+                let near = |x: &&f64| **x > -3.0;
+                let first = levels.iter().position(|x| near(&x)).unwrap() as f32 * 0.01;
+                let last = levels.iter().rposition(|x| near(&x)).unwrap() as f32 * 0.01;
+                let power = |x: &[f32]| x.iter().map(|x| (*x as f64).powi(2)).sum::<f64>();
+                let from = ((swell + 0.2 * size) * RATE) as usize;
+                let falls = t60(&band(&left[from..], RATE, 1000.0), RATE);
+                let loud = 10.0 * (power(&left) + power(&right)).log10();
+                (first, last, falls, loud)
+            };
+            let none = of(0.0);
+            for swell in [0.1, 0.25, 0.5] {
+                let has = of(swell);
+                println!("size {size}, {secs} s, {swell}: {none:.2?} to {has:.2?}");
+                let what = format!("size {size}, {secs} s, {swell}");
+                let (later, longer) = (has.0 - none.0, has.1 - none.1);
+                assert!(later > 0.15 * swell, "{what}: {later} later");
+                let off = (longer - swell).abs();
+                assert!(off < 0.03 + 0.35 * swell, "{what}: {longer} longer");
+                assert!((has.2 / secs - 1.0).abs() < 0.08, "{what}: {} s", has.2);
+                assert!((has.3 - none.3).abs() < 0.5, "{what}: {} dB", has.3);
+            }
+        }
+    }
+
+    #[test]
+    fn a_room_that_swells_is_nearly_as_even_and_as_dense_as_one_that_does_not() {
+        for size in [0.25, 0.5, 1.0, 2.0] {
+            let of = |swell: f32| {
+                let room = Room {
+                    size,
+                    swell,
+                    decay: [2.0; BANDS].into(),
+                    ..Room::default()
+                };
+                let able = Reverb::new(RATE).with_swell();
+                let (left, _) = rung_in(able, RATE, &room, 1.5 + swell);
+                let at = |secs: f32| (secs * RATE) as usize;
+                let from = at(0.2 + swell);
+                let risen: Vec<f32> = (left[from..from + at(1.2)].iter().enumerate())
+                    .map(|(i, x)| x * 10f32.powf(3.0 * i as f32 / (RATE * 2.0)))
+                    .collect();
+                // In short stretches, since it is getting louder, and from
+                // where a room so large has begun to come up.
+                let begun = at(0.08 + 0.06 * size + 0.1 * swell);
+                let coming = left[begun..begun + at(0.1)].chunks(at(0.02));
+                let coming = coming.map(density);
+                (unevenness(&risen, RATE), coming.sum::<f32>() / 5.0)
+            };
+            let none = of(0.0);
+            let swells = [0.01, 0.05, 0.12, 0.25, 0.5];
+            let all = swells.map(of);
+            println!("size {size}: {none:.2?} to {all:.2?}");
+            let uneven = all.iter().map(|has| has.0).sum::<f64>() / all.len() as f64;
+            assert!(uneven < none.0 + 0.45, "size {size}: {uneven}");
+            for (swell, has) in swells.into_iter().zip(all) {
+                assert!(has.0 < none.0 + 0.7, "size {size}, {swell}: {}", has.0);
+                assert!(has.1 > 0.85, "size {size}, {swell}: {} dense", has.1);
+            }
+        }
+    }
+
+    #[test]
+    fn swelling_in_every_style_it_still_falls_in_the_times_asked() {
+        let asked = [2.4, 2.2, 2.0, 1.5, 0.8];
+        for style in Style::ALL {
+            let room = Room {
+                decay: asked.into(),
+                swell: 0.3,
+                ..styled(style)
+            };
+            let able = Reverb::new(RATE).with_swell();
+            let (left, _) = rung_in(able, RATE, &room, 4.0);
+            for (hz, want) in DECAY_AT.into_iter().zip(asked) {
+                if hz > 8000.0 && style != Style::Clean && style != Style::Plate {
+                    continue;
+                }
+                let took = t60(&band(&left, RATE, hz), RATE);
+                println!("{style:?} at {hz}: {took:.3} of {want}");
+                let off = (took / want - 1.0).abs();
+                assert!(off < 0.12, "{style:?} at {hz}: {took}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_swell_moved_as_a_note_is_held_does_not_click() {
+        for size in [0.5, 1.0] {
+            let room = |up: f32, moves: f32| Room {
+                size,
+                swell: 0.5 * up * moves,
+                decay: [2.0; BANDS].into(),
+                ..Room::default()
+            };
+            for hz in [750.0, 1000.0] {
+                let (still, loud) = off_its_pitch(hz, |up| room(up, 0.0), 0.5);
+                let (slow, most) = off_its_pitch(hz, |up| room(up, 1.0), 2.5);
+                let (thrown, top) = off_its_pitch(hz, |up| room(up.round(), 1.0), 0.5);
+                println!("size {size}, {hz}: {still:.1} still, {slow:.1}, {thrown:.1} thrown");
+                assert!(slow < -27.0, "size {size}, {hz}: {slow}, {still} still");
+                assert!(thrown < -22.0, "size {size}, {hz}: {thrown}, {still} still");
+                assert!(most.max(top) < 2.5 * loud, "{most}, {top} against {loud}");
+            }
+        }
+    }
+
+    #[test]
+    fn frozen_a_room_that_swells_holds_and_lets_in_no_more() {
+        let room = |frozen: bool| Room {
+            frozen,
+            swell: 0.5,
+            wander: 0.0,
+            ..Room::default()
+        };
+        let mut reverb = Reverb::new(RATE).with_swell();
+        reverb.set(&room(false));
+        let mut noise = Scatter(7);
+        for _ in 0..72_000 {
+            let x = noise.next() - 0.5;
+            reverb.next(x, x);
+        }
+        reverb.set(&room(true));
+        let mut loud = |secs: f32| {
+            let sum = (0..(secs * RATE) as usize).map(|_| (reverb.next(0.0, 0.0).0 as f64).powi(2));
+            10.0 * (sum.sum::<f64>() / secs as f64).log10()
+        };
+        // What is still in the diffuser goes in, as it does with no swell.
+        loud(0.3);
+        let (before, after) = (loud(2.0), loud(10.0));
+        println!("{before:.2} dB, {after:.2} after");
+        assert!((before - after).abs() < 0.3, "{before} to {after}");
     }
 
     #[test]
