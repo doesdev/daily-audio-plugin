@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2027-01-01
 
+- **A small room that rings long is no longer a few pitches.** The step that scatters inside `kit_dsp::Reverb`'s loop was as small as the room; it is longer, each channel of it loses for its own length, and a quarter-size room of two seconds goes from 9.1 dB uneven to 7.2, where a hall is 5.6. A plate and the two old boxes keep what they had. Rooms set from a recording come out at other settings than before, as near to it. It costs no more.
+- **Our rooms have been measured beside three reverbs by others and 52 recordings:** `docs/reverb.md`, "Beside real rooms and others".
 - **A plugin over its CPU limit is measured again with the rest of its suite waiting.** Beside them, on a machine with few processors, it could read nearly twice what it costs and fail for it. The limits are the same, and the check takes no longer.
 - **A valve, a delay line and a three-band split cost a little less,** and give what they gave to the bit. `Tube` remembers what its curve gives where it rests and works it out again only when that moves. `Delay` finds its place by comparing where it used to divide.
 - **`BandRide::part`** gives the three bands alone, for a plugin that only wants the sound parted: nothing is followed and no gain is worked out.

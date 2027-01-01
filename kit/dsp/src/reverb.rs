@@ -44,13 +44,19 @@ const STEPS: usize = 5;
 // seconds: each twice the last, so the echoes of one step fall
 // between those of the next.
 const STEP_SECS: [f32; STEPS] = [0.006, 0.012, 0.024, 0.048, 0.096];
-// The longest delay of the step inside the loop. Long enough that
-// the loop with it holds most of the echoes a second that sixteen
-// lines did, and short enough against the lines that every way round
-// the loop still takes near enough the same time: at a quarter
-// longer the room as heard fell a twentieth slower in the bass than
-// it was asked to, and at twice this a tenth.
-const SCATTER_SECS: f32 = 0.08;
+// The longest delay of the step inside the loop, at a size of one and
+// over. A loop holds as many pitches of its own a Hz as it is seconds
+// long in all, and a small room gets most of them from this step: with
+// one as small as the room, a quarter-size room that rang for two
+// seconds was heard as the few pitches it had. Longer than this, a small
+// dead room's first tenth of a second comes in lumps.
+const SCATTER_SECS: f32 = 0.12;
+// And how that goes with the size of a room smaller than that: one of a
+// quarter the size has more than half of it.
+const SCATTER_GOES: f32 = 0.4;
+// A room that is to have no more pitches than its size gives it has this
+// share of it, at every size.
+const SCATTER_FEW: f32 = 0.08 / SCATTER_SECS;
 // The loop's lines at a size of one, shortest and longest.
 const LOOP_SECS: (f32, f32) = (0.058, 0.120);
 /// The smallest and largest room.
@@ -273,6 +279,10 @@ struct Make {
     // long they are against a clean room's.
     steps: usize,
     spread: f32,
+    // Whether it has as many pitches of its own when it is small, or as
+    // few as its size gives it: a sheet of steel has few, and so had the
+    // boxes.
+    full: bool,
     wander: Wander,
     // The highest rate it runs at itself.
     highest: f32,
@@ -289,6 +299,7 @@ impl Style {
         let clean = Make {
             steps: STEPS,
             spread: 1.0,
+            full: true,
             wander: WANDER,
             highest: HIGHEST_OWN_RATE,
             top: None,
@@ -306,11 +317,13 @@ impl Style {
             Self::Clean => clean,
             Self::Plate => Make {
                 spread: 0.45,
+                full: false,
                 steel: true,
                 ..clean
             },
             Self::Seventies => Make {
                 steps: 3,
+                full: false,
                 wander: all(1.3, 0.55, true),
                 highest: 32_000.0,
                 words: true,
@@ -318,6 +331,7 @@ impl Style {
             },
             Self::Eighties => Make {
                 steps: 4,
+                full: false,
                 wander: all(1.8, 0.4, false),
                 top: Some(15_000.0),
                 ..clean
@@ -785,11 +799,20 @@ const ECHOES_AFTER: usize = 2;
 const NEAR_ECHOES: f32 = 1.4;
 const NEAR_ROOM: f32 = 0.2;
 const NEAR_EASE: f32 = 0.001;
+// And what the step that scatters keeps: quicker, as what the lines lose
+// is, or a room asked for a long fall would swell before it had it.
+const KEPT_EASE: f32 = 0.005;
+// How much of what it loses a line may be given back.
+const GIVEN_BACK: f32 = 0.8;
 
 // A level a step nearer to where it is going, and there once a step is
 // less than it can be told apart by.
 fn nearer(now: f32, want: f32) -> f32 {
-    let next = now + (want - now) * NEAR_EASE;
+    nearer_by(now, want, NEAR_EASE)
+}
+
+fn nearer_by(now: f32, want: f32, ease: f32) -> f32 {
+    let next = now + (want - now) * ease;
     match next == now || (want - next).abs() < 1e-5 {
         true => want,
         false => next,
@@ -1355,7 +1378,16 @@ fn turned_back(of: &[[f64; MOST]; MOST], n: usize) -> [[f64; MOST]; MOST] {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Loss {
+    // What it loses at every pitch alike, of what once round does, and the
+    // same less what the step that scatters loses of that.
     gain: f64,
+    lifted: f64,
+    // The least it loses at any pitch it was looked at, in dB.
+    gives: f64,
+    // And how much of that it loses at the worst of many more, as a share:
+    // gone over on one line, since what the rest lose is that in
+    // proportion.
+    closely: f64,
     used: usize,
     // How many of those are the other halves of shelves, after the rest.
     two: usize,
@@ -1367,6 +1399,9 @@ impl Default for Loss {
     fn default() -> Self {
         Self {
             gain: 1.0,
+            lifted: 1.0,
+            gives: 0.0,
+            closely: 1.0,
             used: 0,
             two: 0,
             filters: [[1.0, 0.0, 0.0, 0.0, 0.0]; HALVES],
@@ -1598,7 +1633,7 @@ impl Going {
     // Leaves `loss` as it is to be. Gives back the gains it ended with
     // and whether it came to what was asked with no need to be turned
     // down.
-    fn ended(&self, loss: &mut Loss, at: &Places) -> ([f64; KNOBS], bool) {
+    fn ended(&self, loss: &mut Loss, at: &Places, closely: bool) -> ([f64; KNOBS], bool) {
         // If no try came out a number, the line falls as asked in the
         // middle at every pitch: a room, if not the one asked for.
         let asked = &self.want[..at.count];
@@ -1618,7 +1653,7 @@ impl Going {
         let (least, past) = match at.two > 0 {
             true => {
                 loss.put(&db, at);
-                let (within, beyond) = loss.gone_over(at);
+                let (within, beyond) = loss.gone_over(at, CLOSELY);
                 (least.max(within), past.max(beyond))
             }
             false => (least, past),
@@ -1633,11 +1668,22 @@ impl Going {
         // that can be met never comes near.
         let near = least > LEAST * shortest || past > LEAST_PAST * shortest;
         let met = !near && off <= UNMET;
+        let mut gives = least.max(past);
         if !met {
             let deepest = asked.iter().fold(0.0f64, |a, b| a.min(*b));
-            db[KNOBS - 1] += (shortest - least.max(past)).min(0.0) + OVER * deepest;
+            let down = (shortest - gives).min(0.0) + OVER * deepest;
+            db[KNOBS - 1] += down;
+            gives += down;
         }
         loss.put(&db, at);
+        loss.gives = gives;
+        loss.closely = match closely {
+            true => {
+                let (within, beyond) = loss.gone_over(at, CLOSELY / 2);
+                (within.max(beyond) / gives).clamp(0.0, 1.0)
+            }
+            false => 1.0,
+        };
         (db, met)
     }
 }
@@ -1784,7 +1830,9 @@ impl Fit {
 
     // A line is done: the next one, or the next way, or the end.
     fn lined(&mut self, line: usize) -> bool {
-        let (db, met) = self.going.ended(&mut self.made[line], &self.at);
+        let (db, met) = self
+            .going
+            .ended(&mut self.made[line], &self.at, self.done == 0);
         if self.done == 0 {
             (self.found, self.known) = (db, self.going.shares);
         }
@@ -1822,9 +1870,12 @@ impl Fit {
         let lines = self.done;
         let done = self.step();
         let filters = self.at.used + self.at.two;
-        // A line with a shelf in it was gone over closely as it ended.
-        let over = match self.at.two > 0 && self.done > lines {
-            true => CLOSELY * OCTAVES,
+        // The first line was gone over closely as it ended, and so was any
+        // with a shelf in it.
+        let first = (lines == 0) as usize * (CLOSELY / 2);
+        let shelf = (self.at.two > 0) as usize * CLOSELY;
+        let over = match self.done > lines {
+            true => (first + shelf) * OCTAVES,
             false => 0,
         };
         self.wait = ((self.at.rows().len() + over) * filters).div_ceil(FITTED_A_SAMPLE);
@@ -1840,12 +1891,12 @@ const OCTAVES: usize = 13;
 impl Loss {
     // The least the line loses, as a gain in dB, at any of many pitches
     // from the first point to the last, and at any past them.
-    fn gone_over(&self, at: &Places) -> (f64, f64) {
+    fn gone_over(&self, at: &Places, closely: usize) -> (f64, f64) {
         let rows = at.rows();
         let within = rows[ENDS + LEVELLED].phi..=rows[rows.len() - 1].phi;
         let (mut least, mut past) = (f64::MIN, f64::MIN);
-        for step in 0..CLOSELY * OCTAVES {
-            let down = 2f64.powf(-(step as f64) / CLOSELY as f64);
+        for step in 0..closely * OCTAVES {
+            let down = 2f64.powf(-(step as f64) / closely as f64);
             let phi = (PI * down * 0.5).sin().powi(2);
             // One logarithm for them all, where `db_of` takes one each.
             let filters = &self.filters[..self.used];
@@ -1871,6 +1922,7 @@ impl Loss {
 
     fn put(&mut self, db: &[f64; KNOBS], at: &Places) {
         self.gain = 10f64.powf(db[KNOBS - 1] / 20.0);
+        self.lifted = self.gain;
         let mut new = [[1.0, 0.0, 0.0, 0.0, 0.0]; HALVES];
         for ((new, filter), db) in new.iter_mut().zip(&at.filters).zip(db).take(at.used) {
             *new = filter.made(*db);
@@ -1980,12 +2032,12 @@ impl Loss {
     fn set(&mut self, want: &[f64; MOST], at: &Places, first: &[f64; KNOBS], known: &Shares) {
         let mut going = Going::from(want, first, known);
         while !going.tried(self, at) {}
-        going.ended(self, at);
+        going.ended(self, at, false);
     }
 
     #[inline]
     fn next(&mut self, x: f32) -> f32 {
-        let x = x as f64 * self.gain;
+        let x = x as f64 * self.lifted;
         // Five points, which is most rooms, is five filters known
         // beforehand, which a compiler lays out flat; any other
         // number is counted as it goes.
@@ -2248,6 +2300,7 @@ impl Tone {
         let mut loss = Loss::default();
         loss.set(&want, &at, &solve(&small, &want, &at), &small);
         loss.gain *= 10f64.powf(over as f64 / 20.0);
+        loss.lifted = loss.gain;
         loss
     }
 
@@ -2329,6 +2382,11 @@ pub struct Reverb {
     steps: Vec<Step>,
     // The step inside the loop.
     scatter: Step,
+    // What each of that step's lines keeps of what goes through it, and
+    // where that is on its way to (`share_out`), if it is.
+    kept: [f32; N],
+    kept_want: [f32; N],
+    sharing: bool,
     lines: Bank,
     secs: [f32; N],
     // On the heap, as the fit is: a room is made on a stack that is the
@@ -2398,7 +2456,7 @@ impl Reverb {
         let (halvings, rate) = halved(host_rate, most, &style.make());
         let mut scatter = Scatter(0x5eed_1234);
         let room = |secs: f32| (secs * SIZE.1 * rate) as usize + 8;
-        let mut step = |longest: &f32| {
+        let mut step = |longest: f32, most: f32| {
             // Each channel's delay falls in its own eighth of
             // the step, so none are bunched, and which channel
             // gets which is scattered.
@@ -2413,7 +2471,7 @@ impl Reverb {
                 from.swap(i, (scatter.next() * (i + 1) as f32) as usize);
             }
             Step {
-                lines: Bank::new(room(*longest)),
+                lines: Bank::new((most * rate) as usize + 8),
                 secs,
                 from,
                 turned: std::array::from_fn(|_| match scatter.next() < 0.5 {
@@ -2422,8 +2480,11 @@ impl Reverb {
                 }),
             }
         };
-        let steps = STEP_SECS.iter().map(&mut step).collect();
-        let within = step(&SCATTER_SECS);
+        let steps = STEP_SECS
+            .iter()
+            .map(|secs| step(*secs, secs * SIZE.1))
+            .collect();
+        let within = step(SCATTER_SECS, SCATTER_SECS);
         // The loop's lines step evenly, as a ratio, from the shortest
         // to the longest, each nudged so no two are a simple ratio.
         let secs = std::array::from_fn(|i| {
@@ -2442,6 +2503,9 @@ impl Reverb {
             at: 0,
             steps,
             scatter: within,
+            kept: [1.0; N],
+            kept_want: [1.0; N],
+            sharing: false,
             lines: Bank::new(room(LOOP_SECS.1) + samples(2.0 * MOST_WANDER_MS, rate)),
             secs,
             losses: Box::new([Loss::default(); N]),
@@ -2564,6 +2628,7 @@ impl Reverb {
     // Nothing left in it, and every length where it is wanted.
     fn emptied(&mut self) {
         self.near = self.near_want;
+        (self.kept, self.sharing) = (self.kept_want, false);
         self.walls = self.walls_want;
         self.breadth.reset();
         self.early.reset();
@@ -2623,7 +2688,11 @@ impl Reverb {
         }
         let size = room.size.clamp(SIZE.0, SIZE.1);
         let rate = self.rate;
-        let spreads = std::iter::repeat_n(self.make.spread, STEPS).chain([1.0]);
+        let scattered = match self.make.full {
+            true => size.min(1.0).powf(SCATTER_GOES) / size,
+            false => SCATTER_FEW,
+        };
+        let spreads = std::iter::repeat_n(self.make.spread, STEPS).chain([scattered]);
         let steps = self.steps.iter_mut().chain([&mut self.scatter]);
         for (step, spread) in steps.zip(spreads) {
             step.lines.ask(
@@ -2709,6 +2778,7 @@ impl Reverb {
         for (loss, made) in self.losses.iter_mut().zip(&self.fit.made) {
             loss.take(made, others);
         }
+        self.share_out();
         if let (true, Some((decay, wants))) = (self.again, self.asked) {
             self.again = false;
             // It waits as long as any piece does after the one before: the
@@ -2748,6 +2818,39 @@ impl Reverb {
     fn rounds(&self) -> [f32; N] {
         let scatter = self.scatter.lines.want.iter().sum::<f32>() / N as f32;
         self.lines.want.map(|line| line + scatter)
+    }
+
+    // What the step that scatters delays by is lost in it and not in the
+    // lines, as near as can be: each channel of it loses what the slowest
+    // of the pitches falls in the time it is longer than the shortest,
+    // and every line is given back what that comes to at the middle. So a
+    // room that falls alike at every pitch falls as it was asked to
+    // whichever way a sound goes round, and not only on average. A line is
+    // never given back as much as it loses, so nothing in the loop gains,
+    // and what it is on its way from or to makes no difference to that.
+    fn share_out(&mut self) {
+        let Some(room) = self.set else { return };
+        let want = self.scatter.lines.want;
+        let middle = want.iter().sum::<f32>() / N as f32;
+        let least = want.iter().fold(f32::MAX, |least, line| least.min(*line));
+        let slowest = room.decay.points().iter();
+        let slowest = slowest.fold(0.05, |most: f32, point| most.max(point.secs));
+        let taken = self.losses.iter().map(|loss| -loss.gives);
+        let closely = self.losses.iter().map(|loss| loss.closely);
+        let taken = taken.fold(f64::MAX, f64::min).max(0.0);
+        let taken = (taken * closely.fold(1.0, f64::min)) as f32;
+        let most = GIVEN_BACK * taken / (middle - least).max(1.0);
+        let a_sample = (60.0 / (slowest * self.rate)).min(most);
+        let ratio = |db: f32| 10f32.powf(db / 20.0);
+        self.kept_want = want.map(|line| ratio(a_sample * (least - line)));
+        let back = ratio(a_sample * (middle - least)) as f64;
+        for loss in self.losses.iter_mut() {
+            loss.lifted = loss.gain * back;
+        }
+        if self.lines.fresh == 0 {
+            self.kept = self.kept_want;
+        }
+        self.sharing = self.kept != self.kept_want;
     }
 
     /// How long the room waits before it begins, in milliseconds, 0 to
@@ -2936,7 +3039,18 @@ impl Reverb {
         householder(&mut back);
         self.scatter.lines.write(&back);
         self.scatter.lines.glide();
-        let y = self.scatter.lines.read_all(0);
+        let mut y = self.scatter.lines.read_all(0);
+        if self.sharing {
+            self.sharing = self.kept != self.kept_want;
+            for (now, want) in self.kept.iter_mut().zip(self.kept_want) {
+                *now = nearer_by(*now, want, KEPT_EASE);
+            }
+        }
+        if !self.frozen {
+            for (y, kept) in y.iter_mut().zip(self.kept) {
+                *y *= kept;
+            }
+        }
         back = std::array::from_fn(|i| y[self.scatter.from[i]] * self.scatter.turned[i]);
         hadamard(&mut back);
         let fed: [f32; N] = std::array::from_fn(|i| x[i] + back[i]);
@@ -3620,6 +3734,74 @@ mod tests {
                 off < 3.0,
                 "wander {wander}: a band is {off} dB off: {falls:?}"
             );
+        }
+    }
+
+    // How unevenly a stretch of sound holds its pitches, 300 Hz to
+    // 3 kHz: the spread, in dB, of each Hz or less of it against the
+    // third of an octave round it. Noise, which a real hall is once it
+    // is dense, has 5.6 dB. A sound that is a few pitches has more.
+    fn unevenness(sound: &[f32], rate: f32) -> f64 {
+        const SIZE: usize = 1 << 17;
+        let fft = crate::bands::Fft::new(SIZE);
+        let (mut re, mut im) = (vec![0.0; SIZE], vec![0.0; SIZE]);
+        let n = sound.len().min(SIZE);
+        for (i, x) in sound[..n].iter().enumerate() {
+            let fade = (PI * (i as f64 + 0.5) / n as f64).sin().powi(2);
+            re[i] = *x as f64 * fade;
+        }
+        fft.run(&mut re, &mut im, false);
+        let at = |hz: f64| (hz * SIZE as f64 / rate as f64) as usize;
+        let power: Vec<f64> = (0..at(4000.0))
+            .map(|k| re[k].powi(2) + im[k].powi(2))
+            .collect();
+        let mut so_far = vec![0.0];
+        for p in &power {
+            so_far.push(so_far[so_far.len() - 1] + p);
+        }
+        let over: Vec<f64> = (at(300.0)..at(3000.0))
+            .map(|k| {
+                let (from, to) = (k * 8 / 9, k * 9 / 8);
+                let round = (so_far[to] - so_far[from]) / (to - from) as f64;
+                10.0 * (power[k] / round).log10()
+            })
+            .collect();
+        let mean = over.iter().sum::<f64>() / over.len() as f64;
+        let square = over.iter().map(|x| (x - mean).powi(2)).sum::<f64>();
+        (square / over.len() as f64).sqrt()
+    }
+
+    #[test]
+    fn a_small_room_is_not_a_few_pitches() {
+        // What falls is brought back up, so that all of the tail has its
+        // say and not only its start.
+        let risen = |sound: &[f32], secs: f32| -> Vec<f32> {
+            let up = |i: usize| 10f32.powf(3.0 * i as f32 / (RATE * secs));
+            let from = (RATE * 0.2) as usize;
+            sound[from..]
+                .iter()
+                .enumerate()
+                .map(|(i, x)| x * up(i))
+                .collect()
+        };
+        let mut scatter = Scatter(17);
+        let noise: Vec<f32> = (0..(RATE * 2.0) as usize)
+            .map(|_| (0..12).map(|_| scatter.next()).sum::<f32>() - 6.0)
+            .collect();
+        let noise = unevenness(&noise, RATE);
+        assert!((noise - 5.6).abs() < 0.2, "noise: {noise}");
+        for (size, most) in [(0.25, 9.0), (0.35, 8.4), (0.5, 7.8), (1.0, 6.6)] {
+            let room = Room {
+                size,
+                decay: [2.0; BANDS].into(),
+                ..Room::default()
+            };
+            let (left, right) = rung(RATE, &room, 2.2);
+            let got = (unevenness(&risen(&left, 2.0), RATE)
+                + unevenness(&risen(&right, 2.0), RATE))
+                / 2.0;
+            println!("size {size}: {got:.2} dB");
+            assert!(got < most, "size {size}: {got} dB, where noise is {noise}");
         }
     }
 
@@ -4700,6 +4882,10 @@ mod tests {
                         for step in 0..600 {
                             let hz = 15.0 * 1500f64.powf(step as f64 / 600.0);
                             let lost = -loss.db_of(turn(hz, RATE));
+                            // And the line alone, with what it is given
+                            // back, still gives less than it is given.
+                            let back = 20.0 * (loss.lifted / loss.gain).log10();
+                            assert!(lost > back, "{back} dB back of {lost} at {hz:.1} Hz");
                             // What a pitch that rang ten times as long as
                             // the longest asked would lose.
                             let least = 6.0 * (round / RATE) as f64 / longest;
