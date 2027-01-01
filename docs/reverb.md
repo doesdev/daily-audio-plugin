@@ -24,7 +24,17 @@ Eight channels wide, in two parts.
 
 **Thicker, on the way in** (`Thicken`, 31 December 2026). Pro-R 2's Thickness makes what goes in denser and bends and levels it a little, by its own help. Ours does the last two. The level is followed in 3 ms up and 160 down and turned half way toward -18 dB, by up to 12 dB either way; then a `tanh` bends it, through the kit's oversampler, hard enough that a note at that level has its third harmonic 26 dB down. The level goes first so that the bend is a setting and not an accident of how loud a take was: 12 dB more or less going in moves that harmonic by under 13 dB, where a bend alone would move it by 24. A hiss or a note at -18 dB comes out within half a dB of as loud, at any setting.
 
-Two things were wrong before they were right. With the gain following the level all the way down, a silence held it 12 dB up and the first hit after it got all of that: now there is less and less turned up under -60 dB, which leaves hiss alone too. And it adds no echoes, where Pro-R 2's does: the room is smooth from a tenth of a second on. Whether more of them before that would be heard as thicker has not been tried.
+Two things were wrong before they were right. With the gain following the level all the way down, a silence held it 12 dB up and the first hit after it got all of that: now there is less and less turned up under -60 dB, which leaves hiss alone too. And it adds no echoes, where Pro-R 2's is said to: there is no room for more. By echo density (below) an ordinary room is 0.9 of noise from 10 ms after it begins and 1.0 from 30 ms, and one of twice the size 0.6 and 0.9, where five recorded concert halls are 0.55 to 0.94 and 0.77 to 0.97.
+
+**And thinner, in the room itself** (`Room::sparse`, 1 January 2027). Pro-R 2's manual has its Thickness go down to "a more airy, sparse reverb". Ours stopped at nought until that day. A Hadamard mix is three rounds of turning two channels into one another by 45 degrees. Turned by less, each echo stays more in one channel: as many are made, but a few stand out and the rest are under them. So the diffuser's five mixes go down to 17 degrees at a size of one (less for a small room, whose echoes are nearer together, and more for a large one) and the loop's to 26. Any such mix loses nothing, so the level, the times and the pitches a loop holds are left alone, and it can be moved as the room rings.
+
+| | 10 ms | 30 ms | 60 ms | 120 ms | 200 ms | 350 ms | 600 ms | Uneven |
+|---|---|---|---|---|---|---|---|---|
+| As it was | 0.89 | 1.03 | 1.03 | 0.97 | 1.01 | 1.00 | 1.00 | 5.7 dB |
+| Half way | 0.48 | 0.77 | 0.75 | 0.80 | 0.92 | 0.95 | 0.99 | 5.8 dB |
+| All the way | 0.22 | 0.39 | 0.34 | 0.42 | 0.55 | 0.68 | 0.90 | 5.8 dB |
+
+That is echo density, of a room of ordinary size that falls in five seconds. A shorter one fills sooner: one of 1.2 s is at 0.75 by 200 ms. The diffuser alone was tried first, and its room was full again after one time round the loop. The loop as far down as the diffuser left a half-size room knocking: its strongest repeat was 20 times what chance leaves, where it is 11 as it was, and a recorded catacomb 17. At 26 degrees it is 10 to 18. A plate can be thinned too, which no plate is. Sparse it costs 1.02% of a core at 48 kHz where the dense room is 0.88%. Nobody has listened to it yet.
 
 It is as late as any bend in the kit, at nought too, so that turning it never moves the room: 39 samples while playing, 5 with the soonest filters and 65 in a render at Best. Kit Room was not late at all before, unless its Mix was set by band. What the soonest filters turn in phase goes into a room, which turns it every way, so there is little to lose by them here.
 
@@ -155,6 +165,8 @@ In `kit/dsp/src/reverb.rs`, each a test:
 | How uneven the pitches of a tail are, of 2, 5 and 10 s at a quarter of the size to twice it | At 2 s under 7.9 dB at a quarter, 7.8 at a third, 7.2 at half and 6.7 at an ordinary size; at 5 s under 7.4, 6.9 at half and 6.4 at an ordinary one; at 10 s under 6.4 at an ordinary one; by a measure that gives noise 5.7. At 2 s it was 10.3, 9.3, 8.3 and 6.7 to begin with |
 | A decay dragged from half a second to ten and back under a held tone, at three sizes | What is off its pitch at least 28 dB under it (30 measured, still or dragged), and no swell |
 | The same with the room frozen | What it holds as loud after as before within 0.3 dB (0.02 measured) |
+| A sparse room, at a quarter of the size to twice it | Echo density 0.15 to 0.5 from 20 to 120 ms (0.22 to 0.37 measured) where the dense room is over 0.85, half way between them half way, and over 0.85 after a second; as loud within half a dB, as long within 8%, no more than a quarter of a dB more uneven; the times asked within 12% in every style |
+| The same moved under a held tone, slowly and thrown from end to end | What is off its pitch at least 28 dB under it, and 22 thrown (31 to 42 left alone); frozen, what it holds as loud within 0.3 dB |
 | Each line's loss at the five pitches | The time asked, within a fiftieth, at 44.1 to 192 kHz |
 | The time between two of the five | Between their two times, give or take a tenth: no bump or dip of the filters' own |
 | A hundred rooms drawn by chance, five points two fifths of an octave to nearly three apart | The fall between them within 5% of a straight line in half of them, 8.5% in nine of ten, 12% in all |

@@ -76,6 +76,17 @@ const REFIT_MS: f32 = 50.0;
 // of that step's lines is no further from the next than the burst is long,
 // or they would be heard one by one.
 const BURST_SECS: f32 = 0.175;
+// How far each mix turns two channels into one another, in degrees. At 45
+// every echo goes evenly to all eight, and the fewer it is the more of it
+// stays in one: a few echoes stand out, and the rest are under them. So far
+// a room at its most sparse goes, in the diffuser at a size of one and in
+// the loop, and in the diffuser how that goes with the size: a larger
+// room's echoes are further apart as it is.
+const EVEN: f32 = 45.0;
+const SPARSE: (f32, f32) = (17.0, 26.0);
+const SPARSE_GOES: f32 = 0.35;
+// So that half way is about half way by echo density.
+const SPARSE_BY: f32 = 0.6;
 // The loop's lines at a size of one, shortest and longest.
 const LOOP_SECS: (f32, f32) = (0.058, 0.120);
 /// The smallest and largest room.
@@ -489,6 +500,12 @@ pub struct Room {
     /// The pitch those are under, `LOWS_UNDER.0` to `LOWS_UNDER.1` in
     /// hertz: it is half way from the one width to the other there.
     pub lows_under: f32,
+    /// How sparse its echoes are, 0 to 1. At nought there are so many
+    /// that it is smooth from the start, and at one they can be told
+    /// apart for its first tenth or two of a second, which is meant as
+    /// lighter, with more air in it. It is as loud and rings as long
+    /// either way, and a frozen room stays as it is.
+    pub sparse: f32,
 }
 
 /// The lowest and the highest a room's lows end, in hertz.
@@ -508,6 +525,7 @@ impl Default for Room {
             wide: 1.0,
             lows: 1.0,
             lows_under: 300.0,
+            sparse: 0.0,
         }
     }
 }
@@ -2256,6 +2274,41 @@ fn hadamard(x: &mut [f32; N]) {
         .for_each(|v| *v *= std::f32::consts::FRAC_1_SQRT_2 * 0.5);
 }
 
+// The same with so much of each channel left where it is, from `EVENLY`,
+// which is the mix above, to one, which is none at all. However much that
+// is it loses nothing, so it can be moved as a room rings. By itself and
+// not inlined: with this in the way of it the mix above, which is what
+// nearly every room has, costs a tenth of the room more.
+#[inline(never)]
+fn part_mix(x: &mut [f32; N], stays: f32, goes: f32) {
+    // Each channel and the one it is turned with, eight at a time.
+    let (on, off) = (stays, -stays);
+    let y: [f32; N] = {
+        let own = [on, off, on, off, on, off, on, off];
+        std::array::from_fn(|i| own[i] * x[i] + goes * x[i ^ 1])
+    };
+    let z: [f32; N] = {
+        let own = [on, on, off, off, on, on, off, off];
+        std::array::from_fn(|i| own[i] * y[i] + goes * y[i ^ 2])
+    };
+    let own = [on, on, on, on, off, off, off, off];
+    *x = std::array::from_fn(|i| own[i] * z[i] + goes * z[i ^ 4]);
+}
+const EVENLY: f32 = std::f32::consts::FRAC_1_SQRT_2;
+
+// How much of each channel the diffuser's mixes leave where it is, and the
+// loop's, in a room so sparse.
+fn staying(size: f32, sparse: f32) -> [f32; 2] {
+    if sparse.is_nan() || sparse <= 0.0 {
+        return [EVENLY; 2];
+    }
+    let most = [SPARSE.0 * size.powf(SPARSE_GOES), SPARSE.1];
+    most.map(|most| {
+        let turn = EVEN + (most - EVEN) * sparse.min(1.0).powf(SPARSE_BY);
+        turn.to_radians().cos()
+    })
+}
+
 // A mix that sends each channel mostly back to itself and a little
 // to all, and loses nothing: enough to share the sound round the
 // loop without locking its lines together.
@@ -2552,6 +2605,16 @@ pub struct Reverb {
     longer: i32,
     into: [f32; 2],
     into_want: [f32; 2],
+    // How much of a channel each mix leaves where it is, in the diffuser
+    // and in the loop (`part_mix`), and where that is on its way to.
+    stays: [f32; 2],
+    stays_want: [f32; 2],
+    // And how much of it goes to another, which is the rest of it.
+    goes: [f32; 2],
+    // Whether both are the even mix, and whether they are where they are
+    // to be.
+    even: bool,
+    mixed: bool,
     lines: Bank,
     secs: [f32; N],
     // On the heap, as the fit is: a room is made on a stack that is the
@@ -2675,6 +2738,11 @@ impl Reverb {
             longer: 0,
             into: [1.0, 0.0],
             into_want: [1.0, 0.0],
+            stays: [EVENLY; 2],
+            stays_want: [EVENLY; 2],
+            goes: [EVENLY; 2],
+            even: true,
+            mixed: true,
             lines: Bank::new(room(LOOP_SECS.1) + samples(2.0 * MOST_WANDER_MS, rate)),
             secs,
             losses: Box::new([Loss::default(); N]),
@@ -2886,6 +2954,11 @@ impl Reverb {
             }
             false => [1.0, 0.0],
         };
+        self.stays_want = staying(size, room.sparse);
+        if self.lines.fresh == 0 {
+            self.stays = self.stays_want;
+        }
+        self.mix();
         // A line loses, each time round, 60 dB times the share the
         // time once round is of the time asked: so every line falls
         // at the one rate.
@@ -2909,6 +2982,13 @@ impl Reverb {
             self.fitted();
         }
         self.dress(room);
+    }
+
+    // What goes with how much of each channel the mixes leave.
+    fn mix(&mut self) {
+        self.goes = self.stays.map(|stays| (1.0 - stays * stays).sqrt());
+        self.mixed = self.stays == self.stays_want;
+        self.even = self.stays == [EVENLY; 2];
     }
 
     // The longest delay of the step that scatters, in seconds, and how many
@@ -3174,6 +3254,12 @@ impl Reverb {
             Some(_) => self.tone.next([left, right]),
             None => [left, right],
         };
+        if !self.mixed && !self.frozen {
+            for (now, want) in self.stays.iter_mut().zip(self.stays_want) {
+                *now = nearer_by(*now, want, NEAR_EASE);
+            }
+            self.mix();
+        }
         let mut x: [f32; N] = std::array::from_fn(|i| if i % 2 == 0 { left } else { right });
         let mut first = (0.0, 0.0);
         for (k, step) in self.steps[..self.make.steps].iter_mut().enumerate() {
@@ -3181,7 +3267,10 @@ impl Reverb {
             step.lines.glide();
             let y = step.lines.read_all(0);
             x = std::array::from_fn(|i| y[step.from[i]] * step.turned[i]);
-            hadamard(&mut x);
+            match self.even {
+                true => hadamard(&mut x),
+                false => part_mix(&mut x, self.stays[0], self.goes[0]),
+            }
             if k == ECHOES_AFTER {
                 first = sides(&x);
             }
@@ -3281,7 +3370,10 @@ impl Reverb {
             }
         }
         back = std::array::from_fn(|i| y[self.scatter.from[i]] * self.scatter.turned[i]);
-        hadamard(&mut back);
+        match self.even {
+            true => hadamard(&mut back),
+            false => part_mix(&mut back, self.stays[1], self.goes[1]),
+        }
         let fed: [f32; N] = std::array::from_fn(|i| into_lines * x[i] + back[i]);
         self.lines.write(&fed);
         // What comes out is the loop's lines, half to each side. The
@@ -6750,6 +6842,162 @@ mod tests {
             assert!(lengths >= 9, "size {size}: {lengths}");
             assert!(bent < most_bent, "size {size}: {bent} dB, {still} still");
             assert!(most < 1.0, "size {size}: {most}");
+        }
+    }
+
+    // How a room moves from one setting to another and back under a held
+    // tone: how far what is off its pitch is under it, in dB, and the
+    // loudest it gets.
+    fn off_its_pitch(hz: f64, room: impl Fn(f32) -> Room, secs_a_way: f32) -> (f64, f32) {
+        let mut reverb = Reverb::new(RATE);
+        reverb.set(&room(0.0));
+        let (mut c, mut s) = (0.0f64, 0.0f64);
+        let (mut held, mut all, mut most) = (0.0f64, 0.0f64, 0.0f32);
+        let turn = 2.0 * PI * hz / RATE as f64;
+        for i in 0..5 * 48_000 {
+            if i % 64 == 0 {
+                let along = (i as f32 / (secs_a_way * RATE)) % 2.0;
+                reverb.set(&room(1.0 - (1.0 - along).abs()));
+            }
+            let along = (i as f64 / 9_600.0).min(1.0);
+            let (sin, cos) = (turn * i as f64).sin_cos();
+            let x = (0.1 * along * sin) as f32;
+            let y = reverb.next(x, x).0;
+            most = most.max(y.abs());
+            if i < 24_000 {
+                continue;
+            }
+            let y = y as f64;
+            (c, s, all) = (c + y * cos, s + y * sin, all + y * y);
+            if (i + 1) % 384 == 0 {
+                held += 2.0 * (c * c + s * s) / 384.0;
+                (c, s) = (0.0, 0.0);
+            }
+        }
+        (10.0 * ((all - held).max(1e-12) / all).log10(), most)
+    }
+
+    #[test]
+    fn a_sparse_room_has_echoes_to_be_told_apart_and_is_as_loud_and_as_long() {
+        let at = |secs: f32| (secs * RATE) as usize;
+        for size in [0.25, 0.5, 1.0, 2.0] {
+            let of = |sparse: f32| {
+                let room = Room {
+                    size,
+                    sparse,
+                    decay: [2.0; BANDS].into(),
+                    ..Room::default()
+                };
+                let (left, right) = rung(RATE, &room, 3.0);
+                let power = |x: &[f32]| x.iter().map(|x| (*x as f64).powi(2)).sum::<f64>();
+                // From where the room has begun.
+                let begun = (left.iter().position(|x| x.abs() > 1e-3)).unwrap();
+                let early = density(&left[begun + at(0.02)..begun + at(0.12)]);
+                let late = density(&left[at(1.0)..at(1.1)]);
+                let risen: Vec<f32> = (left[at(0.2)..at(1.4)].iter().enumerate())
+                    .map(|(i, x)| x * 10f32.powf(3.0 * i as f32 / (RATE * 2.0)))
+                    .collect();
+                let secs = t60(&band(&left, RATE, 1000.0), RATE);
+                let loud = 10.0 * (power(&left) + power(&right)).log10();
+                (early, late, loud, secs, unevenness(&risen, RATE))
+            };
+            let all = [0.0, 0.5, 1.0].map(of);
+            println!("size {size}: {all:.2?}");
+            let [dense, half, sparse] = all;
+            assert!(dense.0 > 0.85, "size {size}: {} dense", dense.0);
+            assert!(
+                half.0 < dense.0 - 0.1 && half.0 > sparse.0 + 0.1,
+                "size {size}"
+            );
+            assert!((0.15..0.5).contains(&sparse.0), "size {size}: {}", sparse.0);
+            for (_, late, loud, secs, uneven) in [half, sparse] {
+                // Once it has been round a few times it is smooth.
+                assert!(late > 0.85, "size {size}: {late} late");
+                assert!((loud - dense.2).abs() < 0.5, "size {size}: {loud} dB");
+                assert!((secs / 2.0 - 1.0).abs() < 0.08, "size {size}: {secs} s");
+                assert!(uneven < dense.4 + 0.25, "size {size}: {uneven} uneven");
+            }
+        }
+    }
+
+    #[test]
+    fn sparse_in_every_style_it_still_falls_in_the_times_asked() {
+        let asked = [2.4, 2.2, 2.0, 1.5, 0.8];
+        for style in Style::ALL {
+            let room = Room {
+                decay: asked.into(),
+                sparse: 1.0,
+                ..styled(style)
+            };
+            let (left, _) = rung(RATE, &room, 3.5);
+            for (hz, want) in DECAY_AT.into_iter().zip(asked) {
+                if hz > 8000.0 && style != Style::Clean && style != Style::Plate {
+                    continue;
+                }
+                let took = t60(&band(&left, RATE, hz), RATE);
+                println!("{style:?} at {hz}: {took:.3} of {want}");
+                assert!(
+                    (took / want - 1.0).abs() < 0.12,
+                    "{style:?} at {hz}: {took}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_room_made_sparse_and_dense_as_a_note_is_held_does_not_click() {
+        for size in [0.5, 1.0] {
+            let room = |up: f32, moves: f32| Room {
+                size,
+                sparse: up * moves,
+                decay: [2.0; BANDS].into(),
+                ..Room::default()
+            };
+            for hz in [750.0, 1000.0] {
+                let (still, loud) = off_its_pitch(hz, |up| room(up, 0.0), 0.5);
+                let (slow, most) = off_its_pitch(hz, |up| room(up, 1.0), 2.5);
+                // And thrown from one end to the other.
+                let (thrown, top) = off_its_pitch(hz, |up| room(up.round(), 1.0), 0.5);
+                println!("size {size}, {hz}: {still:.1} still, {slow:.1}, {thrown:.1} thrown");
+                assert!(slow < -28.0, "size {size}, {hz}: {slow}, {still} still");
+                assert!(thrown < -22.0, "size {size}, {hz}: {thrown}, {still} still");
+                assert!(most.max(top) < 2.5 * loud, "{most}, {top} against {loud}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_frozen_room_holds_as_it_is_asked_to_be_sparser() {
+        let room = |frozen: bool, sparse: f32| Room {
+            frozen,
+            sparse,
+            wander: 0.0,
+            ..Room::default()
+        };
+        for from in [0.0, 1.0] {
+            let mut reverb = Reverb::new(RATE);
+            reverb.set(&room(false, from));
+            let mut noise = Scatter(7);
+            (0..48_000).for_each(|_| {
+                let x = noise.next() - 0.5;
+                reverb.next(x, x);
+            });
+            reverb.set(&room(true, from));
+            let mut loud = |to: f32| {
+                reverb.set(&room(true, to));
+                let sum = (0..96_000).map(|_| (reverb.next(0.0, 0.0).0 as f64).powi(2));
+                10.0 * sum.sum::<f64>().log10()
+            };
+            let before = loud(from);
+            (0..8).for_each(|k| {
+                loud((k % 2) as f32);
+            });
+            let after = loud(from);
+            println!("from {from}: {before:.2} dB, {after:.2} after");
+            assert!(
+                (before - after).abs() < 0.3,
+                "from {from}: {before} to {after}"
+            );
         }
     }
 
