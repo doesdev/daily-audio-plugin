@@ -92,7 +92,8 @@ export const OTHERS = [
   'Lyric Aware Delay', 'DDLY', 'EchoBoy', 'Steven Slate',
   'Addictive Trigger', 'MDrumReplacer', 'Drumagog', 'InTrigger',
   'Acoustica', 'Audio Fill', 'WidthShaper', 'ZeroWidth', 'Raising Jake',
-  'SweetWide', 'Xynth', 'Rezonator', 'Conchordal', 'Modality Machine'
+  'SweetWide', 'Xynth', 'Rezonator', 'Conchordal', 'Modality Machine',
+  'NUGEN', 'Stereoplacer', 'MStereoSpread'
 ]
 
 // Who a register may name that is not a product measured against: a
