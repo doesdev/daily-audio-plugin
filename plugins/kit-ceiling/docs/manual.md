@@ -9,7 +9,7 @@ Kit Ceiling is a level nothing goes past, between the samples either. That is al
 1. Put Kit Ceiling last, or last but for a dither.
 2. Set **Ceiling** to where the sound may reach. -1.0 dB is what streaming services ask for. It opens at 0 dB, full scale, and does nothing to what stays under it but take off the very top, above 20 kHz, which is how it holds between the samples.
 3. If the sound is not yet loud enough, turn up the **Level** knob. With its rings linked it drives harder and brings the ceiling down by as much, so you hear what it does at one loudness. Unlink them to drive harder and keep the ceiling where it is.
-4. If you hear the bass or a held note roughen, turn on **Auto release**, or move **Playing** off Light.
+4. If you hear a voice or a held note roughen, turn on **Auto release**, or move **Playing** off Light.
 
 ### The picture
 
@@ -33,19 +33,27 @@ Drag a number up or down to change it; hold Shift for fine moves; double-click i
 
 ## The settings
 
-**Ceiling** is the level nothing goes past, from -24 to 0 dB. It is also the outer ring of the Level knob. Both sides take the one gain, so the picture between the speakers does not move.
+**Ceiling** is the level nothing goes past, from -24 to 0 dB. It is also the outer ring of the Level knob. Both sides are turned down together unless you let them part, on the Gains tab.
 
 **True peak** holds the ceiling between the samples too, where a converter or an MP3 draws the wave higher than any sample stands. It is on by default. It reads eight points between each two samples, where the standard asks for four. To do that it takes off what lies above 92% of the way to the top of the sample rate, which is above 20.3 kHz at 44.1 kHz and 22 kHz at 48 kHz. Off, the ceiling holds at the samples, and a sound under it goes through to the bit.
 
-**Release** is how long the gain takes to come back after a peak, from None to 500 ms. At **None**, where it opens, it comes back as fast as it fell. That keeps the most level, but on a loud held bass the gain moves with every wave of it, which bends it. Longer leaves the bass clean and the sound lower for as long. On a steady 50 Hz tone 3 dB over the ceiling, what is added to it stands 23 dB under it at None, 42 dB under at 100 ms and 54 dB under at 500 ms. It is for Light. Past Light the ceiling's own gain is left with next to nothing to do, and Release with it.
+**Release** is how long the gain takes to come back after a peak, from None to 500 ms. With two gains it is the slow one's, and at **None**, where it opens, that one comes back in 10 ms by itself, and in 60 under a sound that is a bass and little else. Longer is steadier, and leaves the sound lower for as long. With one gain, None lets it come back as fast as it fell. That keeps the most level, but on a loud held bass the gain moves with every wave of it, which bends it: on a steady 50 Hz tone 3 dB over the ceiling, what is added to it stands 28 dB under it at None, 43 dB under at 100 ms and 54 dB under at 500 ms. Two gains leave it 51 dB under as they open. It is for Light. Past Light the ceiling has next to nothing left to let go.
 
 ![Release at 150 ms: what is taken is let go slowly](images/release.png)
 
-**Auto release**, beside it and off as it opens, lets the gain come back by itself, and Release rests while it is on. A lone peak is let go at once, in a few milliseconds. Where the sound keeps the gain down it comes back slowly, up to a fifth of a second, so a held bass stays clean: on the same 50 Hz tone what is added stands 45 dB under it. A strike over a loud passage is let go at once as far as the passage, and slowly from there. It too is for Light.
+**Auto release**, beside it and off as it opens, lets the gain come back by itself, and Release rests while it is on. A lone peak is let go at once, in a few milliseconds. Where the sound keeps the gain down it comes back slowly, up to a fifth of a second. A strike over a loud passage is let go at once as far as the passage, and slowly from there. On a dense sound pushed hard it stays down most of the time, and you will need more push for the same loudness. It too is for Light.
 
-**Link sides** is how far a peak on one side turns the other down with it. At 100%, where it opens, both sides are always turned down alike and the picture between the speakers holds still. At 0% each is turned down for its own peaks alone, which keeps more of a drum that is off to one side and lets the picture lean away from it for as long as it is held. The ceiling holds on both sides at any setting. Past Light each side is held for itself already, and there is little left for it to do.
+![Auto release on](images/auto.png)
 
-![Auto release on, and the sides linked half way](images/auto.png)
+**Gains** is what turns the peaks down. **One** gain does it all, and is still low between two peaks that are close. **Two**, where it opens, share it: a slow one takes half of what is over, or all of it that has been over for a tenth of a second, and a quick one only what sticks out of that. What plays under a strike is then turned down half as far for most of the time, and a held bass is left alone. The ceiling holds just as surely. It is for Light.
+
+**Link sides** is how far a peak on one side turns the other down with it. At 100%, where it opens, both sides are turned down alike. At 0% each is turned down for its own peaks alone, which keeps more of a drum that is off to one side and lets the picture lean away from it for as long as it is held. With two gains it is how the slow one holds the sides.
+
+**Link strikes** is the same for the quick one: how far a strike on one side turns the other down with it, for the few milliseconds it lasts. It opens at 50%. At 100%, with Link sides there too, the picture between the speakers holds quite still; at 0% a strike is left the most room. The ceiling holds on both sides at any setting of either. Past Light each side is held for itself already, and there is little left for them to do.
+
+![Link strikes let down to 20%](images/gains.png)
+
+![The Gains tab in the light theme](images/gains-light.png)
 
 ### How it is held
 
@@ -59,7 +67,7 @@ Drag a number up or down to change it; hold Shift for fine moves; double-click i
 
 Under each line is what it costs in short, and its lever:
 
-- **Ahead**, at Light, is how far the ceiling looks ahead, from 0.5 to 10 ms: 3 ms by default. Its gain falls over the whole of that before a peak. Shorter moves faster, longer is gentler on the bass. It is part of Kit Ceiling's latency.
+- **Ahead**, at Light, is how far the ceiling looks ahead, from 0.5 to 10 ms: 2 ms by default. One gain falls over the whole of that before a peak. Of two, the slow one has two thirds of it and the quick one the last third. Shorter moves faster, longer is gentler. Under about 1.5 ms there is no room for two gains, and there is one. It is part of Kit Ceiling's latency.
 - **Spare tones**, past Light, is how much less of the change is put under a voice or a held note than under noise as loud, from 0 to 18 dB: 18 by default. At 0 loudness alone says where the change goes.
 
 The round button between the lines is **File as heard**. On, as it opens, a file is what you heard, to the last bit. Off, or once you choose a notch on Rendering, a file is made its own way whatever you play, and Kit Ceiling says so in yellow, since the file is then not what you are hearing. To hear it first, play at its notch.
@@ -84,7 +92,7 @@ There is no Mix. Sound mixed back in after a ceiling would go past it.
 
 ### Latency
 
-At its defaults Kit Ceiling is 7.7 ms late at 48 kHz: 3 ms of looking ahead, and the reading between the samples. Past Light it is 39.7 ms late. Your host is told, and keeps the track in time.
+At its defaults Kit Ceiling is 6.7 ms late at 48 kHz: 2 ms of looking ahead, and the reading between the samples. Past Light it is 38.7 ms late. Your host is told, and keeps the track in time.
 
 ## Good to know
 

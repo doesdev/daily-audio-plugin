@@ -265,6 +265,10 @@ mount((ui) => {
       name: 'Ceiling',
       handles: [p.playing, p.follow, p.file, p.output, p.true_peak]
     },
+    {
+      name: 'Gains',
+      handles: [p.gains, p.auto_release, p.link_sides, p.link_strikes]
+    },
     { name: 'Finish', handles: [p.target, p.dither, p.dither_shape, p.restart] }
   ], {
     // Shape is a menu, as Dither is beside it, though it has only three.

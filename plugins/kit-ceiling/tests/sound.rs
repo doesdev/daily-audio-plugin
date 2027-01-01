@@ -4,8 +4,8 @@
 use kit::level::{PEAK_SPAN, db_to_gain, read};
 use kit::{Param, Plugin, Runner, Transport};
 use kit_ceiling::{
-    AHEAD, AUTO, CAME, FILE, FOLLOW, GAIN_IN, HEAR, HIGHEST, KitCeiling, MATCH, OUTPUT, PLAYING,
-    RELEASE, SIDES, TONES, TRUE_PEAK, WENT, release_of,
+    AHEAD, AUTO, CAME, FILE, FOLLOW, GAIN_IN, GAINS, HEAR, HIGHEST, KitCeiling, MATCH, OUTPUT,
+    PLAYING, RELEASE, SIDES, STRIKES, TONES, TRUE_PEAK, WENT, release_of,
 };
 use kit_dsp::{Depth, Held, Loudness, Release};
 use kit_test::signals;
@@ -78,16 +78,19 @@ fn bent(x: &[f32], hz: f64) -> f64 {
 #[test]
 fn it_is_the_kits_ceiling_to_the_last_bit_each_way_it_is_held() {
     let x = mix(RATE, 1.0, 6.0);
-    for (way, true_peak, ahead, release, auto, sides) in [
-        (0, true, 3.0, 0.0, false, 100.0),
-        (0, false, 1.5, 0.0, false, 100.0),
-        (0, true, 3.0, 80.0, false, 100.0),
-        (0, true, 3.0, 80.0, true, 40.0),
-        (0, false, 3.0, 0.0, true, 100.0),
-        (1, true, 3.0, 0.0, false, 100.0),
-        (1, true, 3.0, 0.0, false, 0.0),
-        (2, false, 3.0, 0.0, false, 100.0),
-        (3, true, 5.0, 0.0, false, 100.0),
+    for (way, true_peak, ahead, release, auto, sides, gains, strikes) in [
+        (0, true, 3.0, 0.0, false, 100.0, 0, 50.0),
+        (0, true, 2.0, 0.0, false, 100.0, 1, 50.0),
+        (0, false, 1.5, 0.0, false, 100.0, 1, 0.0),
+        (0, true, 3.0, 80.0, false, 100.0, 0, 0.0),
+        (0, true, 3.0, 80.0, false, 100.0, 1, 100.0),
+        (0, true, 3.0, 80.0, true, 40.0, 0, 50.0),
+        (0, true, 3.0, 80.0, true, 40.0, 1, 50.0),
+        (0, false, 3.0, 0.0, true, 100.0, 1, 50.0),
+        (1, true, 3.0, 0.0, false, 100.0, 1, 50.0),
+        (1, true, 3.0, 0.0, false, 0.0, 0, 50.0),
+        (2, false, 3.0, 0.0, false, 100.0, 1, 50.0),
+        (3, true, 5.0, 0.0, false, 100.0, 1, 50.0),
     ] {
         let out = render(
             &mut with(&[
@@ -97,6 +100,8 @@ fn it_is_the_kits_ceiling_to_the_last_bit_each_way_it_is_held() {
                 (RELEASE, release),
                 (AUTO, auto as u8 as f64),
                 (SIDES, sides),
+                (GAINS, gains as f64),
+                (STRIKES, strikes),
                 (OUTPUT, -1.0),
                 (TONES, 9.0),
             ]),
@@ -110,6 +115,7 @@ fn it_is_the_kits_ceiling_to_the_last_bit_each_way_it_is_held() {
             false => release_of(release as f32),
         });
         kits.set_link(sides as f32 / 100.0);
+        kits.set_two(gains == 1, strikes as f32 / 100.0);
         for (i, v) in x.iter().enumerate() {
             let want = kits.next(*v, v * 0.8);
             assert_eq!((out[0][i], out[1][i]), want, "way {way}, at {i}");
@@ -120,14 +126,17 @@ fn it_is_the_kits_ceiling_to_the_last_bit_each_way_it_is_held() {
 #[test]
 fn nothing_passes_the_ceiling_whatever_holds_it_and_however_hard_it_is_driven() {
     for rate in [44_100.0, 96_000.0] {
-        for (way, drive, ceiling, release, auto, sides) in [
-            (0, 12.0, -1.0, 0.0, 0.0, 100.0),
-            (0, 18.0, -6.0, 200.0, 0.0, 100.0),
-            (0, 6.0, 0.0, 5.0, 0.0, 100.0),
-            (0, 18.0, -6.0, 0.0, 1.0, 100.0),
-            (0, 12.0, -1.0, 0.0, 1.0, 0.0),
-            (1, 12.0, -1.0, 0.0, 0.0, 100.0),
-            (3, 12.0, -0.3, 100.0, 0.0, 0.0),
+        for (way, drive, ceiling, release, auto, sides, gains) in [
+            (0, 12.0, -1.0, 0.0, 0.0, 100.0, 0.0),
+            (0, 12.0, -1.0, 0.0, 0.0, 100.0, 1.0),
+            (0, 18.0, -6.0, 200.0, 0.0, 100.0, 0.0),
+            (0, 18.0, -6.0, 200.0, 0.0, 100.0, 1.0),
+            (0, 6.0, 0.0, 5.0, 0.0, 100.0, 1.0),
+            (0, 18.0, -6.0, 0.0, 1.0, 100.0, 0.0),
+            (0, 18.0, -6.0, 0.0, 1.0, 100.0, 1.0),
+            (0, 12.0, -1.0, 0.0, 1.0, 0.0, 1.0),
+            (1, 12.0, -1.0, 0.0, 0.0, 100.0, 1.0),
+            (3, 12.0, -0.3, 100.0, 0.0, 0.0, 0.0),
         ] {
             let mut runner = started(
                 rate,
@@ -139,6 +148,7 @@ fn nothing_passes_the_ceiling_whatever_holds_it_and_however_hard_it_is_driven() 
                     (RELEASE, release),
                     (AUTO, auto),
                     (SIDES, sides),
+                    (GAINS, gains),
                 ],
             );
             let out = render(&mut runner, &mix(rate, 1.5, 0.0));
@@ -205,13 +215,13 @@ fn a_file_as_heard_is_what_was_played_to_the_last_bit_and_one_of_its_own_is_not(
 // A gain that comes back between one wave of a bass and the next bends
 // it. One that takes its time does not.
 #[test]
-fn a_longer_release_leaves_a_steady_bass_cleaner() {
+fn with_one_gain_a_longer_release_leaves_a_steady_bass_cleaner() {
     let n = 3 * RATE as usize;
     let bass: Vec<f32> = (0..n)
         .map(|i| (1.4 * (std::f64::consts::TAU * 50.0 * i as f64 / RATE as f64).sin()) as f32)
         .collect();
     let left = |release: f64| {
-        let out = render(&mut with(&[(RELEASE, release)]), &bass);
+        let out = render(&mut with(&[(GAINS, 0.0), (RELEASE, release)]), &bass);
         bent(&out[0][n - RATE as usize..], 50.0)
     };
     let (fell, tenth, half) = (left(0.0), left(100.0), left(500.0));
@@ -221,7 +231,7 @@ fn a_longer_release_leaves_a_steady_bass_cleaner() {
 }
 
 #[test]
-fn auto_release_leaves_a_steady_bass_clean_and_lets_a_lone_strike_go_at_once() {
+fn with_one_gain_auto_release_leaves_a_steady_bass_clean_and_lets_a_lone_strike_go_at_once() {
     let n = 3 * RATE as usize;
     let bass: Vec<f32> = (0..n)
         .map(|i| (1.4 * (std::f64::consts::TAU * 50.0 * i as f64 / RATE as f64).sin()) as f32)
@@ -232,7 +242,11 @@ fn auto_release_leaves_a_steady_bass_clean_and_lets_a_lone_strike_go_at_once() {
             50.0,
         )
     };
-    let (fell, tenth, auto) = (left(&[]), left(&[(RELEASE, 100.0)]), left(&[(AUTO, 1.0)]));
+    let (fell, tenth, auto) = (
+        left(&[(GAINS, 0.0)]),
+        left(&[(GAINS, 0.0), (RELEASE, 100.0)]),
+        left(&[(GAINS, 0.0), (AUTO, 1.0)]),
+    );
     println!("{fell:.1} dB as it fell, {tenth:.1} at 100 ms, {auto:.1} on auto");
     assert!(auto < tenth - 3.0, "{tenth:.1} then {auto:.1} dB");
     // A held note, and one strike 12 dB over it: 20 ms later the note
@@ -248,11 +262,36 @@ fn auto_release_leaves_a_steady_bass_clean_and_lets_a_lone_strike_go_at_once() {
         let top = |x: &[f32]| x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
         20.0 * (top(&out[0][from..from + 96]) / 0.5).log10()
     };
-    let (auto, tenth) = (struck(&[(AUTO, 1.0)]), struck(&[(RELEASE, 100.0)]));
+    let (auto, tenth) = (
+        struck(&[(GAINS, 0.0), (AUTO, 1.0)]),
+        struck(&[(GAINS, 0.0), (RELEASE, 100.0)]),
+    );
     assert!(
         auto > -1.0 && tenth < -4.0,
         "{auto:.1} dB, {tenth:.1} at 100 ms"
     );
+}
+
+// As it opens: two gains, and no release told.
+#[test]
+fn as_it_opens_a_steady_bass_is_left_18_db_cleaner_than_by_one_gain() {
+    let n = 2 * RATE as usize;
+    for hz in [40.0, 50.0, 60.0] {
+        let turn = std::f64::consts::TAU * hz / RATE as f64;
+        let bass: Vec<f32> = (0..n)
+            .map(|i| (1.4 * (turn * i as f64).sin()) as f32)
+            .collect();
+        let left = |settings: &[(usize, f64)]| {
+            let out = render(&mut with(settings), &bass);
+            bent(&out[0][n - RATE as usize..], hz)
+        };
+        let (two, one) = (left(&[]), left(&[(GAINS, 0.0)]));
+        println!("{hz} Hz: {two:.1} dB by two, {one:.1} by one");
+        assert!(
+            two < one - 18.0 && two < -42.0,
+            "{hz} Hz: {two:.1} dB added by two gains, {one:.1} by one"
+        );
+    }
 }
 
 // A peak on the left alone, 6 dB over, under a note on the right.
@@ -433,4 +472,36 @@ fn held_at_full_scale_it_does_not_say_that_it_clips() {
         let clipped = out[0].iter().filter(|x| kit::level::clips(**x)).count();
         assert_eq!(clipped, 0, "true peak {true_peak}");
     }
+}
+
+// What the owner's ear went by when he ranked ways to do this on a mix
+// of his (`docs/limiter.md`): how much is left of the front of a
+// strike, and how far the middle of the sound is moved.
+#[test]
+fn as_it_opens_a_strike_keeps_more_of_its_front_and_less_is_moved_than_by_one_gain() {
+    let left = mix(RATE, 8.0, 9.0);
+    let before: Vec<[f32; 2]> = left.iter().map(|v| [*v, *v * 0.8]).collect();
+    let said = |settings: &[(usize, f64)]| {
+        let mut runner = with(settings);
+        let late = runner.latency() as usize;
+        let mut long = left.clone();
+        long.resize(left.len() + late, 0.0);
+        let out = render(&mut runner, &long);
+        let after: Vec<[f32; 2]> = out[0][late..]
+            .iter()
+            .zip(&out[1][late..])
+            .map(|(l, r)| [*l, *r])
+            .collect();
+        let said = kit_test::words::said(RATE, &before, &after);
+        (said.edge_db, said.moved_db.iter().sum::<f64>() / 5.0)
+    };
+    let (now, one) = (said(&[]), said(&[(GAINS, 0.0), (AHEAD, 3.0)]));
+    println!("edge and moved: {now:.2?} as it opens, {one:.2?} by one gain");
+    assert!(
+        now.0 > one.0 + 1.0,
+        "the front: {:.2} for {:.2} dB",
+        now.0,
+        one.0
+    );
+    assert!(now.1 < one.1, "moved: {:.2} for {:.2} dB", now.1, one.1);
 }

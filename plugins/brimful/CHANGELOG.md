@@ -1,5 +1,12 @@
 # Brimful: what changed
 
+## 0.6.0 (2026-12-31)
+
+- It sounds different at Light, and cleaner: two gains now hold the ceiling where there was one. A slow one takes what is over most of the time and holds steady, and a quick one only what sticks out. The front of a drum hit is kept better, and a held bass no longer roughens. Projects you have already made open with two; set **Gains** to One, on the new Gains tab, and **Ahead** to 3 ms for what it was.
+- The new Gains tab has how far the two sides are turned down together, for what lasts (**Link sides**) and for a strike (**Link strikes**), and **Auto release**, which lets the gain come back slowly where the sound keeps it down.
+- Ahead opens at 2 ms in a new instance, where it was 3, so it is 1 ms sooner. What you have saved keeps its own; two gains sound best at 2.
+- Fixed: with Ahead under a millisecond, the hardest noise could pass the ceiling between the samples by five thousandths of a decibel. It no longer does.
+
 ## 0.5.4 (2026-12-29)
 
 - Kit Introspect can show what your host has asked of it, in the order it asked, and a capture takes that along, so that what goes wrong in one host alone can be found.

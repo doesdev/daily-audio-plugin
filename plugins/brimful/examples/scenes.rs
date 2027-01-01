@@ -93,13 +93,18 @@ fn main() -> std::fmt::Result {
             r#"{{"name":"plain","values":{{{LOUD},"gain_in":9,"ride":0,"round":100}},"steps":[{plain}]}}"#
         ),
         format!(
-            r#"{{"name":"finish","values":{{{LOUD},"gain_in":9,"dither":5}},"steps":[{dithered},{},{}]}}"#,
+            r#"{{"name":"gains","values":{{{LOUD},"gain_in":9}},"steps":[{plain},{},{}]}}"#,
             tab(5),
+            press("link_strikes")
+        ),
+        format!(
+            r#"{{"name":"finish","values":{{{LOUD},"gain_in":9,"dither":5}},"steps":[{dithered},{},{}]}}"#,
+            tab(6),
             press("target")
         ),
         format!(
             r#"{{"name":"finish-light","theme":"light","values":{{{LOUD},"gain_in":9,"dither":5}},"steps":[{dithered},{}]}}"#,
-            tab(5)
+            tab(6)
         ),
         format!(
             r#"{{"name":"mix","values":{{{LOUD},"gain_in":9,"mix":60}},"steps":[{mixed},{}]}}"#,

@@ -27,6 +27,8 @@ pub const BYPASS: usize = 11;
 pub const MATCH: usize = 12;
 pub const AUTO: usize = 13;
 pub const SIDES: usize = 14;
+pub const GAINS: usize = 15;
+pub const STRIKES: usize = 16;
 
 // What Hear plays.
 pub const HEAR_OUT: usize = 0;
@@ -135,7 +137,7 @@ impl Plugin for KitCeiling {
             .step(1.0)
             .decimals(0)
             .floor("None")
-            .about("At Light, how long the gain takes to come back after a peak. None lets it back as fast as it fell and keeps the most level; longer is cleaner on a bass, and leaves the sound lower for as long"),
+            .about("At Light, how long the gain takes to come back after a peak. With One gain, None lets it back as fast as it fell and keeps the most level; longer is cleaner on a bass, and leaves the sound lower for as long. With Two it is the slow one's, and None is its own 10 ms, slower under a bass"),
         list(8, "hear", "Hear", "Ceiling", &["Out", "Taken"], HEAR_OUT)
             .about("Play what goes out, or only what the ceiling took off"),
         kit::input_level(9).about("How hard the sound is driven into the ceiling"),
@@ -145,6 +147,8 @@ impl Plugin for KitCeiling {
         // Ids 13 to 17 are the meters'.
         kit::ceiling_auto(18).about("At Light, let the gain come back by itself: at once after a lone peak, and slowly where the sound keeps it down. Release rests while it is on"),
         kit::ceiling_sides(19),
+        kit::ceiling_gains(20),
+        kit::ceiling_strikes(21),
     ];
 
     const METERS: &'static [Param] = &[
@@ -163,13 +167,13 @@ impl Plugin for KitCeiling {
     fn new() -> Self {
         let rate = 48_000.0;
         Self {
-            ahead_ms: 3.0,
+            ahead_ms: 2.0,
             true_peak: true,
             playing_at: kit::HELD_LIGHT,
             follows: true,
             file_at: kit::HELD_PRISTINE,
             rendering: false,
-            held: Held::new(rate, 3.0, true, None, true),
+            held: Held::new(rate, 2.0, true, None, true),
             release: (0.0, false),
             drive: Smooth::new(1.0, EASE_MS, rate),
             matcher: Match::new(rate),
@@ -259,6 +263,8 @@ impl Plugin for KitCeiling {
             });
         }
         self.held.set_link(block.value(SIDES) / 100.0);
+        self.held
+            .set_two(block.choice(GAINS) == 1, block.value(STRIKES) / 100.0);
         let drive = db_to_gain(block.value(GAIN_IN));
         let taken = block.choice(HEAR) == HEAR_TAKEN;
         // Matching rests while something other than the result is

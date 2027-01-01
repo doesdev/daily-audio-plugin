@@ -51,7 +51,7 @@
   "tools": {
     "mix": true,
     "match": true,
-    "mid_side": "Not yet: the bands and the ceiling take each side alike, linked, so the picture between the speakers does not move. Middle and side are the limiter plan's third stage (docs/limiter.md)",
+    "mid_side": "Not yet: the bands take each side alike, and how far the ceiling turns the two down together is two settings, Link sides and Link strikes. Middle and side are the limiter plan's third stage (docs/limiter.md)",
     "tube": "There is no valve in it: it rides gains and holds a ceiling",
     "transformer": "There is no transformer in it: it rides gains and holds a ceiling",
     "quality": "It bends nothing: each band's gain moves over a fraction of a millisecond or more, and the ceiling's over its lookahead, and with true peak on what lies over 92% of the way to the top is taken off first, so what a moving gain adds has room and does not fold. Oversampling would buy nothing for its cost",

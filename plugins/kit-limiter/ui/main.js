@@ -167,7 +167,10 @@ mount((ui) => {
       name: 'Timing',
       handles: [p.pace_low, p.pace_middle, p.pace_top, p.together]
     },
-    { name: 'Ceiling', handles: [p.link_sides, p.auto_release] }
+    {
+      name: 'Gains',
+      handles: [p.gains, p.auto_release, p.link_sides, p.link_strikes]
+    }
   ], {
     render: (handle) => handle === p.catch
       ? menu(handle, { ui })

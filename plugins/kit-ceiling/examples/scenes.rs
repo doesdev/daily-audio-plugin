@@ -2,7 +2,7 @@
 //! kit-ceiling-scenes`. Each scene that shows sound is told what the
 //! plugin itself read of the made mix (`kit_test::scenes`).
 
-use kit_ceiling::{AUTO, GAIN_IN, KitCeiling, OUTPUT, PLAYING, RELEASE, SIDES};
+use kit_ceiling::{AUTO, GAIN_IN, KitCeiling, OUTPUT, PLAYING, RELEASE, STRIKES};
 use kit_test::{scenes, signals};
 
 const RATE: f32 = 48_000.0;
@@ -21,9 +21,11 @@ fn main() -> std::io::Result<()> {
     };
     let press = |key: &str| format!(r#"["press","[data-key=\"{key}\"] .kit-scrub",0]"#);
     let tab = r#"["click",".kit-tab:nth-child(2)"]"#;
+    let gains = r#"["click",".kit-tab:nth-child(3)"]"#;
     let rest = tells(&[]);
     let slow = tells(&[(RELEASE, 150.0)]);
-    let auto = tells(&[(AUTO, 1.0), (SIDES, 50.0)]);
+    let auto = tells(&[(AUTO, 1.0)]);
+    let strikes = tells(&[(STRIKES, 20.0)]);
     let fine = tells(&[(PLAYING, 2.0)]);
     let scene = |name: &str, more: &str, values: &str, steps: &str| {
         format!(r#"  {{"name":"{name}"{more},"values":{{{values}}},"steps":[{steps}]}}"#)
@@ -44,9 +46,16 @@ fn main() -> std::io::Result<()> {
         scene(
             "auto",
             "",
-            &format!(r#"{LOUD},"auto_release":1,"link_sides":50"#),
-            &format!("{auto},{tab},{}", press("link_sides")),
+            &format!(r#"{LOUD},"auto_release":1"#),
+            &format!("{auto},{tab}"),
         ),
+        scene(
+            "gains",
+            "",
+            &format!(r#"{LOUD},"link_strikes":20"#),
+            &format!("{strikes},{gains},{}", press("link_strikes")),
+        ),
+        scene("gains-light", light, LOUD, &format!("{rest},{gains}")),
         scene("fine", "", &format!(r#"{LOUD},"playing":2"#), &fine),
         scene("apart", "", &apart, &rest),
         scene("apart-light", light, &apart, &rest),
