@@ -164,6 +164,10 @@ pub struct BandRide {
     steps: usize,
 }
 
+// What `parted` gives: the sound late, what is under each border, and
+// the bands.
+type Parted = ([f32; 2], [[f32; 2]; 2], [[f32; 2]; RIDE_BANDS]);
+
 // A moved border being worked out: which low-pass, for what border,
 // and how many steps are done, counting the shape's points, then the
 // transform's steps, then making it pass a steady level whole, then
@@ -305,10 +309,20 @@ impl BandRide {
         self.last_bands
     }
 
-    /// One sample of each side in, and one of each out, `delay()`
-    /// samples late.
+    /// The bands alone: one sample of each side in, and out comes the
+    /// sound late and each band of it, `delay()` samples late, with
+    /// nothing followed and no gain worked out. For a plugin that only
+    /// wants the sound parted, which is what `next` gives it at a
+    /// `how_far`, a `hold` and a `dry` of nought, to the bit.
     #[inline]
-    pub fn next(&mut self, left: f32, right: f32) -> (f32, f32) {
+    pub fn part(&mut self, left: f32, right: f32) -> ([f32; 2], [[f32; 2]; RIDE_BANDS]) {
+        let (late, _, bands) = self.parted(left, right);
+        (late, bands)
+    }
+
+    // The sound late, what is under each border, and the bands.
+    #[inline]
+    fn parted(&mut self, left: f32, right: f32) -> Parted {
         let [first, second] = &mut self.lows;
         // Each side late, and its low-passes at the two borders.
         let late = [first.wait(0, left), first.wait(1, right)];
@@ -320,12 +334,20 @@ impl BandRide {
             self.catch_up[side].write(second.next(side, 0.0, x));
             under_second[side] = self.catch_up[side].read(extra);
         }
-        let shape = &self.shape;
-        let bands: [[f32; 2]; RIDE_BANDS] = [
+        let bands = [
             under_first,
             [0, 1].map(|s| under_second[s] - under_first[s]),
             [0, 1].map(|s| late[s] - under_second[s]),
         ];
+        (late, [under_first, under_second], bands)
+    }
+
+    /// One sample of each side in, and one of each out, `delay()`
+    /// samples late.
+    #[inline]
+    pub fn next(&mut self, left: f32, right: f32) -> (f32, f32) {
+        let (late, [under_first, under_second], bands) = self.parted(left, right);
+        let shape = &self.shape;
         #[cfg(test)]
         {
             self.last = bands.map(|[l, _]| l);
@@ -564,6 +586,35 @@ mod tests {
             .into_iter()
             .map(|(l, _)| l)
             .collect()
+    }
+
+    #[test]
+    fn parted_alone_the_bands_are_what_they_are_with_nothing_ridden() {
+        let mut shape = RideShape {
+            how_far: 0.0,
+            dry: 0.0,
+            ..RideShape::default()
+        };
+        let (mut rides, mut parts) = (
+            BandRide::new(48_000.0, &shape),
+            BandRide::new(48_000.0, &shape),
+        );
+        for i in 0..48_000usize {
+            if i % 64 == 0 {
+                // A border on the move, as a hand on it does.
+                shape.borders[0] = 250.0 + (i / 8000) as f32 * 40.0;
+                for ride in [&mut rides, &mut parts] {
+                    ride.set(&shape);
+                    ride.tend();
+                }
+            }
+            // Over full scale as well, where a gain would be worked out.
+            let x = [0.031f32, 0.47].map(|w| 1.6 * (i as f32 * w).sin());
+            let whole = rides.next(x[0], x[1]);
+            let (late, bands) = parts.part(x[0], x[1]);
+            assert_eq!(late, [whole.0, whole.1], "the whole at {i}");
+            assert_eq!(bands, rides.bands(), "the bands at {i}");
+        }
     }
 
     #[test]

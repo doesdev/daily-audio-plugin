@@ -2,6 +2,12 @@
 
 What changed in the kit every plugin is built on, for whoever writes one. An entry a day, newest first. What a person using a plugin sees is in that plugin's own `CHANGELOG.md`.
 
+## 2027-01-01
+
+- **A plugin over its CPU limit is measured again with the rest of its suite waiting.** Beside them, on a machine with few processors, it could read nearly twice what it costs and fail for it. The limits are the same, and the check takes no longer.
+- **A valve, a delay line and a three-band split cost a little less,** and give what they gave to the bit. `Tube` remembers what its curve gives where it rests and works it out again only when that moves. `Delay` finds its place by comparing where it used to divide.
+- **`BandRide::part`** gives the three bands alone, for a plugin that only wants the sound parted: nothing is followed and no gain is worked out.
+
 ## 2026-12-31
 
 - **A page with an equaliser either side can draw the sound there itself:** `rests: 'pre'` or `'post'` to `eitherSide` has what goes in and out of that one sent while neither is open, as `signal.around`. Kit Room's picture is drawn from it.
