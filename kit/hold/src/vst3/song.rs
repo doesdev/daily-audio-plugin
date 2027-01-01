@@ -39,9 +39,11 @@ pub fn write(song: &Song, rate: f64, ran: i64) -> ProcessContext {
     has(song.playing, State::kPlaying as u32);
     has(song.recording, State::kRecording as u32);
     has(song.looping, State::kCycleActive as u32);
-    has(song.tempo.is_some(), State::kTempoValid as u32);
+    // There are synths that divide by the tempo without asking whether there
+    // is one, and take the host down with them. So there always is.
+    has(true, State::kTempoValid as u32);
+    has(true, State::kTimeSigValid as u32);
     has(song.beats.is_some(), State::kProjectTimeMusicValid as u32);
-    has(song.signature.is_some(), State::kTimeSigValid as u32);
     has(song.bar.is_some(), State::kBarPositionValid as u32);
     has(song.cycle.is_some(), State::kCycleValid as u32);
     has(song.frames.is_some(), State::kSmpteValid as u32);

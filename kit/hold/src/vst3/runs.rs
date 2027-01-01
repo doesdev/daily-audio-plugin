@@ -36,6 +36,10 @@ pub struct Runs {
     moved: Vec<Moved>,
     // Whether it has been told that blocks are coming.
     going: bool,
+    // How late it is, and how much of what comes next is from before it was
+    // to forget.
+    late: usize,
+    old: usize,
     offline: bool,
     frames: i64,
     rate: f64,
@@ -72,6 +76,7 @@ impl Runs {
         shape: &Shape,
         rate: f64,
     ) -> Self {
+        let late = unsafe { made.sound.getLatencySamples() } as usize;
         // Every setting could be said to have moved at once.
         let most = values.len().clamp(64, MOST);
         Self {
@@ -88,6 +93,8 @@ impl Runs {
             notes: Notes::new(),
             moved: Vec::with_capacity(2 * MOST),
             going: false,
+            late,
+            old: 0,
             frames: 0,
             rate,
         }
@@ -209,7 +216,8 @@ impl Plays for Runs {
         self.told.deal(frames);
         self.going_in.within(frames);
         self.said.clear();
-        let mut song = song.map(|song| song::write(song, self.rate, self.frames));
+        let song = song.copied().unwrap_or_default();
+        let mut song = song::write(&song, self.rate, self.frames);
         let mode = match self.offline {
             true => ProcessModes_::kOffline,
             false => ProcessModes_::kRealtime,
@@ -226,7 +234,7 @@ impl Plays for Runs {
             outputParameterChanges: self.said.as_ptr(),
             inputEvents: self.going_in.as_ptr(),
             outputEvents: self.played.as_ptr(),
-            processContext: song.as_mut().map_or(std::ptr::null_mut(), |song| song),
+            processContext: &mut song,
         };
         let done = unsafe { self.made.sound.process(&mut data) };
         self.told.clear();
@@ -242,6 +250,10 @@ impl Plays for Runs {
                 });
             }
         }
+        let old = self.old.min(frames);
+        self.old -= old;
+        let sounds = outs.sound.iter_mut().flatten();
+        sounds.for_each(|sound| sound[..old].fill(0.0));
         done == kResultOk
     }
 
@@ -251,6 +263,10 @@ impl Plays for Runs {
                 self.made.sound.setProcessing(0);
                 self.made.sound.setProcessing(1);
             }
+            // That clears one that was made to, and some were not: they go
+            // on with what they held back. One that forgot has nothing to
+            // say for as long but what rings ahead of a sudden start.
+            self.old = self.late;
         }
     }
 }

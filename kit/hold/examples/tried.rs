@@ -43,9 +43,54 @@ mod window {
         fn OleInitialize(none: *mut c_void) -> i32;
     }
 
+    #[repr(C)]
+    struct Fault {
+        code: u32,
+        flags: u32,
+        inner: *mut Fault,
+        at: *mut c_void,
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn AddVectoredExceptionHandler(
+            first: u32,
+            with: unsafe extern "system" fn(*const *const Fault) -> i32,
+        ) -> *mut c_void;
+        fn GetModuleHandleExW(flags: u32, at: *const c_void, out: *mut *mut c_void) -> i32;
+        fn GetModuleFileNameW(module: *mut c_void, name: *mut u16, most: u32) -> u32;
+        fn GetCurrentThreadId() -> u32;
+    }
+
+    // Says whose code it was that failed, and on which thread, and lets it
+    // fail. Whoever it was may yet catch it.
+    unsafe extern "system" fn told(faults: *const *const Fault) -> i32 {
+        // SAFETY: the system hands over a fault that lasts the call, and
+        // the name is written to no further than its length.
+        unsafe {
+            let fault = &**faults;
+            if [0xC000_0005, 0xC000_0094, 0xC000_001D, 0xC000_00FD].contains(&fault.code) {
+                let (mut module, mut name) = (null_mut(), [0u16; 260]);
+                GetModuleHandleExW(6, fault.at, &mut module);
+                let long = GetModuleFileNameW(module, name.as_mut_ptr(), 260) as usize;
+                let name = String::from_utf16_lossy(&name[..long]);
+                let (at, thread) = (fault.at as usize - module as usize, GetCurrentThreadId());
+                super::step(&format!(
+                    "!! {:08X} in {name} + {at:x}, thread {thread}",
+                    fault.code
+                ));
+            }
+        }
+        0
+    }
+
     pub fn begin() {
-        // SAFETY: it takes nothing, and this is the only thread.
-        unsafe { OleInitialize(null_mut()) };
+        // SAFETY: neither takes anything that has to outlive the call, and
+        // this is the only thread.
+        unsafe {
+            AddVectoredExceptionHandler(1, told);
+            OleInitialize(null_mut());
+            super::step(&format!("thread {}", GetCurrentThreadId()));
+        }
     }
 
     /// Does what is waiting for this thread's windows for a while.
@@ -106,6 +151,8 @@ fn step(what: &str) {
 // an instrument.
 struct Played {
     left: Vec<f32>,
+    // How many notes of its own it played.
+    notes: usize,
     // The loudest sample, and whether every one was a number.
     peak: f32,
     is_sound: bool,
@@ -119,6 +166,7 @@ fn play(held: &Held, runs: &mut Runs, rate: f64, secs: f64, sizes: &[usize]) -> 
     let total = (rate * secs) as usize;
     let mut out = Played {
         left: Vec::with_capacity(total),
+        notes: 0,
         peak: 0.0,
         is_sound: true,
         took: 0.0,
@@ -144,12 +192,26 @@ fn play(held: &Held, runs: &mut Runs, rate: f64, secs: f64, sizes: &[usize]) -> 
             runs.midi([0x90, 57, 100], 0);
             runs.midi([0x90, 64, 90], (n as u32) / 2);
         }
-        let song = Song::default();
+        let beats = at as f64 / rate * 2.0;
+        // What a host says of the song, but for what TRIED_LESS names.
+        let less = std::env::var("TRIED_LESS").unwrap_or_default();
+        let says = |word: &str| !less.split(' ').any(|one| one == word);
+        let bar = (beats / 4.0).floor() * 4.0;
+        let song = Song {
+            playing: says("playing"),
+            tempo: says("tempo").then_some(120.0),
+            beats: says("beats").then_some(beats),
+            sample: says("sample").then_some(at as i64),
+            signature: says("signature").then_some((4, 4)),
+            bar: says("bar").then_some(bar),
+            ..Song::default()
+        };
         let began = Instant::now();
         let done = runs.block(n, Some(&song));
         let took = began.elapsed().as_secs_f64();
         out.took += took;
         out.worst = out.worst.max(took / (n as f64 / rate));
+        out.notes += runs.notes().len();
         if !done {
             step("!! it would not play a block");
         }
@@ -168,6 +230,12 @@ fn play(held: &Held, runs: &mut Runs, rate: f64, secs: f64, sizes: &[usize]) -> 
     runs.midi([0x80, 64, 0], 0);
     out.took /= secs;
     out
+}
+
+// The last sample at which they are apart by more than is heard.
+fn until(a: &[f32], b: &[f32]) -> usize {
+    let last = a.iter().zip(b).rposition(|(a, b)| (a - b).abs() > 1e-3);
+    last.map_or(0, |at| at + 1)
 }
 
 fn apart(a: &[f32], b: &[f32]) -> f32 {
@@ -202,6 +270,11 @@ fn tried(library: &'static Library, one: &Listed) -> Result<(), kit_hold::Refuse
         held.takes_notes(),
         held.has_editor()
     ));
+    let more = held.outputs();
+    if more.len() > 1 {
+        let names: Vec<_> = more.iter().map(|o| o.name.as_str()).collect();
+        step(&format!("{} outputs: {}", more.len(), names.join(", ")));
+    }
     let settings = held.settings();
     let (mut words, mut back) = (0, 0);
     for s in &settings {
@@ -224,25 +297,49 @@ fn tried(library: &'static Library, one: &Listed) -> Result<(), kit_hold::Refuse
     step(&format!("{} late, rings {:?}", held.latency(), held.tail()));
     let first = play(&held, &mut runs, 48_000.0, 2.0, &[BLOCK]);
     step(&says(&first));
+    if first.notes > 0 {
+        step(&format!("{} notes of its own", first.notes));
+    }
     step("reset, and blocks of every size");
     runs.reset();
     let odd = play(&held, &mut runs, 48_000.0, 2.0, &[1, 64, 17, 512, 300, 33]);
     let off = apart(&first.left, &odd.left);
-    step(&format!("{}, {off:.5} off the first", says(&odd)));
+    let until = until(&first.left, &odd.left);
+    step(&format!(
+        "{}, {off:.5} off the first, until {until} of {}",
+        says(&odd),
+        odd.left.len()
+    ));
 
     step("start again at 96 kHz");
     drop(runs);
     let mut runs = held.start(96_000.0, BLOCK)?;
     step(&says(&play(&held, &mut runs, 96_000.0, 1.0, &[BLOCK])));
 
+    if more.len() > 1 {
+        step("start again with every output listened to");
+        drop(runs);
+        held.every_output(true);
+        runs = held.start(96_000.0, BLOCK)?;
+        step(&says(&play(&held, &mut runs, 96_000.0, 1.0, &[BLOCK])));
+    }
+
     step("move every setting there and back while it plays");
     let movable = |s: &&kit_hold::Setting| s.can_be_moved && !s.shows && !s.bypass;
+    // As many at once as a busy song moves, or as TRIED_AT_ONCE says, and
+    // then it says which.
+    let at_once = std::env::var("TRIED_AT_ONCE").ok();
+    let many = at_once.as_ref().and_then(|n| n.parse().ok()).unwrap_or(64);
     for some in settings
         .iter()
         .filter(movable)
         .collect::<Vec<_>>()
-        .chunks(64)
+        .chunks(many)
     {
+        if at_once.is_some() {
+            let names: Vec<_> = some.iter().map(|s| s.title.as_str()).collect();
+            step(&names.join(", "));
+        }
         for to in [0.3, 0.7] {
             for s in some {
                 let to = s.lo + (s.hi - s.lo) * to;
@@ -268,6 +365,10 @@ fn tried(library: &'static Library, one: &Listed) -> Result<(), kit_hold::Refuse
             step(&format!("{} bytes, opened in another of it", kept.len()));
             let other = library.make(&one.id)?;
             other.open(&kept)?;
+            // A host's own loop turns before it lets one go, and there are
+            // those that fall over if it has not.
+            #[cfg(windows)]
+            window::pump(50);
             let differs = |s: &&kit_hold::Setting| {
                 let (a, b) = (held.value(s.id), other.value(s.id));
                 !s.shows
