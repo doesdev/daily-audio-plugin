@@ -32,6 +32,7 @@
 //! `new`.
 
 use crate::Svf;
+use crate::bands::{abreast, wide};
 use crate::early::{Early, Plan, Shape};
 use crate::echoes::{Echoes, FirstEchoes, TONES, tone_hz};
 use crate::oversample::{Half, PLAYING_DB, Taps, design};
@@ -1547,16 +1548,18 @@ impl Places {
         &self.rows[..ENDS + LEVELLED + (self.count - 1) * BETWEEN + 1]
     }
 
-    // What a line is to lose at a row, from what it is to lose at
+    // What a line is to lose at each row, from what it is to lose at
     // each point. Between two narrow points, or past one, it may be
     // less than any of them asks, but never less than half that.
-    fn wants<'a>(&self, at_points: &'a [f64; MOST]) -> impl Fn(&Row) -> f64 + 'a {
+    fn wants(&self, at_points: &[f64; MOST]) -> [f64; ROWS] {
         let asked = &at_points[..self.count];
         let least = asked.iter().fold(f64::MIN, |a, b| a.max(*b));
-        move |row| {
+        let mut out = [0.0; ROWS];
+        for (out, row) in out.iter_mut().zip(self.rows()) {
             let of: f64 = row.of.iter().zip(asked).map(|(of, want)| of * want).sum();
-            of.min(least * 0.5)
+            *out = of.min(least * 0.5);
         }
+        out
     }
 }
 
@@ -1727,25 +1730,25 @@ fn shares(at: &Places) -> Shares {
 // The gains that, through `shares`, come nearest to `want` at every
 // row at once, as shares of what is wanted there: least squares, by
 // elimination. The last is the line's own.
-fn solve(shares: &Shares, want: &[f64; MOST], at: &Places) -> [f64; KNOBS] {
+fn solve(shares: &Shares, wants: &[f64; ROWS], at: &Places) -> [f64; KNOBS] {
     let n = at.used;
     let knobs = n + 1;
     let mut m = [[0.0f64; KNOBS + 1]; KNOBS];
-    let wants = at.wants(want);
     // Whole lines, two rows at a time: more sums than are needed, and fewer
     // than a processor does one by one. Half the working out of a room with
     // ten points went here.
-    let counted = at.rows().iter().zip(shares);
-    let mut lines = counted
-        .filter(|(row, _)| row.counts != 0.0)
-        .map(|(row, share)| {
-            let per = row.counts / wants(row);
-            let mut line = [0.0; KNOBS + 1];
-            (0..n).for_each(|k| line[k] = share[k] * per);
-            line[n] = per;
-            line[KNOBS] = row.counts;
-            line
-        });
+    let counted = at.rows().iter().zip(shares).zip(wants);
+    let mut lines =
+        counted
+            .filter(|((row, _), _)| row.counts != 0.0)
+            .map(|((row, share), wanted)| {
+                let per = row.counts / wanted;
+                let mut line = [0.0; KNOBS + 1];
+                (0..n).for_each(|k| line[k] = share[k] * per);
+                line[n] = per;
+                line[KNOBS] = row.counts;
+                line
+            });
     while let Some(one) = lines.next() {
         let two = lines.next().unwrap_or([0.0; KNOBS + 1]);
         for (i, m) in m.iter_mut().enumerate() {
@@ -1796,6 +1799,8 @@ struct Tried {
 // each try measures what they really give and solves again with that.
 struct Going {
     want: [f64; MOST],
+    // And at every row: the same for every try.
+    wants: [f64; ROWS],
     db: [f64; KNOBS],
     shares: Shares,
     // The nearest try so far: how far off, its gains, and the least it
@@ -1808,9 +1813,10 @@ struct Going {
 }
 
 impl Going {
-    fn from(want: &[f64; MOST], first: &[f64; KNOBS], known: &Shares) -> Self {
+    fn from(want: &[f64; MOST], wants: [f64; ROWS], first: &[f64; KNOBS], known: &Shares) -> Self {
         Self {
             want: *want,
+            wants,
             db: *first,
             shares: *known,
             best: (f64::INFINITY, *first, 0.0, 0.0),
@@ -1821,7 +1827,7 @@ impl Going {
     // One try, with `loss` to try it on, and whether it was the last.
     fn tried(&mut self, loss: &mut Loss, at: &Places) -> bool {
         loss.put(&self.db, at);
-        let tried = loss.tried(&self.db, &self.want, at, &mut self.shares);
+        let tried = loss.tried(&self.db, &self.wants, at, &mut self.shares);
         if tried.off < self.best.0 && self.db.iter().all(|d| d.is_finite()) {
             self.best = (tried.off, self.db, tried.least, tried.past);
         }
@@ -1832,7 +1838,7 @@ impl Going {
         // The whole way to the new answer at first, and then half:
         // where the gains are large the whole way overshoots and
         // the tries swing either side of it.
-        let next = solve(&self.shares, &self.want, at);
+        let next = solve(&self.shares, &self.wants, at);
         let step = if self.tries == 1 { 1.0 } else { 0.5 };
         self.db
             .iter_mut()
@@ -1972,7 +1978,7 @@ impl Fit {
             met: true,
             at: Places::new(&decay, 48_000.0, &HOLDS[0], &[-1.0; MOST]),
             small: none,
-            going: Going::from(&[0.0; MOST], &[0.0; KNOBS], &none),
+            going: Going::from(&[0.0; MOST], [0.0; ROWS], &[0.0; KNOBS], &none),
             found: [0.0; KNOBS],
             known: none,
             made: [Loss::default(); N],
@@ -2127,8 +2133,9 @@ impl Fit {
                 self.small = shares(&self.at);
                 (self.done, self.met, self.next) = (0, true, Next::Try);
                 let want = &self.wants[self.line()];
-                let begun = solve(&self.small, want, &self.at);
-                self.going = Going::from(want, &begun, &self.small);
+                let wants = self.at.wants(want);
+                let begun = solve(&self.small, &wants, &self.at);
+                self.going = Going::from(want, wants, &begun, &self.small);
             }
             Next::Try => {
                 let line = self.line();
@@ -2157,7 +2164,7 @@ impl Fit {
         if self.done < N && !alone && (self.met || first) {
             let want = &self.wants[self.line()];
             let first = self.found.map(|db| db * want[0] / self.wants[N / 2][0]);
-            self.going = Going::from(want, &first, &self.known);
+            self.going = Going::from(want, self.at.wants(want), &first, &self.known);
             return false;
         }
         if first {
@@ -2286,7 +2293,7 @@ impl Loss {
     fn tried(
         &self,
         db: &[f64; KNOBS],
-        want: &[f64; MOST],
+        wants: &[f64; ROWS],
         at: &Places,
         shares: &mut Shares,
     ) -> Tried {
@@ -2296,10 +2303,10 @@ impl Loss {
             least: f64::MIN,
             past: f64::MIN,
         };
-        let wants = at.wants(want);
         let filters = Given::by(&self.filters[..at.used]);
         let more = (at.two > 0).then(|| Given::by(&self.filters[at.used..self.used]));
-        for (r, (row, share)) in at.rows().iter().zip(shares).enumerate() {
+        let rows = at.rows().iter().zip(shares).zip(wants);
+        for (r, ((row, share), wanted)) in rows.enumerate() {
             let mut all = filters.at(row.phi, at.used);
             if let Some(more) = &more {
                 let more = more.at(row.phi, at.two);
@@ -2319,7 +2326,6 @@ impl Loss {
                     share[k] = gives / db[k];
                 }
             }
-            let wanted = wants(row);
             let astray = ((given - meant) / wanted).abs();
             // A try that is not a number anywhere is as far off as
             // can be: `max` alone would pass over it.
@@ -2344,7 +2350,7 @@ impl Loss {
     // The line's loss each time round, to be `want` dB at each point
     // and near a straight line between (`Going`), all at once.
     fn set(&mut self, want: &[f64; MOST], at: &Places, first: &[f64; KNOBS], known: &Shares) {
-        let mut going = Going::from(want, first, known);
+        let mut going = Going::from(want, at.wants(want), first, known);
         while !going.tried(self, at) {}
         going.ended(self, at, false);
     }
@@ -2397,10 +2403,31 @@ fn through<const K: usize>(
 // and not in the losses.
 struct Abreast {
     on: bool,
+    // Whether this processor takes four of them at once, asked for once.
+    wide: bool,
     used: usize,
     gain: [f64; N],
     filters: [[[f64; N]; 5]; HALVES],
     z: [[[f64; N]; 2]; HALVES],
+}
+
+abreast! {
+    // A sample of each line through all of its filters.
+    fn through_all(
+        filters: &[[[f64; N]; 5]],
+        z: &mut [[[f64; N]; 2]; HALVES],
+        y: &mut [f64; N],
+    ) {
+        for (c, [z0, z1]) in filters.iter().zip(z) {
+            for i in 0..N {
+                let x = y[i];
+                let out = c[0][i] * x + z0[i];
+                z0[i] = c[1][i] * x - c[3][i] * out + z1[i];
+                z1[i] = c[2][i] * x - c[4][i] * out;
+                y[i] = out;
+            }
+        }
+    }
 }
 
 impl Abreast {
@@ -2408,6 +2435,7 @@ impl Abreast {
     fn new() -> Box<Self> {
         Box::new(Self {
             on: false,
+            wide: wide(),
             used: 0,
             gain: [1.0; N],
             filters: [[[0.0; N]; 5]; HALVES],
@@ -2448,16 +2476,8 @@ impl Abreast {
     #[inline]
     fn next(&mut self, x: &mut [f32; N]) {
         let mut y: [f64; N] = std::array::from_fn(|i| x[i] as f64 * self.gain[i]);
-        for (c, z) in self.filters[..self.used].iter().zip(&mut self.z) {
-            let [z0, z1] = z;
-            for i in 0..N {
-                let x = y[i];
-                let out = c[0][i] * x + z0[i];
-                z0[i] = c[1][i] * x - c[3][i] * out + z1[i];
-                z1[i] = c[2][i] * x - c[4][i] * out;
-                y[i] = out;
-            }
-        }
+        let filters = &self.filters[..self.used];
+        through_all(self.wide, filters, &mut self.z, &mut y);
         // As `Loss::next` has it: what is no sound is silence, once.
         for i in 0..N {
             x[i] = match y[i].abs() < 1e6 {
@@ -2728,7 +2748,7 @@ impl Tone {
         }
         let small = shares(&at);
         let mut loss = Loss::default();
-        loss.set(&want, &at, &solve(&small, &want, &at), &small);
+        loss.set(&want, &at, &solve(&small, &at.wants(&want), &at), &small);
         loss.gain *= 10f64.powf(over as f64 / 20.0);
         loss.lifted = loss.gain;
         loss
@@ -7682,7 +7702,9 @@ mod tests {
                 Point::at(9_000.0, 0.6),
             ]),
         ];
-        for decay in decays {
+        // As any processor does it, and as one does that takes four at once.
+        let ways = [false, wide()].map(|wide| decays.map(|decay| (wide, decay)));
+        for (wide, decay) in ways.into_iter().flatten() {
             let mut reverb = Reverb::new(48_000.0);
             reverb.set(&Room {
                 decay,
@@ -7692,6 +7714,7 @@ mod tests {
             let mut alone = *reverb.losses;
             let mut lines = *reverb.losses;
             let mut abreast = Abreast::new();
+            abreast.wide = wide;
             let mut chance = Scatter(7);
             for i in 0..4_000 {
                 let mut x: [f32; N] = std::array::from_fn(|_| chance.next() - 0.5);
@@ -7706,7 +7729,7 @@ mod tests {
                     abreast.take(&lines);
                 }
                 abreast.next(&mut x);
-                assert_eq!(x.map(f32::to_bits), want.map(f32::to_bits), "{i}");
+                assert_eq!(x.map(f32::to_bits), want.map(f32::to_bits), "{wide}, {i}");
             }
             abreast.give_back(&mut lines);
             assert_eq!(lines, alone);

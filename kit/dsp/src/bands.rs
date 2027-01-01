@@ -222,7 +222,7 @@ enum Cross {
 // Whether the processor does four doubles at once. It is asked once and
 // remembered by the standard library, so this is a load and a test.
 #[inline]
-fn wide() -> bool {
+pub(crate) fn wide() -> bool {
     #[cfg(target_arch = "x86_64")]
     return std::arch::is_x86_feature_detected!("avx2");
     #[cfg(not(target_arch = "x86_64"))]
@@ -256,6 +256,7 @@ macro_rules! abreast {
         }
     };
 }
+pub(crate) use abreast;
 
 /// A Fourier transform of one size, a power of two of at least four,
 /// its turns worked out once and laid out in the order they are used,
