@@ -615,8 +615,15 @@ impl Breadth {
 // eight neighbours and not eight places, which is most of what a
 // room costs.
 #[derive(Debug, Clone)]
+//
+// Each line lies in one run, since each is read at a place of its own: a
+// run is fetched sixteen samples at a time, where with the eight side by
+// side every other read fetched anew, and a room reads over fifty places
+// a sample.
 struct Bank {
     buf: Vec<f32>,
+    // From the start of one line to the start of the next.
+    apart: usize,
     // How many samples of each line there is room for, less one.
     mask: usize,
     at: usize,
@@ -633,11 +640,17 @@ struct Bank {
     moving: bool,
 }
 
+// How much further apart the lines of a bank lie than they are long. At
+// a power of two apart the same place in every one would want the same
+// few places in a processor's cache.
+const ASIDE: usize = 80;
+
 impl Bank {
     fn new(longest: usize) -> Self {
         let room = longest.next_power_of_two().max(8);
         Self {
-            buf: vec![0.0; room * N],
+            buf: vec![0.0; (room + ASIDE) * N],
+            apart: room + ASIDE,
             mask: room - 1,
             at: 0,
             fresh: 0,
@@ -667,7 +680,7 @@ impl Bank {
     #[inline]
     fn tap(&self, i: usize, back: usize) -> f32 {
         match back < self.fresh {
-            true => self.buf[((self.at + self.mask + 1 - back) & self.mask) * N + i],
+            true => self.buf[i * self.apart + ((self.at + self.mask + 1 - back) & self.mask)],
             false => 0.0,
         }
     }
@@ -727,13 +740,15 @@ impl Bank {
             return std::array::from_fn(|i| self.read(i, self.len[i] - less as f32));
         }
         let from = self.at + self.mask + 1 + less;
-        std::array::from_fn(|i| self.buf[((from - self.whole[i]) & self.mask) * N + i])
+        std::array::from_fn(|i| self.buf[i * self.apart + ((from - self.whole[i]) & self.mask)])
     }
 
     #[inline]
     fn write(&mut self, x: &[f32; N]) {
         self.at = (self.at + 1) & self.mask;
-        self.buf[self.at * N..self.at * N + N].copy_from_slice(x);
+        for (line, x) in self.buf.chunks_exact_mut(self.apart).zip(x) {
+            line[self.at] = *x;
+        }
         self.fresh = (self.fresh + 1).min(self.mask + 1);
     }
 }
@@ -2076,6 +2091,87 @@ fn through<const K: usize>(
     (0..K).fold(x, |x, k| step(&filters[k], &mut z[k], x))
 }
 
+// The eight lines' losses side by side, which is how a processor takes
+// two or more of them at once: ten points are eighty filters a sample,
+// and are most of what such a room costs. It is what each `Loss` gives by
+// itself, to the bit. While it is `on` what the filters remember is here
+// and not in the losses.
+struct Abreast {
+    on: bool,
+    used: usize,
+    gain: [f64; N],
+    filters: [[[f64; N]; 5]; HALVES],
+    z: [[[f64; N]; 2]; HALVES],
+}
+
+impl Abreast {
+    #[inline(never)]
+    fn new() -> Box<Self> {
+        Box::new(Self {
+            on: false,
+            used: 0,
+            gain: [1.0; N],
+            filters: [[[0.0; N]; 5]; HALVES],
+            z: [[[0.0; N]; 2]; HALVES],
+        })
+    }
+
+    // Takes the losses over. They are all of one room, so each has as many
+    // filters as the next.
+    fn take(&mut self, losses: &[Loss; N]) {
+        (self.on, self.used) = (true, losses[0].used);
+        debug_assert!(losses.iter().all(|loss| loss.used == self.used));
+        for (i, loss) in losses.iter().enumerate() {
+            self.gain[i] = loss.lifted;
+            for k in 0..self.used {
+                for (c, own) in self.filters[k].iter_mut().zip(loss.filters[k]) {
+                    c[i] = own;
+                }
+                for (z, own) in self.z[k].iter_mut().zip(loss.z[k]) {
+                    z[i] = own;
+                }
+            }
+        }
+    }
+
+    // Gives back what it remembers, to lines that are to be something else.
+    fn give_back(&mut self, losses: &mut [Loss; N]) {
+        if !std::mem::take(&mut self.on) {
+            return;
+        }
+        for (i, loss) in losses.iter_mut().enumerate() {
+            for k in 0..self.used {
+                loss.z[k] = self.z[k].map(|z| z[i]);
+            }
+        }
+    }
+
+    #[inline]
+    fn next(&mut self, x: &mut [f32; N]) {
+        let mut y: [f64; N] = std::array::from_fn(|i| x[i] as f64 * self.gain[i]);
+        for (c, z) in self.filters[..self.used].iter().zip(&mut self.z) {
+            let [z0, z1] = z;
+            for i in 0..N {
+                let x = y[i];
+                let out = c[0][i] * x + z0[i];
+                z0[i] = c[1][i] * x - c[3][i] * out + z1[i];
+                z1[i] = c[2][i] * x - c[4][i] * out;
+                y[i] = out;
+            }
+        }
+        // As `Loss::next` has it: what is no sound is silence, once.
+        for i in 0..N {
+            x[i] = match y[i].abs() < 1e6 {
+                true => y[i] as f32,
+                false => {
+                    self.z.iter_mut().flatten().for_each(|z| z[i] = 0.0);
+                    0.0
+                }
+            };
+        }
+    }
+}
+
 // A mix that spreads each channel evenly over all, and loses nothing.
 #[inline]
 fn hadamard(x: &mut [f32; N]) {
@@ -2392,6 +2488,7 @@ pub struct Reverb {
     // On the heap, as the fit is: a room is made on a stack that is the
     // host's, and handed about there.
     losses: Box<[Loss; N]>,
+    abreast: Box<Abreast>,
     // What they were, and how much of that is left, for as long as they
     // are on their way from it.
     leaving: Box<[Loss; N]>,
@@ -2509,6 +2606,7 @@ impl Reverb {
             lines: Bank::new(room(LOOP_SECS.1) + samples(2.0 * MOST_WANDER_MS, rate)),
             secs,
             losses: Box::new([Loss::default(); N]),
+            abreast: Abreast::new(),
             leaving: Box::new([Loss::default(); N]),
             left: 0.0,
             fit: Fit::new(),
@@ -2655,6 +2753,7 @@ impl Reverb {
         self.losses
             .iter_mut()
             .for_each(|loss| loss.z = [[0.0; 2]; HALVES]);
+        self.abreast.on = false;
         self.left = 0.0;
     }
 
@@ -2771,6 +2870,7 @@ impl Reverb {
 
     // What the fit came to is what the lines lose from here on.
     fn landed(&mut self) {
+        self.abreast.give_back(&mut self.losses);
         let pairs = || self.losses.iter().zip(&self.fit.made);
         let others = pairs().any(|(loss, made)| !loss.is_like(made));
         if others && self.lines.fresh > 0 {
@@ -3028,9 +3128,10 @@ impl Reverb {
             match self.left > 0.0 {
                 true => self.crossed(&mut back),
                 false => {
-                    for (heard, loss) in back.iter_mut().zip(self.losses.iter_mut()) {
-                        *heard = loss.next(*heard);
+                    if !self.abreast.on {
+                        self.abreast.take(&self.losses);
                     }
+                    self.abreast.next(&mut back);
                 }
             }
         }
@@ -6477,6 +6578,53 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn the_lines_abreast_lose_what_each_does_by_itself_to_the_bit() {
+        let shelf = |hz, secs| Point {
+            stands: Stands::Shelf,
+            ..Point::at(hz, secs)
+        };
+        let decays = [
+            Decay::at(&[(1000.0, 2.0)]),
+            Decay::default(),
+            Decay::of(&[
+                Point::at(80.0, 3.0),
+                shelf(300.0, 1.0),
+                shelf(2_000.0, 2.5),
+                Point::at(9_000.0, 0.6),
+            ]),
+        ];
+        for decay in decays {
+            let mut reverb = Reverb::new(48_000.0);
+            reverb.set(&Room {
+                decay,
+                ..Room::default()
+            });
+            reverb.reset();
+            let mut alone = *reverb.losses;
+            let mut lines = *reverb.losses;
+            let mut abreast = Abreast::new();
+            let mut chance = Scatter(7);
+            for i in 0..4_000 {
+                let mut x: [f32; N] = std::array::from_fn(|_| chance.next() - 0.5);
+                // What is no sound, in one line and then another.
+                if i % 1_000 == 999 {
+                    x[i / 1_000] = f32::NAN;
+                }
+                let want: [f32; N] = std::array::from_fn(|k| alone[k].next(x[k]));
+                // Given back and taken again on the way, as by a move.
+                if i % 700 == 0 {
+                    abreast.give_back(&mut lines);
+                    abreast.take(&lines);
+                }
+                abreast.next(&mut x);
+                assert_eq!(x.map(f32::to_bits), want.map(f32::to_bits), "{i}");
+            }
+            abreast.give_back(&mut lines);
+            assert_eq!(lines, alone);
         }
     }
 

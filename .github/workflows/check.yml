@@ -8,7 +8,7 @@ name: check
 #   validate  each plugin through pluginval and clap-validator.
 #   merge     a pull request labelled `daily` from this repo is squashed
 #             into main once check and validate pass.
-#   release   every plugin on main whose version has no tag yet gets
+#   release   every plugin on main whose version is not out yet gets
 #             its zip built and a GitHub release.
 
 on:

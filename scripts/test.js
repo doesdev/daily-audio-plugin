@@ -22,7 +22,7 @@ import {
 } from './lib/plugins.js'
 import { classId, create, rewrite } from './new.js'
 import {
-  FORMATS, notes, releaseArgs, releaseEach, setupNotes, zip, zipEntries, zipName
+  FORMATS, notes, releaseArgs, releaseEach, releasesFrom, setupNotes, zip, zipEntries, zipName
 } from './release.js'
 import { programOf } from './shots.js'
 
@@ -344,6 +344,23 @@ test('release notes say what it is, what is new and how to install', (assert) =>
   assert.deepEqual(args.slice(0, 4),
     ['release', 'create', 'tape-bloom-v0.1.0', 'o/a.zip'])
   assert.is(args[args.indexOf('--title') + 1], 'Tape Bloom 0.1.0')
+})
+
+test('a tag with no release is still waiting for one', (assert) => {
+  // GitHub made kit-ceiling-v0.5.0's tag and then failed at its release.
+  const toml = '[package]\nversion = "0.5.0"\n'
+  const manifests = { 'kit-ceiling': toml, brimful: toml }
+  const listed = [
+    { tag_name: 'brimful-v0.5.0', draft: false },
+    { tag_name: 'kit-ceiling-v0.5.0', draft: true },
+    { tag_name: 'setup', draft: false }
+  ]
+  const out = releasesFrom(listed.map((one) => JSON.stringify(one)).join('\n'))
+  assert.deepEqual(out, ['brimful-v0.5.0', 'setup'])
+  assert.deepEqual(pending(Object.keys(manifests), manifests, out), [
+    { name: 'kit-ceiling', version: '0.5.0' }
+  ])
+  assert.deepEqual(releasesFrom(''), [])
 })
 
 test('a release that is refused does not hold up the ones after it', async (assert) => {

@@ -3607,6 +3607,9 @@ pub struct Eq {
     lanes: Box<[Lane; MOST_EQ_BANDS]>,
     // One past the last lane that is doing anything.
     top: usize,
+    // Whether none of them is: no band on, nor on its way in or out. Only a
+    // band that is steered ends it.
+    resting: bool,
     // What puts the top right, one for each part of the sound: a
     // single first order section each, after the bands.
     mends: Box<[Lane; PARTS.len()]>,
@@ -3814,6 +3817,7 @@ impl Eq {
             }),
             stale: false,
             since: MEND_EVERY,
+            resting: false,
             owing: false,
             turn: 0,
             every: ((rate / 3000.0) as u32).max(1),
@@ -4132,6 +4136,7 @@ impl Eq {
             let run = in_a_row(self.linear.as_deref(), i, &lane.asked);
             if run != lane.ran {
                 lane.steer(&run, self.rate, self.over);
+                self.resting = false;
             }
         }
         if let Some(lead) = &mut self.lead {
@@ -4357,7 +4362,8 @@ impl Eq {
         if alone.is_none() && self.changing < 1e-5 {
             self.changing = 0.0;
         }
-        if self.turn.is_multiple_of(self.every)
+        if !self.resting
+            && self.turn.is_multiple_of(self.every)
             && self.lanes[..self.top].iter().any(|lane| lane.busy)
         {
             self.make_one();
@@ -4367,7 +4373,13 @@ impl Eq {
             // A band past the last one in use changes nothing.
             (l, r) = (l * (1.0 - less), r * (1.0 - less));
         }
-        for (index, lane) in self.lanes[..self.top].iter_mut().enumerate() {
+        let lanes = match self.resting && less == 0.0 {
+            true => 0,
+            false => self.top,
+        };
+        let mut resting = true;
+        for (index, lane) in self.lanes[..lanes].iter_mut().enumerate() {
+            resting &= lane.left == 0 && lane.live == 0 && !lane.busy;
             let before = (l, r);
             if lane.left > 0 {
                 lane.ease(self.rate, self.by, self.over);
@@ -4401,6 +4413,7 @@ impl Eq {
                 (l, r) = (l - less * before.0, r - less * before.1);
             }
         }
+        self.resting = resting;
         if self.only_ears {
             return (0.0, 0.0);
         }
@@ -9626,6 +9639,42 @@ mod tests {
             }
             assert!(loudest < 16.0, "{rate}: {loudest}");
         }
+    }
+
+    #[test]
+    fn one_with_no_band_on_rests_and_wakes_to_the_same_sound() {
+        // `watched` is never let rest. Eight bands, all off, then one on,
+        // moved, heard alone, and off again.
+        let band = |on, hz| EqBand {
+            on,
+            hz,
+            gain_db: 9.0,
+            ..EqBand::default()
+        };
+        let (mut eq, mut watched) = (Eq::new(48_000.0), Eq::new(48_000.0));
+        let mut rested = 0;
+        for i in 0..60_000usize {
+            for eq in [&mut eq, &mut watched] {
+                match i {
+                    0 => (0..8).for_each(|n| eq.set(n, &band(false, 200.0 * (n + 1) as f32))),
+                    10_000 => eq.set(5, &band(true, 900.0)),
+                    20_000 => eq.set(5, &band(true, 3_000.0)),
+                    25_000 => eq.hear_how(Some(5), true),
+                    30_000 => eq.hear_how(None, true),
+                    35_000 => eq.set(5, &band(false, 3_000.0)),
+                    45_000 => eq.hear_how(Some(2), true),
+                    50_000 => eq.hear_how(None, true),
+                    _ => {}
+                }
+            }
+            watched.resting = false;
+            let x = (i as f32 * 0.31).sin() * (i as f32 * 0.0017).cos();
+            let (is, was) = (eq.next(x, -0.5 * x), watched.next(x, -0.5 * x));
+            assert_eq!(is.0.to_bits(), was.0.to_bits(), "{i}");
+            assert_eq!(is.1.to_bits(), was.1.to_bits(), "{i}");
+            rested += eq.resting as usize;
+        }
+        assert!((25_000..46_000).contains(&rested), "{rested}");
     }
 
     #[test]
