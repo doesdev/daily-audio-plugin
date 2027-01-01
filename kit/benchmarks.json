@@ -4330,11 +4330,26 @@
           "source": "https://www.hornetplugins.com/plugins/hornet-zerowidth/"
         }
       ],
-      "ours": "kit_dsp::Widen makes sides out of the middle by one of three ways, picked with kit::sides_by, and puts them on the sides alone, opposite on the two, so they are gone in mono. Each is an all-pass: every pitch is on the sides at its own level, within a twentieth of a dB. Smear is four all-passes of lengths no two a whole ratio of another, from 2 to 40 ms. Pitch, for Softube Widener's Frequency Spread, is 32 short all-passes evenly spaced in octaves, which lean the sound left and right by turns as it goes up, one to three times an octave; 95% of what a click has over a kilohertz is out within 3 ms at any Spread, where the smear takes 48 ms at 9, so a hit stays one hit. Echo is one delay. A setting moved while it plays glides, and another way fades in.",
-      "verdict": "under",
-      "gap": "Three ways, where Softube Widener has five: no rotation, and no room or reflections, whose place in this line is Kit Room. Nothing is learned, where ZeroWidth learns a side EQ. Nobody has listened to any of the three beside the leaders, and a smear of noise read as hardly alike is not the same as wide to an ear. The smear leans a broad sound a decibel to the left at its widest, and stays so for the songs it is in; an echo of 2 ms leaves what is under 125 Hz on the left. Moved from end to end at once, Spread by pitch is heard to swoop.",
-      "next": "The owner's ear on the three beside Softube Widener on the same loop, on drums most of all.",
-      "looked": "2026-12-29"
+      "ours": "kit_dsp::Widen makes sides out of the middle by one of five ways, picked with kit::sides_by and kit::sides_further, which are one menu on the page, and puts them on the sides alone, opposite on the two. Softube Widener's five each have one here: Echo is one delay, as its Classic; Pitch is 32 short all-passes evenly spaced in octaves, as its Frequency Spread, and 95% of what a click has over a kilohertz is out within 3 ms at any Spread; Turn is a quarter turn at every pitch, as its Rotation; Smear is four all-passes of lengths no two a whole ratio of another, from 2 to 40 ms, as its Ambience; Room is forty first echoes of a box worked out by mirrors, each on the side it reaches first, as its Reflections, and leaves the lows in the middle. Four of the five leave every pitch on the sides at its own level, and four, not the same four, are gone in mono to 90 dB, where the leader says that of two of its five; by Turn mono is as loud as it came at every pitch and not the same wave. By Turn the two sides are within a fifth of a dB of each other at every pitch from 60 Hz, and half of one from 22, so neither speaker is coloured. By any of them a sound as even over the octaves as music is leans to neither side by half a dB, but for an echo of 2 ms in its lowest notes. None adds latency; the dearest takes a third of a hundredth of a core at 48 kHz. A setting moved while it plays glides or fades, and another way fades in. A widener of ours has the sides' own level, a guard for the bass and the sides heard alone beside it, and what opens it is the plugin's own.",
+      "verdict": "meets",
+      "gap": "Nobody has listened to any of the five beside the leaders, and sides that read as unlike the middle are not the same as wide to an ear. Softube's five have been matched from its manual and not measured: it is not installed here. Nothing is learned, where ZeroWidth learns an equaliser for the sides; by Turn there is no colour for one to mend, and by the others there is. Left and right cannot be changed over for what is made, where the leader has a switch. The walls of the room stand still, where the leader's move. An echo of 2 ms leaves what is under 125 Hz on the left. Moved from end to end at once, Spread by pitch is heard to swoop.",
+      "next": "The owner's ear on the five beside Softube Widener on the same loop, on drums and on a voice most of all.",
+      "looked": "2026-12-31",
+      "proof": [
+        "every_pitch_comes_out_as_loud_as_it_went_in_by_every_way",
+        "what_comes_out_is_heard_apart_from_what_went_in_by_every_way",
+        "a_broad_sound_leans_to_neither_side",
+        "parted_by_pitch_a_hit_keeps_its_edge",
+        "by_echo_it_is_the_sound_itself_spread_later",
+        "the_two_sides_are_as_loud_as_each_other_at_every_pitch",
+        "in_mono_every_pitch_is_as_loud_as_it_came",
+        "a_room_is_as_loud_as_the_middle_and_leaves_the_lows_there",
+        "what_is_heard_in_mono_is_the_sound_as_it_came_in",
+        "by_a_quarter_turn_mono_is_as_loud_as_it_came_in",
+        "another_way_or_spread_picked_as_it_plays_does_not_click",
+        "it_has_rung_out_in_half_a_second",
+        "one menu stands for both lists of ways to make sides"
+      ]
     },
     {
       "id": "faucet",

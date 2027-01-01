@@ -4049,6 +4049,9 @@ div.kit-others {
   display: none;
 }
 .kit-eq-group[data-off='true'] { opacity: 0.45; }
+
+/* One that has no part in the sound as the rest are set. */
+.kit-control[data-off='true'] { opacity: 0.45; }
 .kit-eq-group .kit-title {
   font-size: 13px;
   font-weight: 600;

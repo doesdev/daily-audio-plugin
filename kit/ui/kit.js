@@ -5306,6 +5306,61 @@ export const menu = (handle, opts = {}) => {
     h('span.kit-title', {}, opts.title ?? handle.row.short), button)
 }
 
+// The ways an effect makes its sides, as one choice of the two settings
+// that say (`kit::sides_by`, `kit::sides_further`): the further one goes on
+// where the first, which could not grow, ends. What it keeps room for is
+// not offered. It is for a `menu`; `sidesMoves` is where a choice puts each
+// of the two.
+const SIDES_MADE = ['Turn', 'Room']
+export const sidesChosen = (own, by, further) =>
+  further > 0 && further <= SIDES_MADE.length ? own - 1 + further : by
+export const sidesMoves = (own, chosen, by) => chosen < own
+  ? { by: chosen, further: 0 }
+  : { by, further: chosen - own + 1 }
+
+export const sidesBy = (ui) => {
+  const { sides_by: by, sides_further: further } = ui.p
+  const own = by.row.choices.length
+  const choices = [...by.row.choices, ...SIDES_MADE]
+  const last = choices.length - 1
+  const put = (norm) => {
+    const to = sidesMoves(own, Math.round(norm * last), by.plain)
+    moveAll([
+      [by, to.by / (own - 1)],
+      [further, to.further / (further.row.choices.length - 1)]
+    ])
+  }
+  const at = () => sidesChosen(own, by.plain, further.plain)
+  return Object.create(by, {
+    row: {
+      get: () => ({
+        ...by.row,
+        choices,
+        about: `${by.row.about}; a quarter turn, as wide at every pitch ` +
+          'and with no time in it; or the walls of a small room'
+      })
+    },
+    value: { get: () => at() / last },
+    plain: { get: at },
+    text: { get: () => choices[at()] },
+    set: { value: put },
+    press: { value: put },
+    on: { value: (fn) => [by.on(fn), further.on(fn)] }
+  })
+}
+
+// The Spread beside that menu: a quarter turn has no time in it, so by one
+// the number is dimmed. It can be set all the same.
+export const sidesSpread = (ui, el) => {
+  const { sides_further: further } = ui.p
+  const show = () => {
+    el.dataset.off = String(further.plain === 1 + SIDES_MADE.indexOf('Turn'))
+  }
+  further.on(show)
+  show()
+  return el
+}
+
 // On or off: a switch, and beside it what it is and which it is.
 export const toggle = (handle, opts = {}) => {
   const said = h('span.kit-switch-said')

@@ -516,6 +516,30 @@ pub const fn sides_by(id: u32) -> Param {
 /// The key of that choice.
 pub const SIDES_BY: &str = "sides_by";
 
+/// What `sides_further` chooses between, the first being whatever
+/// `sides_by` says. The rest are for ways to come: a list that has shipped
+/// cannot grow, so this one has room in it. A place kept is the first
+/// one's until then, and the page offers none of them.
+pub const SIDES_FURTHER: [&str; 8] = [
+    "As Sides by",
+    "Turn",
+    "Room",
+    "Kept for later 1",
+    "Kept for later 2",
+    "Kept for later 3",
+    "Kept for later 4",
+    "Kept for later 5",
+];
+
+/// A further way to make the sides, in place of what `sides_by` says, for
+/// `kit_dsp::widen_by`. The page has one menu for the two (`sidesBy`), and
+/// a plugin that has the one has the other.
+pub const fn sides_further(id: u32) -> Param {
+    list(id, "sides_further", "Sides by, further", "Width", &SIDES_FURTHER, 0)
+        .short("Further way")
+        .about("A further way to make the sides, in place of what Sides by says: a quarter turn, as wide at every pitch and with no time in it, or the walls of a small room")
+}
+
 /// For an effect steered by how still what it hears is standing
 /// (`kit_dsp::StillPitch`): whether it listens for one note or for all
 /// that sound at once. The choices are `HEARS_ONE` and `HEARS_CHORDS`, in
@@ -1630,6 +1654,21 @@ mod tests {
     const MIX: Param = range(2, "mix", "Mix", "Out", (0.0, 1.0, 0.5), "");
     const MODE: Param = list(3, "mode", "Mode", "Out", &["Soft", "Hard", "Fold"], 1);
     const BYPASS: Param = toggle(4, "bypass", "Bypass", "Out", false);
+
+    #[test]
+    fn a_further_way_to_make_sides_goes_before_the_first_and_a_kept_place_is_none() {
+        use kit_dsp::{BY_PITCH, BY_ROOM, BY_TURN, widen_by};
+        let further = sides_further(9);
+        assert_eq!((further.key, further.default), ("sides_further", 0.0));
+        for (k, name) in SIDES_FURTHER.iter().enumerate() {
+            let want = match *name {
+                "Turn" => BY_TURN,
+                "Room" => BY_ROOM,
+                _ => BY_PITCH,
+            };
+            assert_eq!(widen_by(BY_PITCH, k), want, "{name}");
+        }
+    }
 
     #[test]
     fn what_goes_out_leans_by_turning_the_other_side_down() {

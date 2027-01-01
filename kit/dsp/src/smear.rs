@@ -13,6 +13,13 @@ pub const STAGES: [f64; 4] = [1.0, 0.732, 0.531, 0.377];
 // How much each stage sends round again. An all-pass keeps every
 // pitch at its level whatever this is; higher smears longer.
 const ROUND: f64 = 0.6;
+// Which way over each stage is. With all four one way some of the sound
+// comes straight through the right way up, and what is broad leans to
+// the left by as much as 1.5 dB. With three of them the other way, and
+// one short all-pass at `EVENS_HZ` after them, a sound as even over the
+// octaves as music is leans by less than 0.4 at any Spread.
+const WAYS: [f64; 4] = [-ROUND, -ROUND, -ROUND, ROUND];
+const EVENS_HZ: f64 = 369.0;
 /// The longest Spread, in ms.
 pub const SPREAD_MOST_MS: f32 = 40.0;
 
@@ -32,6 +39,14 @@ pub struct Smear {
     // the way to where it is going it goes in a sample.
     lengths: Option<[f64; 4]>,
     ease: f64,
+    evens: f64,
+    evened: f64,
+}
+
+// How far the short one after them turns.
+fn evens(rate: f32) -> f64 {
+    let t = (std::f64::consts::PI * EVENS_HZ / rate as f64).tan();
+    (t - 1.0) / (t + 1.0)
 }
 
 impl Smear {
@@ -43,11 +58,14 @@ impl Smear {
             at: 0,
             lengths: None,
             ease: 1.0 - (-1.0 / (EASE_MS as f64 * 0.001 * rate as f64)).exp(),
+            evens: evens(rate),
+            evened: 0.0,
         }
     }
 
     pub fn reset(&mut self) {
         self.lines.iter_mut().for_each(|l| l.fill(0.0));
+        self.evened = 0.0;
     }
 
     // Empty, and at whatever length it is next asked for at once.
@@ -74,24 +92,28 @@ impl Smear {
             }
         }
         let at = self.at;
-        let out = self
-            .lines
-            .iter_mut()
-            .zip(*lengths)
-            .fold(x, |x, (line, back)| {
-                let whole = back as usize;
-                let part = back - whole as f64;
-                let a = line[(at + n - whole) % n];
-                let late = match part > 0.0 {
-                    true => a + (line[(at + n - whole - 1) % n] - a) * part,
-                    false => a,
-                };
-                let v = x + ROUND * late;
-                line[at] = v;
-                late - ROUND * v
-            });
+        let out =
+            self.lines
+                .iter_mut()
+                .zip(*lengths)
+                .zip(WAYS)
+                .fold(x, |x, ((line, back), round)| {
+                    let whole = back as usize;
+                    let part = back - whole as f64;
+                    let a = line[(at + n - whole) % n];
+                    let late = match part > 0.0 {
+                        true => a + (line[(at + n - whole - 1) % n] - a) * part,
+                        false => a,
+                    };
+                    let v = x + round * late;
+                    line[at] = v;
+                    late - round * v
+                });
         self.at = (at + 1) % n;
-        out
+        let v = out - self.evens * self.evened;
+        let even = self.evens * v + self.evened;
+        self.evened = v;
+        even
     }
 }
 
