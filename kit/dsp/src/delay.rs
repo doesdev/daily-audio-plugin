@@ -28,7 +28,12 @@ impl Delay {
     #[inline]
     pub fn write(&mut self, x: f32) {
         self.buf[self.at] = x;
-        self.at = (self.at + 1) % self.buf.len();
+        // A turn round the ring by comparing and never by dividing: a
+        // division takes an older processor as long as all the rest.
+        self.at += 1;
+        if self.at == self.buf.len() {
+            self.at = 0;
+        }
     }
 
     /// The sample written `back` samples ago, where 1 is the last one
@@ -39,8 +44,12 @@ impl Delay {
         let whole = back as usize;
         let part = back - whole as f32;
         let n = self.buf.len();
-        let a = self.buf[(self.at + n - whole) % n];
-        let b = self.buf[(self.at + n - whole - 1) % n];
+        let before = |at: usize, by: usize| match at >= by {
+            true => at - by,
+            false => at + n - by,
+        };
+        let a = self.buf[before(self.at, whole)];
+        let b = self.buf[before(self.at, whole + 1)];
         a + (b - a) * part
     }
 }
@@ -48,6 +57,32 @@ impl Delay {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // What it is held to: every sample it was ever given, kept.
+    #[test]
+    fn it_reads_to_the_bit_what_a_list_of_everything_would_give() {
+        for max in [1usize, 2, 3, 7, 64, 129] {
+            let mut d = Delay::new(max);
+            let mut all = vec![0.0f32; max + 3];
+            for i in 0..max * 5 + 7 {
+                let x = (i as f32 * 0.731).sin();
+                d.write(x);
+                all.push(x);
+                let last = all.len();
+                for step in 0..=4 * max {
+                    let back = (1.0 + step as f32 * 0.25).min(max as f32);
+                    let whole = back as usize;
+                    let (a, b) = (all[last - whole], all[last - whole - 1]);
+                    let want = a + (b - a) * (back - whole as f32);
+                    assert_eq!(
+                        d.read(back).to_bits(),
+                        want.to_bits(),
+                        "{back} back of {max}, {i} in"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn reads_what_was_written_that_long_ago() {
