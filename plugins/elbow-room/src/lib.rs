@@ -9,7 +9,9 @@
 
 mod side;
 
-pub use kit_dsp::{BY_ECHO, BY_PITCH, BY_SMEAR, Ear, MOST_PARTIALS, SPREAD_MOST_MS, Widen};
+pub use kit_dsp::{
+    BY_ECHO, BY_PITCH, BY_SMEAR, Ear, MOST_PARTIALS, SPREAD_MOST_MS, Widen, widen_by,
+};
 pub use side::{Desk, PICTURE_BYTES, picture_json, write_picture};
 
 use kit::level::{db_to_gain, peak, to_fraction};
@@ -42,6 +44,7 @@ pub const KEY_HEAR: usize = 30;
 pub const SLOPE: usize = 31;
 pub const SIDES_MAKEUP: usize = 32;
 pub const SIDES_BY: usize = 33;
+pub const SIDES_FURTHER: usize = 34;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -209,6 +212,7 @@ impl Plugin for ElbowRoom {
         kit::sides_slope(31),
         kit::sides_makeup(32),
         kit::sides_by(33),
+        kit::sides_further(34),
         // Ids 40 to 43 are the meters'.
     ];
 
@@ -287,7 +291,7 @@ impl Plugin for ElbowRoom {
         let hearing = block.on(KEY_HEAR);
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
-        let way = block.choice(SIDES_BY);
+        let way = widen_by(block.choice(SIDES_BY), block.choice(SIDES_FURTHER));
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
         self.halves.make_up(makeup, block.hearing_guard());
         self.halves.watch(block.guarded());
@@ -334,17 +338,21 @@ impl Plugin for ElbowRoom {
                 self.held[ch].write(ins[ch]);
                 self.held[ch].read(held as f32 + 1.0)
             });
-            let (mid, side) = encode(was[0], was[1]);
+            let mid = (was[0] + was[1]) * 0.5;
             // What is made of the middle is put on the sides alone: it
             // comes out opposite on the two, so it is gone in mono.
             let made = self.widen.next(mid as f64, spread, way) as f32;
+            // By a quarter turn what it is put on is turned as well, and
+            // is as loud as it was.
+            let dry = self.widen.sound(was);
+            let (mid, side) = encode(dry[0], dry[1]);
             let (left, right) = decode(mid, side + made * self.width);
             let wet = [left, right];
             let output = self.output.next(output);
             let (mut came, mut sent) = (0.0, 0.0);
             let mut outs = [0.0f32; 2];
             for (ch, out) in outs.iter_mut().enumerate() {
-                *out = self.bands.next(ch, was[ch], wet[ch]);
+                *out = self.bands.next(ch, dry[ch], wet[ch]);
                 came += self.matcher.came(ch, was[ch]);
                 sent += self.matcher.made(ch, *out);
             }

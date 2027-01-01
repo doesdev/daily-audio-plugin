@@ -7,6 +7,7 @@ import test from 'mvt'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  sidesChosen, sidesMoves,
   DENSITIES, EMPTY, HOLD_MS, NO_HISTORY, clamp, countered, densitiesFor,
   densityFor, describe,
   differences, dragFrom, dragged, fitScale, fitted, held, screenScale, nextDensity, normOf, nudged,
@@ -3363,3 +3364,17 @@ test('a header folds by the fewest steps that make it fit', (assert) => {
   assert.deepEqual(tried, [0, 1, 2])
 })
 
+test('one menu stands for both lists of ways to make sides', (assert) => {
+  const [smear, echo, turn, room] = [0, 2, 3, 4]
+  const cases = [
+    [[smear, 0], smear], [[echo, 0], echo], [[echo, 1], turn],
+    [[smear, 2], room],
+    // A place kept for later is whatever the first says.
+    [[echo, 3], echo]
+  ]
+  cases.forEach(([[by, further], want]) =>
+    assert.is(sidesChosen(3, by, further), want, `${by} ${further}`))
+  assert.deepEqual(sidesMoves(3, echo, 0), { by: 2, further: 0 })
+  assert.deepEqual(sidesMoves(3, turn, 1), { by: 1, further: 1 })
+  assert.deepEqual(sidesMoves(3, room, 1), { by: 1, further: 2 })
+})

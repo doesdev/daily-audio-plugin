@@ -38,6 +38,18 @@
     "steps": [["click", { "sel": ".kit-tab", "text": "Width" }], ["away"]]
   },
   {
+    "name": "turned",
+    "values": { "input": 0.7, "level": 0.72, "sides_further": "Turn" },
+    "steps": [["click", { "sel": ".kit-tab", "text": "Width" }], ["away"]]
+  },
+  {
+    "name": "room",
+    "theme": "light",
+    "values": { "input": 0.7, "level": 0.72, "sides_further": "Room" },
+    "steps": [["click", { "sel": ".kit-tab", "text": "Width" }],
+      ["click", "[data-key=\"sides_by\"] .kit-chooser"]]
+  },
+  {
     "name": "solo",
     "theme": "light",
     "values": { "input": 0.7, "level": 0.72, "listen": "Side" }

@@ -10,7 +10,9 @@
 mod side;
 
 pub use kit::round::{Clock, OWN_TEMPO, Place, round_beats};
-pub use kit_dsp::{AHEAD, Asked, COLUMNS, FLOOR_DB, Habit, MOST_SLACK, SPREAD_MOST_MS, Widen};
+pub use kit_dsp::{
+    AHEAD, Asked, COLUMNS, FLOOR_DB, Habit, MOST_SLACK, SPREAD_MOST_MS, Widen, widen_by,
+};
 pub use side::{PICTURE_BYTES, picture_json};
 
 use kit::level::{db_to_gain, peak, to_fraction};
@@ -43,6 +45,7 @@ pub const KEY_HEAR: usize = 32;
 pub const SLOPE: usize = 33;
 pub const SIDES_MAKEUP: usize = 34;
 pub const SIDES_BY: usize = 35;
+pub const SIDES_FURTHER: usize = 36;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -245,6 +248,7 @@ impl Plugin for OutWide {
         kit::sides_slope(33),
         kit::sides_makeup(34),
         kit::sides_by(35),
+        kit::sides_further(36),
         // Ids 40 to 43 are the meters'.
     ];
 
@@ -326,7 +330,7 @@ impl Plugin for OutWide {
         let hearing = block.on(KEY_HEAR);
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
-        let way = block.choice(SIDES_BY);
+        let way = widen_by(block.choice(SIDES_BY), block.choice(SIDES_FURTHER));
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
         self.halves.make_up(makeup, block.hearing_guard());
         self.halves.watch(block.guarded());
@@ -397,17 +401,21 @@ impl Plugin for OutWide {
             // was a while ago: that is what goes on now.
             let was = std::mem::replace(&mut self.late[self.late_at], ins);
             self.late_at = (self.late_at + 1) % self.late.len();
-            let (mid, side) = encode(was[0], was[1]);
+            let mid = (was[0] + was[1]) * 0.5;
             // What is made of the middle is put on the sides alone: it
             // comes out opposite on the two, so it is gone in mono.
             let made = self.widen.next(mid as f64, spread, way) as f32;
+            // By a quarter turn what it is put on is turned as well, and
+            // is as loud as it was.
+            let dry = self.widen.sound(was);
+            let (mid, side) = encode(dry[0], dry[1]);
             let (left, right) = decode(mid, side + made * self.width);
             let wet = [left, right];
             let output = self.output.next(output);
             let (mut came, mut sent) = (0.0, 0.0);
             let mut outs = [0.0f32; 2];
             for (ch, out) in outs.iter_mut().enumerate() {
-                *out = self.bands.next(ch, was[ch], wet[ch]);
+                *out = self.bands.next(ch, dry[ch], wet[ch]);
                 came += self.matcher.came(ch, was[ch]);
                 sent += self.matcher.made(ch, *out);
             }

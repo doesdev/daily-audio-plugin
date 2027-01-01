@@ -11,7 +11,8 @@
 
 import {
   mount, h, glass, header, stage, column, listen, readouts, meter,
-  picture, sheet, groups, value, menu, follows, foot, tellSide, onSide
+  picture, sheet, groups, value, menu, follows, foot, tellSide, onSide,
+  sidesBy, sidesSpread
 } from './kit/kit.js'
 import {
   PHRASE, RUB_TOP, amplitudes, chordOf, modelled, pairs, roughSaid
@@ -19,7 +20,8 @@ import {
 
 // What each part of the picture is shaped by: holding one of these
 // turns that part purple.
-const WIDTH = ['smooth_width', 'rough_width', 'spread', 'sides_by']
+const WIDTH = ['smooth_width', 'rough_width', 'spread', 'sides_by',
+  'sides_further']
 const READING = ['from', 'to', 'rise', 'fall']
 
 // The widest line of pitch at the head, in Hz, the least it spans,
@@ -282,6 +284,13 @@ const PRESETS = [
     tags: ['Keys', 'Quick'],
     values: { smooth_width: 0, rough_width: 100, from: 40, to: 90,
       rise: 15, fall: 1200, sides_by: 'Pitch' }
+  },
+  {
+    name: 'Clashes step into a room',
+    tags: ['Keys', 'Wide'],
+    values: {
+      smooth_width: 0, rough_width: 100, spread: 9, sides_further: 'Room'
+    }
   }
 ]
 
@@ -307,6 +316,36 @@ const listening = () => {
   return () => told
 }
 
+const settings = (ui) => {
+  const made = sidesBy(ui)
+  return sheet(
+    groups(ui, [
+      {
+        name: 'Width',
+        handles: [ui.p.smooth_width, ui.p.rough_width, ui.p.spread,
+          made]
+      },
+      {
+        name: 'Reading',
+        handles: [ui.p.from, ui.p.to, ui.p.rise, ui.p.fall]
+      },
+      {
+        name: 'Output',
+        handles: [ui.p.mix, ui.p.balance, ui.p.sides_from, ui.p.output]
+      }
+    ], {
+      render: (handle) => {
+        if (handle === made) return menu(handle, { ui })
+        if (handle === ui.p.spread) {
+          return sidesSpread(ui, value(handle, { ui }))
+        }
+        const bipolar = [ui.p.output, ui.p.balance].includes(handle)
+        return value(handle, { ui, bipolar })
+      }
+    }),
+    foot(ui, follows(ui)))
+}
+
 mount((ui) => [
   glass(
     header(ui, { note: whose(ui) }),
@@ -325,27 +364,5 @@ mount((ui) => [
           'up for Rough, across for Fall',
         drag: { x: ui.p.fall, y: ui.p.rough_width }
       }))),
-  sheet(
-    groups(ui, [
-      {
-        name: 'Width',
-        handles: [ui.p.smooth_width, ui.p.rough_width, ui.p.spread,
-          ui.p.sides_by]
-      },
-      {
-        name: 'Reading',
-        handles: [ui.p.from, ui.p.to, ui.p.rise, ui.p.fall]
-      },
-      {
-        name: 'Output',
-        handles: [ui.p.mix, ui.p.balance, ui.p.sides_from, ui.p.output]
-      }
-    ], {
-      render: (handle) => {
-        if (handle === ui.p.sides_by) return menu(handle, { ui })
-        const bipolar = [ui.p.output, ui.p.balance].includes(handle)
-        return value(handle, { ui, bipolar })
-      }
-    }),
-    foot(ui, follows(ui)))
+  settings(ui)
 ], { presets: PRESETS })

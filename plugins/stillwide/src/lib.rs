@@ -7,7 +7,7 @@
 //! came in.
 
 /// The middle made into sides is the kit's, Stillwide's first.
-pub use kit_dsp::{SMEAR_STAGES as STAGES, SPREAD_MOST_MS, Smear, Widen};
+pub use kit_dsp::{SMEAR_STAGES as STAGES, SPREAD_MOST_MS, Smear, Widen, widen_by};
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range};
@@ -42,6 +42,7 @@ pub const SIDES_MAKEUP: usize = 32;
 pub const HEARS: usize = 33;
 pub const STRUCK: usize = 34;
 pub const SIDES_BY: usize = 35;
+pub const SIDES_FURTHER: usize = 36;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -209,6 +210,7 @@ impl Plugin for Stillwide {
         kit::hears(60),
         kit::struck(61),
         kit::sides_by(62),
+        kit::sides_further(63),
     ];
 
     // A sidechain: another track's notes can be the ones listened to.
@@ -301,7 +303,7 @@ impl Plugin for Stillwide {
         let hearing = block.on(KEY_HEAR);
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
-        let way = block.choice(SIDES_BY);
+        let way = widen_by(block.choice(SIDES_BY), block.choice(SIDES_FURTHER));
         // What is listened to, and the guard, are set and left: once
         // a block.
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
@@ -346,19 +348,22 @@ impl Plugin for Stillwide {
             block.follow(i, listened.raw);
             let still = self.still.next(listened.one);
             self.width = width_at(moving, held, still);
-            let (mid, side) = encode(ins[0], ins[1]);
+            let mid = (ins[0] + ins[1]) * 0.5;
             // What is made of the middle is put on the sides alone: it
             // comes out opposite on the two, so it is gone in mono.
             let made = self.widen.next(mid as f64, spread, way) as f32;
-            let side_wet = side + made * self.width;
-            let (left, right) = decode(mid, side_wet);
+            // By a quarter turn what it is put on is turned as well, and
+            // is as loud as it was.
+            let dry = self.widen.sound(ins);
+            let (mid, side) = encode(dry[0], dry[1]);
+            let (left, right) = decode(mid, side + made * self.width);
             let wet = [left, right];
             let mut outs = [0.0f32; 2];
             let mut sent = 0.0;
             for ch in 0..2 {
                 // The Mix, plain or by band: by band it is late by
                 // what the bands need.
-                outs[ch] = self.bands.next(ch, ins[ch], wet[ch]);
+                outs[ch] = self.bands.next(ch, dry[ch], wet[ch]);
                 sent += self.matcher.made(ch, outs[ch]);
             }
             // Matched to what came in before the output trim, which is

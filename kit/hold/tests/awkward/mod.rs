@@ -53,6 +53,8 @@ pub struct Seen {
     pub blocks: AtomicU32,
     pub gone: AtomicU32,
     pub tail: AtomicU32,
+    /// How late it says it is. One that is late plays at a quarter.
+    pub late: AtomicU32,
     /// Which of its halves will not start, 1 or 2.
     pub refuses: AtomicI32,
     /// Whether it will not play, though it was started.
@@ -418,7 +420,7 @@ impl IAudioProcessorTrait for Sound {
     }
 
     unsafe fn getLatencySamples(&self) -> u32 {
-        0
+        self.seen.late.load(Relaxed)
     }
 
     unsafe fn setupProcessing(&self, setup: *mut ProcessSetup) -> tresult {
@@ -449,6 +451,13 @@ impl IAudioProcessorTrait for Sound {
         let on_outs = self.seen.on_outs.lock().unwrap();
         let outputs = 1 + self.seen.more.lock().unwrap().len();
         assert_eq!((data.numInputs, data.numOutputs), (has, outputs as i32));
+        if self.seen.late.load(Relaxed) > 0 {
+            let out = unsafe { &*data.outputs };
+            for ch in 0..out.numChannels as usize {
+                let at = unsafe { *out.__field0.channelBuffers32.add(ch) };
+                unsafe { std::slice::from_raw_parts_mut(at, data.numSamples as usize) }.fill(0.25);
+            }
+        }
         for k in (1..outputs).filter(|k| on_outs.contains(&(*k as i32))) {
             let out = unsafe { &*data.outputs.add(k) };
             for ch in 0..out.numChannels as usize {

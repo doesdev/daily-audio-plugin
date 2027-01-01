@@ -1,6 +1,6 @@
 [package]
 name = "kit-chain"
-version = "0.9.2"
+version = "0.9.3"
 description = "Several plugins as one, in any order, changed as they play"
 edition.workspace = true
 license.workspace = true
@@ -15,6 +15,10 @@ crate-type = ["cdylib", "rlib"]
 [[example]]
 name = "kit-chain-spec"
 path = "examples/spec.rs"
+
+[[example]]
+name = "kit-chain-tried"
+path = "examples/tried.rs"
 
 [[example]]
 name = "kit-chain-demo"

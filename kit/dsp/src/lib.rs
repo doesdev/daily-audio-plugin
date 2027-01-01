@@ -68,9 +68,11 @@ mod transient_ongoing;
 mod transient_reference;
 mod transient_split;
 mod tube;
+mod turned;
 mod two_lengths;
 mod valve_loop;
 mod wait;
+mod walls;
 mod widen;
 
 pub use alone::{Alone, Part};
@@ -150,7 +152,7 @@ pub use valve_loop::{
     quench_at, tank_q,
 };
 pub use wait::Wait;
-pub use widen::{BY_ECHO, BY_PITCH, BY_SMEAR, Widen};
+pub use widen::{BY_ECHO, BY_PITCH, BY_ROOM, BY_SMEAR, BY_TURN, Widen, widen_by};
 
 /// A number so small it is silence, added and taken away again so a
 /// decaying filter never slows to a crawl on denormals.

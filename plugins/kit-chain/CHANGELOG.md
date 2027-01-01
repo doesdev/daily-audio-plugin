@@ -1,5 +1,10 @@
 # Kit Chain: what changed
 
+## 0.9.3 (2026-12-31)
+
+- Fixed: some makers' synths in a chain could take your host down with them where it did not say how fast the song goes. Another maker's plugin in a chain is now always told a tempo.
+- Fixed: a tick, or a scrap of what was playing before, as you moved to another place in a song with some makers' plugins in a chain. They hold back as much sound as they are late and let it go once they are played again; what is left over is now silent.
+
 ## 0.9.2 (2026-12-30)
 
 - Fixed: with Input up and Output down by as much, or the other way about, the first moments of a song or a render were too loud, by 13 dB at the worst, and so was the moment a preset moved them both. It is now as loud from the first sample as it is once settled, and stays so as the two move.

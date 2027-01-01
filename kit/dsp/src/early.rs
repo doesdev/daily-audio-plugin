@@ -9,6 +9,7 @@
 //! sides of the sound stand as far from the middle as each other, so
 //! left and right are treated alike to the sample.
 
+use crate::walls::{MANY, Off};
 use std::f32::consts::PI;
 
 /// The plan a room is built on.
@@ -304,6 +305,42 @@ impl Taps {
     fn lists(&self) -> [&[Tap]; 2] {
         [&self.near[..self.count[0]], &self.far[..self.count[1]]]
     }
+}
+
+/// The loudest echoes of a plain box, as many to the left as to the
+/// right, for `Walls`: as late as they are against how late they are on
+/// average by what they carry, none later than `latest` of that, and all
+/// of them together as loud as the sound. What goes left and what goes
+/// right come to nought between them.
+pub(crate) fn echoes_of_a_box(latest: f64) -> [Off; MANY] {
+    // The echoes' times are all that is wanted of a rate here.
+    let taps = Taps::of(&Plan::of(Shape::Box, 0.5, 0.5), 48_000.0);
+    let mut out = [Off::default(); MANY];
+    let half = MANY / 2;
+    for (side, list) in taps.lists().into_iter().enumerate() {
+        let of = &mut out[side * half..][..half];
+        for (off, tap) in of.iter_mut().zip(list) {
+            *off = Off {
+                late: tap.secs as f64,
+                gain: (tap.gain * USUAL.powi(tap.walls as i32)) as f64,
+                again: tap.walls > 1,
+            };
+        }
+        let sum: f64 = of.iter().map(|off| off.gain).sum();
+        let way = if side == 0 { 1.0 } else { -1.0 };
+        of.iter_mut().for_each(|off| off.gain *= way / sum);
+    }
+    let power: f64 = out.iter().map(|off| off.gain * off.gain).sum();
+    let mean = out
+        .iter()
+        .map(|off| off.late * off.gain * off.gain)
+        .sum::<f64>()
+        / power;
+    for off in &mut out {
+        off.late = (off.late / mean).min(latest);
+        off.gain /= power.sqrt();
+    }
+    out
 }
 
 // Fills `list` with the loudest ways to one ear, `side` being -1 for

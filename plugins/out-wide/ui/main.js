@@ -9,14 +9,16 @@
 
 import {
   mount, h, glass, header, stage, column, listen, readouts, meter,
-  picture, sheet, groups, value, menu, follows, foot, tellSide, onSide
+  picture, sheet, groups, value, menu, follows, foot, tellSide, onSide,
+  sidesBy, sidesSpread
 } from './kit/kit.js'
 import { COLUMNS, columnsOf, modelled, said, wideSaid } from './wide.js'
 
 // What each part of the picture is shaped by: holding one of these
 // turns that part purple.
 const HABIT = ['memory', 'slack', 'round']
-const OPENED = ['margin', 'fills', 'strays', 'close', 'spread', 'sides_by']
+const OPENED = ['margin', 'fills', 'strays', 'close', 'spread', 'sides_by',
+  'sides_further']
 
 // The level lane's top and bottom, in dB.
 const [TOP, FOOT] = [0, -48]
@@ -198,6 +200,11 @@ const PRESETS = [
     name: 'Two-bar phrase',
     tags: ['Rhythm'],
     values: { round: '2 bars', margin: 6, strays: 90, close: 400 }
+  },
+  {
+    name: 'Fills in a small room',
+    tags: ['Drums', 'Wide'],
+    values: { strays: 100, close: 400, spread: 7, sides_further: 'Room' }
   }
 ]
 
@@ -223,6 +230,35 @@ const listening = () => {
   return () => told
 }
 
+const settings = (ui) => {
+  const made = sidesBy(ui)
+  return sheet(
+    groups(ui, [
+      {
+        name: 'Width',
+        handles: [ui.p.usual, ui.p.strays, ui.p.margin, ui.p.fills,
+          ui.p.close, ui.p.spread, made]
+      },
+      { name: 'Habit', handles: [ui.p.round, ui.p.memory, ui.p.slack] },
+      {
+        name: 'Output',
+        handles: [ui.p.mix, ui.p.balance, ui.p.sides_from, ui.p.output]
+      }
+    ], {
+      render: (handle) => {
+        if ([ui.p.round, made].includes(handle)) {
+          return menu(handle, { ui })
+        }
+        if (handle === ui.p.spread) {
+          return sidesSpread(ui, value(handle, { ui }))
+        }
+        const bipolar = [ui.p.output, ui.p.balance].includes(handle)
+        return value(handle, { ui, bipolar })
+      }
+    }),
+    foot(ui, follows(ui)))
+}
+
 mount((ui) => [
   glass(
     header(ui, { note: whose(ui) }),
@@ -240,26 +276,5 @@ mount((ui) => [
           'Drag up for Strays, across for Close',
         drag: { x: ui.p.close, y: ui.p.strays }
       }))),
-  sheet(
-    groups(ui, [
-      {
-        name: 'Width',
-        handles: [ui.p.usual, ui.p.strays, ui.p.margin, ui.p.fills,
-          ui.p.close, ui.p.spread, ui.p.sides_by]
-      },
-      { name: 'Habit', handles: [ui.p.round, ui.p.memory, ui.p.slack] },
-      {
-        name: 'Output',
-        handles: [ui.p.mix, ui.p.balance, ui.p.sides_from, ui.p.output]
-      }
-    ], {
-      render: (handle) => {
-        if ([ui.p.round, ui.p.sides_by].includes(handle)) {
-          return menu(handle, { ui })
-        }
-        const bipolar = [ui.p.output, ui.p.balance].includes(handle)
-        return value(handle, { ui, bipolar })
-      }
-    }),
-    foot(ui, follows(ui)))
+  settings(ui)
 ], { presets: PRESETS })

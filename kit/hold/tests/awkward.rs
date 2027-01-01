@@ -373,6 +373,31 @@ fn it_is_told_that_it_is_rendered_as_it_is_started() {
 }
 
 #[test]
+fn one_that_is_late_plays_none_of_its_old_sound_once_it_is_to_forget() {
+    // Many forget nothing for being stopped: what they hold back, which is
+    // as much as they are late, comes out first when they go on.
+    let (seen, mut held) = one();
+    seen.late.store(200, Relaxed);
+    let mut runs = held.start(RATE, BLOCK).unwrap();
+    let heard = |runs: &mut Runs, blocks: usize| {
+        let each = (0..blocks).flat_map(|_| {
+            assert!(runs.block(BLOCK, None));
+            runs.output(1).to_vec()
+        });
+        each.collect::<Vec<_>>()
+    };
+    let begun = heard(&mut runs, 2);
+    assert!(begun.iter().all(|x| *x == 0.25), "as it starts, all of it");
+    for _ in 0..2 {
+        runs.reset();
+        let after = heard(&mut runs, 3);
+        let silent = after.iter().take_while(|x| **x == 0.0).count();
+        assert_eq!(silent, 200);
+        assert!(after[200..].iter().all(|x| *x == 0.25));
+    }
+}
+
+#[test]
 fn it_is_told_where_the_song_is_and_nothing_that_is_not_known() {
     let (seen, _held, mut runs) = started();
     let song = Song {
@@ -393,7 +418,12 @@ fn it_is_told_where_the_song_is_and_nothing_that_is_not_known() {
         runs.block(BLOCK, song);
         *seen.context.lock().unwrap()
     };
-    assert!(told(&mut runs, None).is_none());
+    // But for a tempo, which one that is not ours is always told: some
+    // divide by it without asking, and bring the host down.
+    let counts = (State::kContTimeValid | State::kTempoValid) as u32;
+    let unknown = told(&mut runs, None).unwrap();
+    assert_eq!((unknown.state, unknown.tempo), (counts, 120.0));
+    assert_eq!(unknown.sampleRate, RATE);
     let all = told(&mut runs, Some(&song)).unwrap();
     assert_eq!((all.sampleRate, all.tempo), (RATE, 127.3));
     assert_eq!(
@@ -414,7 +444,9 @@ fn it_is_told_where_the_song_is_and_nothing_that_is_not_known() {
     );
     assert_eq!(all.smpteOffsetSubframes, 4795);
     let none = told(&mut runs, Some(&Song::default())).unwrap();
-    assert_eq!(none.state, State::kContTimeValid as u32);
+    assert_eq!(none.state, counts);
+    let signature = (none.timeSigNumerator, none.timeSigDenominator);
+    assert_eq!((none.tempo, signature), (120.0, (4, 4)));
 }
 
 #[test]

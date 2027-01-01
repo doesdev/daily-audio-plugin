@@ -54,7 +54,7 @@
     "mid_side": true,
     "tube": "There is no valve in it",
     "transformer": "There is no transformer in it",
-    "quality": "It bends nothing: the sides are made by all-passes at a width eased over milliseconds, which add no harmonics to fold back, so there is nothing to oversample",
+    "quality": "It bends nothing: the sides are made by all-passes or as echoes, at a width eased over milliseconds, which add no harmonics to fold back, so there is nothing to oversample",
     "levels": "How hard the sound goes in changes nothing, since each place is measured against itself; Margin, Output and Match are the levels it needs, and nothing in it is driven harder by a louder input",
     "stereo": true,
     "bands": true,

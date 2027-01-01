@@ -10,13 +10,14 @@
 
 import {
   mount, glass, header, stage, column, listen, readouts, meter, picture,
-  sheet, groups, value, menu, control, foot, follows, stands, h, stillness
+  sheet, groups, value, menu, control, foot, follows, stands, h, stillness,
+  sidesBy, sidesSpread
 } from './kit/kit.js'
 import { PHRASE_SECS, WIDEST, hzOfNote, modelPhrase } from './wide.js'
 
 // What each held setting turns purple.
 const FAN = ['moving', 'held', 'settle', 'let_go', 'rests', 'spread',
-  'sides_by']
+  'sides_by', 'sides_further']
 const BAND = ['steady']
 
 const fontOf = () =>
@@ -248,6 +249,11 @@ const PRESETS = [
     values: {
       moving: 20, held: 90, settle: 300, spread: 12, sides_by: 'Pitch'
     }
+  },
+  {
+    name: 'Held notes wide, no colour',
+    tags: ['Voice', 'Wide'],
+    values: { moving: 0, held: 90, settle: 500, sides_further: 'Turn' }
   }
 ]
 
@@ -262,6 +268,34 @@ const listening = (ui) => {
   ui.p.key.on(show)
   show()
   return note
+}
+
+const settings = (ui) => {
+  const made = sidesBy(ui)
+  return sheet(
+    groups(ui, [
+      {
+        name: 'Stillness',
+        handles: [ui.p.moving, ui.p.held, ui.p.settle, ui.p.let_go,
+          ui.p.steady, ui.p.mix]
+      },
+      {
+        name: 'Width',
+        handles: [ui.p.spread, made, ui.p.balance,
+          ui.p.sides_from, ui.p.output]
+      }
+    ], {
+      render: (handle) => {
+        if (handle === made) return menu(handle, { ui })
+        if (handle === ui.p.spread) {
+          return sidesSpread(ui, value(handle, { ui }))
+        }
+        return [ui.p.output, ui.p.balance].includes(handle)
+          ? value(handle, { ui, bipolar: true })
+          : control(handle, { ui })
+      }
+    }),
+    foot(ui, ...stands(ui), follows(ui)))
 }
 
 mount((ui) => [
@@ -280,25 +314,5 @@ mount((ui) => [
           'Moving and Held. Drag across for Settle, up for Held',
         drag: { x: ui.p.settle, y: ui.p.held }
       }))),
-  sheet(
-    groups(ui, [
-      {
-        name: 'Stillness',
-        handles: [ui.p.moving, ui.p.held, ui.p.settle, ui.p.let_go,
-          ui.p.steady, ui.p.mix]
-      },
-      {
-        name: 'Width',
-        handles: [ui.p.spread, ui.p.sides_by, ui.p.balance,
-          ui.p.sides_from, ui.p.output]
-      }
-    ], {
-      render: (handle) => {
-        if (handle === ui.p.sides_by) return menu(handle, { ui })
-        return [ui.p.output, ui.p.balance].includes(handle)
-          ? value(handle, { ui, bipolar: true })
-          : control(handle, { ui })
-      }
-    }),
-    foot(ui, ...stands(ui), follows(ui)))
+  settings(ui)
 ], { presets: PRESETS })

@@ -10,7 +10,7 @@ use kit_chain::crew::Shop;
 use kit_chain::side::Keeper;
 use kit_test::signals;
 use serde_json::{Value, json};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -41,16 +41,28 @@ impl Open {
         Self::beside(folder, None)
     }
 
+    /// One that finds them in any of `folders`.
+    pub fn among(folders: Vec<PathBuf>) -> Self {
+        Self::of(Shop {
+            folders,
+            wire: None,
+            songs: None,
+        })
+    }
+
     /// The same where what each song used is kept in `songs`.
     pub fn beside(folder: &Path, songs: Option<&Path>) -> Self {
-        let spec = Spec::of::<KitChain>();
-        let shared = Arc::new(Shared::new(&spec));
-        let keep = Arc::new(Keep::of::<KitChain>());
-        let shop = Shop {
+        Self::of(Shop {
             folders: vec![folder.to_path_buf()],
             wire: None,
             songs: songs.map(Path::to_path_buf),
-        };
+        })
+    }
+
+    fn of(shop: Shop) -> Self {
+        let spec = Spec::of::<KitChain>();
+        let shared = Arc::new(Shared::new(&spec));
+        let keep = Arc::new(Keep::of::<KitChain>());
         let desk = Desk::start(Box::new(Keeper::new(shop)), &shared, &keep, 0);
         shared.scope().set_rate(RATE);
         let mut host = Runner::joined(RATE, BLOCK, desk.common().as_ref());

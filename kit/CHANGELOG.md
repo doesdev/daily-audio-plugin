@@ -4,12 +4,17 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2027-01-01
 
-- **A plugin over its CPU limit is measured again with the rest of its suite waiting.** Beside them, on a machine with few processors, it could read nearly twice what it costs and fail for it. The limits are the same, and the check takes no longer.
+- **A plugin over its CPU limit is measured again with the rest of its suite waiting.** Beside them, on a machine with few processors, it could read nearly twice what it costs and fail for it. The limits are the same, and the check takes no longer. Tests that have not begun wait for it, or it could be kept waiting for as long as new ones began.
 - **A valve, a delay line and a three-band split cost a little less,** and give what they gave to the bit. `Tube` remembers what its curve gives where it rests and works it out again only when that moves. `Delay` finds its place by comparing where it used to divide.
+- **A room and an equaliser at rest cost less,** and sound the same to the bit. `Reverb` takes its eight lines' losses side by side and keeps each line in memory in one run; `Eq` passes its bands by in one step while none is on.
 - **`BandRide::part`** gives the three bands alone, for a plugin that only wants the sound parted: nothing is followed and no gain is worked out.
 
 ## 2026-12-31
 
+- **Sides can be made two more ways:** `kit::sides_further`, a list a plugin adds beside `kit::sides_by` with room in it for later ones, has a quarter turn that colours neither side and the first echoes of a small room. `kit_dsp::widen_by` says which way the two come to, `Widen::sound` gives the sound as those sides are to be put on it, and on the page `sidesBy` is one menu for both and `sidesSpread` dims a Spread that has no part. Stillwide, Elbow Room and Out Wide have them.
+- **The smear leans to neither side.** It stood a broad sound up to 1.5 dB to the left.
+- **A held VST3 by another maker that is late plays none of its old sound once it is told to forget.** Some makers' go on with what they held back, as much as they are late: nearly a quarter of a second with one, heard as a tick when a song is moved about in.
+- **A held VST3 by another maker is always told a tempo,** 120 where nobody says. There are synths that divide by a tempo they were not told, and took the host down.
 - **Coils that meet at one point and transformers are cheaper,** with the sound the same: `kit_dsp::Arms` by about a seventh, `kit_dsp::Transformer` by a little. How it was found is in `docs/performance.md`, "Three coils at one point".
 - **A ceiling can be held by two gains in place of one:** `kit_dsp::Ceiling::set_two`, a slow one that takes what is over most of the time and a quick one that takes the rest, with a link of its own for the quick one (`set_strikes`). At one loudness it keeps more of the front of a strike, and a bass at 60 Hz and under is held 20 dB cleaner. `kit::ceiling_gains` and `kit::ceiling_strikes` are the settings, and `kit_dsp::Held::set_two` takes both. It costs 0.4% of a core more at 48 kHz, the delay is the same, and it can be changed as it plays. A ceiling that is not told is one gain, as it was.
 - **A ceiling that looks less than a millisecond ahead holds between the samples** on the hardest noise too, where it could pass by 0.005 dB: it is kept 0.01 dB lower.
