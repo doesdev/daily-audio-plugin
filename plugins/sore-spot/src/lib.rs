@@ -418,15 +418,16 @@ impl Plugin for SoreSpot {
             // what it adds to a quiet band is taken off again as it
             // comes out, as late as its valve.
             let mut ups = [1.0f32; RUB_BANDS];
+            let mut pushes = [1.0f32; RUB_BANDS];
             for (b, up) in ups.iter_mut().enumerate() {
                 let now = now[b] * 100.0;
                 let pole = if now > self.rubs[b] { rise } else { fall };
                 self.rubs[b] = now + (self.rubs[b] - now) * pole;
                 self.pushes[b] = push_at(smooth, rough, from, to, self.rubs[b] as f32);
-                self.ups[b].write(db_to_gain(self.pushes[b]));
+                pushes[b] = db_to_gain(self.pushes[b]);
+                self.ups[b].write(pushes[b]);
                 *up = self.ups[b].read(late as f32 + 1.0).max(0.25);
             }
-            let pushes = self.pushes.map(db_to_gain);
             // The sound waits for the ear, less what the split takes,
             // so each band lies under the reading of it. The input
             // level is the push into every valve.
@@ -434,8 +435,7 @@ impl Plugin for SoreSpot {
                 self.held[ch].write(*x * gain_in);
             }
             let held = [0, 1].map(|ch| self.held[ch].read(hold as f32 + 1.0));
-            let whole = self.split.next(held[0], held[1]);
-            let bands = self.split.bands();
+            let (whole, bands) = self.split.part(held[0], held[1]);
             let (mut came, mut made) = (0.0, 0.0);
             let mut outs = [0.0f32; 2];
             for (ch, out) in outs.iter_mut().enumerate() {
@@ -452,7 +452,7 @@ impl Plugin for SoreSpot {
                     };
                     bent += valve.next(x, 0.0, rate, |tube, x, swing| tube.next(x, swing)) / ups[b];
                 }
-                let sound = [whole.0, whole.1][ch];
+                let sound = whole[ch];
                 let waiting = &mut self.waiting[ch];
                 waiting.write(sound);
                 let dry = waiting.read(late as f32 + 1.0);

@@ -2,6 +2,12 @@
 
 What changed in the kit every plugin is built on, for whoever writes one. An entry a day, newest first. What a person using a plugin sees is in that plugin's own `CHANGELOG.md`.
 
+## 2027-01-01
+
+- **A plugin over its CPU limit is measured again with the rest of its suite waiting.** Beside them, on a machine with few processors, it could read nearly twice what it costs and fail for it. The limits are the same, and the check takes no longer.
+- **A valve, a delay line and a three-band split cost a little less,** and give what they gave to the bit. `Tube` remembers what its curve gives where it rests and works it out again only when that moves. `Delay` finds its place by comparing where it used to divide.
+- **`BandRide::part`** gives the three bands alone, for a plugin that only wants the sound parted: nothing is followed and no gain is worked out.
+
 ## 2026-12-31
 
 - **A ceiling can be held by two gains in place of one:** `kit_dsp::Ceiling::set_two`, a slow one that takes what is over most of the time and a quick one that takes the rest, with a link of its own for the quick one (`set_strikes`). At one loudness it keeps more of the front of a strike, and a bass at 60 Hz and under is held 20 dB cleaner. `kit::ceiling_gains` and `kit::ceiling_strikes` are the settings, and `kit_dsp::Held::set_two` takes both. It costs 0.4% of a core more at 48 kHz, the delay is the same, and it can be changed as it plays. A ceiling that is not told is one gain, as it was.

@@ -157,6 +157,11 @@ pub struct Tube {
     // The last sample out of the curve: where the feedback's answer
     // is looked for first.
     last: f64,
+    // Where it last rested, and what the curve gives there: a valve
+    // that does not bloom rests in one place for good, and the curve is
+    // the dearest thing here. Nowhere until it has been read.
+    rested: f64,
+    floor: f64,
     // The Miller effect's one pole, if this stage has one.
     top: f32,
     top_pole: Option<f32>,
@@ -196,12 +201,14 @@ impl Tube {
             charge: 1.0 - pole(2.0, rate),
             release: 0.0,
             last: 0.0,
+            rested: f64::NAN,
+            floor: 0.0,
             top: 0.0,
             top_pole: None,
             coupling: Coupling::new(rate),
             turns: PLAYING_TURNS,
         };
-        made.set(TubeShape::default());
+        made.work_out();
         made
     }
 
@@ -248,7 +255,7 @@ impl Tube {
     }
 
     pub fn set(&mut self, shape: TubeShape) {
-        self.shape = TubeShape {
+        let shape = TubeShape {
             stage: shape.stage.min(PENTODE),
             bias: shape.bias.clamp(-1.0, 1.0),
             grid: shape.grid.clamp(0.0, 1.0),
@@ -257,6 +264,15 @@ impl Tube {
             sag: shape.sag.clamp(0.0, 1.0),
             glow: shape.glow.clamp(0.0, 1.0),
         };
+        if shape != self.shape {
+            self.shape = shape;
+            self.work_out();
+        }
+    }
+
+    // What follows from the shape and the rate.
+    fn work_out(&mut self) {
+        self.rested = f64::NAN;
         // The more it blooms the longer it takes to come back: 30 ms
         // to 300 ms, as a coupling capacitor and its grid leak would.
         self.release = 1.0 - pole(30.0 + 270.0 * self.shape.bloom, self.rate);
@@ -280,7 +296,10 @@ impl Tube {
             ..
         } = self.shape;
         let (a, rest, grid) = (a as f64, rest as f64, grid as f64);
-        let floor = curve(rest, grid, stage);
+        if rest != self.rested {
+            (self.rested, self.floor) = (rest, curve(rest, grid, stage));
+        }
+        let floor = self.floor;
         if feedback <= 0.0 {
             return (curve(a + rest, grid, stage) - floor) as f32;
         }
@@ -373,7 +392,7 @@ impl crate::Bend for Tube {
         self.glow_pole = (-std::f32::consts::TAU * 2000.0 / rate).exp();
         self.charge = 1.0 - pole(2.0, rate);
         self.coupling.retune(rate);
-        self.set(self.shape);
+        self.work_out();
     }
 }
 
@@ -415,6 +434,40 @@ mod tests {
                 level * (w.sin() + 0.5 * (2.0 * w + 0.9).sin())
             })
             .collect()
+    }
+
+    // What it remembers of where it rests is never old: a valve made to
+    // work it out again for every sample gives the same, to the bit,
+    // with every setting moving and the resting point pushed about.
+    #[test]
+    fn remembering_where_it_rests_changes_nothing() {
+        for feedback in [0.0, 0.6] {
+            for bloom in [0.0, 0.7] {
+                let (mut keeps, mut forgets) = (Tube::new(RATE), Tube::new(RATE));
+                for i in 0..20_000 {
+                    let part = (i / 1000) as f32;
+                    let shape = TubeShape {
+                        stage: (i / 3000) % 3,
+                        bias: (part * 0.9).sin(),
+                        grid: 0.5 + 0.5 * (part * 1.7).sin(),
+                        bloom,
+                        feedback,
+                        sag: 0.3,
+                        glow: 0.2,
+                    };
+                    let swing = match i / 5000 {
+                        0 | 2 => 0.0,
+                        _ => 0.2 * (i as f32 * 0.003).sin(),
+                    };
+                    keeps.set(shape);
+                    forgets.set(shape);
+                    forgets.rested = f64::NAN;
+                    let x = 1.5 * (i as f32 * 0.041).sin();
+                    let (a, b) = (keeps.next(x, swing), forgets.next(x, swing));
+                    assert_eq!(a.to_bits(), b.to_bits(), "at {i}: {a} for {b}");
+                }
+            }
+        }
     }
 
     const PUSHED: TubeShape = TubeShape {

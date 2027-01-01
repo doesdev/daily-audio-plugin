@@ -10,6 +10,8 @@ Every plugin's suite runs `is_within_budget`: one instance over a sung phrase at
 cargo test --release -p NAME is_within_budget -- --nocapture
 ```
 
+The rest of a suite runs beside the timing, and on few processors it is counted in it. Sore Spot at 96 kHz in blocks of 16, in the check's build, costs 5.4% of a core alone and read 8.9% held to four processors with its suite beside it; on CI, in the whole check, 11 to 14%, which failed three pull requests that did not touch it, while alone on three of the same machines (EPYC 9V45 and 9V74, release build) it took 4.2 to 6.1%. What runs beside a timing only ever adds to it, so one that is within is within. One that is over is measured again with every other test of its suite waiting (`kit_test::budget::alone`), which costs the check nothing unless something is over. The limits are what they were. What else the machine is doing is still counted, and so is a second suite, if two are ever run at once.
+
 On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on 28 November 2026:
 
 | Plugin | 48 kHz, 64 | 96 kHz, 4096 |
