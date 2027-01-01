@@ -4,7 +4,7 @@
 //! be had on its own, and free. Its settings are the room's own: how
 //! big it is and how far off, how long it rings at each of up to ten
 //! pitches, where those stand, how far each reaches and in what shape, how long it
-//! waits before it begins, how far its lines wander, how it keeps out
+//! waits before it begins, how far its lines wander, how thick it is, how it keeps out
 //! of the way of what is played in it, and a freeze. And since a room is judged as much by
 //! what is let into it and what is let out, the kit's equaliser
 //! stands either side of it: eight bands before the room and eight
@@ -14,12 +14,12 @@ pub mod side;
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{
-    Asset, Block, Built, EQ_BAND_SETTINGS, EQ_MOVED_DB, EqSet, Info, Param, Parts, Plugin, Role,
-    Side, eq_moves, joined, list, meter, range, toggle,
+    Asset, Block, Built, EQ_BAND_SETTINGS, EQ_MOVED_DB, EqSet, Info, Param, Parts, Plugin, Rate,
+    Role, Side, eq_moves, joined, list, meter, quality, range, toggle,
 };
 use kit_dsp::{
-    BandMix, Bands, Decay, ECHOES_LONGEST_S, Eq, EqAutoGain, EqBand, LOWS_UNDER, MakeWay, Match,
-    NEAREST, Point, Reverb, Room, Shape, Smooth, Stands, Style, Way,
+    BandMix, Bands, Decay, Delay, ECHOES_LONGEST_S, Eq, EqAutoGain, EqBand, Filters, LOWS_UNDER,
+    MakeWay, Match, NEAREST, Point, Reverb, Room, Shape, Smooth, Stands, Style, Thicken, Way,
 };
 use side::Rooms;
 
@@ -74,6 +74,11 @@ pub const CLOSE: usize = BREADTH + 3;
 /// Whether the level is made up for what the bands of each equaliser do, of
 /// the one before the room and then of the one after it.
 pub const AUTO_GAIN: usize = CLOSE + 1;
+/// How thick the room is, how many times the rate its bend runs at while
+/// playing, and between which filters.
+pub const THICKNESS: usize = AUTO_GAIN + 2;
+pub const OVERSAMPLING: usize = THICKNESS + 1;
+pub const FILTERS: usize = THICKNESS + 2;
 
 /// Where the settings of one point are.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -301,7 +306,7 @@ const EQ_SETTINGS: usize = EQ_EACH * EQ_BAND_SETTINGS;
 // from 300, twenty a band.
 // And last, what a render gets, what playing gets and the predelay, each
 // after every setting that shipped before it, so none of theirs moves.
-static ALL: [Param; 24 + 2 * EQ_SETTINGS + 62] = joined(
+static ALL: [Param; 24 + 2 * EQ_SETTINGS + 65] = joined(
     joined::<24, { 2 * EQ_SETTINGS }, { 24 + 2 * EQ_SETTINGS }>(
         OWN,
         joined::<EQ_SETTINGS, EQ_SETTINGS, { 2 * EQ_SETTINGS }>(
@@ -409,6 +414,11 @@ static ALL: [Param; 24 + 2 * EQ_SETTINGS + 62] = joined(
             .about("Lets two points stand as close as a quarter tone. Off, they keep a third of an octave between them, as in a song made before there was this"),
         kit::auto_gain_of(EqSet::Before, 87),
         kit::auto_gain_of(EqSet::After, 88),
+        range(89, "thickness", "Thickness", "Room", (0.0, 100.0, 0.0), "%")
+            .decimals(0)
+            .about("How full the room is: quiet ends feed it nearly as much as starts, and what goes in is bent a little. At mix level it stays as loud"),
+        kit::oversampling(90),
+        kit::filters(91),
     ],
 );
 
@@ -440,6 +450,14 @@ pub struct KitRoom {
     // When playing, as it stood then: As rendered takes it there too.
     played: usize,
     reverb: Reverb,
+    // What is let into it is made thicker first. That is late, always by
+    // as much, and the sound itself waits for it.
+    thick: Thicken,
+    waiting: [Delay; 2],
+    thickness: f32,
+    // Whether its filters for playing are the soonest there are, as that
+    // setting stood when the plugin was last started.
+    soon: bool,
     // What turns the room down under the sound, and shuts it after.
     way: MakeWay,
     // What is let into the room and what is let out of it.
@@ -448,6 +466,9 @@ pub struct KitRoom {
     // The bands as they stood when the plugin was last started, so
     // that they are there from the first sample and not eased to.
     start: [[EqBand; EQ_EACH]; 2],
+    // The settings of both as they were last read, each as the host holds
+    // it: bands are made out of them again only when one has moved.
+    banded: [[f64; EQ_SETTINGS]; 2],
     // The level made up for what each one's bands do, and whether each was
     // when the plugin was last started.
     made_up: [EqAutoGain; 2],
@@ -516,10 +537,15 @@ impl Plugin for KitRoom {
             render: 0,
             played: 0,
             reverb: Reverb::new(rate),
+            thick: Thicken::new(rate, false),
+            waiting: std::array::from_fn(|_| Delay::new(1)),
+            thickness: 0.0,
+            soon: false,
             way: MakeWay::new(rate),
             before: Eq::new(rate),
             after: Eq::new(rate),
             start: [[EqBand::default(); EQ_EACH]; 2],
+            banded: [[f64::NAN; EQ_SETTINGS]; 2],
             made_up: std::array::from_fn(|_| EqAutoGain::new(rate)),
             makes_up: [false; 2],
             set: None,
@@ -550,7 +576,7 @@ impl Plugin for KitRoom {
     }
 
     fn latency(&self) -> u32 {
-        self.bands.delay() as u32
+        (self.thick.delay() + self.bands.delay()) as u32
     }
 
     // Long enough for the longest-ringing pitch to fall 60 dB, after
@@ -559,7 +585,8 @@ impl Plugin for KitRoom {
         (self.tail_secs * self.rate) as u32
     }
 
-    // The Mix by band is late by what its bands need, and only as
+    // What thickens the room is late, and the Mix by band is by what its
+    // bands need, both as
     // they stood when the plugin was last started.
     fn settle(&mut self, settings: &[f64]) {
         self.render = Self::PARAMS[RENDER].plain(settings[RENDER]).round() as usize;
@@ -579,6 +606,8 @@ impl Plugin for KitRoom {
             .fold(0.0, f32::max);
         self.tail_secs = longest + echoes + at(PREDELAY) * 0.001;
         self.began = Some(room);
+        self.thickness = at(THICKNESS) / 100.0;
+        self.soon = at(FILTERS) > 0.5;
         self.start = [PRE, POST].map(|first| bands(at, first));
         self.makes_up = [0, 1].map(|k| at(AUTO_GAIN + k) > 0.5);
     }
@@ -586,7 +615,8 @@ impl Plugin for KitRoom {
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         let played = Self::PARAMS[PLAYED].plain(settings[PLAYED]).round() as u32;
-        BandMix::read(at, MIX, BANDS).latency_ms() * 2 + played
+        let soon = (at(FILTERS) > 0.5) as u32;
+        BandMix::read(at, MIX, BANDS).latency_ms() * 4 + 2 * played + soon
     }
 
     fn rendering(&mut self, on: bool) {
@@ -596,7 +626,11 @@ impl Plugin for KitRoom {
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        self.reverb = match kit::takes_best(self.render, self.rendering, self.played) {
+        let best = kit::takes_best(self.render, self.rendering, self.played);
+        self.thick = Thicken::new(rate, Filters::of(best, self.soon));
+        self.thick.start(self.thickness);
+        self.waiting = std::array::from_fn(|_| Delay::new(self.thick.delay() + 1));
+        self.reverb = match best {
             true => Reverb::whole(rate),
             false => Reverb::new(rate),
         }
@@ -604,6 +638,7 @@ impl Plugin for KitRoom {
         self.way = MakeWay::new(rate);
         self.before = Eq::new(rate);
         self.after = Eq::new(rate);
+        self.banded = [[f64::NAN; EQ_SETTINGS]; 2];
         for (eq, start) in [&mut self.before, &mut self.after]
             .into_iter()
             .zip(&self.start)
@@ -636,6 +671,8 @@ impl Plugin for KitRoom {
 
     fn reset(&mut self) {
         self.reverb.reset();
+        self.thick.reset();
+        self.waiting.iter_mut().for_each(Delay::reset);
         self.way.reset();
         self.before.reset();
         self.after.reset();
@@ -664,6 +701,18 @@ impl Plugin for KitRoom {
         }
         // Apart from the room, since moving it works out no filters.
         self.reverb.set_predelay(block.value(PREDELAY));
+        self.thick.set(block.value(THICKNESS) / 100.0);
+        let quality = quality(
+            block.choice(OVERSAMPLING),
+            block.choice(RENDER),
+            self.rendering,
+        )
+        .as_rendered(self.played == 1);
+        let rate = match quality.rate {
+            Rate::Fixed(log2) => Some(log2),
+            Rate::Auto => None,
+        };
+        let late = self.thick.delay() as f32 + 1.0;
         self.way.set(Way {
             duck_db: block.value(DUCK),
             back_ms: block.value(BACK),
@@ -675,16 +724,24 @@ impl Plugin for KitRoom {
             },
         });
 
-        // The equalisers are set once a block too: a band that has not
-        // moved costs a comparison.
+        // The equalisers are set once a block too, where any setting of
+        // theirs has moved.
         let sets = [
             (EqSet::Before, &mut self.before, PRE),
             (EqSet::After, &mut self.after, POST),
         ];
         for (k, (set, eq, first)) in sets.into_iter().enumerate() {
-            for (n, band) in bands(|i| block.value(i), first).iter().enumerate() {
-                eq.set(n, band);
-                self.made_up[k].set(n, band);
+            let mut moved = false;
+            for (i, was) in self.banded[k].iter_mut().enumerate() {
+                let is = block.norm(first + i);
+                moved |= is != *was;
+                *was = is;
+            }
+            if moved {
+                for (n, band) in bands(|i| block.value(i), first).iter().enumerate() {
+                    eq.set(n, band);
+                    self.made_up[k].set(n, band);
+                }
             }
             // A band heard by itself is heard as it is.
             let on = block.on(AUTO_GAIN + k) && block.hearing(set).is_none();
@@ -710,10 +767,16 @@ impl Plugin for KitRoom {
             let sent = self.before.next(ins[0], ins[1]);
             let up = self.made_up[0].gain();
             let sent = (sent.0 * up, sent.1 * up);
-            let rung = self.reverb.next(sent.0, sent.1);
+            let thick = self.thick.next(sent.0, sent.1, rate);
+            let rung = self.reverb.next(thick.0, thick.1);
+            // The sound itself waits as long as that is late.
+            let dry = [0, 1].map(|ch| {
+                self.waiting[ch].write(ins[ch]);
+                self.waiting[ch].read(late)
+            });
             // It is turned before what is let out of it, so a band
             // after the room that follows the level hears it turned.
-            let gain = self.way.next(ins[0], ins[1]);
+            let gain = self.way.next(dry[0], dry[1]);
             let rung = (rung.0 * gain, rung.1 * gain);
             let (left, right) = self.after.next(rung.0, rung.1);
             let up = self.made_up[1].gain();
@@ -728,8 +791,8 @@ impl Plugin for KitRoom {
             for ch in 0..2 {
                 // The Mix, plain or by band: by band it is late by
                 // what the bands need.
-                outs[ch] = self.bands.next(ch, ins[ch], wet[ch]);
-                came += self.matcher.came(ch, ins[ch]);
+                outs[ch] = self.bands.next(ch, dry[ch], wet[ch]);
+                came += self.matcher.came(ch, dry[ch]);
                 made += self.matcher.made(ch, outs[ch]);
             }
             // Matched to what came in before the output trim, which

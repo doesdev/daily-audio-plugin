@@ -4,7 +4,7 @@
 use kit::{Param, Plugin, Runner};
 use kit_dsp::{Decay, NEAREST, Plan, Point, Reverb, Room, Shape, Stands, Style, Svf};
 use kit_room::{BACK, DISTANCE, DUCK, GATE, PITCH, PLAYED, PREDELAY, RENDER, WIDE};
-use kit_room::{BREADTH, CLOSE, POINTS, point_at};
+use kit_room::{BREADTH, CLOSE, POINTS, THICKNESS, point_at};
 use kit_room::{DECAY, FREEZE, KitRoom, MIX, OUTPUT, SHAPE, SIZE, STYLE, WALLS, WANDER};
 use kit_test::signals;
 use kit_webui::pitches::{Pitches, STEPS};
@@ -23,6 +23,18 @@ fn with(settings: &[(usize, f64)]) -> Runner<KitRoom> {
 // Half a second of silence the plugin is run for first, so that its
 // settings have been eased to.
 const LEAD: usize = RATE as usize / 2;
+// What the sound is late going into the room while playing, which the
+// kit's own is made to wait as well: how its lines wander goes by the
+// clock, so a room is the same one only from the same moment.
+const LATE: usize = 39;
+
+// What comes out for what goes in, without the few samples it is late.
+fn in_step(runner: &mut Runner<KitRoom>, input: &[f32]) -> Vec<Vec<f32>> {
+    let late = runner.latency() as usize;
+    let whole: Vec<f32> = input.iter().copied().chain(vec![0.0; late]).collect();
+    let out = runner.render(&[whole.clone(), whole.clone()], whole.len(), 256);
+    out.into_iter().map(|ch| ch[late..].to_vec()).collect()
+}
 
 // Both channels out for a sound on both sides, then `after` seconds
 // of silence for the room to ring into.
@@ -34,7 +46,7 @@ fn rung(runner: &mut Runner<KitRoom>, input: &[f32], after: f32) -> (Vec<f32>, V
         .copied()
         .chain(vec![0.0; (after * RATE) as usize])
         .collect();
-    let mut out = runner.render(&[whole.clone(), whole.clone()], whole.len(), 256);
+    let mut out = in_step(runner, &whole);
     let right = out.remove(1);
     (out.remove(0), right)
 }
@@ -142,7 +154,7 @@ fn it_is_the_kit_s_reverb_sample_for_sample() {
         ..Room::default()
     });
     // The plugin ran half a second of silence first, as `rung` does.
-    (0..LEAD).for_each(|_| {
+    (0..LEAD + LATE).for_each(|_| {
         reverb.next(0.0, 0.0);
     });
     let padded = input.iter().copied().chain(vec![0.0; RATE as usize / 2]);
@@ -334,7 +346,7 @@ fn silence_in_is_silence_out_and_the_host_is_told_how_long_it_rings() {
     // The longest of the five, in samples.
     runner.settle();
     assert_eq!(runner.tail(), (7.5 * RATE) as u32);
-    assert_eq!(runner.latency(), 0);
+    assert_eq!(runner.latency() as usize, LATE);
 }
 
 // ---- the equalisers, before the room and after it
@@ -496,14 +508,14 @@ fn rendering_or_asked_to_it_is_the_kit_s_room_run_whole_and_playing_halved() {
         let lead = rate as usize / 2;
         runner.render(&[vec![0.0; lead], vec![0.0; lead]], lead, 256);
         let whole: Vec<f32> = input.iter().copied().chain(vec![0.0; lead]).collect();
-        let out = runner.render(&[whole.clone(), whole.clone()], whole.len(), 256);
+        let out = in_step(&mut runner, &whole);
 
         let mut reverb = match rendering || played > 0.5 {
             true => Reverb::whole(rate),
             false => Reverb::new(rate),
         };
         reverb.set(&room);
-        (0..lead).for_each(|_| {
+        (0..lead + runner.latency() as usize).for_each(|_| {
             reverb.next(0.0, 0.0);
         });
         let worst = whole
@@ -596,7 +608,7 @@ fn the_predelay_is_the_kit_s_sample_for_sample_at_every_rate() {
             runner.set_rendering(rendering);
             runner.settle();
             let input = &signals::sung(rate)[..rate as usize];
-            let out = runner.render(&[input.to_vec(), input.to_vec()], input.len(), 256);
+            let out = in_step(&mut runner, input);
 
             let mut reverb = match rendering {
                 true => Reverb::whole(rate),
@@ -608,6 +620,9 @@ fn the_predelay_is_the_kit_s_sample_for_sample_at_every_rate() {
                 ..Room::default()
             });
             reverb.set_predelay(85.0);
+            (0..runner.latency()).for_each(|_| {
+                reverb.next(0.0, 0.0);
+            });
             let (mut worst, mut loudest) = (0.0f32, 0.0f32);
             for (x, got) in input.iter().zip(&out[0]) {
                 let want = reverb.next(*x, *x).0;
@@ -626,15 +641,15 @@ fn the_predelay_is_the_kit_s_sample_for_sample_at_every_rate() {
 #[test]
 fn the_predelay_moves_the_room_and_leaves_the_sound_itself_where_it_was() {
     // A click at half Mix: the click comes out where it went in, and
-    // the room 100 ms further off than it was. The host is told of no
-    // latency, since the sound itself has none.
+    // the room 100 ms further off than it was. The host is told of no more
+    // than what thickens the room is late.
     let click: Vec<f32> = std::iter::once(0.5)
         .chain(vec![0.0; RATE as usize / 2])
         .collect();
     let first = |predelay: f64| {
         let mut runner = with(&[(MIX, 50.0), (PREDELAY, predelay)]);
         let (left, _) = rung(&mut runner, &click, 0.0);
-        assert_eq!(runner.latency(), 0);
+        assert_eq!(runner.latency() as usize, LATE);
         assert!(left[0].abs() > 0.1, "the click itself is {}", left[0]);
         1 + left[1..].iter().position(|s| s.abs() > 1e-6).unwrap()
     };
@@ -723,7 +738,7 @@ fn off_the_room(settings: &[(usize, f64)], decay: Decay) -> f32 {
         decay,
         ..Room::default()
     });
-    (0..LEAD).for_each(|_| {
+    (0..LEAD + LATE).for_each(|_| {
         reverb.next(0.0, 0.0);
     });
     let padded = input.iter().copied().chain(vec![0.0; RATE as usize / 2]);
@@ -915,14 +930,16 @@ fn points_stand_as_close_as_a_quarter_tone_unless_they_are_kept_apart() {
 
 #[test]
 fn a_song_from_before_points_could_be_close_keeps_them_apart_and_a_new_room_does_not() {
-    // It came after all there was then, and only the two auto gains have
-    // come since, so nothing before it moved.
+    // It came after all there was then, and only the two auto gains, the
+    // thickness and its two of quality have come since, so nothing before it
+    // moved.
     let close = &KitRoom::PARAMS[CLOSE];
     assert_eq!((close.id, close.default), (86, 1.0));
     assert_eq!(
-        (AUTO_GAIN, AUTO_GAIN + 2),
+        (AUTO_GAIN, THICKNESS + 3),
         (CLOSE + 1, KitRoom::PARAMS.len())
     );
+    assert_eq!(KitRoom::PARAMS[THICKNESS].id, 89);
     // A song as 0.15 saved it, which has no such setting.
     let spec = kit::Spec::of::<KitRoom>();
     let was = kit::Spec {
@@ -983,6 +1000,48 @@ fn the_host_is_told_how_long_the_points_in_use_ring_and_no_other() {
     near(told(&[put(6, 7.5, 500.0, 0.2), away(6)].concat()), 2.6);
     near(told(&away(0)), 2.2);
     near(told(&(0..5).flat_map(away).collect::<Vec<_>>()), 2.0);
+}
+
+// ---- how thick it is
+
+// How loud the room is in the half second after a hiss at `level` dB stops.
+fn rings_on(settings: &[(usize, f64)], level: f32) -> f32 {
+    let hiss: Vec<f32> = std::iter::repeat_with(signals::noise(11))
+        .take(RATE as usize / 2)
+        .map(|x| x * 12f32.sqrt() * 10f32.powf(level / 20.0))
+        .collect();
+    let (left, _) = rung(&mut with(settings), &hiss, 0.5);
+    db(rms(&left[hiss.len()..]))
+}
+
+#[test]
+fn thicker_a_quiet_sound_rings_on_nearly_as_loud_as_a_loud_one() {
+    let apart = |thick: f64| {
+        let settings = [(MIX, 100.0), (THICKNESS, thick)];
+        rings_on(&settings, -12.0) - rings_on(&settings, -36.0)
+    };
+    let [thin, half, full] = [0.0, 50.0, 100.0].map(apart);
+    assert!((thin - 24.0).abs() < 0.1, "{thin}");
+    assert!(
+        half < thin - 4.0 && full < half - 4.0,
+        "{thin} {half} {full}"
+    );
+}
+
+#[test]
+fn a_thick_room_is_as_loud_as_a_thin_one_for_a_sound_at_mix_level() {
+    let at = |thick: f64| rings_on(&[(MIX, 100.0), (THICKNESS, thick)], -18.0);
+    let moved = [25.0, 50.0, 100.0].map(|thick| at(thick) - at(0.0));
+    assert!(moved.iter().all(|db| db.abs() < 1.0), "{moved:?}");
+}
+
+#[test]
+fn thickness_leaves_the_sound_itself_alone_and_opens_at_nought() {
+    assert_eq!(KitRoom::PARAMS[THICKNESS].default, 0.0);
+    let input = signals::sung(RATE);
+    let (left, _) = rung(&mut with(&[(MIX, 0.0), (THICKNESS, 100.0)]), &input, 0.0);
+    let worst = left.iter().zip(&input).map(|(a, b)| (a - b).abs());
+    assert!(worst.fold(0.0f32, f32::max) < 1e-6);
 }
 
 // ---- the picture
@@ -1149,7 +1208,7 @@ fn every_style_and_shape_is_the_kit_s_sample_for_sample() {
             ..Room::default()
         });
         reverb.reset();
-        (0..LEAD).for_each(|_| {
+        (0..LEAD + LATE).for_each(|_| {
             reverb.next(0.0, 0.0);
         });
         let padded = input.iter().copied().chain(vec![0.0; RATE as usize / 2]);
