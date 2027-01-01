@@ -1645,24 +1645,27 @@ fn solve(shares: &Shares, want: &[f64; MOST], at: &Places) -> [f64; KNOBS] {
     let knobs = n + 1;
     let mut m = [[0.0f64; KNOBS + 1]; KNOBS];
     let wants = at.wants(want);
-    for (row, share) in at.rows().iter().zip(shares) {
-        if row.counts == 0.0 {
-            continue;
-        }
-        let per = row.counts / wants(row);
-        let mut line = [0.0; KNOBS + 1];
-        (0..n).for_each(|k| line[k] = share[k] * per);
-        line[n] = per;
-        for i in 0..knobs {
-            for j in i..knobs {
-                m[i][j] += line[i] * line[j];
+    // Whole lines, two rows at a time: more sums than are needed, and fewer
+    // than a processor does one by one. Half the working out of a room with
+    // ten points went here.
+    let counted = at.rows().iter().zip(shares);
+    let mut lines = counted
+        .filter(|(row, _)| row.counts != 0.0)
+        .map(|(row, share)| {
+            let per = row.counts / wants(row);
+            let mut line = [0.0; KNOBS + 1];
+            (0..n).for_each(|k| line[k] = share[k] * per);
+            line[n] = per;
+            line[KNOBS] = row.counts;
+            line
+        });
+    while let Some(one) = lines.next() {
+        let two = lines.next().unwrap_or([0.0; KNOBS + 1]);
+        for (i, m) in m.iter_mut().enumerate() {
+            let by = (one[i], two[i]);
+            for j in 0..=KNOBS {
+                m[j] = m[j] + by.0 * one[j] + by.1 * two[j];
             }
-            m[i][KNOBS] += line[i] * row.counts;
-        }
-    }
-    for i in 0..knobs {
-        for j in 0..i {
-            m[i][j] = m[j][i];
         }
     }
     let small = SMALL * m[n][n];
@@ -1671,8 +1674,8 @@ fn solve(shares: &Shares, want: &[f64; MOST], at: &Places) -> [f64; KNOBS] {
         let row = m[col];
         for under in m.iter_mut().take(knobs).skip(col + 1) {
             let by = under[col] / row[col];
-            for (cell, lead) in under.iter_mut().zip(row).skip(col) {
-                *cell -= by * lead;
+            for j in 0..=KNOBS {
+                under[j] -= by * row[j];
             }
         }
     }
@@ -3155,7 +3158,12 @@ impl Reverb {
             true => room.walls.clamp(0.0, MOST_WALLS),
             false => 0.0,
         };
-        let times = [1000.0, 6000.0].map(|hz: f32| self.time_at(hz.min(0.4 * rate)));
+        // Worked out for the walls alone, since it is a good part of what
+        // moving a room costs.
+        let times = match plan.is_some() {
+            true => [1000.0, 6000.0].map(|hz: f32| self.time_at(hz.min(0.4 * rate))),
+            false => [0.0; 2],
+        };
         self.early
             .set(plan, |hz| if hz < 3000.0 { times[0] } else { times[1] });
         self.breadth.ask(room, rate);
