@@ -36,6 +36,9 @@ pub struct Runs {
     moved: Vec<Moved>,
     // Whether it has been told that blocks are coming.
     going: bool,
+    // Whether it is one of ours, which can be told that the tempo is not
+    // known and does forget when it is told to.
+    ours: bool,
     // How late it is, and how much of what comes next is from before it was
     // to forget.
     late: usize,
@@ -75,6 +78,7 @@ impl Runs {
         stand_ins: StandIns,
         shape: &Shape,
         rate: f64,
+        ours: bool,
     ) -> Self {
         let late = unsafe { made.sound.getLatencySamples() } as usize;
         // Every setting could be said to have moved at once.
@@ -93,6 +97,7 @@ impl Runs {
             notes: Notes::new(),
             moved: Vec::with_capacity(2 * MOST),
             going: false,
+            ours,
             late,
             old: 0,
             frames: 0,
@@ -217,7 +222,7 @@ impl Plays for Runs {
         self.going_in.within(frames);
         self.said.clear();
         let song = song.copied().unwrap_or_default();
-        let mut song = song::write(&song, self.rate, self.frames);
+        let mut song = song::write(&song, self.rate, self.frames, !self.ours);
         let mode = match self.offline {
             true => ProcessModes_::kOffline,
             false => ProcessModes_::kRealtime,
@@ -266,7 +271,7 @@ impl Plays for Runs {
             // That clears one that was made to, and some were not: they go
             // on with what they held back. One that forgot has nothing to
             // say for as long but what rings ahead of a sudden start.
-            self.old = self.late;
+            self.old = if self.ours { 0 } else { self.late };
         }
     }
 }

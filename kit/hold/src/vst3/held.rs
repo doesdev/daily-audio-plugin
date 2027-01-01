@@ -509,7 +509,7 @@ impl Holds for Held {
         });
         let made = self.owned.made().clone();
         let values = self.values.borrow().clone();
-        let runs = Runs::new(made, values, stand_ins, &self.shape, rate);
+        let runs = Runs::new(made, values, stand_ins, &self.shape, rate, self.ours);
         Ok(Box::new(runs))
     }
 

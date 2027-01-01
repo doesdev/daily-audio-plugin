@@ -9,8 +9,11 @@ use ::vst3::Steinberg::Vst::ProcessContext_::StatesAndFlags_ as State;
 const PARTS: f64 = 80.0;
 
 /// `ran` is how many samples it has been played in all, whatever the
-/// song did meanwhile.
-pub fn write(song: &Song, rate: f64, ran: i64) -> ProcessContext {
+/// song did meanwhile. `always` is for one that is not ours: there are
+/// synths that divide by the tempo without asking whether there is one, and
+/// take the host down with them. Ours go by something else where nobody
+/// knows it, and are told that nobody does.
+pub fn write(song: &Song, rate: f64, ran: i64, always: bool) -> ProcessContext {
     let mut told: ProcessContext = unsafe { std::mem::zeroed() };
     let mut state = State::kContTimeValid as u32;
     let mut has = |flag: bool, of: u32| state |= if flag { of } else { 0 };
@@ -39,11 +42,9 @@ pub fn write(song: &Song, rate: f64, ran: i64) -> ProcessContext {
     has(song.playing, State::kPlaying as u32);
     has(song.recording, State::kRecording as u32);
     has(song.looping, State::kCycleActive as u32);
-    // There are synths that divide by the tempo without asking whether there
-    // is one, and take the host down with them. So there always is.
-    has(true, State::kTempoValid as u32);
-    has(true, State::kTimeSigValid as u32);
+    has(always || song.tempo.is_some(), State::kTempoValid as u32);
     has(song.beats.is_some(), State::kProjectTimeMusicValid as u32);
+    has(song.signature.is_some(), State::kTimeSigValid as u32);
     has(song.bar.is_some(), State::kBarPositionValid as u32);
     has(song.cycle.is_some(), State::kCycleValid as u32);
     has(song.frames.is_some(), State::kSmpteValid as u32);

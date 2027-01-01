@@ -418,9 +418,9 @@ fn it_is_told_where_the_song_is_and_nothing_that_is_not_known() {
         runs.block(BLOCK, song);
         *seen.context.lock().unwrap()
     };
-    // But for a tempo and a bar, which there are always: some divide by
-    // them without asking, and bring the host down.
-    let counts = (State::kContTimeValid | State::kTempoValid | State::kTimeSigValid) as u32;
+    // But for a tempo, which one that is not ours is always told: some
+    // divide by it without asking, and bring the host down.
+    let counts = (State::kContTimeValid | State::kTempoValid) as u32;
     let unknown = told(&mut runs, None).unwrap();
     assert_eq!((unknown.state, unknown.tempo), (counts, 120.0));
     assert_eq!(unknown.sampleRate, RATE);
