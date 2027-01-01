@@ -894,6 +894,15 @@ pub fn likeness_while(
             }
         }
     }
+    // The size was chosen for a room with no plan, and one with a plan may
+    // be a little more or less.
+    for wide in [1.09, 1.045, 1.02] {
+        let Some((_, room, _)) = walled else { break };
+        for size in [room.size * wide, room.size / wide] {
+            let size = size.clamp(least as f32, SIZE.1);
+            walled = better(walled, try_one(Room { size, ..room }));
+        }
+    }
     let (_, room, begins) = match walled {
         Some(walled) if walled.0 < WORTH_WALLS * best.0 => walled,
         _ => best,
@@ -1814,6 +1823,32 @@ mod tests {
             let ours = ours.sided(one.hz as f64).unwrap();
             assert!(ours < 0.12 && one.share < 0.2, "{one:?}, ours {ours}");
         }
+    }
+
+    #[test]
+    fn a_room_with_walls_of_our_own_is_found_at_its_own_size() {
+        // By the plan alone every one of these came out at the size a room
+        // that rings as long usually has, a sixth out.
+        let mut out = 0.0;
+        for (shape, size) in [Shape::Box, Shape::Long, Shape::Fan]
+            .into_iter()
+            .flat_map(|shape| [(shape, 0.6f32), (shape, 0.85)])
+        {
+            let room = Room {
+                size,
+                shape: Some(shape),
+                walls: 0.5,
+                decay: [1.2; 5].into(),
+                ..Room::default()
+            };
+            let mut sound = rung(&room, RATE, 2.0);
+            sound.iter_mut().for_each(|side| side[0] = 1.0);
+            let like = likened(&sound).unwrap();
+            println!("{shape:?} at {size}: {:.2}", like.room.size);
+            assert!(like.room.shape.is_some(), "{shape:?} at {size}: {like:?}");
+            out += (like.room.size / size).ln().abs() / 6.0;
+        }
+        assert!(out < 0.12, "{out}");
     }
 
     #[test]

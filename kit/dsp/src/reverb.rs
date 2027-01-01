@@ -44,9 +44,10 @@ const STEPS: usize = 5;
 // seconds: each twice the last, so the echoes of one step fall
 // between those of the next.
 const STEP_SECS: [f32; STEPS] = [0.006, 0.012, 0.024, 0.048, 0.096];
-// The longest delay of the step inside the loop, at a size of one. A loop holds as many pitches of its own a Hz as it is seconds
-// long in all, and a small room gets most of them from this step: with
-// one as small as the room, a quarter-size room that rang for two
+// The longest delay of the step inside the loop, at a size of one, where a
+// room falls soon. A loop holds as many pitches of its own a Hz as it is
+// seconds long in all, and a small room gets most of them from this step:
+// with one as small as the room, a quarter-size room that rang for two
 // seconds was heard as the few pitches it had. Longer than this, a small
 // dead room's first tenth of a second comes in lumps.
 const SCATTER_SECS: f32 = 0.12;
@@ -57,6 +58,24 @@ const SCATTER_GOES: f32 = 0.4;
 // gives it, and the least it is in any, for a size of one: in proportion
 // to the size.
 const SCATTER_FEW: f32 = 0.08;
+// The longer a room rings the narrower each of its pitches is and the more
+// of them it takes to fill it, so the step is this share of how long the
+// room rings, where that is longer: of the middle of its times, and never
+// more than so much of the shortest.
+const SCATTER_RINGS: f32 = 0.1;
+const SCATTER_SOONEST: f32 = 0.25;
+const SCATTER_MOST: f32 = 0.68;
+// It goes there by so much at a time, and fades from one length to the
+// next: one that glided would bend the pitch of all it held.
+const SCATTER_STEP: f32 = std::f32::consts::SQRT_2;
+const REFIT_MS: f32 = 50.0;
+// How long a stretch a room's first burst takes to go by, at a size of
+// one, in seconds. Where once round the loop is longer, the tail is spread
+// thinner than that burst, which would stand up over it: so as much of
+// the sound as is over goes into the step that scatters instead. And each
+// of that step's lines is no further from the next than the burst is long,
+// or they would be heard one by one.
+const BURST_SECS: f32 = 0.175;
 // The loop's lines at a size of one, shortest and longest.
 const LOOP_SECS: (f32, f32) = (0.058, 0.120);
 /// The smallest and largest room.
@@ -638,6 +657,12 @@ struct Bank {
     whole: [usize; N],
     // Whether any length is on its way to where it is wanted.
     moving: bool,
+    // The lengths it is fading from, and how much of them there still is;
+    // and whether it is to fade again once it is through, to lengths asked
+    // for meanwhile.
+    leaving: [f32; N],
+    left: f32,
+    again: bool,
 }
 
 // How much further apart the lines of a bank lie than they are long. At
@@ -658,6 +683,9 @@ impl Bank {
             want: [1.0; N],
             whole: [1; N],
             moving: false,
+            leaving: [1.0; N],
+            left: 0.0,
+            again: false,
         }
     }
 
@@ -666,13 +694,48 @@ impl Bank {
         self.len = self.want;
         self.whole = self.want.map(|want| want as usize);
         self.moving = false;
+        (self.left, self.again) = (0.0, false);
     }
 
     // Where each line is wanted from here on.
     fn ask(&mut self, want: [f32; N]) {
         self.want = want;
+        // It is to fade to these as soon as it is through with the last.
+        if self.again {
+            return;
+        }
         self.moving = self.len != self.want;
         self.whole = self.want.map(|want| want as usize);
+    }
+
+    // The same, by a fade from the lengths as they are and not a glide.
+    fn fade_to(&mut self, want: [f32; N]) {
+        self.want = want;
+        if self.left > 0.0 {
+            self.again = self.len != want;
+            return;
+        }
+        (self.leaving, self.len, self.moving) = (self.len, want, false);
+        self.whole = want.map(|want| want as usize);
+        (self.left, self.again) = (1.0, false);
+    }
+
+    // What `read_all` gives, with what is left of the lengths it is fading
+    // from; `by` is how much of the fade a sample is. Never more than the
+    // two are, so a loop it is in cannot gain by it.
+    #[cold]
+    fn read_faded(&mut self, by: f32) -> [f32; N] {
+        let is = self.read_all(0);
+        let share = self.left * self.left * (3.0 - 2.0 * self.left);
+        let all = std::array::from_fn(|i| {
+            let was = self.read(i, self.leaving[i]);
+            is[i] + (was - is[i]) * share
+        });
+        self.left = (self.left - by).max(0.0);
+        if self.left == 0.0 && self.again {
+            self.fade_to(self.want);
+        }
+        all
     }
 
     // The sample of line `i` written `back` writes before the last,
@@ -713,7 +776,7 @@ impl Bank {
     // none on its way there is nothing to do, which is nearly always.
     #[inline]
     fn glide(&mut self) {
-        if !self.moving {
+        if !self.moving || self.again {
             return;
         }
         let mut moving = false;
@@ -2483,6 +2546,12 @@ pub struct Reverb {
     kept: [f32; N],
     kept_want: [f32; N],
     sharing: bool,
+    // How many steps longer the step is than its size has it
+    // (`SCATTER_STEP`), and how much of the sound goes into the lines and
+    // how much into it.
+    longer: i32,
+    into: [f32; 2],
+    into_want: [f32; 2],
     lines: Bank,
     secs: [f32; N],
     // On the heap, as the fit is: a room is made on a stack that is the
@@ -2581,7 +2650,7 @@ impl Reverb {
             .iter()
             .map(|secs| step(*secs, secs * SIZE.1))
             .collect();
-        let within = step(SCATTER_SECS, SCATTER_SECS.max(SCATTER_FEW * SIZE.1));
+        let within = step(SCATTER_SECS, SCATTER_MOST);
         // The loop's lines step evenly, as a ratio, from the shortest
         // to the longest, each nudged so no two are a simple ratio.
         let secs = std::array::from_fn(|i| {
@@ -2603,6 +2672,9 @@ impl Reverb {
             kept: [1.0; N],
             kept_want: [1.0; N],
             sharing: false,
+            longer: 0,
+            into: [1.0, 0.0],
+            into_want: [1.0, 0.0],
             lines: Bank::new(room(LOOP_SECS.1) + samples(2.0 * MOST_WANDER_MS, rate)),
             secs,
             losses: Box::new([Loss::default(); N]),
@@ -2727,6 +2799,7 @@ impl Reverb {
     fn emptied(&mut self) {
         self.near = self.near_want;
         (self.kept, self.sharing) = (self.kept_want, false);
+        self.into = self.into_want;
         self.walls = self.walls_want;
         self.breadth.reset();
         self.early.reset();
@@ -2787,23 +2860,32 @@ impl Reverb {
         }
         let size = room.size.clamp(SIZE.0, SIZE.1);
         let rate = self.rate;
-        let few = SCATTER_FEW * size;
-        let scattered = match self.make.full {
-            true => few.max(SCATTER_SECS * size.min(1.0).powf(SCATTER_GOES)),
-            false => few,
-        };
-        let spreads =
-            std::iter::repeat_n(self.make.spread, STEPS).chain([scattered / (SCATTER_SECS * size)]);
-        let steps = self.steps.iter_mut().chain([&mut self.scatter]);
-        for (step, spread) in steps.zip(spreads) {
+        for step in &mut self.steps {
+            let spread = self.make.spread;
             step.lines.ask(
                 step.secs
                     .map(|secs| (secs * size * spread * rate).round().max(1.0)),
             );
         }
+        let (secs, longer) = self.scatters(size, room);
+        let want =
+            (self.scatter.secs).map(|own| (own * secs / SCATTER_SECS * rate).round().max(1.0));
+        match longer == self.longer {
+            true => self.scatter.lines.ask(want),
+            false => self.scatter.lines.fade_to(want),
+        }
+        self.longer = longer;
         (self.wander, self.frozen) = (room.wander.clamp(0.0, 1.0), room.frozen);
         self.lines
             .ask(self.secs.map(|secs| (secs * size * rate).round().max(4.0)));
+        self.into_want = match self.make.full {
+            true => {
+                let round = self.rounds().iter().sum::<f32>() / (N as f32 * rate);
+                let lines = (BURST_SECS * size / round).min(1.0);
+                [lines.sqrt(), (1.0 - lines).sqrt()]
+            }
+            false => [1.0, 0.0],
+        };
         // A line loses, each time round, 60 dB times the share the
         // time once round is of the time asked: so every line falls
         // at the one rate.
@@ -2827,6 +2909,33 @@ impl Reverb {
             self.fitted();
         }
         self.dress(room);
+    }
+
+    // The longest delay of the step that scatters, in seconds, and how many
+    // steps that is over what it has for its size alone.
+    // A frozen room is left as many over as it had, since a fade loses a
+    // little of what it holds.
+    fn scatters(&self, size: f32, room: &Room) -> (f32, i32) {
+        let few = SCATTER_FEW * size;
+        if !self.make.full {
+            return (few, 0);
+        }
+        let own = few.max(SCATTER_SECS * size.min(1.0).powf(SCATTER_GOES));
+        let length = |longer: i32| (own * SCATTER_STEP.powi(longer)).min(SCATTER_MOST);
+        if room.frozen {
+            return (length(self.longer), self.longer);
+        }
+        let points = room.decay.points();
+        let secs = points.iter().map(|point| point.secs.max(0.05));
+        let soonest = secs.clone().fold(f32::MAX, f32::min);
+        let middle = secs.map(f32::ln).sum::<f32>() / points.len() as f32;
+        let rings = (SCATTER_RINGS * middle.exp())
+            .min(SCATTER_SOONEST * soonest)
+            .min(BURST_SECS * size * N as f32)
+            .min(SCATTER_MOST);
+        // Down to a step there is, so never over what was asked for.
+        let longer = (rings / own).log(SCATTER_STEP).floor().max(0.0) as i32;
+        (length(longer), longer)
     }
 
     // What is heard before the room itself: its own first echoes, its
@@ -3140,9 +3249,26 @@ impl Reverb {
         // then one step like the diffuser's, so what goes round is
         // spread in time as well as across the lines.
         householder(&mut back);
+        if self.into != self.into_want {
+            for (now, want) in self.into.iter_mut().zip(self.into_want) {
+                *now = nearer_by(*now, want, KEPT_EASE);
+            }
+        }
+        let [into_lines, into_scatter] = self.into;
+        if into_scatter > 0.0 {
+            for (back, x) in back.iter_mut().zip(&x) {
+                *back += into_scatter * x;
+            }
+        }
         self.scatter.lines.write(&back);
         self.scatter.lines.glide();
-        let mut y = self.scatter.lines.read_all(0);
+        let mut y = match self.scatter.lines.left > 0.0 {
+            true => self
+                .scatter
+                .lines
+                .read_faded(1000.0 / (REFIT_MS * self.rate)),
+            false => self.scatter.lines.read_all(0),
+        };
         if self.sharing {
             self.sharing = self.kept != self.kept_want;
             for (now, want) in self.kept.iter_mut().zip(self.kept_want) {
@@ -3156,7 +3282,7 @@ impl Reverb {
         }
         back = std::array::from_fn(|i| y[self.scatter.from[i]] * self.scatter.turned[i]);
         hadamard(&mut back);
-        let fed: [f32; N] = std::array::from_fn(|i| x[i] + back[i]);
+        let fed: [f32; N] = std::array::from_fn(|i| into_lines * x[i] + back[i]);
         self.lines.write(&fed);
         // What comes out is the loop's lines, half to each side. The
         // diffused sound reaches them at once, so the room starts as
@@ -3875,7 +4001,7 @@ mod tests {
     }
 
     #[test]
-    fn a_small_room_is_not_a_few_pitches() {
+    fn a_small_room_or_a_long_tail_is_not_a_few_pitches() {
         // What falls is brought back up, so that all of the tail has its
         // say and not only its start.
         let risen = |sound: &[f32], secs: f32| -> Vec<f32> {
@@ -3893,18 +4019,30 @@ mod tests {
             .collect();
         let noise = unevenness(&noise, RATE);
         assert!((noise - 5.6).abs() < 0.2, "noise: {noise}");
-        for (size, most) in [(0.25, 9.0), (0.35, 8.4), (0.5, 7.8), (1.0, 6.6)] {
+        for (size, secs, most) in [
+            (0.25, 2.0, 7.9),
+            (0.35, 2.0, 7.8),
+            (0.5, 2.0, 7.2),
+            (1.0, 2.0, 6.7),
+            (0.25, 5.0, 7.4),
+            (0.5, 5.0, 6.9),
+            (1.0, 5.0, 6.4),
+            (1.0, 10.0, 6.4),
+        ] {
             let room = Room {
                 size,
-                decay: [2.0; BANDS].into(),
+                decay: [secs; BANDS].into(),
                 ..Room::default()
             };
-            let (left, right) = rung(RATE, &room, 2.2);
-            let got = (unevenness(&risen(&left, 2.0), RATE)
-                + unevenness(&risen(&right, 2.0), RATE))
+            let (left, right) = rung(RATE, &room, 3.0);
+            let got = (unevenness(&risen(&left, secs), RATE)
+                + unevenness(&risen(&right, secs), RATE))
                 / 2.0;
-            println!("size {size}: {got:.2} dB");
-            assert!(got < most, "size {size}: {got} dB, where noise is {noise}");
+            println!("size {size}, {secs} s: {got:.2} dB, most {most}");
+            assert!(
+                got < most,
+                "size {size}, {secs} s: {got} dB, where noise is {noise}"
+            );
         }
     }
 
@@ -6545,6 +6683,122 @@ mod tests {
     }
 
     #[test]
+    fn a_decay_dragged_from_end_to_end_bends_no_pitch_and_swells_nothing() {
+        // A held tone in a room whose decay goes from half a second to ten
+        // and back, a little every block. What is further from its pitch
+        // than 60 Hz is a click, or the tone bent: a step that glided to
+        // its new length would bend it by a fifth of its pitch.
+        // Slowly, and then so fast that it is asked for the next length
+        // before it is at the last, when it is fading all the time.
+        for (size, wander, secs_a_way, most_bent) in [
+            (0.25, 0.0, 2.5, -28.0),
+            (0.5, 0.5, 2.5, -28.0),
+            (1.0, 0.5, 2.5, -28.0),
+            (0.5, 0.5, 0.25, -22.0),
+        ] {
+            let room = |secs: f32| Room {
+                size,
+                wander,
+                decay: [secs; BANDS].into(),
+                ..Room::default()
+            };
+            // Three tones, each by itself, since any one of them may stand
+            // where the room has next to nothing.
+            let heard = |moves: bool| {
+                let (mut held, mut all, mut most, mut lengths) = (0.0f64, 0.0f64, 0.0f32, 0);
+                for hz in [750.0, 1000.0, 1250.0] {
+                    let mut reverb = Reverb::new(RATE);
+                    reverb.set(&room(0.5));
+                    let (mut c, mut s) = (0.0f64, 0.0f64);
+                    let turn = 2.0 * PI * hz / RATE as f64;
+                    for i in 0..5 * 48_000 {
+                        if i % 64 == 0 && moves {
+                            let along = (i as f32 / (secs_a_way * RATE)) % 2.0;
+                            let up = 1.0 - (1.0 - along).abs();
+                            let was = reverb.longer;
+                            reverb.set(&room(0.5 * 20f32.powf(up)));
+                            lengths += (reverb.longer != was) as usize;
+                        }
+                        let along = (i as f64 / 9_600.0).min(1.0);
+                        let (sin, cos) = (turn * i as f64).sin_cos();
+                        let x = (0.1 * along * sin) as f32;
+                        let y = reverb.next(x, x).0;
+                        most = most.max(y.abs());
+                        if i < 24_000 {
+                            continue;
+                        }
+                        let y = y as f64;
+                        (c, s, all) = (c + y * cos, s + y * sin, all + y * y);
+                        if (i + 1) % 384 == 0 {
+                            held += 2.0 * (c * c + s * s) / 384.0;
+                            (c, s) = (0.0, 0.0);
+                        }
+                    }
+                }
+                (
+                    10.0 * ((all - held).max(1e-12) / all).log10(),
+                    most,
+                    lengths,
+                )
+            };
+            let (still, loud, _) = heard(false);
+            let (bent, most, lengths) = heard(true);
+            println!(
+                "size {size}: {bent:.1} dB off its pitch ({still:.1} still), \
+                 {most:.2} at most ({loud:.2}), {lengths} lengths"
+            );
+            assert!(lengths >= 9, "size {size}: {lengths}");
+            assert!(bent < most_bent, "size {size}: {bent} dB, {still} still");
+            assert!(most < 1.0, "size {size}: {most}");
+        }
+    }
+
+    #[test]
+    fn a_frozen_room_holds_while_its_decay_is_dragged() {
+        let room = |frozen: bool, up: f32| Room {
+            size: 0.25 * 8f32.powf(1.0 - up),
+            decay: [0.5 * 20f32.powf(up); BANDS].into(),
+            wander: 0.0,
+            frozen,
+            ..Room::default()
+        };
+        let mut scatter = Scatter(5);
+        let mut reverb = Reverb::new(RATE);
+        reverb.set(&room(false, 1.0));
+        for _ in 0..48_000 {
+            let x = scatter.next() - 0.5;
+            reverb.next(x, x);
+        }
+        let level = |reverb: &mut Reverb, drag: bool| {
+            let mut sum = 0.0f64;
+            for i in 0..4 * 48_000 {
+                if drag && i % 64 == 0 {
+                    let along = (i as f32 / 24_000.0) % 2.0;
+                    let up = (1.0 - along).abs();
+                    let size = room(true, 1.0).size;
+                    reverb.set(&Room {
+                        size,
+                        ..room(true, up)
+                    });
+                }
+                let (l, r) = reverb.next(0.0, 0.0);
+                sum += (l * l + r * r) as f64;
+            }
+            10.0 * sum.log10()
+        };
+        reverb.set(&room(true, 1.0));
+        let held = level(&mut reverb, false);
+        level(&mut reverb, true);
+        let after = level(&mut reverb, false) - held;
+        println!("{after:.2} dB after its decay was dragged");
+        assert!(after.abs() < 0.3, "{after} dB");
+        // From the smallest with its step at its longest, to the largest:
+        // nothing may be asked for that there is no room for.
+        reverb.set(&room(true, 0.0));
+        assert!(level(&mut reverb, false).is_finite());
+    }
+
+    #[test]
     fn every_delay_has_room_for_the_longest_it_is_asked_for() {
         // Read further back than it holds, a bank gives what was written
         // since and not what was asked, and says nothing.
@@ -6564,6 +6818,7 @@ mod tests {
                 reverb.set(&Room {
                     size,
                     style,
+                    decay: [30.0; BANDS].into(),
                     ..Room::default()
                 });
                 reverb.reset();
