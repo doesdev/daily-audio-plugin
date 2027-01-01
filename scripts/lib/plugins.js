@@ -1,6 +1,5 @@
 // The plugins in this repo and what their manifests say of them.
 
-import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -40,11 +39,7 @@ export const displayName = (source) =>
 // The tag a version of a plugin is released under.
 export const tagOf = (plugin, version) => `${plugin}-v${version}`
 
-export const tags = (root = ROOT) => execFileSync(
-  'git', ['tag', '--list'], { cwd: root, encoding: 'utf8' }
-).split('\n').filter(Boolean)
-
-// The plugins that ship and whose current version has no tag yet.
+// The plugins that ship and whose current version is not among these tags.
 export const pending = (names, manifests, tagged) => names
   .map((name) => ({ name, toml: manifests[name] }))
   .filter(({ toml }) => ships(toml))
