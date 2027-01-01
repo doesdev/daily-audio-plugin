@@ -42,7 +42,7 @@ The gains are the ones that come nearest, all at once (least squares), to what i
 
 **Lines that wander.** Two of the eight change length slowly, each at its own pace, by well under a millisecond. Dattorro did this to stop a tail ringing, and the mix carries the wander to every line. A wandering line is read between two samples through an allpass, which delays by a part of a sample and loses nothing at any pitch. Until 3 December it was read along a curve drawn through the samples, which dulls the top a little every time round: a frozen room that wandered lost 3.8 dB in a minute, and a long tail fell faster at the top than was asked. Now it loses under half a dB.
 
-**The lines of a step are kept as one.** A sample of each side by side, so a write is eight neighbours in memory and not eight places, and a line whose length is a whole number of samples and is not moving, which is six of the loop's eight and all of the diffuser's unless the size is gliding, is read without working out where between two samples it is. That, and a wander that swings on two arcs in place of a sine worked out four times a sample, took the room from 4.0% of a core to 1.4% (`docs/performance.md`), with every measure below as it was; the scattering loop then took it to 0.9%.
+**The lines of a step are kept as one.** One place to write for all eight, and each line in a run of its own, since each is read somewhere else: until 1 January 2027 a sample of each lay side by side, and every other read fetched from memory anew. A line whose length is a whole number of samples and is not moving, which is six of the loop's eight and all of the diffuser's unless the size is gliding, is read without working out where between two samples it is. That, and a wander that swings on two arcs in place of a sine worked out four times a sample, took the room from 4.0% of a core to 1.4% (`docs/performance.md`), with every measure below as it was; the scattering loop then took it to 0.9%.
 
 **A predelay before it all.** `set_predelay` holds the sound back before the room, by 0 to 250 ms, none unless it is asked for. It is kept at the host's own rate, so it is a whole number of the host's samples whatever rate the room runs at, and at nought the room is what it was without one, to the last bit. Moved while something sounds, it is read at the old place and at the new and fades from one to the other in 30 ms, by a curve with no corner in it: a read that slid there would bend the pitch of all it held, and one that jumped clicks (51 dB under a low note, over 5 kHz, where the fade adds nothing to what is there with it still). Dragged, it fades from place to place and ends exactly where it was let go. While the room is frozen what is played is not kept in it, or the last of it would come in once the room was let go. It is apart from the room's other settings because moving it costs nothing, where setting a room works out its filters.
 
@@ -87,15 +87,46 @@ How far off it is, moment by moment in every octave over the first 0.4 s, with e
 
 | | By settings alone | With its own echoes | Of it kept |
 |---|---|---|---|
-| Stone, 9 by 6 by 4 m, 1.6 s | 16.8 dB | 2.5 dB | 130 ms |
-| An office, 0.6 s | 9.3 dB | 2.5 dB | 146 ms |
-| A chapel, 19 by 11 by 8 m, 2.5 s | 5.4 dB | 2.1 dB | 200 ms |
-| A made hall, smooth from the start | 2.4 dB | 1.9 dB | 82 ms |
-| A made small room, smooth from the start | 3.4 dB | 3.2 dB | 42 ms |
+| Stone, 9 by 6 by 4 m, 1.6 s | 17.8 dB | 2.3 dB | 126 ms |
+| An office, 0.6 s | 7.2 dB | 3.0 dB | 158 ms |
+| A chapel, 19 by 11 by 8 m, 2.5 s | 26.4 dB | 2.4 dB | 200 ms |
+| A made hall, smooth from the start | 2.4 dB | 2.0 dB | 74 ms |
+| A made small room, smooth from the start | 3.9 dB | 3.7 dB | 34 ms |
 
-The times are as near either way. The last two have no echoes to tell apart, so there is little to gain.
+Read again on 1 January 2027. The chapel by settings alone is far out because its first echoes come one at a time and ours are smooth; it was 26.3 before that day's change too, and the 5.4 that stood here was older. The times are as near either way. The last two have no echoes to tell apart, so there is little to gain.
 
 A sweep that has not been made into an impulse response, music and hiss are told from a room and turned down: in a room every pitch begins together and falls. It allocates and takes two to four seconds, so it is for a thread of a side's own, and `likeness_while` stops it when the plugin is closed.
+
+## Beside real rooms and others
+
+On 1 January 2027 an impulse was put through our rooms, through the three reverbs by others that are on this machine and open outside Cubase (Brainworx bx_rooMS, Unfiltered Audio Tails, and Surge XT Effects, which is free), and the same was read from 40 recordings of halls, churches, catacombs and plates and 12 of an EMT 140, some of them of one place from several seats. What a recording or a reverb falls by is taken back out, and then:
+
+- **How uneven its pitches are**: the spread, in dB, of each fraction of a Hz against those round it, 300 Hz to 3 kHz. Noise is 5.6, and so is a real room once it is dense. More than that is a tail made of a few pitches.
+- **How soon it is smooth**: milliseconds to nine tenths of noise's echo density (Abel and Huang).
+- **How far it strays**: the spread of its level from a straight fall, in dB, 20 ms at a time.
+
+| | Falls in | Uneven | Smooth from | Strays |
+|---|---|---|---|---|
+| Halls, churches, catacombs and one tank, recorded (32) | 1.3 to 10.6 s | 5.4 to 5.9 dB | 10 to 79 ms | |
+| Plates, recorded (8 and 12) | 1.6 to 4.2 s | 7.3 to 9.0 dB | 10 to 22 ms | |
+| Ours, ordinary size | 2 s | 5.8 dB | 10 ms | 0.9 dB |
+| Ours, half size | 2 s | 6.4 dB, was 6.9 | 18 ms | 0.6 dB |
+| Ours, a third | 2 s | 6.8 dB, was 7.7 | 22 ms | 0.6 dB |
+| Ours, a quarter | 2 s | 7.2 dB, was 9.1 | 11 ms | 0.7 dB |
+| bx_rooMS, smaller rooms | 0.3 to 1.4 s | 8.5 to 14.5 dB | 10 to 33 ms | 0.5 to 0.9 dB |
+| bx_rooMS, a large one | 2.6 to 3.4 s | 7.1 to 7.2 dB | 163 ms | 1.2 to 1.3 dB |
+| Tails, Renoun | 1.6 to 3.0 s | 6.7 to 7.2 dB | 420 ms | 1.0 to 1.2 dB |
+| Tails, Spatial | 7 to 9 s | 18.6 dB | 367 ms | 1.4 dB |
+| Surge, Reverb 2, small to large | 2.6 to 3.2 s | 5.8 dB | 69 to 404 ms | 0.6 to 1.8 dB |
+| Surge, Reverb 1, small and middling | 1.9 to 2.4 s | 7.0 to 13.6 dB | 90 to 398 ms | 0.7 to 4.2 dB |
+
+So ours is smooth as soon as any of them, and at an ordinary size as even as a hall. **Small, it was the worst thing found**: a room a quarter the size that rang two seconds was a few pitches, and it was under Surge's second reverb, which still has more of them at that size (5.8).
+
+**What was wrong, and what was done.** The step that scatters inside the loop shrank with the room, and most of a small loop's length is that step. It is now 120 ms at an ordinary size in place of 80, and a quarter-size room has 57% of that in place of a quarter; one half as large again or more has what it had. Made longer alone it had been worse: each of its channels is a different length, the lines lost for the middle one, and a room fell slower than it was asked to. So each channel now loses for its own length, as much as the slowest pitch of the decay does in that time, and the lines are given that much back, never as much as they lose at any pitch. Nothing in the loop gains, looked at over 36,000 rooms drawn by chance. It is eight multiplies a sample, and no dearer that could be measured.
+
+**How long it could be was decided by small dead rooms.** At 160 ms whatever the size, the quarter-size room would be 6.5 dB, but an office that falls in half a second then starts in lumps, and a small recorded room is met less well. Plates and the two old boxes keep the few pitches they had: a real sheet of steel reads 7.3 to 9.0 dB, and the boxes had few lines.
+
+This says nothing of which is liked. It is one impulse, each at a few settings near to what it opens with, Pro-R 2 is not here to be rung, and nobody has listened to the change.
 
 ## What it is measured by
 
@@ -103,6 +134,7 @@ In `kit/dsp/src/reverb.rs`, each a test:
 
 | Measure | What is held |
 |---|---|
+| How uneven the pitches of a two second tail are, at four sizes | Under 9.0 dB at a quarter, 8.4 at a third, 7.8 at half and 6.6 at an ordinary size, by a measure that gives noise 5.7; it was 10.3, 9.3, 8.3 and 6.7 |
 | Each line's loss at the five pitches | The time asked, within a fiftieth, at 44.1 to 192 kHz |
 | The time between two of the five | Between their two times, give or take a tenth: no bump or dip of the filters' own |
 | A hundred rooms drawn by chance, five points two fifths of an octave to nearly three apart | The fall between them within 5% of a straight line in half of them, 8.5% in nine of ten, 12% in all |
@@ -157,7 +189,7 @@ It costs about 0.9% of one core at 48 kHz on the daily run's machine with five p
 - **Two points on the line close together are met less nearly the closer they are.** A quarter tone apart, one twice as long as the other is 18% short, and four times as long 52%: the line would have to be steeper than a second order filter is. With a width or a shape of their own they are met. The worst of each two hundred rooms drawn by chance has one of its points at a quarter to two fifths of the time asked: short, which is the safe way to miss. A shelf close to another point, or both narrow and deep, is rounded.
 - **Rooms with points far and unevenly apart stray further between them** than the 5% an ear can tell: half of the hundred drawn by chance do somewhere, by a tenth at the worst.
 - **A fall much shorter than the room is long cannot be met.** A large room's lines are a third of a second long. Asked to fall in a third of a second at the top beside two seconds lower down, a line would have to lose 60 dB in one pass at one pitch and little at the next, which second order filters cannot do. The nearest try is kept, and it is not near. Until 3 December the nearest try could be not a number at all, or could lose nothing between the five pitches and grow; now a try that is not a number is never kept, and a line whose filters could add up to a gain is turned down until they cannot (a shelf or a bell never gives more than the larger of its own gain and nothing). A plugin should make the room smaller as the times get shorter.
-- **Half the pitches of its own, by the sums.** A loop holds as many pitches of its own a Hz as it is seconds long in all: 1.0 s now, where the sixteen lines came to 1.8. No measure tried shows it. Of a twenty second tail in the smallest room, where pitches stand furthest apart, the strongest pitch between 400 and 440 Hz stood 14 dB over the mean, against 19 dB for the sixteen lines, and in a room of ordinary size 9.5 dB against 14. But the sums say a very long tail in a very small room has fewer pitches to be made of, and that is a thing for an ear.
+- **Fewer pitches of its own than a real room, when it is small and rings long.** A loop holds as many pitches of its own a Hz as it is seconds long in all. The sums said so here for a month with "no measure tried shows it"; set beside real rooms on 1 January 2027 it did show ("Beside real rooms and others" above). Most of it is mended, and a quarter-size room that rings two seconds still stands 7.2 dB uneven where a hall is 5.6. More would take more lines, or a step that grows with the decay and is faded from one length to the next.
 - **The wander evens a long tail, not the fall of narrow bands.** A flat four second room rung and split into sixty narrow bands: the bands' fall over the same stretch is spread no less with the lines wandering than still (see the table). But in the twenty second tail above, the mean stood 14 dB over the median with the lines still and 2 dB with them wandering: wandering fills in between a long tail's standing pitches, which is what it is for. A slowly turning mix beside it was planned, and is not built: neither the measures nor the owner's ear asked for more.
 - **Nothing is tuned by ear or by training.** The lengths are scattered by rule. The research now trains small networks to be colourless; ours is checked for colour, not optimised for it.
 - **A room set from a recording is near it and not it.** By settings alone the times and the tone are met, and the first reflections are those of the nearest of five plans. Begun with its own echoes it is the recording for a tenth of a second or so and a room of ours after that. How wide the tail is is read by pitch, from how much of it is in its two sides unlike, and ours is given one turn: a width for its lows, a width for the rest, and the pitch between them. Whether a recording is narrow in its lows depends on how its microphones stood. In 167 rooms from one library the lows are nearly mono after the first moments (the two sides alike by 0.87 at 63 Hz, 0.71 at 250 and 0.52 at 500 in the middle one, and by next to nothing over 1 kHz); in 58 from elsewhere they are as wide as ours in the middle one (0.07 at 63 Hz) and nearly mono in one of ten. The style is Clean or Plate, and never one of the two old boxes: they are mostly movement, and one recording of a click has none of that to read. A room whose sound starts at once can begin later than it did (`Likeness::late_ms` says by how much). A room with two slopes, a short one and a long one behind it, is given one. A tail of fifteen seconds takes over ten to match, where a room takes under two. The echoes stay as they were whatever the size is moved to, and nothing in them crosses from one side to the other.

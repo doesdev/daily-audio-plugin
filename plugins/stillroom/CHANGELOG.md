@@ -1,5 +1,9 @@
 # Stillroom: what changed
 
+## 0.13.0 (2027-01-01)
+
+- **Small rooms with a long tail are smoother.** With Size down and a long decay the room used to ring at a few notes of its own, like a tiled box, so some notes of a tune stood out. Those are now much closer to the evenness of a real hall. Larger rooms change only a little, and it costs no more to run.
+
 ## 0.12.0 (2026-12-31)
 
 - The equalisers before and after the room each have an **Auto gain**, beside their names while one is open. It takes back what the bands add, so cutting the lows from what goes in no longer makes the room quieter, and you hear the change as tone. It says how many dB that is, starts off, and never touches the dry sound.

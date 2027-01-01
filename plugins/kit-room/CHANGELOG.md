@@ -1,5 +1,10 @@
 # Kit Room: what changed
 
+## 0.22.0 (2027-01-01)
+
+- **Small rooms with a long tail are smoother.** Turn Size down and the decay up and the room used to ring at a few notes of its own, like a tiled box, so some notes of a tune stood out. Those are now much closer to the evenness of a real hall. Larger rooms change only a little, and it costs no more to run.
+- Plate and the two old boxes keep the character they had.
+
 ## 0.21.0 (2026-12-31)
 
 - **Thickness**, under Room, makes the room fuller. The quiet ends of what you play feed it nearly as much as the starts, and the sound is bent a little on its way in, as much for a quiet take as for a loud one. Something at mix level keeps its loudness, and the dry sound is never touched. It starts at 0, where the room is the one you had.
