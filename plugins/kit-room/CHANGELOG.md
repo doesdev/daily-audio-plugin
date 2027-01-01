@@ -1,5 +1,11 @@
 # Kit Room: what changed
 
+## 0.26.0 (2027-01-01)
+
+- **Dots set close together do what they say.** With many dots crowded on the decay line, one that stood out of its neighbours could ring for up to twice as long as you set it, or a **Shelf** among them could pull the others off. Each now gets its own time in nearly all such rooms. Where a shelf has no room for its steps it is rounded.
+- **The deep bass no longer rings on past the decay you drew.** When the line sloped steeply toward its lowest dot, the pitches under that dot could go on ringing for two or three times your longest time. They now die away with the rest.
+- A room with its dots well apart sounds as it did.
+
 ## 0.25.0 (2027-01-01)
 
 - **One short pitch no longer shortens the whole room.** With one dot of the decay pulled far under the others, every other pitch used to ring shorter than its own dot said: a six second room with its middle at a quarter of a second rang for about four. The rest of the room now keeps its length, and the low dot's pitch fades as quickly as it can beside it, which may be a little slower than asked.
