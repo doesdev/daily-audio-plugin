@@ -355,6 +355,15 @@ What it costs is that a moved time is there a little later: 2 to 10 ms with five
 
 On CI's machine that was still over the budget's mean: 11.0% of a core with one of ten points moved in every block of 16 at 96 kHz, three times over. Two things brought it down, neither changing a bit of the sound (3,000 rooms compared, and each has its own test). A try works out what does not go by the pitch once and not at every pitch, and takes its filters side by side. And **a setting is worked out in its own terms only when it has moved** (`Runner`), where every one a plugin asks for took a power in every block: that is every plugin's gain, most at the smallest blocks and with the most settings. On the owner's machine, before and after within a minute of each other, 96 kHz in blocks of 16: ten points at rest 4.9% to 3.9%, one of them moving 7.0% to 5.6%.
 
+And over again on 1 January 2027, by a hair: 10.07% and 10.33% in blocks of 16 at 96 kHz, on a machine where the same code had passed four hours before. Parts were left out one at a time, each way taken in turn block by block within one run, since two runs a minute apart differed by up to twice. The diffuser was the most of it, then the equalisers with no band on, the setting of them every block, and the lines' losses. Four things were done, none changing a bit of the sound (28 renders compared with the code before, most with settings moved by chance):
+
+- The lines of a bank lie each in one run of memory. Side by side, each of over fifty reads a sample fetched anew every other sample.
+- The eight lines' losses are taken side by side, two at once.
+- An equaliser with no band on passes its eight by in one step.
+- Kit Room makes its bands again only when a setting of theirs has moved.
+
+On the owner's machine with another check running, the fastest of nine passes of each block, 96 kHz: one of ten points moving in blocks of 16, 7.0 to 7.4% before and 6.3 to 6.6% after; at rest in blocks of 64, 4.6 to 4.8% and 4.0%. Tried and not kept: the mix that spreads eight channels written four at once, which was no quicker.
+
 ## The ceiling and the ridden bands
 
 Brimful (9 December 2026) is the kit's ceiling (`kit_dsp::Ceiling`) after its three ridden bands (`kit_dsp::BandRide`). Its first check failed the budget at 96 kHz, 10% to 11% of a core in the check's own build. What took it to 4% to 8% there, each kept to the same sound by the kit's tests:
