@@ -1,5 +1,9 @@
 # Kit Room: what changed
 
+## 0.25.0 (2027-01-01)
+
+- **One short pitch no longer shortens the whole room.** With one dot of the decay pulled far under the others, every other pitch used to ring shorter than its own dot said: a six second room with its middle at a quarter of a second rang for about four. The rest of the room now keeps its length, and the low dot's pitch fades as quickly as it can beside it, which may be a little slower than asked.
+
 ## 0.24.0 (2027-01-01)
 
 - **Thickness goes both ways.** Turned down from 0, the room gets airier: it has fewer echoes, and for the first tenth or two of a second you can hear them apart before they run together. It stays as loud, rings as long and is no less even. 0 is the room you had, in the middle of the knob now, and a saved song keeps the thickness it was saved with.
