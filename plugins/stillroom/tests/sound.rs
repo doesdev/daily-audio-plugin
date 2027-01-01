@@ -277,15 +277,21 @@ fn with_held_and_moving_alike_a_run_and_a_held_note_ring_alike() {
 #[test]
 fn the_room_after_a_held_note_dies_away_at_the_held_decay() {
     let settings = [WET, (MOVING, 0.4), (HELD, 6.0), (PREDELAY, 0.0)];
-    let out = through(&mut with(&settings), &held_note());
     // From one to two seconds after it stopped: a sixth of the way
-    // to 60 dB down is 10 dB.
-    let (a, b) = (
-        rms(&out[3 * SECOND + SECOND / 2..4 * SECOND]),
-        rms(&out[4 * SECOND + SECOND / 2..5 * SECOND]),
-    );
-    let fell = db(a / b);
-    assert!((6.0..14.0).contains(&fell), "fell {fell} dB in a second");
+    // to 60 dB down is 10 dB. One note is a few of the room's pitches,
+    // which beat as they go, so it is a few notes in the middle.
+    let notes = [174.6, 196.0, 220.0, 247.0, 277.2, 311.1, 349.2];
+    let falls = notes.map(|hz| {
+        let note = [tone(hz, 0.0, 3 * SECOND), vec![0.0; 3 * SECOND]].concat();
+        let out = through(&mut with(&settings), &note);
+        let (a, b) = (
+            rms(&out[3 * SECOND + SECOND / 2..4 * SECOND]),
+            rms(&out[4 * SECOND + SECOND / 2..5 * SECOND]),
+        );
+        db(a / b)
+    });
+    let fell = falls.iter().sum::<f32>() / falls.len() as f32;
+    assert!((8.0..12.0).contains(&fell), "fell {falls:?} dB in a second");
 }
 
 #[test]
