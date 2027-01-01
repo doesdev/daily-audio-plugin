@@ -107,11 +107,14 @@ static ALONE: RwLock<()> = RwLock::new(());
 
 struct Turns {
     beside: usize,
+    // Timings that wait for their turn.
+    waiting: usize,
     alone: bool,
 }
 
 static TURNS: Mutex<Turns> = Mutex::new(Turns {
     beside: 0,
+    waiting: 0,
     alone: false,
 });
 static CHANGED: Condvar = Condvar::new();
@@ -130,13 +133,16 @@ fn turns_when(ready: impl Fn(&Turns) -> bool) -> MutexGuard<'static, Turns> {
 }
 
 /// Says a test is at work for as long as this is held. It waits for a
-/// timing that is running, and never for one that only waits its turn,
-/// so a test may say so twice.
+/// timing that is running, and lets one that waits for its turn go
+/// first, or tests that keep starting would keep it waiting for good.
+/// One already at work does not wait for that, so it may say so twice; a
+/// thread it starts and waits for must not say so for itself.
 #[must_use]
 pub struct Beside(());
 
 pub fn beside() -> Beside {
-    turns_when(|t| !t.alone).beside += 1;
+    let begun = MINE.get() > 0;
+    turns_when(|t| !t.alone && (begun || t.waiting == 0)).beside += 1;
     MINE.set(MINE.get() + 1);
     Beside(())
 }
@@ -165,9 +171,15 @@ pub fn alone<T>(f: impl FnOnce() -> T) -> T {
         }
     }
     let mine = MINE.get();
-    turns_when(|_| true).beside -= mine;
+    let mut turns = turns_when(|_| true);
+    turns.beside -= mine;
+    turns.waiting += 1;
+    drop(turns);
     CHANGED.notify_all();
-    turns_when(|t| !t.alone && t.beside == 0).alone = true;
+    let mut turns = turns_when(|t| !t.alone && t.beside == 0);
+    turns.waiting -= 1;
+    turns.alone = true;
+    drop(turns);
     let _done = Done(mine);
     f()
 }
@@ -308,6 +320,32 @@ mod tests {
             let said = both.recv_timeout(Duration::from_secs(60));
             assert_eq!(said, Ok((0, 1)));
         }
+    }
+
+    #[test]
+    fn a_timing_gets_its_turn_however_many_tests_keep_starting() {
+        // Three that overlap all the time, so that there is never a moment
+        // with none at work unless the next one waits.
+        let (timed, late) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        thread::scope(|s| {
+            for n in 0..3 {
+                let (timed, late) = (&timed, &late);
+                s.spawn(move || {
+                    thread::sleep(Duration::from_millis(3 * n));
+                    let at = Instant::now();
+                    while timed.load(SeqCst) == 0 && late.load(SeqCst) == 0 {
+                        let _beside = beside();
+                        // It may say so twice, with a timing waiting.
+                        thread::sleep(Duration::from_millis(9));
+                        let _again = beside();
+                        late.fetch_add((at.elapsed() > Duration::from_secs(5)) as usize, SeqCst);
+                    }
+                });
+            }
+            thread::sleep(SOON);
+            alone(|| timed.store(1, SeqCst));
+        });
+        assert_eq!(late.load(SeqCst), 0, "kept waiting for five seconds");
     }
 
     #[test]
