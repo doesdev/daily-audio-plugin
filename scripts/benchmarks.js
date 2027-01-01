@@ -218,6 +218,8 @@ const RUST = [
   'kit/store/tests/store.rs', 'kit/store-client/tests/front.rs',
   'setup/src/install.rs', 'kit/webui/src/choices.rs',
   'kit/webui/src/themes.rs', 'kit/webui/src/pitches.rs',
+  'kit/dsp/src/widen.rs', 'kit/dsp/src/turned.rs',
+  'plugins/stillwide/tests/sound.rs',
   'kit/clap/src/transport.rs', 'kit/vst3/src/transport.rs',
   'kit/test/tests/keeps.rs', 'kit/core/src/keep.rs', 'kit/core/src/side.rs',
   'kit/test/tests/several.rs',

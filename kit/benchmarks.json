@@ -4318,7 +4318,12 @@
     {
       "id": "smear",
       "what": "Making sides out of a sound that has none, so it is heard wide and is still itself in mono",
-      "covers": [],
+      "covers": [
+        "sidesChosen",
+        "sidesMoves",
+        "sidesBy",
+        "sidesSpread"
+      ],
       "leaders": [
         {
           "who": "Softube Widener",
