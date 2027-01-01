@@ -418,6 +418,13 @@ const EQ_PARAMS = [
     short: 'Unit'
   })),
   ...Array.from({ length: 8 }, (_, n) => ({
+    ...list(1430 + n, `eq${n + 1}_further`, `Band ${n + 1} further unit`,
+      ['As its unit', 'Lifting', 'Opened',
+        ...[1, 2, 3, 4, 5].map((k) => `Kept for later ${k}`)],
+      'A further old unit\'s curve, in place of those Curve and Unit say'),
+    short: 'Further unit'
+  })),
+  ...Array.from({ length: 8 }, (_, n) => ({
     ...list(1420 + n, `eq${n + 1}_gentle`, `Band ${n + 1} gentler slope`,
       ['As its slope', '5 dB/oct', '4 dB/oct', '3 dB/oct', '2 dB/oct',
         '1 dB/oct'],

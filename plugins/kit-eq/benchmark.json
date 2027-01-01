@@ -30,7 +30,7 @@
     },
     "precision": {
       "verdict": "under",
-      "note": "Every number is a kit value: typed, stepped, fine with Shift, and the dot and the number are the same setting. The curve drawn is the curve heard, which tests hold on both sides. A cut can be a wall, which says how long it rings, a tilt a straight line, which says how many dB an octave it is, a bell can narrow with its gain, which says how narrow it is, or be flat on top with sides of 12 to 48 dB an octave, and a shelf has a width of its own at 12 dB an octave, goes to 96, or is one of an old passive equaliser's, two tone controls' or two consoles'; the passive one and the consoles have bells as well and one of them a low cut. A slope is any whole number of dB, from 1 to 96, by sixes as it is dragged and by ones with Shift or under 6. A band that follows the level can turn only what stands out in it, 50, 96 or 186 ms late by how finely it is asked to find it, with a Spread for how much of what is round it goes down with it. Under the leaders in that a pitch moves in whole Hz and a band is numbered by pitch on the page and by its slot in a host."
+      "note": "Every number is a kit value: typed, stepped, fine with Shift, and the dot and the number are the same setting. The curve drawn is the curve heard, which tests hold on both sides. A cut can be a wall, which says how long it rings, a tilt a straight line, which says how many dB an octave it is, a bell can narrow with its gain, which says how narrow it is, or be flat on top with sides of 12 to 48 dB an octave, and a shelf has a width of its own at 12 dB an octave, goes to 96, or is one of an old passive equaliser's, two tone controls', two consoles', one's that only lifts or the first parametric's; all but the tone controls have bells as well and one of them a low cut. A slope is any whole number of dB, from 1 to 96, by sixes as it is dragged and by ones with Shift or under 6. A band that follows the level can turn only what stands out in it, 50, 96 or 186 ms late by how finely it is asked to find it, with a Spread for how much of what is round it goes down with it. Under the leaders in that a pitch moves in whole Hz and a band is numbered by pitch on the page and by its slot in a host."
     },
     "compare": {
       "verdict": "under",
@@ -46,7 +46,7 @@
     },
     "character": {
       "verdict": "under",
-      "note": "The house look and one equaliser, the kit's, with curves of six old units, for its shelves, four of them for a bell and one for a low cut, all but one held to a unit as measured, where Kirchhoff-EQ has 32: `kit/benchmarks.json` and `docs/eq.md` say exactly where its curves, its linear phase and its dynamic bands stand against Pro-Q 4, Kirchhoff-EQ and ZL Equalizer 2, and where they are under. Against the free ones it has more than TDR Nova's four bands and is near ZL Equalizer 2 in kind. Nobody has set it beside any of them by ear."
+      "note": "The house look and one equaliser, the kit's, with curves of eight old units, 22 kinds of band between them, all but one unit's held to one as measured or its maker's chart, where Kirchhoff-EQ has 32: `kit/benchmarks.json` and `docs/eq.md` say exactly where its curves, its linear phase and its dynamic bands stand against Pro-Q 4, Kirchhoff-EQ and ZL Equalizer 2, and where they are under. Against the free ones it has more than TDR Nova's four bands and is near ZL Equalizer 2 in kind. Nobody has set it beside any of them by ear."
     },
     "presets": {
       "verdict": "under",

@@ -1,7 +1,8 @@
 //! Shelves, and a bell, as three old circuits have them, worked out from
 //! their parts (`docs/eq.md`, "Old units' curves"). Nothing in here bends:
 //! it is the linear half of each and no more. A later console's are in
-//! `desk`, and the first tone control's in `tone`.
+//! `desk`, the first tone control's in `tone`, one that only lifts in
+//! `lifting` and the first parametric's in `opened`.
 //!
 //! What sets one apart is what moves when its gain does. A clean shelf is
 //! half its gain at its pitch whatever that is. A knob in a circuit is a
@@ -10,14 +11,13 @@
 
 use super::{
     Analog, Coefs, EQ_GAIN, EQ_SHELF_Q, EqBand, EqBeside, Fitted, LOW, Shape, TOP_HZ, desk, dot,
-    first, numerator, phi, poles, powers, second, tone,
+    first, lifting, numerator, opened, phi, poles, powers, second, tone,
 };
 use std::f64::consts::PI;
 
 /// Which circuit a shelf is one of, in the order `kit::EQ_CURVES` has
-/// them, and then `kit::EQ_UNITS`. Nothing to a band that is no shelf, but
-/// for the passive one's and the consoles', which have a bell, and the first
-/// console's, which has a low cut.
+/// them, and then `kit::EQ_UNITS` and `kit::EQ_FURTHER`. Each has the shapes
+/// `has` says and is nothing to a band of another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EqCurve {
     /// No circuit: half its gain at its pitch, always.
@@ -48,16 +48,48 @@ pub enum EqCurve {
     /// that crosses over the middle at a part turn, and a treble that slides
     /// up as it is turned down. See `tone`.
     Sliding,
+    /// One whose high shelf only lifts, and its broad bells: the turn stays
+    /// where it is and more gain reaches further down. See `lifting`.
+    Lifting,
+    /// The first with a pitch, a width and a gain for every band: a bell of
+    /// one width at any gain, and shelves that are bells opened out on one
+    /// side: never steep, and their turn stays where it is. See `opened`.
+    Opened,
 }
 
 impl EqCurve {
-    /// From two settings' places: in `kit::EQ_CURVES`, and in
-    /// `kit::EQ_UNITS`, which goes before it where it says one.
-    pub fn chosen(curve: f32, unit: f32) -> Self {
+    /// From three settings' places: in `kit::EQ_CURVES`, in
+    /// `kit::EQ_UNITS`, which goes before it where it says one, and in
+    /// `kit::EQ_FURTHER`, which goes before both. A place kept there for a
+    /// later one is none.
+    pub fn chosen(curve: f32, unit: f32, further: f32) -> Self {
+        let further = further.round();
+        if (1.0..=2.0).contains(&further) {
+            return Self::of(6.0 + further);
+        }
         match unit.round() > 0.0 {
-            true => Self::of(3.0 + unit),
+            true => Self::of(3.0 + unit.min(3.0)),
             false => Self::of(curve.min(3.0)),
         }
+    }
+
+    /// Whether it has a band of that shape.
+    pub fn has(self, shape: Shape) -> bool {
+        match shape {
+            Shape::HighShelf => self != Self::Clean,
+            Shape::LowShelf => !matches!(self, Self::Clean | Self::Lifting),
+            Shape::Bell => !matches!(self, Self::Clean | Self::Feedback | Self::Sliding),
+            Shape::LowCut => self == Self::Console,
+            _ => false,
+        }
+    }
+
+    /// Whether its bell has a width to set.
+    pub(super) fn sets_its_width(self) -> bool {
+        matches!(
+            self,
+            Self::Passive | Self::Steady | Self::Broad | Self::Opened
+        )
     }
 
     /// From a place in the order they are in here.
@@ -69,6 +101,8 @@ impl EqCurve {
             4 => Self::Steady,
             5 => Self::Broad,
             6 => Self::Sliding,
+            7 => Self::Lifting,
+            8 => Self::Opened,
             _ => Self::Clean,
         }
     }
@@ -537,6 +571,8 @@ pub(super) fn ratio(band: &EqBand) -> Option<Ratio> {
         }
         (EqCurve::Steady | EqCurve::Broad, _) => plain(desk::shelf(band, far)),
         (EqCurve::Sliding, _) => plain(tone::shelf(band, far)),
+        (EqCurve::Lifting, _) => plain(lifting::shelf(far, up)),
+        (EqCurve::Opened, _) => plain(opened::shelf(band, far)),
         // Its amplifier is not the same both ways.
         (EqCurve::Console, true) => {
             let gain = if up { far } else { 1.0 / far };
@@ -625,9 +661,9 @@ pub(super) fn sections(band: &EqBand, w: f64, rate: f64) -> ([Coefs; ROW], usize
         Rings::Round(ring, _) => ring,
     };
     let [tops, unders] = [top, under].map(Rings::of);
-    // A later one's is by whichever has its poles the nearer.
+    // Where the two sides differ it is by whichever has its poles the nearer.
     let over = match band.curve() {
-        EqCurve::Broad => furthest(&tops) < furthest(&unders),
+        EqCurve::Broad | EqCurve::Opened => furthest(&tops) < furthest(&unders),
         curve => curve == EqCurve::Console && band.gain_db > 0.0,
     };
     let at = if over { tops } else { unders };

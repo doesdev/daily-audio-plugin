@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-31
 
+- **Two more old units' curves:** one whose top shelf only lifts, with its wide bell, and the first parametric's bell and shelves. `kit::eq_furthers` is a third list a plugin adds for each band, with room in it for later ones, and `EqCurve::chosen` takes it after the other two. `EqCurve::has` says which shapes a unit has. Kit EQ has them.
+- **A band pitched past the picture has its dot at the edge,** where it had none, and a drag goes on from the pitch it is at.
 - **A bell can be one of an old passive equaliser's:** a lift is narrow at a little, broad about half way and narrow again all the way, and a dip is broad until it is deep. `kit::eq_curves` needs nothing new. A bell whose Curve was already Passive, which did nothing until now, takes it.
 - **Each of two equalisers either side of an effect can have an Auto gain:** `kit::auto_gain_of` is the setting and `kit_dsp::EqAutoGain` plays it. The page shows it where that equaliser is open. Kit Room and Stillroom have it.
 - **Auto gain can be right for one sound and not for music on average:** `kit::auto_gain_heard` is twenty settings a plugin adds, `kit_dsp::EqMakeUp::goes_by` takes them, and the page has a button beside Auto gain that sets them from what it has heard. A plugin that says how loud it came in (`Block::matched`) has the sound told to its page in thirds of an octave (`kit_webui::thirds`). No preset moves them. Kit EQ has it.

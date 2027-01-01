@@ -38,7 +38,7 @@ export const OTHERS = [
   'Newfangled', 'Punctuate', 'NoiseWorks', 'TranSplit', 'SPL',
   'Innexus', 'Krate Audio', 'Transient Designer', 'XLN', 'RC-20',
   'Xfer', 'Serum', 'u-he',
-  'Youlean', 'ZL Equalizer', 'Kirchhoff', 'Three-Body', 'Polyverse',
+  'Youlean', 'ZL Equalizer', 'Kirchhoff', 'Three-Body', 'Maag', 'Sontec', 'Massenburg', 'Polyverse',
   'Image-Line', 'Modartt', 'Pianoteq', 'Chromaphone',
   'Applied Acoustics', 'AudioThing', 'Gong Amp', 'Blue Cat',
   'Dragonfly', 'TAL-', 'HoRNet', 'Kuassa', 'LSP', 'APU', 'Kiive',

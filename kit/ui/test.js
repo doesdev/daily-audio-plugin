@@ -21,7 +21,8 @@ import {
   followNarrowed, followSays, followSnap, stillness,
   followedDb,
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest, eqPaired,
-  EQ_BROAD, EQ_CONSOLE, EQ_FEEDBACK, EQ_PASSIVE, EQ_SLIDING, EQ_STEADY, EQ_STRAIGHT, EQ_WALL, bandsIn, eqCanFollow, eqHeardOf, eqLean, eqMakeUp, eqWallSays, eqNew, eqOrder,
+  eqPulled,
+  EQ_BROAD, EQ_CONSOLE, EQ_FEEDBACK, EQ_LIFTING, EQ_PASSIVE, EQ_OPENED, EQ_SLIDING, EQ_STEADY, EQ_STRAIGHT, EQ_WALL, bandsIn, eqCanFollow, eqHeardOf, eqLean, eqMakeUp, eqWallSays, eqNew, eqOrder,
   besideAsked, eqBandsIn, eqWords, eqLateMs, eqLengthMs, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqLineDb, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqEar, eqClear,
   eqLinearSays, eqNarrowed, eqDot, eqClash, eqColumns, eqLines, eqNamesAt,
@@ -1949,7 +1950,35 @@ test('the curve drawn is the analog one the engine is fitted to', (assert) => {
     [2, 5000, 28, 0.71, 24, 1500, 17.6471, 0.71, false,
       true, EQ_SLIDING],
     [2, 1200, -12, 0.71, 24, 300, -3.6405, 0.71, false,
-      true, EQ_SLIDING]
+      true, EQ_SLIDING],
+    [2, 20000, 9, 0.71, 24, 5000, 2.2271, 0.71, false,
+      true, EQ_LIFTING],
+    [2, 2500, 17, 0.71, 24, 900, 9.9587, 0.71, false,
+      true, EQ_LIFTING],
+    [2, 10000, -8, 0.71, 24, 6000, -3.7675, 0.71, false,
+      true, EQ_LIFTING],
+    [2, 40, 28, 0.71, 24, 30, 24.91, 0.71, false,
+      true, EQ_LIFTING],
+    [0, 160, 9, 1, 24, 500, 5.3189, 0.71, false,
+      true, EQ_LIFTING],
+    [0, 1000, -14, 1, 24, 700, -8.2871, 0.71, false,
+      true, EQ_LIFTING],
+    [1, 40, 12, 0.71, 24, 15, 11.9999, 0.71, false,
+      true, EQ_OPENED],
+    [1, 300, 6, 0.71, 24, 900, 1.3689, 0.71, false,
+      true, EQ_OPENED],
+    [1, 2000, -20, 0.71, 24, 6000, -11.2223, 0.71, false,
+      true, EQ_OPENED],
+    [2, 8000, 12, 0.71, 24, 20000, 11.7387, 0.71, false,
+      true, EQ_OPENED],
+    [2, 900, -5, 0.71, 24, 500, -2.5339, 0.71, false,
+      true, EQ_OPENED],
+    [2, 60, 26, 0.71, 24, 40, 22.5393, 0.71, false,
+      true, EQ_OPENED],
+    [0, 1000, 9, 2.5, 24, 1500, 3.6176, 0.71, false,
+      true, EQ_OPENED],
+    [0, 300, -12, 0.8, 24, 500, -9.8192, 0.71, false,
+      true, EQ_OPENED]
   ]
 
   cases.forEach(([
@@ -2187,6 +2216,12 @@ test('each shape shows the numbers it is set by', (assert) => {
     [0, EQ_BROAD, ['hz', 'gain', 'q']],
     [2, EQ_BROAD, ['hz', 'gain']],
     [2, EQ_SLIDING, ['hz', 'gain']],
+    [2, EQ_LIFTING, ['hz', 'gain']],
+    [0, EQ_LIFTING, ['hz', 'gain']],
+    // It has no low shelf, so that is a clean one.
+    [1, EQ_LIFTING, ['hz', 'gain', 'slope', 'bend']],
+    [1, EQ_OPENED, ['hz', 'gain']],
+    [0, EQ_OPENED, ['hz', 'gain', 'q']],
     [3, EQ_CONSOLE, ['hz']],
     [3, EQ_PASSIVE, ['hz', 'slope', 'ring', 'wall']],
     [4, EQ_CONSOLE, ['hz', 'slope', 'ring', 'wall']],
@@ -2200,6 +2235,8 @@ test('each shape shows the numbers it is set by', (assert) => {
     '+3.0 dB, passive')
   assert.is(eqSays(eqBand({ shape: 0, gain: 3, curve: EQ_STEADY })),
     '+3.0 dB, steady')
+  assert.is(eqSays(eqBand({ shape: 2, gain: 3, curve: EQ_LIFTING })),
+    '+3.0 dB, lifting')
   assert.is(eqSays(eqBand({ shape: 3, slope: 48, curve: EQ_STEADY })),
     '48 dB/oct')
   // A low cut can be the console's, and has nothing but a pitch to set then.
@@ -2236,6 +2273,28 @@ test('a pitch and a gain have a place on the picture, and back', (assert) => {
   // A cut's dot is at its corner, 3 dB down; a bell's at its gain.
   assert.deepEqual(eqSpot(eqBand({ shape: 3, hz: 20 }), 21), [0, eqUp(-3, 21)])
   assert.is(eqSpot(eqBand({ gain: 6 }), 21)[1], eqUp(6, 21))
+  // One past either end of the picture is at its edge, and not out of it.
+  assert.is(eqSpot(eqBand({ hz: 28000 }), 21)[0], 1)
+  assert.is(eqSpot(eqBand({ hz: 12 }), 21)[0], 0)
+})
+
+test('a dragged pitch goes on from where it is, past the picture or in it', (assert) => {
+  const cases = [
+    // from, how far across, and where to
+    [2000, 0, 2000],
+    [2000, 1 / 3, 20000],
+    [2000, 1, 20000],
+    [2000, -1, 20],
+    [28000, 0, 28000],
+    [28000, 0.1, 28000],
+    [28000, -1 / 3, 2800],
+    [12, 0, 12],
+    [12, 1 / 3, 120]
+  ]
+  cases.forEach(([hz, by, want]) => {
+    const got = eqPulled(hz, by)
+    assert.true(Math.abs(got / want - 1) < 1e-9, `${hz} by ${by}: ${got}`)
+  })
 })
 
 test('the picture shows more once a band is set or can move far', (assert) => {

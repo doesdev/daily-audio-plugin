@@ -1,5 +1,12 @@
 # Kit EQ: what changed
 
+## 0.29.0 (2026-12-31)
+
+- **Two more old units under Curve.** **Lifting**, for a high shelf or a bell, is a mastering equaliser's known for its air: never steep, and more of it reaches further down. Try it at 20 kHz. **Opened**, for a shelf or a bell, is the first equaliser that gave every band a pitch, a width and a gain: its bell is as wide at any gain, and its shelves are gentle.
+- Two presets with them: "Air that only lifts" and "A little at both ends, never steep".
+- A bell set to narrow with its gain now does so where its Curve is one that has no bell, as the picture already showed.
+- A band set above 20 kHz has a dot again, at the right edge of the picture, and can be dragged from there. It had none, so it could only be reached by its number.
+
 ## 0.28.0 (2026-12-31)
 
 - **A bell can be an old passive equaliser's:** choose **Passive** under **Curve** while a bell is chosen. A little lift is narrow, 5 to 10 dB is broad, and all the way up it is narrow again. A dip is broad until it is deep. **Width** is how narrow it is turned all the way.
