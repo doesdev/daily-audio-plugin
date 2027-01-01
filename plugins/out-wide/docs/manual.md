@@ -46,7 +46,7 @@ Hold Shift for fine moves, use the mouse wheel or the arrow keys for single step
 
 Right-click a number for its menu: type a value, return to the default, copy, paste, lock it so a preset leaves it alone, or learn a controller for it.
 
-At the far right of the top row is **On**, the plugin's bypass. Beside the name is the preset that is loaded. Press it to open the presets: point at one to hear it, press it to keep it, and **Save as new** keeps your own, as a file under `%APPDATA%\doesdev\Out Wide\Presets`. Out Wide comes with seven: Fills out wide; Fills wide, hits tight; Accents only; Wide groove, wider fills; Bloom and hang; Bass push; and Two-bar phrase.
+At the far right of the top row is **On**, the plugin's bypass. Beside the name is the preset that is loaded. Press it to open the presets: point at one to hear it, press it to keep it, and **Save as new** keeps your own, as a file under `%APPDATA%\doesdev\Out Wide\Presets`. Out Wide comes with eight: Fills out wide; Fills wide, hits tight; Accents only; Wide groove, wider fills; Bloom and hang; Bass push; Two-bar phrase; and Fills in a small room.
 
 At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z), and **A B** flips between two sets of settings. The stacked bars step through three densities, the split disc switches theme, the two sliders open the settings, and the question mark turns help on.
 
@@ -70,11 +70,15 @@ Drag the window's corner to make the whole editor bigger or smaller. Every setti
 
 **Spread** is how far apart in time the sides are made, from 2 to 40 ms: what it does to the sound goes by **Sides by**, beside it. Whichever that is, the sides come out opposite on the two speakers and cancel in mono.
 
-**Sides by** is how the sides are made out of the middle. Each way leaves every pitch as loud as it was.
+**Sides by** is how the sides are made out of the middle. Each way but **Room** leaves every pitch as loud as it was.
 
 - **Smear**, which it opens with, sends the middle through four stages one after another, the first Spread long and the others shorter, so that every pitch comes out in a different order in time. A short Spread is a close shimmer, a long one a wide smear with a sense of space. A hit is smeared with the rest.
 - **Pitch** parts the middle by pitch: going up the scale, the sound leans to the left, then to the right, and back. Each part is late by a wave or two of its own pitch and no more, so a hit keeps its edge: use it for drums, picked strings and anything you want wide and tight. Spread is how finely it is parted, from about once an octave at 2 ms to three times at 40.
 - **Echo** is the middle once more, Spread later: the oldest way there is. Short, it is a hollow width; from about 20 ms, a hit is heard to answer itself.
+- **Turn** puts the sides a quarter of a turn behind the middle at every pitch. Each speaker then has every pitch as loud as the other has it, so neither is coloured and neither is louder, and nothing is strewn in time: it is the one to try on a bass or a single drum. There is no time in it, so **Spread** is dimmed. What it is added to is turned with it, which cannot be heard by itself: in mono every pitch is as loud as it came, though not the same wave.
+- **Room** is the first echoes off the walls of a small room, each on the side it would reach first. Spread is how large the room is. Low notes stay in the middle, and in mono the room is gone and the sound is as it came.
+
+To your host these are two settings: Turn and Room are in **Sides by, further**, which goes before **Sides by** whenever it is on one of them. Automate that one to come and go between them and the rest.
 
 ![A bass line at a Margin of 2 dB: a note played a little harder on the third beat opens only a little, and the rest stays in the middle](images/bass.png)
 
@@ -173,7 +177,7 @@ Out Wide is about 32 ms late, and tells your host so, which keeps the track in t
 
 **The kick goes wide in a fill.** Use the Mix by band to keep the bass dry, or **Sides from** to keep it in the middle.
 
-**The sound changes colour on one speaker while it is open.** On either speaker alone the made sides add to and take from the middle by pitch, which is how this kind of width is made. Summed to mono they cancel exactly. A longer **Spread** spreads that colour finer. With **Sides by** at Pitch it is broadest: whole parts of an octave stand nearer one speaker.
+**The sound changes colour on one speaker while it is open.** On either speaker alone the made sides add to and take from the middle by pitch, which is how this kind of width is made. Summed to mono they cancel exactly. A longer **Spread** spreads that colour finer, and **Sides by** at Turn has none. With **Sides by** at Pitch it is broadest: whole parts of an octave stand nearer one speaker.
 
 ## Sending
 

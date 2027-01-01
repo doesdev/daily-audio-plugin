@@ -460,7 +460,7 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "elbow-room"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1718,7 +1718,7 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "out-wide"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2378,7 +2378,7 @@ dependencies = [
 
 [[package]]
 name = "stillwide"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "kit",
  "kit-clap",

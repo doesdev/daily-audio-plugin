@@ -54,7 +54,7 @@
     "mid_side": true,
     "tube": "There is no valve in it",
     "transformer": "There is no transformer in it",
-    "quality": "It bends nothing: the sides are made by all-passes, which add no harmonics to fold back, so there is nothing to oversample",
+    "quality": "It bends nothing: the sides are made by all-passes or as echoes, which add no harmonics to fold back, so there is nothing to oversample",
     "levels": "The one knob is for a plugin that drives a valve or a core; nothing in a widener is driven harder by a louder input",
     "stereo": true,
     "bands": true,
