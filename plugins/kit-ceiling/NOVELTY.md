@@ -32,5 +32,6 @@ Against LoudMax and Pro-L 2, by `docs/design.md`'s seven:
 - Fitting the screen: scales whole, three densities.
 - Character: the house look. Worse than Pro-L 2 at drawing you in.
 - Presets: five.
+- **Set from the song.** Learn finds the broad settings for a mark a person names, or one taken from a record that plays, by playing the loudest stretch through itself each way and counting the damage that is heard. sonible smart:limit learns in seconds too, towards a genre or a reference loaded as a file, neither of which is here. Under, and nobody has listened to what it finds.
 
 Where it is under: Pro-L 2 has eight styles, a release that follows the sound, and a knob for how far the sides go apart. Its one release is one speed. Past Light it costs far more than any of them.

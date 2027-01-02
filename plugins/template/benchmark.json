@@ -61,6 +61,7 @@
     "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
     "send": true,
     "sent": "It is worked by its settings alone: nothing in it follows a sound",
-    "brought": "It is an effect: what it works on is the track. An instrument made from this may well take one (docs/kit.md, \"A sound brought in\")"
+    "brought": "It is an effect: what it works on is the track. An instrument made from this may well take one (docs/kit.md, \"A sound brought in\")",
+    "learn": "It brings nothing up to a loudness: how far it is turned up is a taste, with no mark to find it by"
   }
 }

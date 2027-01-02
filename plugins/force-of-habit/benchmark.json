@@ -66,6 +66,7 @@
     "played": "It makes nothing cheaper while playing, so there is no fuller path to play",
     "send": true,
     "sent": true,
-    "brought": "It is an effect: what it works on is the track, and there is no voice in it for a sound to be"
+    "brought": "It is an effect: what it works on is the track, and there is no voice in it for a sound to be",
+    "learn": "How hard it works is the effect, and a taste. The marks are how loud a master is, and it is not for the end of a chain"
   }
 }

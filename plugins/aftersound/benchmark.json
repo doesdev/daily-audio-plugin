@@ -61,6 +61,7 @@
     "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
     "send": true,
     "sent": "Its strings are rung by the sound itself, which is the effect: there is no sidechain to choose a part of",
-    "brought": "A note here is two strings at one bridge, and its two decays come from the strings being nearly in tune with each other: a sound in their place would have neither"
+    "brought": "A note here is two strings at one bridge, and its two decays come from the strings being nearly in tune with each other: a sound in their place would have neither",
+    "learn": "It is an instrument: no song comes into it to be set for"
   }
 }

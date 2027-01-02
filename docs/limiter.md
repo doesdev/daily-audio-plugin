@@ -761,6 +761,29 @@ So the slow gain now follows what a slow gain is for. What is under 220 Hz is ta
 
 Nobody has heard it yet.
 
+### The busses sent to it
+
+Asked for by the owner on 2 January 2027: the sidechains Hindsight takes, the bass and the drums sent from their busses and found in the mix, given to this limiter. Measured first, on the same minute of their song with their own raw busses, at 48 kHz. The two were found by `next_fitted`, and what goes over was taken from one part ahead of Kit Limiter by a quick gain that looks 2 ms ahead, down to so many dB over where the ceiling would be, and the whole then brought to one loudness. The figure is damage as heard (`kit_dsp::heard`, in thousandths; less is better).
+
+| What takes it first | -7 LUFS, 3 dB over | -7, level with it | -5.5 LUFS, 3 dB over | -5.5, 1.5 dB over |
+|---|---|---|---|---|
+| Nothing: as it opens | 0.57 | 0.57 | 3.08 | 3.08 |
+| The drums as found | 0.58 | 1.03 | 3.35 | |
+| The bass as found | 0.55 | 0.39 | 2.74 | 2.45 |
+| Both as found | 0.56 | 0.61 | 2.89 | |
+| The mix's own low end, under 250 Hz | 0.55 | 0.36 | 2.67 | 2.27 |
+| Low pushed 2 dB with Hold, nothing sent | | | 2.48 | 2.48 |
+
+So knowing the bass from the kick is worth something against the settings it opens with, and nothing against the low end as a whole, which needs nothing sent: the plain split does better at each depth, and the limiter's own low push does as well. That is what the first look found in December with a clipper, and it holds with this engine. Taking the hits alone is worse: it costs the hits and hardly spares the bass, which goes down by 0.31 dB under a hit where it went down by 0.42. Since the slow gain follows the bass by itself there is little left there to win. No side input was added to Brimful or Kit Limiter. What the busses are good for is what Hindsight does with them after a limiter: giving a bus back what was taken, with a ceiling after it.
+
+One song, two loudnesses, one way of taking it, and no ear. What it did turn up is that a quick gain on the low end alone, ahead of the ceiling, did 26% less damage than the settings it opens with on this song, and it is in no setting yet. It moves the tone by 0.77 dB where the other moves it 0.65. To be tried on the other nine pieces before anything is made of it.
+
+### Learned for a mark
+
+`kit::aim` (`docs/decisions/0031-settings-learned-once.md`). On the ten recordings at the five marks, Brimful came out at the loudness asked for in 48 of 50; the two it stopped short in were a drum kit alone, at Gentle and Even, by 0.8 dB. It took a way other than the settings it opens with in 13, for up to 17% less damage, and never did more damage than those. In 37 it moved Input alone. Between 6 and 25 seconds each, four at once.
+
+The best settings do differ from piece to piece: on a grid of them, 4 dB of low push with Hold beat the settings it opens with on 5 of 8 pieces brought up by 4 dB, and was much worse on one. That is why it is learned for each song and is no default.
+
 ## The proofs
 
 Run at 44.1, 48, 88.2, 96 and 192 kHz and at blocks of 1, 17, 64, 512 and 4096 samples and of changing size. Where a line says "the leaders", that is their own plugins measured here on the same sounds, which was done on 31 December 2026 for those that are installed ("Beside the others", below).

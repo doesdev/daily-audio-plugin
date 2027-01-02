@@ -7,7 +7,8 @@
 
 import {
   ALL_PAST, CLOSER, LENGTHS, TRAIL, WHOLE, choice, clamp, columnsOf, control,
-  h, helped, pastShape, pastTo, picture, toggle, wholeOf
+  h, helped, onSide, normOf, pastShape, pastTo, picture, tellSide, toggle,
+  wholeOf
 } from './kit.js'
 
 // ---- how a ceiling is held
@@ -498,9 +499,9 @@ const mostKept = (ui, taken, changed) => {
     el.setAttribute('aria-label',
       `The most taken: ${most.toFixed(1)} dB. Start again`)
   }
-  ui.store.on(({ levels }, prev) => {
-    if (levels === prev.levels || !prev.ready) return
-    const took = taken((meter) => levels[meter.index] ?? 0)
+  ui.store.on(({ peaks }, prev) => {
+    if (peaks === prev.peaks || !prev.ready) return
+    const took = taken((meter) => peaks[meter.index] ?? 0)
     if (!(took > most)) return
     most = took
     show()
@@ -826,3 +827,166 @@ export const heldWays = (ui, costs) => [
   linkOf(ui),
   wayOf(ui, 'Rendering', fileShown(ui.p), 'file', costs)
 ]
+
+// ---- the broad settings, learned (`kit::aim`)
+
+// The marks by name: how many dB the peaks may stand over the loudest
+// three seconds, as `kit::aim::AIMS` has them.
+export const AIMS = [
+  ['Open', 12, 'As wide as it came in: next to nothing is held'],
+  ['Gentle', 10, 'Only the highest peaks are held'],
+  ['Even', 8, 'Loud enough beside most records, with its hits whole'],
+  ['Loud', 6.5, 'Dense and forward: the hits give a little'],
+  ['Slammed', 5, 'As loud as club and rock masters go: the hits give a lot']
+]
+// It needs this much of a song, in seconds (`kit::aim::LEAST_S`).
+const LEARN_LEAST_S = 4
+
+// Where a record leaves Aim, which goes only so far either way.
+const markSaid = (open, { lo, hi }) => {
+  const db = `${open.toFixed(1)} dB over its loudest three seconds`
+  if (open > hi) return `Its peaks stand ${db}, more open than Aim goes.`
+  if (open < lo) return `Its peaks stand ${db}, denser than Aim goes.`
+  return `Its peaks stand ${db}, and that is the mark now.`
+}
+
+// The name of the mark at `db`, or the two it is between.
+export const aimNamed = (db) => {
+  const at = AIMS.findIndex(([, aim]) => db >= aim)
+  if (at === 0) return 'Open'
+  if (at < 0) return 'past Slammed'
+  return AIMS[at][1] === db
+    ? AIMS[at][0]
+    : `between ${AIMS[at - 1][0]} and ${AIMS[at][0]}`
+}
+
+// What the ways it took are worth, against Input moved alone.
+const worthSaid = (less, fronts) => {
+  const worth = [
+    less > 0 && `${less}% less damage`,
+    fronts >= 0.1 && `${fronts.toFixed(1)} dB more of each hit's front`
+  ].filter(Boolean)
+  return worth.length ? `${worth.join(' and ')} than as it opens.` : ''
+}
+
+// What the side says of itself, in words: what it is at, and then what
+// it did and why.
+export const learnSaid = (state, ceiling, aim, span = { lo: 4, hi: 14 }) => {
+  const lufs = (db) => `${db.toFixed(1)} LUFS`
+  const about = `${aimNamed(aim)}: ${lufs(ceiling - aim)} at its loudest.`
+  const says = {
+    nothing: () => `${about} Press Learn and play the loudest part of ` +
+      'the song.',
+    failed: () => `${state.why}.`,
+    mark: () => `${markSaid(state.open, span)} ${about} Put your own song ` +
+      'back and press Learn.',
+    listening: () => state.secs < LEARN_LEAST_S
+      ? `Listening. Play the loudest part of the ${
+        state.mark ? 'record' : 'song'}.`
+      : state.mark
+        ? `Listening to the record, ${Math.floor(state.secs)} s. Press Use it ` +
+          'when its loudest part has played.'
+        : `Listening, ${Math.floor(state.secs)} s. The loudest yet is ` +
+        `${lufs(state.loud)} as it comes in. Press Set it when the loudest ` +
+        'part has played.',
+    working: () => 'Playing the loudest stretch through it, one way of ' +
+      'setting it after another. Some seconds.',
+    found: () => {
+      const short = state.loud < state.asked - 0.15
+      const less = state.plain > 0.05
+        ? Math.round(100 * (1 - state.harm / state.plain))
+        : 0
+      return [
+        short
+          ? `Stopped at ${lufs(state.loud)}, ${(state.asked - state.loud)
+            .toFixed(1)} short: louder does more damage than this mark allows.`
+          : `Set for ${lufs(state.loud)} at its loudest.`,
+        ...state.says.map((words) => `${words}.`),
+        state.says.length
+          ? worthSaid(less, state.fronts)
+          : 'The settings it opens with did the least damage, so only ' +
+            'Input has moved.'
+      ].filter(Boolean).join(' ')
+    }
+  }
+  return says[state.is]()
+}
+
+// The mark, its names to press, the one button that learns, and what is
+// said of it: three to stand on a sheet of their own. What was found is
+// put as one step to undo, and from then on only a hand moves it.
+export const learner = (ui) => {
+  const { aim, output } = ui.p
+  let state = { is: 'nothing' }
+  // The mark put, as one step to undo.
+  const aims = (db) => {
+    ui.session.rest()
+    const before = aim.value
+    const after = normOf(aim.row, clamp(db, aim.row.lo, aim.row.hi))
+    if (before === after) return
+    ui.session.put(aim.index, after)
+    ui.session.record({ batch: [{ index: aim.index, before, after }] })
+  }
+  const names = AIMS.map(([name, db, about]) => helped(h('button.kit-option', {
+    type: 'button',
+    onclick: () => aims(db)
+  }, name), name, `${about}. The peaks stand ${db} dB over the loudest ` +
+    'three seconds'))
+  const go = h('button.kit-option.kit-learn-go', {
+    type: 'button',
+    onclick: () => tellSide({
+      learn: state.is === 'listening'
+        ? 'enough'
+        : state.is === 'working' ? 'stop' : 'start'
+    })
+  })
+  helped(go, 'Learn', 'Listens while the song plays and sets how hard it is ' +
+    'pushed and how it is held, once, for the mark. It plays what it heard ' +
+    'through itself each way it might be set, all as loud, and takes the one ' +
+    'that did the least damage. Undo puts it all back')
+  const from = helped(h('button.kit-option', {
+    type: 'button', onclick: () => tellSide({ learn: 'mark' })
+  }, 'From a record'), 'From a record', 'Takes the mark from a record you ' +
+    'like: play it through here, and Aim is set to how far its peaks stand ' +
+    'over its loudest three seconds. How loud you play it makes no odds')
+  const quit = helped(h('button.kit-option', {
+    type: 'button', onclick: () => tellSide({ learn: 'stop' })
+  }, 'Stop'), 'Stop', 'Stops listening, and leaves every setting as it is')
+  const said = h('p.kit-learn-said', { 'aria-live': 'polite' })
+  const show = () => {
+    names.forEach((el, i) => el.setAttribute('aria-pressed',
+      String(Math.abs(aim.plain - AIMS[i][1]) < 0.01)))
+    const { is } = state
+    go.textContent = is === 'listening'
+      ? state.mark ? 'Use it' : 'Set it'
+      : is === 'working' ? 'Stop' : is === 'found' ? 'Learn again' : 'Learn'
+    go.disabled = is === 'listening' && state.secs < LEARN_LEAST_S
+    go.setAttribute('aria-pressed', String(is === 'listening'))
+    quit.hidden = is !== 'listening'
+    from.hidden = ['listening', 'working'].includes(is)
+    said.textContent = learnSaid(state, output.plain, aim.plain, aim.row)
+  }
+  onSide((told) => {
+    if (!told?.learn) return
+    state = told.learn
+    if (state.is === 'mark') aims(state.open)
+    if (state.is === 'found') {
+      const values = [...ui.store.get().values]
+      state.sets.forEach(([index, norm]) => { values[index] = norm })
+      ui.session.apply(values)
+    }
+    show()
+  })
+  aim.on(show)
+  output.on(show)
+  show()
+  tellSide({ learn: 'how' })
+  return [
+    control(aim, { ui }),
+    h('div.kit-learn', {},
+      h('div.kit-learn-row', {},
+        h('div.kit-options', { role: 'group', 'aria-label': 'Aim' }, names),
+        go, from, quit),
+      said)
+  ]
+}

@@ -35,7 +35,7 @@ export const OTHERS = [
   'MeldaProduction', 'ValhallaRoom', 'LoudMax', 'ZL Limiter', 'MDA',
   'Sonoris', 'T-RackS',
   'Celemony', 'Melodyne', 'Antares', 'Auto-Tune', 'Zynaptiq', 'UNMIX',
-  'Newfangled', 'Punctuate', 'NoiseWorks', 'TranSplit', 'SPL',
+  'Newfangled', 'sonible', 'smart:limit', 'Punctuate', 'NoiseWorks', 'TranSplit', 'SPL',
   'Innexus', 'Krate Audio', 'Transient Designer', 'XLN', 'RC-20',
   'Xfer', 'Serum', 'u-he',
   'Youlean', 'ZL Equalizer', 'Kirchhoff', 'Three-Body', 'Maag', 'Sontec', 'Massenburg', 'Polyverse',

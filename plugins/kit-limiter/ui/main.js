@@ -12,8 +12,8 @@ import {
   control, menu, foot
 } from './kit/kit.js'
 import {
-  RIDDEN, footWords, laneRead, limitPicture, rideLane, takenHang,
-  takingSaid, tookOf, wordsAt
+  RIDDEN, footWords, laneRead, learner, limitPicture, rideLane,
+  takenHang, takingSaid, tookOf, wordsAt
 } from './kit/limit.js'
 
 // The most over the ceiling that is told, in dB (`OVER_DB`).
@@ -156,7 +156,9 @@ const PRESETS = [
 
 mount((ui) => {
   const p = ui.p
+  const learns = learner(ui)
   const [tabs, body] = groups(ui, [
+    { name: 'Learn', handles: [p.aim] },
     { name: 'Ride', handles: [p.ride, p.round, p.rise, p.fall, p.catch, p.mix] },
     {
       name: 'Bands',
@@ -172,9 +174,12 @@ mount((ui) => {
       handles: [p.gains, p.auto_release, p.link_sides, p.link_strikes]
     }
   ], {
-    render: (handle) => handle === p.catch
-      ? menu(handle, { ui })
-      : control(handle, { ui })
+    render: (handle) => handle === p.aim
+      ? learns
+      : handle === p.catch
+        ? menu(handle, { ui })
+        : control(handle, { ui }),
+    start: 1
   })
   return [
     glass(

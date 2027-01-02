@@ -21,7 +21,8 @@ import {
   control, menu, foot
 } from './kit/kit.js'
 import {
-  DEPTHS, RIDDEN, fontOf, footWords, heldNow, heldWays, laneRead, limitPicture,
+  DEPTHS, RIDDEN, fontOf, footWords, heldNow, heldWays, laneRead, learner,
+  limitPicture,
   rideLane, takenHang, takingSaid, tookOf, waySaidAt, wordsAt
 } from './kit/limit.js'
 import { ceilingSaid, loudSaid, readingOf } from './told.js'
@@ -250,7 +251,9 @@ mount((ui) => {
   const p = ui.p
   const held = [p.playing, p.follow, p.file]
   const ways = heldWays(ui, COSTS)
+  const learns = learner(ui)
   const [tabs, body] = groups(ui, [
+    { name: 'Learn', handles: [p.aim] },
     { name: 'Ride', handles: [p.ride, p.round, p.rise, p.fall, p.mix] },
     {
       name: 'Bands',
@@ -272,9 +275,12 @@ mount((ui) => {
     { name: 'Finish', handles: [p.target, p.dither, p.dither_shape, p.restart] }
   ], {
     // Shape is a menu, as Dither is beside it, though it has only three.
-    render: (handle) => ways[held.indexOf(handle)] ?? (handle === p.dither_shape
-      ? menu(handle, { ui })
-      : control(handle, { ui }))
+    render: (handle) => handle === p.aim
+      ? learns
+      : ways[held.indexOf(handle)] ?? (handle === p.dither_shape
+        ? menu(handle, { ui })
+        : control(handle, { ui })),
+    start: 1
   })
   return [
     glass(

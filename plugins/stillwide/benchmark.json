@@ -66,6 +66,7 @@
     "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
     "send": true,
     "sent": true,
-    "brought": "It is an effect: what it works on is the track, and there is no voice in it for a sound to be"
+    "brought": "It is an effect: what it works on is the track, and there is no voice in it for a sound to be",
+    "learn": "It brings nothing up to a loudness: how far it is turned up is a taste, with no mark to find it by"
   }
 }

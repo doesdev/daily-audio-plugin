@@ -9,12 +9,14 @@
 //! the ceiling took. Under them, how loud what goes out is, against a
 //! target, and last of all, if asked, dither to the file's word length.
 
+use kit::aim::{Ear, LIMITER, Learner};
 use kit::level::{PEAK_SPAN, db_to_gain, lean_told, peak, to_fraction, told};
-use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range, toggle};
+use kit::{Asset, Block, Common, Info, Param, Plugin, Role, Side, list, meter, range, toggle};
 use kit_dsp::{
     BandMix, BandRide, Bands, Depth, Dither, DitherShape, Held, Loudness, Match, RIDE_BANDS,
     Release, RideShape, Smooth, Wait,
 };
+use std::sync::Arc;
 
 // Indexes into PARAMS, for `Block`.
 pub const RIDE: usize = 0;
@@ -68,6 +70,9 @@ pub const GAINS: usize = 43;
 pub const STRIKES: usize = 44;
 pub const SIDES: usize = 45;
 pub const AUTO: usize = 46;
+/// How far the peaks may stand over the loudest three seconds: what
+/// Learn aims for.
+pub const AIM: usize = 47;
 
 /// The four ways the ceiling is held (`kit::HELD_WAYS`).
 pub const DEPTHS: [&str; 4] = kit::HELD_WAYS;
@@ -151,6 +156,8 @@ pub struct Brimful {
     mix: Bands,
     mix_start: BandMix,
     dry: [Wait; 2],
+    // What the side is handed while it learns.
+    ear: Option<Arc<Ear>>,
 }
 
 impl Brimful {
@@ -286,6 +293,7 @@ impl Plugin for Brimful {
         kit::ceiling_strikes(61),
         kit::ceiling_sides(62),
         kit::ceiling_auto(63),
+        kit::learn_aim(64),
     ];
 
     const METERS: &'static [Param] = &[
@@ -340,7 +348,16 @@ impl Plugin for Brimful {
             mix: Bands::new(rate, 0),
             mix_start: BandMix::plain(1.0),
             dry: std::array::from_fn(|_| Wait::new(0)),
+            ear: None,
         }
+    }
+
+    fn side() -> Option<Box<dyn Side>> {
+        Some(Box::new(Learner::<Self>::new(&LIMITER)))
+    }
+
+    fn join(&mut self, common: &Common) {
+        self.ear = common.clone().downcast().ok();
     }
 
     // The latency follows how far the ceiling looks ahead and whether
@@ -369,6 +386,9 @@ impl Plugin for Brimful {
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
+        if let Some(ear) = &self.ear {
+            ear.at_rate(rate);
+        }
         self.ride = BandRide::new(rate, &RideShape::default());
         let way = kit::held_way(self.rendering, self.playing_at, self.follows, self.file_at);
         // A file that follows is made the way it is played, its work
@@ -465,6 +485,9 @@ impl Plugin for Brimful {
         let mut heard = 0.0f32;
         for ch in 0..block.inputs().min(2) {
             heard = heard.max(peak(block.input(ch)));
+        }
+        if let Some(ear) = &self.ear {
+            ear.listen(block);
         }
         let mut least = 1.0f32;
         for i in 0..block.frames() {

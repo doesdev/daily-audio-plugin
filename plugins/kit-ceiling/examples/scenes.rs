@@ -3,7 +3,7 @@
 //! plugin itself read of the made mix (`kit_test::scenes`).
 
 use kit_ceiling::{AUTO, GAIN_IN, KitCeiling, OUTPUT, PLAYING, RELEASE, STRIKES};
-use kit_test::{scenes, signals};
+use kit_test::{learn, scenes, signals};
 
 const RATE: f32 = 48_000.0;
 const LOUD: &str = r#""output":-1,"gain_in":9"#;
@@ -20,8 +20,8 @@ fn main() -> std::io::Result<()> {
         scenes::tells::<KitCeiling>(RATE, &mix, &all)
     };
     let press = |key: &str| format!(r#"["press","[data-key=\"{key}\"] .kit-scrub",0]"#);
-    let tab = r#"["click",".kit-tab:nth-child(2)"]"#;
-    let gains = r#"["click",".kit-tab:nth-child(3)"]"#;
+    let tab = r#"["click",".kit-tab:nth-child(3)"]"#;
+    let gains = r#"["click",".kit-tab:nth-child(4)"]"#;
     let rest = tells(&[]);
     let slow = tells(&[(RELEASE, 150.0)]);
     let auto = tells(&[(AUTO, 1.0)]);
@@ -59,6 +59,8 @@ fn main() -> std::io::Result<()> {
         scene("fine", "", &format!(r#"{LOUD},"playing":2"#), &fine),
         scene("apart", "", &apart, &rest),
         scene("apart-light", light, &apart, &rest),
+        format!("  {}", learn::scene::<KitCeiling>("learned", "")),
+        format!("  {}", learn::scene::<KitCeiling>("learned-light", light)),
         scene("resting", "", "", ""),
         scene("dense", light, LOUD, &format!("{rest},{dense}")),
     ];

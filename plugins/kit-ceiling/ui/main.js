@@ -12,8 +12,8 @@ import {
   control, choice, foot
 } from './kit/kit.js'
 import {
-  dbOf, footWords, heldWays, levelLane, limitPicture, takenHang, waySaidAt,
-  wordsAt
+  dbOf, footWords, heldWays, learner, levelLane, limitPicture, takenHang,
+  waySaidAt, wordsAt
 } from './kit/limit.js'
 
 // What each way past Light costs to play, as so many times Light, at
@@ -58,7 +58,7 @@ const draw = (ui) => (pen) => {
     marking: touched === 'output'
   })
 
-  const now = tookIn(ui)((meter) => meter.value)
+  const now = tookIn(ui)((meter) => meter.peak)
   const line = base + 12
   const after = wordsAt(pen, 'Taken', 0, line + 12,
     { weight: 500, color: pen.ink })
@@ -119,14 +119,19 @@ const PRESETS = [
 
 mount((ui) => {
   const p = ui.p
+  const learns = learner(ui)
   const [tabs, body] = groups(ui, [
+    { name: 'Learn', handles: [p.aim] },
     { name: 'Ceiling', handles: [p.playing, p.output, p.true_peak] },
     { name: 'Release', handles: [p.release, p.auto_release] },
     { name: 'Gains', handles: [p.gains, p.link_sides, p.link_strikes] }
   ], {
-    render: (handle) => handle === p.playing
-      ? heldWays(ui, COSTS)
-      : control(handle, { ui })
+    render: (handle) => handle === p.aim
+      ? learns
+      : handle === p.playing
+        ? heldWays(ui, COSTS)
+        : control(handle, { ui }),
+    start: 1
   })
   return [
     glass(

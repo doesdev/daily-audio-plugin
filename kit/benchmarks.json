@@ -3236,6 +3236,37 @@
       ]
     },
     {
+      "id": "set-from-the-song",
+      "what": "A limiter set from the song it is on, for a mark a person names",
+      "covers": [
+        "AIMS",
+        "aimNamed",
+        "learnSaid",
+        "learner"
+      ],
+      "leaders": [
+        {
+          "who": "sonible smart:limit",
+          "does": "Learns from a few seconds of the track, and sets itself towards the dynamics of a genre chosen from a list or of reference tracks loaded into it. Its page does not say whether it listens for damage, nor why it chose what it did",
+          "source": "https://www.sonible.com/smartlimit/"
+        }
+      ],
+      "ours": "kit::aim: a person names how open the master should be, by one of five names or a number (peaks 4 to 14 dB over the loudest three seconds), or takes it from a record that plays. The plugin hears the song, keeps the eight seconds round its loudest three, and plays them through itself each way it might be set, all brought to the same loudness, counting the damage each does as it is heard (kit_dsp::heard) and how much of each hit's front it keeps. It takes a way only where that is better than as it opens, stops short where the mark would cost more than it allows, and says what it did, what it was worth and why. It is put once, as one step to undo, and the engine goes on riding moment by moment. Brimful, Kit Limiter and Kit Ceiling have it. On ten recordings at five marks it came out at the mark in 48 of 50 and stopped short in two, and never did more damage than as it opens; where it found a better way, in 13, that was up to 17% less. It took 6 to 15 seconds for most, and 25 at the longest, with four at once.",
+      "verdict": "under",
+      "gap": "No marks by genre, and a reference has to be played through it where theirs is loaded as a file. Nobody has listened to what it finds: the damage is a measure's, and what the front of a hit is worth beside it is a judgment. In 37 of the 50 the settings it opens with were already the best it knows, so it moved Input alone.",
+      "next": "A file dropped on it as the reference, and the owner's ear on what it finds.",
+      "looked": "2027-01-02",
+      "proof": [
+        "the_marks_go_from_open_to_slammed_and_allow_more_harm_as_they_go",
+        "what_is_found_comes_out_at_the_mark_and_does_no_more_harm_than_it_opens_with",
+        "a_mark_that_costs_too_much_is_stopped_short_of_and_said_to_be",
+        "what_is_not_its_to_set_stays_as_it_was_and_what_stood_before_makes_no_odds",
+        "it_learns_from_what_plays_and_moves_nothing_by_itself",
+        "a_mark_can_be_taken_from_a_record_that_plays",
+        "listening_changes_nothing_of_the_sound"
+      ]
+    },
+    {
       "id": "the-least-change",
       "what": "A ceiling held in a render by the least change that holds it, put where the sound hides it",
       "covers": [],

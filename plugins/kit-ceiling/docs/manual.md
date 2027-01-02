@@ -13,7 +13,7 @@ Kit Ceiling is a level nothing goes past, between the samples either. That is al
 
 ### The picture
 
-The glass is the last few seconds, newest at the right. The dim columns are the peaks as they come to the ceiling, after the drive, and the solid ones in front of them the same peaks as they go on. The dashed line is the ceiling. Under them **Taken** hangs from its line by as much as each moment went on lower than it came, down to 9 dB, with how much that is now, and at the right the highest true peak since play started. The thin line across it is the most that was taken since you opened the editor, which is also in words beside **Taken**: "1.1 dB at most". Press the words to start again, or tab to them and press Enter or Space. Over it all is where the ceiling is, what it holds by, and how it is held, playing and in a file.
+The glass is the last few seconds, newest at the right. The dim columns are the peaks as they come to the ceiling, after the drive, and the solid ones in front of them the same peaks as they go on. The dashed line is the ceiling. Under them **Taken** hangs from its line by as much as each moment went on lower than it came, down to 9 dB, with how much that is now, and at the right the highest true peak since play started. The thin line across it is the most that was taken since you opened the editor, which is also in words beside **Taken**: "6.0 dB at most". Press the words to start again, or tab to them and press Enter or Space. Over it all is where the ceiling is, what it holds by, and how it is held, playing and in a file.
 
 **4 s**, **10 s**, **30 s** and **All** at the foot of the glass are how long the picture is. All is everything since you opened the editor, and up to two minutes before. In the longer ones each column is the most of a few readings, so nothing brief is lost. The wheel over the picture goes closer to the moment you point at, or further out, and the word beside them, **1x**, looks closer at the levels: 2x, then 4x. The choice changes nothing in the sound and is kept for every plugin of ours with this picture.
 
@@ -32,6 +32,29 @@ Drag the picture up or down to move the ceiling.
 Drag a number up or down to change it; hold Shift for fine moves; double-click it to type a value, or its line to go back to the default. Typing `x2`, `/2`, `++3` or `--3` works from what is there. While you hold a setting its range and default are shown under it, and the foot of the sheet says what the one under the pointer does. Beside the name is the preset that is loaded: press it for the others and to save your own. The arrows undo and redo, and **A B** flips between two sets of settings.
 
 ## The settings
+
+### Learn
+
+Learn sets Kit Ceiling for the song it is on. It is the quickest way to start, and what it finds is yours to change.
+
+1. Set **Ceiling** to where the sound may reach.
+2. Choose the mark: **Open**, **Gentle**, **Even**, **Loud** or **Slammed**. **Aim** is the same as a number: how many decibels the peaks should stand over the loudest three seconds, from 4 to 14. Under the names are the LUFS that comes to at your ceiling.
+3. Press **Learn** and play the loudest part of the song. What was heard is counted from there, and the loudest three seconds of it are what matters, so a quiet verse before it does no harm.
+4. Press **Set it**. It takes the eight seconds round the loudest and plays them through itself each way it might be set, all as loud as each other, in the background while your song goes on: some seconds. Then it puts the settings, and says how loud it comes out, what it did and why.
+
+![What Learn found for a made mix](images/learned.png)
+
+It counts how much of what each way does to the sound can be heard, and how much of each drum hit's front is kept, and takes a way of its own only where that is better than the settings it opens with. Often those are best already, and it moves Input alone and says so. Where the mark would do more damage than that mark allows, it stops short and says by how much. It never does more than Kit Ceiling does as it opens.
+
+**What it sets, and what it leaves.** It sets Input, **Gains**, **Link strikes**, **Link sides** and **Auto release**. It leaves the ceiling, **Ahead**, **Release** and how the ceiling is held. It sets them once: from then on they stay where they are until you move them or learn again, while the gain goes on following the music moment by moment. One undo takes all of it back, and a setting you have locked stays as it was.
+
+**From a record** takes the mark from a track you like. Press it, play the track through Kit Ceiling, press **Use it** when its loudest part has played, and Aim is set to how open that track is. How loud you play it makes no odds. Then put your own song back and press Learn.
+
+Nobody but a measure has judged what it finds, so listen: **A B** keeps what you had on the other side.
+
+![The same in the light theme](images/learned-light.png)
+
+### The rest
 
 **Ceiling** is the level nothing goes past, from -24 to 0 dB. It is also the outer ring of the Level knob. Both sides are turned down together unless you let them part, on the Gains tab.
 

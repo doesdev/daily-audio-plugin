@@ -39,6 +39,27 @@ Drag a number up or down to change it; hold Shift for fine moves; double-click i
 
 ## The settings
 
+### Learn
+
+Learn sets Kit Limiter for the song it is on. It is the quickest way to start, and what it finds is yours to change.
+
+1. Set **Ceiling** to where the sound may reach.
+2. Choose the mark: **Open**, **Gentle**, **Even**, **Loud** or **Slammed**. **Aim** is the same as a number: how many decibels the peaks should stand over the loudest three seconds, from 4 to 14. Under the names are the LUFS that comes to at your ceiling.
+3. Press **Learn** and play the loudest part of the song. What was heard is counted from there, and the loudest three seconds of it are what matters, so a quiet verse before it does no harm.
+4. Press **Set it**. It takes the eight seconds round the loudest and plays them through itself each way it might be set, all as loud as each other, in the background while your song goes on: some seconds. Then it puts the settings, and says how loud it comes out, what it did and why.
+
+![What Learn found for a made mix](images/learned.png)
+
+It counts how much of what each way does to the sound can be heard, and how much of each drum hit's front is kept, and takes a way of its own only where that is better than the settings it opens with. Often those are best already, and it moves Input alone and says so. Where the mark would do more damage than that mark allows, it stops short and says by how much. It never does more than Kit Limiter does as it opens.
+
+**What it sets, and what it leaves.** It sets Input, **Ride**, **Round**, the three pushes, **Hold**, **Together**, **Gains**, **Link strikes**, **Link sides** and **Auto release**. It leaves the ceiling, how fast the bands move, where they meet and **Catch**. It sets them once: from then on they stay where they are until you move them or learn again, while the bands and the catch go on following the music moment by moment. One undo takes all of it back, and a setting you have locked stays as it was.
+
+**From a record** takes the mark from a track you like. Press it, play the track through Kit Limiter, press **Use it** when its loudest part has played, and Aim is set to how open that track is. How loud you play it makes no odds. Then put your own song back and press Learn.
+
+Nobody but a measure has judged what it finds, so listen: **A B** keeps what you had on the other side.
+
+![The same in the light theme](images/learned-light.png)
+
 ### Ride
 
 **Ride** is how far a band over its mark is brought back towards it, from 0 to 100%. At 75%, the default, a band 12 dB over comes out 3 dB over. At 0 the bands are left alone. Each band has one gain for both sides, so the picture between the speakers does not move.
