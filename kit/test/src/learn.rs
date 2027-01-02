@@ -11,6 +11,11 @@ use std::time::{Duration, Instant};
 
 const RATE: f32 = 48_000.0;
 
+// How long anything is waited for. What is found is what is promised, not
+// how soon: unoptimised, beside other tests on a small machine, finding it
+// takes over a minute.
+const PATIENCE: Duration = Duration::from_secs(300);
+
 fn place<P: Plugin>(key: &str) -> usize {
     P::PARAMS.iter().position(|param| param.key == key).unwrap()
 }
@@ -71,11 +76,11 @@ pub fn learns_from_what_plays<P: Plugin>() {
     let mut runner = Runner::<P>::joined(RATE, 512, desk.common().as_ref());
     let before = shared.values();
     let tell = |what: &str| desk.reach().hear(&format!("{{\"learn\":\"{what}\"}}"));
-    // The next thing it says it is, within a minute.
+    // The next thing it says it is.
     let until = |is: &str| {
         let since = Instant::now();
         let wanted = format!("{{\"learn\":{{\"is\":\"{is}\"");
-        while since.elapsed() < Duration::from_secs(60) {
+        while since.elapsed() < PATIENCE {
             let said = desk.reach().all_said();
             if let Some(said) = said.into_iter().find(|said| said.starts_with(&wanted)) {
                 return said;
@@ -120,10 +125,7 @@ pub fn takes_a_mark_from_a_record<P: Plugin>() {
         if let Some(at) = said.iter().position(|said: &String| said.contains(is)) {
             return said.swap_remove(at);
         }
-        assert!(
-            since.elapsed() < Duration::from_secs(30),
-            "it never said {is}"
-        );
+        assert!(since.elapsed() < PATIENCE, "it never said {is}");
         std::thread::sleep(Duration::from_millis(5));
     };
     assert!(until("\"listening\"").contains("\"mark\":true"));
