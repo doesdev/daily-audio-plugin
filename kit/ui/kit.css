@@ -3090,9 +3090,12 @@ div.kit-others {
 
 .kit-figure .kit-value { font-variant-numeric: tabular-nums; }
 
-/* The guard's three settings, each under a figure, and the headphones
-   under the last. */
-.kit-stereo .kit-stereo-guard { align-items: start; }
+/* The guard's four settings, the choice the widest and the two that are
+   shares the least, and the headphones at the end of them. */
+.kit-stereo .kit-stereo-guard {
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) repeat(2, minmax(0, 0.8fr)) auto;
+}
 .kit-stereo-guard .kit-chooser.kit-chooser { min-height: calc(var(--target) + 5px); }
 .kit-stereo-guard .kit-eq-round { justify-self: start; margin-top: 18px; }
 
@@ -3101,7 +3104,7 @@ div.kit-others {
 .kit-sheet[data-wide] .kit-stereo-read { gap: 13px; }
 .kit-sheet[data-wide] .kit-stereo-read .kit-values { --num: 22px; }
 .kit-sheet[data-wide] .kit-stereo-trace .kit-strip-room { height: 48px; }
-.kit-sheet[data-wide] .kit-stereo-guard { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 0.8fr) minmax(0, 0.8fr); }
+.kit-sheet[data-wide] .kit-stereo-guard { column-gap: 14px; }
 .kit-stereo-traces {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -119,6 +119,13 @@ range(20, 'tube_bias', 'Bias', [-100, 100, 0], '%',
   ], 'How fast the sides fall away below Sides from'),
   range(92, 'sides_makeup', 'Sides makeup', [0, 200, 0], '%',
     'How much of the bass taken from the sides goes into the middle'),
+  range(923, 'sides_taken', 'Sides taken', [0, 100, 100], '%',
+    'How much of the bass on the sides is taken', { step: 1, steps: 100 }),
+  {
+    ...range(924, 'sides_higher', 'Sides from, higher', [0, 20000, 0], 'Hz',
+      'Sides from, for a corner over 300 Hz', { skew: 4, step: 10, steps: 2000 }),
+    floor: 'Off'
+  },
   // A mix by band: the count, five borders and six mixes, as
   // kit::band_count and the eleven after it have them.
   range(50, 'bands', 'Bands', [1, 6, 1], '', 'How many bands the Mix is set by',
@@ -1559,7 +1566,7 @@ export const SCENES = [
     page: 'tone',
     steps: [
       ['click', '.kit-stereo-open'],
-      ['slide', '[data-key="sides_from"] .kit-scrub', 49],
+      ['slide', '[data-key="sides_from"] .kit-scrub', 33],
       // The sides swell as it plays, so the picture shows where the
       // sound has been, fainter, inside where it is.
       ['sound', 0.3, 0.13, 0.02],
@@ -1575,7 +1582,7 @@ export const SCENES = [
     steps: [
       ['click', '.kit-stereo-open'],
       ['widen'],
-      ['slide', '[data-key="sides_from"] .kit-scrub', 49],
+      ['slide', '[data-key="sides_from"] .kit-scrub', 25],
       ['sound', 0.3, 0.13, 0.02, { seconds: 10, guard: 160, leans: 1.2 }],
       ['away']
     ]
@@ -1588,7 +1595,7 @@ export const SCENES = [
       ['click', '.kit-stereo-open'],
       ['widen'],
       ['click', '.kit-stereo-views .kit-option:last-child'],
-      ['slide', '[data-key="sides_from"] .kit-scrub', 49],
+      ['slide', '[data-key="sides_from"] .kit-scrub', 25],
       ['sound', 0.3, 0.13, 0.02, { seconds: 10, guard: 160, leans: 1.2 }],
       ['away']
     ]

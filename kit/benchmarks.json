@@ -1441,11 +1441,13 @@
     {
       "id": "bass-guard",
       "what": "Keeping bass in the middle",
-      "covers": [],
+      "covers": [
+        "cornerMoves"
+      ],
       "leaders": [
         {
           "who": "Brainworx bx_digital V3",
-          "does": "Mono Maker: folds everything below a chosen corner to mono",
+          "does": "Mono Maker: folds everything below a chosen corner, 20 Hz to 22 kHz, to mono, and lifts the middle there a little. Measured here on 1 January 2027: 12 dB an octave, and the sides stand 93 degrees from the middle at the corner and 45 an octave over it",
           "source": "https://www.plugin-alliance.com/products/bx_digital-v3"
         },
         {
@@ -1460,17 +1462,30 @@
         },
         {
           "who": "Tone Projects Basslane Pro",
-          "does": "Finds bass that would cancel when the sides are folded and blends it back",
+          "does": "Turns the width of the low end or of a band down or up, in linear phase or with no latency as chosen, plays any part of what it does alone, finds bass that would cancel when the sides are folded and blends it back, and adds harmonics of the low end on the sides",
           "source": "https://www.toneprojects.com/basslane-pro.html"
         }
       ],
-      "ours": "Sides from, in the Stereo sheet of every plugin with the listen pills: below the corner, up to 300 Hz, the sides fall at 12, 24 or 48 dB an octave (Sides slope), and the middle keeps its whole level and is given the same turn of phase, so above the corner the two halves differ in nothing and nothing leaks between left and right. Sides makeup puts what is taken into the middle, from none to twice, a quarter of a turn from what is there, so that the two add as powers do: at 100% a bass on one side, leaning, or opposite on the two is as strong over both speakers as it was, within a quarter of a dB of what the slope allows, with no gain that follows the sound, and a bass that would cancel in mono is kept. Headphones beside it play only what is taken. Off at its lowest, and then the very samples pass. In a render at its best the guard is done with no turn of phase at all, the same gain and the middle untouched, at the price of latency told to the host; the makeup keeps its own turn there.",
+      "ours": "Sides from, in the Stereo sheet of every plugin with the listen pills: below the corner, which is anywhere up to 20 kHz, the sides fall at 12, 24 or 48 dB an octave (Sides slope), all of the way or only turned down by as much as is asked (Sides taken), and the middle keeps its whole level and is given the same turn of phase, so the two halves stand under half a degree apart at every pitch, slope and amount, and above the corner they differ in nothing and nothing leaks between left and right. Sides makeup puts what is taken into the middle, from none to twice, a quarter of a turn from what is there, so that the two add as powers do: at 100% a bass on one side, leaning, or opposite on the two is as strong over both speakers as it was, within a quarter of a dB of what the slope allows, with no gain that follows the sound, and a bass that would cancel in mono is kept. Headphones beside it play only what is taken. Off at its lowest, and then the very samples pass. In a render at its best the guard is done with no turn of phase at all, the same gain and the middle untouched, at the price of latency told to the host; the makeup keeps its own turn there.",
       "verdict": "meets",
-      "gap": "The bass on the sides is taken away and not only turned down, where Midside has a strength, and the corner goes to 300 Hz where Midside's and Pro-Q's go anywhere. Round the corner itself all of it made up is up to 3 dB short for a bass that was wholly opposite, 1.2 dB for one on one side. Nobody has heard the makeup.",
+      "gap": "The guard has no turn of phase only in a render at its best, and in five plugins of the sixteen, where Basslane Pro and Pro-Q have that as they play; Kit EQ has it as it plays, by a cut on the sides. It puts back what it takes whichever way it stood, and does not pick out the bass that would cancel, as Basslane Pro says it does; nor does it narrow or widen a band in the middle, or add harmonics. Only bx_digital was here to measure: Midside's slopes and turn of phase are not published, and it and Basslane Pro were read. Round the corner itself all of it made up is up to 3 dB short for a bass that was wholly opposite, 1.2 dB for one on one side. Nobody has heard the makeup.",
       "next": null,
-      "looked": "2026-12-26",
+      "looked": "2027-01-01",
       "proof": [
         "a_guard_that_guards_nothing_is_caught",
+        "asked_to_take_some_of_it_the_guard_turns_the_bass_down_that_far_and_turns_nothing",
+        "some_of_it_taken_and_made_up_the_bass_is_as_strong_as_it_was",
+        "all_of_it_taken_is_the_guard_as_it_was_and_none_of_it_leaves_every_level",
+        "how_much_is_taken_is_moved_without_a_step",
+        "the_guard_goes_as_high_as_it_is_asked_to_and_turns_nothing",
+        "the_guards_corner_is_the_higher_of_the_two_that_say_it",
+        "the_guard_takes_as_much_and_goes_as_high_as_it_is_asked_to",
+        "a_guard_that_takes_all_or_nothing_is_caught",
+        "a_guard_that_does_not_heed_how_much_is_caught",
+        "a_guard_that_gives_some_back_out_of_step_is_caught",
+        "a_guard_that_stops_at_300_hz_is_caught",
+        "the guard is put where the bass on the sides is seen to be",
+        "a corner over where Sides from ends is kept in the setting past it",
         "weighing_guards_the_bass_and_at_rest_leaves_the_very_samples",
         "how alike the sides are is on the glass, and its button opens Stereo",
         "straightened_the_guard_takes_the_same_from_the_sides_and_turns_nothing",

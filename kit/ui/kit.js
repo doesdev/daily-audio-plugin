@@ -3740,6 +3740,61 @@ export const ownHandle = (session, row, { now, put, on, said }) => {
   }
 }
 
+// The two that say where the guard for bass on the sides is, as one
+// setting (`cornerMoves`): every page's `sides_from` is this, so wherever
+// it is put it shows the corner there is and goes as far as it can.
+const withCorner = (p) => {
+  const { sides_from: from, sides_higher: higher } = p
+  if (!from || !higher) return p
+  const row = () => ({
+    ...from.row,
+    hi: higher.row.hi,
+    skew: higher.row.skew,
+    steps: 0,
+    default: 0
+  })
+  const at = () => Math.max(from.plain, higher.plain)
+  const moves = (norm) => cornerMoves(from.row.hi, plainOf(row(), norm))
+  const move = (norm) => {
+    const to = moves(norm)
+    from.move(normOf(from.row, to.from))
+    higher.move(normOf(higher.row, to.higher))
+  }
+  const begin = () => { from.begin(); higher.begin() }
+  const end = () => { from.end(); higher.end() }
+  // A press or a notch goes by the step low down, where bass is and a
+  // share of the travel would be a third of an octave and more, and over
+  // that by what it asks, or by a step where that is less than one.
+  const stepped = (norm) => {
+    const now = at()
+    const up = norm > normOf(row(), now)
+    const low = up ? now < from.row.hi : now <= from.row.hi
+    const { from: a, higher: b } = moves(norm)
+    if (!low && Math.max(a, b) !== now) return norm
+    const step = low ? from.row.step : higher.row.step
+    return normOf(row(), clamp(now + (up ? step : -step), 0, higher.row.hi))
+  }
+  const own = {
+    row: { get: row },
+    value: { get: () => normOf(row(), at()) },
+    plain: { get: at },
+    text: { get: () => higher.plain > from.plain ? higher.text : from.text },
+    begin: { value: begin },
+    move: { value: move },
+    end: { value: end },
+    set: { value: (norm) => { begin(); move(norm); end() } },
+    turn: { value (norm) { from.turn.call(this, stepped(norm)) } },
+    press: { value (norm) { from.press.call(this, stepped(norm)) } },
+    on: {
+      value: (fn) => {
+        const offs = [from.on(fn), higher.on(fn)]
+        return () => offs.forEach((off) => off())
+      }
+    }
+  }
+  return { ...p, sides_from: Object.create(from, own) }
+}
+
 // Several settings moved in one go, each [handle, to]: one gesture.
 const moveAll = (moves) => {
   moves.forEach(([handle]) => handle.begin())
@@ -4366,7 +4421,8 @@ const join = (opts, made) => {
     const ui = {
       name: state.name,
       build: state.build,
-      p: byKey(state.params, (i) => settingHandle(store, session, i)),
+      p: withCorner(
+        byKey(state.params, (i) => settingHandle(store, session, i))),
       m: byKey(state.meters, (i) => meterHandle(store, i)),
       store,
       session,
@@ -11932,7 +11988,7 @@ const spreadBands = (ui, el) => {
       : ''
   })), grips)
 }
-const stereoSpread = (ui, guard, slope) => {
+const stereoSpread = (ui, guard, slope, taken) => {
   const canvas = h('canvas')
   const room = h('div.kit-strip-room', { role: 'img' }, canvas)
   const el = h('div.kit-stereo-strip.kit-stereo-spread', {},
@@ -11992,12 +12048,12 @@ const stereoSpread = (ui, guard, slope) => {
     const hz = guard.plain
     if (hz <= 0) return
     // Under the guard the sides are kept in the middle: a wash over
-    // that part, and the line itself, in the colour of what is being
-    // touched while it is.
+    // that part, as high as how much of them is taken, and the line
+    // itself, in the colour of what is being touched while it is.
     const gx = spreadT(hz) * w
     ctx.fillStyle = ink('--ink')
     ctx.globalAlpha = 0.07
-    ctx.fillRect(0, 0, gx, high)
+    ctx.fillRect(0, 0, gx, high * (taken ? taken.plain / 100 : 1))
     ctx.globalAlpha = 1
     ctx.strokeStyle = ctx.fillStyle = ink(held ? '--touch' : '--ink')
     ctx.lineWidth = 1
@@ -12022,7 +12078,8 @@ const stereoSpread = (ui, guard, slope) => {
         (guard
           ? ` Sides from: ${guard.text || describe(guard.row, guard.value)}` +
             (slope && guard.plain > 0
-              ? `, ${slope.row.choices[slope.plain]}.`
+              ? `, ${slope.row.choices[slope.plain]}` +
+                `${taken?.plain < 100 ? `, ${Math.round(taken.plain)}% taken` : ''}.`
               : '.')
           : ''))
   }
@@ -12046,6 +12103,7 @@ const stereoSpread = (ui, guard, slope) => {
   if (guard) {
     guard.on(() => { says(); ask() })
     slope?.on(says)
+    taken?.on(() => { says(); ask() })
     room.dataset.drag = 'true'
     const to = (event) => {
       const box = room.getBoundingClientRect()
@@ -12091,12 +12149,21 @@ const stereoFigure = (name, key) => {
   }]
 }
 
+// Where the guard for bass on the sides is, by the two settings that say
+// (`kit::sides_from`, `kit::sides_higher`): up to where the first ends by
+// that alone, and past it by both, so that going from one to the other
+// is never a jump. `cornerMoves` is where a corner puts each.
+export const cornerMoves = (ends, hz) => hz <= ends
+  ? { from: Math.round(hz / 5) * 5, higher: 0 }
+  : { from: ends, higher: Math.round(hz / 10) * 10 }
+
 // The guard for bass on the sides, in a row of its own under the
 // figures: where it is, how fast it falls (`kit::sides_slope`), how much
-// of what it takes the middle gets (`kit::sides_makeup`), and the
+// of the bass it takes (`kit::sides_taken`) and how much of that the
+// middle gets (`kit::sides_makeup`), and the
 // headphones, for only what it takes. What is heard is never a setting:
 // it ends with the sheet, with Escape, and with the guard.
-const guardRow = (ui, guard, slope, makeup) => {
+const guardRow = (ui, guard, slope, taken, makeup) => {
   if (!slope && !makeup) return value(guard, { ui })
   let heard = false
   let saying = null
@@ -12138,6 +12205,7 @@ const guardRow = (ui, guard, slope, makeup) => {
   return h('div.kit-values.kit-stereo-guard', {},
     value(guard, { ui }),
     slope && menu(slope, { ui, title: 'Slope', says: withUnit }),
+    taken && value(taken, { ui, title: 'Taken' }),
     makeup && value(makeup, { ui, title: 'Makeup' }),
     ears)
 }
@@ -12150,7 +12218,7 @@ const guardRow = (ui, guard, slope, makeup) => {
 const stereoPanel = (ui) => () => {
   const {
     listen: heard, sides_from: guard, sides_slope: slope,
-    sides_makeup: makeup
+    sides_taken: taken, sides_makeup: makeup
   } = ui.p
   const figures = [
     stereoFigure('Alike', 'alike'),
@@ -12203,10 +12271,10 @@ const stereoPanel = (ui) => () => {
       }))))),
     h('div.kit-stereo-read', {},
       h('div.kit-values', {}, figures.map(([el]) => el)),
-      guard ? guardRow(ui, guard, slope, makeup) : null,
+      guard ? guardRow(ui, guard, slope, taken, makeup) : null,
       h('div.kit-stereo-more.kit-stereo-traces', {},
         stereoTrace(ui), leansTrace(ui)),
-      h('div.kit-stereo-more', {}, stereoSpread(ui, guard, slope))))
+      h('div.kit-stereo-more', {}, stereoSpread(ui, guard, slope, taken))))
   const level = (says, db) => (db === null
     ? says('silent')
     : says(db.toFixed(0), 'dB'))

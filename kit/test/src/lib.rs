@@ -270,6 +270,12 @@ macro_rules! suite {
         }
 
         #[test]
+        fn the_guard_takes_as_much_and_goes_as_high_as_it_is_asked_to() {
+            let _beside = $crate::budget::beside();
+            $crate::checks::the_guard_takes_as_much_and_goes_as_high_as_it_is_asked_to::<$plugin>();
+        }
+
+        #[test]
         fn what_the_guard_takes_can_be_seen() {
             let _beside = $crate::budget::beside();
             $crate::checks::what_the_guard_takes_can_be_seen::<$plugin>();

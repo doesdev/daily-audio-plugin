@@ -322,6 +322,9 @@ struct MadeUp {
     amount: Smooth,
     much: f32,
     alone: bool,
+    // How much of what is under the corner is taken: all of it is one.
+    gone: Smooth,
+    share: f32,
     // How far across to the turned sound, and to what is taken alone.
     in_place: f32,
     heard: f32,
@@ -342,6 +345,8 @@ impl MadeUp {
             amount: Smooth::new(0.0, 20.0, rate),
             much: 0.0,
             alone: false,
+            gone: Smooth::new(1.0, 20.0, rate),
+            share: 1.0,
             in_place: 0.0,
             heard: 0.0,
             warms: 0,
@@ -354,19 +359,20 @@ impl MadeUp {
         (self.mid, self.side, self.low) = ([[0.0; 2]; 2], [[0.0; 2]; 2], [[0.0; 2]; 2]);
         // From its first sample it is what was asked for.
         self.amount.snap(self.much);
+        self.gone.snap(self.share);
         self.in_place = (self.much > 0.0) as u8 as f32;
         self.heard = self.alone as u8 as f32;
         self.warms = 0;
     }
 
     fn is_wanted(&self) -> bool {
-        self.much > 0.0 || self.alone
+        self.much > 0.0 || self.alone || self.share < 1.0
     }
 
     // Whether there is anything to work out: wanted, or on its way out.
     #[inline]
     fn is_on(&self) -> bool {
-        self.is_wanted() || self.in_place > 0.0 || self.heard > 0.0
+        self.is_wanted() || self.in_place > 0.0 || self.heard > 0.0 || self.gone.get() < 1.0
     }
 
     fn set(&mut self, hz: f32, slope: usize, begun: bool) {
@@ -388,6 +394,7 @@ impl MadeUp {
             self.reset();
             if begun {
                 (self.in_place, self.heard) = (0.0, 0.0);
+                self.gone.snap(1.0);
                 self.warms = (self.rate * QUARTER_WARMS / hz) as u32;
             }
         }
@@ -407,7 +414,18 @@ impl MadeUp {
             x as f32
         };
         let amount = self.amount.next(self.much);
-        let low = turn(taken, &self.go[1], &mut self.low) * amount;
+        if self.warms == 0 {
+            self.gone.next(self.share);
+        }
+        // Some of it put back where it was taken from, which is in step
+        // with what is left there, so the level is all that moves. What
+        // the sides have lost by then is the root of this much of their
+        // power.
+        let gone = self.gone.get();
+        let side = side + taken * (1.0 - gone);
+        let lost = (gone * (2.0 - gone)).sqrt();
+        let low = turn(taken * lost, &self.go[1], &mut self.low) * amount;
+        let taken = taken * gone;
         let made = (
             turn(mid, &self.go[0], &mut self.mid) + low,
             turn(side, &self.go[0], &mut self.side),
@@ -564,6 +582,16 @@ impl MidSide {
             return;
         }
         self.cut.set(hz, slope);
+    }
+
+    /// How much of the bass on the sides the guard takes
+    /// (`kit::sides_taken`), from none to one, all of it. Short of all of
+    /// it the sides under the corner are turned down that far and no
+    /// further, in step with the middle as ever, and what is made up is
+    /// the power they lost. Once a block, before `guard`. At all of it
+    /// nothing is done, to the sample.
+    pub fn take(&mut self, share: f32) {
+        self.made.share = share.clamp(0.0, 1.0);
     }
 
     /// What becomes of the bass the guard takes: how much of it goes
@@ -1153,6 +1181,160 @@ mod tests {
         // Over the corner nothing is added.
         let over = made_up(&mut guarded(1, 1.0, false, false), 1000.0, (0.3, 0.3));
         assert!(over[0].abs() < 0.05, "{over:?}");
+    }
+
+    // The guard at 120 Hz taking `share` of what is under it.
+    fn taking(slope: usize, share: f32, amount: f32, straight: bool) -> MidSide {
+        let mut halves = MidSide::new(48_000.0);
+        if straight {
+            halves.straighten(120.0, slope);
+        }
+        halves.take(share);
+        halves.make_up(amount, false);
+        halves.guard(120.0, slope);
+        halves
+    }
+
+    #[test]
+    fn asked_to_take_some_of_it_the_guard_turns_the_bass_down_that_far_and_turns_nothing() {
+        for (slope, straight) in (0..3).flat_map(|s| [(s, false), (s, true)]) {
+            for (share, hz) in [0.25f32, 0.5, 0.75]
+                .into_iter()
+                .flat_map(|share| [30.0f32, 60.0, 120.0, 240.0, 2000.0].map(|hz| (share, hz)))
+            {
+                // The same tone on both halves, so that what is between
+                // them is the guard's: where the sides stand against the
+                // middle, as a level and a turn.
+                let mut halves = taking(slope, share, 0.0, straight);
+                let (mut with, mut square) = (0.0f64, 0.0f64);
+                for i in 0..96_000 {
+                    let turn = std::f64::consts::TAU * (hz as f64 * i as f64 / 48_000.0).fract();
+                    let now = turn.sin() as f32 * 0.5;
+                    let (mid, side) = halves.weigh(now, now, 0.0, BOTH);
+                    if i >= 48_000 {
+                        with += mid as f64 * side as f64;
+                        square += (mid as f64).powi(2);
+                    }
+                }
+                let level = with / square;
+                let under = 1.0 / (1.0 + (hz as f64 / 120.0).powi([2, 4, 8][slope]));
+                let want = 1.0 - share as f64 * under;
+                let said = format!("{share} at {hz} Hz, slope {slope}, straight {straight}");
+                assert!(
+                    (level - want).abs() < 0.02,
+                    "{said}: {level:.3} for {want:.3}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn some_of_it_taken_and_made_up_the_bass_is_as_strong_as_it_was() {
+        for (slope, share) in (0..3).flat_map(|s| [0.3f32, 0.6].map(|share| (s, share))) {
+            for (m, s) in [(0.3, 0.3), (0.3, -0.3), (0.0, 0.5), (0.4, 0.1)] {
+                let mut halves = taking(slope, share, 1.0, false);
+                let [both, _, side] = made_up(&mut halves, 30.0, (m, s));
+                assert!(
+                    both.abs() < 0.6,
+                    "{share}, slope {slope}, {m} {s}: {both} dB"
+                );
+                let own = 20.0 * (s.abs() as f64 / (m * m + s * s).sqrt() as f64).log10();
+                let left = own + 20.0 * (1.0 - share as f64).log10();
+                assert!((side - left).abs() < 0.8, "{share}: {side} for {left}");
+            }
+        }
+    }
+
+    #[test]
+    fn all_of_it_taken_is_the_guard_as_it_was_and_none_of_it_leaves_every_level() {
+        let mut all = taking(1, 1.0, 0.0, false);
+        let mut plain = MidSide::new(48_000.0);
+        plain.guard(120.0, 1);
+        for i in 0..9600 {
+            let (m, s) = ((i as f32 * 0.007).sin(), (i as f32 * 0.011).cos());
+            assert_eq!(all.weigh(m, s, 0.0, BOTH), plain.weigh(m, s, 0.0, BOTH));
+        }
+        for hz in [20.0, 60.0, 120.0, 1000.0] {
+            let [both, _, side] = made_up(&mut taking(1, 0.0, 1.0, false), hz, (0.3, 0.3));
+            assert!(
+                both.abs() < 0.02 && (side + 3.01).abs() < 0.02,
+                "{hz}: {both} {side}"
+            );
+        }
+    }
+
+    #[test]
+    fn how_much_is_taken_is_moved_without_a_step() {
+        // A low note on the sides, and the share moved each way while it
+        // plays: no sample is further from the last than the note and the
+        // turn it is given can take it.
+        let mut halves = taking(0, 1.0, 0.0, false);
+        let (mut last, mut most) = (0.0f32, 0.0f32);
+        for i in 0..144_000 {
+            if i % 64 == 0 {
+                halves.take(if (48_000..96_000).contains(&i) {
+                    0.2
+                } else {
+                    1.0
+                });
+                halves.guard(120.0, 0);
+            }
+            let x = 0.5 * (std::f32::consts::TAU * 50.0 * i as f32 / 48_000.0).sin();
+            let (_, side) = halves.weigh(0.0, x, 0.0, BOTH);
+            if i > 24_000 {
+                most = most.max((side - last).abs());
+            }
+            last = side;
+        }
+        let own = 0.5 * std::f32::consts::TAU * 50.0 / 48_000.0;
+        assert!(
+            most < own * 1.2,
+            "{most} for a note that goes {own} a sample"
+        );
+    }
+
+    #[test]
+    fn the_guard_goes_as_high_as_it_is_asked_to_and_turns_nothing() {
+        for (corner, slope) in [600.0f32, 2000.0, 8000.0]
+            .into_iter()
+            .flat_map(|hz| [(hz, 0), (hz, 1), (hz, 2)])
+        {
+            let ((mid, mid_turn), (side, side_turn)) = through_guard(corner, slope, corner);
+            assert!(
+                (side + 6.02).abs() < 0.1,
+                "{corner}, slope {slope}: {side} dB"
+            );
+            assert!(
+                mid.abs() < 0.01,
+                "{corner}, slope {slope}: the middle is {mid} dB"
+            );
+            let apart = (mid_turn - side_turn + 540.0).rem_euclid(360.0) - 180.0;
+            assert!(
+                apart.abs() < 0.5,
+                "{corner}, slope {slope}: {apart} degrees apart"
+            );
+        }
+        // In a render at its best the same is taken, to half a dB up to
+        // a corner of 2 kHz.
+        for (corner, slope) in [600.0f32, 2000.0]
+            .into_iter()
+            .flat_map(|hz| [(hz, 0), (hz, 1), (hz, 2)])
+        {
+            let mut playing = MidSide::new(48_000.0);
+            playing.guard(corner, slope);
+            let mut render = MidSide::new(48_000.0);
+            render.straighten(corner, slope);
+            render.guard(corner, slope);
+            for times in [0.5, 1.0, 2.0] {
+                let (played, _) = through(&mut playing, corner * times);
+                let (straight, _) = through(&mut render, corner * times);
+                let off = 20.0 * ((straight + 0.003) / (played + 0.003)).log10();
+                assert!(
+                    off.abs() < 0.5,
+                    "{corner} by {times}, slope {slope}: {off} dB"
+                );
+            }
+        }
     }
 
     #[test]
