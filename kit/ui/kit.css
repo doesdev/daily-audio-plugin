@@ -2711,6 +2711,7 @@ div.kit-others {
 .kit-band[data-low] .kit-band-said { bottom: calc(var(--mix) * 100% + 6px); }
 .kit-bands:has(.kit-band-hear) .kit-band[data-low] .kit-band-said { bottom: max(28px, calc(var(--mix) * 100% + 6px)); }
 
+.kit-one-band[hidden] { display: none; }
 .kit-hear-change { display: flex; align-items: center; gap: 7px; }
 .kit-hear-change[aria-pressed='true'] {
   border-color: var(--touch);

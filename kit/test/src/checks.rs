@@ -1222,9 +1222,11 @@ fn past_the_mix<P: Plugin>() -> Vec<(usize, f64)> {
 
 // The settings of a mix by band, where the plugin has one: the count,
 // then each border and each band's mix as given, in the plugin's own
-// terms. None for a plugin without one, or with one channel.
-fn banded<P: Plugin>(borders: &[f64], mixes: &[f64]) -> Option<Vec<(usize, f64)>> {
+// terms. None for a plugin without one, or with one channel. `split` is
+// which of `kit::BAND_SPLIT` tells them apart.
+fn banded<P: Plugin>(split: f64, borders: &[f64], mixes: &[f64]) -> Option<Vec<(usize, f64)>> {
     let first = setting::<P>(kit::BANDS)?;
+    let splits = setting::<P>(kit::BAND_SPLIT)?;
     setting::<P>("mix")?;
     if P::INFO.audio_in < 2 || P::INFO.audio_out < 2 {
         return None;
@@ -1235,7 +1237,8 @@ fn banded<P: Plugin>(borders: &[f64], mixes: &[f64]) -> Option<Vec<(usize, f64)>
         .filter_map(setting::<P>)
         .map(|i| (i, 0.0));
     Some(
-        std::iter::once((first, mixes.len() as f64))
+        [(first, mixes.len() as f64), (splits, split)]
+            .into_iter()
             .chain(
                 borders
                     .iter()
@@ -1254,6 +1257,11 @@ fn banded<P: Plugin>(borders: &[f64], mixes: &[f64]) -> Option<Vec<(usize, f64)>
     )
 }
 
+// The two ways the bands of a mix are told apart: in linear phase, and with
+// no latency.
+const LINEAR: f64 = 0.0;
+const AT_ONCE: f64 = 1.0;
+
 fn worst(a: &[f32], b: &[f32]) -> f32 {
     a.iter()
         .zip(b)
@@ -1263,13 +1271,15 @@ fn worst(a: &[f32], b: &[f32]) -> f32 {
 
 /// An effect whose Mix can be set by band (`kit::band_count`), with
 /// every band at nought, gives back what it was given, as late as it
-/// says and no later, on both sides: the dry sound is never filtered,
-/// whatever the borders. The latency it says is more than with one
-/// band by what the bands need, and no other.
+/// says and no later, on both sides: nothing is filtered, whatever the
+/// borders and however the bands are told apart. The latency it says is
+/// more than with one band by what the bands need, and no other: in linear
+/// phase by what the narrowest takes, and by nothing with no latency.
 pub fn with_every_band_at_nought_it_gives_back_what_it_was_given<P: Plugin>() {
-    for borders in [&[1000.0][..], &[90.0, 190.0, 5000.0]] {
+    let cuts = [&[1000.0][..], &[90.0, 190.0, 5000.0]];
+    for (split, borders) in [LINEAR, AT_ONCE].iter().flat_map(|s| cuts.map(|c| (*s, c))) {
         let mixes = vec![0.0; borders.len() + 1];
-        let Some(settings) = banded::<P>(borders, &mixes) else {
+        let Some(settings) = banded::<P>(split, borders, &mixes) else {
             return;
         };
         // The same settings with one band: what it is late by before
@@ -1289,12 +1299,19 @@ pub fn with_every_band_at_nought_it_gives_back_what_it_was_given<P: Plugin>() {
         let plain = one.latency();
         // What the bands need, worked out here from the settings, and
         // a key that tells the host it has changed.
-        let at = |i: usize| Spec::of::<P>().params[i].plain(runner.params[i]) as f32;
-        let mix = setting::<P>("mix").expect("a mix");
-        let ms = kit_dsp::BandMix::read(at, mix, first).latency_ms();
+        let ms = kit::mix_by_band::<P>(&runner.params).latency_ms();
+        let same = P::latency_key(&runner.params) == P::latency_key(&one.params);
+        match split == AT_ONCE {
+            true => assert!(
+                same,
+                "bands with no latency, and it asks to be started again"
+            ),
+            false => assert!(!same, "more than one band, and it says it needs no latency"),
+        }
         assert!(
-            P::latency_key(&runner.params) != P::latency_key(&one.params),
-            "more than one band, and it says it needs no latency"
+            split == LINEAR || runner.latency() == plain,
+            "asked for bands with no latency, it is {} samples later",
+            runner.latency() as i64 - plain as i64
         );
         assert_eq!(
             runner.latency() - plain,
@@ -1313,7 +1330,13 @@ pub fn with_every_band_at_nought_it_gives_back_what_it_was_given<P: Plugin>() {
 /// With every band at the same mix it is the plain Mix at that mix,
 /// only later: nothing is filtered, so no border can be heard.
 pub fn every_band_alike_is_the_plain_mix<P: Plugin>() {
-    let Some(by_band) = banded::<P>(&[200.0, 1000.0, 5000.0], &[40.0; 4]) else {
+    for split in [LINEAR, AT_ONCE] {
+        alike_is_plain::<P>(split);
+    }
+}
+
+fn alike_is_plain<P: Plugin>(split: f64) {
+    let Some(by_band) = banded::<P>(split, &[200.0, 1000.0, 5000.0], &[40.0; 4]) else {
         return;
     };
     let mix = setting::<P>("mix").expect("a mix");
@@ -1342,9 +1365,15 @@ pub fn every_band_alike_is_the_plain_mix<P: Plugin>() {
 /// whole and the high one at nought, the tone comes out as the plain
 /// Mix at 100% gives it.
 pub fn each_band_has_the_mix_it_was_given<P: Plugin>() {
+    for split in [LINEAR, AT_ONCE] {
+        each_has_its_own::<P>(split);
+    }
+}
+
+fn each_has_its_own<P: Plugin>(split: f64) {
     let (Some(low_dry), Some(low_wet)) = (
-        banded::<P>(&[1500.0], &[0.0, 100.0]),
-        banded::<P>(&[1500.0], &[100.0, 0.0]),
+        banded::<P>(split, &[1500.0], &[0.0, 100.0]),
+        banded::<P>(split, &[1500.0], &[100.0, 0.0]),
     ) else {
         return;
     };
@@ -1388,9 +1417,15 @@ pub fn each_band_has_the_mix_it_was_given<P: Plugin>() {
 /// With its Mix set by band and running, `process` never allocates,
 /// while the borders and the mixes are moved every block.
 pub fn a_mix_by_band_never_allocates<P: Plugin>() {
+    for split in [LINEAR, AT_ONCE] {
+        moved_it_never_allocates::<P>(split);
+    }
+}
+
+fn moved_it_never_allocates<P: Plugin>(split: f64) {
     let (Some(one), Some(other)) = (
-        banded::<P>(&[90.0, 190.0, 5000.0], &[100.0, 0.0, 60.0, 0.0]),
-        banded::<P>(&[300.0, 2000.0, 9000.0], &[0.0, 100.0, 20.0, 80.0]),
+        banded::<P>(split, &[90.0, 190.0, 5000.0], &[100.0, 0.0, 60.0, 0.0]),
+        banded::<P>(split, &[300.0, 2000.0, 9000.0], &[0.0, 100.0, 20.0, 80.0]),
     ) else {
         return;
     };
@@ -1402,6 +1437,11 @@ pub fn a_mix_by_band_never_allocates<P: Plugin>() {
             runner.params[index] = Spec::of::<P>().params[index].normalized(value);
         }
     };
+    // With no latency a band more or fewer is faded to, so that is tried too.
+    let fewer: Vec<_> = match split == AT_ONCE {
+        true => banded::<P>(split, &[700.0], &[30.0, 90.0]).unwrap_or_default(),
+        false => one.clone(),
+    };
     set(&mut runner, &one);
     runner.settle();
     play(&mut runner, &audio[..block * 4], &[], block);
@@ -1410,7 +1450,12 @@ pub fn a_mix_by_band_never_allocates<P: Plugin>() {
         let mut start = 0;
         let mut turn = 0;
         while start + block <= audio.len() {
-            set(&mut runner, if turn % 2 == 0 { &other } else { &one });
+            let to = match turn % 2 {
+                0 => &other,
+                _ if turn / 64 % 2 == 1 => &fewer,
+                _ => &one,
+            };
+            set(&mut runner, to);
             runner.run(
                 block,
                 Transport::default(),

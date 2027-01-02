@@ -17,7 +17,7 @@ import {
   eased, peakDb, sidesOf, STEREO_FADES, stereoTrail, trailInk,
   sweep, makeReadings, heardTo, foldsFor, packed, unpacked, startsWith,
   themeIn, furthest, furthestBands, roundOf, zoneAt, ALIKE_REMEMBERS, alikeTrace, bandSaid, borderAt, bordersFrom, fanOf, guardAt, cornerMoves, spreadHz, spreadT,
-  bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept,
+  bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSlopes, bandSplit, bandT, bandsKept,
   bandsMean, FOLLOW_FROM, FOLLOW_TO, followEdgeAt, followEdges, followHeight,
   followNarrowed, followSays, followSnap, stillness,
   followedDb,
@@ -1080,6 +1080,9 @@ test('the latency of a mix by band follows its narrowest band', (assert) => {
   ]
   cases.forEach(([borders, ms]) =>
     assert.is(bandLatency(bands(borders)), ms, `${borders}`))
+  // Told apart at once, none of them needs any.
+  cases.forEach(([borders]) =>
+    assert.is(bandLatency(bands(borders), true), 0, `${borders}`))
 })
 
 test('bands are kept in order, in what can be heard, and no narrower than they may be', (assert) => {
@@ -1140,6 +1143,20 @@ test('the line across the bands is each mix, crossed as wide as the filter makes
   assert.true(short > long && long === 0.6, `${short} ${long}`)
   // One band is one mix, everywhere.
   assert.is(bandCurve({ count: 1, borders: [], mixes: [0.4] }, 3000, 5), 0.4)
+})
+
+test('with no latency the line falls at 24 dB an octave either side of a border', (assert) => {
+  const two = { count: 2, borders: [1000], mixes: [0, 1] }
+  const near = (hz, want) => assert.true(
+    Math.abs(bandSlopes(two, hz) - want) < 1e-9, `${hz}`)
+  near(1000, 0.5)
+  near(500, 1 / 17)
+  near(2000, 16 / 17)
+  // It is between the mixes either side of it, and that mix far inside.
+  const four = { count: 4, borders: [120, 800, 5000], mixes: [0.2, 1, 0.6, 0] }
+  ;[[20, 0.2], [310, 1], [2000, 0.6], [20000, 0]].forEach(([hz, mix]) =>
+    assert.true(Math.abs(bandSlopes(four, hz) - mix) < 0.03, `${hz}`))
+  assert.is(bandSlopes({ count: 1, borders: [], mixes: [0.4] }, 3000), 0.4)
 })
 
 test('the sound keeps its sides when the host sends them', (assert) => {

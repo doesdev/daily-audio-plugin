@@ -137,6 +137,8 @@ range(20, 'tube_bias', 'Bias', [-100, 100, 0], '%',
   })),
   ...[1, 2, 3, 4, 5, 6].map((n) => range(55 + n, `mix_${n}`, `Band ${n} mix`,
     [0, 100, 100], '%', 'How much of this band is the effect')),
+  list(925, 'band_split', 'Band split', ['Linear phase', 'No latency'],
+    'How the bands of the Mix are told apart'),
   range(42, 'gain_in', 'Input', [-24, 24, 0], 'dB',
     'How hard the sound is pushed in', { decimals: 1 }),
   { ...list(43, 'level_link', 'Link levels', ['Off', 'On'],
@@ -1511,6 +1513,15 @@ export const SCENES = [
     steps: [
       ['click', '.kit-bands-open'],
       ['bands', [120, 800, 5000], [20, 100, 60, 0]],
+      ['away']
+    ]
+  },
+  {
+    name: 'mix-at-once',
+    steps: [
+      ['click', '.kit-bands-open'],
+      ['bands', [120, 800, 5000], [20, 100, 60, 0]],
+      ['click', '.kit-bands-how'],
       ['away']
     ]
   },
