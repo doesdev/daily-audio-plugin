@@ -1,10 +1,11 @@
 // The parts of a limiter's page: what is said of how a ceiling is held,
 // playing and in a file, and of a ridden band.
 
+import { readFileSync } from 'node:fs'
 import test from 'mvt'
 import {
-  DEPTHS, backSaid, bandSaid, columnAt, costSaid, dbOf, goAlong, goCloser,
-  heldOf, laneAt, leanOf,
+  AIMS, DEPTHS, aimNamed, backSaid, bandSaid, columnAt, costSaid, dbOf, goAlong, goCloser,
+  heldOf, laneAt, leanOf, learnSaid,
   leanSaid, leversOf, momentSaid, tookOf
 } from './limit.js'
 import {
@@ -310,3 +311,48 @@ test('what a gain took is in dB, and a meter never told is nothing taken',
     assert.is(tookOf(0), 0)
     assert.is(tookOf(null), 0)
   })
+
+test('a mark is called by its name, or by the two it is between', (assert) => {
+  AIMS.forEach(([name, db]) => assert.is(aimNamed(db), name))
+  assert.is(aimNamed(14), 'Open')
+  assert.is(aimNamed(9), 'between Gentle and Even')
+  assert.is(aimNamed(4), 'past Slammed')
+})
+
+test('the marks are the ones the finding goes by', (assert) => {
+  const rust = readFileSync(
+    new URL('../core/src/aim.rs', import.meta.url), 'utf8')
+  const theirs = [...rust.matchAll(
+    /name: "(\w+)",\s*open_db: ([\d.]+),/g)]
+    .map(([, name, db]) => [name, Number(db)])
+  assert.deepEqual(theirs, AIMS.map(([name, db]) => [name, db]))
+})
+
+test('what was learned is said, with why and what it is worth', (assert) => {
+  const found = {
+    is: 'found',
+    says: ['Rides the low end by itself'],
+    loud: -9,
+    asked: -9,
+    harm: 0.9,
+    plain: 1,
+    fronts: 0.4
+  }
+  const none = { says: [], harm: 1, plain: 1, fronts: 0 }
+  const cases = [
+    [{ is: 'nothing' }, /^Even: -9\.0 LUFS at its loudest\. Press Learn/],
+    [{ is: 'listening', secs: 2, loud: -120 }, /^Listening\. Play the/],
+    [{ is: 'listening', secs: 12.4, loud: -14.2 }, /12 s.* -14\.2 LUFS/],
+    [{ is: 'listening', secs: 2, loud: -120, mark: true }, /of the record\.$/],
+    [{ is: 'listening', secs: 9, loud: -9, mark: true }, /Press Use it/],
+    [{ is: 'mark', open: 8 }, /stand 8\.0 dB over .* the mark now\. Even/],
+    [{ is: 'mark', open: 15 }, /more open than Aim goes/],
+    [{ is: 'mark', open: 3.5 }, /denser than Aim goes/],
+    [{ is: 'failed', why: 'Too short' }, /^Too short\.$/],
+    [found, /^Set for -9\.0 LUFS.*by itself\. 10% less .* 0\.4 dB more/],
+    [{ ...found, ...none }, /only Input has moved\.$/],
+    [{ ...found, loud: -9.8 }, /^Stopped at -9\.8 LUFS, 0\.8 short: louder/]
+  ]
+  cases.forEach(([state, says]) =>
+    assert.true(says.test(learnSaid(state, -1, 8)), learnSaid(state, -1, 8)))
+})

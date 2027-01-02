@@ -7,6 +7,7 @@ pub mod again;
 pub mod budget;
 pub mod checks;
 pub mod heard;
+pub mod learn;
 pub mod scenes;
 pub mod session;
 pub mod signals;

@@ -17,7 +17,7 @@
 //!
 //! It is a tool for tests: it makes room as it goes.
 
-use crate::heard::{lateness, parted};
+use crate::heard::{lateness, parted, strikes};
 use kit_dsp::Loudness;
 
 /// The bands the tone and the movement are read in: under 150 Hz,
@@ -139,62 +139,6 @@ fn moved(before: &[f64], after: &[f64], rate: f32) -> f64 {
         .collect();
     let mean = gains.iter().sum::<f64>() / gains.len().max(1) as f64;
     (gains.iter().map(|g| (g - mean).powi(2)).sum::<f64>() / gains.len().max(1) as f64).sqrt()
-}
-
-// Where the strikes are: where 2 ms of the sound stand 6 dB or more
-// over the 50 ms that ended 5 ms before them, 100 ms apart at the
-// least, the strongest first. All of them, and the loudest quarter
-// of them, by the highest sample in each one's first 10 ms.
-fn strikes(x: &[f64], rate: f32) -> (Vec<usize>, Vec<usize>) {
-    let ms = |t: f32| (rate * t / 1000.0) as usize;
-    let sums: Vec<f64> = std::iter::once(0.0)
-        .chain(x.iter().scan(0.0, |s, v| {
-            *s += v * v;
-            Some(*s)
-        }))
-        .collect();
-    let mean = |from: usize, n: usize| (sums[from + n] - sums[from]) / n as f64;
-    let (fast, slow, gap) = (ms(2.0), ms(50.0), ms(55.0));
-    if x.len() < gap + ms(600.0) {
-        return (Vec::new(), Vec::new());
-    }
-    let last = x.len() - ms(500.0);
-    let floor = (0..x.len() - slow)
-        .step_by(slow)
-        .map(|i| mean(i, slow))
-        .fold(0.0f64, f64::max)
-        * 1e-4;
-    let rise_at = |t: usize| db((mean(t, fast) + floor) / (mean(t - gap, slow) + floor));
-    let mut rises: Vec<(f64, usize)> = (gap + ms(100.0)..last)
-        .map(|t| (rise_at(t), t))
-        .filter(|(rise, _)| *rise >= 6.0)
-        .collect();
-    rises.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let mut found: Vec<usize> = Vec::new();
-    for (_, t) in rises {
-        if found.iter().all(|f| f.abs_diff(t) >= ms(100.0)) {
-            found.push(t);
-        }
-    }
-    // Each was found where it stands highest over what went before,
-    // which is some milliseconds into it. Its start is the end of the
-    // first 2 ms to stand 6 dB over, going back from there unbroken.
-    for t in &mut found {
-        let mut first = *t;
-        while first > gap + 1 && *t - first < ms(20.0) && rise_at(first - 1) >= 6.0 {
-            first -= 1;
-        }
-        *t = first + fast;
-    }
-    let top = |t: usize| {
-        x[t - ms(1.0)..t + ms(10.0)]
-            .iter()
-            .fold(0.0f64, |m, v| m.max(v.abs()))
-    };
-    let mut loudest = found.clone();
-    loudest.sort_by(|a, b| top(*b).total_cmp(&top(*a)));
-    loudest.truncate((found.len() / 4).max(found.len().min(1)));
-    (found, loudest)
 }
 
 fn median(mut x: Vec<f64>) -> f64 {

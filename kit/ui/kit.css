@@ -4657,3 +4657,38 @@ div.kit-others {
 }
 
 .kit-sound-own .kit-option { height: 32px; padding: 0 12px; font-size: 14px; }
+
+/* ---- a plugin that learns its broad settings: the marks by name, the
+   one button, and under them what it says */
+
+.kit-learn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Beside the mark as a number, over the rest of the sheet. */
+.kit-values:has(> .kit-learn) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 4fr);
+  column-gap: 24px;
+}
+
+.kit-learn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+
+.kit-learn-row .kit-option { padding: 0 14px; }
+.kit-learn-go { border-color: var(--ink); }
+.kit-learn-go:disabled { opacity: 0.45; }
+
+/* Always as tall as three lines, so nothing moves as it speaks. */
+.kit-learn-said {
+  min-height: 54px;
+  margin: 0;
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 18px;
+}

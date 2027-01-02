@@ -37,6 +37,8 @@ mod follow;
 mod follower;
 mod frames;
 mod habit;
+/// How much of a change to a sound can be heard.
+pub mod heard;
 mod held;
 mod inductor;
 mod lag;

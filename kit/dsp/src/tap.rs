@@ -36,6 +36,25 @@ impl Tap {
         self.written.load(Ordering::Acquire)
     }
 
+    /// What has been written since `from` frames had been, oldest first,
+    /// with how many have been by now and whether that is all of it: not,
+    /// where more was written than it keeps. Not for the audio thread.
+    pub fn after(&self, from: u64, mid: &mut Vec<f32>, side: &mut Vec<f32>) -> (u64, bool) {
+        let (end, len) = (self.written(), self.ring.len() as u64);
+        mid.clear();
+        side.clear();
+        let start = from.min(end).max(end.saturating_sub(len));
+        for at in start..end {
+            let frame = &self.ring[(at % len) as usize];
+            let [m, s] = [0, 1].map(|k| f32::from_bits(frame[k].load(Ordering::Relaxed)));
+            mid.push(m);
+            side.push(s);
+        }
+        // Written on meanwhile, and so far that the first of it was gone
+        // over, it is not what it was.
+        (end, start == from && self.written() - start <= len)
+    }
+
     /// All it keeps, oldest first; fewer if fewer have been written.
     /// Not for the audio thread.
     pub fn read(&self, mid: &mut Vec<f32>, side: &mut Vec<f32>) {
@@ -65,5 +84,29 @@ mod tests {
         tap.read(&mut mid, &mut side);
         assert_eq!((mid, side), (vec![3.0, 4.0, 5.0], vec![-3.0, -4.0, -5.0]));
         assert_eq!(tap.written(), 5);
+    }
+
+    #[test]
+    fn what_came_since_is_read_once_and_what_was_lost_is_said() {
+        let tap = Tap::new(4);
+        let (mut mid, mut side) = (Vec::new(), Vec::new());
+        // How many more are written, and what is then read from where the
+        // last reading ended.
+        let cases: [(u32, &[f32], bool); 4] = [
+            (2, &[1.0, 2.0], true),
+            (0, &[], true),
+            (4, &[3.0, 4.0, 5.0, 6.0], true),
+            (6, &[9.0, 10.0, 11.0, 12.0], false),
+        ];
+        let (mut from, mut next) = (0, 0.0);
+        for (more, read, whole) in cases {
+            for _ in 0..more {
+                next += 1.0;
+                tap.write(next, -next);
+            }
+            let got = tap.after(from, &mut mid, &mut side);
+            assert_eq!((mid.as_slice(), got.1), (read, whole), "after {from}");
+            from = got.0;
+        }
     }
 }

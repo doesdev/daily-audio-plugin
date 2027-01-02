@@ -12,6 +12,7 @@ pub const BRAND: &str = "DAP";
 /// renaming it would strand what people have already saved there.
 pub const HOME: &str = "doesdev";
 
+pub mod aim;
 pub mod beside;
 mod board;
 #[doc(hidden)]
@@ -84,13 +85,13 @@ pub use param::{
     coil_share, coil_size, dither, dither_bits, dither_shape, filters, hears, held_file,
     held_follow, held_playing, held_tones, held_way, input_level, iron_drive, iron_grip,
     iron_material, iron_ring, iron_size, iron_source, iron_top, key, key_from, key_half, key_hear,
-    key_of, key_to, level_link, level_match, list, listen, listen_sides, listened, meter, mix,
-    name_sum, output_level, oversampling, pan, play_best, polarity, quality, range, render_best,
-    render_quality, renders_best, ride, ride_fall, ride_hold, ride_low_to, ride_middle_to,
-    ride_pace, ride_push, ride_rise, ride_round, ride_together, sides_by, sides_corner, sides_from,
-    sides_further, sides_higher, sides_makeup, sides_out, sides_slope, sides_taken, struck,
-    takes_best, toggle, tube_bias, tube_bloom, tube_feedback, tube_glow, tube_grid, tube_sag,
-    tube_stage,
+    key_of, key_to, learn_aim, level_link, level_match, list, listen, listen_sides, listened,
+    meter, mix, name_sum, output_level, oversampling, pan, play_best, polarity, quality, range,
+    render_best, render_quality, renders_best, ride, ride_fall, ride_hold, ride_low_to,
+    ride_middle_to, ride_pace, ride_push, ride_rise, ride_round, ride_together, sides_by,
+    sides_corner, sides_from, sides_further, sides_higher, sides_makeup, sides_out, sides_slope,
+    sides_taken, struck, takes_best, toggle, tube_bias, tube_bloom, tube_feedback, tube_glow,
+    tube_grid, tube_sag, tube_stage,
 };
 pub use plugin::{
     Adopted, Asset, Carries, Category, Info, OPENS_AT, Plugin, Role, Spec, mix_by_band, opens_at,

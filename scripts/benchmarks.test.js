@@ -139,7 +139,8 @@ test('a plugin answers on all seven points against two leaders', (assert) => {
     played: none,
     send: none,
     sent: none,
-    brought: none
+    brought: none,
+    learn: none
   }
   const sheet = {
     plugin: 'echo', kind: 'Delay', leaders: [leader, leader], points, tools
@@ -176,7 +177,8 @@ test('a plugin ships a mix and a level match, or says why not', (assert) => {
     played: 'No',
     send: 'No',
     sent: 'No',
-    brought: 'No'
+    brought: 'No',
+    learn: 'No'
   }
   const sheet = (tools) => ({
     plugin: 'echo',
@@ -230,6 +232,7 @@ test('mid and side, a valve and a transformer bring the kit\'s tools', (assert) 
       send: no,
       sent: no,
       brought: no,
+      learn: no,
       ...tools
     }
   }, 'kit::mix(3), kit::level_match(8), ' + source)
@@ -277,29 +280,51 @@ test('a tool the kit gains is one every plugin answers for', (assert) => {
     'echo: tools.played must be true, or say why it makes no sense here',
     'echo: tools.send must be true, or say why it makes no sense here',
     'echo: tools.sent must be true, or say why it makes no sense here',
-    'echo: tools.brought must be true, or say why it makes no sense here'
+    'echo: tools.brought must be true, or say why it makes no sense here',
+    'echo: tools.learn must be true, or say why it makes no sense here'
   ])
   assert.deepEqual(
     said({
-      ...older, quality: no, levels: no, stereo: no, bands: no, follow: no,
-      eq: no, coil: no, render: no, dither: no, played: no, send: no, sent: no,
-      brought: no
+      ...older,
+      quality: no,
+      levels: no,
+      stereo: no,
+      bands: no,
+      follow: no,
+      eq: no,
+      coil: no,
+      render: no,
+      dither: no,
+      played: no,
+      send: no,
+      sent: no,
+      brought: no,
+      learn: no
     }, ''), [])
   assert.deepEqual(
     said({
-      ...older, quality: true, levels: true, stereo: true, bands: true,
-      follow: true, eq: true, coil: true, render: true, dither: true,
+      ...older,
+      quality: true,
+      levels: true,
+      stereo: true,
+      bands: true,
+      follow: true,
+      eq: true,
+      coil: true,
+      render: true,
+      dither: true,
       played: true,
       send: true,
       sent: true,
-      brought: true
+      brought: true,
+      learn: true
     },
     'kit::oversampling(21), kit::level_link(24), kit::sides_from(26), ' +
       'kit::band_count(27), kit::key_from(40), kit::eq_bands(EqSet::Main, 100),' +
       ' kit::coil_drive(50), kit::render_best(51), kit::dither(52),' +
-      ' kit::play_best(53), const KEY_IN: u32 = 2; kit_vst3::export!(Echo);' +
+      ' kit::play_best(53), kit::learn_aim(54), const KEY_IN: u32 = 2; kit_vst3::export!(Echo);' +
       ' kit_sound::CARRIES'),
-  [])
+    [])
   // And saying yes is not having it.
   assert.true(said({
     ...older, quality: no, levels: true, stereo: no, bands: no, follow: no
@@ -332,7 +357,8 @@ test('what is made cheaper for playing is whole in a render, by a setting', (ass
     played: no,
     send: no,
     sent: no,
-    brought: no
+    brought: no,
+    learn: no
   }
   const said = (render, source) => pluginProblems('echo', {
     plugin: 'echo',

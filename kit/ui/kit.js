@@ -4367,14 +4367,14 @@ const join = (opts, made) => {
   // kept it: every picture of the past starts with that in it.
   const hearBefore = ({ at, levels }) => {
     const first = then?.at ?? Infinity
-    const rows = at.map((when, i) => [when, levelsOf(levels[i]).levels])
+    const rows = at.map((when, i) => [when, levelsOf(levels[i])])
       .filter(([when]) => when < first)
     if (!rows.length) return
     const newest = at.at(-1)
-    past.before(rows)
+    past.before(rows.map(([when, was]) => [when, was.peaks]))
     readings.before(rows.map(([when, was]) =>
-      [(newest - when) / 1000, was]), pageClock())
-    trail.unshift(...rows.map(([, was]) => was))
+      [(newest - when) / 1000, was.levels]), pageClock())
+    trail.unshift(...rows.map(([, was]) => was.levels))
     trail.splice(0, trail.length - TRAIL)
     if (!then) then = { at: newest, sound: null, was: true }
     window.dispatchEvent(new Event('kit-past'))
@@ -4391,7 +4391,8 @@ const join = (opts, made) => {
     // from it, unless a while went by.
     const next = !then?.was || at - then.at < 200
     const ran = !told ? next : sound - then.sound >= (at - then.at) / 2
-    past.hear(state.levels, at, ran)
+    // As they came: a picture says how far over full scale a level went.
+    past.hear(state.peaks, at, ran)
     readings.hear(state.levels, at, pageClock(), ran)
     then = { at, sound }
   })

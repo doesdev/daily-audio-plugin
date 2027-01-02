@@ -965,6 +965,16 @@ pub const fn ceiling_auto(id: u32) -> Param {
         .about("Let the gain come back by itself: at once after a lone peak, and slowly where the sound keeps it down")
 }
 
+/// The mark a plugin whose broad settings can be learned aims for
+/// (`kit::aim`): how far the peaks may stand over the loudest three
+/// seconds.
+pub const fn learn_aim(id: u32) -> Param {
+    range(id, "aim", "Aim", "Learn", (4.0, 14.0, 8.0), "dB")
+        .step(0.5)
+        .decimals(1)
+        .about("What Learn aims for: how far the peaks stand over the loudest three seconds. 12 dB is wide open, 8 even, 5 slammed. With the ceiling at -1 dB, 8 dB is -9 LUFS at the loudest")
+}
+
 /// And how far its two sides are held together
 /// (`kit_dsp::Ceiling::set_link`), wholly as it opens.
 pub const fn ceiling_sides(id: u32) -> Param {

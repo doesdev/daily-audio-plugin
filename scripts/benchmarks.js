@@ -152,7 +152,11 @@ export const TOOLS = {
   sent: 'const KEY_IN: u32',
   // A sound a person brings in, kept with the song: for a plugin with a
   // voice of its own that a sound could be.
-  brought: 'kit_sound::CARRIES'
+  brought: 'kit_sound::CARRIES',
+  // The broad settings found from the song for a mark a person names
+  // (`docs/decisions/0031`), for a plugin that brings a sound up to a
+  // loudness.
+  learn: 'kit::learn_aim('
 }
 
 // A plugin says of each tool either `true`, and then its source has
@@ -223,7 +227,8 @@ const RUST = [
   'kit/clap/src/transport.rs', 'kit/vst3/src/transport.rs',
   'kit/test/tests/keeps.rs', 'kit/core/src/keep.rs', 'kit/core/src/side.rs',
   'kit/test/tests/several.rs',
-  'kit/test/src/heard.rs', 'kit/test/src/words.rs',
+  'kit/test/src/heard.rs', 'kit/test/src/words.rs', 'kit/core/src/aim.rs',
+  'plugins/brimful/tests/learn.rs',
   'kit/core/src/runner.rs', 'kit/core/src/scope.rs',
   'kit/webui/src/presets.rs', 'kit/webui/src/feed.rs',
   'kit/webui/tests/brought.rs',
