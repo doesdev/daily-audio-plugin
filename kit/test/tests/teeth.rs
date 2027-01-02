@@ -678,6 +678,66 @@ fn a_guard_whose_taking_cannot_be_heard_is_caught() {
     checks::the_guard_gives_back_what_it_takes::<Made<2>>();
 }
 
+// Has the guard and the two settings that say how much it takes and how
+// high it goes: 0 heeds neither, 1 heeds how much by a gain on all of the
+// sides, and 2 heeds how much and never goes higher.
+struct Shared<const F: u8>(kit_dsp::MidSide);
+
+impl<const F: u8> Plugin for Shared<F> {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.shared", 348);
+    const PARAMS: &'static [Param] = &[
+        kit::mix(1),
+        kit::sides_from(2),
+        kit::sides_taken(3),
+        kit::sides_higher(4),
+    ];
+
+    fn new() -> Self {
+        Self(kit_dsp::MidSide::new(48_000.0))
+    }
+
+    fn prepare(&mut self, rate: f32, _max_block: usize) {
+        self.0 = kit_dsp::MidSide::new(rate);
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        let share = block.value(2) / 100.0;
+        self.0.take(if F == 2 { share } else { 1.0 });
+        self.0.guard(block.value(1), 0);
+        for i in 0..block.frames() {
+            let (mid, side) = kit_dsp::encode(block.input(0)[i], block.input(1)[i]);
+            let (a, b) = self.0.weigh(mid, side, 0.0, 0);
+            let b = if F == 1 && share < 1.0 { 0.6 * side } else { b };
+            (block.output(0)[i], block.output(1)[i]) = kit_dsp::decode(a, b);
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "not how much it takes")]
+fn a_guard_that_takes_all_or_nothing_is_caught() {
+    checks::the_guard_takes_as_much_and_goes_as_high_as_it_is_asked_to::<Unguarded>();
+}
+
+#[test]
+#[should_panic(expected = "50% taken under 200 Hz: an octave under it the sides are at -14")]
+fn a_guard_that_does_not_heed_how_much_is_caught() {
+    checks::the_guard_takes_as_much_and_goes_as_high_as_it_is_asked_to::<Shared<0>>();
+}
+
+#[test]
+#[should_panic(expected = "degrees apart")]
+fn a_guard_that_gives_some_back_out_of_step_is_caught() {
+    checks::the_guard_takes_as_much_and_goes_as_high_as_it_is_asked_to::<Shared<1>>();
+}
+
+#[test]
+#[should_panic(expected = "100% taken under 2000 Hz")]
+fn a_guard_that_stops_at_300_hz_is_caught() {
+    checks::the_guard_takes_as_much_and_goes_as_high_as_it_is_asked_to::<Shared<2>>();
+}
+
 #[test]
 #[should_panic(expected = "what goes into the guard is not seen")]
 fn a_guard_that_cannot_be_looked_into_is_caught() {

@@ -3610,6 +3610,8 @@ pub struct Eq {
     // Whether none of them is: no band on, nor on its way in or out. Only a
     // band that is steered ends it.
     resting: bool,
+    // Whether it has been given a sample since it was made or emptied.
+    begun: bool,
     // What puts the top right, one for each part of the sound: a
     // single first order section each, after the bands.
     mends: Box<[Lane; PARTS.len()]>,
@@ -3818,6 +3820,7 @@ impl Eq {
             stale: false,
             since: MEND_EVERY,
             resting: false,
+            begun: false,
             owing: false,
             turn: 0,
             every: ((rate / 3000.0) as u32).max(1),
@@ -3966,6 +3969,24 @@ impl Eq {
             }
         }
         self.whole = [Whole::new(self.rate); 2];
+        self.begun = false;
+    }
+
+    // Before the first sample there was silence, so the bands that are there
+    // begin empty, where one that comes in later begins as if the sound had
+    // always been at its level (`Section::next`). Begun so, a hit on the
+    // first sample of a render was taken for what had gone on for ever, and
+    // a lift in the bass gave it back as a thump.
+    #[cold]
+    fn begin(&mut self) {
+        self.begun = true;
+        for lane in self.lanes.iter_mut().chain(self.mends.iter_mut()) {
+            let running = &mut lane.sections[..lane.live];
+            running.iter_mut().for_each(|one| one.cold = [false; 2]);
+            if lane.swing.top.on {
+                lane.swing.top.section.cold = [false; 2];
+            }
+        }
     }
 
     /// Listens to band `index` alone, or with `None` to the whole
@@ -4299,6 +4320,9 @@ impl Eq {
         key_left: f32,
         key_right: f32,
     ) -> (f32, f32) {
+        if !self.begun {
+            self.begin();
+        }
         let mut now = [left, right, key_left, key_right];
         if let Some(lead) = &mut self.lead {
             let waited = lead.next(now);
@@ -9506,6 +9530,60 @@ mod tests {
         used.reset();
         for (i, x) in sound.iter().enumerate() {
             assert_eq!(used.next(*x, *x), fresh.next(*x, *x), "at {i}");
+        }
+    }
+
+    #[test]
+    fn a_hit_on_the_very_first_sample_is_turned_as_any_later_one_is() {
+        let band = |shape, hz, gain_db, place| EqBand {
+            on: true,
+            shape,
+            hz,
+            gain_db,
+            slope: 24,
+            place,
+            ..EqBand::read(|_| 0.0, 0, 0.0)
+        };
+        let cases = [
+            vec![band(Shape::LowShelf, 2376.0, 24.0, Place::Stereo)],
+            vec![band(Shape::LowCut, 120.0, 0.0, Place::Mid)],
+            vec![band(Shape::Bell, 80.0, 18.0, Place::Side)],
+            vec![
+                band(Shape::AllPass, 460.0, 0.0, Place::Stereo),
+                band(Shape::LowShelf, 200.0, 12.0, Place::Left),
+            ],
+        ];
+        const LATE: usize = 4800;
+        for bands in cases {
+            let made = || {
+                let mut eq = Eq::new(48_000.0);
+                bands.iter().enumerate().for_each(|(i, b)| eq.set(i, b));
+                eq.settle();
+                eq
+            };
+            let hit = |eq: &mut Eq, at: usize| -> Vec<(f32, f32)> {
+                let out = (0..at + 4800).map(|i| match i == at {
+                    true => eq.next(1.0, -0.25),
+                    false => eq.next(0.0, 0.0),
+                });
+                out.collect::<Vec<_>>().split_off(at)
+            };
+            let want = hit(&mut made(), LATE);
+            let mut used = made();
+            (0..9600).for_each(|i| {
+                used.next((i as f32 * 0.02).sin(), 0.3);
+            });
+            used.reset();
+            for (what, mut eq) in [("new", made()), ("emptied", used)] {
+                for (i, (a, b)) in hit(&mut eq, 0).into_iter().zip(&want).enumerate() {
+                    let off = (a.0 - b.0).abs().max((a.1 - b.1).abs());
+                    assert!(
+                        off < 1e-5,
+                        "{what}, {:?}: off by {off} at {i}",
+                        bands[0].shape
+                    );
+                }
+            }
         }
     }
 

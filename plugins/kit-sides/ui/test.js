@@ -4,7 +4,13 @@ import test from 'mvt'
 import { changed, heldBy, outSaid, said } from './halves.js'
 
 const REST = {
-  balance: 0, listen: 0, sides_from: 0, sides_makeup: 0, output: 0, bypass: 0
+  balance: 0,
+  listen: 0,
+  sides_from: 0,
+  sides_taken: 100,
+  sides_makeup: 0,
+  output: 0,
+  bypass: 0
 }
 
 test('a half is told going out only where a setting changes it', (assert) => {
@@ -19,6 +25,8 @@ test('a half is told going out only where a setting changes it', (assert) => {
     // What is taken from the sides goes into the middle, where any is.
     [{ sides_from: 120, sides_makeup: 100 }, true, true],
     [{ sides_makeup: 100 }, false, false],
+    // With none of it taken there is no guard.
+    [{ sides_from: 120, sides_taken: 0, sides_makeup: 100 }, false, false],
     [{ output: 3 }, true, true],
     [{ output: -3 }, true, true],
     [{ output: -3, sides_from: 120, balance: 30, bypass: 1 }, false, false]
@@ -54,6 +62,7 @@ test('a bar is purple while what shapes it is held', (assert) => {
     ['output', true, true],
     ['sides_from', false, true],
     ['sides_slope', false, true],
+    ['sides_taken', false, true],
     ['sides_makeup', true, false]
   ]
   cases.forEach(([key, mid, side]) =>

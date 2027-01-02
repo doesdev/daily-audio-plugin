@@ -44,6 +44,8 @@ pub const OVERSAMPLING: usize = 20;
 pub const RENDER: usize = 21;
 pub const SLOPE: usize = 22;
 pub const SIDES_MAKEUP: usize = 23;
+pub const SIDES_TAKEN: usize = 26;
+pub const SIDES_HIGHER: usize = 27;
 pub const FILTERS: usize = 24;
 pub const PLAYED: usize = 25;
 // Indexes into METERS.
@@ -449,6 +451,8 @@ impl Plugin for Quench {
         kit::sides_makeup(28),
         kit::filters(29),
         kit::play_best(30),
+        kit::sides_taken(31),
+        kit::sides_higher(32),
     ];
 
     const METERS: &'static [Param] = &[
@@ -536,7 +540,9 @@ impl Plugin for Quench {
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
         self.halves.make_up(makeup, block.hearing_guard());
         self.halves.watch(block.guarded());
-        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
+        self.halves.take(block.value(SIDES_TAKEN) / 100.0);
+        let corner = kit::sides_corner(block.value(GUARD), block.value(SIDES_HIGHER));
+        self.halves.guard(corner, block.choice(SLOPE));
         let quality = quality(
             block.choice(OVERSAMPLING),
             block.choice(RENDER),

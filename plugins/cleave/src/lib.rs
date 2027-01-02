@@ -56,6 +56,8 @@ pub const BALANCE: usize = 44;
 pub const GUARD: usize = 45;
 pub const SLOPE: usize = 46;
 pub const SIDES_MAKEUP: usize = 47;
+pub const SIDES_TAKEN: usize = 50;
+pub const SIDES_HIGHER: usize = 51;
 pub const FILTERS: usize = 48;
 pub const PLAYED: usize = 49;
 // Indexes into METERS.
@@ -254,6 +256,8 @@ impl Plugin for Cleave {
         kit::sides_makeup(51),
         kit::filters(52),
         kit::play_best(53),
+        kit::sides_taken(54),
+        kit::sides_higher(55),
     ];
 
     // A sidechain: another track's notes can be the ones that cut.
@@ -330,7 +334,10 @@ impl Plugin for Cleave {
             .as_rendered(self.played)
             .best;
         self.guard_start = match best {
-            true => (at(GUARD), choice(SLOPE)),
+            true => (
+                kit::sides_corner(at(GUARD), at(SIDES_HIGHER)),
+                choice(SLOPE),
+            ),
             false => (0.0, 0),
         };
     }
@@ -413,7 +420,9 @@ impl Plugin for Cleave {
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
         self.halves.make_up(makeup, block.hearing_guard());
         self.halves.watch(block.guarded());
-        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
+        self.halves.take(block.value(SIDES_TAKEN) / 100.0);
+        let corner = kit::sides_corner(block.value(GUARD), block.value(SIDES_HIGHER));
+        self.halves.guard(corner, block.choice(SLOPE));
         self.follow.shape(&block.followed_bands());
         self.follow.set(
             block.followed_part(OF_MIDDLE + block.choice(KEY_OF)),

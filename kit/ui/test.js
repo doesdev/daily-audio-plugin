@@ -16,7 +16,7 @@ import {
   alikeOf, clippedSays, clippedSince, clips, fanClips, leansOf, leansSays,
   eased, peakDb, sidesOf, STEREO_FADES, stereoTrail, trailInk,
   sweep, makeReadings, heardTo, foldsFor, packed, unpacked, startsWith,
-  themeIn, furthest, furthestBands, roundOf, zoneAt, ALIKE_REMEMBERS, alikeTrace, bandSaid, borderAt, bordersFrom, fanOf, guardAt, spreadHz, spreadT,
+  themeIn, furthest, furthestBands, roundOf, zoneAt, ALIKE_REMEMBERS, alikeTrace, bandSaid, borderAt, bordersFrom, fanOf, guardAt, cornerMoves, spreadHz, spreadT,
   bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept,
   bandsMean, FOLLOW_FROM, FOLLOW_TO, followEdgeAt, followEdges, followHeight,
   followNarrowed, followSays, followSnap, stillness,
@@ -1458,6 +1458,18 @@ test('the guard dragged on the strip lands on a step, or off', (assert) => {
   assert.is(guardAt(row, -0.2), 0)
   assert.is(guardAt(row, 0), 0)
   assert.is(guardAt(row, spreadT(24)), 25)
+})
+
+test('a corner over where Sides from ends is kept in the setting past it', (assert) => {
+  const cases = [
+    [0, { from: 0, higher: 0 }],
+    [118, { from: 120, higher: 0 }],
+    [300, { from: 300, higher: 0 }],
+    [306, { from: 300, higher: 310 }],
+    [2003, { from: 300, higher: 2000 }],
+    [20000, { from: 300, higher: 20000 }]
+  ]
+  cases.forEach(([hz, want]) => assert.deepEqual(cornerMoves(300, hz), want))
 })
 
 test('a level is its loudest sample in decibels, and silence is none', (assert) => {

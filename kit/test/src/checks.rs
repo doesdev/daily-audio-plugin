@@ -2445,6 +2445,94 @@ pub fn the_guard_gives_back_what_it_takes<P: Plugin>() {
     );
 }
 
+/// A plugin with that guard can take part of the bass and not all of it
+/// (`kit::sides_taken`), and can have its corner past 300 Hz
+/// (`kit::sides_higher`). Each starts where a song from before it was:
+/// all of it, and nowhere higher. At half of it an octave under the
+/// corner the sides are 4.4 dB down and no more; asked for 2 kHz they are
+/// 14 dB down at 1 kHz; and both ways the middle is as loud as it went in
+/// and the halves are turned alike. A render at its best does the higher
+/// one with no turn of phase as well, and is later for it.
+/// The plugin's own work is taken out with Mix at nought; one that has no
+/// Mix is held to having the settings.
+pub fn the_guard_takes_as_much_and_goes_as_high_as_it_is_asked_to<P: Plugin>() {
+    let Some(guard) = setting::<P>(kit::SIDES_FROM) else {
+        return;
+    };
+    let taken = setting::<P>(kit::SIDES_TAKEN)
+        .expect("it has the guard for bass on the sides and not how much it takes");
+    let higher = setting::<P>(kit::SIDES_HIGHER)
+        .expect("it has the guard for bass on the sides and it cannot go over 300 Hz");
+    let params = Spec::of::<P>().params;
+    assert_eq!(params[taken].default, 100.0, "the guard starts taking less");
+    assert_eq!(params[higher].default, 0.0, "the guard starts higher");
+    let Some(mix) = setting::<P>("mix") else {
+        return;
+    };
+    if P::INFO.audio_in < 2 || P::INFO.audio_out < 2 {
+        return;
+    }
+    let levels = ["output", "gain_in"].into_iter().filter_map(setting::<P>);
+    let rest: Vec<usize> = std::iter::once(mix).chain(levels).collect();
+    let start = |corner: (f64, f64), share: f64, rendering: bool| {
+        let mut runner = Runner::<P>::new(RATE, 256);
+        runner.set_rendering(rendering);
+        for &index in &rest {
+            runner.params[index] = params[index].normalized(0.0);
+        }
+        runner.params[guard] = params[guard].normalized(corner.0);
+        runner.params[higher] = params[higher].normalized(corner.1);
+        runner.params[taken] = params[taken].normalized(share);
+        runner.settle();
+        runner
+    };
+    let n = RATE as usize;
+    // At half the corner: where it is, how much is taken, and how far
+    // down the sides are to be.
+    for (corner, share, hz, want) in [
+        ((200.0, 0.0), 50.0, 100.0, -4.44),
+        ((0.0, 2000.0), 100.0, 1000.0, -13.98),
+        ((300.0, 2000.0), 50.0, 1000.0, -4.44),
+    ] {
+        let turn = |i: usize| std::f64::consts::TAU * hz * i as f64 / RATE as f64;
+        let input = vec![
+            (0..n).map(|i| 0.4 * turn(i).sin() as f32).collect(),
+            vec![0.0; n],
+        ];
+        let mut runner = start(corner, share, false);
+        runner.render(&input, n, 256);
+        let out = runner.render(&input, n, 256);
+        let point = |sign: f32| {
+            let (re, im) = (n / 2..n).fold((0.0f64, 0.0f64), |(re, im), i| {
+                let half = ((out[0][i] + sign * out[1][i]) * 0.5) as f64;
+                let (sin, cos) = turn(i).sin_cos();
+                (re + half * sin, im + half * cos)
+            });
+            let level = re.hypot(im) / (n / 4) as f64 / 0.2;
+            (20.0 * level.log10(), im.atan2(re).to_degrees())
+        };
+        let ((mid, mid_turn), (side, side_turn)) = (point(1.0), point(-1.0));
+        let said = format!("{share}% taken under {} Hz", corner.0.max(corner.1));
+        assert!(
+            (side - want).abs() < 0.3,
+            "{said}: an octave under it the sides are at {side:.1} dB, for {want}"
+        );
+        assert!(mid.abs() < 0.1, "{said}: the middle is at {mid:.2} dB");
+        let apart = (mid_turn - side_turn + 540.0).rem_euclid(360.0) - 180.0;
+        assert!(
+            apart.abs() < 1.0,
+            "{said}: the halves are turned {apart:.1} degrees apart"
+        );
+    }
+    if setting::<P>("render").is_some() {
+        let late = |hz: f64| start((0.0, hz), 100.0, true).latency();
+        assert!(
+            late(600.0) > late(0.0),
+            "rendering at its best a guard over 300 Hz is done as it plays"
+        );
+    }
+}
+
 /// A plugin with that guard lets an editor see what goes into it
 /// (`Block::guarded`), so that what it takes can be drawn: a bass on the
 /// left alone is half on the sides there, whatever is left of it going

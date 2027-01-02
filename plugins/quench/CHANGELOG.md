@@ -1,5 +1,11 @@
 # Quench: what changed
 
+## 0.6.0 (2027-01-01)
+
+- **The bass on the sides can be turned down and not only taken away.** **Taken**, beside **Sides from** in the Stereo sheet, is how much of it goes: all of it, which is where it starts, or part, and what is left stays in step with the middle.
+- **Sides from goes as high as you like.** It stopped at 300 Hz and now goes to 20 kHz, by its number or by dragging its line in the sheet given the whole window.
+- Your songs sound as they did.
+
 ## 0.5.4 (2026-12-29)
 
 - Fixed: notes landed a little early in a host, by four tenths of a millisecond as you play and seven in an export, because Quench said it was later than it is. They now land where they were put, and the same in both. The sound is the same.

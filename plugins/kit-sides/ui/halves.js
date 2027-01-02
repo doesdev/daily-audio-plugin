@@ -27,19 +27,21 @@ export const outSaid = (came, goes) => {
 // are peaks, and a hair between them would have the words come and go.
 export const changed = (set) => {
   const {
-    balance, listen, sides_from: from, sides_makeup: makeup, output, bypass
+    balance, listen, sides_from: from, sides_taken: taken,
+    sides_makeup: makeup, output, bypass
   } = set
   const on = bypass < 0.5
-  const made = from > 0 && makeup > 0
+  const guarded = from > 0 && taken > 0
+  const made = guarded && makeup > 0
   return {
     mid: on && (balance > 0 || listen === 2 || output !== 0 || made),
-    side: on && (balance < 0 || listen === 1 || output !== 0 || from > 0)
+    side: on && (balance < 0 || listen === 1 || output !== 0 || guarded)
   }
 }
 
 // Which halves the setting being dragged shapes: those are purple.
 export const heldBy = (key) => {
   const both = ['balance', 'listen', 'output'].includes(key)
-  const guard = ['sides_from', 'sides_slope'].includes(key)
+  const guard = ['sides_from', 'sides_slope', 'sides_taken'].includes(key)
   return { mid: both || key === 'sides_makeup', side: both || guard }
 }

@@ -36,6 +36,8 @@ pub const LISTEN: usize = 12;
 pub const GUARD: usize = 13;
 pub const SLOPE: usize = 14;
 pub const SIDES_MAKEUP: usize = 15;
+pub const SIDES_TAKEN: usize = 17;
+pub const SIDES_HIGHER: usize = 18;
 pub const OWN: usize = 16;
 // Indexes into METERS: the level, the last note struck, and two for
 // each of its overtones.
@@ -219,6 +221,8 @@ impl Plugin for FallIn {
         toggle(16, "own", "Own", "Strike", false)
             .about("Strikes the sound you bring in, in place of the body: its overtones, each as loud and as long as it was"),
         // Ids 40 to 69 are the meters'.
+        kit::sides_taken(17),
+        kit::sides_higher(18),
     ];
 
     const METERS: &'static [Param] = &[
@@ -316,7 +320,9 @@ impl Plugin for FallIn {
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
         self.halves.make_up(makeup, block.hearing_guard());
         self.halves.watch(block.guarded());
-        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
+        self.halves.take(block.value(SIDES_TAKEN) / 100.0);
+        let corner = kit::sides_corner(block.value(GUARD), block.value(SIDES_HIGHER));
+        self.halves.guard(corner, block.choice(SLOPE));
         let frames = block.frames();
         let (mut loudest, mut mids, mut sides) = (0.0f32, 0.0f32, 0.0f32);
         let mut next_event = 0;

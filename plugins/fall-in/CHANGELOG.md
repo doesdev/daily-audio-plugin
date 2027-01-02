@@ -1,5 +1,11 @@
 # Fall In: what changed
 
+## 0.8.0 (2027-01-01)
+
+- **The bass on the sides can be turned down and not only taken away.** **Taken**, beside **Sides from** in the Stereo sheet, is how much of it goes: all of it, which is where it starts, or part, and what is left stays in step with the middle.
+- **Sides from goes as high as you like.** It stopped at 300 Hz and now goes to 20 kHz, by its number or by dragging its line in the sheet given the whole window.
+- Your songs sound as they did.
+
 ## 0.7.3 (2026-12-30)
 
 - Fixed: the presets that bring a sound of their own (**Gong comes to order**, **Glass, a hair out** and **Blocks that find a note**) brought it in and then went on striking the body. They strike the sound now, as they were made to.

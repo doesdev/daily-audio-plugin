@@ -10,7 +10,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "aftersound"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -22,7 +22,7 @@ dependencies = [
 
 [[package]]
 name = "at-odds"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -81,7 +81,7 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
 name = "bifilar"
-version = "0.5.4"
+version = "0.6.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -219,7 +219,7 @@ checksum = "a76abbdb2907f6fd97fb6bc0b7be96b77d328f2dd9669d1075cc03369ed22154"
 
 [[package]]
 name = "cleave"
-version = "0.5.5"
+version = "0.6.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -247,7 +247,7 @@ dependencies = [
 
 [[package]]
 name = "cone-rider"
-version = "0.8.5"
+version = "0.9.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -472,7 +472,7 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "elbow-room"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -490,7 +490,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "fall-in"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -876,7 +876,7 @@ dependencies = [
 
 [[package]]
 name = "hand-me-down"
-version = "0.8.4"
+version = "0.9.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1091,7 +1091,7 @@ dependencies = [
 
 [[package]]
 name = "ironside"
-version = "0.9.5"
+version = "0.10.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1251,7 +1251,7 @@ version = "0.1.0"
 
 [[package]]
 name = "kit-eq"
-version = "0.30.0"
+version = "0.30.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1334,7 +1334,7 @@ dependencies = [
 
 [[package]]
 name = "kit-room"
-version = "0.28.0"
+version = "0.28.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1361,7 +1361,7 @@ dependencies = [
 
 [[package]]
 name = "kit-sides"
-version = "0.5.3"
+version = "0.6.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1730,7 +1730,7 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "out-wide"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1969,7 +1969,7 @@ dependencies = [
 
 [[package]]
 name = "quench"
-version = "0.5.4"
+version = "0.6.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2039,7 +2039,7 @@ dependencies = [
 
 [[package]]
 name = "roundabout"
-version = "0.5.4"
+version = "0.6.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2122,7 +2122,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "seating-plan"
-version = "0.5.3"
+version = "0.6.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2378,7 +2378,7 @@ dependencies = [
 
 [[package]]
 name = "stillroom"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2390,7 +2390,7 @@ dependencies = [
 
 [[package]]
 name = "stillwide"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2729,7 +2729,7 @@ dependencies = [
 
 [[package]]
 name = "undertow"
-version = "0.14.5"
+version = "0.15.0"
 dependencies = [
  "kit",
  "kit-clap",

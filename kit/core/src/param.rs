@@ -500,6 +500,57 @@ pub const fn sides_makeup(id: u32) -> Param {
 /// The key of how much of what that guard takes the middle gets.
 pub const SIDES_MAKEUP: &str = "sides_makeup";
 
+/// How much of the bass on the sides the guard takes: all of it, where it
+/// starts and what every song from before it has, or part of it, so that
+/// the sides under the corner are turned down that far and are still
+/// there (`kit_dsp::MidSide::take`). Every plugin with the guard has it,
+/// and the page's place for it is beside the guard in the Stereo sheet.
+pub const fn sides_taken(id: u32) -> Param {
+    range(
+        id,
+        SIDES_TAKEN,
+        "Sides taken",
+        "Output",
+        (0.0, 100.0, 100.0),
+        "%",
+    )
+    .step(1.0)
+    .decimals(0)
+    .about("How much of the bass on the sides is taken: all of it, or turned down part of the way")
+}
+
+/// The key of how much that guard takes.
+pub const SIDES_TAKEN: &str = "sides_taken";
+
+/// Where the guard sits when that is past where `sides_from` ends. A
+/// range is saved as how far along it is, so the one that shipped could
+/// not be made longer without moving every corner that songs hold. The
+/// page shows the two as one; `sides_corner` is where the guard is.
+pub const fn sides_higher(id: u32) -> Param {
+    range(
+        id,
+        SIDES_HIGHER,
+        "Sides from, higher",
+        "Output",
+        (0.0, 20_000.0, 0.0),
+        "Hz",
+    )
+    .skew(4.0)
+    .step(10.0)
+    .decimals(0)
+    .floor("Off")
+    .about("Sides from, for a corner over 300 Hz. Off, and Sides from says where it is")
+}
+
+/// The key of that.
+pub const SIDES_HIGHER: &str = "sides_higher";
+
+/// The guard's corner by the two settings that say it: the higher, so
+/// that neither jumps as one is left for the other.
+pub fn sides_corner(from: f32, higher: f32) -> f32 {
+    from.max(higher)
+}
+
 /// How an effect that widens makes the sides out of the middle, for
 /// `kit_dsp::Widen`, whose `BY_SMEAR`, `BY_PITCH` and `BY_ECHO` these
 /// are, in that order. Every way keeps every pitch at its own level and
@@ -1976,6 +2027,22 @@ mod tests {
         assert_eq!(guard.default_norm(), 0.0);
         // A range with no name for it shows the number.
         assert_eq!(mix(0).display(0.0), "0 %");
+    }
+
+    #[test]
+    fn the_guards_corner_is_the_higher_of_the_two_that_say_it() {
+        for (from, higher, want) in [
+            (0.0, 0.0, 0.0),
+            (120.0, 0.0, 120.0),
+            (300.0, 2000.0, 2000.0),
+            (0.0, 500.0, 500.0),
+        ] {
+            assert_eq!(sides_corner(from, higher), want);
+        }
+        let (higher, taken) = (sides_higher(8), sides_taken(9));
+        assert_eq!(higher.display(higher.default_norm()), "Off");
+        assert_eq!(higher.display(higher.normalized(2000.0)), "2000 Hz");
+        assert_eq!(taken.display(taken.default_norm()), "100 %");
     }
 
     #[test]

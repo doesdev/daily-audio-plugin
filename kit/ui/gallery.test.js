@@ -1528,9 +1528,11 @@ test('the guard is put where the bass on the sides is seen to be', async (assert
     assert.is(await tab.evaluate(guard), '100')
     await press(tab, 'mouseMoved', at(200))
     assert.is(await tab.evaluate(guard), '200')
-    // Past where it can go it stops, and off the start it is Off.
+    // Past where Sides from ends the setting after it goes on, as far
+    // as the strip does, and the number is the one number.
     await press(tab, 'mouseMoved', at(5000))
-    assert.is(await tab.evaluate(guard), '300')
+    assert.is(await tab.evaluate(guard), '5000')
+    // Off the start it is Off.
     await press(tab, 'mouseMoved', { x: x - 30, y })
     // Nought, which the plugin's own words for it call Off.
     assert.is(await tab.evaluate(guard), '0')
@@ -1543,6 +1545,35 @@ test('the guard is put where the bass on the sides is seen to be', async (assert
     await click(tab, '.kit-stereo [data-key="sides_slope"] .kit-chooser')
     await tab.evaluate('document.activeElement.nextElementSibling.click()')
     assert.true((await tab.evaluate(label)).includes('120 Hz, 24 dB/oct'))
+    // And how much is taken, once it is not all.
+    await STEPS.slide(tab, ['.kit-stereo [data-key="sides_taken"] .kit-scrub', -40])
+    assert.true(/24 dB\/oct, \d+% taken/.test(await tab.evaluate(label)))
+
+    // By the keyboard the one number goes on over 300 Hz and back, and
+    // both settings are told.
+    await press(tab, 'mousePressed', at(300))
+    await press(tab, 'mouseReleased', at(300), 0)
+    const key = async (name) => {
+      await tab.evaluate(`document.querySelector(
+        '.kit-stereo [data-key="sides_from"] [role="slider"], ' +
+        '.kit-stereo [data-key="sides_from"][role="slider"]').focus()`)
+      await STEPS.key(tab, [name])
+      return Number(await tab.evaluate(guard))
+    }
+    const up = await key('ArrowUp')
+    assert.true(up > 300 && up < 500, String(up))
+    const down = await key('ArrowDown')
+    assert.true(down < up && down >= 300, String(down))
+    // Low down, where bass is, a press is a step of 5 Hz.
+    await press(tab, 'mousePressed', at(100))
+    await press(tab, 'mouseReleased', at(100), 0)
+    assert.is(await key('ArrowUp'), 105)
+    assert.is(await key('ArrowDown'), 100)
+    assert.is(await key('ArrowDown'), 95)
+    await key('Delete')
+    assert.is(await key('ArrowUp'), 5)
+    assert.is(await key('ArrowUp'), 10)
+    assert.is(await key('ArrowDown'), 5)
   })
 })
 

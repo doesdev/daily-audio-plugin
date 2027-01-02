@@ -101,7 +101,15 @@ The pitches are worked out off the audio thread (`kit_webui::spread`), some ten 
 
 The headphones beside those play only what the guard takes, on the sides it was taken from, whichever half was being listened to. It is asked for as a band heard alone is (`Scope::hear`, `Block::hearing_guard`): never a setting, not in a render, and gone with the sheet.
 
-It is a list of two for good. A list is kept in a song, and automated, as how far along it is, so a third slope would move what the second means.
+**Sides taken** (`kit::sides_taken`) is how much of the bass on the sides the guard takes, from all of it, where it starts and what every song from before it has, to none (`MidSide::take`). Part of it turns the sides down under the corner and leaves them there: at half of it they are 6 dB down in the end, 4.4 an octave under the corner at the gentle slope. What is given back is given back after the middle and the sides have both been turned, so the two are in step at every amount, to under half a degree, where giving back what came in would not be. What the makeup puts in the middle is worked out for what is gone as power and not as level (the square root of one less the square of what is left), so a bass made up in full is as strong at any amount, and the headphones play only what is gone. At all of it the samples are the ones the guard gave before there was an amount.
+
+**Sides from, higher** (`kit::sides_higher`) is where the corner is when that is over 300 Hz, up to 20 kHz. It is a setting of its own because a range is kept in a song, and automated, as how far along it is: a longer **Sides from** would have moved every corner there is. The guard sits at the higher of the two (`kit::sides_corner`), and the page shows them as one number and one line on the strip (`cornerMoves`): up to 300 Hz by the first alone, over it by both, so going from one to the other is no jump. In a host's list of settings they are two. The suite holds every plugin with the guard to both (`the_guard_takes_as_much_and_goes_as_high_as_it_is_asked_to`).
+
+The slopes are a list of three for good. A list is kept as how far along it is too, so a fourth would move what the third means.
+
+### Beside the one that is here
+
+Brainworx bx_digital V3's Mono Maker was measured on 1 January 2027 at 48 kHz, its corner at 120 Hz, one side alone played into it. The sides are 3.0 dB down at the corner, 12.3 an octave under it and 24.1 two under, so it is close to our gentle slope (6 at the corner, 14 and 24.6). What differs is the turn: it filters the sides and leaves the middle alone, so the sides stand 93 degrees from the middle at the corner, 45 an octave over it, 21 two over and 10 three over. A sound on the left alone, an octave over the corner and out of the guard's way, is then no longer on the left alone: 45 degrees leaves about 7.7 dB between the two speakers. Ours stands under half a degree apart at every pitch. It lifts the middle by about half a dB under the corner whatever the bass does, and its corner goes from 20 Hz to 22 kHz.
 
 ## The guard in a render at its best
 
@@ -112,5 +120,5 @@ It costs latency, 5 to 40 ms by how low the corner is and how steep the slope, w
 ## What is not done yet
 
 - Clipped samples marked in the picture, and a third way to draw it (`kit/benchmarks.json`, `stereo-meter`, which says where this is under the leaders).
-- The sides by pitch before the guard as well as after, so what the guard takes is seen as well as heard.
-- A guard that turns the bass on the sides down and does not take it away, and a corner over 300 Hz.
+- A guard with no turn of phase while it plays, at the price of latency: it has that only in a render at its best, and in the five plugins that have such a render. Tone Projects Basslane Pro has it as a choice. Kit EQ cuts the sides alone in linear phase as it plays, at any slope.
+- A guard that gives back only the bass that would cancel in mono, as it comes, which Basslane Pro has. Ours puts back what it takes whichever way it stood.

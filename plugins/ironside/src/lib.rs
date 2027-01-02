@@ -44,6 +44,8 @@ pub const KEY_TO: usize = 37;
 pub const KEY_HEAR: usize = 38;
 pub const SLOPE: usize = 39;
 pub const SIDES_MAKEUP: usize = 40;
+pub const SIDES_TAKEN: usize = 43;
+pub const SIDES_HIGHER: usize = 44;
 pub const FILTERS: usize = 41;
 pub const PLAYED: usize = 42;
 // Indexes into METERS.
@@ -282,6 +284,8 @@ impl Plugin for Ironside {
         kit::sides_makeup(43),
         kit::filters(44),
         kit::play_best(45),
+        kit::sides_taken(46),
+        kit::sides_higher(47),
     ];
 
     // A sidechain: another track's bass can fill the core.
@@ -346,7 +350,10 @@ impl Plugin for Ironside {
             .as_rendered(self.played)
             .best;
         self.guard_start = match best {
-            true => (at(GUARD), choice(SLOPE)),
+            true => (
+                kit::sides_corner(at(GUARD), at(SIDES_HIGHER)),
+                choice(SLOPE),
+            ),
             false => (0.0, 0),
         };
     }
@@ -417,7 +424,9 @@ impl Plugin for Ironside {
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
         self.halves.make_up(makeup, block.hearing_guard());
         self.halves.watch(block.guarded());
-        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
+        self.halves.take(block.value(SIDES_TAKEN) / 100.0);
+        let corner = kit::sides_corner(block.value(GUARD), block.value(SIDES_HIGHER));
+        self.halves.guard(corner, block.choice(SLOPE));
         let keyed = block.on(KEY);
         // What fills the core is set and left: once a block.
         self.follow.shape(&block.followed_bands());
