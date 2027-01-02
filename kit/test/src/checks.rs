@@ -1386,7 +1386,13 @@ fn each_has_its_own<P: Plugin>(split: f64) {
     let turn = |i: usize| std::f32::consts::TAU * 200.0 * i as f32 / RATE;
     let tone: Vec<f32> = (0..n).map(|i| 0.25 * turn(i).sin()).collect();
     let input = vec![tone.clone(), tone];
-    // How much of the tone is in what comes out, both sides together.
+    // How much of the tone is in what comes out, both sides together,
+    // over the same stretch of the song as a host hears it: what comes
+    // out is read as late as the plugin says it is, so a band that adds
+    // latency is held to the same moment as the plain Mix. An effect
+    // whose sound moves with time, as an echo whose repeats move every
+    // beat does, is otherwise held to another moment of itself
+    // (`docs/decisions/0031-a-band-heard-when-it-is-heard.md`).
     let much = |settings: &[(usize, f64)]| {
         let mut runner = Runner::<P>::new(RATE, 256);
         for &(index, value) in settings {
@@ -1395,9 +1401,11 @@ fn each_has_its_own<P: Plugin>(split: f64) {
         runner.settle();
         runner.render(&input, n, 256);
         let out = runner.render(&input, n, 256);
-        let (re, im) = (n / 2..n).fold((0.0f64, 0.0f64), |(re, im), i| {
+        let late = runner.latency() as usize;
+        assert!(late < n / 4, "a Mix by band more than a quarter second late");
+        let (re, im) = (n / 4..3 * n / 4).fold((0.0f64, 0.0f64), |(re, im), i| {
             let (sin, cos) = (turn(i) as f64).sin_cos();
-            let x = (out[0][i] + out[1][i]) as f64 * 0.5;
+            let x = (out[0][i + late] + out[1][i + late]) as f64 * 0.5;
             (re + x * sin, im + x * cos)
         });
         re.hypot(im) / (n / 4) as f64
