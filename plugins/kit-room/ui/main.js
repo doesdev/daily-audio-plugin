@@ -1000,6 +1000,21 @@ const PRESETS = [
     }
   },
   {
+    name: 'Air round a voice',
+    tags: ['Voice', 'Large'],
+    values: {
+      size: 140,
+      thickness: -60,
+      predelay: 30,
+      ...times(1.2, 1.6, 2.2, 2.4, 1.4)
+    }
+  },
+  {
+    name: 'Loose echoes for a snare',
+    tags: ['Drums', 'Effect'],
+    values: { size: 90, thickness: -100, ...times(0.7, 0.9, 1.1, 1.1, 0.7) }
+  },
+  {
     name: 'Seventies, thick and short',
     tags: ['Drums', 'Dark'],
     values: {
@@ -1204,7 +1219,7 @@ mount((ui) => {
     render: (handle) => {
       if (pitches.has(handle)) return atPitch(ui, handle, pitches.get(handle))
       if (handle.row.kind === 'list') return menu(handle, { ui })
-      return value(handle, { ui })
+      return value(handle, { ui, bipolar: handle === ui.p.thickness })
     },
     on: [...of(1), ...of(3)],
     uses,

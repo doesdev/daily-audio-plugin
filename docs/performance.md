@@ -364,6 +364,14 @@ And over again on 1 January 2027, by a hair: 10.07% and 10.33% in blocks of 16 a
 
 On the owner's machine with another check running, the fastest of nine passes of each block, 96 kHz: one of ten points moving in blocks of 16, 7.0 to 7.4% before and 6.3 to 6.6% after; at rest in blocks of 64, 4.6 to 4.8% and 4.0%. Tried and not kept: the mix that spreads eight channels written four at once, which was no quicker.
 
+And once more that evening: 10.03% at best of three, on the same test. Clocks round each part of a moved block said where it went. Three things were done, none changing a bit of the sound (3,000 rooms drawn by chance, each moved while it rang, compared with the code before):
+
+- The kit looked at every setting by itself in every block to see whether it had moved, and Kit Room has hundreds. They are looked at sixteen at a time, and the bands' settings with them (`Block::moved`).
+- What a line is to lose at each pitch was worked out twice in every try, and is the same for all of a line's tries. It is worked out once.
+- The lines' losses are built twice, as the ridden bands are, for a processor that takes four doubles at once.
+
+On the owner's machine, turn about: one of ten points moving in blocks of 16 at 96 kHz, 6.6 to 6.9% before and 6.2 to 6.3% after. Tried and not kept, since none was worth a fiftieth of it: the sums of a try built for four at once, its logarithms taken side by side, and its additions in four runs.
+
 ## The ceiling and the ridden bands
 
 Brimful (9 December 2026) is the kit's ceiling (`kit_dsp::Ceiling`) after its three ridden bands (`kit_dsp::BandRide`). Its first check failed the budget at 96 kHz, 10% to 11% of a core in the check's own build. What took it to 4% to 8% there, each kept to the same sound by the kit's tests:

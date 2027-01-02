@@ -1,5 +1,11 @@
 # Kit Room: what changed
 
+## 0.24.0 (2027-01-01)
+
+- **Thickness goes both ways.** Turned down from 0, the room gets airier: it has fewer echoes, and for the first tenth or two of a second you can hear them apart before they run together. It stays as loud, rings as long and is no less even. 0 is the room you had, in the middle of the knob now, and a saved song keeps the thickness it was saved with.
+- Two more presets for it, **Air round a voice** and **Loose echoes for a snare**, thirty-two in all.
+- It asks a little less of your computer with small buffers, and while a dot of the decay line is moved. It sounds the same for it.
+
 ## 0.23.0 (2027-01-01)
 
 - **Long tails are smoother.** A room that rings for several seconds used to settle on some notes more than others. It now stays much more even as it fades, at every size, and small rooms with a long decay gain the most. It costs no more to run.

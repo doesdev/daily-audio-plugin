@@ -1036,12 +1036,41 @@ fn a_thick_room_is_as_loud_as_a_thin_one_for_a_sound_at_mix_level() {
 }
 
 #[test]
+fn thinner_its_first_echoes_can_be_told_apart_and_it_is_as_loud() {
+    // The share of a stretch further from nought than its own spread,
+    // against what noise has: one is smooth, and under a half is echoes.
+    let density = |x: &[f32]| {
+        let spread = rms(x);
+        let outside = x.iter().filter(|x| x.abs() > spread).count();
+        outside as f32 / x.len() as f32 / 0.3173
+    };
+    let at = |thick: f64| {
+        let mut click = vec![0.0; RATE as usize * 2];
+        click[0] = 1.0;
+        let settings = [(MIX, 100.0), (THICKNESS, thick)];
+        let (left, _) = rung(&mut with(&settings), &click, 0.0);
+        let begun = left.iter().position(|x| x.abs() > 1e-3).unwrap();
+        let ms = |ms: usize| begun + ms * RATE as usize / 1000;
+        (density(&left[ms(20)..ms(120)]), db(rms(&left)))
+    };
+    let [thin, half, as_was] = [-100.0, -50.0, 0.0].map(at);
+    assert!(as_was.0 > 0.85, "{as_was:?}");
+    assert!(half.0 < as_was.0 - 0.1, "{half:?} {as_was:?}");
+    assert!(thin.0 < 0.5 && thin.0 < half.0 - 0.1, "{thin:?} {half:?}");
+    for (_, loud) in [thin, half] {
+        assert!((loud - as_was.1).abs() < 0.5, "{loud} {}", as_was.1);
+    }
+}
+
+#[test]
 fn thickness_leaves_the_sound_itself_alone_and_opens_at_nought() {
     assert_eq!(KitRoom::PARAMS[THICKNESS].default, 0.0);
     let input = signals::sung(RATE);
-    let (left, _) = rung(&mut with(&[(MIX, 0.0), (THICKNESS, 100.0)]), &input, 0.0);
-    let worst = left.iter().zip(&input).map(|(a, b)| (a - b).abs());
-    assert!(worst.fold(0.0f32, f32::max) < 1e-6);
+    for thick in [-100.0, 100.0] {
+        let (left, _) = rung(&mut with(&[(MIX, 0.0), (THICKNESS, thick)]), &input, 0.0);
+        let worst = left.iter().zip(&input).map(|(a, b)| (a - b).abs());
+        assert!(worst.fold(0.0f32, f32::max) < 1e-6);
+    }
 }
 
 // ---- the picture

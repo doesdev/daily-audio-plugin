@@ -179,6 +179,9 @@ fn room_of(at: impl Fn(usize) -> f32) -> Room {
         wide: at(BREADTH) / 100.0,
         lows: at(BREADTH + 1) / 100.0,
         lows_under: at(BREADTH + 2),
+        // Under nought the thickness is taken out of the room itself, and
+        // over it is put into what goes in (`Thicken`).
+        sparse: (at(THICKNESS) / -100.0).max(0.0),
     }
 }
 
@@ -414,9 +417,9 @@ static ALL: [Param; 24 + 2 * EQ_SETTINGS + 65] = joined(
             .about("Lets two points stand as close as a quarter tone. Off, they keep a third of an octave between them, as in a song made before there was this"),
         kit::auto_gain_of(EqSet::Before, 87),
         kit::auto_gain_of(EqSet::After, 88),
-        range(89, "thickness", "Thickness", "Room", (0.0, 100.0, 0.0), "%")
+        range(89, "thickness", "Thickness", "Room", (-100.0, 100.0, 0.0), "%")
             .decimals(0)
-            .about("How full the room is: quiet ends feed it nearly as much as starts, and what goes in is bent a little. At mix level it stays as loud"),
+            .about("Up, the room is fuller: quiet ends feed it more, and what goes in is bent a little. Down, it is airier: fewer echoes, heard apart at first"),
         kit::oversampling(90),
         kit::filters(91),
     ],
@@ -731,13 +734,7 @@ impl Plugin for KitRoom {
             (EqSet::After, &mut self.after, POST),
         ];
         for (k, (set, eq, first)) in sets.into_iter().enumerate() {
-            let mut moved = false;
-            for (i, was) in self.banded[k].iter_mut().enumerate() {
-                let is = block.norm(first + i);
-                moved |= is != *was;
-                *was = is;
-            }
-            if moved {
+            if block.moved(first, &mut self.banded[k]) {
                 for (n, band) in bands(|i| block.value(i), first).iter().enumerate() {
                     eq.set(n, band);
                     self.made_up[k].set(n, band);

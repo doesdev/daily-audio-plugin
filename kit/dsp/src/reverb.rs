@@ -32,6 +32,7 @@
 //! `new`.
 
 use crate::Svf;
+use crate::bands::{abreast, wide};
 use crate::early::{Early, Plan, Shape};
 use crate::echoes::{Echoes, FirstEchoes, TONES, tone_hz};
 use crate::oversample::{Half, PLAYING_DB, Taps, design};
@@ -76,6 +77,17 @@ const REFIT_MS: f32 = 50.0;
 // of that step's lines is no further from the next than the burst is long,
 // or they would be heard one by one.
 const BURST_SECS: f32 = 0.175;
+// How far each mix turns two channels into one another, in degrees. At 45
+// every echo goes evenly to all eight, and the fewer it is the more of it
+// stays in one: a few echoes stand out, and the rest are under them. So far
+// a room at its most sparse goes, in the diffuser at a size of one and in
+// the loop, and in the diffuser how that goes with the size: a larger
+// room's echoes are further apart as it is.
+const EVEN: f32 = 45.0;
+const SPARSE: (f32, f32) = (17.0, 26.0);
+const SPARSE_GOES: f32 = 0.35;
+// So that half way is about half way by echo density.
+const SPARSE_BY: f32 = 0.6;
 // The loop's lines at a size of one, shortest and longest.
 const LOOP_SECS: (f32, f32) = (0.058, 0.120);
 /// The smallest and largest room.
@@ -489,6 +501,12 @@ pub struct Room {
     /// The pitch those are under, `LOWS_UNDER.0` to `LOWS_UNDER.1` in
     /// hertz: it is half way from the one width to the other there.
     pub lows_under: f32,
+    /// How sparse its echoes are, 0 to 1. At nought there are so many
+    /// that it is smooth from the start, and at one they can be told
+    /// apart for its first tenth or two of a second, which is meant as
+    /// lighter, with more air in it. It is as loud and rings as long
+    /// either way, and a frozen room stays as it is.
+    pub sparse: f32,
 }
 
 /// The lowest and the highest a room's lows end, in hertz.
@@ -508,6 +526,7 @@ impl Default for Room {
             wide: 1.0,
             lows: 1.0,
             lows_under: 300.0,
+            sparse: 0.0,
         }
     }
 }
@@ -1417,16 +1436,18 @@ impl Places {
         &self.rows[..ENDS + LEVELLED + (self.count - 1) * BETWEEN + 1]
     }
 
-    // What a line is to lose at a row, from what it is to lose at
+    // What a line is to lose at each row, from what it is to lose at
     // each point. Between two narrow points, or past one, it may be
     // less than any of them asks, but never less than half that.
-    fn wants<'a>(&self, at_points: &'a [f64; MOST]) -> impl Fn(&Row) -> f64 + 'a {
+    fn wants(&self, at_points: &[f64; MOST]) -> [f64; ROWS] {
         let asked = &at_points[..self.count];
         let least = asked.iter().fold(f64::MIN, |a, b| a.max(*b));
-        move |row| {
+        let mut out = [0.0; ROWS];
+        for (out, row) in out.iter_mut().zip(self.rows()) {
             let of: f64 = row.of.iter().zip(asked).map(|(of, want)| of * want).sum();
-            of.min(least * 0.5)
+            *out = of.min(least * 0.5);
         }
+        out
     }
 }
 
@@ -1597,25 +1618,25 @@ fn shares(at: &Places) -> Shares {
 // The gains that, through `shares`, come nearest to `want` at every
 // row at once, as shares of what is wanted there: least squares, by
 // elimination. The last is the line's own.
-fn solve(shares: &Shares, want: &[f64; MOST], at: &Places) -> [f64; KNOBS] {
+fn solve(shares: &Shares, wants: &[f64; ROWS], at: &Places) -> [f64; KNOBS] {
     let n = at.used;
     let knobs = n + 1;
     let mut m = [[0.0f64; KNOBS + 1]; KNOBS];
-    let wants = at.wants(want);
     // Whole lines, two rows at a time: more sums than are needed, and fewer
     // than a processor does one by one. Half the working out of a room with
     // ten points went here.
-    let counted = at.rows().iter().zip(shares);
-    let mut lines = counted
-        .filter(|(row, _)| row.counts != 0.0)
-        .map(|(row, share)| {
-            let per = row.counts / wants(row);
-            let mut line = [0.0; KNOBS + 1];
-            (0..n).for_each(|k| line[k] = share[k] * per);
-            line[n] = per;
-            line[KNOBS] = row.counts;
-            line
-        });
+    let counted = at.rows().iter().zip(shares).zip(wants);
+    let mut lines =
+        counted
+            .filter(|((row, _), _)| row.counts != 0.0)
+            .map(|((row, share), wanted)| {
+                let per = row.counts / wanted;
+                let mut line = [0.0; KNOBS + 1];
+                (0..n).for_each(|k| line[k] = share[k] * per);
+                line[n] = per;
+                line[KNOBS] = row.counts;
+                line
+            });
     while let Some(one) = lines.next() {
         let two = lines.next().unwrap_or([0.0; KNOBS + 1]);
         for (i, m) in m.iter_mut().enumerate() {
@@ -1666,6 +1687,8 @@ struct Tried {
 // each try measures what they really give and solves again with that.
 struct Going {
     want: [f64; MOST],
+    // And at every row: the same for every try.
+    wants: [f64; ROWS],
     db: [f64; KNOBS],
     shares: Shares,
     // The nearest try so far: how far off, its gains, and the least it
@@ -1678,9 +1701,10 @@ struct Going {
 }
 
 impl Going {
-    fn from(want: &[f64; MOST], first: &[f64; KNOBS], known: &Shares) -> Self {
+    fn from(want: &[f64; MOST], wants: [f64; ROWS], first: &[f64; KNOBS], known: &Shares) -> Self {
         Self {
             want: *want,
+            wants,
             db: *first,
             shares: *known,
             best: (f64::INFINITY, *first, 0.0, 0.0),
@@ -1691,7 +1715,7 @@ impl Going {
     // One try, with `loss` to try it on, and whether it was the last.
     fn tried(&mut self, loss: &mut Loss, at: &Places) -> bool {
         loss.put(&self.db, at);
-        let tried = loss.tried(&self.db, &self.want, at, &mut self.shares);
+        let tried = loss.tried(&self.db, &self.wants, at, &mut self.shares);
         if tried.off < self.best.0 && self.db.iter().all(|d| d.is_finite()) {
             self.best = (tried.off, self.db, tried.least, tried.past);
         }
@@ -1702,7 +1726,7 @@ impl Going {
         // The whole way to the new answer at first, and then half:
         // where the gains are large the whole way overshoots and
         // the tries swing either side of it.
-        let next = solve(&self.shares, &self.want, at);
+        let next = solve(&self.shares, &self.wants, at);
         let step = if self.tries == 1 { 1.0 } else { 0.5 };
         self.db
             .iter_mut()
@@ -1833,7 +1857,7 @@ impl Fit {
             met: true,
             at: Places::new(&decay, 48_000.0, &HOLDS[0], &[-1.0; MOST]),
             small: none,
-            going: Going::from(&[0.0; MOST], &[0.0; KNOBS], &none),
+            going: Going::from(&[0.0; MOST], [0.0; ROWS], &[0.0; KNOBS], &none),
             found: [0.0; KNOBS],
             known: none,
             made: [Loss::default(); N],
@@ -1895,8 +1919,9 @@ impl Fit {
             Next::Shares => {
                 self.small = shares(&self.at);
                 let middle = &self.wants[N / 2];
-                let begun = solve(&self.small, middle, &self.at);
-                self.going = Going::from(middle, &begun, &self.small);
+                let wants = self.at.wants(middle);
+                let begun = solve(&self.small, &wants, &self.at);
+                self.going = Going::from(middle, wants, &begun, &self.small);
                 (self.done, self.met, self.next) = (0, true, Next::Try);
             }
             Next::Try => {
@@ -1925,7 +1950,7 @@ impl Fit {
         if self.done < N && (self.met || self.way == 0) {
             let want = &self.wants[self.line()];
             let first = self.found.map(|db| db * want[0] / self.wants[N / 2][0]);
-            self.going = Going::from(want, &first, &self.known);
+            self.going = Going::from(want, self.at.wants(want), &first, &self.known);
             return false;
         }
         if self.way == 0 {
@@ -2053,7 +2078,7 @@ impl Loss {
     fn tried(
         &self,
         db: &[f64; KNOBS],
-        want: &[f64; MOST],
+        wants: &[f64; ROWS],
         at: &Places,
         shares: &mut Shares,
     ) -> Tried {
@@ -2063,10 +2088,10 @@ impl Loss {
             least: f64::MIN,
             past: f64::MIN,
         };
-        let wants = at.wants(want);
         let filters = Given::by(&self.filters[..at.used]);
         let more = (at.two > 0).then(|| Given::by(&self.filters[at.used..self.used]));
-        for (r, (row, share)) in at.rows().iter().zip(shares).enumerate() {
+        let rows = at.rows().iter().zip(shares).zip(wants);
+        for (r, ((row, share), wanted)) in rows.enumerate() {
             let mut all = filters.at(row.phi, at.used);
             if let Some(more) = &more {
                 let more = more.at(row.phi, at.two);
@@ -2086,7 +2111,6 @@ impl Loss {
                     share[k] = gives / db[k];
                 }
             }
-            let wanted = wants(row);
             let astray = ((given - meant) / wanted).abs();
             // A try that is not a number anywhere is as far off as
             // can be: `max` alone would pass over it.
@@ -2111,7 +2135,7 @@ impl Loss {
     // The line's loss each time round, to be `want` dB at each point
     // and near a straight line between (`Going`), all at once.
     fn set(&mut self, want: &[f64; MOST], at: &Places, first: &[f64; KNOBS], known: &Shares) {
-        let mut going = Going::from(want, first, known);
+        let mut going = Going::from(want, at.wants(want), first, known);
         while !going.tried(self, at) {}
         going.ended(self, at, false);
     }
@@ -2164,10 +2188,31 @@ fn through<const K: usize>(
 // and not in the losses.
 struct Abreast {
     on: bool,
+    // Whether this processor takes four of them at once, asked for once.
+    wide: bool,
     used: usize,
     gain: [f64; N],
     filters: [[[f64; N]; 5]; HALVES],
     z: [[[f64; N]; 2]; HALVES],
+}
+
+abreast! {
+    // A sample of each line through all of its filters.
+    fn through_all(
+        filters: &[[[f64; N]; 5]],
+        z: &mut [[[f64; N]; 2]; HALVES],
+        y: &mut [f64; N],
+    ) {
+        for (c, [z0, z1]) in filters.iter().zip(z) {
+            for i in 0..N {
+                let x = y[i];
+                let out = c[0][i] * x + z0[i];
+                z0[i] = c[1][i] * x - c[3][i] * out + z1[i];
+                z1[i] = c[2][i] * x - c[4][i] * out;
+                y[i] = out;
+            }
+        }
+    }
 }
 
 impl Abreast {
@@ -2175,6 +2220,7 @@ impl Abreast {
     fn new() -> Box<Self> {
         Box::new(Self {
             on: false,
+            wide: wide(),
             used: 0,
             gain: [1.0; N],
             filters: [[[0.0; N]; 5]; HALVES],
@@ -2215,16 +2261,8 @@ impl Abreast {
     #[inline]
     fn next(&mut self, x: &mut [f32; N]) {
         let mut y: [f64; N] = std::array::from_fn(|i| x[i] as f64 * self.gain[i]);
-        for (c, z) in self.filters[..self.used].iter().zip(&mut self.z) {
-            let [z0, z1] = z;
-            for i in 0..N {
-                let x = y[i];
-                let out = c[0][i] * x + z0[i];
-                z0[i] = c[1][i] * x - c[3][i] * out + z1[i];
-                z1[i] = c[2][i] * x - c[4][i] * out;
-                y[i] = out;
-            }
-        }
+        let filters = &self.filters[..self.used];
+        through_all(self.wide, filters, &mut self.z, &mut y);
         // As `Loss::next` has it: what is no sound is silence, once.
         for i in 0..N {
             x[i] = match y[i].abs() < 1e6 {
@@ -2257,6 +2295,41 @@ fn hadamard(x: &mut [f32; N]) {
     // One over the root of the width, so nothing is gained or lost.
     x.iter_mut()
         .for_each(|v| *v *= std::f32::consts::FRAC_1_SQRT_2 * 0.5);
+}
+
+// The same with so much of each channel left where it is, from `EVENLY`,
+// which is the mix above, to one, which is none at all. However much that
+// is it loses nothing, so it can be moved as a room rings. By itself and
+// not inlined: with this in the way of it the mix above, which is what
+// nearly every room has, costs a tenth of the room more.
+#[inline(never)]
+fn part_mix(x: &mut [f32; N], stays: f32, goes: f32) {
+    // Each channel and the one it is turned with, eight at a time.
+    let (on, off) = (stays, -stays);
+    let y: [f32; N] = {
+        let own = [on, off, on, off, on, off, on, off];
+        std::array::from_fn(|i| own[i] * x[i] + goes * x[i ^ 1])
+    };
+    let z: [f32; N] = {
+        let own = [on, on, off, off, on, on, off, off];
+        std::array::from_fn(|i| own[i] * y[i] + goes * y[i ^ 2])
+    };
+    let own = [on, on, on, on, off, off, off, off];
+    *x = std::array::from_fn(|i| own[i] * z[i] + goes * z[i ^ 4]);
+}
+const EVENLY: f32 = std::f32::consts::FRAC_1_SQRT_2;
+
+// How much of each channel the diffuser's mixes leave where it is, and the
+// loop's, in a room so sparse.
+fn staying(size: f32, sparse: f32) -> [f32; 2] {
+    if sparse.is_nan() || sparse <= 0.0 {
+        return [EVENLY; 2];
+    }
+    let most = [SPARSE.0 * size.powf(SPARSE_GOES), SPARSE.1];
+    most.map(|most| {
+        let turn = EVEN + (most - EVEN) * sparse.min(1.0).powf(SPARSE_BY);
+        turn.to_radians().cos()
+    })
 }
 
 // A mix that sends each channel mostly back to itself and a little
@@ -2460,7 +2533,7 @@ impl Tone {
         }
         let small = shares(&at);
         let mut loss = Loss::default();
-        loss.set(&want, &at, &solve(&small, &want, &at), &small);
+        loss.set(&want, &at, &solve(&small, &at.wants(&want), &at), &small);
         loss.gain *= 10f64.powf(over as f64 / 20.0);
         loss.lifted = loss.gain;
         loss
@@ -2555,6 +2628,16 @@ pub struct Reverb {
     longer: i32,
     into: [f32; 2],
     into_want: [f32; 2],
+    // How much of a channel each mix leaves where it is, in the diffuser
+    // and in the loop (`part_mix`), and where that is on its way to.
+    stays: [f32; 2],
+    stays_want: [f32; 2],
+    // And how much of it goes to another, which is the rest of it.
+    goes: [f32; 2],
+    // Whether both are the even mix, and whether they are where they are
+    // to be.
+    even: bool,
+    mixed: bool,
     lines: Bank,
     secs: [f32; N],
     // On the heap, as the fit is: a room is made on a stack that is the
@@ -2678,6 +2761,11 @@ impl Reverb {
             longer: 0,
             into: [1.0, 0.0],
             into_want: [1.0, 0.0],
+            stays: [EVENLY; 2],
+            stays_want: [EVENLY; 2],
+            goes: [EVENLY; 2],
+            even: true,
+            mixed: true,
             lines: Bank::new(room(LOOP_SECS.1) + samples(2.0 * MOST_WANDER_MS, rate)),
             secs,
             losses: Box::new([Loss::default(); N]),
@@ -2889,6 +2977,11 @@ impl Reverb {
             }
             false => [1.0, 0.0],
         };
+        self.stays_want = staying(size, room.sparse);
+        if self.lines.fresh == 0 {
+            self.stays = self.stays_want;
+        }
+        self.mix();
         // A line loses, each time round, 60 dB times the share the
         // time once round is of the time asked: so every line falls
         // at the one rate.
@@ -2912,6 +3005,13 @@ impl Reverb {
             self.fitted();
         }
         self.dress(room);
+    }
+
+    // What goes with how much of each channel the mixes leave.
+    fn mix(&mut self) {
+        self.goes = self.stays.map(|stays| (1.0 - stays * stays).sqrt());
+        self.mixed = self.stays == self.stays_want;
+        self.even = self.stays == [EVENLY; 2];
     }
 
     // The longest delay of the step that scatters, in seconds, and how many
@@ -3182,6 +3282,12 @@ impl Reverb {
             Some(_) => self.tone.next([left, right]),
             None => [left, right],
         };
+        if !self.mixed && !self.frozen {
+            for (now, want) in self.stays.iter_mut().zip(self.stays_want) {
+                *now = nearer_by(*now, want, NEAR_EASE);
+            }
+            self.mix();
+        }
         let mut x: [f32; N] = std::array::from_fn(|i| if i % 2 == 0 { left } else { right });
         let mut first = (0.0, 0.0);
         for (k, step) in self.steps[..self.make.steps].iter_mut().enumerate() {
@@ -3189,7 +3295,10 @@ impl Reverb {
             step.lines.glide();
             let y = step.lines.read_all(0);
             x = std::array::from_fn(|i| y[step.from[i]] * step.turned[i]);
-            hadamard(&mut x);
+            match self.even {
+                true => hadamard(&mut x),
+                false => part_mix(&mut x, self.stays[0], self.goes[0]),
+            }
             if k == ECHOES_AFTER {
                 first = sides(&x);
             }
@@ -3289,7 +3398,10 @@ impl Reverb {
             }
         }
         back = std::array::from_fn(|i| y[self.scatter.from[i]] * self.scatter.turned[i]);
-        hadamard(&mut back);
+        match self.even {
+            true => hadamard(&mut back),
+            false => part_mix(&mut back, self.stays[1], self.goes[1]),
+        }
         let fed: [f32; N] = std::array::from_fn(|i| into_lines * x[i] + back[i]);
         self.lines.write(&fed);
         // What comes out is the loop's lines, half to each side. The
@@ -6761,6 +6873,162 @@ mod tests {
         }
     }
 
+    // How a room moves from one setting to another and back under a held
+    // tone: how far what is off its pitch is under it, in dB, and the
+    // loudest it gets.
+    fn off_its_pitch(hz: f64, room: impl Fn(f32) -> Room, secs_a_way: f32) -> (f64, f32) {
+        let mut reverb = Reverb::new(RATE);
+        reverb.set(&room(0.0));
+        let (mut c, mut s) = (0.0f64, 0.0f64);
+        let (mut held, mut all, mut most) = (0.0f64, 0.0f64, 0.0f32);
+        let turn = 2.0 * PI * hz / RATE as f64;
+        for i in 0..5 * 48_000 {
+            if i % 64 == 0 {
+                let along = (i as f32 / (secs_a_way * RATE)) % 2.0;
+                reverb.set(&room(1.0 - (1.0 - along).abs()));
+            }
+            let along = (i as f64 / 9_600.0).min(1.0);
+            let (sin, cos) = (turn * i as f64).sin_cos();
+            let x = (0.1 * along * sin) as f32;
+            let y = reverb.next(x, x).0;
+            most = most.max(y.abs());
+            if i < 24_000 {
+                continue;
+            }
+            let y = y as f64;
+            (c, s, all) = (c + y * cos, s + y * sin, all + y * y);
+            if (i + 1) % 384 == 0 {
+                held += 2.0 * (c * c + s * s) / 384.0;
+                (c, s) = (0.0, 0.0);
+            }
+        }
+        (10.0 * ((all - held).max(1e-12) / all).log10(), most)
+    }
+
+    #[test]
+    fn a_sparse_room_has_echoes_to_be_told_apart_and_is_as_loud_and_as_long() {
+        let at = |secs: f32| (secs * RATE) as usize;
+        for size in [0.25, 0.5, 1.0, 2.0] {
+            let of = |sparse: f32| {
+                let room = Room {
+                    size,
+                    sparse,
+                    decay: [2.0; BANDS].into(),
+                    ..Room::default()
+                };
+                let (left, right) = rung(RATE, &room, 3.0);
+                let power = |x: &[f32]| x.iter().map(|x| (*x as f64).powi(2)).sum::<f64>();
+                // From where the room has begun.
+                let begun = (left.iter().position(|x| x.abs() > 1e-3)).unwrap();
+                let early = density(&left[begun + at(0.02)..begun + at(0.12)]);
+                let late = density(&left[at(1.0)..at(1.1)]);
+                let risen: Vec<f32> = (left[at(0.2)..at(1.4)].iter().enumerate())
+                    .map(|(i, x)| x * 10f32.powf(3.0 * i as f32 / (RATE * 2.0)))
+                    .collect();
+                let secs = t60(&band(&left, RATE, 1000.0), RATE);
+                let loud = 10.0 * (power(&left) + power(&right)).log10();
+                (early, late, loud, secs, unevenness(&risen, RATE))
+            };
+            let all = [0.0, 0.5, 1.0].map(of);
+            println!("size {size}: {all:.2?}");
+            let [dense, half, sparse] = all;
+            assert!(dense.0 > 0.85, "size {size}: {} dense", dense.0);
+            assert!(
+                half.0 < dense.0 - 0.1 && half.0 > sparse.0 + 0.1,
+                "size {size}"
+            );
+            assert!((0.15..0.5).contains(&sparse.0), "size {size}: {}", sparse.0);
+            for (_, late, loud, secs, uneven) in [half, sparse] {
+                // Once it has been round a few times it is smooth.
+                assert!(late > 0.85, "size {size}: {late} late");
+                assert!((loud - dense.2).abs() < 0.5, "size {size}: {loud} dB");
+                assert!((secs / 2.0 - 1.0).abs() < 0.08, "size {size}: {secs} s");
+                assert!(uneven < dense.4 + 0.25, "size {size}: {uneven} uneven");
+            }
+        }
+    }
+
+    #[test]
+    fn sparse_in_every_style_it_still_falls_in_the_times_asked() {
+        let asked = [2.4, 2.2, 2.0, 1.5, 0.8];
+        for style in Style::ALL {
+            let room = Room {
+                decay: asked.into(),
+                sparse: 1.0,
+                ..styled(style)
+            };
+            let (left, _) = rung(RATE, &room, 3.5);
+            for (hz, want) in DECAY_AT.into_iter().zip(asked) {
+                if hz > 8000.0 && style != Style::Clean && style != Style::Plate {
+                    continue;
+                }
+                let took = t60(&band(&left, RATE, hz), RATE);
+                println!("{style:?} at {hz}: {took:.3} of {want}");
+                assert!(
+                    (took / want - 1.0).abs() < 0.12,
+                    "{style:?} at {hz}: {took}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_room_made_sparse_and_dense_as_a_note_is_held_does_not_click() {
+        for size in [0.5, 1.0] {
+            let room = |up: f32, moves: f32| Room {
+                size,
+                sparse: up * moves,
+                decay: [2.0; BANDS].into(),
+                ..Room::default()
+            };
+            for hz in [750.0, 1000.0] {
+                let (still, loud) = off_its_pitch(hz, |up| room(up, 0.0), 0.5);
+                let (slow, most) = off_its_pitch(hz, |up| room(up, 1.0), 2.5);
+                // And thrown from one end to the other.
+                let (thrown, top) = off_its_pitch(hz, |up| room(up.round(), 1.0), 0.5);
+                println!("size {size}, {hz}: {still:.1} still, {slow:.1}, {thrown:.1} thrown");
+                assert!(slow < -28.0, "size {size}, {hz}: {slow}, {still} still");
+                assert!(thrown < -22.0, "size {size}, {hz}: {thrown}, {still} still");
+                assert!(most.max(top) < 2.5 * loud, "{most}, {top} against {loud}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_frozen_room_holds_as_it_is_asked_to_be_sparser() {
+        let room = |frozen: bool, sparse: f32| Room {
+            frozen,
+            sparse,
+            wander: 0.0,
+            ..Room::default()
+        };
+        for from in [0.0, 1.0] {
+            let mut reverb = Reverb::new(RATE);
+            reverb.set(&room(false, from));
+            let mut noise = Scatter(7);
+            (0..48_000).for_each(|_| {
+                let x = noise.next() - 0.5;
+                reverb.next(x, x);
+            });
+            reverb.set(&room(true, from));
+            let mut loud = |to: f32| {
+                reverb.set(&room(true, to));
+                let sum = (0..96_000).map(|_| (reverb.next(0.0, 0.0).0 as f64).powi(2));
+                10.0 * sum.sum::<f64>().log10()
+            };
+            let before = loud(from);
+            (0..8).for_each(|k| {
+                loud((k % 2) as f32);
+            });
+            let after = loud(from);
+            println!("from {from}: {before:.2} dB, {after:.2} after");
+            assert!(
+                (before - after).abs() < 0.3,
+                "from {from}: {before} to {after}"
+            );
+        }
+    }
+
     #[test]
     fn a_frozen_room_holds_while_its_decay_is_dragged() {
         let room = |frozen: bool, up: f32| Room {
@@ -6860,7 +7128,9 @@ mod tests {
                 Point::at(9_000.0, 0.6),
             ]),
         ];
-        for decay in decays {
+        // As any processor does it, and as one does that takes four at once.
+        let ways = [false, wide()].map(|wide| decays.map(|decay| (wide, decay)));
+        for (wide, decay) in ways.into_iter().flatten() {
             let mut reverb = Reverb::new(48_000.0);
             reverb.set(&Room {
                 decay,
@@ -6870,6 +7140,7 @@ mod tests {
             let mut alone = *reverb.losses;
             let mut lines = *reverb.losses;
             let mut abreast = Abreast::new();
+            abreast.wide = wide;
             let mut chance = Scatter(7);
             for i in 0..4_000 {
                 let mut x: [f32; N] = std::array::from_fn(|_| chance.next() - 0.5);
@@ -6884,7 +7155,7 @@ mod tests {
                     abreast.take(&lines);
                 }
                 abreast.next(&mut x);
-                assert_eq!(x.map(f32::to_bits), want.map(f32::to_bits), "{i}");
+                assert_eq!(x.map(f32::to_bits), want.map(f32::to_bits), "{wide}, {i}");
             }
             abreast.give_back(&mut lines);
             assert_eq!(lines, alone);

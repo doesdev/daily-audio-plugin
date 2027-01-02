@@ -186,7 +186,7 @@ pub struct Block<'a> {
     key_in: usize,
     outs: &'a mut [Vec<f32>],
     params: &'a [f64],
-    read: &'a [(f64, f32)],
+    read: &'a [f32],
     spec: &'static [Param],
     out: &'a mut Vec<Event>,
     meters: &'a mut [f64],
@@ -474,7 +474,19 @@ impl Block<'_> {
 
     /// Setting `index` in its own terms.
     pub fn value(&self, index: usize) -> f32 {
-        self.read.get(index).map_or(0.0, |(_, value)| *value)
+        self.read.get(index).copied().unwrap_or(0.0)
+    }
+
+    /// Whether any setting from `first` on is not what `was` has for it,
+    /// which has it from then on. For what is worked out of many settings
+    /// and only when one has moved: a block where none has costs next to
+    /// nothing. Begin with what no setting is, `f64::NAN`.
+    pub fn moved(&self, first: usize, was: &mut [f64]) -> bool {
+        let mut moved = false;
+        each_moved(self.params.get(first..).unwrap_or(&[]), was, |_, _| {
+            moved = true;
+        });
+        moved
     }
 
     /// Which choice a list is on.
@@ -532,7 +544,8 @@ pub struct Runner<P: Plugin> {
     // Each setting as it was last read, and what that is in its own terms:
     // worked out again only when it has moved, since that takes a power
     // and a plugin may have hundreds, asked for in every small block.
-    read: Vec<(f64, f32)>,
+    was: Vec<f64>,
+    read: Vec<f32>,
     pending: Vec<Event>,
     piece: Vec<Event>,
     sent: Vec<Event>,
@@ -676,6 +689,27 @@ fn is_sound(x: f32) -> bool {
     x.abs() <= LOUDEST
 }
 
+// Brings `was` up to `is`, and says which were not the same, and what they
+// are now. They are looked at a handful at a time, which a processor does
+// side by side: nearly always none has moved, and a plugin with hundreds of
+// settings asks in every block of sixteen samples.
+fn each_moved(is: &[f64], was: &mut [f64], mut moved: impl FnMut(usize, f64)) {
+    const AT_ONCE: usize = 16;
+    let chunks = is.chunks(AT_ONCE).zip(was.chunks_mut(AT_ONCE));
+    for (n, (is, was)) in chunks.enumerate() {
+        let apart = |(is, was): (&f64, &f64)| is.to_bits() ^ was.to_bits();
+        if is.iter().zip(&*was).map(apart).fold(0, |a, b| a | b) == 0 {
+            continue;
+        }
+        for (k, (is, was)) in is.iter().zip(was).enumerate() {
+            if is.to_bits() != was.to_bits() {
+                *was = *is;
+                moved(n * AT_ONCE + k, *is);
+            }
+        }
+    }
+}
+
 // Has silence in place of every sample that is no number, or is past
 // all sense. One of them, from whatever plays before this, would stay
 // for good in all that remembers what it heard.
@@ -733,8 +767,9 @@ impl<P: Plugin> Runner<P> {
             read: params
                 .iter()
                 .zip(Spec::of::<P>().params)
-                .map(|(norm, param)| (*norm, param.plain(*norm) as f32))
+                .map(|(norm, param)| param.plain(*norm) as f32)
                 .collect(),
+            was: params.clone(),
             params,
             pending: Vec::with_capacity(EVENTS),
             piece: Vec::with_capacity(EVENTS),
@@ -800,12 +835,10 @@ impl<P: Plugin> Runner<P> {
 
     // Any setting that has moved since the last block, in its own terms.
     fn reread(&mut self) {
-        let settings = self.params.iter().zip(Spec::of::<P>().params);
-        for ((norm, param), read) in settings.zip(&mut self.read) {
-            if norm.to_bits() != read.0.to_bits() {
-                *read = (*norm, param.plain(*norm) as f32);
-            }
-        }
+        let (params, read) = (Spec::of::<P>().params, &mut self.read);
+        each_moved(&self.params, &mut self.was, |k, norm| {
+            read[k] = params[k].plain(norm) as f32;
+        });
     }
 
     /// Prepares the plugin afresh for the settings as they are now in
@@ -1815,6 +1848,53 @@ mod tests {
             at(None, four, Some(17.0), Some(18.5)).bar_start(),
             Some(17.0)
         );
+    }
+
+    #[test]
+    fn what_has_moved_is_found_wherever_it_stands_and_once() {
+        // More than are looked at at once, and a few over.
+        for count in [0, 1, 15, 16, 17, 40] {
+            let mut is: Vec<f64> = (0..count).map(|k| k as f64 / 40.0).collect();
+            let mut was = vec![f64::NAN; count];
+            let moved = |is: &[f64], was: &mut [f64]| {
+                let mut out = Vec::new();
+                each_moved(is, was, |k, norm| out.push((k, norm)));
+                out
+            };
+            let all: Vec<_> = is.iter().copied().enumerate().collect();
+            assert_eq!(moved(&is, &mut was), all, "{count} at first");
+            assert_eq!(moved(&is, &mut was), [], "{count} where none has");
+            for k in 0..count {
+                is[k] += 0.5;
+                assert_eq!(moved(&is, &mut was), [(k, is[k])], "{k} of {count}");
+                assert_eq!(was, is);
+            }
+        }
+    }
+
+    #[test]
+    fn a_plugin_is_told_whether_any_of_a_run_of_its_settings_has_moved() {
+        struct Asks([f64; 1], usize);
+        impl Plugin for Asks {
+            const INFO: &'static Info = Double::INFO;
+            const PARAMS: &'static [Param] = Double::PARAMS;
+            const METERS: &'static [Param] = Double::METERS;
+            fn new() -> Self {
+                Self([f64::NAN], 0)
+            }
+            fn prepare(&mut self, _rate: f32, _max: usize) {}
+            fn process(&mut self, block: &mut Block) {
+                self.1 += block.moved(0, &mut self.0) as usize;
+                // Past the last there is nothing, and so nothing moves.
+                assert!(!block.moved(99, &mut [0.5]));
+            }
+        }
+        let mut runner = Runner::<Asks>::new(48_000.0, 64);
+        for (norm, times) in [(0.25, 1), (0.25, 1), (0.5, 2), (0.5, 2)] {
+            runner.params[0] = norm;
+            runner.render(&[vec![1.0; 4]], 4, 4);
+            assert_eq!(runner.plugin.1, times, "at {norm}");
+        }
     }
 
     #[test]
