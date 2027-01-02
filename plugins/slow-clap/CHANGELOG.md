@@ -1,5 +1,9 @@
 # Slow Clap: what changed
 
+## 0.6.1 (2027-01-02)
+
+- Nothing you will hear: the echo that plays the crowd is now the kit's, where another plugin can use it, and every clap falls where it did, to the bit.
+
 ## 0.6.0 (2027-01-01)
 
 - **A Mix by band can have no latency.** Linear phase, in the Mix sheet, is lit as it always was; turn it off and the bands add none, and the phase of the whole sound turns round each border instead.

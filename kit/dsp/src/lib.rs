@@ -62,6 +62,7 @@ mod stillness;
 mod svf;
 mod swell;
 mod tap;
+mod taps;
 mod thicken;
 mod transformer;
 mod transient;
@@ -143,6 +144,9 @@ pub use stillness::{REST_HELD, REST_KEEP, REST_MOVING, STILL_SURE, Stillness};
 pub use svf::{Svf, SvfOut};
 pub use swell::SWELL_SECS;
 pub use tap::Tap;
+pub use taps::{
+    EchoTap, MOST_TAP_ROUNDS, MOST_TAP_VOICES, TAP_OPEN_HZ, TAP_PIECE, TapEcho, Taps, tap_share,
+};
 pub use thicken::{EVEN_AT_DB, EVENS_DB, Thicken};
 pub use transformer::{IronShape, MOST_LEAN, PUSH, Transformer, iron_curve, iron_slope};
 pub use transient::{TRANSIENT_BANDS, Transient, TransientShape, Transients};
