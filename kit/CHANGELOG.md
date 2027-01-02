@@ -2,6 +2,11 @@
 
 What changed in the kit every plugin is built on, for whoever writes one. An entry a day, newest first. What a person using a plugin sees is in that plugin's own `CHANGELOG.md`.
 
+## 2027-01-02
+
+- **The split gives the hits more of each hit.** `kit_dsp::TransientSplit`, with no key, looks at each of its bands while it waits to leave, so more of a hit's front goes to the strikes, kicks above all: 3.8 dB of a hit's first 10 ms in the middle of 23 real bands where it was 2.8, and more in every one of them. Some more of what plays under a hit comes too. It is no later, costs about a tenth more, and a split by fitted keys is as it was. Second Wind and Kit Chain are built on it.
+- **What is heard of a change can be read as a panel of listeners would have it:** `kit_test::heard` gives `panel_db`, fitted to 26 people's scores and level with the best measures published on the same sounds. The other five figures are as they were.
+
 ## 2027-01-01
 
 - **A Mix by band can have no latency.** Linear phase, in the Mix sheet, is a choice now, lit where it starts. Off, the bands add no latency and the phase of the whole sound turns round each border. The kit adds the setting (`kit::BAND_SPLIT`) to every plugin with `kit::band_count`; a plugin reads its bands by `kit::mix_by_band::<Self>(settings)` in `settle` and `latency_key`. The suite holds both ways to the same checks.

@@ -1207,7 +1207,7 @@ dependencies = [
 
 [[package]]
 name = "kit-chain"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "clap-sys",
  "kit",
@@ -2134,7 +2134,7 @@ dependencies = [
 
 [[package]]
 name = "second-wind"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "kit",
  "kit-clap",

@@ -493,6 +493,33 @@ Each figure but Carried is right more often than wrong, and three of four is wha
 
 What this is not: HAAQI is one model fitted to people rating music through hearing aids, reads nothing over 12 kHz and is not an ear. The test keeps 48 sounds the kit makes itself with HAAQI's own readings of them written down, and asks for 0.72 over both pieces and 0.77 in each.
 
+## Held to people, 2 January 2027
+
+HAAQI is a model of listeners. ODAQ is listeners: 26 of them, trained, in two laboratories, scoring 240 versions of 30 pieces from 0 to 100, each damaged on purpose in one of six ways a coder does it (Torcoli and others, 2024; https://zenodo.org/records/10405774, the scores CC BY 4.0, the sound each under a free licence of its own). It was downloaded with the owner's word, is used here to measure by, and no sound of it is in this repository.
+
+One of the six ways is a low pass, which is a tone. `heard` leaves tone out on purpose, so those are left out here, and the low-passed anchors of the rest. That leaves 130 versions of 26 pieces. Each measure is scored as the set's authors score them (https://arxiv.org/abs/2504.00742): how far it goes with the mean score within each kind of damage, and the five put together by Fisher's z.
+
+| | All five | Dialogue taken apart | Pre-echo | Hollow bands | Tones swapped for noise | Noise swapped for tones |
+|---|---|---|---|---|---|---|
+| The plain count of what is new | 0.35 | 0.46 | 0.51 | 0.30 | 0.50 | -0.13 |
+| `loudness`, as its log | 0.79 | 0.61 | 0.97 | 0.74 | 0.82 | 0.49 |
+| **`panel_db`** | 0.89 | 0.68 | 0.98 | 0.86 | 0.87 | 0.88 |
+| Published: noise to mask ratio | 0.89 | 0.90 | 0.93 | 0.83 | 0.79 | 0.94 |
+| Published: PEAQ with a better ear | 0.86 | 0.87 | 0.94 | 0.86 | 0.84 | 0.72 |
+| Published: PEAQ | 0.85 | 0.71 | 0.90 | 0.80 | 0.76 | 0.95 |
+| Published: 2f | 0.84 | 0.64 | 0.95 | 0.94 | 0.69 | 0.73 |
+| Published: SMAQ | 0.75 | 0.51 | 0.75 | 0.85 | 0.56 | 0.89 |
+| Published: ViSQOL | 0.74 | 0.73 | 0.86 | 0.61 | 0.62 | 0.78 |
+
+- **Within a piece `loudness` already has it.** On all 16 pieces a coder damaged it puts the versions in people's order at 0.9 or better, and so does every figure near it. Dialogue taken apart is harder, 0.3 to 0.7 on most.
+- **`panel_db` is the same figure with its numbers fitted.** Shadows steeper (30 dB a band down, 15 up), a margin of 5 dB in place of 10, a floor 20 dB lower, and a loudness that grows more slowly (0.1, and 0.06 for the sound itself). Fitted on half the pieces and tried on the other half it has 0.86 and 0.90, either way round, where `loudness` has 0.80 and 0.89. Then it was fitted on all of them and made round, which cost nothing.
+- **So it is level with the best published on that set, and not past it.** The published figures were read off a chart and are against a mean with two more groups of listeners in it, so a hundredth either way says nothing.
+- **Across pieces it is as poor as it was**, 0.68 by rank. It says which version of one piece is hurt more.
+- **The owner's ranking stands.** Of the four files he ranked that are still to hand it has them in his order on both sides: -20.9, -20.1, -19.1 and -17.7 dB, best to worst. The two ends of his order, made again, were not run.
+- `loudness` is left as it was, since every table in this document is in it.
+
+To run it on a list of pairs, `what_people_said_goes_with_what_is_heard` in `kit/test/src/heard.rs` says what the list holds.
+
 ## On the face: four depths, 13 December
 
 The owner, on the third trial: the tone-aware weighing is worth having, and how it is offered matters more than whether. It is a notable difference in some material, so it is not to be hidden behind a render setting; and a mastering chain is far more sensitive than a mix effect, so in this one plugin both choices, what is played and what goes in a file, go on the face with their cost named. Four layouts were drawn on the design canvas (`design/canvas/brimful`). He chose the third: two lines of four notches on the Ceiling tab, Playing and Rendering, with a link between them; a new Brimful linked, at Light; the words Light, Fair, Fine and Pristine, and Spare tones for the lever; and three depths of the least change kept, not one.
@@ -646,7 +673,56 @@ Read plainly:
 
 By the numbers of the proofs below: 6 passes. 7 does not as it opens, by 3 to 6 dB, and does with Auto release. 8 passes against Limiter 6 GE (what a kick's ducking adds is 25 to 29 dB down, and theirs 21 to 23) and not for Kit Ceiling against bx_limiter True Peak (27). 10 passes on his song and not on made sounds. 11 passes at Pristine and not at Light.
 
-The song is one mix and the rest made sounds and a lent stretch. The figures agree with one ranking of his. Two gains nobody has heard yet: a blind set of his song was made for him on 31 December, Brimful before and after, and Kit Limiter beside Limiter 6 GE. It costs 0.4% of a core more than one gain: Kit Ceiling 2.4% and Kit Limiter 3.0, at 48 kHz.
+The song is one mix and the rest made sounds and a lent stretch. The figures agree with one ranking of his. Two gains have been heard by him alone, blind ("The owner hears two gains", below). It costs 0.4% of a core more than one gain: Kit Ceiling 2.4% and Kit Limiter 3.0, at 48 kHz.
+
+### The owner hears two gains
+
+2 January 2027, blind, his song at 96 kHz, two stretches of 14 seconds. Three files of each, two of them the same, at one loudness. He wrote his notes before the key was opened, and found the pairs by ear and then made sure of them by turning one over and adding it.
+
+| | The pair | What he kept, and why |
+|---|---|---|
+| Brimful, the drums' push and pull | One gain | One gain, and hard to call it better: its bass is stronger and less distorted, its middle has more punch, and it may have less distortion on the voice. Two gains have the more open top |
+| Brimful, the hottest part | Two gains | Two gains: stronger bass, and a little less distortion on the voice |
+| Kit Limiter and Limiter 6 GE, the drums | Limiter 6 GE | Limiter 6 GE: stronger bass |
+| The same two, the hottest part | Kit Limiter | Kit Limiter: stronger bass |
+
+He first wrote the second one's pair down wrongly, and put it right once the key was open: what he had kept was two gains. Heard again elsewhere in the song, with the key open, the two gains are the more open. All four are strong, he says, and hard to tell apart, where earlier sets had clear winners.
+
+- **One stretch each, both times.** Two gains against one, and Kit Limiter against Limiter 6 GE. So neither is ahead by his ear, and what decides it each time is the bass.
+- **The bass's level does not say which he kept.** On the drums the two Brimfuls are within 0.1 dB of each other in every band from 20 to 110 Hz, and the one gain he kept bends each band of the bass more. Nor does edge, moved, damage or carried: all four have two gains ahead on both stretches.
+- **A fault in the trial.** He kept the file that was there twice all four times, which is luck one time in sixteen. A set has as many of each from now on.
+
+**Front and body.** Each strike of the low end was then looked at in parts, 35 to 160 Hz, against the mix. Two gains leave 0.2 dB more of its front (10 to 40 ms) than one on both stretches, and in the hottest part 0.2 dB less of its body (70 to 200 ms). It is small, and it does not say by itself which he kept. But it says what each has that the other has not, and there is a cause: the slow gain is held where it is while the sound is little else than bass, which is there for a held note, and the ring of a kick is taken for one.
+
+**Both ways, tried and not yet heard.** The slow gain let back in 4 ms and not 10, and a sound taken for a held bass by what it has been over 200 ms and not 50:
+
+| His song, pushed as his master is | Drive | Edge | Moved | Damage | Carried | Front, drums and hottest | Body, drums and hottest |
+|---|---|---|---|---|---|---|---|
+| One gain, 3 ms | 10.3 dB | -2.4 | 1.50 | 5.8 | 1.4 | -0.18, -0.20 | +0.04, +0.24 |
+| Two gains, as they are | 10.5 | -1.4 | 1.37 | 5.0 | 1.1 | 0, 0 | 0, 0 |
+| **Two gains, back in 4 ms** | 9.9 | -1.3 | 1.20 | 4.0 | 2.2 | +0.10, +0.02 | +0.07, +0.09 |
+| The same, Link sides at nought | 9.7 | -1.3 | 1.09 | 3.4 | 2.8 | +0.14, +0.04 | +0.06, +0.08 |
+
+On eight other pieces it moves less and does less damage than two gains as they are, every one of them, at 4 dB nearer the ceiling and at 7, for as much push or less; the ninth, and one of the eight at 7 dB, cannot be brought that near by any of these. A held 40 or 60 Hz is as clean as it was. What it costs: a held 100 Hz is bent 1 dB more, 60 Hz with 7 kHz stirs up 4 dB more (19 dB under the high tone for 23, which is what one gain had), and Carried is 1.1 dB more on his song. On the voice in the hottest part, while the bass is at its loudest, that comes to at most 0.8 dB more in any band from 300 Hz up, and it is still 1.4 to 3.1 dB cleaner than one gain from 800 Hz up. From 300 to 800 Hz it is the other way: there two gains, as they are or with this, add 3.6 dB more than one gain does, and why is not known. No code is changed: the owner hears it first.
+
+**The bass line, and not the kick.** By the bass he means the line first and the kick only a little: a bass guitar held down hard, pressed and pumping. Front and body above are the kick's. So the line was followed by itself. The song's own bass is to hand on its own; the filter that takes it to where it stands in the mix was found, and then how much of it each file gives back every 2 ms, read over 80, in the gaps between the kicks. Above 300 Hz the rest of the song is 30 dB over it and nothing can be read.
+
+| In the gaps | The drums, 35 to 130 Hz: level, strays, new beside it | The drums, 130 to 300 Hz | The hottest, 35 to 130 Hz | The hottest, 130 to 300 Hz |
+|---|---|---|---|---|
+| One gain | +0.29, 1.06, -21.7 | +0.38, 1.89, -8.7 | -0.99, 1.32, -20.9 | -0.76, 2.67, -8.5 |
+| Two gains, as they are | +0.20, 1.09, -22.4 | +0.39, 1.65, -10.6 | -1.13, 1.34, -21.3 | -0.67, 2.11, -9.7 |
+| Two gains, back in 4 ms | +0.29, 1.00, -22.7 | +0.43, 1.52, -10.4 | -1.12, 1.28, -21.5 | -0.71, 2.05, -9.8 |
+| Kit Limiter | +1.00, 0.60, -24.4 | +0.85, 0.96, -11.7 | -0.23, 1.23, -22.3 | -0.26, 2.20, -9.8 |
+| Limiter 6 GE | +0.84, 0.34, -24.6 | +0.51, 1.03, -11.6 | +0.29, 0.88, -22.4 | -0.18, 2.21, -8.3 |
+
+- **The trial does the line no harm and a little good.** On the drums it gives it the level one gain did, steadier and cleaner than either. In the hottest part its level is as it was, 0.1 dB under one gain's, and it is steadier by a little.
+- **Limiter 6 GE holds the line steadiest under 130 Hz,** on both stretches, and in the hottest part 0.5 dB louder than Kit Limiter does. Nobody has looked at how.
+- **No one figure has all four of his calls.** In the hottest part he kept the cleaner of each two from 130 to 300 Hz. On the drums that is level for one pair and against him for the other. Brimful's differences in level, 0.1 dB, are less than an ear is known to hear.
+- **A hold that takes only the plainest bass for one** gives the line 0.05 dB more in the hottest part, and bends a held 100 Hz 9 dB more. Not kept.
+
+**What Limiter 6 GE does with the bass.** He thought he heard it spread the bass to the sides under pressure, or else leave the sides alone, and said it might be neither. It is there, and it is both. From 25 to 70 Hz its sides are 6 dB louder than the mix's own on the drums and 7 in the hottest part, where Kit Limiter's are 2 and 1. About half of what is there is the middle's: its two sides are turned down by different amounts, 0.7 dB apart in the hottest part for our 0.15 to 0.3, and what parts them puts the middle's bass in the sides. The other half is the mix's own, turned up with the push and held down less. Kraftur has it too, 5 dB in the hottest part. It is still 28 dB under the middle, so how much of the size he hears is this is not known. Ours gets there by Link sides: at nought, with the trial above, the sides' bass is 3 to 5 dB over the mix's own.
+
+A second set was made for him from these, each stretch with four files: one gain, two gains as they are, back in 4 ms, and that with Link sides at nought.
 
 ## The proofs
 

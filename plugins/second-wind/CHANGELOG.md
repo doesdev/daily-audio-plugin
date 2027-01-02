@@ -1,5 +1,10 @@
 # Second Wind: what changed
 
+## 0.7.0 (2027-01-02)
+
+- **Repeats with more of the hit in them.** What is played again has more of each hit's front, kicks above all, and the ring under it has less. Some more of what plays under a hit is repeated with it; Sensitivity a little lower takes that back.
+- A song you have already made will sound a little different where it plays hits again.
+
 ## 0.6.0 (2027-01-01)
 
 - **A Mix by band can have no latency.** Linear phase, in the Mix sheet, is lit as it always was; turn it off and the bands add none, and the phase of the whole sound turns round each border instead.
