@@ -673,7 +673,26 @@ Read plainly:
 
 By the numbers of the proofs below: 6 passes. 7 does not as it opens, by 3 to 6 dB, and does with Auto release. 8 passes against Limiter 6 GE (what a kick's ducking adds is 25 to 29 dB down, and theirs 21 to 23) and not for Kit Ceiling against bx_limiter True Peak (27). 10 passes on his song and not on made sounds. 11 passes at Pristine and not at Light.
 
-The song is one mix and the rest made sounds and a lent stretch. The figures agree with one ranking of his. Two gains nobody has heard yet: a blind set of his song was made for him on 31 December, Brimful before and after, and Kit Limiter beside Limiter 6 GE. It costs 0.4% of a core more than one gain: Kit Ceiling 2.4% and Kit Limiter 3.0, at 48 kHz.
+The song is one mix and the rest made sounds and a lent stretch. The figures agree with one ranking of his. Two gains have been heard by him alone, blind ("The owner hears two gains", below). It costs 0.4% of a core more than one gain: Kit Ceiling 2.4% and Kit Limiter 3.0, at 48 kHz.
+
+### The owner hears two gains
+
+2 January 2027, blind, his song at 96 kHz, two stretches of 14 seconds. Three files of each, two of them the same, at one loudness. He wrote his notes before the key was opened.
+
+| | The pair | Did he name it | What he kept, and why |
+|---|---|---|---|
+| Brimful, the drums' push and pull | One gain | Yes | One gain, and hard to call it better: its bass is stronger and less distorted, its middle has more punch, and it may have less distortion on the voice. Two gains have the more open top |
+| Brimful, the hottest part | Two gains | No: he took one of them for the odd one | No call. He preferred one of two files that are the same |
+| Kit Limiter and Limiter 6 GE, the drums | Limiter 6 GE | Yes | Limiter 6 GE: stronger bass |
+| The same two, the hottest part | Kit Limiter | Yes | Kit Limiter: stronger bass |
+
+- **Three of four named rightly** is what guessing does one time in nine.
+- **Kit Limiter and Limiter 6 GE have one stretch each,** for the same reason each time. That is the "level, not ahead" the figures gave.
+- **Two gains did not win.** On the drums he kept the one gain they replaced, by a little. On the hottest part he could not tell them apart. Every figure here had two gains ahead: edge, moved, damage and carried.
+- **Nothing measured so far says what he heard in the bass.** On the drums the two Brimfuls are within 0.1 dB of each other in every band from 20 to 110 Hz, and the one gain he kept bends each band of the bass more, by 1 to 2 dB from 30 to 220 Hz. In the hottest part he gave Kit Limiter the stronger bass where it has 0.5 dB less than the other from 45 to 70 Hz, and 0.5 more from 110 to 180. So either a figure is missing or it was not the bass's level or its bend that he heard.
+- **A fault in the trial.** In all three sets he named rightly he kept the file that was there twice. That happens by luck one time in eight, and the trial cannot tell it from a liking for what is heard more often. So a second set was made, Brimful before and after on both stretches, with two files of each.
+
+Nothing is changed on this. Two gains stay as they are until that set is heard.
 
 ## The proofs
 
