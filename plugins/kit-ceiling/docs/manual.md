@@ -45,7 +45,7 @@ Drag a number up or down to change it; hold Shift for fine moves; double-click i
 
 ![Auto release on](images/auto.png)
 
-**Gains** is what turns the peaks down. **One** gain does it all, and is still low between two peaks that are close. **Two**, where it opens, share it: a slow one takes half of what is over, or all of it that has been over for a tenth of a second, and a quick one only what sticks out of that. What plays under a strike is then turned down half as far for most of the time, and a held bass is left alone. The ceiling holds just as surely. It is for Light.
+**Gains** is what turns the peaks down. **One** gain does it all, and is still low between two peaks that are close. **Two**, where it opens, share it: a slow one takes what the bass by itself is over by, and what has been over for a tenth of a second, and a quick one only what sticks out of that. What plays under a strike is then turned down only while the strike lands, and a held bass is left alone. The ceiling holds just as surely. It is for Light.
 
 **Link sides** is how far a peak on one side turns the other down with it. At 100%, where it opens, both sides are turned down alike. At 0% each is turned down for its own peaks alone, which keeps more of a drum that is off to one side and lets the picture lean away from it for as long as it is held. With two gains it is how the slow one holds the sides.
 

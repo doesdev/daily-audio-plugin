@@ -50,6 +50,18 @@ const HIGH_HZ: f32 = 6000.0;
 // spread by two short allpasses.
 const SPREAD_MS: [f32; 2] = [3.1, 4.7];
 const SPREAD: f32 = 0.5;
+// And every one of them comes back a little differently to each ear, or
+// a sound in the middle stays there and is heard as more of itself. An
+// allpass turned one way on the left and the other on the right is as
+// loud at every pitch on both, and at one over the root of three what
+// it gives the two has nothing in common, all in all. Below 50 Hz or so
+// it leaves them together.
+const SCATTER_MS: f32 = 3.1;
+const SCATTER: [f32; 2] = [0.577_350_26, -0.577_350_26];
+// What comes back sooner than the first of these is heard as the sound
+// itself, which is Mix's to give: it is what `likeness` takes a
+// recording's own for. From the second on it is all there.
+const WITH_IT_SECS: [f32; 2] = [0.0025, 0.0045];
 
 impl Shape {
     pub const ALL: [Self; 5] = [Self::Box, Self::Long, Self::Fan, Self::Round, Self::Passage];
@@ -302,6 +314,16 @@ impl Taps {
         taps
     }
 
+    // The same without what comes back along with the sound itself.
+    fn after_it(mut self) -> Self {
+        let [none, all] = WITH_IT_SECS;
+        for tap in self.near.iter_mut().chain(&mut self.far) {
+            let share = ((tap.secs - none) / (all - none)).clamp(0.0, 1.0);
+            tap.gain *= share * share * (3.0 - 2.0 * share);
+        }
+        self
+    }
+
     fn lists(&self) -> [&[Tap]; 2] {
         [&self.near[..self.count[0]], &self.far[..self.count[1]]]
     }
@@ -397,6 +419,7 @@ fn reflected(plan: &Plan, side: f32, rate: f32, list: &mut [Tap; MOST]) -> usize
 // A short allpass, for one channel.
 #[derive(Debug, Clone)]
 struct Allpass {
+    by: f32,
     line: Vec<f32>,
     at: usize,
 }
@@ -405,13 +428,13 @@ impl Allpass {
     #[inline]
     fn next(&mut self, x: f32) -> f32 {
         let old = self.line[self.at];
-        let kept = x - SPREAD * old;
+        let kept = x - self.by * old;
         self.line[self.at] = kept;
         self.at += 1;
         if self.at == self.line.len() {
             self.at = 0;
         }
-        old + SPREAD * kept
+        old + self.by * kept
     }
 }
 
@@ -439,13 +462,15 @@ pub(crate) struct Early {
     // Each ear's, for each wall in turn.
     lost: [[f32; ORDERS]; 2],
     spread: [[Allpass; 2]; 2],
+    scatter: [Allpass; 2],
 }
 
 impl Early {
     pub fn new(highest_rate: f32) -> Self {
         let room = ((LATEST_SECS * highest_rate) as usize + 2).next_power_of_two();
-        let spread = |ms: f32| Allpass {
-            line: vec![0.0; (ms * 0.001 * highest_rate).round().max(1.0) as usize],
+        let allpass = |ms: f32, by: f32| Allpass {
+            by,
+            line: vec![0.0; samples(ms, highest_rate)],
             at: 0,
         };
         Self {
@@ -462,7 +487,8 @@ impl Early {
             rings: 0,
             wall: (1.0, 0.0),
             lost: [[0.0; ORDERS]; 2],
-            spread: std::array::from_fn(|_| SPREAD_MS.map(spread)),
+            spread: std::array::from_fn(|_| SPREAD_MS.map(|ms| allpass(ms, SPREAD))),
+            scatter: SCATTER.map(|by| allpass(SCATTER_MS, by)),
         }
     }
 
@@ -470,12 +496,14 @@ impl Early {
     /// it has heard.
     pub fn at_rate(&mut self, rate: f32) {
         self.rate = rate;
+        // They have the room: `rate` is no higher than the first.
         for one in self.spread.iter_mut() {
             for (one, ms) in one.iter_mut().zip(SPREAD_MS) {
-                // It has the room: `rate` is no higher than the first.
-                let many = (ms * 0.001 * rate).round().max(1.0) as usize;
-                one.line.resize(many, 0.0);
+                one.line.resize(samples(ms, rate), 0.0);
             }
+        }
+        for one in &mut self.scatter {
+            one.line.resize(samples(SCATTER_MS, rate), 0.0);
         }
         self.reset();
     }
@@ -484,7 +512,7 @@ impl Early {
         self.fresh = 0;
         self.rings = 0;
         self.lost = [[0.0; ORDERS]; 2];
-        for one in self.spread.iter_mut().flatten() {
+        for one in self.spread.iter_mut().flatten().chain(&mut self.scatter) {
             one.line.fill(0.0);
             one.at = 0;
         }
@@ -497,7 +525,7 @@ impl Early {
     }
 
     fn told(&self, plan: Option<Plan>) -> Taps {
-        plan.map_or(Taps::NONE, |plan| Taps::of(&plan, self.rate))
+        plan.map_or(Taps::NONE, |plan| Taps::of(&plan, self.rate).after_it())
     }
 
     /// The room to be heard from here on, and how long it rings at
@@ -563,7 +591,7 @@ impl Early {
                 *lost = gain * x + last * *lost;
                 sum = *lost;
             }
-            sum
+            self.scatter[ear].next(sum)
         })
     }
 
@@ -584,6 +612,10 @@ impl Early {
         }
         out
     }
+}
+
+fn samples(ms: f32, rate: f32) -> usize {
+    (ms * 0.001 * rate).round().max(1.0) as usize
 }
 
 // One wall as a filter: what it gives back of the middle and of the
@@ -707,14 +739,64 @@ mod tests {
         out
     }
 
+    fn power(x: &[f32]) -> f64 {
+        x.iter().map(|x| (*x as f64).powi(2)).sum()
+    }
+
     #[test]
-    fn left_and_right_are_mirrors_of_each_other_to_the_bit() {
+    fn what_comes_from_the_left_comes_as_loud_and_as_soon_as_from_the_right() {
         for shape in Shape::ALL {
             let [ll, lr] = clicked(shape, 0, 0.3);
             let [rl, rr] = clicked(shape, 1, 0.3);
-            assert_eq!(ll, rr, "{shape:?}");
-            assert_eq!(lr, rl, "{shape:?}");
+            for (a, b) in [(&ll, &rr), (&lr, &rl)] {
+                let off = 10.0 * (power(a) / power(b)).log10();
+                assert!(off.abs() < 0.05, "{shape:?}: {off} dB");
+                let begins = |x: &[f32]| x.iter().position(|x| x.abs() > 1e-6);
+                assert_eq!(begins(a), begins(b), "{shape:?}");
+            }
             assert_ne!(ll, lr, "{shape:?} is one sound in the middle");
+        }
+    }
+
+    #[test]
+    fn what_comes_back_along_with_the_sound_itself_is_left_out() {
+        for shape in Shape::ALL {
+            for (size, distance) in [(0.25, 1.0), (0.6, 1.0), (1.0, 0.0), (1.0, 1.0), (2.0, 1.0)] {
+                let mut early = Early::new(RATE);
+                early.set(Some(Plan::of(shape, size, distance)), |_| 1.0);
+                let mut out = Vec::new();
+                for i in 0..(0.2 * RATE) as usize {
+                    let x = if i == 0 { 1.0 } else { 0.0 };
+                    out.push(early.next(x, x)[0]);
+                }
+                let (with, after) = out.split_at((0.0025 * RATE) as usize);
+                assert_eq!(power(with), 0.0, "{shape:?} {size} {distance}");
+                assert!(power(after) > 0.02, "{shape:?} {size} {distance}");
+            }
+        }
+    }
+
+    // A voice is the same on both sides, and walls that gave it back so
+    // were heard as more of the voice and not as a room.
+    #[test]
+    fn a_sound_in_the_middle_comes_back_unlike_on_the_two_sides() {
+        for shape in Shape::ALL {
+            for size in [0.4, 1.0, 1.8] {
+                let mut early = Early::new(RATE);
+                early.set(Some(Plan::of(shape, size, 1.0)), |_| 1.5);
+                let (mut both, mut left, mut right) = (0.0f64, 0.0f64, 0.0f64);
+                for i in 0..(0.3 * RATE) as usize {
+                    let x = if i == 0 { 1.0 } else { 0.0 };
+                    let [l, r] = early.next(x, x).map(|x| x as f64);
+                    both += l * r;
+                    left += l * l;
+                    right += r * r;
+                }
+                let alike = both / (left * right).sqrt();
+                assert!(alike.abs() < 0.3, "{shape:?} {size}: alike by {alike}");
+                let off = 10.0 * (left / right).log10();
+                assert!(off.abs() < 0.05, "{shape:?} {size}: {off} dB");
+            }
         }
     }
 

@@ -1,5 +1,12 @@
 # Kit Room: what changed
 
+## 0.30.0 (2027-01-02)
+
+- **At 100% Mix, a room with a Shape is all room.** Its nearest walls used to give the sound straight back, almost at once and the same in both speakers, so it seemed as if some of the dry sound was still there. Now the first echoes come a little later, each side has its own, and nothing of the sound itself is left. Rooms with Shape at None were always clean, and sound as they did.
+- Presets and projects with a Shape sound a little different for it: less forward, and wider at the start.
+- **A room matched to a recording by settings alone is nearer to it,** in most. A few begin up to a hundredth of a second later than they did. It takes about a second longer.
+- Typing a preset's name, or looking for one, no longer loses its place after the first letter.
+
 ## 0.29.0 (2027-01-01)
 
 - **A Mix by band can have no latency.** Linear phase, in the Mix sheet, is lit as it always was; turn it off and the bands add none, and the phase of the whole sound turns round each border instead.

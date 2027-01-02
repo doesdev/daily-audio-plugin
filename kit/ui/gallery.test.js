@@ -296,6 +296,39 @@ test('a preset of one\'s own is saved, kept, found and deleted', async (assert) 
   })
 })
 
+// Put in whole, the words went in however little the field was kept.
+const letters = async (tab, words) => {
+  for (const one of words) await tab.send('Input.insertText', { text: one })
+}
+
+test('the field presets are found by is typed in letter by letter', async (assert) => {
+  const typedIn = `(() => {
+    const el = document.activeElement
+    return [el.getAttribute('aria-label'), el.value, el.selectionStart]
+  })()`
+  await onGallery('main', [['click', '.kit-preset']], async (tab) => {
+    await click(tab, '.kit-find')
+    await letters(tab, 'wrm')
+    assert.deepEqual(await tab.evaluate(typedIn), ['Find a preset', 'wrm', 3])
+    // In the middle of the word it goes on from there.
+    await tab.evaluate('document.activeElement.setSelectionRange(1, 1)')
+    await letters(tab, 'a')
+    assert.deepEqual(await tab.evaluate(typedIn), ['Find a preset', 'warm', 2])
+    assert.is(await tab.evaluate(
+      'document.querySelectorAll(".kit-preset-row").length'), 1)
+
+    // With a new one being named, the field typed in keeps the keys, and
+    // the name so far is still there.
+    await click(tab, '.kit-save')
+    await letters(tab, 'Mine')
+    await click(tab, '.kit-find')
+    await letters(tab, 'x')
+    assert.is((await tab.evaluate(typedIn))[0], 'Find a preset')
+    assert.is(await tab.evaluate(
+      'document.querySelector(".kit-find[aria-label=Name]").value'), 'Mine')
+  })
+})
+
 test('a value\'s menu resets, copies, pastes and locks', async (assert) => {
   const item = (name) => ({ sel: '.kit-pop button', text: name })
   const steps = [
@@ -4783,11 +4816,15 @@ test('those that are pinned are shown alone, and a set of them is kept', async (
 
     await click(tab, '.kit-pins-sets')
     await click(tab, inPop('Keep these as a set'))
-    await tab.evaluate(`(() => {
-      const field = document.querySelector('.kit-others-count input')
-      field.value = 'Mine'
-      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
-    })()`)
+    await letters(tab, 'Mi')
+    // One more opens while it is being named.
+    const { peers } = HEARD.links
+    await STEPS.tell(tab, [{
+      ...HEARD.links, peers: [...peers, { ...peers[0], uid: 99, track: 'New' }]
+    }])
+    await letters(tab, 'ne')
+    await STEPS.key(tab, ['Enter'])
+    await STEPS.tell(tab, [HEARD.links])
     await click(tab, '.kit-pins-sets')
     await click(tab, inPop('Unpin all'))
     assert.is(await tab.evaluate(names), 'Drum Bus Bass Voice Keys')

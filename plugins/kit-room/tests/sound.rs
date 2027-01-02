@@ -3,7 +3,7 @@
 
 use kit::{Param, Plugin, Runner};
 use kit_dsp::{Decay, NEAREST, Plan, Point, Reverb, Room, Shape, Stands, Style, Svf};
-use kit_room::{BACK, DISTANCE, DUCK, GATE, PITCH, PLAYED, PREDELAY, RENDER, WIDE};
+use kit_room::{BACK, BANDS, DISTANCE, DUCK, GATE, PITCH, PLAYED, PREDELAY, RENDER, WIDE};
 use kit_room::{BREADTH, CLOSE, POINTS, SWELL, THICKNESS, point_at};
 use kit_room::{DECAY, FREEZE, KitRoom, MIX, OUTPUT, SHAPE, SIZE, STYLE, WALLS, WANDER};
 use kit_test::signals;
@@ -335,6 +335,27 @@ fn with_no_mix_the_sound_goes_out_as_it_came_in() {
         .map(|(a, b)| (a - b).abs())
         .fold(0.0f32, f32::max);
     assert!(worst < 1e-6, "off the dry signal by up to {worst}");
+}
+
+// By ear, walls that gave the sound back a millisecond later as loud as it
+// was were a Mix that never got to the top.
+#[test]
+fn at_a_full_mix_none_of_the_sound_itself_goes_out() {
+    let mut click = vec![0.0; 9600];
+    click[0] = 1.0;
+    for shape in 0..=5 {
+        for bands in [1.0, 3.0] {
+            let settings = [(MIX, 100.0), (SHAPE, shape as f64), (BANDS, bands)];
+            let (left, right) = rung(&mut with(&settings), &click, 1.0);
+            for side in [&left, &right] {
+                let soon = side[..(0.0025 * RATE) as usize]
+                    .iter()
+                    .fold(0.0f32, |most, x| most.max(x.abs()));
+                assert!(db(soon) < -100.0, "shape {shape}, {bands}: {} dB", db(soon));
+                assert!(rms(side) > 1e-4, "shape {shape}: no room either");
+            }
+        }
+    }
 }
 
 #[test]
