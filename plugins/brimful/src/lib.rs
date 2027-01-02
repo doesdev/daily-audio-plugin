@@ -348,15 +348,13 @@ impl Plugin for Brimful {
     fn settle(&mut self, settings: &[f64]) {
         (self.playing_at, self.follows, self.file_at) = held_of(settings);
         (self.ahead_ms, self.true_peak) = ahead_of(settings);
-        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        self.mix_start = BandMix::read(at, MIX, MIX_BANDS);
+        self.mix_start = kit::mix_by_band::<Self>(settings);
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
         let (ahead, true_peak) = ahead_of(settings);
         // And what the Mix by band needs, which is 40 ms at most.
-        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        let bands = BandMix::read(at, MIX, MIX_BANDS).latency_ms();
+        let bands = kit::mix_by_band::<Self>(settings).latency_ms();
         // Whether each is past Light, and whether a file follows: past
         // Light the depths are as late as each other.
         let (playing, follows, file) = held_of(settings);

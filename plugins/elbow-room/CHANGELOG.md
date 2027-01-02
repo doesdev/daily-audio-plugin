@@ -1,5 +1,10 @@
 # Elbow Room: what changed
 
+## 0.4.0 (2027-01-01)
+
+- **A Mix by band can have no latency.** Linear phase, in the Mix sheet, is lit as it always was; turn it off and the bands add none, and the phase of the whole sound turns round each border instead.
+- Your songs sound as they did.
+
 ## 0.3.0 (2027-01-01)
 
 - **The bass on the sides can be turned down and not only taken away.** **Taken**, beside **Sides from** in the Stereo sheet, is how much of it goes: all of it, which is where it starts, or part, and what is left stays in step with the middle.

@@ -226,13 +226,13 @@ impl Plugin for AtOdds {
     // last started.
     fn settle(&mut self, settings: &[f64]) {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        self.band_start = BandMix::read(at, MIX, BANDS);
+        self.band_start = kit::mix_by_band::<Self>(settings);
         self.frame = at(FRAME).round() as usize;
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        4 * BandMix::read(at, MIX, BANDS).latency_ms() + at(FRAME).round() as u32
+        4 * kit::mix_by_band::<Self>(settings).latency_ms() + at(FRAME).round() as u32
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {

@@ -283,9 +283,12 @@ fn puts_in(format: &str, key: &str, id: &str) {
         all.into_iter().find(|row| row["id"] == id).unwrap()
     };
     assert_eq!(row(&rows, DRIVE)["title"], "Drive");
-    // Its own and none of what only stands in for something else.
+    // Its own and none of what only stands in for something else: what the
+    // kit adds to this plugin, but for how the bands of a Mix are told apart,
+    // as it has no bands.
     let (all, shown) = (&rows["in_all"], rows["rows"].as_array().unwrap().len());
-    let own = Spec::of::<KitChain>().params.len() - KitChain::PARAMS.len() + 6;
+    let added = Spec::of::<KitChain>().params[KitChain::PARAMS.len()..].iter();
+    let own = added.filter(|row| row.id != kit::BAND_SPLIT_ID).count() + 6;
     assert_eq!((all, shown), (&json!(own), own), "{format}");
     open.say(json!({ "set": { "step": 1, "id": DRIVE, "to": 7.5 } }));
     open.until("river", |_| true);

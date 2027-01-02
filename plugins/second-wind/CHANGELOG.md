@@ -1,5 +1,10 @@
 # Second Wind: what changed
 
+## 0.6.0 (2027-01-01)
+
+- **A Mix by band can have no latency.** Linear phase, in the Mix sheet, is lit as it always was; turn it off and the bands add none, and the phase of the whole sound turns round each border instead.
+- Your songs sound as they did.
+
 ## 0.5.3 (2026-12-29)
 
 - Kit Introspect can show what your host has asked of it, in the order it asked, and a capture takes that along, so that what goes wrong in one host alone can be found.

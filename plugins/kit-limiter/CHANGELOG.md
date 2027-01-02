@@ -1,5 +1,10 @@
 # Kit Limiter: what changed
 
+## 0.6.0 (2027-01-01)
+
+- **A Mix by band can have no latency.** Linear phase, in the Mix sheet, is lit as it always was; turn it off and the bands add none, and the phase of the whole sound turns round each border instead.
+- Your songs sound as they did.
+
 ## 0.5.0 (2026-12-31)
 
 - It sounds different, and cleaner: two gains now hold the ceiling after the bands where there was one. A slow one takes what is over most of the time and holds steady, and a quick one only what sticks out. The front of a drum hit is kept better, and a held bass no longer roughens. Projects you have already made open with two; **Gains** at One, on the new Gains tab, is one gain again.

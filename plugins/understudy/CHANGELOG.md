@@ -1,5 +1,10 @@
 # Understudy: what changed
 
+## 0.3.0 (2027-01-01)
+
+- **A Mix by band can have no latency.** Linear phase, in the Mix sheet, is lit as it always was; turn it off and the bands add none, and the phase of the whole sound turns round each border instead.
+- Your songs sound as they did.
+
 ## 0.2.4 (2026-12-29)
 
 - Fixed: with **Always wait for it** picked for a sidechain another DAP plugin sends, some hosts stopped your song every two seconds to make it a little later each time, and the sidechain stayed late all the same. It is now on time, and your song is stopped at most once or twice, as it settles.

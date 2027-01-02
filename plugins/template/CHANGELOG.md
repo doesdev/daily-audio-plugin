@@ -2,6 +2,11 @@
 
 The template does not ship, so nothing checks this. A plugin made from it starts its own, with one entry: what it is.
 
+## 0.5.0 (2027-01-01)
+
+- **A Mix by band can have no latency.** Linear phase, in the Mix sheet, is lit as it always was; turn it off and the bands add none, and the phase of the whole sound turns round each border instead.
+- Your songs sound as they did.
+
 ## 0.4.0 (2026-12-27)
 
 - Match catches up a second and a half after a big drop in level.

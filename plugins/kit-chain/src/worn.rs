@@ -56,6 +56,7 @@ pub struct Levers {
     notes: AtomicBool,
     trim: AtomicU32,
     count: AtomicU32,
+    at_once: AtomicBool,
     borders: [AtomicU32; BORDERS],
     mixes: [AtomicU32; kit_dsp::MOST_BANDS],
     out: AtomicBool,
@@ -71,6 +72,7 @@ impl Levers {
             notes: AtomicBool::new(true),
             trim: AtomicU32::new(0),
             count: AtomicU32::new(1),
+            at_once: AtomicBool::new(false),
             borders: Default::default(),
             mixes: Default::default(),
             out: AtomicBool::new(false),
@@ -91,6 +93,7 @@ impl Levers {
         let mixes = self.mixes.iter().zip(wear.mix.mixes);
         mixes.for_each(|(slot, x)| put(slot, x));
         self.count.store(wear.mix.count as u32, Ordering::Relaxed);
+        self.at_once.store(wear.mix.at_once, Ordering::Relaxed);
     }
 
     pub fn wear(&self) -> Wear {
@@ -104,6 +107,7 @@ impl Levers {
                 count: self.count.load(Ordering::Relaxed) as usize,
                 borders: std::array::from_fn(|k| get(&self.borders[k])),
                 mixes: std::array::from_fn(|k| get(&self.mixes[k])),
+                at_once: self.at_once.load(Ordering::Relaxed),
             },
         }
     }

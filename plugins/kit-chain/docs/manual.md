@@ -205,6 +205,8 @@ The first two that hold something are on the sheet, by the name of what they mov
 
 The small round button beside a Mix opens it by pitch: all of the effect in the low mids and none in the bass, say. It is there for the whole chain and for each plugin in it. Double-click the picture to cut it into bands, up to six, drag a band up or down to set it and a border to move it. More than one band makes the sound 5 to 40 ms later, which the sheet says.
 
+**Linear phase**, in the sheet, is how the bands are told apart. Lit, as it starts, the sound that came in is never filtered and the bands have latency. Unlit, they add none: the phase of the whole sound turns round each border instead, and a border slopes at 24 dB an octave, so a narrow band does not reach the whole of its mix. With every band alike nothing is turned. In a host's list it is **Band split**: Linear phase, or No latency.
+
 In a host's list the whole chain's are **Bands**, **Border 1**, **Border 2**, **Border 3**, **Border 4**, **Border 5**, and **Band 1 mix**, **Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and **Band 6 mix**.
 
 ## Projects, undo and presets

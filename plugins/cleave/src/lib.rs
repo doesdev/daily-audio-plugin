@@ -325,7 +325,7 @@ impl Plugin for Cleave {
         self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
         self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        self.band_start = BandMix::read(at, MIX, BANDS);
+        self.band_start = kit::mix_by_band::<Self>(settings);
         // Rendering at its best, the guard for bass on the sides is
         // done with no turn of phase, which costs latency: so it is
         // decided here, from the settings the render starts with.
@@ -343,10 +343,9 @@ impl Plugin for Cleave {
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
-        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
         let played = (Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5) as u32;
-        4 * (BandMix::read(at, MIX, BANDS).latency_ms()) + 2 * played + soon
+        4 * (kit::mix_by_band::<Self>(settings).latency_ms()) + 2 * played + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {

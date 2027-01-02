@@ -52,10 +52,12 @@ const heardOf = (outs) => {
 
 // A chain in words that are the same for two that sound the same, but
 // for what is set inside each plugin: what a step does not say is as a
-// new one has it, and of a mix only the bands there are count.
+// new one has it, and of a mix only the bands there are count, and how they
+// are told apart only where there is more than one.
 export const wordsOf = ({ steps, hands }) => {
-  const mix = ({ bands, at, much }) =>
-    [bands, at.slice(0, bands - 1), much.slice(0, bands === 1 ? 1 : bands + 1)]
+  const mix = ({ bands, at, much, now }) =>
+    [bands, at.slice(0, bands - 1), much.slice(0, bands === 1 ? 1 : bands + 1),
+      bands > 1 && now === true]
   const one = (step) => {
     const { on, match, trim, hears, alone, notes, gives, outs, ...rest } =
       { ...FRESH, ...step }

@@ -1,6 +1,6 @@
 [package]
 name = "trickle"
-version = "0.1.0"
+version = "0.2.0"
 description = "A gate cut to the rhythm of a dripping tap that the sound itself fills"
 edition.workspace = true
 license.workspace = true
