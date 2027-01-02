@@ -9,7 +9,9 @@
 //! from what it was doing is taken out of it (`transient_ongoing`):
 //! the strikes are found in, and made from, only what is new.
 
-use crate::transient::{TRANSIENT_BANDS, TransientShape, Transients, hz_at, steps};
+use crate::transient::{
+    BESIDE_THE_REST, NOTHING, TRANSIENT_BANDS, TransientShape, Transients, hz_at, steps,
+};
 use crate::transient_fit::{Fit, Lag, TRANSIENT_KEYS};
 use crate::transient_ongoing::Ongoing;
 
@@ -176,6 +178,10 @@ struct Opening {
     // none, the sum is nothing exactly, whatever rounding left.
     some: usize,
     wait: Wait,
+    // How many shares in a row have been nothing, and how many it
+    // takes for nothing to be all that is kept here.
+    shut: usize,
+    empty: usize,
 }
 
 impl Opening {
@@ -189,11 +195,23 @@ impl Opening {
             sum: 0.0,
             some: 0,
             wait: Wait::new(late - early - ramp),
+            shut: 0,
+            empty: late + ramp + 2,
         }
     }
 
     #[inline(always)]
     fn next(&mut self, share: f32, now: usize) -> f32 {
+        // A band that has been shut for as long as it remembers holds
+        // only nothings, wherever they are kept, and most bands are
+        // shut most of the time.
+        if share > 0.0 {
+            self.shut = 0;
+        } else if self.shut > self.empty {
+            return 0.0;
+        } else {
+            self.shut += 1;
+        }
         let most = self.most.next(share, now);
         let gone = std::mem::replace(&mut self.last[self.at], most);
         self.at = if self.at + 1 == self.last.len() {
@@ -217,6 +235,7 @@ impl Opening {
         self.at = 0;
         self.sum = 0.0;
         self.some = 0;
+        self.shut = 0;
         self.wait.reset();
     }
 }
@@ -240,6 +259,9 @@ struct Ladder {
     rungs: Vec<Rung>,
     // The sound itself, as late as the lowest rung.
     dry: Wait,
+    // What each rung let through at the last sample, as soon as it was
+    // known: each ahead of what leaves by as much as it has still to wait.
+    early: [f64; MOST],
 }
 
 impl Ladder {
@@ -253,6 +275,7 @@ impl Ladder {
                 })
                 .collect(),
             dry: Wait::new(late),
+            early: [0.0; MOST],
         }
     }
 
@@ -274,6 +297,7 @@ impl Ladder {
         for (r, rung) in self.rungs.iter_mut().enumerate() {
             let once = rung.means[0].next(smooth);
             smooth = rung.means[1].next(once);
+            self.early[r] = smooth;
             let level = rung.level.swap(smooth);
             strikes += (shares[r + 1] - shares[r]) as f64 * level;
         }
@@ -434,6 +458,155 @@ impl<const N: usize> Ladders<N> {
 // The sound's two sides and each key's: the lanes of the ladders a
 // fitted split runs abreast.
 const ABREAST: usize = 2 + 2 * TRANSIENT_KEYS;
+
+// How long a band's power is taken over, and how long its share takes
+// to open.
+const WATCHED_S: f64 = 0.001;
+// What is new in a band is no strike while it is this far under the
+// sound's own power there: it is what a foretelling got slightly wrong
+// of a note that is going on.
+const MISTOLD: f64 = 0.01;
+// How many times what a band held it has to hold before any of it is
+// the strike's. Once would be the whole of what stands over, and a
+// band that wobbles stands over what it held half the time.
+const OVER_HELD: f64 = 2.0;
+// How sure the reading has to be that something is striking for a
+// band to be taken at its own word.
+const SURE: f32 = 0.5;
+
+// The split's own bands, watched at the crossovers themselves.
+//
+// A reading has to wait for a few of a band's wobbles before it can
+// say how much of the band is new, and a hit is loudest before it has.
+// But a crossover high up is done with the sound some milliseconds
+// before the lowest one is, and what it let through waits for that
+// one. So each band is looked at while it waits, and its share is
+// there in full when the hit leaves. This cannot tell a strike from a
+// wobble, and does not try: the reading says whether anything is
+// striking, and this how much of each band that is.
+#[derive(Debug, Clone)]
+struct Watch {
+    // What lies over each crossover, kept until the crossover has it
+    // too, on each side.
+    above: [Vec<Wait>; 2],
+    power: Vec<Mean>,
+    opens: Vec<Opening>,
+    bands: usize,
+    // Each band's power: up at once, and down no faster than the dip
+    // of the slowest wave in it.
+    now: [f64; MOST],
+    fall: [f64; MOST],
+    // What it held a while ago, and how strong the sound itself was
+    // there, notes and all.
+    held: [f64; MOST],
+    whole: [f64; MOST],
+    pace: f64,
+    rate: f64,
+}
+
+impl Watch {
+    fn new(rate: f64, plans: &[Plan], late: usize) -> Self {
+        let bands = plans.len() + 1;
+        let over = ((WATCHED_S * rate).round() as usize).max(1);
+        let above = || {
+            let mut before = 0;
+            plans
+                .iter()
+                .map(|rung| Wait::new(rung.late - std::mem::replace(&mut before, rung.late)))
+                .collect::<Vec<_>>()
+        };
+        let mut watch = Self {
+            above: [above(), above()],
+            power: (0..bands).map(|_| Mean::new(over)).collect(),
+            opens: (0..bands)
+                .map(|band| {
+                    let known = plans[band.min(plans.len() - 1)].late;
+                    // The lowest is known only as it leaves, and opens
+                    // as it goes.
+                    Opening::new(0, over, (late - known).max(over))
+                })
+                .collect(),
+            bands,
+            now: [0.0; MOST],
+            fall: std::array::from_fn(|band| {
+                let low = plans.get(band).map_or(0.0, |rung| rung.hz);
+                let wave = (1.5 / low.max(1.0)).clamp(WATCHED_S, 6.0 * WATCHED_S);
+                (1.0 / (wave * rate)).min(1.0)
+            }),
+            held: [0.0; MOST],
+            whole: [0.0; MOST],
+            pace: 0.0,
+            rate,
+        };
+        watch.set(&TransientShape::default());
+        watch
+    }
+
+    fn set(&mut self, shape: &TransientShape) {
+        let length = shape.length_ms.clamp(0.1, 1000.0) as f64 * 0.001;
+        self.pace = (1.0 / (length * self.rate)).min(1.0);
+    }
+
+    fn reset(&mut self) {
+        for above in self.above.iter_mut().flatten() {
+            above.reset();
+        }
+        for power in &mut self.power {
+            power.reset();
+        }
+        for opening in &mut self.opens {
+            opening.reset();
+        }
+        self.now = [0.0; MOST];
+        self.held = [0.0; MOST];
+        self.whole = [0.0; MOST];
+    }
+
+    // Each band's share for the strikes at the next sample to leave.
+    // `fed` is what the crossovers were just fed, `whole` the power of
+    // the sound itself in each band, and `sure` how surely the reading
+    // says something is striking.
+    #[inline(always)]
+    fn next(
+        &mut self,
+        fed: [f64; 2],
+        sides: &[Ladder; 2],
+        whole: &[f64; MOST],
+        sure: f32,
+        at: usize,
+    ) -> [f32; MOST] {
+        let mut power = [0.0f64; MOST];
+        for ((waits, side), fed) in self.above.iter_mut().zip(sides).zip(fed) {
+            let mut above = fed;
+            for (band, wait) in waits.iter_mut().enumerate() {
+                let under = side.early[band];
+                power[band] += (wait.swap(above) - under).powi(2);
+                above = under;
+            }
+            power[self.bands - 1] += above * above;
+        }
+        let floor = BESIDE_THE_REST * whole[..self.bands].iter().sum::<f64>() + NOTHING;
+        let sure = (sure / SURE).min(1.0) as f64;
+        let mut share = [0.0f32; MOST];
+        for (band, opening) in self.opens.iter_mut().enumerate() {
+            let power = self.power[band].next(power[band]).max(0.0);
+            let now = power.max(self.now[band] + self.fall[band] * (power - self.now[band]));
+            self.now[band] = now;
+            self.whole[band] += self.pace * (whole[band] - self.whole[band]);
+            let held = self.held[band] + MISTOLD * self.whole[band].min(whole[band]) + floor;
+            // What it held is let down quickly, and up more slowly
+            // while something stands over it.
+            let (over, pace) = if now > held {
+                (1.0 - OVER_HELD * held / now, 0.5 * self.pace)
+            } else {
+                (0.0, (3.0 * self.pace).min(1.0))
+            };
+            self.held[band] += pace * (now - self.held[band]);
+            share[band] = opening.next((sure * over.max(0.0)) as f32, at);
+        }
+        share
+    }
+}
 
 // The plan of one rung: its two means' lengths, how late everything
 // down to it is, and the pitch it passes half of.
@@ -650,6 +823,10 @@ pub struct TransientSplit {
     now: usize,
     gains: [f32; MOST],
     fitted: Fitted,
+    // The split's own bands, watched as they wait to leave, and the
+    // share of each that says is the strike.
+    watch: Watch,
+    watched: [f32; MOST],
 }
 
 impl TransientSplit {
@@ -722,6 +899,8 @@ impl TransientSplit {
         };
         Self {
             fitted,
+            watched: [0.0; MOST],
+            watch: Watch::new(rate as f64, &plans, late),
             ongoing: Ongoing::new(
                 rate,
                 &std::array::from_fn(|b| reading.centre(b)),
@@ -778,6 +957,7 @@ impl TransientSplit {
         self.reading.set(shape);
         self.news.set(shape);
         self.key.set(shape);
+        self.watch.set(shape);
         for reading in &mut self.fitted.readings {
             reading.set(shape);
         }
@@ -804,6 +984,8 @@ impl TransientSplit {
         for opening in &mut self.opens {
             opening.reset();
         }
+        self.watch.reset();
+        self.watched = [0.0; MOST];
         self.now = 0;
         self.gains = [0.0; MOST];
         // What fitted keys need is cleared only if keys have been
@@ -1290,6 +1472,12 @@ impl TransientSplit {
             Some(TransientKey::Within(heard)) => [heard[0] as f64, heard[1] as f64],
             _ => new,
         };
+        // Whichever of the two sees more of a strike in a band.
+        if key.is_none() {
+            for (gain, watched) in self.gains.iter_mut().zip(self.watched) {
+                *gain = gain.max(watched);
+            }
+        }
         let mut parts = TransientParts::default();
         for side in 0..2 {
             let (_, strikes) = self.sides[side].next(fed[side], &self.gains);
@@ -1317,6 +1505,14 @@ impl TransientSplit {
             // The rest is the sound, as late, less the strikes as
             // they leave: the two sum to the sound.
             parts.rest[side] = (dry - strikes as f64) as f32;
+        }
+        if key.is_none() {
+            let mut own = [0.0f64; MOST];
+            for b in 0..TRANSIENT_BANDS {
+                own[self.within[b]] += self.reading.power(b);
+            }
+            let sure = Self::sure(&self.reading);
+            self.watched = self.watch.next(fed, &self.sides, &own, sure, self.now);
         }
         #[allow(unused_mut)]
         let mut of_others = [0.0; 2];
@@ -1510,6 +1706,81 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn steady_noise_is_all_but_none_of_it_in_the_strikes() {
+        let mut noise = Noise(5);
+        let white: Vec<f32> = (0..480_000).map(|_| 0.3 * noise.next()).collect();
+        // White through a row of slow means, each an octave under
+        // the last, is pink within a decibel.
+        let mut held = [0.0f32; 7];
+        let pink: Vec<f32> = white
+            .iter()
+            .map(|x| {
+                let mut sum = *x;
+                for (k, held) in held.iter_mut().enumerate() {
+                    let pace = 0.5f32 * 0.25f32.powi(k as i32);
+                    *held += pace * (x - *held);
+                    sum += *held * 2f32.powi(k as i32);
+                }
+                0.1 * sum
+            })
+            .collect();
+        for (name, sound) in [("white", white), ("pink", pink)] {
+            let (strikes, _, _) = split(&sound);
+            let came = db(energy(&strikes[48_000..]) / energy(&sound[48_000..]));
+            assert!(came <= -40.0, "{name}: {came} dB of it is in the strikes");
+        }
+    }
+
+    #[test]
+    fn the_front_of_a_hit_on_a_bed_that_cannot_be_foretold_is_taken() {
+        // Noise that comes and goes, which nothing can foretell, and a
+        // hit at each of five pitches on it.
+        let n = 48_000;
+        let mut noise = Noise(11);
+        let bed: Vec<f32> = (0..n)
+            .map(|i| {
+                let t = i as f64 / RATE as f64;
+                (0.08 * (1.0 + 0.3 * (2.0 * PI * 3.0 * t).sin())) as f32 * noise.next()
+            })
+            .collect();
+        for (hz, most) in [(900.0, -8.5), (9000.0, -10.5)] {
+            let struck = lone(&hit(3, hz, 20.0, 0.5, 4_000), 24_000, n);
+            let (_, of_hit, late) = followed(&bed, &struck, &TransientShape::default());
+            let left = left_db(&of_hit, &struck, late, 24_000, 24_000 + 240);
+            assert!(
+                left <= most,
+                "{hz} Hz: {left} dB of its front is left in the rest"
+            );
+        }
+    }
+
+    #[test]
+    fn more_of_a_kick_is_taken_from_a_bass_that_will_not_hold_still() {
+        // A bass line that bends and swells.
+        let n = 48_000;
+        let mut turn = 0.0f64;
+        let bass: Vec<f32> = (0..n)
+            .map(|i| {
+                let t = i as f64 / RATE as f64;
+                turn +=
+                    2.0 * PI * 70.0 * 2f64.powf((2.0 * PI * 5.0 * t).sin() / 12.0) / RATE as f64;
+                let swell = 1.0 + 0.3 * (2.0 * PI * 3.0 * t).sin();
+                (0.3 * swell * (turn.sin() + 0.5 * (2.0 * turn).sin())) as f32
+            })
+            .collect();
+        let thud = lone(&kick(0.8, 9_000), 24_000, n);
+        let (of_bass, of_kick, late) = followed(&bass, &thud, &TransientShape::default());
+        let (from, to) = (24_000, 24_000 + 960);
+        let left = left_db(&of_kick, &thud, late, from, to);
+        let came = share_db(&of_bass, &bass, late, from, to);
+        // Not much of it, and some of the bass comes too: the two are
+        // in one band. By the reading alone it was a decibel and a
+        // half.
+        assert!(left <= -2.5, "{left} dB of the kick is left in the rest");
+        assert!(came <= -9.0, "{came} dB of the bass came with the kick");
     }
 
     #[test]

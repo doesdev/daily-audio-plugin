@@ -60,10 +60,59 @@ pub struct Heard {
     /// How much of the loudness is damage: in each moment, how loud
     /// what is new is over what hides it, against how loud the sound
     /// is, both added up over the bands as the ear adds loudness and
-    /// not as power adds. Nought is none. Of the five it is the one
+    /// not as power adds. Nought is none. Of the first five it is the one
     /// that goes best with a measure fitted to listeners
     /// (`docs/limiter.md`, "Held to a leader's measure").
     pub loudness: f64,
+    /// The same in dB, with its numbers fitted to what people said: 26
+    /// listeners' scores of 30 pieces, each damaged in several ways
+    /// (`docs/limiter.md`, "Held to people"). It is for putting
+    /// versions of one piece in order, the kinds of damage a coder
+    /// does above all. Across pieces it says little, as `loudness`
+    /// does.
+    pub panel_db: f64,
+}
+
+// What a figure of loudness goes by: how a band's power reaches its
+// neighbours below and above, and how far under that what is new is
+// just heard, as shares of power; the quietest that counts, full scale
+// as one; and how loudness grows with the power of what is new, and of
+// the sound.
+struct Hides {
+    down: f64,
+    up: f64,
+    margin: f64,
+    floor: f64,
+    grows: f64,
+    own_grows: f64,
+}
+
+// Fitted to people, and then made round: 30 dB down a band and 15 up, a
+// margin of 5, a floor 100 dB under full scale, and a loudness that
+// grows more slowly than one band's alone does.
+const PANEL: Hides = Hides {
+    down: 1e-3,
+    up: 0.031_622_776_601_683_79,
+    margin: 0.316_227_766_016_837_94,
+    floor: 1e-10,
+    grows: 0.1,
+    own_grows: 0.06,
+};
+
+// What reaches each band from every band.
+fn reaches(sound: &[f64], down: f64, up: f64) -> Vec<f64> {
+    let mut mask = vec![0.0f64; sound.len()];
+    let mut reach = 0.0;
+    for (mask, sound) in mask.iter_mut().zip(sound) {
+        reach = reach * up + sound;
+        *mask += reach;
+    }
+    reach = 0.0;
+    for (mask, sound) in mask.iter_mut().zip(sound).rev() {
+        *mask += reach;
+        reach = (reach + sound) * down;
+    }
+    mask
 }
 
 // How loudness grows with power well over the threshold, in one of the
@@ -72,8 +121,8 @@ pub struct Heard {
 const GROWS: f64 = 0.23;
 
 // The loudness of `power`, in thresholds.
-fn loudness_of(power: f64) -> f64 {
-    (1.0 + power).powf(GROWS) - 1.0
+fn loudness_of(power: f64, grows: f64) -> f64 {
+    (1.0 + power).powf(grows) - 1.0
 }
 
 fn fft(re: &mut [f64], im: &mut [f64], back: bool) {
@@ -269,9 +318,11 @@ pub fn heard(rate: f32, before: &[f32], after: &[f32]) -> Heard {
     // scale as one: 80 dB under a full-scale tone, which is about
     // the quietest the ear hears if full scale is played very loud.
     let floor = 1e-8 * (size as f64 / 4.0).powi(2);
+    let quiet = PANEL.floor * (size as f64 / 4.0).powi(2);
     let (mut re, mut im) = (vec![0.0; size], vec![0.0; size]);
     let (mut held, mut sum, mut frames, mut disturbed) = (vec![0.0f64; bands], 0.0, 0usize, 0usize);
-    let mut loudness = 0.0;
+    let (mut loudness, mut panel) = (0.0, 0.0);
+    let mut panel_held = vec![0.0f64; bands];
     let powers = |re: &[f64], im: &[f64]| -> Vec<f64> {
         (0..bands)
             .map(|b| {
@@ -295,30 +346,31 @@ pub fn heard(rate: f32, before: &[f32], after: &[f32]) -> Heard {
         frame(&new, at, &window, &mut re, &mut im);
         let added = powers(&re, &im);
         // Each band's threshold: what reaches it from every band.
-        let mut mask = vec![0.0f64; bands];
-        let mut reach = 0.0;
-        for b in 0..bands {
-            reach = reach * up + sound[b];
-            mask[b] += reach;
-        }
-        reach = 0.0;
-        for b in (0..bands).rev() {
-            mask[b] += reach;
-            reach = (reach + sound[b]) * down;
-        }
+        let mask = reaches(&sound, down, up);
         let (mut over, mut worst, mut loud) = (0.0, 0.0f64, 0.0);
         for b in 0..bands {
             held[b] = (mask[b] * margin).max(held[b] * lets_go);
             let ratio = added[b] / (held[b] + floor);
             over += ratio / bands as f64;
             worst = worst.max(ratio);
-            loud += loudness_of(ratio);
+            loud += loudness_of(ratio, GROWS);
+        }
+        let hidden = reaches(&sound, PANEL.down, PANEL.up);
+        let mut heard_by_all = 0.0;
+        for b in 0..bands {
+            panel_held[b] = (hidden[b] * PANEL.margin).max(panel_held[b] * lets_go);
+            heard_by_all += loudness_of(added[b] / (panel_held[b] + quiet), PANEL.grows);
         }
         // Only where there is something to hear at all.
         if sound.iter().sum::<f64>() > 100.0 * floor {
             sum += over;
-            let own: f64 = sound.iter().map(|s| loudness_of(s / floor)).sum();
+            let own: f64 = sound.iter().map(|s| loudness_of(s / floor, GROWS)).sum();
             loudness += loud / (own + 1.0);
+            let own: f64 = sound
+                .iter()
+                .map(|s| loudness_of(s / quiet, PANEL.own_grows))
+                .sum();
+            panel += heard_by_all / (own + 1.0);
             frames += 1;
             if worst >= 10f64.powf(0.15) {
                 disturbed += 1;
@@ -334,6 +386,7 @@ pub fn heard(rate: f32, before: &[f32], after: &[f32]) -> Heard {
         new_db: 10.0 * (total_new / total.max(1e-300)).max(1e-30).log10(),
         carried_db: carried(&kept, bands),
         loudness: loudness / frames,
+        panel_db: 10.0 * (panel / frames + 1e-9).log10(),
     }
 }
 
@@ -508,17 +561,18 @@ mod tests {
         };
         let before = read(&before);
         println!(
-            "each: over the mask (dB), share of the time disturbed, what is new (dB), how much more of the bands standing by is new when the sound is loud (dB), how much of the loudness is damage"
+            "each: over the mask (dB), share of the time disturbed, what is new (dB), how much more of the bands standing by is new when the sound is loud (dB), how much of the loudness is damage, and the same as people have it (dB)"
         );
         for path in after.split(',') {
             let got = heard(RATE, &before, &read(path));
             println!(
-                "  {path}: {:.1}, {:.0}%, {:.1}, {:.1}, {:.4}",
+                "  {path}: {:.1}, {:.0}%, {:.1}, {:.1}, {:.4}, panel {:.2}",
                 got.over_mask_db,
                 100.0 * got.disturbed,
                 got.new_db,
                 got.carried_db,
-                got.loudness
+                got.loudness,
+                got.panel_db
             );
         }
     }
@@ -708,6 +762,94 @@ mod tests {
         for kind in got.chunks(4) {
             let up = kind.windows(2).all(|w| w[1].1.loudness > w[0].1.loudness);
             assert!(up, "{kind:?}");
+            let up = kind.windows(2).all(|w| w[1].1.panel_db > w[0].1.panel_db);
+            assert!(up, "{kind:?}");
+        }
+        let panel = as_it(|h| h.panel_db, &got);
+        println!("panel {panel:.3}, loudness {loud:.3}");
+        assert!(panel >= 0.72, "{panel:.3}");
+    }
+
+    // How far what people said of many damaged sounds goes with what is
+    // heard of them, kind of damage by kind, as the set's own authors
+    // put measures in order. `PEOPLE` is a list, a sound to a line with
+    // tabs between: the kind, the piece, the version, people's mean
+    // score, the rate, and the sound before and after, one side each, as
+    // raw 32 bit floats. The set is ODAQ, which is not kept here
+    // (`docs/limiter.md`, "Held to people").
+    // `PEOPLE=list cargo test --release -p kit-test what_people_said -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn what_people_said_goes_with_what_is_heard() {
+        let Ok(list) = std::env::var("PEOPLE") else {
+            println!("no list: set PEOPLE");
+            return;
+        };
+        let list = std::fs::read_to_string(list).expect("the list");
+        let lines: Vec<Vec<&str>> = list.lines().map(|l| l.split('\t').collect()).collect();
+        let read = |path: &str| -> Vec<f32> {
+            let bytes = std::fs::read(path).unwrap_or_else(|ex| panic!("{path}: {ex}"));
+            let (four, _) = bytes.as_chunks::<4>();
+            four.iter().map(|b| f32::from_le_bytes(*b)).collect()
+        };
+        let workers = std::thread::available_parallelism().map_or(4, |n| n.get() / 2);
+        let each = lines.len().div_ceil(workers.max(1));
+        let got: Vec<Heard> = std::thread::scope(|all| {
+            let parts: Vec<_> = lines
+                .chunks(each)
+                .map(|part| {
+                    all.spawn(move || {
+                        let one = |l: &Vec<&str>| {
+                            heard(l[4].parse().expect("a rate"), &read(l[5]), &read(l[6]))
+                        };
+                        part.iter().map(one).collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            let done = parts.into_iter().map(|part| part.join().expect("heard"));
+            done.flatten().collect()
+        });
+        // Each version's sides together, by kind.
+        type Of = fn(&Heard) -> f64;
+        let figures: [(&str, Of, f64); 3] = [
+            ("plain count", |h| h.new_db, 0.0),
+            ("loudness", |h| h.loudness.max(1e-9).log10(), 0.78),
+            ("panel", |h| h.panel_db, 0.87),
+        ];
+        for (name, of, least) in figures {
+            let mut kinds = std::collections::BTreeMap::<&str, Vec<(f64, f64)>>::new();
+            let mut versions = std::collections::BTreeMap::<[&str; 3], (f64, Vec<f64>)>::new();
+            for (l, h) in lines.iter().zip(&got) {
+                let score = l[3].parse().expect("a score");
+                let version = versions
+                    .entry([l[0], l[1], l[2]])
+                    .or_insert((score, vec![]));
+                version.1.push(of(h));
+            }
+            for (key, (score, sides)) in &versions {
+                let mean = sides.iter().sum::<f64>() / sides.len() as f64;
+                kinds.entry(key[0]).or_default().push((*score, mean));
+            }
+            let goes = |of: &[(f64, f64)]| {
+                let n = of.len() as f64;
+                let (a, b) = of
+                    .iter()
+                    .fold((0.0, 0.0), |m, x| (m.0 + x.0 / n, m.1 + x.1 / n));
+                let sum =
+                    |f: &dyn Fn(f64, f64) -> f64| of.iter().map(|x| f(x.0 - a, x.1 - b)).sum();
+                let (with, up, over): (f64, f64, f64) =
+                    (sum(&|x, y| x * y), sum(&|x, _| x * x), sum(&|_, y| y * y));
+                -with / (up * over).sqrt()
+            };
+            let each: Vec<f64> = kinds.values().map(|of| goes(of)).collect();
+            let all = (each.iter().map(|r| r.atanh()).sum::<f64>() / each.len() as f64).tanh();
+            let kinds: Vec<String> = kinds
+                .keys()
+                .zip(&each)
+                .map(|(kind, r)| format!("{kind} {r:.2}"))
+                .collect();
+            println!("{name}: {all:.3} ({})", kinds.join(", "));
+            assert!(all >= least, "{name}: {all:.3}");
         }
     }
 

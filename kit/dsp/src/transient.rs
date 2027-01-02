@@ -62,9 +62,9 @@ const QUICK_WOBBLES: f64 = 3.0;
 const SLOW_OVER_QUICK: f64 = 8.0;
 // What is this far under the whole sound is not a strike however
 // far it stands over its own band: a millionth of the power.
-const BESIDE_THE_REST: f64 = 1e-6;
+pub(crate) const BESIDE_THE_REST: f64 = 1e-6;
 // And under this nothing is: 180 dB under full.
-const NOTHING: f64 = 1e-18;
+pub(crate) const NOTHING: f64 = 1e-18;
 
 // The ear's own scale of pitch (Glasberg and Moore, 1990): how many
 // of its bands lie under a pitch, and back.

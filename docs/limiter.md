@@ -493,6 +493,33 @@ Each figure but Carried is right more often than wrong, and three of four is wha
 
 What this is not: HAAQI is one model fitted to people rating music through hearing aids, reads nothing over 12 kHz and is not an ear. The test keeps 48 sounds the kit makes itself with HAAQI's own readings of them written down, and asks for 0.72 over both pieces and 0.77 in each.
 
+## Held to people, 2 January 2027
+
+HAAQI is a model of listeners. ODAQ is listeners: 26 of them, trained, in two laboratories, scoring 240 versions of 30 pieces from 0 to 100, each damaged on purpose in one of six ways a coder does it (Torcoli and others, 2024; https://zenodo.org/records/10405774, the scores CC BY 4.0, the sound each under a free licence of its own). It was downloaded with the owner's word, is used here to measure by, and no sound of it is in this repository.
+
+One of the six ways is a low pass, which is a tone. `heard` leaves tone out on purpose, so those are left out here, and the low-passed anchors of the rest. That leaves 130 versions of 26 pieces. Each measure is scored as the set's authors score them (https://arxiv.org/abs/2504.00742): how far it goes with the mean score within each kind of damage, and the five put together by Fisher's z.
+
+| | All five | Dialogue taken apart | Pre-echo | Hollow bands | Tones swapped for noise | Noise swapped for tones |
+|---|---|---|---|---|---|---|
+| The plain count of what is new | 0.35 | 0.46 | 0.51 | 0.30 | 0.50 | -0.13 |
+| `loudness`, as its log | 0.79 | 0.61 | 0.97 | 0.74 | 0.82 | 0.49 |
+| **`panel_db`** | 0.89 | 0.68 | 0.98 | 0.86 | 0.87 | 0.88 |
+| Published: noise to mask ratio | 0.89 | 0.90 | 0.93 | 0.83 | 0.79 | 0.94 |
+| Published: PEAQ with a better ear | 0.86 | 0.87 | 0.94 | 0.86 | 0.84 | 0.72 |
+| Published: PEAQ | 0.85 | 0.71 | 0.90 | 0.80 | 0.76 | 0.95 |
+| Published: 2f | 0.84 | 0.64 | 0.95 | 0.94 | 0.69 | 0.73 |
+| Published: SMAQ | 0.75 | 0.51 | 0.75 | 0.85 | 0.56 | 0.89 |
+| Published: ViSQOL | 0.74 | 0.73 | 0.86 | 0.61 | 0.62 | 0.78 |
+
+- **Within a piece `loudness` already has it.** On all 16 pieces a coder damaged it puts the versions in people's order at 0.9 or better, and so does every figure near it. Dialogue taken apart is harder, 0.3 to 0.7 on most.
+- **`panel_db` is the same figure with its numbers fitted.** Shadows steeper (30 dB a band down, 15 up), a margin of 5 dB in place of 10, a floor 20 dB lower, and a loudness that grows more slowly (0.1, and 0.06 for the sound itself). Fitted on half the pieces and tried on the other half it has 0.86 and 0.90, either way round, where `loudness` has 0.80 and 0.89. Then it was fitted on all of them and made round, which cost nothing.
+- **So it is level with the best published on that set, and not past it.** The published figures were read off a chart and are against a mean with two more groups of listeners in it, so a hundredth either way says nothing.
+- **Across pieces it is as poor as it was**, 0.68 by rank. It says which version of one piece is hurt more.
+- **The owner's ranking stands.** Of the four files he ranked that are still to hand it has them in his order on both sides: -20.9, -20.1, -19.1 and -17.7 dB, best to worst. The two ends of his order, made again, were not run.
+- `loudness` is left as it was, since every table in this document is in it.
+
+To run it on a list of pairs, `what_people_said_goes_with_what_is_heard` in `kit/test/src/heard.rs` says what the list holds.
+
 ## On the face: four depths, 13 December
 
 The owner, on the third trial: the tone-aware weighing is worth having, and how it is offered matters more than whether. It is a notable difference in some material, so it is not to be hidden behind a render setting; and a mastering chain is far more sensitive than a mix effect, so in this one plugin both choices, what is played and what goes in a file, go on the face with their cost named. Four layouts were drawn on the design canvas (`design/canvas/brimful`). He chose the third: two lines of four notches on the Ceiling tab, Playing and Rendering, with a link between them; a new Brimful linked, at Light; the words Light, Fair, Fine and Pristine, and Spare tones for the lever; and three depths of the least change kept, not one.
