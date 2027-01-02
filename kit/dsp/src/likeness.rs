@@ -17,7 +17,7 @@
 
 use crate::echoes::{Between, ECHOES_LONGEST_S, ECHOES_RATE, FirstEchoes, TONES, tone_hz};
 use crate::reverb::{LOWS_UNDER, SIZE};
-use crate::{Decay, Fft, PREDELAY_MS, Point, Reverb, Room, Shape, Style};
+use crate::{Decay, Fft, PREDELAY_MS, Point, Reverb, Room, Shape, Style, Svf};
 
 /// The shortest and longest a pitch may be set to ring, in seconds.
 const SECONDS: (f64, f64) = (0.1, 30.0);
@@ -64,10 +64,12 @@ const TOGETHER_S: f64 = 0.45;
 // What a room twice or half the size its time would have counts against
 // it, beside how far off its first moments are.
 const UNUSUAL: f64 = 1.0;
-// How loud walls are tried, against the sound as it would be there, and
-// how much nearer they must bring a room to be worth having.
-const WALLS: [f32; 5] = [0.25, 0.5, 1.0, 2.0, 4.0];
-const WORTH_WALLS: f64 = 0.6;
+// How loud walls are tried, against the sound as it would be there, the
+// least and most they may be after that, and how much nearer they must
+// bring a room, which is more than chance does for one that has none.
+const WALLS: [f32; 6] = [0.063, 0.125, 0.25, 0.5, 1.0, 2.0];
+const WALLS_ARE: (f32, f32) = (0.063, 4.0);
+const WORTH_WALLS: f64 = 1.0;
 // In steel a wave goes faster the higher it is, so the top of a sound is
 // across a plate before the bottom: the pitches that is read at, the
 // longest a plate can hold one of them back, how far out of their order
@@ -87,6 +89,11 @@ const WORTH_STEEL: f64 = 0.45;
 // The same for one whose pitches come out of order: small tiled rooms do
 // too, and come within half as much again of this.
 const WORTH_ANY_ORDER: f64 = 0.1;
+// The pitches a room's first moments are read at, each about an octave and
+// a half wide.
+const PARTS_HZ: [f32; PARTS] = [250.0, 1000.0, 4000.0];
+const PARTS_Q: f32 = 0.9;
+const PARTS: usize = 3;
 // How many pitches must be read for it to be a room.
 const LEAST_READ: usize = 6;
 
@@ -623,7 +630,7 @@ const MOMENTS: [f64; 8] = [0.0, 0.01, 0.02, 0.04, 0.08, 0.16, 0.3, 0.5];
 #[derive(Debug, Clone, Copy)]
 struct First {
     begins: f64,
-    shares: [f64; MOMENTS.len() - 1],
+    shares: [[f64; MOMENTS.len() - 1]; PARTS],
     // How smooth it is by then: few echoes or many.
     dense: [f64; 3],
 }
@@ -641,10 +648,26 @@ impl First {
         let most = level.iter().copied().fold(0.0, f64::max);
         let begins = lead + level.iter().position(|p| *p > 0.01 * most)? * short;
         let at = |secs: f64| (begins + (secs * rate) as usize).min(len);
-        let whole: f64 = (at(0.0)..at(0.5)).map(power).sum();
-        let shares = std::array::from_fn(|k| {
-            let some: f64 = (at(MOMENTS[k])..at(MOMENTS[k + 1])).map(power).sum();
-            db(some / whole + 1e-4)
+        // At each pitch by itself: a boomy recording's first moments would
+        // otherwise be those of its lows and no others.
+        let shares = PARTS_HZ.map(|hz| {
+            let mut sums = [0.0; MOMENTS.len() - 1];
+            for side in sides {
+                let mut band = Svf::new(rate as f32);
+                band.set(hz, PARTS_Q);
+                let mut i = lead;
+                for (sum, until) in sums.iter_mut().zip(&MOMENTS[1..]) {
+                    for x in &side[i.min(at(*until))..at(*until)] {
+                        let out = band.next(*x).band as f64;
+                        if i >= begins {
+                            *sum += out * out;
+                        }
+                        i += 1;
+                    }
+                }
+            }
+            let whole: f64 = sums.iter().sum();
+            sums.map(|some| db(some / whole.max(1e-30) + 1e-4))
         });
         let dense = [0.0, 0.03, 0.06].map(|from| {
             let some = &sides[0][at(from)..at(from + 0.03)];
@@ -662,11 +685,12 @@ impl First {
     }
 
     fn off(&self, other: &Self) -> f64 {
-        let shares = self.shares.iter().zip(&other.shares);
+        let (ours, theirs) = (self.shares.iter(), other.shares.iter());
+        let shares = ours.flatten().zip(theirs.flatten());
         let shares: f64 = shares.map(|(a, b)| (a - b).powi(2)).sum();
         let dense = self.dense.iter().zip(&other.dense);
         let dense: f64 = dense.map(|(a, b)| (a - b).powi(2)).sum();
-        shares / self.shares.len() as f64 + 20.0 * dense
+        shares / (PARTS * self.shares[0].len()) as f64 + 20.0 * dense
     }
 }
 
@@ -877,17 +901,19 @@ pub fn likeness_while(
     }
     let best = best.ok_or(Unlike::NotARoom)?;
     // Our room takes a while to begin, and a real one's walls answer at
-    // once: a plan is taken where it brings the whole a good deal nearer.
+    // once: a plan is taken where it brings the whole nearer.
+    let mut distances = vec![best.1.distance, 1.0];
+    distances.dedup();
     let mut walled = None;
     for shape in Shape::ALL {
         for walls in WALLS {
-            for distance in [best.1.distance, 1.0] {
+            for distance in &distances {
                 walled = better(
                     walled,
                     try_one(Room {
                         shape: Some(shape),
                         walls,
-                        distance,
+                        distance: *distance,
                         ..best.1
                     }),
                 );
@@ -895,16 +921,28 @@ pub fn likeness_while(
         }
     }
     // The size was chosen for a room with no plan, and one with a plan may
-    // be a little more or less.
-    for wide in [1.09, 1.045, 1.02] {
+    // be a little more or less, as its walls may be than what was tried.
+    for (wide, loud, far) in [(1.09, 1.36, 0.18), (1.045, 1.18, 0.09), (1.02, 1.08, 0.04)] {
         let Some((_, room, _)) = walled else { break };
         for size in [room.size * wide, room.size / wide] {
             let size = size.clamp(least as f32, SIZE.1);
             walled = better(walled, try_one(Room { size, ..room }));
         }
+        let Some((_, room, _)) = walled else { break };
+        for walls in [room.walls * loud, room.walls / loud] {
+            let walls = walls.clamp(WALLS_ARE.0, WALLS_ARE.1);
+            walled = better(walled, try_one(Room { walls, ..room }));
+        }
+        let Some((_, room, _)) = walled else { break };
+        for distance in [room.distance + far, room.distance - far] {
+            let distance = distance.clamp(0.0, 1.0);
+            walled = better(walled, try_one(Room { distance, ..room }));
+        }
     }
+    // With its walls a room's size is nearer, and its echoes are walls.
+    let size = walled.as_ref().unwrap_or(&best).1.size;
     let (_, room, begins) = match walled {
-        Some(walled) if walled.0 < WORTH_WALLS * best.0 => walled,
+        Some(walled) if walled.0 < best.0 - WORTH_WALLS => walled,
         _ => best,
     };
     if !wanted() {
@@ -949,7 +987,7 @@ pub fn likeness_while(
     let apart_ms = 1000.0 * (first.begins - begins);
     let base = Room {
         distance: 1.0,
-        size: best.1.size.min(LARGEST),
+        size: size.min(LARGEST),
         ..best.1
     };
     let echoed = echoed(&theirs, &falls, &asked, &base, &wanted)?;
@@ -1417,9 +1455,18 @@ mod tests {
     #[test]
     fn a_rooms_own_echoes_bring_it_nearer_than_settings_alone() {
         // Moment by moment for the first four tenths of a second.
-        for (name, sound, most, by) in [
-            ("stone", boxed([9.3, 6.1, 3.7], STONE, 1.2), 3.5, 0.4),
-            ("office", boxed([5.2, 4.1, 2.6], OFFICE, 0.6), 3.5, 0.5),
+        // Settings alone were 18 dB out in the stone room and 7 in the
+        // office before walls were tried as quiet as a real room's are, and
+        // the echoes had that much more to make up.
+        for (name, sound, most, by, alone_most) in [
+            ("stone", boxed([9.3, 6.1, 3.7], STONE, 1.2), 2.9, 0.75, 5.0),
+            (
+                "office",
+                boxed([5.2, 4.1, 2.6], OFFICE, 0.6),
+                3.7,
+                0.95,
+                5.0,
+            ),
         ] {
             let like = likened(&sound).unwrap();
             let from = arrival(&[&sound[0], &sound[1]]).unwrap();
@@ -1431,7 +1478,9 @@ mod tests {
             let ours = heard(&rung_after(room, echoes, RATE, 1.0), 0, false);
             let (alone, _) = unlike(&theirs, &heard(&settled(&like), 0, false), 0.4);
             let (off, moments) = unlike(&theirs, &ours, 0.4);
+            println!("{name}: {off:.2} from {alone:.2}");
             assert!(off < most && off < by * alone, "{name}: {off} from {alone}");
+            assert!(alone < alone_most, "{name}: {alone} by settings alone");
             // No dip and no bump where the one gives way to the other.
             let furthest = moments.iter().fold(0.0f64, |a, x| a.max(x.abs()));
             assert!(furthest < 4.5, "{name}: {moments:.1?}");
@@ -1849,6 +1898,66 @@ mod tests {
             out += (like.room.size / size).ln().abs() / 6.0;
         }
         assert!(out < 0.12, "{out}");
+    }
+
+    // A room of ours with walls, as a recording of it would be.
+    fn walled(walls: f32) -> [Vec<f32>; 2] {
+        let room = Room {
+            size: 0.6,
+            distance: 1.0,
+            shape: Some(Shape::Long),
+            walls,
+            ..with(
+                &Room::default(),
+                &[(125.0, 1.6), (1000.0, 1.2), (8000.0, 0.6)],
+            )
+        };
+        let mut sound = rung(&room, RATE, 2.0);
+        sound.iter_mut().for_each(|side| side[0] = 1.0);
+        sound
+    }
+
+    #[test]
+    fn a_boomy_recording_of_a_room_is_the_same_room() {
+        let plain = walled(0.25);
+        // Everything under about 250 Hz 18 dB up, as a close wall or a big
+        // loudspeaker has it.
+        let boomy = plain.clone().map(|side| {
+            let (mut low, ease) = (0.0, 1.0 - (-std::f32::consts::TAU * 250.0 / RATE).exp());
+            side.iter()
+                .map(|x| {
+                    low += ease * (x - low);
+                    x + 7.0 * low
+                })
+                .collect::<Vec<f32>>()
+        });
+        let [a, b] = [&plain, &boomy].map(|sound| {
+            let first = First::of(sound, RATE as f64, ARRIVAL_S).unwrap();
+            first.shares.into_iter().flatten().collect::<Vec<f64>>()
+        });
+        let apart = a.iter().zip(&b).map(|(a, b)| (a - b).powi(2)).sum::<f64>();
+        let apart = (apart / a.len() as f64).sqrt();
+        println!("first moments {apart:.2} dB apart");
+        assert!(apart < 1.0, "first moments {apart} dB apart");
+        let (plain, boomy) = (likened(&plain).unwrap().room, likened(&boomy).unwrap().room);
+        assert!(plain.shape.is_some() && boomy.shape.is_some());
+        for (what, a, b) in [
+            ("size", plain.size, boomy.size),
+            ("walls", plain.walls, boomy.walls),
+        ] {
+            println!("{what}: {a:.3} and {b:.3}");
+            assert!((a / b).ln().abs() < 0.15, "{what}: {a} and {b}");
+        }
+    }
+
+    #[test]
+    fn walls_that_are_hardly_heard_are_found_and_are_no_louder_than_they_were() {
+        for walls in [0.1f32, 0.2] {
+            let got = likened(&walled(walls)).unwrap().room;
+            println!("walls {walls}: {got:?}");
+            assert!(got.shape.is_some(), "{walls}: {got:?}");
+            assert!((got.walls / walls).ln().abs() < 0.4, "{walls}: {got:?}");
+        }
     }
 
     #[test]

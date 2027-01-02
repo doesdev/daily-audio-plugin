@@ -1,5 +1,11 @@
 # Kit Room: what changed
 
+## 0.28.0 (2027-01-01)
+
+- **A room matched By settings alone comes much nearer its recording.** More than half of them used to begin late, mostly by 20 to 60 ms, and now nearly all begin when the recording does, with quiet walls where there were none. Size and Distance are no longer thrown off by a boomy recording. Matched with its own first echoes, a room is about as near as it was.
+- Fewer ordinary rooms are taken for a plate when they are matched.
+- A room you matched before stays as you left it. Match it again to have the nearer one.
+
 ## 0.27.0 (2027-01-01)
 
 - **Eighties now sounds like a real studio box of the time.** It was made from what is written about them; it has now been measured beside recordings of one. Its first echoes stand apart for a tenth of a second or more, where they ran together at once, so there is more room round a voice or a snare. It has all its top, where it stopped at 15 kHz. And it holds still with Wander up to about half way, as the real one's halls and plates did. **A room in a song that uses Eighties will sound different:** for the slow chorus it had, turn **Wander** up to about 80%.
