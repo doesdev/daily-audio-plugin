@@ -478,9 +478,12 @@ fn a_file_as_heard_is_what_is_heard_to_the_bit_at_96_khz() {
 // loudness meter reads of what goes out.
 #[test]
 fn the_loudness_going_out_is_told_as_a_meter_reads_it() {
+    // Quieter at first: a sound that is as loud all through has no range
+    // to tell.
     let input = made_mix(8.0)
         .into_iter()
-        .map(|v| v * 0.5)
+        .enumerate()
+        .map(|(i, v)| v * if i < 4 * RATE as usize { 0.1 } else { 0.5 })
         .collect::<Vec<_>>();
     let mut runner = with(&[(GAIN_IN, 9.0)]);
     let out = render(&mut runner, &input);

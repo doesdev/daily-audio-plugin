@@ -122,7 +122,7 @@ Changing between Fair, Fine and Pristine while playing makes no break. Going to 
 
 These say how the ceiling is held at Light. Past it there is next to nothing left for them to do.
 
-**Gains** is what turns the peaks down. **One** gain does it all, and is still low between two peaks that are close. **Two**, where it opens, share it: a slow one takes half of what is over, or all of it that has been over for a tenth of a second, and a quick one only what sticks out of that. What plays under a strike is then turned down half as far for most of the time, and a held bass is left cleaner. The ceiling holds just as surely.
+**Gains** is what turns the peaks down. **One** gain does it all, and is still low between two peaks that are close. **Two**, where it opens, share it: a slow one takes what the bass by itself is over by, and what has been over for a tenth of a second, and a quick one only what sticks out of that. What plays under a strike is then turned down only while the strike lands, and a held bass is left cleaner. The ceiling holds just as surely.
 
 **Link sides** is how far a peak on one side turns the other down with it. At 100%, where it opens, both are turned down alike. With two gains it is how the slow one holds the sides. **Link strikes** is the same for the quick one, for the few milliseconds a strike lasts: it opens at 50%. With both at 100% the ceiling does not move the picture between the speakers at all.
 

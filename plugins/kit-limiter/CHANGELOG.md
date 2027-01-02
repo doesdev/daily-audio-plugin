@@ -1,5 +1,13 @@
 # Kit Limiter: what changed
 
+## 0.7.0 (2027-01-02)
+
+- It sounds different, and cleaner: with two gains, a hit no longer pulls the bass and everything else down with it for longer than it lasts. A bass line under drums holds steadier, a dense mix moves less, and the same loudness takes as much push or less: 2.5 dB less on a track that is mostly sub.
+- What it costs: a single held bass note pushed hard is a little less clean than it was, though you are unlikely to hear it.
+- **Link strikes** does more than it did for a hit on one side with no bass in it. Turn it up if the picture moves more than you like.
+- Projects you have already made will sound this way too. **Gains** at One is as it was.
+- Typing a preset's name, or looking for one, no longer loses its place after the first letter.
+
 ## 0.6.0 (2027-01-01)
 
 - **A Mix by band can have no latency.** Linear phase, in the Mix sheet, is lit as it always was; turn it off and the bands add none, and the phase of the whole sound turns round each border instead.

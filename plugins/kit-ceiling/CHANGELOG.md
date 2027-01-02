@@ -1,5 +1,13 @@
 # Kit Ceiling: what changed
 
+## 0.6.0 (2027-01-02)
+
+- It sounds different, and cleaner at Light: with two gains, a hit no longer pulls the bass and everything else down with it for longer than it lasts. A bass line under drums holds steadier, a dense mix moves less, and the same loudness takes as much push or less: 2.5 dB less on a track that is mostly sub.
+- What it costs: a single held bass note pushed hard is a little less clean than it was, though you are unlikely to hear it.
+- **Link strikes** does more than it did for a hit on one side with no bass in it. Turn it up if the picture moves more than you like.
+- Projects you have already made will sound this way too. **Gains** at One is as it was.
+- Typing a preset's name, or looking for one, no longer loses its place after the first letter.
+
 ## 0.5.0 (2026-12-31)
 
 - It sounds different at Light, and cleaner: two gains now hold the ceiling where there was one. A slow one takes what is over most of the time and holds steady, and a quick one only what sticks out. The front of a drum hit is kept better, and a held bass no longer roughens: on a 60 Hz tone 6 dB over, what is added to it is 45 dB under it where it was 23. Projects you have already made open with two; set **Gains** to One, on the new Gains tab, and **Ahead** to 3 ms for what it was.
