@@ -982,7 +982,7 @@ pub const CEILING_GAINS: [&str; 2] = ["One", "Two"];
 /// (`docs/limiter.md`, "Two gains").
 pub const fn ceiling_gains(id: u32) -> Param {
     list(id, "gains", "Gains", "Ceiling", &CEILING_GAINS, 1)
-        .about("What turns the peaks down. One gain does it all, and is as low between two peaks as it was at them when they are close. Two share it: a slow one takes what is over most of the time and holds steady, and a quick one only what sticks out of that. Under 1.5 ms of Ahead there is no room for two, and there is one")
+        .about("What turns the peaks down. One gain does it all, and is as low between two peaks as it was at them when they are close. Two share it: a slow one takes what the bass is over by and what is over all the time, and a quick one only what sticks out of that. Under 1.5 ms of Ahead there is no room for two, and there is one")
 }
 
 /// And how far the quick one of two holds the sides together

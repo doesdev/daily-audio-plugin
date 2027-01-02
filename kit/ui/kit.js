@@ -4687,6 +4687,16 @@ export const h = (tag, attrs = {}, ...children) => {
   return el
 }
 
+// What `el` holds from now on, in order. What was there already is not
+// taken out on the way: a field that is, is no longer being typed in.
+const refill = (el, ...kids) => {
+  ;[...el.childNodes].filter((kid) => !kids.includes(kid))
+    .forEach((kid) => kid.remove())
+  kids.forEach((kid, i) => {
+    if (el.childNodes[i] !== kid) el.insertBefore(kid, el.childNodes[i] ?? null)
+  })
+}
+
 // The icon set: one 1.6 line on a 20 grid, round ends, no fills.
 export const ICONS = {
   undo: 'M8 5 4.5 8.5 8 12M4.5 8.5H12a3.5 3.5 0 0 1 0 7H9.5',
@@ -7207,7 +7217,7 @@ const linkPanel = (ui, title, handles, back) => () => {
     ways.forEach((one, i) =>
       one.setAttribute('aria-pressed', String(keeps === (i === 1))))
     way.textContent = LINK_WAYS[Number(keeps)][1]
-    count.textContent = !peers.length
+    const said = !peers.length
       ? 'No other DAP instance is open'
       : tied ? `${tied} linked` : 'Not linked'
     list.replaceChildren(...peers.map((peer, i) => {
@@ -7632,9 +7642,9 @@ const openOthers = (ui) => {
           () => keepPins({ pins: pins.sets[name], only: true })]),
         pins.pins.length > 0 && !now &&
           ['Keep these as a set', 'plus', '', () => {
-            naming = true
+            naming = namer()
             draw()
-            count.querySelector('input')?.focus()
+            naming.focus()
           }],
         now && [`Let ${now} go`, 'bin', '', () =>
           keepPins({ sets: without(now) })],
@@ -7648,7 +7658,8 @@ const openOthers = (ui) => {
   helped(sets, 'Sets', 'Keeps those that are pinned under a name, and has ' +
     'them again in a press. They go by the names of the tracks, so a set ' +
     'made in one song finds the same tracks in the next.')
-  let naming = false
+  // The field a set is being named in, kept as it is typed in.
+  let naming = null
   const namer = () => {
     const field = h('input.kit-find', {
       type: 'text', placeholder: 'Name it, then Enter', 'aria-label': 'Name'
@@ -7657,7 +7668,7 @@ const openOthers = (ui) => {
       event.stopPropagation()
       const name = field.value.trim()
       if (event.key !== 'Enter' && event.key !== 'Escape') return
-      naming = false
+      naming = null
       if (event.key === 'Enter' && name) {
         return keepPins({ sets: { ...pins.sets, [name]: pins.pins } })
       }
@@ -7769,12 +7780,13 @@ const openOthers = (ui) => {
     if (!peers.some(({ uid }) => uid === chosen)) {
       chosen = shown.find(({ uid }) => others[uid]?.rows)?.uid ?? null
     }
-    count.textContent = !peers.length
+    const said = !peers.length
       ? ''
       : typed || pins.only
         ? `${shown.length} of ${peers.length}`
         : `${peers.length} open`
-    if (naming) count.replaceChildren(namer())
+    if (!naming) count.textContent = said
+    else if (!naming.isConnected) count.replaceChildren(naming)
     const top = list.scrollTop
     list.replaceChildren(...shown.map(rowOf))
     if (!shown.length) {
@@ -8063,7 +8075,8 @@ const presetBrowser = (ui) => () => {
   const { presets } = ui
   const params = ui.store.get().params
   let filter = presets.view
-  let naming = false
+  // The field a new one is being named in, kept as it is typed in.
+  let naming = null
   // The one whose tags are being typed, by name.
   let tagging = null
   let trying = null
@@ -8184,13 +8197,12 @@ const presetBrowser = (ui) => () => {
     })
     name.addEventListener('keydown', (event) => {
       event.stopPropagation()
+      if (event.key !== 'Enter' && event.key !== 'Escape') return
+      naming = null
       if (event.key === 'Enter' && name.value.trim()) {
         presets.save(name.value.trim())
       }
-      if (event.key === 'Enter' || event.key === 'Escape') {
-        naming = false
-        draw()
-      }
+      draw()
     })
     return name
   }
@@ -8322,7 +8334,7 @@ const presetBrowser = (ui) => () => {
       (songs()?.back ? () => post({ type: 'songs-restore' }) : null)
     const top = rows.scrollTop
     if (inSongs) {
-      bar.replaceChildren(
+      refill(bar,
         find,
         ...['All', 'Mine', 'Starred', 'Songs'].map(showing),
         h('span.kit-space'),
@@ -8351,17 +8363,18 @@ const presetBrowser = (ui) => () => {
     const shown = presetsTagged(inView, presets.kindsIn(inView), wanted)
       .filter((one) => [one.name, ...presets.kinds(one)]
         .some((words) => words.toLowerCase().includes(typed)))
-    const entry = naming ? save() : null
-    bar.replaceChildren(
+    refill(bar,
       find,
       ...['All', 'Mine', 'Starred', ...(hosted ? ['Songs'] : [])].map(showing),
       h('span.kit-space'),
-      entry ?? pill('Save as new', false, () => { naming = true; draw() },
-        '.kit-save', 'Keeps the settings as they stand as a preset of ' +
+      naming ?? pill('Save as new', false, () => {
+        naming = save()
+        draw()
+        naming.focus()
+      }, '.kit-save', 'Keeps the settings as they stand as a preset of ' +
         'your own, under a name you give it.'),
       ...widening(),
       pill('Done', false, closePanel, '.kit-done'))
-    entry?.focus()
     const said = presets.unsaved
       ? `${presets.unsaved} could not be saved. Nothing in the folder changed`
       : !shown.length && !typed && filter === 'Starred'

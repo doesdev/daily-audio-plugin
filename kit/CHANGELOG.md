@@ -4,6 +4,9 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2027-01-02
 
+- **Typing in the preset browser keeps its place.** In the box presets are found by, and in the name of a new one or of a set of pins, each letter typed could take the cursor out of the box, so only the first arrived. Every plugin has the mend from its next release.
+- **A room with a Shape no longer gives the sound straight back.** The nearest walls answered within 3 ms, nearly as loud as the sound and the same on both sides, which at a full mix is heard as the sound itself. `Early` leaves out what comes along with the sound and scatters each ear's echoes, and a room matched to a recording is looked for at more sizes, with plates told from it by a new rule.
+- **Two gains in a row do less to the sound.** The slow one of `kit_dsp::Ceiling::set_two` takes what the bass by itself is over by and what is over all the time, and no longer half of every strike, so what plays under a hit is down for a few milliseconds and not ten. Less damage and less movement on each of ten pieces at one loudness, for as much push or less. A held bass is bent a little more, still at least 39 dB down at 40 and 60 Hz, 6 dB over.
 - **The split gives the hits more of each hit.** `kit_dsp::TransientSplit`, with no key, looks at each of its bands while it waits to leave, so more of a hit's front goes to the strikes, kicks above all: 3.8 dB of a hit's first 10 ms in the middle of 23 real bands where it was 2.8, and more in every one of them. Some more of what plays under a hit comes too. It is no later, costs about a tenth more, and a split by fitted keys is as it was. Second Wind and Kit Chain are built on it.
 - **What is heard of a change can be read as a panel of listeners would have it:** `kit_test::heard` gives `panel_db`, fitted to 26 people's scores and level with the best measures published on the same sounds. The other five figures are as they were.
 

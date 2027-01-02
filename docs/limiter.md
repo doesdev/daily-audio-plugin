@@ -591,7 +591,7 @@ Not in Brimful until 31 December 2026: past Light its least change is each side'
 
 `Ceiling::set_two`, since 31 December 2026, and what Kit Ceiling, Kit Limiter and Brimful open with at Light. A slow gain first, and then a quick one that is worked out from what the slow one leaves over. The quick one holds the ceiling by the same construction as one gain did, so whatever the slow one does nothing passes; every sound the ceiling is tested on, at 44.1, 48 and 96 kHz, reads at or under the mark on all three meters and the last clamp never acts.
 
-- **The slow one** takes half of what is over, in decibels, or all of it that has been over for a tenth of a second. It looks over two thirds of the lookahead and comes back in 10 ms.
+- **The slow one** takes what the bass by itself is over by, and all of what has been over for a tenth of a second. It looks over two thirds of the lookahead and comes back in 10 ms. Until 2 January 2027 it took half of whatever was over ("What the slow gain follows", below).
 - **The quick one** takes the rest over the last third, and has no release.
 - **Under a bass** the slow one stays where it is from one wave to the next, and comes back in 60 ms. It does so only as what is under 220 Hz goes from 85 to 97% of the sound's power, because holding on costs level on everything else.
 - **Each has its own link.** The slow one's is Link sides, all the way as it opens. The quick one's is Link strikes, half way. At its 99th hundredth moment the balance of the sides then moves 0.5 to 0.6 dB on five made pieces brought 7 dB nearer the ceiling, where one gain moves it 0.3, Limiter 6 GE 1.4 to 1.7, bx_limiter True Peak 0.7 and Kraftur 1.4. At nought it moves 0.9, and does a little less to the sound.
@@ -694,7 +694,7 @@ He first wrote the second one's pair down wrongly, and put it right once the key
 
 **Front and body.** Each strike of the low end was then looked at in parts, 35 to 160 Hz, against the mix. Two gains leave 0.2 dB more of its front (10 to 40 ms) than one on both stretches, and in the hottest part 0.2 dB less of its body (70 to 200 ms). It is small, and it does not say by itself which he kept. But it says what each has that the other has not, and there is a cause: the slow gain is held where it is while the sound is little else than bass, which is there for a held note, and the ring of a kick is taken for one.
 
-**Both ways, tried and not yet heard.** The slow gain let back in 4 ms and not 10, and a sound taken for a held bass by what it has been over 200 ms and not 50:
+**Both ways, tried.** The slow gain let back in 4 ms and not 10, and a sound taken for a held bass by what it has been over 200 ms and not 50:
 
 | His song, pushed as his master is | Drive | Edge | Moved | Damage | Carried | Front, drums and hottest | Body, drums and hottest |
 |---|---|---|---|---|---|---|---|
@@ -716,13 +716,50 @@ On eight other pieces it moves less and does less damage than two gains as they 
 | Limiter 6 GE | +0.84, 0.34, -24.6 | +0.51, 1.03, -11.6 | +0.29, 0.88, -22.4 | -0.18, 2.21, -8.3 |
 
 - **The trial does the line no harm and a little good.** On the drums it gives it the level one gain did, steadier and cleaner than either. In the hottest part its level is as it was, 0.1 dB under one gain's, and it is steadier by a little.
-- **Limiter 6 GE holds the line steadiest under 130 Hz,** on both stretches, and in the hottest part 0.5 dB louder than Kit Limiter does. Nobody has looked at how.
+- **Limiter 6 GE holds the line steadiest under 130 Hz,** on both stretches, and in the hottest part 0.5 dB louder than Kit Limiter does. How is under "What the slow gain follows", below.
 - **No one figure has all four of his calls.** In the hottest part he kept the cleaner of each two from 130 to 300 Hz. On the drums that is level for one pair and against him for the other. Brimful's differences in level, 0.1 dB, are less than an ear is known to hear.
 - **A hold that takes only the plainest bass for one** gives the line 0.05 dB more in the hottest part, and bends a held 100 Hz 9 dB more. Not kept.
 
 **What Limiter 6 GE does with the bass.** He thought he heard it spread the bass to the sides under pressure, or else leave the sides alone, and said it might be neither. It is there, and it is both. From 25 to 70 Hz its sides are 6 dB louder than the mix's own on the drums and 7 in the hottest part, where Kit Limiter's are 2 and 1. About half of what is there is the middle's: its two sides are turned down by different amounts, 0.7 dB apart in the hottest part for our 0.15 to 0.3, and what parts them puts the middle's bass in the sides. The other half is the mix's own, turned up with the push and held down less. Kraftur has it too, 5 dB in the hottest part. It is still 28 dB under the middle, so how much of the size he hears is this is not known. Ours gets there by Link sides: at nought, with the trial above, the sides' bass is 3 to 5 dB over the mix's own.
 
-A second set was made for him from these, each stretch with four files: one gain, two gains as they are, back in 4 ms, and that with Link sides at nought.
+A second set was made for him from these, each stretch with four files: one gain, two gains as they are, back in 4 ms, and that with Link sides at nought. He found it tough to call, and put them in this order, best first:
+
+| | First | Second | Third | Fourth |
+|---|---|---|---|---|
+| The drums | Link sides at nought | One gain | Back in 4 ms | Two gains, as they are |
+| The hottest part | Back in 4 ms | One gain | Two gains, as they are | Link sides at nought |
+
+The trial came before two gains as they were both times, one gain was second both times, and looser sides were first once and last once. **It was not shipped.** His word on it was that this was settings being tuned and not an engine made better, and that what opens must not be fitted to one stretch of one song. A best value that changes with the music is a thing the engine has to hear for itself.
+
+### What the slow gain follows
+
+2 January 2027. Limiter 6 GE was played with one of its parts off at a time, and the bass line followed in each. It is not its bands, its Focus or its Mode that hold the line steady: with its peak limiter off altogether, and only the last stage left, the line under 130 Hz is steadier still (it strays 0.22 dB on the drums for 0.34, and 0.74 in the hottest part for 0.88). Then the gain itself was read, a quarter of a millisecond at a time:
+
+| On the drums, one loudness | On average down | Over 1 dB down | Each dip, in the middle one | Nine in ten under |
+|---|---|---|---|---|
+| Limiter 6 GE, last stage alone | 0.11 dB | 4% of the time | 1.3 ms | 3.0 ms |
+| Kit Ceiling, two gains as they were | 0.60 | 20% | 3.3 | 10.2 |
+
+It lets go at once. Ours had the slow gain take half of every strike, look for it over 1.3 ms and be 10 ms coming back, and the bass under each strike went down and up with it. But a gain that quick bends whatever is held: a 60 Hz tone 6 dB over comes out of theirs with what is new 15 dB under it, where ours has 45.
+
+So the slow gain now follows what a slow gain is for. What is under 220 Hz is taken by itself, and it takes what that is over by, and what has been over without a break for a tenth of a second. A strike on top is none of its business, and the quick one has all of it. No number in this was chosen by listening to, or measuring, any song: 220 Hz, a tenth of a second and 10 ms are what they were.
+
+| At one loudness | Push | Front | Moved | Damage | Carried |
+|---|---|---|---|---|---|
+| Nine pieces, 4 dB nearer, before | 7.2 dB | -1.6 | 0.67 | 3.6 | 6.8 |
+| now | 6.9 | -1.4 | 0.54 | 3.2 | 8.2 |
+| The same, 7 dB nearer, before | 14.0 | -3.3 | 1.58 | 9.1 | 3.6 |
+| now | 13.2 | -3.4 | 1.32 | 7.8 | 6.1 |
+| His song in Brimful, as his master is pushed, before | 10.5 | -1.4 | 1.37 | 5.0 | 1.1 |
+| now | 9.3 | -1.0 | 0.95 | 3.1 | 4.2 |
+
+- **Damage and moved are less on every one of the nine,** at both pushes, and no piece needs more push. A sub bass and little else, 7 dB nearer, needs 7.8 dB where it needed 10.3 and has less than half the damage.
+- **The bass line** on the drums strays 0.27 dB in Kit Ceiling where it strayed 0.51, level with Limiter 6 GE's own; in the hottest part 0.99 for 1.03, which is still behind its 0.88.
+- **Carried is more, and here it is the quiet that changed.** It sets what is new in the loud moments against what is new in the quiet ones. On his song and six others, in five bands from 300 Hz up, the loud tenth of the moments has within 1.2 dB of what it had, more in some and less in others, and the quiet half has up to 8 dB less.
+- **What it costs.** A held bass is bent a little more: 60 Hz 6 dB over has 41 dB under it where it had 45, and 100 Hz 31 for 32. 60 Hz with 7 kHz stirs up 18 dB under the high tone for 23, which is what one gain had. On one made mix the front of a strike is 0.96 dB better than by one gain at one loudness, where it was 1.04. A strike on one side alone, with no bass in it, moves the picture as far as Link strikes lets it and not half as far; on his song the sides part less than they did, all the same.
+- **Tried and left:** the slow gain following the bass but remembering everything, which did nearly nothing; and no memory of what is over all the time, which bends a held chord.
+
+Nobody has heard it yet.
 
 ## The proofs
 

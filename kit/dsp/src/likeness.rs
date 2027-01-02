@@ -33,6 +33,8 @@ const HIGHEST: f64 = 16_000.0;
 // How far a band reaches either way before nothing of it is left, in
 // octaves: at 0.75 half its power is within about a quarter of one.
 const REACH: f64 = 0.75;
+// How many times as large or small each plan is tried as well.
+const SIZES_TOO: [f32; 6] = [0.55, 0.67, 0.82, 1.22, 1.5, 1.8];
 // What follows the first arrival by less than this is that arrival.
 const ARRIVAL_S: f64 = 0.0025;
 // The slope is read from 5 dB under where it starts, over 30 dB if there
@@ -81,14 +83,16 @@ const ACROSS_S: f64 = 0.3;
 const OUT_OF_ORDER_MS: f64 = 0.8;
 const COME: f64 = 0.1;
 // The plates that are tried, by size, and how much nearer one must be.
-// Set on 21 captures of plates and 178 of rooms: 19 of the one are taken
-// for a plate, and 2 of the other (docs/reverb.md, "Held to real
+// Set on 23 captures of plates and 178 of rooms: 21 of the one are taken
+// for a plate, and 3 of the other (docs/reverb.md, "Held to real
 // plates").
 const PLATES: [f64; 5] = [0.25, 0.35, 0.5, 0.7, 1.0];
 const WORTH_STEEL: f64 = 0.45;
 // The same for one whose pitches come out of order: small tiled rooms do
 // too, and come within half as much again of this.
 const WORTH_ANY_ORDER: f64 = 0.1;
+// And how much nearer than a room with walls of its own.
+const WORTH_STEEL_OVER_WALLS: f64 = 0.75;
 // The pitches a room's first moments are read at, each about an octave and
 // a half wide.
 const PARTS_HZ: [f32; PARTS] = [250.0, 1000.0, 4000.0];
@@ -737,7 +741,20 @@ fn steel(theirs: &Heard, first: &First, room: &Room, rate: f32) -> Option<(Room,
         let late = late.sum::<f64>() / want.len() as f64;
         Some((first.off(&begins) + late, begins.begins))
     };
+    // With walls of its own a room can be made to begin as nearly anything
+    // does, steel among it. So a plate is held to what the room comes to
+    // without them, and has to be a quarter nearer than the room with them.
     let clean = off(room)?.0;
+    let bare = match room.shape {
+        Some(_) => {
+            off(&Room {
+                shape: None,
+                ..*room
+            })?
+            .0
+        }
+        None => clean,
+    };
     let plates = PLATES.iter().filter_map(|size| {
         let plate = Room {
             style: Style::Plate,
@@ -750,7 +767,7 @@ fn steel(theirs: &Heard, first: &First, room: &Room, rate: f32) -> Option<(Room,
         Some((off, plate, begins))
     });
     let (least, plate, begins) = plates.min_by(|a, b| a.0.total_cmp(&b.0))?;
-    (least < worth * clean).then_some((plate, begins))
+    (least < worth * bare && least < WORTH_STEEL_OVER_WALLS * clean).then_some((plate, begins))
 }
 
 // What our own room gives back for a click.
@@ -906,10 +923,11 @@ pub fn likeness_while(
     distances.dedup();
     let mut walled = None;
     for shape in Shape::ALL {
+        let mut this = None;
         for walls in WALLS {
             for distance in &distances {
-                walled = better(
-                    walled,
+                this = better(
+                    this,
                     try_one(Room {
                         shape: Some(shape),
                         walls,
@@ -919,9 +937,19 @@ pub fn likeness_while(
                 );
             }
         }
+        // The size was chosen for a room with no plan, and where its walls
+        // are says more of it than how it gathers: a plan that is right at
+        // another size is no better here than one that is wrong.
+        if let Some((_, room, _)) = this {
+            for by in SIZES_TOO {
+                let size = (room.size * by).clamp(least as f32, SIZE.1);
+                this = better(this, try_one(Room { size, ..room }));
+            }
+        }
+        walled = better(walled, this);
     }
-    // The size was chosen for a room with no plan, and one with a plan may
-    // be a little more or less, as its walls may be than what was tried.
+    // And it may be a little more or less, as its walls may be than what
+    // was tried.
     for (wide, loud, far) in [(1.09, 1.36, 0.18), (1.045, 1.18, 0.09), (1.02, 1.08, 0.04)] {
         let Some((_, room, _)) = walled else { break };
         for size in [room.size * wide, room.size / wide] {
@@ -1457,15 +1485,16 @@ mod tests {
         // Moment by moment for the first four tenths of a second.
         // Settings alone were 18 dB out in the stone room and 7 in the
         // office before walls were tried as quiet as a real room's are, and
-        // the echoes had that much more to make up.
+        // 3.9 in the stone room before ours scattered: each time the echoes
+        // have had less to make up.
         for (name, sound, most, by, alone_most) in [
-            ("stone", boxed([9.3, 6.1, 3.7], STONE, 1.2), 2.9, 0.75, 5.0),
+            ("stone", boxed([9.3, 6.1, 3.7], STONE, 1.2), 2.9, 0.85, 4.4),
             (
                 "office",
                 boxed([5.2, 4.1, 2.6], OFFICE, 0.6),
                 3.7,
                 0.95,
-                5.0,
+                4.4,
             ),
         ] {
             let like = likened(&sound).unwrap();
@@ -1877,7 +1906,8 @@ mod tests {
     #[test]
     fn a_room_with_walls_of_our_own_is_found_at_its_own_size() {
         // By the plan alone every one of these came out at the size a room
-        // that rings as long usually has, a sixth out.
+        // that rings as long usually has, a sixth out, and with each plan
+        // tried at that size alone some were twice or half as large.
         let mut out = 0.0;
         for (shape, size) in [Shape::Box, Shape::Long, Shape::Fan]
             .into_iter()
@@ -1897,7 +1927,7 @@ mod tests {
             assert!(like.room.shape.is_some(), "{shape:?} at {size}: {like:?}");
             out += (like.room.size / size).ln().abs() / 6.0;
         }
-        assert!(out < 0.12, "{out}");
+        assert!(out < 0.06, "{out}");
     }
 
     // A room of ours with walls, as a recording of it would be.
