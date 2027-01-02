@@ -1,5 +1,10 @@
 # Kit Chain: what changed
 
+## 0.11.0 (2027-01-02)
+
+- **Hits and the rest come further apart.** In a chain split into hits and what follows, more of each hit's front goes to the hits, kicks above all. Some more of what plays under a hit goes with it.
+- A song with a chain split that way will sound a little different. No other chain changes.
+
 ## 0.10.0 (2027-01-01)
 
 - **A Mix by band can have no latency.** Linear phase, in the Mix sheet, is lit as it always was; turn it off and the bands add none, and the phase of the whole sound turns round each border instead. The Mix round each plugin in the chain has the same choice.
