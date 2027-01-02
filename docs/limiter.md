@@ -677,22 +677,37 @@ The song is one mix and the rest made sounds and a lent stretch. The figures agr
 
 ### The owner hears two gains
 
-2 January 2027, blind, his song at 96 kHz, two stretches of 14 seconds. Three files of each, two of them the same, at one loudness. He wrote his notes before the key was opened.
+2 January 2027, blind, his song at 96 kHz, two stretches of 14 seconds. Three files of each, two of them the same, at one loudness. He wrote his notes before the key was opened, and found the pairs by ear and then made sure of them by turning one over and adding it.
 
-| | The pair | Did he name it | What he kept, and why |
-|---|---|---|---|
-| Brimful, the drums' push and pull | One gain | Yes | One gain, and hard to call it better: its bass is stronger and less distorted, its middle has more punch, and it may have less distortion on the voice. Two gains have the more open top |
-| Brimful, the hottest part | Two gains | No: he took one of them for the odd one | No call. He preferred one of two files that are the same |
-| Kit Limiter and Limiter 6 GE, the drums | Limiter 6 GE | Yes | Limiter 6 GE: stronger bass |
-| The same two, the hottest part | Kit Limiter | Yes | Kit Limiter: stronger bass |
+| | The pair | What he kept, and why |
+|---|---|---|
+| Brimful, the drums' push and pull | One gain | One gain, and hard to call it better: its bass is stronger and less distorted, its middle has more punch, and it may have less distortion on the voice. Two gains have the more open top |
+| Brimful, the hottest part | Two gains | Two gains: stronger bass, and a little less distortion on the voice |
+| Kit Limiter and Limiter 6 GE, the drums | Limiter 6 GE | Limiter 6 GE: stronger bass |
+| The same two, the hottest part | Kit Limiter | Kit Limiter: stronger bass |
 
-- **Three of four named rightly** is what guessing does one time in nine.
-- **Kit Limiter and Limiter 6 GE have one stretch each,** for the same reason each time. That is the "level, not ahead" the figures gave.
-- **Two gains did not win.** On the drums he kept the one gain they replaced, by a little. On the hottest part he could not tell them apart. Every figure here had two gains ahead: edge, moved, damage and carried.
-- **Nothing measured so far says what he heard in the bass.** On the drums the two Brimfuls are within 0.1 dB of each other in every band from 20 to 110 Hz, and the one gain he kept bends each band of the bass more, by 1 to 2 dB from 30 to 220 Hz. In the hottest part he gave Kit Limiter the stronger bass where it has 0.5 dB less than the other from 45 to 70 Hz, and 0.5 more from 110 to 180. So either a figure is missing or it was not the bass's level or its bend that he heard.
-- **A fault in the trial.** In all three sets he named rightly he kept the file that was there twice. That happens by luck one time in eight, and the trial cannot tell it from a liking for what is heard more often. So a second set was made, Brimful before and after on both stretches, with two files of each.
+He first wrote the second one's pair down wrongly, and put it right once the key was open: what he had kept was two gains. Heard again elsewhere in the song, with the key open, the two gains are the more open. All four are strong, he says, and hard to tell apart, where earlier sets had clear winners.
 
-Nothing is changed on this. Two gains stay as they are until that set is heard.
+- **One stretch each, both times.** Two gains against one, and Kit Limiter against Limiter 6 GE. So neither is ahead by his ear, and what decides it each time is the bass.
+- **The bass's level does not say which he kept.** On the drums the two Brimfuls are within 0.1 dB of each other in every band from 20 to 110 Hz, and the one gain he kept bends each band of the bass more. Nor does edge, moved, damage or carried: all four have two gains ahead on both stretches.
+- **A fault in the trial.** He kept the file that was there twice all four times, which is luck one time in sixteen. A set has as many of each from now on.
+
+**Front and body.** Each strike of the low end was then looked at in parts, 35 to 160 Hz, against the mix. Two gains leave 0.2 dB more of its front (10 to 40 ms) than one on both stretches, and in the hottest part 0.2 dB less of its body (70 to 200 ms). It is small, and it does not say by itself which he kept. But it says what each has that the other has not, and there is a cause: the slow gain is held where it is while the sound is little else than bass, which is there for a held note, and the ring of a kick is taken for one.
+
+**Both ways, tried and not yet heard.** The slow gain let back in 4 ms and not 10, and a sound taken for a held bass by what it has been over 200 ms and not 50:
+
+| His song, pushed as his master is | Drive | Edge | Moved | Damage | Carried | Front, drums and hottest | Body, drums and hottest |
+|---|---|---|---|---|---|---|---|
+| One gain, 3 ms | 10.3 dB | -2.4 | 1.50 | 5.8 | 1.4 | -0.18, -0.20 | +0.04, +0.24 |
+| Two gains, as they are | 10.5 | -1.4 | 1.37 | 5.0 | 1.1 | 0, 0 | 0, 0 |
+| **Two gains, back in 4 ms** | 9.9 | -1.3 | 1.20 | 4.0 | 2.2 | +0.10, +0.02 | +0.07, +0.09 |
+| The same, Link sides at nought | 9.7 | -1.3 | 1.09 | 3.4 | 2.8 | +0.14, +0.04 | +0.06, +0.08 |
+
+On eight other pieces it moves less and does less damage than two gains as they are, every one of them, at 4 dB nearer the ceiling and at 7, for as much push or less; the ninth, and one of the eight at 7 dB, cannot be brought that near by any of these. A held 40 or 60 Hz is as clean as it was. What it costs: a held 100 Hz is bent 1 dB more, 60 Hz with 7 kHz stirs up 4 dB more (19 dB under the high tone for 23, which is what one gain had), and Carried is 1.1 dB more on his song. On the voice in the hottest part, while the bass is at its loudest, that comes to at most 0.8 dB more in any band from 300 Hz up, and it is still 1.4 to 3.1 dB cleaner than one gain from 800 Hz up. No code is changed: the owner hears it first.
+
+**What Limiter 6 GE does with the bass.** He thought he heard it spread the bass to the sides under pressure, or else leave the sides alone, and said it might be neither. It is there, and it is both. From 25 to 70 Hz its sides are 6 dB louder than the mix's own on the drums and 7 in the hottest part, where Kit Limiter's are 2 and 1. About half of what is there is the middle's: its two sides are turned down by different amounts, 0.7 dB apart in the hottest part for our 0.15 to 0.3, and what parts them puts the middle's bass in the sides. The other half is the mix's own, turned up with the push and held down less. Kraftur has it too, 5 dB in the hottest part. It is still 28 dB under the middle, so how much of the size he hears is this is not known. Ours gets there by Link sides: at nought, with the trial above, the sides' bass is 3 to 5 dB over the mix's own.
+
+A second set was made for him from these, each stretch with four files: one gain, two gains as they are, back in 4 ms, and that with Link sides at nought.
 
 ## The proofs
 
