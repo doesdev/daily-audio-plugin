@@ -1,5 +1,13 @@
 # Kit Room: what changed
 
+## 0.26.0 (2027-01-01)
+
+- **Swell: a room that comes up, holds, and only then dies away.** A new setting, up to 500 ms, in the tab that was Ducking and is now **Dynamics**. A large hall does this and a small room does not, so a little of it makes a place sound bigger with no longer a tail. With a short decay the room stays for as long as you set and then stops. It is as loud in all as it was. At 0, where it opens, every room is the one you had.
+- Two presets for it, **A hall that opens out** and **Stays, then stops**, thirty-four in all.
+- **Dots set close together do what they say.** With many dots crowded on the decay line, one that stood out of its neighbours could ring for up to twice as long as you set it, or a **Shelf** among them could pull the others off. Each now gets its own time in nearly all such rooms. Where a shelf has no room for its steps it is rounded.
+- **The deep bass no longer rings on past the decay you drew.** When the line sloped steeply toward its lowest dot, the pitches under that dot could go on ringing for two or three times your longest time. They now die away with the rest.
+- A room with its dots well apart and no Swell sounds as it did.
+
 ## 0.25.0 (2027-01-01)
 
 - **One short pitch no longer shortens the whole room.** With one dot of the decay pulled far under the others, every other pitch used to ring shorter than its own dot said: a six second room with its middle at a quarter of a second rang for about four. The rest of the room now keeps its length, and the low dot's pitch fades as quickly as it can beside it, which may be a little slower than asked.

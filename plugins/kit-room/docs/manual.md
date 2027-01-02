@@ -12,7 +12,7 @@ Put Kit Room on a track and bring **Mix** down until the sound sits in the room 
 
 Then set how long it rings. The five numbers at the left of the sheet are the time, in seconds, for the room to fall 60 dB at the pitch over each: 63 Hz, 250 Hz, 1 kHz, 4 kHz and 16 kHz to begin with. Drag one, or drag its dot on the glass.
 
-The settings stand under eight tabs: **Time**, **Pitch**, **Width** and **Shape** for the dots on the line, **Room** for what the room is made of, **Place** for its walls and where you are in it, **Sides** for how wide it is, and **Ducking** for a room that makes way for the sound. Mix and Output are beside them whichever is open.
+The settings stand under eight tabs: **Time**, **Pitch**, **Width** and **Shape** for the dots on the line, **Room** for what the room is made of, **Place** for its walls and where you are in it, **Sides** for how wide it is, and **Dynamics** for a room that comes up slowly or makes way for the sound. Mix and Output are beside them whichever is open.
 
 ### The picture
 
@@ -58,7 +58,7 @@ Hold Shift for fine moves, use the mouse wheel or the arrow keys for single step
 
 Right-click a number for its menu: type a value, return to the default, copy, paste, lock it so a preset leaves it alone, or learn a controller for it. With a number selected you can also start typing digits, and Delete puts it back to its default.
 
-At the far right of the top row is **On**, the plugin's bypass (**Bypass** in a host's list). Beside the name is the preset that is loaded. Press it to open the presets: point at one to hear it, press it to keep it, and **Save as new** keeps your own, as a file under `%APPDATA%\doesdev\Kit Room\Presets`. Kit Room comes with thirty. Most are clean rooms with no walls, from Close, in a small room to A stone church and A cloud to play under, with some made for one thing: A hall behind the voice, A bass that stays put, A still room for a piano, No boom, no hiss. Seven are of another style, such as A sheet of steel and An old box, dark and grainy. Eight have walls, such as A wooden room, A tiled room, and A fan with you at the back. And six use Thickness, such as Thick, behind a voice and A thick little room for drums.
+At the far right of the top row is **On**, the plugin's bypass (**Bypass** in a host's list). Beside the name is the preset that is loaded. Press it to open the presets: point at one to hear it, press it to keep it, and **Save as new** keeps your own, as a file under `%APPDATA%\doesdev\Kit Room\Presets`. Kit Room comes with thirty-four. Most are clean rooms with no walls, from Close, in a small room to A stone church and A cloud to play under, with some made for one thing: A hall behind the voice, A bass that stays put, A still room for a piano, No boom, no hiss. Seven are of another style, such as A sheet of steel and An old box, dark and grainy. Eight have walls, such as A wooden room, A tiled room, and A fan with you at the back. Eight use Thickness, such as Thick, behind a voice and Air round a voice. And two use Swell: A hall that opens out, and Stays, then stops.
 
 At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z), and **A B** flips between two sets of settings. The stacked bars step through three densities, the split disc switches theme, the two sliders open the settings, and the question mark turns help on.
 
@@ -195,9 +195,13 @@ Once a room has been matched the button has its name, and offers another recordi
 
 The first thirty seconds of a file are listened to. WAV, AIFF, FLAC, MP3, Ogg and M4A are read. Music, hiss, and a sweep nobody has made into an impulse response do not die away as a room does: they are turned down, the glass says why, and nothing moves.
 
-### Ducking
+### Dynamics
 
-A room that makes way for the sound that made it. All of it goes by how the sound itself rises and falls and not by a level you have to set, so a quiet take is treated as a loud one is.
+**Swell**, from 0 to 500 ms, is how long the room takes to come up and hold before it dies away: about half of it to come up and half to hold. At 0, where it opens, the room is at its fullest almost at once, as a small room or a plate is. A large hall comes up gradually, so 100 to 250 ms makes a place sound bigger while the music goes on, with no longer a tail after it. It is not a predelay: the room begins at once and grows. With the times set short, a third of a second or so, you hear the swell by itself: the room stays behind a snare for as long as you set, and then it stops. The room is as loud in all as it was, and it falls in the times you set once the hold is over. While Freeze is on nothing waits in it to come in afterwards.
+
+![Swell, under Dynamics](images/swell.png)
+
+The other three are for a room that makes way for the sound that made it. They go by how the sound itself rises and falls and not by a level you have to set, so a quiet take is treated as a loud one is.
 
 **Duck**, from 0 to 24 dB, is how far the room is turned down while the sound is there. A voice stands clear in front of a long room, and the room comes up in the gaps between the words. At 0, where it opens, the room is left alone.
 
