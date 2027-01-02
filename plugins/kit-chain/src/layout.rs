@@ -133,6 +133,7 @@ fn read_wear(value: &Value) -> Wear {
             count: (whole(&mix["bands"]) as usize).clamp(1, MOST_BANDS),
             borders: numbers(&mix["at"], 0.0, 20_000.0, 1000.0),
             mixes: numbers(&mix["much"], 0.0, 1.0, 1.0),
+            at_once: mix["now"].as_bool().unwrap_or(false),
         },
     }
 }
@@ -250,6 +251,9 @@ fn write_step(step: &Step) -> Value {
     });
     // Said only where it is not as every step was before it could be
     // said, so that a chain with none is written as it always was.
+    if wear.mix.at_once {
+        words["mix"]["now"] = json!(true);
+    }
     if !wear.notes {
         words["notes"] = json!(false);
     }
@@ -545,6 +549,17 @@ mod tests {
         let again = Layout::read(&layout.write());
         assert_eq!(again, layout);
         assert!(again.steps().all(|step| !step.wear.notes));
+    }
+
+    #[test]
+    fn a_mix_by_band_with_no_latency_is_kept_so_and_any_other_is_as_it_was() {
+        let mut layout = Layout::parse(OLDER);
+        assert!(layout.steps().all(|step| !step.wear.mix.at_once));
+        let steps = layout.items.iter_mut().flat_map(Item::steps_mut);
+        steps.for_each(|step| step.wear.mix.at_once = true);
+        let again = Layout::read(&layout.write());
+        assert_eq!(again, layout);
+        assert!(again.steps().all(|step| step.wear.mix.at_once));
     }
 
     #[test]

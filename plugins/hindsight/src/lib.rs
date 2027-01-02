@@ -949,14 +949,12 @@ impl Plugin for Hindsight {
     fn settle(&mut self, settings: &[f64]) {
         self.render = Self::PARAMS[RENDER].plain(settings[RENDER]).round() as usize;
         self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]).round() as usize;
-        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        self.band_start = BandMix::read(at, MIX, BANDS);
+        self.band_start = kit::mix_by_band::<Self>(settings);
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
-        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         let played = Self::PARAMS[PLAYED].plain(settings[PLAYED]).round() as u32;
-        BandMix::read(at, MIX, BANDS).latency_ms() * 2 + played
+        kit::mix_by_band::<Self>(settings).latency_ms() * 2 + played
     }
 
     fn rendering(&mut self, on: bool) {

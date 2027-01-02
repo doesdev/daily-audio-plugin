@@ -1,5 +1,10 @@
 # Kit Valve: what changed
 
+## 0.6.0 (2027-01-01)
+
+- **A Mix by band can have no latency.** Linear phase, in the Mix sheet, is lit as it always was; turn it off and the bands add none, and the phase of the whole sound turns round each border instead.
+- Your songs sound as they did.
+
 ## 0.5.4 (2026-12-30)
 
 - Fixed: with Input up and Output down by as much, or the other way about, the first moments of a song or a render were too loud, by 16 dB at the worst, and so was the moment a preset moved them both. It is now as loud from the first sample as it is once settled, and stays so as the two move.

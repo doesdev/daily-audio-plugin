@@ -264,8 +264,7 @@ impl Plugin for Switchgear {
     fn settle(&mut self, settings: &[f64]) {
         self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
         self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
-        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        self.band_start = BandMix::read(at, MIX, BANDS);
+        self.band_start = kit::mix_by_band::<Self>(settings);
         let render = Self::PARAMS[RENDER].plain(settings[RENDER]);
         self.render_best = render.round() as usize == 0;
     }
@@ -273,8 +272,7 @@ impl Plugin for Switchgear {
     // What the settings ask for: what the bands are late by, and
     // whether a render takes the steeper filters.
     fn latency_key(settings: &[f64]) -> u32 {
-        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        let bands = BandMix::read(at, MIX, BANDS).latency_ms();
+        let bands = kit::mix_by_band::<Self>(settings).latency_ms();
         let render = Self::PARAMS[RENDER].plain(settings[RENDER]);
         let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
         let played = (Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5) as u32;

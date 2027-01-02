@@ -257,7 +257,7 @@ impl Plugin for KitLimiter {
         self.catch = at(CATCH).round() as usize;
         self.render = at(RENDER).round() as usize;
         self.played = at(PLAYED).round() as usize;
-        self.mix_start = BandMix::read(at, MIX, MIX_BANDS);
+        self.mix_start = kit::mix_by_band::<Self>(settings);
     }
 
     // The catch, what the Mix by band needs, which is 40 ms at most,
@@ -266,7 +266,7 @@ impl Plugin for KitLimiter {
         let at = plain_of(settings);
         let catch = at(CATCH).round() as u32;
         let best = at(RENDER).round() as u32 * 2 + at(PLAYED).round() as u32;
-        let bands = BandMix::read(at, MIX, MIX_BANDS).latency_ms();
+        let bands = kit::mix_by_band::<Self>(settings).latency_ms();
         (bands * 4 + best) * CATCHES.len() as u32 + catch
     }
 

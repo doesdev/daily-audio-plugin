@@ -1,6 +1,6 @@
 [package]
 name = "lamina"
-version = "0.5.5"
+version = "0.6.0"
 description = "A transformer whose iron sings at twice the bass, and rattles"
 edition.workspace = true
 license.workspace = true

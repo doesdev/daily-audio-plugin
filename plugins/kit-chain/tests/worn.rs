@@ -97,6 +97,7 @@ fn off_it_is_what_came_in_as_late_as_ever() {
                 count,
                 borders: [300.0, 3000.0, 0.0, 0.0, 0.0],
                 mixes: [0.4; 6],
+                at_once: false,
             };
             let wear = Wear {
                 on: false,
@@ -122,6 +123,7 @@ fn its_mix_lines_up_with_what_came_in_however_late_it_is() {
         count: 2,
         borders: [500.0, 0.0, 0.0, 0.0, 0.0],
         mixes: [1.0, 0.25, 0.0, 0.0, 0.0, 0.0],
+        at_once: false,
     };
     for mix in [BandMix::plain(0.5), by_band] {
         let (mut step, _) = worn(77, Wear { mix, ..plain() }, |x| x);
@@ -131,6 +133,17 @@ fn its_mix_lines_up_with_what_came_in_however_late_it_is() {
         let off = furthest(&out[late..], tone);
         assert!(off < 1e-6, "{off}");
     }
+    // With no latency it is as late as the plugin and no later, and as loud,
+    // with its phase turned.
+    let mix = BandMix {
+        at_once: true,
+        ..by_band
+    };
+    let (mut step, _) = worn(77, Wear { mix, ..plain() }, |x| x);
+    assert_eq!(step.late(), 77);
+    let out = play(&mut step, 0, 9600);
+    let went = loud(&(4800..9600).map(tone).collect::<Vec<_>>());
+    assert!((loud(&out[4800..]) / went - 1.0).abs() < 0.01);
     let mix = BandMix::plain(0.5);
     let (mut step, _) = worn(77, Wear { mix, ..plain() }, |x| x * 3.0);
     let out = play(&mut step, 0, 9600);

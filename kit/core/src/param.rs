@@ -220,6 +220,28 @@ pub const fn band_mix(id: u32, n: usize) -> Param {
     .about("How much of this band is the effect, against the sound that came in")
 }
 
+/// The key of the setting that says how the bands are told apart.
+pub const BAND_SPLIT: &str = "band_split";
+/// Its id: the kit's, which no plugin may use.
+pub const BAND_SPLIT_ID: u32 = 0x0055_0000;
+
+/// How the bands of a mix by band are told apart: in linear phase, which
+/// leaves the sound that came in as it was and has latency, or with none,
+/// which turns the phase of the whole sound round each border. The kit adds
+/// it to every plugin with `band_count`, after the plugin's own settings, so
+/// none lists it; `mix_by_band` reads it with the rest.
+pub(crate) const fn band_split() -> Param {
+    list(
+        BAND_SPLIT_ID,
+        BAND_SPLIT,
+        "Band split",
+        "Mix by band",
+        &["Linear phase", "No latency"],
+        0,
+    )
+    .about("How the bands of the Mix are told apart. Linear phase leaves the sound that came in untouched and adds latency. No latency turns the phase of the whole sound round each border, and its borders slope at 24 dB an octave")
+}
+
 /// Level matching, Off or On: every effect it makes sense for has one,
 /// with this key. On, how loud it goes out is held to how loud it came
 /// in, so a change is judged by its tone. `kit_dsp::Match` does the
@@ -2015,6 +2037,13 @@ mod tests {
             .collect();
         assert_eq!(starts, [120.0, 500.0, 2000.0, 6000.0, 12_000.0]);
         assert_eq!(all[6].display(all[6].default_norm()), "100 %");
+    }
+
+    #[test]
+    fn how_the_bands_are_told_apart_starts_as_it_always_was() {
+        let split = band_split();
+        assert_eq!(split.display(split.default_norm()), "Linear phase");
+        assert_eq!(split.parse("No latency"), Some(1.0));
     }
 
     #[test]

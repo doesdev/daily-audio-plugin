@@ -12,7 +12,7 @@ use crate::send::{self, Post};
 use crate::side::Back;
 use crate::{Around, BANDS, EqSet, KEY_HEAR, Less, Param, Plugin, Scope, Spec, Wants};
 use kit_dsp::{
-    Alone, BandMix, EQ_WALL, EqBand, EqShape, FollowBands, OF_LEFT, OF_RIGHT, Part, Tap,
+    Alone, BandMix, Bands, EQ_WALL, EqBand, EqShape, FollowBands, OF_LEFT, OF_RIGHT, Part, Tap,
 };
 use std::any::Any;
 use std::sync::Arc;
@@ -606,6 +606,9 @@ pub struct Runner<P: Plugin> {
     /// Takes the sound that came in from what goes out, for only what
     /// the plugin changes to be heard.
     less: Less,
+    // What came in, turned as a Mix by band with no latency turns it.
+    turned: Box<Bands>,
+    turns: bool,
     /// Turns what an editor hears alone up or down.
     loud: Loud,
 }
@@ -803,6 +806,8 @@ impl<P: Plugin> Runner<P> {
             bands: P::PARAMS.iter().position(|p| p.key == BANDS),
             alone: Alone::new(rate, P::INFO.audio_out as usize),
             less: Less::new(rate),
+            turned: Box::new(Bands::new(rate, 0)),
+            turns: false,
             loud: Loud::new(rate),
         }
         .lagged()
@@ -1428,7 +1433,33 @@ impl<P: Plugin> Runner<P> {
             let own = hearing >> 8 & 0xff == HEARS_MIX && hearing & HEARS_CHANGE != 0;
             own.then_some(Wants::AsItIs).or(scope.looks.differs())
         });
+        self.turn_what_came(n, wants.is_some() || self.less.is_on());
         self.less.take(n, wants, &self.ins, &mut self.outs);
+    }
+
+    // A Mix by band with no latency turns the phase of the whole sound. That
+    // is no change to be heard, so what came in is turned as it is before it
+    // is taken away. Nothing reads what came in after this.
+    fn turn_what_came(&mut self, n: usize, heard: bool) {
+        let mix = crate::plugin::mix_by_band::<P>(&self.params);
+        if !heard || !mix.at_once {
+            self.turns = false;
+            return;
+        }
+        if !std::mem::replace(&mut self.turns, true) {
+            self.turned.reset();
+            self.turned.start(mix);
+        }
+        self.turned.tend(mix);
+        let [left, rest @ ..] = &mut self.ins[..] else {
+            return;
+        };
+        for i in 0..n {
+            left[i] = self.turned.next(0, left[i], left[i]);
+            if let Some(right) = rest.first_mut() {
+                right[i] = self.turned.next(1, right[i], right[i]);
+            }
+        }
     }
 
     /// Turns the one thing an editor is listening to up or down by as much
@@ -2627,6 +2658,90 @@ mod tests {
         runner.set_rendering(false);
         scope.hear(0);
         assert_eq!(end(&runner.render(&given, 4800, 64)), [0.5, -1.0]);
+    }
+
+    // A Mix by band with no latency, round something that does nothing.
+    struct Split(Bands, BandMix);
+
+    impl Plugin for Split {
+        const INFO: &'static Info = Double::INFO;
+        const PARAMS: &'static [Param] = Banded::PARAMS;
+
+        fn new() -> Self {
+            Self(Bands::new(48_000.0, 0), BandMix::plain(1.0))
+        }
+
+        fn settle(&mut self, settings: &[f64]) {
+            self.1 = crate::mix_by_band::<Self>(settings);
+        }
+
+        fn prepare(&mut self, rate: f32, _max_block: usize) {
+            self.0 = Bands::new(rate, self.1.latency_ms());
+            self.0.start(self.1);
+        }
+
+        fn latency(&self) -> u32 {
+            self.0.delay() as u32
+        }
+
+        fn process(&mut self, block: &mut Block) {
+            for i in 0..block.frames() {
+                for ch in 0..2 {
+                    let x = block.input(ch)[i];
+                    block.output(ch)[i] = self.0.next(ch, x, x);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn how_the_bands_are_told_apart_comes_after_a_plugins_own_and_is_read_with_them() {
+        let params = Spec::of::<Split>().params;
+        let at = Split::PARAMS.len();
+        assert_eq!(
+            (params[at].key, params[at].id),
+            (crate::BAND_SPLIT, crate::BAND_SPLIT_ID)
+        );
+        assert_eq!(Spec::of::<Split>().own, at + 1);
+        assert!(
+            Spec::of::<Double>()
+                .params
+                .iter()
+                .all(|p| p.key != crate::BAND_SPLIT)
+        );
+        let mut runner = Runner::<Split>::new(48_000.0, 64);
+        let bands = Split::PARAMS.iter().position(|p| p.key == BANDS).unwrap();
+        runner.params[bands] = params[bands].normalized(3.0);
+        runner.settle();
+        assert!(runner.latency() > 0);
+        runner.params[at] = 1.0;
+        runner.settle();
+        assert_eq!(runner.latency(), 0);
+        assert!(crate::mix_by_band::<Split>(&runner.params).at_once);
+    }
+
+    #[test]
+    fn a_turn_of_phase_is_no_change_to_be_heard() {
+        let scope = Arc::new(Scope::default());
+        let mut runner = Runner::<Split>::new(48_000.0, 64);
+        runner.watch(scope.clone());
+        for (key, plain) in [("bands", 2.0), ("border_1", 400.0), ("mix_1", 0.0)] {
+            let k = Split::PARAMS.iter().position(|p| p.key == key).unwrap();
+            runner.params[k] = Split::PARAMS[k].normalized(plain);
+        }
+        runner.params[Split::PARAMS.len()] = 1.0;
+        runner.settle();
+        let tone: Vec<f32> = (0..9600).map(|i| (i as f32 * 0.05).sin()).collect();
+        let given = [tone.clone(), tone.clone()];
+        let loud = |out: &[Vec<f32>]| out[0][7200..].iter().fold(0.0f32, |a, x| a.max(x.abs()));
+        let out = runner.render(&given, 9600, 64);
+        assert!((loud(&out) - 1.0).abs() < 0.01);
+        // It has been turned: it is not what came in.
+        let off = (7200..9600).fold(0.0f32, |off, i| off.max((out[0][i] - tone[i]).abs()));
+        assert!(off > 1.0, "{off}");
+        scope.hear(HEARS_CHANGE | HEARS_MIX << 8);
+        let out = runner.render(&given, 9600, 64);
+        assert!(loud(&out) < 1e-4, "{} of a change in nothing", loud(&out));
     }
 
     #[test]

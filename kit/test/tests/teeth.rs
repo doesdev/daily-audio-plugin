@@ -887,6 +887,60 @@ fn a_band_that_does_not_have_its_own_mix_is_caught() {
     checks::each_band_has_the_mix_it_was_given::<Unbanded>();
 }
 
+// Has its Mix by band, and is as late for it however its bands are to be told
+// apart.
+struct Lagging(kit_dsp::Bands, kit_dsp::BandMix);
+
+impl Plugin for Lagging {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.lagging", 331);
+    const PARAMS: &'static [Param] = Unbanded::PARAMS;
+
+    fn new() -> Self {
+        let plain = kit_dsp::BandMix::plain(1.0);
+        Self(kit_dsp::Bands::new(48_000.0, 0), plain)
+    }
+
+    fn settle(&mut self, settings: &[f64]) {
+        self.1 = kit::mix_by_band::<Self>(settings);
+        self.1.at_once = false;
+    }
+
+    fn latency_key(settings: &[f64]) -> u32 {
+        kit::mix_by_band::<Self>(settings).latency_ms()
+    }
+
+    fn prepare(&mut self, rate: f32, _max_block: usize) {
+        self.0 = kit_dsp::Bands::new(rate, self.1.latency_ms());
+        self.0.start(self.1);
+    }
+
+    fn latency(&self) -> u32 {
+        self.0.delay() as u32
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        for i in 0..block.frames() {
+            for ch in 0..2 {
+                let x = block.input(ch)[i];
+                block.output(ch)[i] = self.0.next(ch, x, x * 0.5);
+            }
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "asked for bands with no latency")]
+fn bands_that_are_late_when_asked_not_to_be_are_caught() {
+    checks::with_every_band_at_nought_it_gives_back_what_it_was_given::<Lagging>();
+}
+
+#[test]
+fn a_mix_by_band_told_apart_either_way_passes() {
+    checks::every_band_alike_is_the_plain_mix::<Lagging>();
+    checks::each_band_has_the_mix_it_was_given::<Lagging>();
+}
+
 // Offers a render at its best and a guard for bass on the sides, and
 // rendering turns the middle's phase all the same: says it is later,
 // and is, but the middle goes through a one-pole all-pass.

@@ -190,13 +190,11 @@ impl Plugin for Trickle {
     }
 
     fn settle(&mut self, settings: &[f64]) {
-        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        self.band_start = BandMix::read(at, MIX, BANDS);
+        self.band_start = kit::mix_by_band::<Self>(settings);
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
-        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        BandMix::read(at, MIX, BANDS).latency_ms()
+        kit::mix_by_band::<Self>(settings).latency_ms()
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {

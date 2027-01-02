@@ -66,6 +66,8 @@ On the **Gains** tab are four settings of what Catch does:
 
 **Mix** is how much of the ridden bands is heard against the sound as it was driven in: 100% by default. It comes before Catch, which holds whatever it makes. The small button beside it sets it by band: up to six bands of its own, each with its share. That adds 5 to 40 ms of latency, and none while it is one band.
 
+**Linear phase**, in the sheet, is how the bands are told apart. Lit, as it starts, the sound that came in is never filtered and the bands have latency. Unlit, they add none: the phase of the whole sound turns round each border instead, and a border slopes at 24 dB an octave, so a narrow band does not reach the whole of its mix. With every band alike nothing is turned. In a host's list it is **Band split**: Linear phase, or No latency.
+
 In a host's list the Mix by band is **Bands**, the count; **Border 1**, **Border 2**, **Border 3**, **Border 4** and **Border 5**, from the bottom; and **Band 1 mix**, **Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and **Band 6 mix**. Those past the count are kept and not heard.
 
 ### Bands

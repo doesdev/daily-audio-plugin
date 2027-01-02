@@ -21,10 +21,9 @@
 //! to the dry sound exactly as a plain mix would, and for that it has
 //! latency: the dry sound is made to wait as long. How much follows
 //! the bands (`BandMix::latency_ms`): wide bands high up need a short
-//! filter and narrow ones low down a long one. A way with no latency
-//! was built and measured and is not here: a filter with the same
-//! gain and its phase turned leaves the dry sound in where the mix
-//! says it should be gone.
+//! filter and narrow ones low down a long one. Made with none, it has
+//! no such filter and tells the bands apart another way, which turns
+//! the phase of the dry sound as well (`split`).
 //!
 //! The filter's length is fixed when it is made, since a plugin's
 //! latency is (`Plugin::settle`). Everything is allocated in `new`. A
@@ -44,6 +43,7 @@
 //! transforms are worked in doubles, so the sum is the filter to what
 //! a sample can hold.
 
+use crate::split::Split;
 use crate::{Smooth, dot};
 
 /// The most bands a mix can be cut into.
@@ -93,6 +93,10 @@ pub struct BandMix {
     pub borders: [f32; MOST_BANDS - 1],
     /// Each band's mix, from 0 to 1. Only the first `count` are read.
     pub mixes: [f32; MOST_BANDS],
+    /// Whether the bands are to be told apart with no latency, at the
+    /// price of a turn of phase round each border (`split`), and not by a
+    /// filter that hears ahead.
+    pub at_once: bool,
 }
 
 impl BandMix {
@@ -102,16 +106,17 @@ impl BandMix {
             count: 1,
             borders: [0.0; MOST_BANDS - 1],
             mixes: [mix; MOST_BANDS],
+            at_once: false,
         }
     }
 
     /// The latency these bands need, in milliseconds: none for one
-    /// band, and otherwise the shortest filter that still finishes
+    /// band or for bands told apart at once, and otherwise the shortest filter that still finishes
     /// the narrowest of them. The lowest band counts as twice as wide
     /// as its border is high, since it reaches as far below nought.
     pub fn latency_ms(&self) -> u32 {
         let kept = self.kept(96_000.0);
-        if kept.count < 2 {
+        if kept.count < 2 || kept.at_once {
             return 0;
         }
         let borders = &kept.borders[..kept.count - 1];
@@ -137,24 +142,18 @@ impl BandMix {
                 count,
                 borders: std::array::from_fn(|k| at(first + 1 + k)),
                 mixes: std::array::from_fn(|k| at(first + MOST_BANDS + k) / 100.0),
+                at_once: false,
             },
         }
     }
 
     // The same with every band the same mix: nothing to filter.
-    fn flat(&self) -> Option<f32> {
+    pub(crate) fn flat(&self) -> Option<f32> {
         let first = self.mixes[0];
         self.mixes[..self.count.clamp(1, MOST_BANDS)]
             .iter()
             .all(|m| *m == first)
             .then_some(first)
-    }
-
-    // The bands' mixes as one, for when there is no filter to tell
-    // them apart with.
-    fn mean(&self) -> f32 {
-        let count = self.count.clamp(1, MOST_BANDS);
-        self.mixes[..count].iter().sum::<f32>() / count as f32
     }
 
     /// Borders in order, no band narrower than it may be, none outside
@@ -737,7 +736,7 @@ struct Lane {
 pub struct Bands {
     rate: f32,
     // The latency, in samples: half the filter's length. Nought is no
-    // filter at all, only the plain mix.
+    // filter at all: the plain mix, and bands told apart by `split`.
     half: usize,
     // The head's length, which is the smallest pieces' size.
     block: usize,
@@ -769,6 +768,7 @@ pub struct Bands {
     // The mix when nothing needs filtering, eased so a moving Mix
     // does not step.
     flat: Option<f32>,
+    split: Box<Split>,
     ease: Smooth,
     level: f32,
     re: Vec<Bin>,
@@ -783,7 +783,8 @@ pub struct Bands {
 
 impl Bands {
     /// A mix by band with `ms` of latency: one of `LATENCIES_MS`, or
-    /// nought for the plain mix alone, which is what one band needs.
+    /// nought, which is what one band needs and bands told apart with a
+    /// turn of phase.
     /// Allocates.
     pub fn new(rate: f32, ms: u32) -> Self {
         let block = ((rate / BLOCKS_A_SECOND) as usize)
@@ -857,6 +858,7 @@ impl Bands {
             job: Job::Idle,
             doing: plain,
             flat: Some(1.0),
+            split: Box::new(Split::new(rate)),
             ease: Smooth::new(1.0, 20.0, rate),
             level: 1.0,
             re: vec![0.0; 2 * largest],
@@ -1169,6 +1171,7 @@ impl Bands {
             }
         }
         self.waits.iter_mut().for_each(|wait| wait.fill(0.0));
+        self.split.reset();
     }
 
     /// Whatever else the plugin has that is not mixed here, made to
@@ -1196,7 +1199,10 @@ impl Bands {
         let to = to.kept(self.rate);
         self.cross = Cross::Rest;
         self.to_flat = None;
-        self.flat = self.flat_for(&to);
+        self.flat = to.flat().or((self.half == 0).then_some(0.0));
+        if self.half == 0 {
+            self.split.start(&to);
+        }
         let level = self.flat.unwrap_or(0.0);
         self.ease.snap(level);
         self.level = level;
@@ -1233,7 +1239,10 @@ impl Bands {
         if to == self.made || self.cross != Cross::Rest {
             return;
         }
-        match (self.flat, self.flat_for(&to)) {
+        if self.half == 0 {
+            return self.tend_at_once(to);
+        }
+        match (self.flat, to.flat()) {
             // From one plain mix to another there is nothing to work
             // out: the easing does it.
             (Some(_), Some(mix)) => {
@@ -1248,6 +1257,22 @@ impl Bands {
             }
             _ => self.begin(to),
         }
+    }
+
+    // With no filter to work out: the bands are eased to, or faded to where
+    // there are more of them or fewer.
+    fn tend_at_once(&mut self, to: BandMix) {
+        let was_plain = self.split.is_plain();
+        if !self.split.tend(&to) {
+            return;
+        }
+        if let Some(mix) = to.flat() {
+            self.flat = Some(mix);
+            if !was_plain {
+                self.ease.snap(mix);
+            }
+        }
+        self.made = to;
     }
 
     fn begin(&mut self, to: BandMix) {
@@ -1340,16 +1365,6 @@ impl Bands {
         Job::Idle
     }
 
-    // What mix stands for these bands with no filtering: theirs, if
-    // they are alike, and with no filter to tell them apart, their
-    // mean.
-    fn flat_for(&self, to: &BandMix) -> Option<f32> {
-        match self.half {
-            0 => Some(to.mean()),
-            _ => to.flat(),
-        }
-    }
-
     // Which of the two filters' sums are wanted now: the one in use,
     // unless that is a plain mix, and the other while it is being
     // made ready or faded to.
@@ -1385,10 +1400,17 @@ impl Bands {
                 self.level = self.ease.next(mix);
             }
             self.fade_on();
+            if !self.split.is_plain() {
+                self.split.step();
+            }
         }
         let diff = wet - dry;
         if self.half == 0 {
-            return dry + diff * self.level;
+            let plain = dry + diff * self.level;
+            return match self.split.is_plain() {
+                true => plain,
+                false => self.split.next(lane, dry, diff, plain),
+            };
         }
         let block = self.block;
         let it = &mut self.lanes[lane];
@@ -2023,6 +2045,7 @@ mod tests {
             count: 4,
             borders: [120.0, 800.0, 5000.0, 0.0, 0.0],
             mixes: [mixes[0], mixes[1], mixes[2], mixes[3], 0.0, 0.0],
+            at_once: false,
         }
     }
 
@@ -2166,6 +2189,7 @@ mod tests {
             count: 4,
             borders: [5000.0, 10.0, 30_000.0, 0.0, 0.0],
             mixes: [2.0, -1.0, 0.5, 0.5, 0.0, 0.0],
+            at_once: false,
         }
         .kept(RATE);
         assert_eq!(wild.borders[..3], [5000.0, 5050.0, 20_000.0]);
@@ -2175,6 +2199,7 @@ mod tests {
             count: 3,
             borders: [30_000.0, 30_000.0, 0.0, 0.0, 0.0],
             mixes: [0.0; 6],
+            at_once: false,
         }
         .kept(RATE);
         assert_eq!(high.borders[..2], [19_950.0, 20_000.0]);
@@ -2643,6 +2668,7 @@ mod tests {
                 count: 3,
                 borders: [low, low + width, 0.0, 0.0, 0.0],
                 mixes: [0.0, 1.0, 0.0, 0.0, 0.0, 0.0],
+                at_once: false,
             };
             assert!(mix.latency_ms() <= ms, "{ms} ms is not enough for itself");
             let mut bands = Bands::new(RATE, ms);
@@ -2669,9 +2695,11 @@ mod tests {
         let last = (0..9600).fold(0.0, |_, _| bands.next(0, 1.0, 0.0));
         assert_eq!(last, 0.0);
         // Bands asked of it before it has been given the latency for
-        // them are heard as their mean, which is the nearest it has.
+        // them are told apart all the same, with their phase turned: a
+        // tone in a band at the whole of its mix is gone.
         bands.start(four([1.0, 0.0, 1.0, 0.0]));
-        assert_eq!(bands.next(0, 1.0, 0.0), 0.5);
+        assert!(kept_at(&mut bands, 30.0) < 0.01);
+        assert!(kept_at(&mut bands, 310.0) > 0.95);
     }
 
     // What it costs, for `docs/multiband.md`: run with

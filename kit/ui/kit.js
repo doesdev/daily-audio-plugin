@@ -1211,10 +1211,11 @@ export const bandsKept = ({ count, borders, mixes }) => {
 // The latency these bands need, in milliseconds: none for one band,
 // and otherwise the shortest filter that still finishes the narrowest
 // of them. The lowest band counts as twice as wide as its border is
-// high. As BandMix::latency_ms, case for case.
-export const bandLatency = (bands) => {
+// high. Told apart at once they need none. As BandMix::latency_ms, case
+// for case.
+export const bandLatency = (bands, atOnce = false) => {
   const { count, borders } = bandsKept(bands)
-  if (count < 2) return 0
+  if (count < 2 || atOnce) return 0
   const narrowest = borders.reduce(
     (least, hz, k) => (k ? Math.min(least, hz - borders[k - 1]) : least),
     2 * borders[0])
@@ -1275,6 +1276,14 @@ export const bandCurve = (bands, hz, ms) => {
     return mix + (bands.mixes[k + 1] - bands.mixes[k]) * over
   }, bands.mixes[0])
 }
+
+// The same with no latency (kit_dsp's `Split`): each border falls at 24 dB
+// an octave either way, built up from the lowest.
+export const bandSlopes = (bands, hz) =>
+  bands.borders.reduce((mix, border, k) => {
+    const over = (hz / border) ** 4
+    return (mix + bands.mixes[k + 1] * over) / (1 + over)
+  }, bands.mixes[0])
 
 // ---- the stereo picture: how alike the left and the right are
 
@@ -10607,6 +10616,9 @@ const bandsNow = (ui) => {
   })
 }
 
+// Whether they are told apart with no latency (`kit::BAND_SPLIT`).
+const bandsAtOnce = (ui) => ui.p.band_split?.value > 0.5
+
 // The Mix as one number from 0 to 1, for a plugin's own picture: the
 // plain Mix, or set by band, the bands' mean.
 export const mixOf = (ui) => (hasBands(ui)
@@ -10638,7 +10650,8 @@ const hzText = (hz) => (hz < 1000
 // Calls `fn` whenever any setting of the bands moves, while `el` is
 // on the page.
 const onBands = (ui, el, fn) => {
-  const keys = ['bands', 'mix', ...BORDER_KEYS, ...BAND_KEYS]
+  const keys = ['bands', 'mix', ...BORDER_KEYS, ...BAND_KEYS,
+    ...(ui.p.band_split ? ['band_split'] : [])]
   keys.forEach((key) => ui.p[key].on(() => { if (el.isConnected) fn() }))
 }
 
@@ -10662,7 +10675,8 @@ const byBand = (ui, el) => {
     title: 'Mix by band',
     text: help
       ? 'Set how much of the effect is heard in each part of the ' +
-        'spectrum. More than one band adds latency.'
+        'spectrum. More than one band adds latency, or turns the ' +
+        'phase: the sheet has the choice.'
       : ''
   })))
   el.querySelector('.kit-scrub').after(spark)
@@ -10690,11 +10704,12 @@ const byBand = (ui, el) => {
 // on a border takes it away. The line across is the mix as the filter
 // makes it. What it costs in latency is said beside the name.
 const mixPanel = (ui) => () => {
-  const { cost, only, one, room } = mixStrip(ui, true)
+  const { cost, how, only, one, room } = mixStrip(ui, true)
   return [
     h('div.kit-panel-bar', {},
       h('b.kit-panel-title', {}, 'Mix'),
       cost,
+      how,
       only,
       one,
       pill('Done', false, closePanel, '.kit-done')),
@@ -10771,6 +10786,14 @@ const mixStrip = (ui, hears = false) => {
     icon('ears'), 'Changes')
   helped(only, 'Changes', HEAR_CHANGE)
   clickOrHold(only, () => change, (on) => heard(alone, on))
+  // Lit, the bands are told apart in linear phase; not, with no latency.
+  const { band_split: split } = ui.p
+  const how = h('button.kit-option.kit-bands-how', {
+    type: 'button', onclick: () => split.set(bandsAtOnce(ui) ? 0 : 1)
+  }, 'Linear phase')
+  helped(how, 'Linear phase', 'On, the sound that came in is left untouched ' +
+    'and the bands add latency. Off, they add none: the phase of the whole ' +
+    'sound turns at each border, and the borders are gentler.')
   let was = null
   let news = 0
   let held = null
@@ -10934,7 +10957,8 @@ const mixStrip = (ui, hears = false) => {
 
   const draw = () => {
     const bands = bandsNow(ui)
-    const ms = bandLatency(bands)
+    const atOnce = bandsAtOnce(ui)
+    const ms = bandLatency(bands, atOnce)
     const edges = [BAND_FLOOR, ...bands.borders, BAND_TOP].map(bandT)
     const focused = strip.contains(document.activeElement)
       ? ['band', 'border'].map((kind) =>
@@ -10979,6 +11003,7 @@ const mixStrip = (ui, hears = false) => {
     if (alone >= bands.count || bands.count < 2) hear(-1)
     strip.toggleAttribute('data-hearing', alone >= 0)
     only.setAttribute('aria-pressed', String(change))
+    how.setAttribute('aria-pressed', String(!atOnce))
     const wide = strip.clientWidth || 1
     strip.querySelectorAll('.kit-band-hear').forEach((el, k) => {
       el.style.left = `${(edges[k] + edges[k + 1]) * 50}%`
@@ -10989,24 +11014,29 @@ const mixStrip = (ui, hears = false) => {
         .toggleAttribute('data-heard', alone === k)
     })
     line.setAttribute('points', Array.from({ length: 251 }, (_, i) => {
-      const mix = bandCurve(bands, bandHz(i / 250), ms || BAND_LATENCIES[0])
+      const hz = bandHz(i / 250)
+      const mix = atOnce
+        ? bandSlopes(bands, hz)
+        : bandCurve(bands, hz, ms || BAND_LATENCIES[0])
       return `${i * 4},${(1 - mix) * 100}`
     }).join(' '))
     one.disabled = bands.count < 2
+    one.hidden = one.disabled
     // The latency, and for a while after it changes, why.
     late.textContent = ms ? `${ms} ms latency` : 'No latency'
     if (was !== null && was !== ms && ms && was) {
       news = Date.now() + 6000
-      why.textContent = ms > was
+      why.textContent = `It was ${was}`
+      why.title = ms > was
         ? `It was ${was}, for wider bands`
         : `It was ${was}, for narrower ones`
       setTimeout(() => { if (strip.isConnected) draw() }, 6100)
     } else if (Date.now() >= news) {
       why.textContent = ms
-        ? 'None with one band'
-        : 'Double-click to cut it in two'
+        ? ''
+        : bands.count > 1 ? 'Phase turned' : 'Double-click to cut it in two'
+      why.title = why.textContent
     }
-    why.title = why.textContent
     was = ms
   }
   tell(only, () => 'Hear only what it changes',
@@ -11015,6 +11045,7 @@ const mixStrip = (ui, hears = false) => {
   draw()
   return {
     only,
+    how: split ? how : null,
     cost: h('span.kit-bands-cost', { role: 'status' }, late, why),
     one,
     room: h('div.kit-bands-room', {},

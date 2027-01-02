@@ -604,7 +604,7 @@ impl Plugin for KitRoom {
         self.render = Self::PARAMS[RENDER].plain(settings[RENDER]).round() as usize;
         self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]).round() as usize;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        self.band_start = BandMix::read(at, MIX, BANDS);
+        self.band_start = kit::mix_by_band::<Self>(settings);
         let echoes = match at(ECHOES) >= 0.5 {
             true => ECHOES_LONGEST_S,
             false => 0.0,
@@ -628,7 +628,7 @@ impl Plugin for KitRoom {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         let played = Self::PARAMS[PLAYED].plain(settings[PLAYED]).round() as u32;
         let soon = (at(FILTERS) > 0.5) as u32;
-        BandMix::read(at, MIX, BANDS).latency_ms() * 4 + 2 * played + soon
+        kit::mix_by_band::<Self>(settings).latency_ms() * 4 + 2 * played + soon
     }
 
     fn rendering(&mut self, on: bool) {

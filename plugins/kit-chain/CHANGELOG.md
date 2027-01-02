@@ -1,5 +1,10 @@
 # Kit Chain: what changed
 
+## 0.10.0 (2027-01-01)
+
+- **A Mix by band can have no latency.** Linear phase, in the Mix sheet, is lit as it always was; turn it off and the bands add none, and the phase of the whole sound turns round each border instead. The Mix round each plugin in the chain has the same choice.
+- Your songs sound as they did.
+
 ## 0.9.3 (2026-12-31)
 
 - Fixed: some makers' synths in a chain could take your host down with them where it did not say how fast the song goes. Another maker's plugin in a chain is now always told a tempo.

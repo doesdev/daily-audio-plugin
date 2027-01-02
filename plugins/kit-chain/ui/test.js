@@ -98,6 +98,18 @@ test('a chain says the same however little of it is written', (assert) => {
   others.forEach((one) => assert.not(wordsOf(one), wordsOf(told)))
 })
 
+test('how the bands of a mix are told apart is a change where there are bands', (
+  assert
+) => {
+  const told = chainOf('a')
+  const words = (bands, now) => wordsOf(changed(told, 1, {
+    mix: { bands, at: [1000], much: [1, 1, 0], ...now }
+  }))
+  assert.not(words(2, { now: true }), words(2))
+  assert.is(words(2, { now: false }), words(2))
+  assert.is(words(1, { now: true }), words(1))
+})
+
 // A chain numbered past `last`, as the side brings one.
 const past = (last, ...names) => names.reduce((chain, name, at) =>
   added(chain, { at }, step(name)), { ...EMPTY, last })

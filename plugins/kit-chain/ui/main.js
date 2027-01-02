@@ -592,7 +592,9 @@ mount((ui) => {
       much('mix', 0),
       ...BORDERS.map((n) => of(`border_${n}`, () => mixNow().at[n - 1],
         (x) => ({ at: one(mixNow().at, n - 1, x) }))),
-      ...MIXES.map((n) => much(`mix_${n}`, n - 1))
+      ...MIXES.map((n) => much(`mix_${n}`, n - 1)),
+      of('band_split', () => Number(mixNow().now ?? false),
+        (x) => ({ now: x > 0 }))
     ])
     return Object.create(ui, { p: { value: { ...ui.p, ...p } } })
   }

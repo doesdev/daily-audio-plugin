@@ -52,6 +52,11 @@ impl Less {
         self.share = 0.0;
     }
 
+    /// Whether any of it is being taken away, or still fading.
+    pub fn is_on(&self) -> bool {
+        self.share > 0.0
+    }
+
     /// The first `n` of `outs` less `ins`, which are as late. One
     /// channel in stands for every one out.
     pub fn take<I, O>(&mut self, n: usize, wants: Option<Wants>, ins: &[I], outs: &mut [O])

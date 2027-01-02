@@ -398,7 +398,7 @@ impl Plugin for Stillroom {
         self.render = Self::PARAMS[RENDER].plain(settings[RENDER]).round() as usize;
         self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]).round() as usize;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        self.band_start = BandMix::read(at, MIX, BANDS);
+        self.band_start = kit::mix_by_band::<Self>(settings);
         let longest = at(MOVING).max(at(HELD)) * tilt(1.0, at(DARK))[0];
         self.tail_secs = longest + at(PREDELAY) * 0.001;
         self.eq_start = [EQ_BEFORE, EQ_AFTER].map(|first| eq_bands(at, first));
@@ -406,9 +406,8 @@ impl Plugin for Stillroom {
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
-        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         let played = Self::PARAMS[PLAYED].plain(settings[PLAYED]).round() as u32;
-        BandMix::read(at, MIX, BANDS).latency_ms() * 2 + played
+        kit::mix_by_band::<Self>(settings).latency_ms() * 2 + played
     }
 
     fn rendering(&mut self, on: bool) {

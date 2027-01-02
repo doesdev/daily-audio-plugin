@@ -324,6 +324,7 @@ fn a_mix_by_band_makes_its_step_wait_as_long_as_it_needs() {
             count: 2,
             borders: [4000.0; 5],
             mixes: [0.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+            at_once: false,
         };
         set.crew.set(1, DRIVE, 5.0);
         set.lay(layout);

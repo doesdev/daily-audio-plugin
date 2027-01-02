@@ -1,6 +1,6 @@
 [package]
 name = "at-odds"
-version = "0.2.0"
+version = "0.3.0"
 description = "The partials that rub against each other put on opposite sides"
 edition.workspace = true
 license.workspace = true

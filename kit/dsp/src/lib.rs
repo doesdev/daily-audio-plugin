@@ -56,6 +56,7 @@ mod rub;
 mod shift;
 mod smear;
 mod smooth;
+mod split;
 mod still_pitch;
 mod stillness;
 mod svf;

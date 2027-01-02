@@ -724,7 +724,10 @@ test('the Mix can be set band by band from the button beside it', async (assert)
     const low = await at('border_1')(tab)
     assert.true(low < 100 && low >= 25, `${low}`)
     assert.is(await late(tab), low * 2 >= 100 ? '20 ms latency' : '40 ms latency')
-    assert.is(await text(tab, '.kit-bands-why'), 'It was 5, for wider bands')
+    assert.is(await text(tab, '.kit-bands-why'), 'It was 5')
+    assert.is(await tab.evaluate(
+      'document.querySelector(".kit-bands-why").title'),
+    'It was 5, for wider bands')
 
     // With the keyboard: a band is cut with Enter, a border moved a
     // semitone a press and taken away with Delete.
@@ -749,9 +752,21 @@ test('the Mix can be set band by band from the button beside it', async (assert)
       'document.querySelector(".kit-bands-open").getAttribute("aria-pressed")'),
     'true')
 
+    // Told apart with no latency there is none, whatever the borders, and
+    // it says what that costs. Both are one press away from each other.
+    await click(tab, '.kit-bands-spark')
+    const line = 'document.querySelector(".kit-bands polyline").getAttribute("points")'
+    const linear = await tab.evaluate(line)
+    await click(tab, '.kit-bands-how')
+    assert.is(await late(tab), 'No latency')
+    assert.is(await text(tab, '.kit-bands-why'), 'Phase turned')
+    assert.not(await tab.evaluate(line), linear)
+    await click(tab, '.kit-bands-how')
+    assert.true((await late(tab)).endsWith('ms latency'))
+    assert.is(await tab.evaluate(line), linear)
+
     // One band is the plain Mix again, at the lowest band's mix, with
     // no latency.
-    await click(tab, '.kit-bands-spark')
     await click(tab, '.kit-one-band')
     assert.is(await at('bands')(tab), 1)
     assert.is(await at('mix')(tab), mix)

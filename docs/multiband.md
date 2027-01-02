@@ -47,13 +47,36 @@ Both were tried in a sketch (48 kHz, borders at 120 Hz, 800 Hz and 5 kHz) on 202
 
 At 10 ms the same border is 60 dB down only at 216 Hz, and at 40 ms at 129 Hz. The width of a border is the same count of Hz wherever it is put, so it only binds at the bottom of the spectrum.
 
-**With no latency: tried twice, and neither holds.** This corrects the first version of this page, which said one did.
+**With no latency and the dry sound untouched: tried twice, and neither holds.** This corrects the first version of this page, which said one did.
 
 - The same `G` turned into its minimum-phase twin by the cepstrum has the same gain at every frequency and no latency. But a mix is `dry + G(wet - dry)`, which is `(1 - G) dry + G wet`, and with the phase of `G` turned, `1 - G` is no longer small where `G` is one. Built and run, a band at 100% beside one at 0% left the dry sound in at 146% where it should have been gone. The first sketch measured the gain of `G` alone and missed it; the kit's own test, which measures what comes out, caught it.
 - A pair of minimum-phase filters, one for the dry sound with gain `1 - m` and one for the wet with gain `m`, has each right on its own and the two out of step with each other. A sound the plugin barely changed came out with a notch at a border: 13 dB deep for 100% beside 0%, and to nothing at all where two bands meet at 50%.
 - A chain of shelving filters is exact for gentle steps (100, 50, 100, 100% came out 99.7, 52.5, 99.2, 100) and falls apart for steep ones (100, 0, 100, 0% came out 45, 2, 4, 0).
 
-What the leaders ship for no latency is Linkwitz-Riley, which keeps every band in step by turning the phase of the dry sound as well. That gives up the one thing this design has that theirs do not: the dry sound untouched. It stays open (below).
+What the leaders ship for no latency is Linkwitz-Riley, which keeps every band in step by turning the phase of the dry sound as well. That gives up the one thing the linear way has that theirs do not, the dry sound untouched, so it is a choice beside it and not in its place.
+
+## With no latency
+
+Built on 2027-01-01 (`kit/dsp/src/split.rs`), when the owner said yes to it as a choice, with linear phase still where it starts. Each border is a pair of Linkwitz-Riley filters, 24 dB an octave either way, which add up to an all-pass, and the dry sound goes through that all-pass:
+
+    out = A(dry) + sum over bands of m[b] * B[b](wet - dry),   where the B[b] add up to A
+
+Held by test, at twelve pitches and with up to five borders, two of them 50 Hz apart:
+
+- a sound the plugin did not change comes out as loud as it went in, to one part in ten thousand, at every pitch: there is no notch and no lift;
+- what is heard of the dry sound and of the wet add up to the whole, so the two are in step, and nothing is ever lifted over what was set;
+- every band alike, and so every band at nought, is the plain Mix to the bit. Nothing is filtered then and no phase is turned;
+- it is not one sample late, whatever the borders.
+
+What it gives up: the phase of the whole sound turns once round at each border, and a border is as gentle as 24 dB an octave is. Two octaves from a border its other side is 48 dB down. In the middle of a band between two at nought, a band one octave wide reaches 64% of its mix, two octaves 89% and three 97%. The sheet draws the line as those filters make it.
+
+A border or a mix that is moved is eased to, about 20 ms. One more band or one fewer, and the first band to be made unlike the rest, is faded to over 20 ms once the new filters have filled (up to 64 ms at the lowest border): where the phase differs most the two partly cancel during that fade, which is a dip and not a click.
+
+It costs less than the linear way: 0.11% of a core for one border, 0.24% for three and 0.35% for five at 48 kHz, twice that at 96 and four times at 192 (`split::tests::cost`).
+
+The kit adds the setting, `kit::BAND_SPLIT`, to every plugin with `kit::band_count`, so none lists it. A plugin reads it with the rest by `kit::mix_by_band::<Self>(settings)` in `settle` and `latency_key`, and `Bands::new` with no latency does this. So while a host has not yet given a plugin the latency linear phase needs, its bands are heard as drawn, with their phase turned, and no longer as their mean. Changes, in the sheet, turns what came in the same way before it is taken away, so a turn of phase is not heard as a change.
+
+The Mix of each plugin in Kit Chain has the choice too. The send's own Mix by band is linear only: what is sent is lined up by its latency already.
 
 ## What it costs
 
@@ -92,11 +115,11 @@ No band may be narrower than 50 Hz, and no border lower than 25 Hz. One band is 
 
 A host is told one figure for a plugin's latency and lines every other track up by it, so the plugin cannot simply become later while it runs. What happens instead (`Plugin::latency_key`, `Plugin::settle`):
 
-1. The plugin says which settings its latency follows. While it runs it stays exactly as late as it last told the host, whatever the settings do: with a longer latency wanted and not yet had, the borders are as wide as the present filter makes them, and with bands wanted and no latency at all yet, the bands are heard as their mean.
+1. The plugin says which settings its latency follows. While it runs it stays exactly as late as it last told the host, whatever the settings do: with a longer latency wanted and not yet had, the borders are as wide as the present filter makes them, and with bands wanted and no latency at all yet, they are told apart as with no latency (above).
 2. When the settings ask for another latency and nobody has hold of a control in the editor, the host is asked, once, to start the plugin again: `restartComponent(kLatencyChanged)` in VST3, `request_restart` in CLAP. Mid-drag it is not asked, so a drag is not cut into; it is asked when the border is let go.
 3. The host stops the plugin, asks how late it is and starts it again. The plugin is prepared afresh for its settings on the way. There is a short gap in the sound, which is the host's.
 
-Both formats are tested with a host of the kit's own that does what the formats' documents say a host does. **What Cubase, Live, Reaper and the rest each do when asked has not been seen here.** A host that ignores the plea leaves the plugin as late as it was, which is safe and means the bands are not heard as drawn until the plugin is next started.
+Both formats are tested with a host of the kit's own that does what the formats' documents say a host does. **What Cubase, Live, Reaper and the rest each do when asked has not been seen here.** A host that ignores the plea leaves the plugin as late as it was, which is safe and means the borders are not as sharp as drawn until the plugin is next started.
 
 ## The sheet
 
@@ -105,6 +128,8 @@ Chosen on the canvas, 2026-12-01. A small round button beside the word Mix opens
 ## What holds a plugin to it
 
 The suite, for any plugin with `kit::band_count`:
+
+Each of these in linear phase and with no latency alike:
 
 - every band at nought gives back the sound that came in to 120 dB, as late as the bands need and no later;
 - every band alike is the plain Mix to 100 dB;
@@ -116,7 +141,7 @@ What the bands add to the latency is worked out by the suite from the settings, 
 ## Decided by the owner, 2026-12-01
 
 - The latency is paid only while Mix is set by band.
-- No way with no latency: the sheet says plainly that a mix by band adds latency, and a person who wants none keeps to one band.
+- No way with no latency: the sheet says plainly that a mix by band adds latency, and a person who wants none keeps to one band. **Changed by the owner on 2027-01-01**: there is one, as a choice, and linear phase stays where it starts.
 - The latency follows the bands, in steps, changing when a border is let go, and is shown in the sheet beside the name.
 - Six bands at most.
 
@@ -126,6 +151,9 @@ What the bands add to the latency is worked out by the suite from the settings, 
 
 ## Not done
 
+- No band can be muted: a band at nought is the dry sound there, and not silence.
+- With no latency there is one slope, 24 dB an octave.
+- Nobody has heard it with no latency, and it has not been played in a host.
 - A transform quicker than the kit's own plain one. It is what the cost now is, and one written for the processor it runs on would be perhaps twice as quick. Not begun: 2.7% of a core at 192 kHz for the longest filter is not where a mix is short of anything.
 - The pictures of plugins that draw their Mix (Ironside, Hand-Me-Down) have room for one number, and by band draw the bands' mean (`mixOf`), not each band.
 

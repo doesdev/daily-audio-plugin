@@ -4,10 +4,13 @@
 use crate::eq::{self, KEY_IDS, KEY_ROWS};
 use crate::keep::{Built, Parts};
 use crate::look::TryOut;
+use crate::param::{BAND_SPLIT, BAND_SPLIT_ID, band_split};
 use crate::runner::Block;
 use crate::send;
 use crate::side::{Common, Side};
+use crate::{BANDS, MIX};
 use crate::{KEY_FROM, Param};
+use kit_dsp::BandMix;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
@@ -337,7 +340,8 @@ pub struct Spec {
     pub info: &'static Info,
     /// The plugin's own settings, and after them the kit's: the bands
     /// in front of what it follows (`KEY_BANDS`), if it can narrow
-    /// that, then what it sends, and where its sidechains come from
+    /// that, how the bands of its Mix are told apart (`BAND_SPLIT`), if it
+    /// has them, then what it sends, and where its sidechains come from
     /// (`send`).
     pub params: &'static [Param],
     /// How many of them are its sound: the plugin's own, and the
@@ -398,12 +402,62 @@ pub(crate) const fn key_rows<P: Plugin>() -> usize {
     0
 }
 
+// Where the setting with this key is among a plugin's own.
+const fn own_at<P: Plugin>(key: &str) -> Option<usize> {
+    let mut k = 0;
+    while k < P::PARAMS.len() {
+        if same(P::PARAMS[k].key, key) {
+            return Some(k);
+        }
+        k += 1;
+    }
+    None
+}
+
+// Where `kit::BAND_SPLIT` is among all of a plugin's settings, if its Mix can
+// be set by band: after its own and the bands in front of what it follows.
+pub(crate) const fn split_at<P: Plugin>() -> Option<usize> {
+    match own_at::<P>(BANDS) {
+        Some(_) => Some(P::PARAMS.len() + key_rows::<P>()),
+        None => None,
+    }
+}
+
+// The same three, worked out once for each plugin.
+struct ByBand<P>(std::marker::PhantomData<P>);
+
+impl<P: Plugin> ByBand<P> {
+    const MIX: Option<usize> = own_at::<P>(MIX);
+    const FIRST: Option<usize> = own_at::<P>(BANDS);
+    const SPLIT: Option<usize> = split_at::<P>();
+}
+
+/// What `P`'s Mix is set to, by band or not, from its settings as they come
+/// to `Plugin::settle` and `Plugin::latency_key`. It has how the bands are to
+/// be told apart as well, so what it says of latency
+/// (`BandMix::latency_ms`) is right: a plugin reads it with this in both.
+/// The Mix a block asks for needs only `BandMix::read`.
+pub fn mix_by_band<P: Plugin>(settings: &[f64]) -> BandMix {
+    let at = |i: usize| P::PARAMS[i].plain(settings[i]) as f32;
+    match (ByBand::<P>::MIX, ByBand::<P>::FIRST) {
+        (Some(mix), Some(first)) => BandMix {
+            at_once: ByBand::<P>::SPLIT
+                .and_then(|i| settings.get(i))
+                .is_some_and(|split| *split > 0.5),
+            ..BandMix::read(at, mix, first)
+        },
+        (Some(mix), None) => BandMix::plain(at(mix) / 100.0),
+        _ => BandMix::plain(1.0),
+    }
+}
+
 // A plugin's settings with the kit's own after them. They are laid in
 // `LONG` rows, as a constant's length cannot be worked out from `P`.
 struct Rows<P, const LONG: usize>(std::marker::PhantomData<P>);
 
 impl<P: Plugin, const LONG: usize> Rows<P, LONG> {
-    const OWN: usize = P::PARAMS.len() + key_rows::<P>();
+    const KEYED: usize = P::PARAMS.len() + key_rows::<P>();
+    const OWN: usize = Self::KEYED + split_at::<P>().is_some() as usize;
     const COUNT: usize = Self::OWN + send::rows(keys_of::<P>() as usize);
     const ALL: [Param; LONG] = {
         let mut all = [send::row(0, false, 0); LONG];
@@ -411,8 +465,10 @@ impl<P: Plugin, const LONG: usize> Rows<P, LONG> {
         while k < Self::COUNT && k < LONG {
             all[k] = if k < P::PARAMS.len() {
                 P::PARAMS[k]
-            } else if k < Self::OWN {
+            } else if k < Self::KEYED {
                 eq::key_row(k - P::PARAMS.len())
+            } else if k < Self::OWN {
+                band_split()
             } else {
                 send::row(k - Self::OWN, P::SENDER, keys_of::<P>() as usize)
             };
@@ -565,9 +621,12 @@ impl Spec {
                 }
             }
         }
-        let bands = |p: &Param| p.id & !0xff == KEY_IDS && p.group == "Followed";
+        let bands = |p: &Param| {
+            p.id & !0xff == KEY_IDS && p.group == "Followed"
+                || p.id == BAND_SPLIT_ID && p.key == BAND_SPLIT
+        };
         let own = self.params.iter().take(self.own).chain(self.meters);
-        let kits = |p: &&Param| [send::SEND_IDS, KEY_IDS].contains(&(p.id & !0xff));
+        let kits = |p: &&Param| [send::SEND_IDS, KEY_IDS, BAND_SPLIT_ID].contains(&(p.id & !0xff));
         for p in own.filter(|p| !bands(p)).filter(kits) {
             out.push(format!("{}: id {} is one of the kit's", p.key, p.id));
         }
