@@ -20,12 +20,14 @@ const draw = (ui) => (pen) => {
   const [left, right] = [44, width - 12]
   const font = fontOf()
   const {
-    balance, listen, sides_from: from, sides_makeup: makeup, output, bypass
+    balance, listen, sides_from: from, sides_taken: taken,
+    sides_makeup: makeup, output, bypass
   } = ui.p
   const moved = changed({
     balance: balance.plain,
     listen: listen.plain,
     sides_from: from.plain,
+    sides_taken: taken.plain,
     sides_makeup: makeup.plain,
     output: output.plain,
     bypass: bypass.plain

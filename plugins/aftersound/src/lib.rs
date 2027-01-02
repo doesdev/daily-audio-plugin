@@ -24,6 +24,8 @@ pub const LISTEN: usize = 9;
 pub const GUARD: usize = 10;
 pub const SLOPE: usize = 11;
 pub const SIDES_MAKEUP: usize = 12;
+pub const SIDES_TAKEN: usize = 13;
+pub const SIDES_HIGHER: usize = 14;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const MID: usize = 1;
@@ -483,6 +485,8 @@ impl Plugin for Aftersound {
         kit::sides_from(13),
         kit::sides_slope(14),
         kit::sides_makeup(15),
+        kit::sides_taken(16),
+        kit::sides_higher(17),
     ];
 
     const METERS: &'static [Param] = &[
@@ -550,7 +554,9 @@ impl Plugin for Aftersound {
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
         self.halves.make_up(makeup, block.hearing_guard());
         self.halves.watch(block.guarded());
-        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
+        self.halves.take(block.value(SIDES_TAKEN) / 100.0);
+        let corner = kit::sides_corner(block.value(GUARD), block.value(SIDES_HIGHER));
+        self.halves.guard(corner, block.choice(SLOPE));
         for voice in self.voices.iter_mut().filter(|v| v.sounding) {
             voice.settle(&s);
         }

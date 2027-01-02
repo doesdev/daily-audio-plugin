@@ -1,5 +1,11 @@
 # Seating Plan: what changed
 
+## 0.6.0 (2027-01-01)
+
+- **The bass on the sides can be turned down and not only taken away.** **Taken**, beside **Sides from** in the Stereo sheet, is how much of it goes: all of it, which is where it starts, or part, and what is left stays in step with the middle.
+- **Sides from goes as high as you like.** It stopped at 300 Hz and now goes to 20 kHz, by its number or by dragging its line in the sheet given the whole window.
+- Your songs sound as they did.
+
 ## 0.5.3 (2026-12-29)
 
 - Kit Introspect can show what your host has asked of it, in the order it asked, and a capture takes that along, so that what goes wrong in one host alone can be found.

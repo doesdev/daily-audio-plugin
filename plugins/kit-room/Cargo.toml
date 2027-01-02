@@ -1,6 +1,6 @@
 [package]
 name = "kit-room"
-version = "0.28.0"
+version = "0.28.1"
 description = "The kit's reverb, alone: a room with its time set by pitch"
 edition.workspace = true
 license.workspace = true

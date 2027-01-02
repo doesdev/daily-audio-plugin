@@ -1,5 +1,9 @@
 # Stillroom: what changed
 
+## 0.15.1 (2027-01-01)
+
+- Fixed: with either equaliser lifting the bass, a hit on the very first sample of a song or a render came out with a thump under it, many times too loud for a moment. It is turned as any later hit is.
+
 ## 0.15.0 (2027-01-01)
 
 - **A short, dark room keeps its length lower down.** With Dark nearly all the way up and a decay under about half a second, the lows and the middle could ring shorter than the decay said, for the sake of the top. They now keep their time, and the top fades as quickly as it can beside them. Longer and brighter rooms are as they were.

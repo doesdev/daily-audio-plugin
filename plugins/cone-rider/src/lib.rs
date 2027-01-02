@@ -39,6 +39,8 @@ pub const KEY_TO: usize = 31;
 pub const KEY_HEAR: usize = 32;
 pub const SLOPE: usize = 33;
 pub const SIDES_MAKEUP: usize = 34;
+pub const SIDES_TAKEN: usize = 37;
+pub const SIDES_HIGHER: usize = 38;
 pub const FILTERS: usize = 35;
 pub const PLAYED: usize = 36;
 // Indexes into METERS.
@@ -398,6 +400,8 @@ impl Plugin for ConeRider {
         kit::sides_makeup(38),
         kit::filters(39),
         kit::play_best(40),
+        kit::sides_taken(41),
+        kit::sides_higher(42),
     ];
 
     // A sidechain: another track's bass can move the cone.
@@ -466,7 +470,10 @@ impl Plugin for ConeRider {
             .as_rendered(self.played)
             .best;
         self.guard_start = match best {
-            true => (at(GUARD), choice(SLOPE)),
+            true => (
+                kit::sides_corner(at(GUARD), at(SIDES_HIGHER)),
+                choice(SLOPE),
+            ),
             false => (0.0, 0),
         };
     }
@@ -546,7 +553,9 @@ impl Plugin for ConeRider {
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
         self.halves.make_up(makeup, block.hearing_guard());
         self.halves.watch(block.guarded());
-        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
+        self.halves.take(block.value(SIDES_TAKEN) / 100.0);
+        let corner = kit::sides_corner(block.value(GUARD), block.value(SIDES_HIGHER));
+        self.halves.guard(corner, block.choice(SLOPE));
         let keyed = block.on(KEY);
         // What pushes the cone is set and left: once a block.
         self.follow.shape(&block.followed_bands());

@@ -29,6 +29,8 @@ pub const GUARD: usize = 11;
 pub const BANDS: usize = 12;
 pub const SLOPE: usize = 24;
 pub const SIDES_MAKEUP: usize = 25;
+pub const SIDES_TAKEN: usize = 27;
+pub const SIDES_HIGHER: usize = 28;
 pub const FRAME: usize = 26;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
@@ -182,6 +184,8 @@ impl Plugin for SeatingPlan {
         list(26, "frame", "Frame", "Notes", &["43 ms", "85 ms", "170 ms"], EVEN)
             .about("How long a stretch of the sound the notes are read from. Longer tells low notes that lie close together apart; shorter is sooner, and keeps up with a quick part"),
         // Ids 60 and up are the meters'.
+        kit::sides_taken(27),
+        kit::sides_higher(28),
     ];
 
     const METERS: &'static [Param] = seats! {
@@ -267,7 +271,9 @@ impl Plugin for SeatingPlan {
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
         self.halves.make_up(makeup, block.hearing_guard());
         self.halves.watch(block.guarded());
-        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
+        self.halves.take(block.value(SIDES_TAKEN) / 100.0);
+        let corner = kit::sides_corner(block.value(GUARD), block.value(SIDES_HIGHER));
+        self.halves.guard(corner, block.choice(SLOPE));
         // The seats are worked a frame at a time, so a moved setting
         // is faded to by the frames themselves.
         let asked = Asked {

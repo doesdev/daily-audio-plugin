@@ -1,6 +1,6 @@
 [package]
 name = "quench"
-version = "0.5.4"
+version = "0.6.0"
 description = "Valve oscillators that quench themselves and build again"
 edition.workspace = true
 license.workspace = true

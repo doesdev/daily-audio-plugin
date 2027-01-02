@@ -43,6 +43,8 @@ pub const KEY_TO: usize = 29;
 pub const KEY_HEAR: usize = 30;
 pub const SLOPE: usize = 31;
 pub const SIDES_MAKEUP: usize = 32;
+pub const SIDES_TAKEN: usize = 35;
+pub const SIDES_HIGHER: usize = 36;
 pub const SIDES_BY: usize = 33;
 pub const SIDES_FURTHER: usize = 34;
 // Indexes into METERS.
@@ -214,6 +216,8 @@ impl Plugin for ElbowRoom {
         kit::sides_by(33),
         kit::sides_further(34),
         // Ids 40 to 43 are the meters'.
+        kit::sides_taken(35),
+        kit::sides_higher(36),
     ];
 
     // A sidechain: another track's harmony can be what is read.
@@ -295,7 +299,9 @@ impl Plugin for ElbowRoom {
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
         self.halves.make_up(makeup, block.hearing_guard());
         self.halves.watch(block.guarded());
-        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
+        self.halves.take(block.value(SIDES_TAKEN) / 100.0);
+        let corner = kit::sides_corner(block.value(GUARD), block.value(SIDES_HIGHER));
+        self.halves.guard(corner, block.choice(SLOPE));
         self.follow.shape(&block.followed_bands());
         self.follow.set(
             block.followed_part(OF_MIDDLE + block.choice(KEY_OF)),

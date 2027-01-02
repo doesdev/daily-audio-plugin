@@ -1,6 +1,6 @@
 [package]
 name = "elbow-room"
-version = "0.2.0"
+version = "0.3.0"
 description = "A widener that gives the notes room where they rub"
 edition.workspace = true
 license.workspace = true

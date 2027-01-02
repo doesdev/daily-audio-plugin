@@ -1,5 +1,9 @@
 # Kit EQ: what changed
 
+## 0.30.1 (2027-01-01)
+
+- Fixed: a hit on the very first sample of a song or a render came out with a thump under it wherever the equaliser lifted the bass, many times too loud for a moment. It is turned as any later hit is.
+
 ## 0.30.0 (2026-12-31)
 
 - **A whole old console channel under Curve: Channel.** It is for a shelf, a bell, and a cut at either end, and is the first old unit here with a high cut. Turn up **Width** on one of its shelves and the shelf becomes a broad peak that comes back down past its top. Its bells are broader at a little gain than turned all the way.

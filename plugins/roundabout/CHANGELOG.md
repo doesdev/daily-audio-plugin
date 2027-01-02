@@ -1,5 +1,12 @@
 # Roundabout: what changed
 
+## 0.6.0 (2027-01-01)
+
+- **The bass on the sides can be turned down and not only taken away.** **Taken**, beside **Sides from** in the Stereo sheet, is how much of it goes: all of it, which is where it starts, or part, and what is left stays in step with the middle.
+- **Sides from goes as high as you like.** It stopped at 300 Hz and now goes to 20 kHz, by its number or by dragging its line in the sheet given the whole window.
+- Your songs sound as they did.
+- Fixed: with the bass lifted in the sidechain's equaliser, a hit on the very first sample of a song or a render was heard by the plugin as many times too loud.
+
 ## 0.5.4 (2026-12-29)
 
 - Fixed: with **Always wait for it** picked for a sidechain another DAP plugin sends, some hosts stopped your song every two seconds to make it a little later each time, and the sidechain stayed late all the same. It is now on time, and your song is stopped at most once or twice, as it settles.

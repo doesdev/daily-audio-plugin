@@ -35,6 +35,8 @@ pub const KEY_TO: usize = 30;
 pub const KEY_HEAR: usize = 31;
 pub const SLOPE: usize = 32;
 pub const SIDES_MAKEUP: usize = 33;
+pub const SIDES_TAKEN: usize = 34;
+pub const SIDES_HIGHER: usize = 35;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -218,6 +220,8 @@ impl Plugin for HandMeDown {
         kit::key_hear(35),
         kit::sides_slope(36),
         kit::sides_makeup(37),
+        kit::sides_taken(38),
+        kit::sides_higher(39),
     ];
 
     // A sidechain: another track can say where the notes start.
@@ -341,7 +345,9 @@ impl Plugin for HandMeDown {
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
         self.halves.make_up(makeup, block.hearing_guard());
         self.halves.watch(block.guarded());
-        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
+        self.halves.take(block.value(SIDES_TAKEN) / 100.0);
+        let corner = kit::sides_corner(block.value(GUARD), block.value(SIDES_HIGHER));
+        self.halves.guard(corner, block.choice(SLOPE));
         let keyed = block.on(KEY);
         // Where notes are looked for is set and left: once a block.
         self.follow.shape(&block.followed_bands());

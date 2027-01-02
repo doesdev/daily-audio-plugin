@@ -16,6 +16,8 @@ pub const OUTPUT: usize = 3;
 pub const BYPASS: usize = 4;
 pub const SLOPE: usize = 5;
 pub const SIDES_MAKEUP: usize = 6;
+pub const SIDES_TAKEN: usize = 7;
+pub const SIDES_HIGHER: usize = 8;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const INPUT: usize = 1;
@@ -67,6 +69,8 @@ impl Plugin for KitSides {
         kit::bypass(8),
         kit::sides_slope(11),
         kit::sides_makeup(12),
+        kit::sides_taken(13),
+        kit::sides_higher(14),
     ];
 
     const METERS: &'static [Param] = &[
@@ -114,7 +118,9 @@ impl Plugin for KitSides {
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
         self.halves.make_up(makeup, block.hearing_guard());
         self.halves.watch(block.guarded());
-        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
+        self.halves.take(block.value(SIDES_TAKEN) / 100.0);
+        let corner = kit::sides_corner(block.value(GUARD), block.value(SIDES_HIGHER));
+        self.halves.guard(corner, block.choice(SLOPE));
 
         let mut heard = 0.0f32;
         for ch in 0..block.inputs() {

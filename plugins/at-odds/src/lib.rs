@@ -31,6 +31,8 @@ pub const GUARD: usize = 12;
 pub const BANDS: usize = 13;
 pub const SLOPE: usize = 25;
 pub const SIDES_MAKEUP: usize = 26;
+pub const SIDES_TAKEN: usize = 27;
+pub const SIDES_HIGHER: usize = 28;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -168,6 +170,8 @@ impl Plugin for AtOdds {
         kit::sides_slope(25),
         kit::sides_makeup(26),
         // Ids 60 and up are the meters'.
+        kit::sides_taken(27),
+        kit::sides_higher(28),
     ];
 
     const METERS: &'static [Param] = partials! {
@@ -257,7 +261,9 @@ impl Plugin for AtOdds {
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
         self.halves.make_up(makeup, block.hearing_guard());
         self.halves.watch(block.guarded());
-        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
+        self.halves.take(block.value(SIDES_TAKEN) / 100.0);
+        let corner = kit::sides_corner(block.value(GUARD), block.value(SIDES_HIGHER));
+        self.halves.guard(corner, block.choice(SLOPE));
         // The partials are worked a frame at a time, so a moved
         // setting is faded to by the frames themselves.
         let asked = Asked {

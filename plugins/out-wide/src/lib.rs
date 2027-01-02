@@ -44,6 +44,8 @@ pub const KEY_TO: usize = 31;
 pub const KEY_HEAR: usize = 32;
 pub const SLOPE: usize = 33;
 pub const SIDES_MAKEUP: usize = 34;
+pub const SIDES_TAKEN: usize = 37;
+pub const SIDES_HIGHER: usize = 38;
 pub const SIDES_BY: usize = 35;
 pub const SIDES_FURTHER: usize = 36;
 // Indexes into METERS.
@@ -250,6 +252,8 @@ impl Plugin for OutWide {
         kit::sides_by(35),
         kit::sides_further(36),
         // Ids 40 to 43 are the meters'.
+        kit::sides_taken(37),
+        kit::sides_higher(38),
     ];
 
     // A sidechain: another track's habit can say what strays.
@@ -334,7 +338,9 @@ impl Plugin for OutWide {
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
         self.halves.make_up(makeup, block.hearing_guard());
         self.halves.watch(block.guarded());
-        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
+        self.halves.take(block.value(SIDES_TAKEN) / 100.0);
+        let corner = kit::sides_corner(block.value(GUARD), block.value(SIDES_HIGHER));
+        self.halves.guard(corner, block.choice(SLOPE));
         self.follow.shape(&block.followed_bands());
         self.follow.set(
             block.followed_part(block.choice(KEY_OF)),

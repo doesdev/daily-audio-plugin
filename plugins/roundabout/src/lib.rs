@@ -41,6 +41,8 @@ pub const KEY_HEAR: usize = 22;
 pub const BANDS: usize = 23;
 pub const SLOPE: usize = 35;
 pub const SIDES_MAKEUP: usize = 36;
+pub const SIDES_TAKEN: usize = 37;
+pub const SIDES_HIGHER: usize = 38;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -201,6 +203,8 @@ impl Plugin for Roundabout {
         kit::sides_slope(35),
         kit::sides_makeup(36),
         // Ids 60 and up are the meters'.
+        kit::sides_taken(37),
+        kit::sides_higher(38),
     ];
 
     // A sidechain: another track's beats can be what it goes round by.
@@ -310,7 +314,9 @@ impl Plugin for Roundabout {
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
         self.halves.make_up(makeup, block.hearing_guard());
         self.halves.watch(block.guarded());
-        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
+        self.halves.take(block.value(SIDES_TAKEN) / 100.0);
+        let corner = kit::sides_corner(block.value(GUARD), block.value(SIDES_HIGHER));
+        self.halves.guard(corner, block.choice(SLOPE));
         self.follow.shape(&block.followed_bands());
         self.follow.set(
             block.followed_part(OF_MIDDLE + block.choice(KEY_OF)),

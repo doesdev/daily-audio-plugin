@@ -1,5 +1,9 @@
 # Kit Room: what changed
 
+## 0.28.1 (2027-01-01)
+
+- Fixed: with either equaliser lifting the bass, a hit on the very first sample of a song or a render came out with a thump under it, many times too loud for a moment. It is turned as any later hit is.
+
 ## 0.28.0 (2027-01-01)
 
 - **A room matched By settings alone comes much nearer its recording.** More than half of them used to begin late, mostly by 20 to 60 ms, and now nearly all begin when the recording does, with quiet walls where there were none. Size and Distance are no longer thrown off by a boomy recording. Matched with its own first echoes, a room is about as near as it was.
