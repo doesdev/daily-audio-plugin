@@ -858,7 +858,7 @@ const PRESETS = [
     values: {
       style: 'Eighties',
       size: 130,
-      wander: 75,
+      wander: 90,
       predelay: 20,
       ...times(3, 3.4, 3.2, 2.2, 1)
     }
@@ -1023,6 +1023,17 @@ const PRESETS = [
     name: 'Stays, then stops',
     tags: ['Drums', 'Effect'],
     values: { size: 80, swell: 300, ...times(0.3, 0.3, 0.3, 0.3, 0.25) }
+  },
+  {
+    name: 'Eighties, a hall that holds',
+    tags: ['Large'],
+    values: {
+      style: 'Eighties',
+      size: 150,
+      swell: 400,
+      predelay: 24,
+      ...times(2.6, 2.5, 2.2, 1.8, 1.2)
+    }
   },
   {
     name: 'Seventies, thick and short',

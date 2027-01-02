@@ -348,7 +348,7 @@ export const pitchSaid = (hz) => hz < 1000
   : `${Number((hz / 1000).toFixed(hz < 10000 ? 1 : 0))} kHz`
 
 // The highest pitch there is in a room of each style.
-const TOPS = { Seventies: 10000, Eighties: 15000 }
+const TOPS = { Seventies: 10000 }
 export const topOf = (style) => TOPS[style] ?? HZ[1]
 
 // ---- the floor plan

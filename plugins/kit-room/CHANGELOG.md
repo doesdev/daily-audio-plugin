@@ -1,5 +1,10 @@
 # Kit Room: what changed
 
+## 0.27.0 (2027-01-01)
+
+- **Eighties now sounds like a real studio box of the time.** It was made from what is written about them; it has now been measured beside recordings of one. Its first echoes stand apart for a tenth of a second or more, where they ran together at once, so there is more room round a voice or a snare. It has all its top, where it stopped at 15 kHz. And it holds still with Wander up to about half way, as the real one's halls and plates did. **A room in a song that uses Eighties will sound different:** for the slow chorus it had, turn **Wander** up to about 80%.
+- A preset set the way that box's large hall was, **Eighties, a hall that holds**, thirty-five in all.
+
 ## 0.26.0 (2027-01-01)
 
 - **Swell: a room that comes up, holds, and only then dies away.** A new setting, up to 500 ms, in the tab that was Ducking and is now **Dynamics**. A large hall does this and a small room does not, so a little of it makes a place sound bigger with no longer a tail. With a short decay the room stays for as long as you set and then stops. It is as loud in all as it was. At 0, where it opens, every room is the one you had.

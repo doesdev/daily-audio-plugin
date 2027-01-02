@@ -265,6 +265,7 @@ const WANDER: Wander = Wander {
     hz: 0.31,
     quicker: 1.37,
     jumps: false,
+    goes: 1,
 };
 // The most any style's lines wander one way.
 const MOST_WANDER_MS: f32 = 2.0;
@@ -289,8 +290,10 @@ pub enum Style {
     /// begin with, and every line on the move a whole sample at a
     /// time, which roughens what it bends.
     Seventies,
-    /// One of the eighties: up to 15 kHz, clean, and with every line
-    /// swinging wide, so that a held note is a slow chorus.
+    /// One of the eighties, held to recordings of a real one: all its top,
+    /// clean, and with few enough echoes that they can be told apart for a
+    /// tenth of a second or more. Its lines hardly move up to half way,
+    /// and from there swing wide, until a held note is a slow chorus.
     Eighties,
 }
 
@@ -303,6 +306,9 @@ struct Wander {
     quicker: f32,
     // Whether by whole samples, and not between them.
     jumps: bool,
+    // How far that is part of the way up the setting: as the setting to
+    // this power.
+    goes: i32,
 }
 
 // What a style is made of.
@@ -316,6 +322,8 @@ struct Make {
     // boxes.
     full: bool,
     wander: Wander,
+    // How sparse it is with nothing asked for (`Room::sparse`).
+    sparse: f32,
     // The highest rate it runs at itself.
     highest: f32,
     // Where what it is given is cut off, under what its rate does.
@@ -333,6 +341,7 @@ impl Style {
             spread: 1.0,
             full: true,
             wander: WANDER,
+            sparse: 0.0,
             highest: HIGHEST_OWN_RATE,
             top: None,
             words: false,
@@ -344,6 +353,7 @@ impl Style {
             hz,
             quicker: 1.11,
             jumps,
+            goes: 1,
         };
         match self {
             Self::Clean => clean,
@@ -364,8 +374,12 @@ impl Style {
             Self::Eighties => Make {
                 steps: 4,
                 full: false,
-                wander: all(1.8, 0.4, false),
-                top: Some(15_000.0),
+                wander: Wander {
+                    goes: 3,
+                    ..all(1.8, 0.4, false)
+                },
+                sparse: 0.9,
+                top: Some(20_000.0),
                 ..clean
             },
         }
@@ -2536,13 +2550,19 @@ const EVENLY: f32 = std::f32::consts::FRAC_1_SQRT_2;
 
 // How much of each channel the diffuser's mixes leave where it is, and the
 // loop's, in a room so sparse.
-fn staying(size: f32, sparse: f32) -> [f32; 2] {
-    if sparse.is_nan() || sparse <= 0.0 {
+fn staying(size: f32, own: f32, asked: f32) -> [f32; 2] {
+    let asked = if asked.is_nan() {
+        0.0
+    } else {
+        asked.clamp(0.0, 1.0)
+    };
+    let sparse = own + asked * (1.0 - 0.4 * own);
+    if sparse <= 0.0 {
         return [EVENLY; 2];
     }
     let most = [SPARSE.0 * size.powf(SPARSE_GOES), SPARSE.1];
     most.map(|most| {
-        let turn = EVEN + (most - EVEN) * sparse.min(1.0).powf(SPARSE_BY);
+        let turn = EVEN + (most - EVEN) * sparse.powf(SPARSE_BY);
         turn.to_radians().cos()
     })
 }
@@ -3202,7 +3222,10 @@ impl Reverb {
             false => self.scatter.lines.fade_to(want),
         }
         self.longer = longer;
-        (self.wander, self.frozen) = (room.wander.clamp(0.0, 1.0), room.frozen);
+        (self.wander, self.frozen) = (
+            room.wander.clamp(0.0, 1.0).powi(self.make.wander.goes),
+            room.frozen,
+        );
         self.lines
             .ask(self.secs.map(|secs| (secs * size * rate).round().max(4.0)));
         self.into_want = match self.make.full {
@@ -3213,7 +3236,7 @@ impl Reverb {
             }
             false => [1.0, 0.0],
         };
-        self.stays_want = staying(size, room.sparse);
+        self.stays_want = staying(size, self.make.sparse, room.sparse);
         if self.lines.fresh == 0 {
             self.stays = self.stays_want;
         }
@@ -6990,10 +7013,69 @@ mod tests {
             println!("{rate}: over 15 kHz, seventies {seventies:.1} dB, clean {clean:.1}");
             assert!(seventies < clean - 30.0, "{rate}: {seventies} {clean}");
         }
-        let [eighties, clean] =
-            [Style::Eighties, Style::Clean].map(|style| level(style, RATE, 18_000.0));
-        println!("over 18 kHz, eighties {eighties:.1} dB, clean {clean:.1}");
-        assert!(eighties < clean - 6.0);
+        // The later one has all there is at 44.1 kHz, and no more. What
+        // `over` hears is all there from about a quarter over the pitch it
+        // is given, so these are from 10 to 15 and from 15 to 19 kHz.
+        let of = |hz| [Style::Eighties, Style::Clean].map(|style| level(style, 96_000.0, hz));
+        let edges = [8_000.0, 12_000.0, 15_000.0].map(of);
+        for (pair, from) in edges.windows(2).zip([10, 15]) {
+            let between = |k: usize| {
+                let [low, high] = [pair[0][k], pair[1][k]].map(|db| 10f64.powf(db / 10.0));
+                10.0 * (low - high).log10()
+            };
+            let (eighties, clean) = (between(0), between(1));
+            println!("from {from} kHz, eighties {eighties:.1} dB, clean {clean:.1}");
+            assert!((eighties - clean).abs() < 2.0, "{from}: {eighties} {clean}");
+        }
+        let [over, clean] = of(22_500.0);
+        println!("over 22.5 kHz, eighties {over:.1}, clean {clean:.1}");
+        assert!(over < clean - 6.0, "{over} {clean}");
+    }
+
+    #[test]
+    fn the_eighties_have_as_few_echoes_as_a_real_one_of_the_same_size_and_length() {
+        // Echo density over 20 ms from so many ms after each began, in
+        // recordings of a studio's digital reverb of 1986, as it came: two
+        // halls of 25 and 37 m, which swell, and a plate.
+        let after = [60, 100, 150, 200, 300];
+        for (what, size, swell, secs, theirs) in [
+            ("large hall", 1.5, 0.4, 2.2, [0.23, 0.44, 0.47, 0.64, 0.68]),
+            (
+                "medium hall",
+                1.0,
+                0.3,
+                1.74,
+                [0.41, 0.53, 0.61, 0.70, 0.83],
+            ),
+            (
+                "small plate",
+                0.3,
+                0.0,
+                1.66,
+                [0.81, 0.80, 0.91, 0.88, 0.93],
+            ),
+        ] {
+            let off = |style| {
+                let room = Room {
+                    size,
+                    swell,
+                    decay: [secs; BANDS].into(),
+                    ..styled(style)
+                };
+                let able = Reverb::new(44_100.0).with_swell();
+                let (left, _) = rung_in(able, 44_100.0, &room, 1.0);
+                let most = left.iter().fold(0.0f32, |most, x| most.max(x.abs()));
+                let begun = left.iter().position(|x| x.abs() > 0.01 * most).unwrap();
+                let ms = |ms: usize| begun + ms * 441 / 10;
+                let all = after.map(|at| density(&left[ms(at)..ms(at + 20)]));
+                println!("{what}, {style:?}: {all:.2?} against {theirs:?}");
+                let off = all.iter().zip(theirs).map(|(ours, theirs)| ours - theirs);
+                off.sum::<f32>() / after.len() as f32
+            };
+            let (eighties, clean) = (off(Style::Eighties), off(Style::Clean));
+            assert!(eighties.abs() < 0.12, "{what}: {eighties} on average");
+            assert!(clean > eighties.abs() + 0.03, "{what}: clean {clean}");
+        }
     }
 
     #[test]
@@ -7049,8 +7131,12 @@ mod tests {
     #[test]
     fn the_old_boxes_bend_far_more_than_a_clean_room_and_not_at_all_when_told_not_to() {
         let clean = bent(Style::Clean, 0.5);
-        for style in [Style::Seventies, Style::Eighties] {
-            let (moved, still) = (bent(style, 0.5), bent(style, 0.0));
+        // The later one keeps nearly still half way, as a real one did.
+        let half = bent(Style::Eighties, 0.5);
+        println!("half way the eighties {half:.1} dB");
+        assert!(half < bent(Style::Eighties, 1.0) - 6.0, "{half}");
+        for (style, wander) in [(Style::Seventies, 0.5), (Style::Eighties, 1.0)] {
+            let (moved, still) = (bent(style, wander), bent(style, 0.0));
             println!("{style:?}: {moved:.1} dB moved, {still:.1} still, clean {clean:.1}");
             assert!(moved > clean + 6.0, "{style:?}: {moved} against {clean}");
             assert!(still < -60.0, "{style:?}: {still}");

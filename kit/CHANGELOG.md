@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2027-01-01
 
+- **`Style::Eighties` is held to recordings of a real box of 1986.** It has as few echoes as that had, all its top where it stopped at 15 kHz, and lines that hardly move until `Room::wander` is past half way. It was made from reading before, and was too dense by more than half and moved too much. The other three styles are the same to the bit.
 - **A room can come up slowly and hold before it dies away:** `Room::swell`, up to half a second, in a `kit_dsp::Reverb` made `with_swell`. It is as loud in all, falls in the times asked, and can be moved as the room rings. At nought the room is what it was, to the last bit. On, it costs about a third more and its tail is about a quarter of a dB more uneven.
 - **Decay points close together are met where they were missed.** In `kit_dsp::Reverb` a point longer than both its neighbours, or shorter than both, stands off the line by itself where no line can be drawn through it, and a shelf with no room for its steps is a bell. Of rooms crowded with points, one in a hundred has a point more than 15% out, where one in thirty-seven did, and far fewer with shelves among them. Rooms that were met already are the same to the bit. The hardest take up to a third of a second to come to what they were moved to.
 - **No pitch a tail is heard at rings for more than twice the longest time asked.** Under the lowest point or over the highest, a steep line could ring for up to three times as long, mostly in the deep bass.

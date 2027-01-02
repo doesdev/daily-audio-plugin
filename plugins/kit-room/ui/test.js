@@ -414,7 +414,7 @@ test('one pitch ringing alone stands over those round it', (assert) => {
 
 test('what a style leaves out is known by its name', (assert) => {
   assert.deepEqual(['Clean', 'Plate', 'Seventies', 'Eighties'].map(topOf),
-    [20000, 20000, 10000, 15000])
+    [20000, 20000, 10000, 20000])
 })
 
 // ---- a recorded room
