@@ -164,10 +164,12 @@ impl Open {
         }
     }
 
-    // The next thing it says of `is`, within a minute.
+    // The next thing it says of `is`. What it finds is the promise here and
+    // not how soon: unoptimised, beside other tests on a small machine, it
+    // takes over a minute.
     fn until(&self, is: &str) -> Value {
         let since = Instant::now();
-        while since.elapsed() < Duration::from_secs(60) {
+        while since.elapsed() < Duration::from_secs(300) {
             for said in self.desk.reach().all_said() {
                 let mut said: Value = serde_json::from_str(&said).unwrap();
                 if said["learn"]["is"] == is {
