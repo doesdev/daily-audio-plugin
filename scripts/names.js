@@ -68,7 +68,7 @@ export const OTHERS = [
   'CombOver', 'runagate', 'Praat', 'Harmonic Disperser',
   'Audio Damage', 'Replicant', 'Sugar Bytes', 'Looperator', 'Sinevibes',
   'Klevgrand', 'SliceShuffler', 'EarthQuaker', 'Arpanoid', 'CataRT',
-  'SampleSorter', 'UltraTap', 'ToneCarver', 'Morpheral',
+  'SampleSorter', 'UltraTap', 'ToneCarver', 'Morpheral', 'discoDSP',
   'Kuroscillators', 'PSP 608', 'Audiority', 'Deleight', 'K-Devices',
   'TTAP', 'Davisynth', 'Ripple Delay', 'Sirial', 'Delay Designer',
   'br.delay.swarm', '4ms', 'Tapographic', 'Autocatalysis',

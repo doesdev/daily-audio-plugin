@@ -1,0 +1,66 @@
+{
+  "plugin": "of-two-minds",
+  "kind": "Multitap delay: many repeats of a sound, placed in time and across the field",
+  "leaders": [
+    {
+      "who": "Eventide UltraTap",
+      "does": "1 to 64 taps over a burst of up to four seconds; Spread bunches them towards the start or the end of it, Taper fades them in or out, Width sets how wide they stand and Tone cuts or lifts their highs; a Chop LFO in time with the host and a ribbon that morphs between two sets of settings",
+      "source": "https://www.soundonsound.com/reviews/eventide-ultratap-delay"
+    },
+    {
+      "who": "Logic Pro Delay Designer",
+      "does": "Up to 26 taps fed from the source, placed in sync with the host, each with its own level, pan, pitch and a high and low-pass filter, all shown together in its main display",
+      "source": "https://support.apple.com/en-kg/guide/logicpro/lgcef18b8dc5/10.5/mac"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "Two dials, one a side, each voice of a crowd a mark at where in the beat it claps, with a hand from the middle as long as that crowd is agreed, and under them how agreed each side has been over the last seconds, so a side that breathes is seen to and a side that locks is seen to hold. Delay Designer shows where its taps are, all together; nothing there moves of itself, so there is nothing like this to show. Under in one way: no tap can be taken hold of."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every number is a kit value: typed with its unit, fine with Shift, stepped by wheel and arrows, a default a double click away; the beat in ms or as a note of the host's tempo. Placing one tap by hand, which Delay Designer has, is not what this is for and is not here."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit, saved with the project; UltraTap's ribbon glides between two settings, which A/B does not. Where the crowds have got to is not a setting: two settings are compared by hearing each from the start, and the start is the same every time."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has a line in the foot, and the glass says in words which side agrees, or that both do or neither."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole, three densities, the picture drawn at whatever size its glass is."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look in ink, the dials' marks in ink and purple only for what is held."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "A handful of its own, each a use (two minds, of one mind, coming undone, breathing, far apart). UltraTap ships a library of them. Next: more, once a person has played the demos and said which are worth it."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It places its two crowds on the left and the right, and that is the effect: nothing is done to the middle or the sides apart, and the sound it echoes is heard as it came",
+    "tube": "There is no valve in it: each repeat is the sound as it was, less some of its top",
+    "transformer": "There is no transformer in it: each repeat is the sound as it was, less some of its top",
+    "quality": "It bends nothing: a repeat is the sound at a gain through a plain filter, which make no harmonics for an oversampler to keep from folding",
+    "levels": "It bends nothing, so how hard the sound goes in changes no tone; First, Output and Match are the levels it needs",
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": true,
+    "follow": "The voices follow each other and the beat that is set, and no sound: where each clap falls comes from where the two crowds have got to, so there is nothing for another track to steer",
+    "eq": "Tone takes the top off each round and that is all the shaping an echo asks for here; the kit's equaliser would be a second picture with nothing to do with the crowds, and is a plugin of its own",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": "It makes nothing cheaper while playing: every clap is read and added, and the crowds stepped, the same way in a render",
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
+    "played": "It makes nothing cheaper while playing, so there is no fuller path to play",
+    "send": true,
+    "sent": "The voices follow each other and the beat that is set, and no sound: where each clap falls comes from where the two crowds have got to, so there is nothing for another track to steer",
+    "brought": "It is an effect: what it works on is the track, and there is no voice in it for a sound to be"
+  }
+}
