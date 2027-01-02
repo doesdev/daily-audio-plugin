@@ -7217,7 +7217,7 @@ const linkPanel = (ui, title, handles, back) => () => {
     ways.forEach((one, i) =>
       one.setAttribute('aria-pressed', String(keeps === (i === 1))))
     way.textContent = LINK_WAYS[Number(keeps)][1]
-    const said = !peers.length
+    count.textContent = !peers.length
       ? 'No other DAP instance is open'
       : tied ? `${tied} linked` : 'Not linked'
     list.replaceChildren(...peers.map((peer, i) => {
