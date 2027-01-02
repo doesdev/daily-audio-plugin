@@ -5,7 +5,7 @@
 //! made mix the demos play.
 
 use brimful::{Brimful, DITHER, GAIN_IN, HOLD, MIX, OUTPUT, PLAYING, PUSH, RIDE, ROUND, TOGETHER};
-use kit_test::{scenes, signals};
+use kit_test::{learn, scenes, signals};
 use std::fmt::Write;
 
 const RATE: f32 = 48_000.0;
@@ -45,8 +45,11 @@ fn main() -> std::fmt::Result {
     let fine = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (PLAYING, 2.0)]);
     let fair = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (PLAYING, 1.0)]);
     let press = |key: &str| format!(r#"["press","[data-key=\"{key}\"] .kit-scrub",0]"#);
-    let tab = |n: usize| format!(r#"["click",".kit-tab:nth-child({n})"]"#);
+    // Learn is before them all.
+    let tab = |n: usize| format!(r#"["click",".kit-tab:nth-child({})"]"#, n + 1);
     let mut out = String::new();
+    let side = |learn: &str| format!(r#"["tell",{{"type":"side","data":{{"learn":{learn}}}}}]"#);
+    let listening = r#"{"is":"listening","secs":14.2,"loud":-14.6}"#;
     let scenes = [
         format!(r#"{{"name":"editor","values":{{{LOUD},"gain_in":9}},"steps":[{rest}]}}"#),
         format!(r#"{{"name":"light","theme":"light","values":{{{LOUD},"gain_in":9}},"steps":[{rest}]}}"#),
@@ -110,11 +113,18 @@ fn main() -> std::fmt::Result {
             r#"{{"name":"mix","values":{{{LOUD},"gain_in":9,"mix":60}},"steps":[{mixed},{}]}}"#,
             press("mix")
         ),
+        learn::scene::<Brimful>("learned", ""),
+        format!(
+            r#"{{"name":"learning-light","theme":"light","values":{{"output":-1,"aim":6.5}},"steps":[{},{},{}]}}"#,
+            tells(10.0, 0.0, &[(PUSH, 0.0), (PUSH + 1, 0.0), (PUSH + 2, 0.0)]),
+            tab(0),
+            side(listening)
+        ),
         r#"{"name":"resting","values":{}}"#.to_string(),
         r#"{"name":"resting-light","theme":"light","values":{}}"#.to_string(),
         r#"{"name":"controls","theme":"light","values":{},"steps":[["hover","[data-key=\"ride\"] .kit-scrub"]],"crop":[".kit-sheet"]}"#.to_string(),
         r#"{"name":"dense","theme":"light","values":{},"steps":[["click",".kit-density"],["click",".kit-density"],["away"]]}"#.to_string(),
-        r#"{"name":"held-dense","values":{"playing":1,"follow":0,"file":0},"steps":[["click",".kit-density"],["click",".kit-density"],["click",".kit-tab:nth-child(4)"],["away"]]}"#.to_string(),
+        r#"{"name":"held-dense","values":{"playing":1,"follow":0,"file":0},"steps":[["click",".kit-density"],["click",".kit-density"],["click",".kit-tab:nth-child(5)"],["away"]]}"#.to_string(),
     ];
     writeln!(out, "[")?;
     for (i, scene) in scenes.iter().enumerate() {

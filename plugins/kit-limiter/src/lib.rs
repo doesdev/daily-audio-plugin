@@ -6,11 +6,13 @@
 //! after them catches what is left; with Catch off it hands over to
 //! whatever holds the ceiling next.
 
+use kit::aim::{Ear, LIMITER, Learner};
 use kit::level::{db_to_gain, lean_told, peak, to_fraction};
-use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter};
+use kit::{Asset, Block, Common, Info, Param, Plugin, Role, Side, list, meter};
 use kit_dsp::{
     BandMix, BandRide, Bands, Ceiling, Match, RIDE_BANDS, Release, RideShape, Smooth, Wait,
 };
+use std::sync::Arc;
 
 // Indexes into PARAMS, for `Block`.
 pub const RIDE: usize = 0;
@@ -45,6 +47,8 @@ pub const TOGETHER: usize = 37;
 /// And what the catch is held by.
 pub const GAINS: usize = 38;
 pub const STRIKES: usize = 39;
+/// The mark Learn aims for.
+pub const AIM: usize = 40;
 
 /// What holds the ceiling after the bands.
 pub const CATCHES: [&str; 3] = ["Off", "Samples", "True peak"];
@@ -103,6 +107,8 @@ pub struct KitLimiter {
     driven: [Wait; 2],
     bands: [[Wait; 2]; RIDE_BANDS],
     heard: Wait,
+    // What the side is handed while it learns.
+    ear: Option<Arc<Ear>>,
 }
 
 impl KitLimiter {
@@ -208,6 +214,7 @@ impl Plugin for KitLimiter {
         kit::ride_together(50),
         kit::ceiling_gains(51),
         kit::ceiling_strikes(52),
+        kit::learn_aim(53),
     ];
 
     const METERS: &'static [Param] = &[
@@ -249,7 +256,16 @@ impl Plugin for KitLimiter {
             driven: std::array::from_fn(|_| Wait::new(0)),
             bands: std::array::from_fn(|_| std::array::from_fn(|_| Wait::new(0))),
             heard: Wait::new(0),
+            ear: None,
         }
+    }
+
+    fn side() -> Option<Box<dyn Side>> {
+        Some(Box::new(Learner::<Self>::new(&LIMITER)))
+    }
+
+    fn join(&mut self, common: &Common) {
+        self.ear = common.clone().downcast().ok();
     }
 
     fn settle(&mut self, settings: &[f64]) {
@@ -275,6 +291,9 @@ impl Plugin for KitLimiter {
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
+        if let Some(ear) = &self.ear {
+            ear.at_rate(rate);
+        }
         self.ride = BandRide::new(rate, &RideShape::default());
         self.mix = Bands::new(rate, self.mix_start.latency_ms());
         self.mix.start(self.mix_start);
@@ -343,6 +362,9 @@ impl Plugin for KitLimiter {
         let mut heard = 0.0f32;
         for ch in 0..block.inputs().min(2) {
             heard = heard.max(peak(block.input(ch)));
+        }
+        if let Some(ear) = &self.ear {
+            ear.listen(block);
         }
         let (mut least, mut most) = (1.0f32, 0.0f32);
         for i in 0..block.frames() {

@@ -45,3 +45,4 @@ The best of its kind are Pro-L 2, Ozone's Maximizer and Limitless (`benchmark.js
 - **Fits the screen.** Scales whole, three densities. Meets.
 - **Character.** The house look; the balance in words is its own. Under: one person has heard it, on one mix.
 - **Presets.** Seven of its own, by use, and an Init that does nothing to a sound under full scale. Under: the leaders ship many by genre.
+- **Set from the song.** Learn finds the broad settings for a mark a person names, or one taken from a record that plays, by playing the loudest stretch through itself each way and counting the damage that is heard. sonible smart:limit learns in seconds too, towards a genre or a reference loaded as a file, neither of which is here. Under, and nobody has listened to what it finds.

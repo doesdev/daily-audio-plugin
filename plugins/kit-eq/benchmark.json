@@ -71,6 +71,7 @@
     "played": true,
     "send": true,
     "sent": true,
-    "brought": "It is an effect: what it works on is the track, and there is no voice in it for a sound to be"
+    "brought": "It is an effect: what it works on is the track, and there is no voice in it for a sound to be",
+    "learn": "What it learns from a sound is a curve, with Match. Learn finds how hard a limiter should work for a loudness"
   }
 }

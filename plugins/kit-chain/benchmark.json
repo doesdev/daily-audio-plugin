@@ -66,6 +66,7 @@
     "played": "Makes nothing cheaper while playing, so there is no fuller path to play; each plugin in it has its own",
     "send": true,
     "sent": true,
-    "brought": "It holds other plugins and makes no sound: one it holds that takes a sound keeps its own"
+    "brought": "It holds other plugins and makes no sound: one it holds that takes a sound keeps its own",
+    "learn": "What it holds may have it: Brimful, Kit Limiter and Kit Ceiling do. A chain has no push and no ceiling of its own"
   }
 }

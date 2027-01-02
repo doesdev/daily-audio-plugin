@@ -61,6 +61,7 @@
     "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
     "send": true,
     "sent": "It is worked by its settings alone: nothing in it follows a sound",
-    "brought": "It measures what comes in and makes no sound"
+    "brought": "It measures what comes in and makes no sound",
+    "learn": "It changes no sound: it says how loud a song is, and the limiters bring it there"
   }
 }

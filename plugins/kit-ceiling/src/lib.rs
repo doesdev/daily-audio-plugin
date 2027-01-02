@@ -6,9 +6,11 @@
 //! as they came to the ceiling and as they went on, what was taken, and
 //! the highest true peak since play started.
 
+use kit::aim::{Ear, LIMITER, Learner};
 use kit::level::{PEAK_SPAN, db_to_gain, peak, to_fraction, told};
-use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range};
+use kit::{Asset, Block, Common, Info, Param, Plugin, Role, Side, list, meter, range};
 use kit_dsp::{Depth, Held, Loudness, Match, Release, Smooth, Wait};
+use std::sync::Arc;
 
 // Indexes into PARAMS, for `Block`.
 pub const PLAYING: usize = 0;
@@ -29,6 +31,8 @@ pub const AUTO: usize = 13;
 pub const SIDES: usize = 14;
 pub const GAINS: usize = 15;
 pub const STRIKES: usize = 16;
+/// The mark Learn aims for.
+pub const AIM: usize = 17;
 
 // What Hear plays.
 pub const HEAR_OUT: usize = 0;
@@ -81,6 +85,8 @@ pub struct KitCeiling {
     // the last block: a start of play counts again.
     loudness: Loudness,
     playing: bool,
+    // What the side is handed while it learns.
+    ear: Option<Arc<Ear>>,
 }
 
 // How the ceiling is held, read from a host's list: playing, whether
@@ -149,6 +155,7 @@ impl Plugin for KitCeiling {
         kit::ceiling_sides(19),
         kit::ceiling_gains(20),
         kit::ceiling_strikes(21),
+        kit::learn_aim(22),
     ];
 
     const METERS: &'static [Param] = &[
@@ -181,7 +188,16 @@ impl Plugin for KitCeiling {
             heard: Wait::new(0),
             loudness: Loudness::new(rate),
             playing: false,
+            ear: None,
         }
+    }
+
+    fn side() -> Option<Box<dyn Side>> {
+        Some(Box::new(Learner::<Self>::new(&LIMITER)))
+    }
+
+    fn join(&mut self, common: &Common) {
+        self.ear = common.clone().downcast().ok();
     }
 
     fn settle(&mut self, settings: &[f64]) {
@@ -203,6 +219,9 @@ impl Plugin for KitCeiling {
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
+        if let Some(ear) = &self.ear {
+            ear.at_rate(rate);
+        }
         let way = kit::held_way(self.rendering, self.playing_at, self.follows, self.file_at);
         // A file that follows is made the way it is played, its work
         // spread the same, and so is what was played to the last bit;
@@ -275,6 +294,9 @@ impl Plugin for KitCeiling {
         let mut heard = 0.0f32;
         for ch in 0..block.inputs().min(2) {
             heard = heard.max(peak(block.input(ch)));
+        }
+        if let Some(ear) = &self.ear {
+            ear.listen(block);
         }
         let (mut came, mut went) = (0.0f32, 0.0f32);
         for i in 0..block.frames() {

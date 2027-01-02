@@ -71,6 +71,7 @@
     "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
     "send": true,
     "sent": "It listens to nothing: its hiss does not follow the sound",
-    "brought": "All it adds is the noise a file needs, which has to be noise"
+    "brought": "All it adds is the noise a file needs, which has to be noise",
+    "learn": "It goes after whatever made the sound loud, and changes its level by nothing"
   }
 }

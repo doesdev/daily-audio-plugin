@@ -42,11 +42,32 @@ With nothing playing, the lanes are empty and say so.
 
 ### Setting things
 
-Drag a number up or down to change it; hold Shift for fine moves; double-click it to type a value, or its line to go back to the default. Typing `x2`, `/2`, `++3` or `--3` works from what is there. While you hold a setting its range and default are shown under it. The settings are on four tabs under the glass, and Hear is at the foot.
+Drag a number up or down to change it; hold Shift for fine moves; double-click it to type a value, or its line to go back to the default. Typing `x2`, `/2`, `++3` or `--3` works from what is there. While you hold a setting its range and default are shown under it. The settings are on tabs under the glass, and Hear is at the foot.
 
 ![The Ride tab, pointed at](images/controls.png)
 
 ## The settings
+
+### Learn
+
+Learn sets Brimful for the song it is on. It is the quickest way to start, and what it finds is yours to change.
+
+1. Set **Ceiling** to where the sound may reach.
+2. Choose the mark: **Open**, **Gentle**, **Even**, **Loud** or **Slammed**. **Aim** is the same as a number: how many decibels the peaks should stand over the loudest three seconds, from 4 to 14. Under the names are the LUFS that comes to at your ceiling.
+3. Press **Learn** and play the loudest part of the song. What was heard is counted from there, and the loudest three seconds of it are what matters, so a quiet verse before it does no harm.
+4. Press **Set it**. It takes the eight seconds round the loudest and plays them through itself each way it might be set, all as loud as each other, in the background while your song goes on: some seconds. Then it puts the settings, and says how loud it comes out, what it did and why.
+
+![What Learn found for a made mix](images/learned.png)
+
+It counts how much of what each way does to the sound can be heard, and how much of each drum hit's front is kept, and takes a way of its own only where that is better than the settings it opens with. Often those are best already, and it moves Input alone and says so. Where the mark would do more damage than that mark allows, it stops short and says by how much. It never does more than Brimful does as it opens.
+
+**What it sets, and what it leaves.** It sets Input, **Ride**, **Round**, the three pushes, **Hold**, **Together**, **Gains**, **Link strikes**, **Link sides** and **Auto release**. It leaves the ceiling, how fast the bands move, where they meet, how the ceiling is held, the target and the dither. It sets them once: from then on they stay where they are until you move them or learn again, while the bands and the ceiling go on following the music moment by moment. One undo takes all of it back, and a setting you have locked stays as it was.
+
+**From a record** takes the mark from a track you like. Press it, play the track through Brimful, press **Use it** when its loudest part has played, and Aim is set to how open that track is. How loud you play it makes no odds. Then put your own song back and press Learn.
+
+Nobody but a measure has judged what it finds, so listen: **A B** keeps what you had on the other side.
+
+![Learn listening, in the light theme](images/learning-light.png)
 
 ### Ride
 

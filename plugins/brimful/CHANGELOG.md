@@ -1,5 +1,13 @@
 # Brimful: what changed
 
+## 0.9.0 (2027-01-02)
+
+- **Learn**, the first tab, sets it for your song. Choose how open or how slammed the master should be, press Learn, play the loudest part and press Set it. It plays what it heard through itself each way it might be set, all at the same loudness, takes the one that does the least damage, and says what it did and why. It sets how hard the sound is pushed and how the bands and the ceiling work, once; from then on Brimful goes on riding the music moment by moment as it always has. Undo puts it all back in one step.
+- Learn never does more damage than the plugin does as it opens, and where a mark would cost too much it stops short and says by how much.
+- **From a record** takes the mark from a track you like: play it through, and Aim is set to how open it is.
+- Reading a moment of the picture now says how far over full scale a band was, where it had stopped at 0 dB.
+- Your songs sound as they did.
+
 ## 0.8.0 (2027-01-02)
 
 - It sounds different, and cleaner at Light: with two gains, a hit no longer pulls the bass and everything else down with it for longer than it lasts. A bass line under drums holds steadier, a dense mix moves less, and the same loudness takes as much push or less: 2.5 dB less on a track that is mostly sub.

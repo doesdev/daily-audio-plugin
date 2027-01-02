@@ -32,5 +32,6 @@ Against Limitless and Ozone 12, by `docs/design.md`'s seven:
 - Fitting the screen: scales whole, three densities.
 - Character: the house look.
 - Presets: seven, by use.
+- **Set from the song.** Learn finds the broad settings for a mark a person names, or one taken from a record that plays, by playing the loudest stretch through itself each way and counting the damage that is heard. sonible smart:limit learns in seconds too, towards a genre or a reference loaded as a file, neither of which is here. Under, and nobody has listened to what it finds.
 
 Where it is under: three bands where Limitless has six, one speed a band where it has two, and no middle and sides.
