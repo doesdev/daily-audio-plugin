@@ -705,6 +705,21 @@ He first wrote the second one's pair down wrongly, and put it right once the key
 
 On eight other pieces it moves less and does less damage than two gains as they are, every one of them, at 4 dB nearer the ceiling and at 7, for as much push or less; the ninth, and one of the eight at 7 dB, cannot be brought that near by any of these. A held 40 or 60 Hz is as clean as it was. What it costs: a held 100 Hz is bent 1 dB more, 60 Hz with 7 kHz stirs up 4 dB more (19 dB under the high tone for 23, which is what one gain had), and Carried is 1.1 dB more on his song. On the voice in the hottest part, while the bass is at its loudest, that comes to at most 0.8 dB more in any band from 300 Hz up, and it is still 1.4 to 3.1 dB cleaner than one gain from 800 Hz up. From 300 to 800 Hz it is the other way: there two gains, as they are or with this, add 3.6 dB more than one gain does, and why is not known. No code is changed: the owner hears it first.
 
+**The bass line, and not the kick.** By the bass he means the line first and the kick only a little: a bass guitar held down hard, pressed and pumping. Front and body above are the kick's. So the line was followed by itself. The song's own bass is to hand on its own; the filter that takes it to where it stands in the mix was found, and then how much of it each file gives back every 2 ms, read over 80, in the gaps between the kicks. Above 300 Hz the rest of the song is 30 dB over it and nothing can be read.
+
+| In the gaps | The drums, 35 to 130 Hz: level, strays, new beside it | The drums, 130 to 300 Hz | The hottest, 35 to 130 Hz | The hottest, 130 to 300 Hz |
+|---|---|---|---|---|
+| One gain | +0.29, 1.06, -21.7 | +0.38, 1.89, -8.7 | -0.99, 1.32, -20.9 | -0.76, 2.67, -8.5 |
+| Two gains, as they are | +0.20, 1.09, -22.4 | +0.39, 1.65, -10.6 | -1.13, 1.34, -21.3 | -0.67, 2.11, -9.7 |
+| Two gains, back in 4 ms | +0.29, 1.00, -22.7 | +0.43, 1.52, -10.4 | -1.12, 1.28, -21.5 | -0.71, 2.05, -9.8 |
+| Kit Limiter | +1.00, 0.60, -24.4 | +0.85, 0.96, -11.7 | -0.23, 1.23, -22.3 | -0.26, 2.20, -9.8 |
+| Limiter 6 GE | +0.84, 0.34, -24.6 | +0.51, 1.03, -11.6 | +0.29, 0.88, -22.4 | -0.18, 2.21, -8.3 |
+
+- **The trial does the line no harm and a little good.** On the drums it gives it the level one gain did, steadier and cleaner than either. In the hottest part its level is as it was, 0.1 dB under one gain's, and it is steadier by a little.
+- **Limiter 6 GE holds the line steadiest under 130 Hz,** on both stretches, and in the hottest part 0.5 dB louder than Kit Limiter does. Nobody has looked at how.
+- **No one figure has all four of his calls.** In the hottest part he kept the cleaner of each two from 130 to 300 Hz. On the drums that is level for one pair and against him for the other. Brimful's differences in level, 0.1 dB, are less than an ear is known to hear.
+- **A hold that takes only the plainest bass for one** gives the line 0.05 dB more in the hottest part, and bends a held 100 Hz 9 dB more. Not kept.
+
 **What Limiter 6 GE does with the bass.** He thought he heard it spread the bass to the sides under pressure, or else leave the sides alone, and said it might be neither. It is there, and it is both. From 25 to 70 Hz its sides are 6 dB louder than the mix's own on the drums and 7 in the hottest part, where Kit Limiter's are 2 and 1. About half of what is there is the middle's: its two sides are turned down by different amounts, 0.7 dB apart in the hottest part for our 0.15 to 0.3, and what parts them puts the middle's bass in the sides. The other half is the mix's own, turned up with the push and held down less. Kraftur has it too, 5 dB in the hottest part. It is still 28 dB under the middle, so how much of the size he hears is this is not known. Ours gets there by Link sides: at nought, with the trial above, the sides' bass is 3 to 5 dB over the mix's own.
 
 A second set was made for him from these, each stretch with four files: one gain, two gains as they are, back in 4 ms, and that with Link sides at nought.
