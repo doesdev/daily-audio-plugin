@@ -1402,7 +1402,10 @@ fn each_has_its_own<P: Plugin>(split: f64) {
         runner.render(&input, n, 256);
         let out = runner.render(&input, n, 256);
         let late = runner.latency() as usize;
-        assert!(late < n / 4, "a Mix by band more than a quarter second late");
+        assert!(
+            late < n / 4,
+            "a Mix by band more than a quarter second late"
+        );
         let (re, im) = (n / 4..3 * n / 4).fold((0.0f64, 0.0f64), |(re, im), i| {
             let (sin, cos) = (turn(i) as f64).sin_cos();
             let x = (out[0][i + late] + out[1][i + late]) as f64 * 0.5;
