@@ -985,6 +985,31 @@ const HOLDS: [Hold; 6] = [
         level: true,
     },
 ];
+// A room no way can meet goes from one point to the next more steeply than
+// its filters can, and a line turned down for that would ring short at all
+// the other pitches too. So its ways are made less steep, by leaving the
+// longer of two points where it is and bringing the shorter up, until it
+// can be met: as steep as that allows, looked for by halves among steps of
+// so much. The least steep is so many times an octave what the line loses
+// at its longest, which for a long tail in a small room is next to nothing.
+const STEEP_LEAST: f64 = 0.7;
+const STEEP_STEP: f64 = 1.05;
+const BACK: usize = 2;
+
+// Where that looking is: the last step that was met, the first that was
+// not, and the one being tried. It is looked for on the one line that is
+// hardest to meet, and only what it comes to is tried on them `all`: if
+// one of those cannot be met either, `BACK` steps less steep.
+#[derive(Debug, Clone, Copy)]
+struct Easing {
+    met: usize,
+    not: usize,
+    tried: usize,
+    all: bool,
+}
+// The ways of holding a room that are passed over in that looking: each is
+// between two others, and one that they miss is met a step or so on.
+const SKIPPED: [usize; 2] = [1, 3];
 const CORNER: f64 = 0.48;
 const GENTLE: f64 = 0.9;
 // The steps of a shelf in the middle: steep enough for the room to be a
@@ -1834,8 +1859,13 @@ struct Fit {
     found: [f64; KNOBS],
     known: Shares,
     made: [Loss; N],
-    // As the first way had them, for a room that no way can meet.
+    // As the first way had them, for a room that no way can meet, and then
+    // as the nearest to it that could be.
     first: [Loss; N],
+    // What was asked, before a way of holding it put points to it, and
+    // once no way has met that, how far the looking for what can be is.
+    whole: (Decay, [[f64; MOST]; N]),
+    eased: Option<Easing>,
     // How many samples until the next piece.
     wait: usize,
 }
@@ -1862,8 +1892,15 @@ impl Fit {
             known: none,
             made: [Loss::default(); N],
             first: [Loss::default(); N],
+            whole: (decay, [[0.0; MOST]; N]),
+            eased: None,
             wait: 0,
         })
+    }
+
+    // Whether one line is being tried for all of them.
+    fn alone(&self) -> bool {
+        self.eased.is_some_and(|at| !at.all)
     }
 
     fn is_on(&self) -> bool {
@@ -1872,6 +1909,7 @@ impl Fit {
 
     fn begin(&mut self, decay: &Decay, rate: f32, wants: [[f64; MOST]; N]) {
         (self.decay, self.rate, self.wants) = (*decay, rate, wants);
+        (self.whole, self.eased) = ((*decay, wants), None);
         (self.way, self.wait, self.next) = (0, 1, Next::Places);
     }
 
@@ -1880,6 +1918,7 @@ impl Fit {
     // which is all but there.
     fn line(&self) -> usize {
         match self.done {
+            0 if self.alone() => N - 1,
             0 => N / 2,
             n if n <= N / 2 => n - 1,
             n => n,
@@ -1898,13 +1937,87 @@ impl Fit {
                     return false;
                 }
                 (self.decay, self.wants) = (decay, wants);
-            } else if !narrow {
+            } else if !narrow || (self.eased.is_some() && SKIPPED.contains(&way)) {
                 continue;
             }
             self.way = way;
             return true;
         }
         false
+    }
+
+    // On to the next try at a room no way could meet, with the ways between
+    // its points made less steep, if there is one.
+    fn eases(&mut self) -> bool {
+        let (decay, asked) = self.whole;
+        let count = decay.count;
+        let hz = placed(&decay, self.rate);
+        let middle = asked[N / 2];
+        let longest = middle[..count].iter().fold(f64::MIN, |a, b| a.max(*b));
+        let gentle = STEEP_LEAST * -longest;
+        let mut at = match self.eased {
+            None => {
+                let steepest = (1..count)
+                    .map(|k| (middle[k] - middle[k - 1]).abs() / (hz[k] / hz[k - 1]).log2())
+                    .fold(0.0, f64::max);
+                let steps = (steepest / gentle).max(1.0).log(STEEP_STEP);
+                Easing {
+                    met: 0,
+                    not: steps.ceil() as usize,
+                    tried: 0,
+                    all: false,
+                }
+            }
+            Some(at) if at.all => {
+                if self.met {
+                    self.first = self.made;
+                }
+                if self.met || at.tried == 0 {
+                    return false;
+                }
+                Easing {
+                    met: at.tried.saturating_sub(BACK),
+                    ..at
+                }
+            }
+            Some(at) if self.met => Easing {
+                met: at.tried,
+                ..at
+            },
+            Some(at) => Easing {
+                not: at.tried,
+                ..at
+            },
+        };
+        at.all |= at.not <= at.met + 1;
+        at.tried = if at.all {
+            at.met
+        } else {
+            (at.met + at.not) / 2
+        };
+        self.eased = Some(at);
+        // The longer of two pitches stays, and the shorter comes up to it.
+        let steep = gentle * STEEP_STEP.powi(at.tried as i32);
+        let mut under = [[0.0; MOST]; MOST];
+        for (k, under) in under.iter_mut().enumerate().take(count) {
+            *under = hz.map(|hz_of| match hz_of > 0.0 {
+                true => steep * (hz_of / hz[k]).log2().abs(),
+                false => 0.0,
+            });
+        }
+        (self.decay, self.way) = (decay, 0);
+        self.wants = asked.map(|asked| {
+            // Every line as the middle one, by how long it is.
+            let long = asked[0] / middle[0];
+            let mut want = asked;
+            for (k, want) in want.iter_mut().enumerate().take(count) {
+                *want = (0..count)
+                    .map(|j| asked[j] - long * under[k][j])
+                    .fold(f64::MIN, f64::max);
+            }
+            want
+        });
+        true
     }
 
     // The next piece, and whether that was the last.
@@ -1918,11 +2031,11 @@ impl Fit {
             }
             Next::Shares => {
                 self.small = shares(&self.at);
-                let middle = &self.wants[N / 2];
-                let wants = self.at.wants(middle);
-                let begun = solve(&self.small, &wants, &self.at);
-                self.going = Going::from(middle, wants, &begun, &self.small);
                 (self.done, self.met, self.next) = (0, true, Next::Try);
+                let want = &self.wants[self.line()];
+                let wants = self.at.wants(want);
+                let begun = solve(&self.small, &wants, &self.at);
+                self.going = Going::from(want, wants, &begun, &self.small);
             }
             Next::Try => {
                 let line = self.line();
@@ -1936,9 +2049,9 @@ impl Fit {
 
     // A line is done: the next one, or the next way, or the end.
     fn lined(&mut self, line: usize) -> bool {
-        let (db, met) = self
-            .going
-            .ended(&mut self.made[line], &self.at, self.done == 0);
+        let alone = self.alone();
+        let closely = self.done == 0 && !alone;
+        let (db, met) = self.going.ended(&mut self.made[line], &self.at, closely);
         if self.done == 0 {
             (self.found, self.known) = (db, self.going.shares);
         }
@@ -1947,20 +2060,22 @@ impl Fit {
         // The first way is seen through whatever comes of it, since it is
         // what a room has that no way can meet. Of the rest, one line
         // that cannot be met is enough to go on to the next.
-        if self.done < N && (self.met || self.way == 0) {
+        let first = self.way == 0 && self.eased.is_none();
+        if self.done < N && !alone && (self.met || first) {
             let want = &self.wants[self.line()];
             let first = self.found.map(|db| db * want[0] / self.wants[N / 2][0]);
             self.going = Going::from(want, self.at.wants(want), &first, &self.known);
             return false;
         }
-        if self.way == 0 {
+        if first {
             self.first = self.made;
         }
-        if !self.met && self.another() {
+        let short = !self.met || self.eased.is_some();
+        if (!self.met && self.another()) || (short && self.eases()) {
             self.next = Next::Places;
             return false;
         }
-        if !self.met {
+        if short {
             self.made = self.first;
         }
         self.next = Next::Nothing;
@@ -1973,12 +2088,12 @@ impl Fit {
         if self.wait > 0 {
             return false;
         }
-        let lines = self.done;
+        let (lines, alone) = (self.done, self.alone());
         let done = self.step();
         let filters = self.at.used + self.at.two;
         // The first line was gone over closely as it ended, and so was any
         // with a shelf in it.
-        let first = (lines == 0) as usize * (CLOSELY / 2);
+        let first = (lines == 0 && !alone) as usize * (CLOSELY / 2);
         let shelf = (self.at.two > 0) as usize * CLOSELY;
         let over = match self.done > lines {
             true => (first + shelf) * OCTAVES,
@@ -5023,6 +5138,46 @@ mod tests {
     }
 
     #[test]
+    fn a_point_pulled_right_down_leaves_the_rest_of_the_room_as_it_was() {
+        // One pitch asked to fall sooner than the filters can have it
+        // beside long ones. It falls as soon as it can, and no line is
+        // turned down at every pitch for it: an ordinary room of six
+        // seconds with its middle at a quarter of one rang for four.
+        for size in [0.25, 0.5, 1.0, 2.0] {
+            for long in [1.0f32, 2.5, 6.0, 20.0] {
+                for (which, low) in [("top", 4), ("middle", 2), ("bottom", 0)] {
+                    let mut before = f64::MAX;
+                    for step in 0..24 {
+                        let short = long * 0.1f32.powf(step as f32 / 11.0);
+                        if short < 0.1 {
+                            break;
+                        }
+                        let mut secs = [long; BANDS];
+                        secs[low] = short;
+                        let points: Vec<Point> = (DECAY_AT.iter().zip(secs))
+                            .map(|(hz, secs)| Point::at(*hz, secs))
+                            .collect();
+                        let name = format!("{which} at {short:.2} of {long}, size {size}");
+                        for (k, point) in points.iter().enumerate() {
+                            let (least, most) = times(RATE, size, &points, point.hz);
+                            if k != low {
+                                let want = long as f64;
+                                let near = least > 0.8 * want && most < 1.15 * want;
+                                assert!(near, "{name}: {least:.2} to {most:.2} at {}", point.hz);
+                                continue;
+                            }
+                            assert!(least > 0.85 * short as f64, "{name}: {least}");
+                            // Dragged down it goes down, or stays.
+                            assert!(most < 1.2 * before, "{name}: {before:.3} to {most:.3}");
+                            before = most.min(before);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_shelf_too_deep_for_its_width_is_rounded_and_still_met() {
         // A step falls 12 dB an octave at the most, and asked for more the
         // filters leapt about from one setting to the next.
@@ -6050,13 +6205,19 @@ mod tests {
                 n += 1;
             }
             assert!(n > 0, "{decay:?}: all at once");
-            n as f32 / RATE
+            (n as f32 / RATE, reverb.fit.eased.is_some())
         };
         // Rooms drawn by chance, times from a third of a second to nine:
-        // five points and ten, and ten of which half are narrow.
+        // five points and ten, and ten of which half are narrow. One that
+        // cannot be had as it was asked takes longer: the nearest to it
+        // that can is looked for.
         let mut scatter = Scatter(41);
-        for (count, narrow, most) in [(5, 0.0, 0.012), (MOST, 0.0, 0.02), (MOST, 0.5, 0.08)] {
-            let mut all: Vec<f32> = (0..200)
+        for (count, narrow, most, looked_for) in [
+            (5, 0.0, 0.012, 0.04),
+            (MOST, 0.0, 0.02, 0.08),
+            (MOST, 0.5, 0.08, 0.2),
+        ] {
+            let all: Vec<(f32, bool)> = (0..200)
                 .map(|_| {
                     let points: Vec<Point> = (0..count)
                         .map(|k| Point {
@@ -6072,12 +6233,15 @@ mod tests {
                     took(&Decay::of(&points))
                 })
                 .collect();
-            all.sort_by(f32::total_cmp);
-            println!(
-                "{count}, {narrow} narrow: {} s, at most {}",
-                all[100], all[199]
-            );
-            assert!(all[199] < most, "{count} points: {} s", all[199]);
+            for (eased, most) in [(false, most), (true, looked_for)] {
+                let of: Vec<f32> = all.iter().filter(|a| a.1 == eased).map(|a| a.0).collect();
+                let slowest = of.iter().fold(0.0, |a: f32, b| a.max(*b));
+                println!(
+                    "{count}, {narrow} narrow, {eased}: {} at most {slowest}",
+                    of.len()
+                );
+                assert!(slowest < most, "{count} points, {eased}: {slowest} s");
+            }
         }
     }
 

@@ -1,5 +1,9 @@
 # Stillroom: what changed
 
+## 0.15.0 (2027-01-01)
+
+- **A short, dark room keeps its length lower down.** With Dark nearly all the way up and a decay under about half a second, the lows and the middle could ring shorter than the decay said, for the sake of the top. They now keep their time, and the top fades as quickly as it can beside them. Longer and brighter rooms are as they were.
+
 ## 0.14.0 (2027-01-01)
 
 - **Long tails are smoother.** A room that rings for several seconds used to settle on some notes more than others. It now stays much more even as it fades, at every size, and small rooms with a long decay gain the most. It costs no more to run.
