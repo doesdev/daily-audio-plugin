@@ -4417,6 +4417,28 @@
       ]
     },
     {
+      "id": "tap-echo",
+      "what": "A crowd of echoes: many repeats of a sound, each at a place of its own in time and across the field, moved as a whole with no click",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Eventide UltraTap",
+          "does": "1 to 64 taps over a burst of up to four seconds; Spread bunches them towards the start or the end of it, Taper fades them in or out, Width sets how wide they stand and Tone cuts or lifts their highs; a ribbon morphs between two sets of settings",
+          "source": "https://www.soundonsound.com/reviews/eventide-ultratap-delay"
+        },
+        {
+          "who": "Logic Pro Delay Designer",
+          "does": "Up to 26 taps fed from the source, placed in sync with the host, each with its own level, pan, pitch and a high and low-pass filter, shown all together in its main display",
+          "source": "https://support.apple.com/en-kg/guide/logicpro/lgcef18b8dc5/10.5/mac"
+        }
+      ],
+      "ours": "kit_dsp::TapEcho plays up to twelve rounds of twelve taps, each the sound itself at a whole number of samples back with a gain on each side, so nothing is bent in pitch, and each round loses its top once more than the one before. A new pattern fades in over 30 ms as the old one fades out, so a plugin may move every tap at once as often as it likes. tap_share says how loud each of a round's taps is to be for the round to be as loud bunched as scattered. It was Slow Clap's, which sounds as it did to the bit.",
+      "verdict": "under",
+      "gap": "A tap has no pitch and no filter of its own, where Delay Designer gives each both, and there are twelve to a round where UltraTap has 64 in its burst. Nothing is drawn or placed by hand: where the taps fall is the plugin's to say.",
+      "next": "A filter a tap, if a plugin of ours needs one; until then the round by round dulling is the one colour.",
+      "looked": "2027-01-02"
+    },
+    {
       "id": "faucet",
       "what": "A rhythm that drips: drops let go by a model of water forming and falling, not by a clock or a random number",
       "covers": [],
